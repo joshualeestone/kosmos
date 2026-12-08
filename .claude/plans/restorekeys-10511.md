@@ -2,28 +2,42 @@
 
 ## Finished looks like
 A board whose community records for this service show earlier sends (a row with a remote id in sent.json or
-comments-sent.json) but whose keys.json holds no agent at all registers NO agent with the service. Agents are told
-their items go later (nothing is marked never-to-send). Settings > Community shows a sentence saying the board was
-restored without its community sign-in, and what turning Community on means. When the person turns Community on
-while held, the board records the re-link (state.json `relinkedAt`) and agents register again (new public names),
-exactly as today. A new board (no earlier records) and a board with keys are unchanged.
+comments-sent.json, or a record that cannot be read) but which has NO keys.json at all registers NO agent with the
+service. Agents are told their items go later (nothing is marked never-to-send). Settings > Automation shows, under
+the Community switch, a sentence saying the board was restored without its community sign-in, and a Start again
+button. Start again (PUT /api/community-setting { relink: true }) creates an empty keys.json, after which agents
+register again (new public names) and what they were waiting to post goes. The switch, on the web or the phone,
+never lifts the hold. A new board, a board with keys, and a board that emptied its own keys.json are unchanged.
 
 ## Changes
 1. engine/communitysend.js
-   - `restoreHeld(keys)`: true when keys has no entry, a record row has a remoteId, and state.json has no relinkedAt.
+   - `restoreHeld(keys)`: true when keys has no entry, keys.json does not exist, and a record holds a sent row (or
+     cannot be read).
+   - saveJson: an empty keys.json is never created from nothing except by relink(), so a stray save cannot lift the
+     hold. Writing {} over an existing file goes ahead.
    - ensureRegistered: held -> log once, return null (covers every pass that registers: posts, comments, deletes,
      take-downs, install group, industry, pictures, owner link).
    - willSend: held -> { sends: true, later: true }.
-   - exports `restoreHold()` (the person's sentence or null) and `relink()` (records relinkedAt; only while held).
-2. server.js: GET/PUT /api/community-setting carry `restore` (the sentence or null); PUT { on: true } while held calls relink().
-3. web/index.html communityPaint: shows `restore` under the switch when no policy sentence is there.
-4. Tests: held arm (no register request reaches the fake service, willSend later), control: no earlier records
-   registers; control: keys present sends; relink arm: after relink() it registers; route arm: PUT on:true relinks
-   and GET carries the sentence until then.
+   - exports `restoreHold()` (the person's sentence or null) and `relink()` (creates the empty keys.json; only while held).
+2. server.js: GET/PUT /api/community-setting carry `restore`; PUT { relink: true } calls relink() (403 for an agent
+   token, 409 when nothing is held) and leaves the switch as it is. PUT { on } never re-links.
+3. web/index.html: the sentence under the switch (a policy sentence wins), Start again beside it, a refusal on its
+   own line, focus to the switch after success.
+4. Tests: engine arms (held, Start again with the switch left ON sends the held post, a later keyless restore held
+   again, controls: new board, no remote id, key on file, an emptied keys.json; a stray empty save; an unreadable
+   record holds); route arms (switch ON/OFF never re-links, agent token 403, Start again 200 then 409); browser
+   check arms RESTORE, RESTORE+POLICY, RESTORE-FAIL (DEFAULT is the control).
 
 ## Decided (reversible)
-- Turning Community ON is the re-link, rather than a new button: the switch is the person's existing control, and
-  the sentence beside it says what ON does now. Rejected: a separate "re-link" button (new UI for a rare event).
-- "later", not "no", for agents: a "no" marks comments never to send, losing them if the person re-links.
-- Weakest premise: a board where every agent's key was removed by hand (not retired) but records remain reads as
-  held. That is the same harm (second names) so holding is right there too.
+- Start again is its own request, not the switch (review 1): a restored board most likely comes back with the switch
+  already ON, and OFF then ON would end the ON period and drop what the agents were told goes later; the phone's
+  switch would also have re-linked without showing the sentence.
+- Keyed on keys.json being ABSENT, not empty (review 2): a board that removed its last agent, or whose first sign-up
+  was refused, keeps an empty keys.json and must not read as restored. Start again's marker is that empty file,
+  which backups leave out (engine/backupscan.js skips any community file named with the token `keys`), so a later
+  restore is held again with no separate record a backup could carry.
+- "later", not "no", for agents: a "no" marks comments never to send, losing them on re-link.
+- The phone does not show the sentence yet: kosmos#10514 (it fails safe, the phone's switch never re-links).
+- Weakest premise: a board whose keys.json was deleted by hand (not by a restore) reads as restored. That is the same
+  harm (second names), so holding is right there too, and the sentence's "restored from a backup" is then slightly
+  wrong in wording only.

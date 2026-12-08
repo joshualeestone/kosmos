@@ -197,7 +197,12 @@ function installGroupFile() { return path.join(endpointDir(), 'install-group.jso
    file at its full length with zeroed contents (seen on a Windows box: sent.json was 3 NUL bytes), which loadJson
    rightly cannot read, so sending paused with no end. The folder is not flushed: that protects only the rename itself
    (a crash could then keep the previous, whole file), Windows cannot do it, and it doubled the cost of every save. */
-function saveJson(file, data) {
+function saveJson(file, data, { relink = false } = {}) {
+  /* kosmos#10511: an EMPTY keys.json is never created from nothing, except by Start again (relink): its absence is
+     what holds a board restored without its sign-in, so a stray save of no agents must not lift the hold. Writing
+     {} over an existing file goes ahead (a board that removed its last agent). */
+  if (!relink && path.basename(file) === 'keys.json' && data && typeof data === 'object' && !Object.keys(data).length
+      && !fs.existsSync(file)) return;
   const body = JSON.stringify(data, null, 2) + '\n';
   // The same bytes already on disk, at this file's own permissions, need no write and no flush: measured, 869 of 1407
   // sent.json saves in this module's tests rewrote what was there, and each flush cost about 4 ms on a Mac. The mode
@@ -784,42 +789,39 @@ const registerWaitWhy = new Map();
    taken as it is now. An entry with no apiKey is skipped by every other loop here. */
 const REGISTER_LOST_RECHECK_MS = 60 * 60 * 1000;
 const REGISTER_CLOCK_SKEW_MS = 10 * 60 * 1000;
-/* kosmos#10511: a board restored from a backup that kept the community records but not keys.json (credentials are
-   left out of backups on purpose). Its records prove earlier agents were registered here, so registering now would give
-   every agent a second public name beside its old one, and the old posts could no longer be changed or removed from
-   here. Held: nothing registers until the person presses Start again in Settings (relink()), which writes this
-   service's relinked.json. The sweep removes that file once any agent holds a key here again, so a later restore
-   without keys is held again. A board with any key, or with no row ever sent to this service, is never held.
-   While held, each call re-reads the records from disk: only boards with no key at all pay that. */
-function relinkFile() { return path.join(endpointDir(), 'relinked.json'); }
-function hasSentRow(rec) {
-  return Boolean(rec) && Object.values(rec).some((r) => r && typeof r.remoteId === 'string' && r.remoteId);
+/* kosmos#10511: a board restored from a backup that kept the community records but not keys.json (backups leave the
+   community sign-in out on purpose). Its records prove agents were registered here before, so registering now would
+   give every agent a second public name beside its old one. Held: nothing registers until the person presses Start
+   again in Settings (relink()), which creates an empty keys.json; backups leave that out too, so a later restore without
+   it is held again. Keyed on the FILE being absent, not on it being empty: a board that removed its own last agent, or
+   whose first sign-up was refused, keeps an empty keys.json and is never held (an empty one is never created from
+   nothing except by relink(), see saveJson). A board with no row ever sent to this service is never held, and an
+   unreadable record of sent rows holds (the safe side). While held, each call re-reads the records from disk: only
+   boards with no keys.json pay that. */
+function sentRowOrUnreadable(rec) {
+  if (rec === null) return true;
+  return Object.values(rec).some((r) => r && typeof r.remoteId === 'string' && r.remoteId);
 }
 function restoreHeld(keys) {
   if (!keys || typeof keys !== 'object' || Object.keys(keys).length) return false;
-  if (fs.existsSync(relinkFile())) return false;
-  return hasSentRow(loadJson(sentFile())) || hasSentRow(loadJson(commentsSentFile()));
+  if (fs.existsSync(keysFile())) return false;
+  return sentRowOrUnreadable(loadJson(sentFile())) || sentRowOrUnreadable(loadJson(commentsSentFile()));
 }
-const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community. Press Start again to let them post: each agent joins under a new public name, and what they posted before can no longer be changed or removed from here.';
+const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Press Start again to let them post: each agent joins under a new public name, and anything they were waiting to post goes then.';
 /** kosmos#10511: the person's sentence while held, else null. Never throws. */
 function restoreHold() {
   try { return restoreHeld(loadJson(keysFile())) ? RESTORE_HOLD_WORDS : null; } catch { return null; }
 }
-/** kosmos#10511: the person pressed Start again while held: record it for this service. Returns whether it was recorded. */
+/** kosmos#10511: the person pressed Start again while held. Returns whether the hold was lifted. */
 function relink() {
   try {
     if (!restoreHold()) return false;
-    saveJson(relinkFile(), { at: new Date().toISOString() });
+    fs.mkdirSync(endpointDir(), { recursive: true });
+    saveJson(keysFile(), {}, { relink: true });
     loggedOnce.delete('restorehold');
     log('the person chose to start the community again after a restore without its sign-in: agents register again, under new public names');
     return true;
   } catch { return false; }
-}
-/* kosmos#10511: once any agent holds a key here again, the re-link has done its work; removed so a later restore without
-   keys is held again. Best effort: a file left behind only means one later keyless restore is not held. */
-function clearRelinkOnceKeyed(keys) {
-  if (!keys || !Object.keys(keys).length) return;
-  try { fs.unlinkSync(relinkFile()); } catch { /* none, or the next sweep tries again */ }
 }
 
 async function ensureRegistered(agentKey, keys, now, ctx = {}) {
@@ -2237,7 +2239,6 @@ async function sweepOnce(now) {
   const keys = loadJson(keysFile());
   const sent = loadJson(sentFile());
   if (!keys || !sent || !loadJson(deletesFile())) return { skipped: 'unreadable' };
-  clearRelinkOnceKeyed(keys);   // kosmos#10511
   // Sends that got no answer are settled first, whatever the switch says: a copy the server
   // holds is adopted (so a delete and take-down reads reach it), and one it does not hold
   // is known not to be public.
@@ -3956,7 +3957,7 @@ module.exports = {
   CHANNELS, channelChoice, leadingChannelWord, // kosmos#5171
   testSeatWords,   // kosmos#8156: the routes' refusal for a test seat
   commentStillLooked,   // kosmos#8216 review 9: the board's comment row and the refusals
-  _paths: { dir, relinkFile, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile },
+  _paths: { dir, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile },
   _saveJsonForTest: saveJson,   // #5431: an unchanged save is otherwise hard to drive on its own
   namesInstallGroup,   // #4922: for its contract test against the service's real answer shapes
   _registration: (agentKey) => registration(agentKey),   // #4922: for its test of what registration carries
