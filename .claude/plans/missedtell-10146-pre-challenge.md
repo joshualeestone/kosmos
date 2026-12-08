@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: missedtell-10146
-diff_hash: 528e8ccd88b24e90ec616ac2ce8d1521bde999d30bf166f729a035dec1870a63
+diff_hash: d34cc3a75fb03d7f4a5143614fffc9a94f3f6eb80af5b703dd462ac7b9f63f5f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T23:47:08Z
@@ -90,3 +90,5 @@ The 10146 server test used a fixed 9am rule, so it failed when run between about
 CI refused the web/ change with no browser-check assertion. docs/browser-checks/render-tasks-view-3559.js now renders the
 row of a run missed while Kosmos was not running (Needs Your Decision, Mona Lisa's sentence), headless, light and dark,
 with the same miss and no down time kept as its control: All checks passed. No product code changed; diff_hash recomputed.
+
+Rebased onto main f7ecc7f1e1 on 2026-12-07 23:10 CST. One conflict, resolved by hand: server.test.js UNREAD_ON_PURPOSE, where main added the boardMemory entries (kosmos#10380) and this branch adds missedForYou; both kept, nothing else changed. The full engine and server tests ran: 1337 pass, 1 fail in engine/replynudge.allowance-10151.test.js, a main file this branch does not touch, refused by main's #10167 sandbox guard when run outside the repo runner. diff_hash recomputed.
