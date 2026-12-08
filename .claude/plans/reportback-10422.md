@@ -18,6 +18,11 @@ it said "could not confirm", not OFF.
 **Slice 2 (not here):** show the fallback on the agent's card while it lasts. That needs the board to know a session has
 not reported since it started, which is a status.js change of its own.
 
+**The mark names its conversation** (review round 3): an agent with a token has one throttle key for all its
+conversations, so the mark holds the session_id that was told OFF, and a prompt in another conversation drops it unsaid.
+Second weakest premise: that a resume keeps Claude Code's session_id. If a resume ever gets a new one, a resumed
+conversation is not told (silent, never a false sentence).
+
 **Weakest premise:** that a prompt the board took means reporting works for the rest of the session. A board that goes
 down again later is told by the lost-turn-end path (#9422), not by this one.
 

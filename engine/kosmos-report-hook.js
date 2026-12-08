@@ -970,7 +970,7 @@ async function main(io) {
     /* kosmos#10422: the session is told OFF just below, so mark it, and the first later prompt whose report the board takes says it is
        on again. Not for a cut-off answer: that said "could not confirm", not off. */
     if (event === 'SessionStart' && !verdict.cutOff) {
-      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(Date.now())); }
+      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(field(evt, 'session_id') || '')); }
       catch { /* best effort */ }
     }
     stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
@@ -1015,9 +1015,16 @@ async function main(io) {
     const off = reportOffFile(ctx, throttleKey(env, ppid));
     let backOn = '';
     if (verdict.ok) {
-      let wasOff = false;
-      try { wasOff = fs.existsSync(off); } catch { wasOff = false; }
-      if (wasOff) backOn = BACK_ON_SENTENCE;
+      let offSession = null;
+      try { offSession = fs.readFileSync(off, 'utf8').trim(); } catch { offSession = null; }
+      /* The key is the same for every conversation of an agent with a token, so the mark names the conversation that was
+         told OFF: another one (a resume of a different conversation) drops it unsaid. An unnamed side is told. */
+      const here = String(field(evt, 'session_id') || '');
+      if (offSession !== null && offSession && here && offSession !== here) {
+        try { fs.unlinkSync(off); } catch { /* none */ }
+      } else if (offSession !== null) {
+        backOn = BACK_ON_SENTENCE;
+      }
     }
     const tellBackOn = () => { try { fs.unlinkSync(off); } catch { /* told anyway */ } };
     // kosmos#9422: a lost turn-end report is told once, before the file-owner notices, which then wait a prompt (one object).
