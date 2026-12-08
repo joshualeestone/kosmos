@@ -12,6 +12,13 @@ The original is never changed. The row the page draws is unchanged: the copy is 
 New module engine/attachsmall.js; wired into the upload route after the office-text rendering (#6098), the same place
 and the same "never fails the upload" rule. wireNote (engine/attachments.js) names the copy when it is there.
 
+## Review round 1 (fixed)
+- No copy when the header says the longest side is already 1600 px or less (sips -Z enlarges).
+- No copy for a GIF or WebP (can be animated; a JPEG would be one frame). The note says "a smaller JPEG copy".
+- A copy no smaller on disk than the original is dropped (covers HEIC, whose size is not read).
+- The upload waits at most 15 s for its copy, queue included; a copy that lands later is named in later messages.
+- A temporary copy a crash left in the folder is removed before the next try there.
+
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
 a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.

@@ -5,14 +5,19 @@
  * changed or replaced; engine/attachments.js wireNote names the smaller copy first and the original after it.
  *
  * Which images: an attachment of kind 'image' larger than SMALLER_OVER_BYTES on disk, or whose longest side (read from
- * its header, attachments.imageFacts) is over SMALLER_OVER_SIDE pixels. A smaller one gets no copy.
+ * its header, attachments.imageFacts) is over SMALLER_OVER_SIDE pixels. A smaller one gets no copy, and neither does:
+ *   - one whose header says its longest side is already SMALLER_SIDE or less (sips -Z would ENLARGE it; review 1);
+ *   - a GIF or a WebP, which can be animated: a JPEG copy would be one frame (review 1);
+ *   - a copy that comes out no smaller on disk than the original (an image with no readable size, such as HEIC).
  *
  * How: macOS's own `sips`, in a subprocess with a timeout, writing to a temporary dot name and renamed into place, so
  * nothing ever reads a half-written copy. The file is a person's bytes: it is never decoded here. Off macOS there is no
  * `sips`, so no copy is made and the agent is told about the original only, as before.
  *
  * Copies are made one at a time (a burst of uploads queues instead of starting a dozen subprocesses), and a copy that
- * could not be made says nothing: the original is still there and still named.
+ * could not be made says nothing: the original is still there and still named. The upload waits for its copy at most
+ * WAIT_MS, queue included (review 1: a burst of photos must not hold the last upload for minutes); a copy that lands
+ * later is still named in any message sent after it lands.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,8 +30,12 @@ const SMALLER_OVER_SIDE = 2048;
 const SMALLER_SIDE = 1600;             // the copy's longest side
 const SIPS = '/usr/bin/sips';
 const SIPS_TIMEOUT_MS = 20000;
+let WAIT_MS = 15000;
+/* Test seam: shortens the wait, so the slow-queue path is reached without waiting 15 s. */
+function setWaitMs(ms) { WAIT_MS = ms; }
+const ANIMATABLE = new Set(['image/gif', 'image/webp']);
 
-/* Test seam: a stand-in for sips, (file, out, side) => void, which writes `out` or throws. */
+/* Test seam: a stand-in for sips, (file, out, side) => void or a promise, which writes `out` or throws. */
 let resizer = null;
 function setResizer(fn) { resizer = typeof fn === 'function' ? fn : null; }
 
@@ -46,8 +55,10 @@ function wanted(rec) {
   let st = null;
   try { st = fs.statSync(rec.file); } catch { return false; }
   if (!st.isFile()) return false;   // never open a FIFO or a device
-  if (st.size > SMALLER_OVER_BYTES) return true;
   const f = headFacts(rec.file);
+  if (f && ANIMATABLE.has(f.type)) return false;
+  if (f && Math.max(f.width, f.height) <= SMALLER_SIDE) return false;   // already no larger than the copy would be
+  if (st.size > SMALLER_OVER_BYTES) return true;
   return !!f && Math.max(f.width, f.height) > SMALLER_OVER_SIDE;
 }
 
@@ -61,8 +72,7 @@ function smallerOf(rec) {
 function runSips(file, out) {
   return new Promise((resolve) => {
     if (resizer) {
-      try { resizer(file, out, SMALLER_SIDE); } catch { /* none made */ }
-      resolve();
+      Promise.resolve().then(() => resizer(file, out, SMALLER_SIDE)).catch(() => { /* none made */ }).then(() => resolve());
       return;
     }
     if (process.platform !== 'darwin') { resolve(); return; }
@@ -77,12 +87,16 @@ function make(rec) {
   const job = queue.then(async () => {
     if (!wanted(rec)) return null;
     const out = path.join(rec.dir, SMALLER_NAME);
+    /* A temporary copy a crash left in this folder (sweepOrphans keeps folders that have a record; review 1). */
+    try { for (const n of fs.readdirSync(rec.dir)) if (/^\.smaller-\d+-\d+\.jpg$/.test(n)) fs.rmSync(path.join(rec.dir, n), { force: true }); } catch { /* best effort */ }
     const tmp = path.join(rec.dir, '.smaller-' + process.pid + '-' + Date.now() + '.jpg');
     try {
       await runSips(rec.file, tmp);
-      /* Only a JPEG with a size counts as made (a resizer that wrote something else, or nothing, makes no copy). */
+      /* Only a JPEG with a size, smaller on disk than the original, counts as made (a resizer that wrote something
+         else, or nothing, or a copy no smaller, makes none). */
       const f = headFacts(tmp);
       if (!f || f.type !== 'image/jpeg') return null;
+      if (fs.statSync(tmp).size >= fs.statSync(rec.file).size) return null;
       fs.renameSync(tmp, out);
       return out;
     } catch { return null; } finally {
@@ -90,7 +104,9 @@ function make(rec) {
     }
   });
   queue = job.catch(() => null);
-  return job.catch(() => null);
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), WAIT_MS); if (timer.unref) timer.unref(); });
+  return Promise.race([job.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, wanted, smallerOf, make, setResizer };
+module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, wanted, smallerOf, make, setResizer, setWaitMs };
