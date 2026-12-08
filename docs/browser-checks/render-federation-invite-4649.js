@@ -1189,7 +1189,7 @@ const closeAll = (page) => page.evaluate(() => {
       bold: document.querySelectorAll('#fedinv-until strong').length,
       text: fedInviteText(FEDINV_MADE) }));   // eslint-disable-line no-undef
     check('6708 CONTROL: an unbound code mentions no address (on a done step that was drawn)',
-      unboundText.until.startsWith('It works once') && /Paste this code/.test(unboundText.text) && unboundText.bold === 0
+      unboundText.until.startsWith('It works once') && /Paste the invite code below/.test(unboundText.text) && unboundText.bold === 0
       && !/Kosmos\+ account with/.test(unboundText.until + unboundText.text), JSON.stringify(unboundText));
     check('6681 reopened, the sheet forgets an earlier address: the field is empty and no email is sent',
       sheet.email === '' && posts.length === 1 && !('email' in posts[0].body), JSON.stringify({ email: sheet.email, posts }));
@@ -1708,11 +1708,17 @@ const closeAll = (page) => page.evaluate(() => {
   /* ---------------- slice C: "Copy the invitation" (shot 03 button and line, shot 04 text) ---------------- */
   {
     const ADDR = 'maya.kosmosplus.com';
+    // Who step 1 asks, for each `who` this section passes to invitation() below; a new caller needs its key here.
+    const ASK = { ['Maya Chen (' + ADDR + ')']: 'Maya Chen', 'Maya Chen': 'Maya Chen', [ADDR]: 'whoever sent you this', Someone: 'whoever sent you this' };
     const invitation = (who) => who + ' invited you to the project "Spring launch" on Kosmos.\n'
       + '\n'
-      + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com and sign in to Kosmos+.\n'
+      + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com.\n'
+      // kosmos#10538: who to ask is stated per case: the name alone, else "whoever sent you this" (never an address).
+      + '   Joining needs a Kosmos+ account. If you have one, sign in to Kosmos+. If not, ask ' + (ASK[who] ?? (() => { throw new Error('ASK has no key for ' + who); })())
+      + ' whether they have a sign-up code for you before you sign up.\n'
+      + '   Signing up asks for a six-digit code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one.\n'
       + '2. Go to Projects, press + Add Project, then Join a project.\n'
-      + '3. Paste this code and press Verify:\n'
+      + '3. Paste the invite code below and press Verify:\n'
       + '\n'
       + CODE + '\n'
       + '\n'
@@ -1871,7 +1877,7 @@ const closeAll = (page) => page.evaluate(() => {
 
     // C3: the step words, read out of the invitation that was just copied.
     const m2 = /^2\. Go to Projects, press (.+), then (.+)\.$/m.exec(c1 || '');
-    const m3 = /^3\. Paste this code and press (.+):$/m.exec(c1 || '');
+    const m3 = /^3\. Paste the invite code below and press (.+):$/m.exec(c1 || '');
     const words = m2 && m3 ? [m2[1], m2[2], m3[1]] : null;
     check('C3 setup: the invitation names three step words', !!words && words.length === 3, JSON.stringify(words));
 
