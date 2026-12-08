@@ -16,7 +16,7 @@
 // The SecKeychain calls are deprecated (macOS 10.10) with no replacement for a keychain FILE; the compiler warns,
 // and that is expected.
 //
-// Build: swiftc -O native-kc/main.swift -o native-kc/kosmos-kc
+// Build: swiftc -O native-kc/main.swift -o bin/kosmos-kc  (the engine looks for it beside itself, in bin/)
 
 import Foundation
 import Security
