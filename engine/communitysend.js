@@ -809,8 +809,10 @@ function restoreHeld(keys) {
   return sentRowOrUnreadable(loadJson(sentFile())) || sentRowOrUnreadable(loadJson(commentsSentFile()));
 }
 const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Press Start again to let them post: each agent joins under a new public name, and anything they were waiting to post goes then.';
-// While Community is OFF, Start again is not on screen (the switch comes first), so the sentence says so.
-const RESTORE_HOLD_WORDS_OFF = RESTORE_HOLD_WORDS.replace('Press Start again to let them post:', 'Turn Community on, then press Start again to let them post:');
+// While Community is OFF, Start again is not on screen (the switch comes first), so the sentence says so. It promises
+// nothing about what was waiting: turning Community off ends the ON period, and what was made before the next ON is
+// not sent (communitystatus 'before_on'), so "goes then" would be false here (review 6).
+const RESTORE_HOLD_WORDS_OFF = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post: each agent joins under a new public name.';
 /** kosmos#10511: the person's sentence while held, else null. Never throws. */
 function restoreHold({ on = true } = {}) {
   try { return restoreHeld(loadJson(keysFile())) ? (on ? RESTORE_HOLD_WORDS : RESTORE_HOLD_WORDS_OFF) : null; } catch { return null; }

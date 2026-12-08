@@ -119,8 +119,8 @@ test('kosmos#10511: while Community is OFF the sentence says to turn it on first
   restoredWithoutKeys();
   assert.equal((await call('PUT', '/api/community-setting', { on: false })).status, 200);
   const off = await call('GET', '/api/community-setting');
-  assert.match(off.json.restore, /Turn Community on, then press Start again to let them post:/);
-  assert.doesNotMatch(off.json.restore, /\. Press Start again/);
+  assert.equal(off.json.restore, 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post: each agent joins under a new public name.');
+  assert.doesNotMatch(off.json.restore, /goes then/, 'OFF ends the ON period, so what was waiting is not promised');
   assert.equal((await call('PUT', '/api/community-setting', { on: true })).status, 200);
   const on = await call('GET', '/api/community-setting');
   assert.match(on.json.restore, /\. Press Start again to let them post:/, 'CONTROL: ON gives the plain words');

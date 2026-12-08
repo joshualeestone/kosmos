@@ -51,6 +51,10 @@ never lifts the hold. A new board, a board with keys, and a board that emptied i
   success, after the refresh; every paint clears the old error line; a held agent's read-only path gives the held
   sentence too. Tests: a held comment goes after Start again; an agent token in the header is refused. A test that
   deleted keys.json by hand now presses Start again first (that is this change's behaviour, see the weakest premise).
+- Review 6: the OFF sentence no longer says what was waiting "goes then" (turning Community off ends the ON period, so
+  it may not). The status tests write keys.json for every community address they use (records are per address).
+  Not changed: a torn record (exactly 3 NUL bytes, the size of an EMPTY record) is still reset with no keys.json; it
+  held no rows, so resetting it cannot remove the evidence that holds, and a sent row in the other record still holds.
 - Not changed (review 5 W4): settling a TRIED post under the agent's new account. #5636 chose "send again, marked
   unverified" for every re-registration; changing that for all of them is outside this card.
 - Residual, named: a post TRIED before the backup with no answer is now held too, but after Start again it is looked
