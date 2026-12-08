@@ -50,6 +50,19 @@ class ChatReplyTest {
         assertFalse("a permission prompt", r[0].copy(wayThrough = Chat.WayThrough.PERMISSION).answerable("dana"))
     }
 
+    @Test fun theReplyIsForgottenOnceItsMessageIsNotShown() {
+        val t = Chat.Thread(rows, 0)
+        val at = "2026-10-24T10:00:00.000Z"
+        assertEquals("shown: the strip names it", "Here are pages 1 to 8.", Chat.replyTarget(Chat.Earlier(), t, at, "dana")?.text)
+        assertNull("nothing chosen", Chat.replyTarget(Chat.Earlier(), t, null, "dana"))
+        val moved = Chat.Thread(rows.drop(1), 0)
+        assertNull("the window moved past it: gone, and the screen forgets the Reply", Chat.replyTarget(Chat.Earlier(), moved, at, "dana"))
+        val page = Chat.Earlier(open = true, rows = rows.take(1))
+        assertEquals("on an open earlier page: still shown", "Here are pages 1 to 8.", Chat.replyTarget(page, moved, at, "dana")?.text)
+        assertNull("that page closed: gone", Chat.replyTarget(page.copy(open = false), moved, at, "dana"))
+        assertNull("another agent's chat", Chat.replyTarget(Chat.Earlier(), t, at, "cleo"))
+    }
+
     @Test fun aReplySendsReplyToAndAPlainMessageNone() {
         val reply = Chat.sendRequest(mac, "dana", "tok", "yes", replyTo = "2026-10-24T10:00:00.000Z")!!
         assertEquals("a reply sends reply_to, the message's `at` (the board's form)", "2026-10-24T10:00:00.000Z", reply.body?.get("reply_to"))

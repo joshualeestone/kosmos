@@ -252,7 +252,7 @@ fun ChatScreen(
         mutableStateOf<String?>(null)
     }
     val replying = remember(state.thread, state.earlier, replyingAt, session) {
-        state.thread?.let { t -> replyingAt?.let { at -> Chat.shownRows(state.earlier, t).firstOrNull { it.atRaw == at && it.answerable(session) } } }
+        state.thread?.let { t -> Chat.replyTarget(state.earlier, t, replyingAt, session) }
     }
     // A conversation shown without that message (an earlier page closed, the window moved on) forgets it, so the strip
     // does not come back unasked if the message is shown again.

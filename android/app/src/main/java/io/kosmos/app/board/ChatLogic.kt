@@ -767,6 +767,11 @@ object Chat {
     /** What the chat draws: the earlier rows, then the latest read's. */
     fun shownRows(e: Earlier, t: Thread): List<Row> = if (e.open) e.rows + t.rows else t.rows
 
+    /** kosmos#8046 slice C2: the message a Reply chosen by its `at` answers, while it is shown and may still be answered;
+     *  null once it is not (an earlier page closed, the window moved past it), and the screen then forgets the Reply. */
+    fun replyTarget(e: Earlier, t: Thread, at: String?, session: String): Row? =
+        at?.let { a -> shownRows(e, t).firstOrNull { it.atRaw == a && it.answerable(session) } }
+
     /** kosmos#7265: a read that slid the latest window (a new message pushes the oldest out) would take those rows off the
      *  top of an open chat. The rows that left are kept in the loaded earlier rows from the previous read itself: only
      *  when the two reads overlap by id (the fresh window's first row is the previous one's row at the same position),

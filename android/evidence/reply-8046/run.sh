@@ -69,6 +69,7 @@ launch --es show replying; snap large-replying-end
 longText "Sent to the printer."; tapText "Reply"; "${ADB[@]}" shell input keyevent 111; sleep 1; snap large-strip
 echo "large:"; has large-strip "Replying to Dana: Sent to the printer."; has large-replying-end "Send as a new message"
 "${ADB[@]}" shell settings put system font_scale 1.0
+"${ADB[@]}" logcat -d > $OUT/logcat.txt   # kept, to read a check that went wrong
 echo "FATAL=$("${ADB[@]}" logcat -d | grep -c 'FATAL EXCEPTION')"
 "${ADB[@]}" emu kill; sleep 3; kill $EPID 2>/dev/null
 echo DONE

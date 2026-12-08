@@ -1,7 +1,7 @@
 # reply-8046: Reply and the strip (kosmos#8046 slice C2 part 2, audit item 4)
 
-Stacked on answers-8046 (part 1, the line over a reply), which is not yet merged; this branch's PR targets
-android-shell-8046 once part 1 lands (rebased then). Order agreed with Liu Kang (m8731): header, then Reply with the
+Builds on answers-8046 (part 1, the line over a reply, merged as #10388); this branch's PR targets android-shell-8046,
+rebased onto it after #10392 (search) and #10396 (files) landed. Order agreed with Liu Kang (m8731): header, then Reply with the
 strip, then reactions, one PR each.
 
 ## Finished means

@@ -184,6 +184,8 @@ class ChatFixtureActivity : ComponentActivity() {
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
                         files = if (show == "files") fileOpener else null,
+                        // Logged, so a device check that taps Send as a new message can see that it went.
+                        onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a
