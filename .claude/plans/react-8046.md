@@ -1,7 +1,7 @@
 # react-8046: reactions (kosmos#8046 slice C2 part 3, audit item 4)
 
-Stacked on reply-8046 (part 2), itself on answers-8046 (part 1); this PR targets android-shell-8046 once both land,
-rebased then. Order agreed with Liu Kang (m8731).
+Builds on reply-8046 (part 2, #10461) and answers-8046 (part 1, #10388), both merged; this PR targets
+android-shell-8046, rebased onto 1dabaaa090 as one commit. Order agreed with Liu Kang (m8731).
 
 ## Finished means
 
@@ -30,12 +30,17 @@ rebased then. Order agreed with Liu Kang (m8731).
 
 ## Verified
 
-- 1a0d4bd158, through tools/queued-heavy.sh: Gradle testDebugUnitTest + assembleDebug, TALLY 801 tests, 0 failures
-  (ChatReactTest 17, ChatReplyTest 14, ChatPollerTest 43 passing).
+- 30d88b5b01 (rebased onto android-shell-8046 1dabaaa090, then review round 1), through tools/queued-heavy.sh: Gradle
+  testDebugUnitTest + assembleDebug, TALLY 865 tests, 0 failures (ChatReactTest 17, ChatReplyTest 15, ChatPollerTest
+  43 passing).
 - Same run, emulator (read-only port 5590, headless): pills, the menu's quick row (one row at 1x and 1.5x, the menu one
   width), no reactions on the person's own message, checkable only on the person's own pill; dark and 1.5x; every
-  check YES, FATAL 0. Shots and dumps in android/evidence/react-8046. After it: comments only.
-- Earlier runs (790/0 at 672fcaf972 with the first shots, 800/0 at 0540cb60fc) were on heads since rebased and changed.
+  check as expected (run.sh counts them: CHECKS_WRONG=0), FATAL 0; and the pill under a file message's cards
+  (`--es show reactfiles`, slice E1's rows). Shots and dumps in android/evidence/react-8046. After it: comments and
+  docs only.
+- A message with files gets its pills (tappable on the agent's own) but no long-press menu yet, so no quick reactions
+  and no React with for TalkBack there: they go with E1's file-row menu follow-up (Johnny, m8972), with Reply and Copy.
+- Earlier runs (790/0 at 672fcaf972, 800/0 at 0540cb60fc, 801/0 at 1a0d4bd158) were on heads since rebased.
 - Not run: a toggle on the device (no Mac in the fixture); TalkBack switched on. The bubble's TalkBack actions (Reply,
   React with / Remove your, Copy text, in that order) are not seen on a device: a layout dump does not list custom
   actions. Their labels and order come from Chat.reactActions (unit-tested); the gate (agent's messages only) is read
