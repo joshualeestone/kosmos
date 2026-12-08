@@ -1,5 +1,9 @@
 package io.kosmos.app.board
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -350,6 +354,18 @@ object Chat {
         if (way != WayThrough.DRAFT || name.isEmpty()) return null
         if (!line.startsWith(draftLinePrefix + name)) return null
         return draftLinePrefix.length until draftLinePrefix.length + name.length
+    }
+
+    /** kosmos#8046: a way-through button's line as drawn: the words with the agent's name in [nameStyle] where
+     *  [wayThroughNameAt] finds it, then a space and [opensElsewhereMark]. */
+    fun wayThroughDrawn(way: WayThrough, line: String, name: String, nameStyle: SpanStyle): AnnotatedString = buildAnnotatedString {
+        val at = wayThroughNameAt(way, line, name)
+        if (at == null) append(line) else {
+            append(line.substring(0, at.first))
+            withStyle(nameStyle) { append(line.substring(at)) }
+            append(line.substring(at.last + 1))
+        }
+        append(" " + opensElsewhereMark)
     }
 
     /** kosmos#8046: drawn after a way-through button's words, for "opens elsewhere" (the iPhone's board icon,

@@ -13,21 +13,32 @@ pendread, tables, dictation, then this).
 ## What changes (android/ only)
 
 1. `Chat.wayShown`, `Chat.wayThroughOpensBoard`, `Chat.wayThroughSpoken`, `Chat.wayThroughNameAt`,
-   `Chat.opensElsewhereMark` (ChatLogic.kt): which rows are buttons (a file, unsent words), what TalkBack says (the
-   iPhone's wayWords, verbatim), where the agent's name is marked, and the arrow drawn for "opens elsewhere".
-2. ChatScreen.kt MessageRow: such a row is the iPhone's pill (card fill, the iPhone's light-only hairline edge
-   `pillStroke`, words aligned to the start, the name semibold in the asked colour, then the arrow), clickable with the
-   Button role, TalkBack's name set once with `clearAndSetSemantics` after the click, tap area at least 48dp while the
-   drawn pill keeps its own height. Questions and permissions stay plain text with no action (kosmos#8952).
+   `Chat.wayThroughDrawn`, `Chat.opensElsewhereMark` (ChatLogic.kt): which rows are buttons (a file, unsent words), what
+   TalkBack says (the iPhone's wayWords, verbatim), the drawn line with the agent's name marked, and the arrow drawn for
+   "opens elsewhere".
+2. ChatScreen.kt MessageRow: such a row is the iPhone's pill (card fill, the iPhone's light-only 0.5dp edge
+   `pillStroke`, words aligned to the start, the name semibold in the asked colour, then the arrow), one element in
+   Material's IconButton order: the minimum size first (a 48dp tap area), then the pill's fill, edge, a click with the
+   Button role and an Open label, TalkBack's name set once with `clearAndSetSemantics` (the tap set inside it too, as
+   ChatFileCards), then the padding. Questions and permissions stay plain text with no action (kosmos#8952).
 3. `onOpenBoard` is a required parameter of Conversation and MessageRow, so a missing hookup does not compile.
-4. ChatWayThroughTest: the rule, the iPhone's words, the name range, the palette edge, and a source scan of the wiring.
+4. ChatWayThroughTest: the rule, the iPhone's words, the drawn line and its name span (Chat.wayThroughDrawn), the palette
+   edge, and a source scan of the wiring and the modifier order (each anchor asserted to exist).
+
+## Known differences from the iPhone, stated
+
+- The iPhone draws an unsent draft that has a draft id as its own row (the words, Use and Dismiss, kosmos#8958); Android
+  keeps no draft id yet, so every draft is this pill. Audit item 2 (draft Use/Dismiss) is the follow-up.
+- Question and permission rows stay plain text here; the iPhone draws them as untappable pills (audit item 3.3).
+- The arrow is the character U+2197, where the iPhone draws the arrow.up.forward.square symbol.
 
 ## Rejected
 
 - Drawing question and permission rows as pills too (the iPhone does): wider than the assigned slice; stays with audit
   item 3.3 for later.
 - A Robolectric Compose UI test for the click: the suite has no Compose test rule; adding the dependency is wider than
-  this slice. The wiring is checked by source scan, and two mutations (name dropped, click emptied) turned it red.
+  this slice. The wiring is checked by source scan, and two one-line breakages on the final code (the tap inside the
+  cleared semantics dropped, the click emptied) each failed its own assertion.
 - An icon resource for the board mark: the arrow character needs no asset and is kept out of TalkBack's name.
 
 ## Weakest premise

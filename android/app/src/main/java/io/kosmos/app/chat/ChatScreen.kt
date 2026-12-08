@@ -105,7 +105,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1182,8 +1181,8 @@ private fun MessageRow(
                 // The iPhone's pill: the card fill with its hairline edge (light only), the words, then an arrow for "opens
                 // elsewhere" (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not
                 // read. One element in Material's IconButton order: the minimum size first reserves a 48dp tap area and
-                // centres the pill in it, so the pill and its press highlight keep the pill's size. (TalkBack's focus box
-                // may still be drawn at the 48dp tap area, as for an IconButton; not seen on a device.)
+                // centres the pill in it, so the pill and its press highlight keep the pill's size. (Where TalkBack draws
+                // its focus box, the pill or the 48dp area, was not seen on a device.)
                 val shape = RoundedCornerShape(12.dp)
                 val edge = p.pillStroke
                 Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
@@ -1194,16 +1193,8 @@ private fun MessageRow(
                         // The tap is set inside as well (as ChatFileCards), so clearing the semantics never drops it for TalkBack.
                         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick(label = "Open") { onOpenBoard(); true } }
                         .padding(horizontal = 12.dp, vertical = 9.dp)) {
-                        val at = Chat.wayThroughNameAt(way, line, name)
-                        val drawn = buildAnnotatedString {
-                            if (at == null) append(line) else {
-                                append(line.substring(0, at.first))
-                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)) { append(line.substring(at)) }
-                                append(line.substring(at.last + 1))
-                            }
-                            append(" " + Chat.opensElsewhereMark)
-                        }
-                        Text(drawn, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
+                        Text(Chat.wayThroughDrawn(way, line, name, SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)),
+                            color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
                     }
                 }
             } else {

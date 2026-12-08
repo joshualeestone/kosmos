@@ -79,10 +79,24 @@ class ChatWayThroughTest {
         assertNull(Chat.wayThroughNameAt(Chat.WayThrough.DRAFT, "Something else entirely", "Dana"))
     }
 
-    @Test fun theDrawnLineMarksTheName() {
+    @Test fun theDrawnLineMarksExactlyTheName() {
+        val style = androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        val line = Chat.wayThroughLine(Chat.WayThrough.DRAFT, "Dana Ruiz", open = false)
+        val drawn = Chat.wayThroughDrawn(Chat.WayThrough.DRAFT, line, "Dana Ruiz", style)
+        assertEquals(line + " \u2197", drawn.text)   // the words unchanged, then the arrow
+        val span = drawn.spanStyles.single()
+        assertEquals(style, span.item)
+        assertEquals("Dana Ruiz", drawn.text.substring(span.start, span.end))
+        // A file's line names nobody: no span, the words and the arrow.
+        val file = Chat.wayThroughLine(Chat.WayThrough.ATTACHMENT, "Dana", open = false)
+        val plain = Chat.wayThroughDrawn(Chat.WayThrough.ATTACHMENT, file, "Dana", style)
+        assertEquals(file + " \u2197", plain.text)
+        assertTrue(plain.spanStyles.isEmpty())
+    }
+
+    @Test fun theRowDrawsTheTestedLine() {
         val b = wayBranch(chatScreen())
-        assertTrue(b.contains("val at = Chat.wayThroughNameAt(way, line, name)"))
-        assertTrue(b.contains("withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord))"))
+        assertTrue(b.contains("Text(Chat.wayThroughDrawn(way, line, name, SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord))"))
     }
 
     // MARK: the way a row is shown as (a question the agent waits on can be shown as a permission)
@@ -150,7 +164,7 @@ class ChatWayThroughTest {
             size in 0 until fill && fill < edge && edge < click && !b.substring(size, name).contains("Box("))
         // The pill's padding inside the click and semantics, so the highlight covers the whole pill, not only its words.
         assertTrue("the padding comes last on that element", pad > name && !b.substring(name, pad).contains("Box("))
-        assertTrue("the arrow is drawn after the words", b.contains("append(\" \" + Chat.opensElsewhereMark)"))
+        assertTrue("the arrow is drawn after the words (Chat.wayThroughDrawn, tested)", b.contains("Text(Chat.wayThroughDrawn("))
     }
 
     @Test fun theEdgeIsTheIphonesLightOnlyHairline() {
