@@ -714,11 +714,11 @@ test('respellEveryone: a file whose projects section alone teaches the bare word
 
 test('off a Mac nothing is looked up and the bare word is never chosen, even where everything else would allow it (runs on every host)', () => {
   // A setup that WOULD give the bare word past the platform gate: the CLI alone in the job PATH, the shell agreeing.
-  // On a Mac the gate is stood in as Linux; elsewhere the host itself is the subject.
+  // Linux everywhere but Windows (on a Mac a stand-in, on Linux the host itself); Windows is its own subject.
   const dir = tmp();
   const cli = exe(path.join(dir, 'kosmos'));
   let asked = 0;
-  _bareForTest({ cli, platform: process.platform === 'darwin' ? 'linux' : undefined, plist: () => plistWith(dir), lookup: (_p, done) => { asked += 1; done(null, said(cli, dir)); }, answersFile: null, tmuxDirs: [] });
+  _bareForTest({ cli, platform: process.platform === 'win32' ? 'win32' : 'linux', plist: () => plistWith(dir), lookup: (_p, done) => { asked += 1; done(null, said(cli, dir)); }, answersFile: null, tmuxDirs: [] });
   try {
     kosmosCliShownFor('ada');
     const got = kosmosCliShownFor('ada');
