@@ -258,6 +258,8 @@ const HOST_BRANCH_EXCLUDED = {
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
 // that runs and skips all of its tests is a red: this job is the only place those arms run.
 const ALL_SKIP_OK = {
+  // kosmos#10086: step 1h of the cut (tools/release.sh, bash on a Mac); all 45 tests skip on Windows (run 47989549048, PR #10446).
+  'tools.cut-signin-dates-10086.test.js': 'it runs lines of tools/release.sh, the bash cut script that runs only on a Mac; Windows never cuts',
   'cli.updating-health-10275.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',   // kosmos#10275: the Windows CLI does not read the board pause
   'engine/win32agyreply.e2e.test.js': 'needs a signed-in Antigravity; the runner has none',
   'engine/win32agysignin.e2e.test.js': 'needs Antigravity installed; the runner has none',
