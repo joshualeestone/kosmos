@@ -389,3 +389,60 @@ test('review 8: a ".." after a link goes up from where the link really leads, as
   fs.writeFileSync(path.join(co, '.git'), 'gitdir: lnk/../gitY\n');
   assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: an inside ".." through a link was refused');
 });
+
+test('review 9: a gitdir or commondir with a space at its edge is refused (git opens the folder WITH the space); ordinary ones are not (CONTROL)', async () => {
+  const roots = [path.join(BASE, 'root')];
+  // The reviewer's case 2: a .git file "gitdir: g " and a real folder "g " holding an include.
+  const co = path.join(BASE, 'root', 'r9-space'); fs.mkdirSync(co, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', path.join(co, 'g ')]);
+  execFileSync('git', ['init', '-q', '--bare', path.join(co, 'g')]);
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir: g \n');
+  // CONTROL: git opens the folder with the space.
+  assert.equal(git(co, '--git-dir=' + path.join(co, '.git'), 'rev-parse', '--git-dir').replace(/\n$/, ''), path.join(co, 'g '), 'CONTROL: git trimmed the space');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), 'its .git file names an unusual place');
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir:  g\n');   // two spaces: git reads " g"
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), 'its .git file names an unusual place');
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir: g\n');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: a plain gitdir was refused');
+  // The reviewer's case 3: a linked worktree whose commondir is "../.. ".
+  const main = repo('r9-main', 1);
+  const wt = path.join(BASE, 'root', 'r9-wt');
+  git(main, 'worktree', 'add', '-q', '-b', 'r9', wt);
+  const admin = fs.readFileSync(path.join(wt, '.git'), 'utf8').replace(/^gitdir: /, '').replace(/\n$/, '');
+  assert.equal(await rh.unsafeToOpen(path.join(wt, '.git'), fs, () => 1, roots), null, 'CONTROL: an ordinary linked worktree was refused');
+  fs.writeFileSync(path.join(admin, 'commondir'), '../.. \n');
+  assert.equal(await rh.unsafeToOpen(path.join(wt, '.git'), fs, () => 1, roots), 'its commondir names an unusual place');
+});
+
+test('review 9: a root reached through a link, a linked hook, and a submodule with a space are ordinary; the person\'s own git settings are not read', async () => {
+  const real = path.join(BASE, 'r9-realroot'); fs.mkdirSync(real, { recursive: true });
+  const via = path.join(BASE, 'r9-linkroot'); fs.symlinkSync(real, via);
+  const dir = path.join(real, 'code'); fs.mkdirSync(dir);
+  git(dir, 'init', '-q', '-b', 'main'); commit(dir, 'a.txt');
+  const got = await rh.notOnARemote([{ path: 'lr/code/.git', why: 'git internals' }], 0, [{ name: 'lr', path: via }]);
+  assert.deepEqual(got.repos.map((r) => [r.stored, r.total, r.error]), [['lr/code', 1, undefined]], 'a root through a link refused its checkout');
+  const hooked = repo('r9-hook', 1);
+  fs.writeFileSync(path.join(hooked, 'pre-commit'), '#!/bin/sh\n');
+  fs.symlinkSync('../../pre-commit', path.join(hooked, '.git', 'hooks', 'pre-commit'));
+  assert.equal(await rh.unsafeToOpen(path.join(hooked, '.git')), null, 'a linked hook refused the checkout');
+  fs.symlinkSync('/net/x', path.join(hooked, '.git', 'refs', 'heads', 'l'));
+  assert.equal(await rh.unsafeToOpen(path.join(hooked, '.git')), 'its .git holds a link', 'CONTROL: a link outside hooks/ is still refused');
+  const sub = repo('r9-subsrc', 1);
+  const sup = repo('r9-super', 1);
+  execFileSync('git', ['-C', sup, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'my sub'], { env: ENV, stdio: 'ignore' });
+  assert.equal(await rh.unsafeToOpen(path.join(sup, 'my sub', '.git'), fs, () => 1, [path.join(BASE, 'root')]), null, 'a submodule with a space was refused');
+  // The person's own settings: an include there is never read by the check's git calls.
+  const fakeHome = path.join(BASE, 'r9-home'); fs.mkdirSync(fakeHome);
+  const extra = path.join(BASE, 'r9-extra.gitconfig');
+  fs.writeFileSync(extra, '[kosmosprobe]\n\tread = yes\n');
+  fs.writeFileSync(path.join(fakeHome, '.gitconfig'), '[include]\n\tpath = ' + extra + '\n');
+  // The board's own environment pointed at that home, as it would be for a person whose ~/.gitconfig has the include.
+  const was = process.env.HOME; const wasXdg = process.env.XDG_CONFIG_HOME;
+  process.env.HOME = fakeHome; delete process.env.XDG_CONFIG_HOME;
+  let inv;
+  try { inv = rh.invocation(path.join(hooked, '.git'), ['config', 'kosmosprobe.read']); }
+  finally { process.env.HOME = was; if (wasXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = wasXdg; }
+  const withHome = (env) => spawnSync('git', inv.argv, { env, encoding: 'utf8' }).stdout.trim();
+  if (process.platform !== 'win32') assert.equal(withHome(Object.assign({}, process.env, { HOME: fakeHome })), 'yes', "CONTROL: git reads the person's include when not stopped");
+  assert.equal(withHome(inv.env), '', "the person's own git settings were read");
+});
