@@ -2180,6 +2180,14 @@ check(Board.projectAddable(addAgents, members: addAgents.map { Board.ProjectMemb
 check(Board.projectRemoveAsk("Rex").hasPrefix("Remove Rex from this project?") && Board.projectArchiveAsk("Launch").hasPrefix("Archive Launch?"), "each asks first, naming what it acts on")
 let pausedRows = Board.parseProjects(Data(#"{"projects":[{"id":"a","name":"A","paused":true,"pausedByPerson":true},{"id":"b","name":"B","paused":true}]}"#.utf8))?.projects ?? []
 check(pausedRows.map(\.pausedByPerson) == [true, false], "who paused it is read")
+
+// kosmos#10542: a project joined from another account (the board's `shared` object, a member's link only) says the empty
+// Members line about this person's own agents; an own project, an own-computer join (sharedRoom without shared), a null
+// and a non-object `shared` keep the old line (the controls).
+let joinRows = Board.parseProjects(Data(#"{"projects":[{"id":"g","name":"G","agents":[],"shared":{"owner":null,"description":null}},{"id":"o","name":"O","agents":[]},{"id":"s","name":"S","agents":[],"sharedRoom":true},{"id":"n","name":"N","agents":[],"shared":null},{"id":"t","name":"T","agents":[],"shared":true}]}"#.utf8))?.projects ?? []
+check(joinRows.count == 5, "premise: the five join rows parse")
+check(joinRows.map(\.joinedFromOutside) == [true, false, false, false, false], "joined from outside is read from the shared object only")
+check(joinRows.map(Board.noAgentsLine) == ["None of your agents are on this project yet.", "No agents on this project yet.", "No agents on this project yet.", "No agents on this project yet.", "No agents on this project yet."], "the empty Members line follows it")
 check(Board.projectPausedWhat(byPerson: false) == "An agent paused it. Kosmos is not nudging agents about its tasks or handing them out. Resume it to bring them back.", "an agent's pause says so")
 check(boardPage.contains("'Kosmos is not nudging agents about its tasks or handing them out. Resume it to bring them back.'") && boardPage.contains("'An agent paused it. '"), "review 1: the paused line is the board's own")
 check(Board.projectSaveResult(status: 200, body: Data("not json".utf8)) == .refused("We could not tell whether that saved. Look again in a moment."), "an unreadable 200 is never 'failed'")

@@ -131,7 +131,7 @@ struct ProjectInfoView: View {
             // outside members, all in this one card so the list is not split.
             Section {
                 if project.members.isEmpty {
-                    Text("No agents on this project yet.").foregroundColor(Palette.secondary)
+                    Text(Board.noAgentsLine(project)).foregroundColor(Palette.secondary)
                 }
                 ForEach(project.members, id: \.session) { m in memberRow(m) }
                 Button { addingMember = true } label: {
