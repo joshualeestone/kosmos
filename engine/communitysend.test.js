@@ -2236,7 +2236,8 @@ test('#5171 beta day: leadingChannelWord names a channel only when the first who
 
 /* kosmos#10511: a board restored from a backup that kept the community records but not keys.json (credentials are
    left out of backups on purpose). Registering then would give every agent a second public name, so nothing
-   registers until the person turns Community on knowing that (relink). Controls: a new board, and a board with keys. */
+   registers until the person presses Start again (relink), which creates an empty keys.json. Controls: a new board,
+   a board with keys, and a board that emptied its own keys.json. */
 function restoredWithoutKeys() {
   fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
   fs.writeFileSync(cs._paths.sentFile(), JSON.stringify({ old1: { state: 'sent', agent: 'rho', remoteId: 'r-old-1', sentAt: '2026-10-01T00:00:00.000Z' } }) + '\n');
@@ -2263,15 +2264,35 @@ test('kosmos#10511: Start again (relink) with the switch left ON: the held post 
   assert.equal(registrations(), 0);
   assert.equal(cs.relink(), true);
   assert.equal(cs.restoreHold(), null);
-  assert.ok(fs.existsSync(cs._paths.relinkFile()), 'the re-link is recorded for this service');
+  assert.deepEqual(JSON.parse(fs.readFileSync(cs._paths.keysFile(), 'utf8')), {}, 'Start again creates an empty keys.json');
   await cs.sweep();
   assert.equal(registrations(), 1);
   assert.deepEqual(posts().map((x) => x.body.title), ['held then sent'], 'the post told "later" went once the person chose to start again');
-  await cs.sweep();                             // a key is on file now: the record of the re-link is removed
-  assert.equal(fs.existsSync(cs._paths.relinkFile()), false);
-  assert.equal(cs.relink(), false, 'nothing is held, so nothing is recorded');
-  fs.rmSync(cs._paths.keysFile());              // a later restore, again without keys
-  assert.match(String(cs.restoreHold()), /restored from a backup/, 'a second keyless restore is held again');
+  assert.equal(cs.relink(), false, 'nothing is held, so there is nothing to start again');
+  fs.rmSync(cs._paths.keysFile());              // a later restore, again without keys.json
+  assert.match(String(cs.restoreHold()), /restored from a backup/, 'a second restore without keys.json is held again');
+});
+test('kosmos#10511 control: a board that removed its own last agent (an EMPTY keys.json) is not held, and registers', async () => {
+  restoredWithoutKeys();
+  fs.writeFileSync(cs._paths.keysFile(), '{}\n');
+  await on();
+  assert.equal(cs.restoreHold(), null, 'an empty keys.json is this board\'s own, not a restore');
+  agentPost('rho', { topic: 'after its last agent went', body: 'b' });
+  await cs.sweep();
+  assert.equal(registrations(), 1);
+});
+test('kosmos#10511: a stray save of no agents never creates keys.json (it would lift the hold); Start again does', () => {
+  restoredWithoutKeys();
+  cs._saveJsonForTest(cs._paths.keysFile(), {});
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false);
+  assert.match(String(cs.restoreHold()), /restored/);
+  cs._saveJsonForTest(cs._paths.keysFile(), {}, { relink: true });
+  assert.equal(fs.existsSync(cs._paths.keysFile()), true, 'CONTROL: the relink save does create it');
+});
+test('kosmos#10511: an UNREADABLE record of sent rows holds (the safe side)', () => {
+  restoredWithoutKeys();
+  fs.writeFileSync(cs._paths.sentFile(), 'not json');
+  assert.match(String(cs.restoreHold()), /restored/);
 });
 test('kosmos#10511 control: a new board (no earlier sent rows) registers as before and is never held', async () => {
   await on();

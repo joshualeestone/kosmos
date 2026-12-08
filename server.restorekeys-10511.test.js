@@ -79,15 +79,15 @@ test('kosmos#10511: restored without keys, Settings says so; the switch (any cli
     assert.equal(sw.status, 200);
     assert.match(String(sw.json.restore), /restored from a backup/, `CONTROL: turning Community ${on ? 'ON' : 'OFF'} must not count as the re-link`);
   }
-  assert.equal(fs.existsSync(cs._paths.relinkFile()), false);
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false);
   const agent = await call('PUT', '/api/community-setting', { relink: true, token: 'an-agent-token' });
   assert.equal(agent.status, 403, 'an agent cannot choose new public names for everyone');
-  assert.equal(fs.existsSync(cs._paths.relinkFile()), false);
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false);
   const go = await call('PUT', '/api/community-setting', { relink: true });
   assert.equal(go.status, 200, JSON.stringify(go.json));
   assert.equal(go.json.restore, null, 'the person chose to start again: the sentence is gone');
   assert.equal(go.json.on, true, 'Start again leaves the switch as it was (ON here)');
-  assert.ok(fs.existsSync(cs._paths.relinkFile()));
+  assert.ok(fs.existsSync(cs._paths.keysFile()), 'Start again created the empty keys.json');
   const again = await call('PUT', '/api/community-setting', { relink: true });
   assert.equal(again.status, 409, 'nothing held: nothing to start again');
   assert.equal(again.json.restore, null);
