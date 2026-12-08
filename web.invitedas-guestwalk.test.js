@@ -19,7 +19,7 @@ const nodePath = require('node:path');
 
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 
-function pjRoomRow() {
+function pageFns() {
   // The single bare <script> is the app; non-greedy, so it stops at its own </script> (web.post-receipt.test.js).
   const src = PAGE.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(src, 'the page has no script block');
@@ -43,12 +43,12 @@ function pjRoomRow() {
   return new Function(
     'document', 'window', 'navigator', 'fetch', 'setInterval', 'setTimeout',
     'clearInterval', 'EventSource', 'location', 'localStorage',
-    src[1] + "\nreturn { pjRoomRow, xWho, xReportBody };",
+    src[1] + "\nreturn { pjRoomRow, xWho, xReportBody, pjRoomFilterRows };",
   )(document, window, {}, () => new Promise(() => {}), () => 0, () => 0, () => {},
     function EventSource() {}, window.location, window.localStorage);
 }
 
-const PAGE_FNS = pjRoomRow();
+const PAGE_FNS = pageFns();
 const row = PAGE_FNS.pjRoomRow;
 const ext = (o) => row(Object.assign({ kind: 'external', id: 'x-abffd3b8-95a0-46d6-9f7c-5add8129fba7', fromKind: 'person',
   text: 'Hello from the guest walk', at: '2026-12-08T15:50:57.110Z', external: true, project: 'p1' }, o), { id: 'p1', agents: [] });
@@ -108,4 +108,16 @@ test('the Report mail keeps the sender\'s own name, never the owner\'s private l
   const body = PAGE_FNS.xReportBody({ id: 'x-1', from: 'someone who joined', invited_as: 'Scout', text: 'hi', at: 't' }, 'p1', 'P', '');
   assert.match(body, /^From: someone who joined$/m);
   assert.doesNotMatch(body, /Scout/);
+});
+
+test('room search finds an outside row by the name it shows and by the owner\'s label', () => {
+  const rows = [
+    { kind: 'external', from: 'someone who joined', invited_as: 'Scout', text: 'one' },
+    { kind: 'external', from: 'Dana Ruiz', invited_as: 'Pal', text: 'two' },
+  ];
+  const f = (q) => PAGE_FNS.pjRoomFilterRows(rows, { id: 'p1', agents: [] }, q).map((m) => m.text);
+  assert.deepEqual(f('scout'), ['one']);
+  assert.deepEqual(f('pal'), ['two']);
+  assert.deepEqual(f('dana'), ['two']);
+  assert.deepEqual(f('someone who joined'), [], 'a row is found by words it no longer shows');
 });
