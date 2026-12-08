@@ -150,8 +150,8 @@ function saveAnswers() {
   if (!file) return;
   const out = {};
   for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [], at: a.at, okAt: a.okAt, fails: a.fails || 0, profile: a.profile || '', okProfile: a.okProfile || '' };
-  const tmp = file + '.' + process.pid + '.tmp';
-  try { fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* not made */ } }
+  // Flushed temp-then-rename (kosmos#8718): a crash never leaves the answers empty, only old.
+  try { require('./securewrite').writeSecret(file, JSON.stringify(out), 0o600); } catch { /* kept in memory; asked again next start */ }
 }
 
 function loginShell() {
