@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: stalenudge-9486
-diff_hash: 5bfacc644c20f0c8500bb4ed18bf7ddaa7d8cd53cfc44322c97049cb96c80617
+diff_hash: de216e72514308b9ed9abc23d40a693c25557cf0ea513aaf325dfdac379361d2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T12:30:25Z
+timestamp: 2026-12-08T11:26:41Z
 iterations: 3
 converged: true
 ---
@@ -37,3 +37,8 @@ fresh once per tick only when a send is due. Three blind rounds; round 3 found n
 - Skipping the fresh re-check: 1 fails in each.
 - No busy guard: the not-joined tests fail in 300 ms. A guard never cleared: 2 fail.
 - Not passing fresh through makeTick: 2 fail. The record's live set from the old roster: 1 fails.
+
+### CI fix, 05:26 CST 12-08
+- Rebased onto main (clean). CI was red on fixture-discipline.test.js (hand-built cards in this slice's tests). Fixed in the tests only, with real cards from test-support/fleet; no product line changed.
+- Reviewed blind (Sonnet), 1 round: no blocker. Nits only.
+- pre-pr passed after the fix (see the gate log for this branch).
