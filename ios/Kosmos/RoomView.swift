@@ -2602,12 +2602,13 @@ struct RoomBubble: View {
                     Text(name).font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
                     if row.kind == .external {
                         Text(row.externalAgent ? "External agent" : "External").font(.caption2).foregroundColor(Palette.secondary)
-                        // kosmos#10515: says when the name, or the account, is the owner's own label (the board's .msg-ext-as).
-                        let line = Board.externalWho(row).line
-                        if !line.isEmpty {
-                            Text(line).font(.caption2).foregroundColor(Palette.secondary).lineLimit(1)
-                        }
                     }
+                }
+                // kosmos#10515: the line that says when the name, or the account, is the owner's own label (the board's
+                // .msg-ext-as), on its own row so a long label wraps rather than being cut off.
+                let line = row.kind == .external ? Board.externalWho(row).line : ""
+                if !line.isEmpty {
+                    Text(line).font(.caption2).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let replied {
@@ -2705,7 +2706,9 @@ struct RoomBubble: View {
                         // Never on the person's own post from another of their computers (ownAccount). In the archive view
                         // too: a message the person can read there can be reported (guideline 1.2).
                         report: row.kind == .external && !row.ownAccount ? report : nil,
-                        block: row.kind == .external && !row.ownAccount ? block : nil, blockName: name)
+                        // kosmos#10515: the dialog names what the toast will (ProjectsView.block), as the board's xWho(row, 'this person').
+                        block: row.kind == .external && !row.ownAccount ? block : nil,
+                        blockName: row.kind == .external ? Board.externalWho(row, fallback: "this person").who : name)
         .frame(maxWidth: paneWidth * CGFloat(Board.bubbleShare), alignment: mine ? .trailing : .leading)
     }
 

@@ -2844,6 +2844,20 @@ do {
     check(Board.blockedToastName(Board.externalWho(ext(nil, nil), fallback: "this person").who) == "This person", "kosmos#10515: no name, This person")
     check(boardPage.contains("const opens = blockedWho === 'this person' ? 'This person' : blockedWho === X_JOINED_FALLBACK ? 'Someone who joined' : blockedWho;"),
           "kosmos#10515: the board's toast still sentence-cases the same stand-ins")
+    check(Board.externalWho(ext(nil, nil), fallback: "").who == "Someone outside", "kosmos#10515: an empty fallback is no fallback, as the board's ||")
+    // Two guests on the joining fallback with different labels are two senders, so each post carries its own name; the
+    // same guest twice is one run (CONTROL: the key still groups).
+    let scout = ext("someone who joined", "Scout", id: "x1"), pal = ext("someone who joined", "Pal", id: "x2")
+    check(scout.sender != pal.sender, "kosmos#10515: two labelled guests on the fallback are two senders")
+    check(scout.sender == ext("someone who joined", "Scout", id: "x3").sender, "kosmos#10515: the same labelled guest is one sender")
+    // The views use it (not compiled here, so pinned by text): the shown name, the header line, the Block dialog and toast.
+    let roomView = (try? String(contentsOf: URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO"] ?? ".").appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    let projectsView = (try? String(contentsOf: URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO"] ?? ".").appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(roomView.contains("if row.kind == .external { return Board.externalWho(row).who }"), "kosmos#10515: the room shows an outside row under externalWho")
+    check(roomView.contains("let line = row.kind == .external ? Board.externalWho(row).line : \"\""), "kosmos#10515: the room draws the label's line")
+    check(roomView.contains("blockName: row.kind == .external ? Board.externalWho(row, fallback: \"this person\").who : name")
+          && projectsView.contains("let name = Board.blockedToastName(Board.externalWho(row, fallback: \"this person\").who)"),
+          "kosmos#10515: the Block dialog and its toast name the same person, with the same fallback")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

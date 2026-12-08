@@ -60,7 +60,9 @@ extension Board {
         var sender: String {
             switch kind {
             case .kosmos: return "kosmos|" + id
-            case .external: return "external|" + (from ?? "")
+            // kosmos#10515: the owner's label too, so two guests who share the joining fallback but carry different labels
+            // are never one run under the first one's name (the board never runs outside rows together at all).
+            case .external: return "external|" + (from ?? "") + "|" + (invitedAs ?? "")
             case .post: return byPerson ? "person" : "agent|" + (from ?? "")
             }
         }
@@ -1326,7 +1328,7 @@ extension Board {
         let label = row.invitedAs ?? ""
         let own = (row.from ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let standIn = !label.isEmpty && !row.externalAgent && (own.isEmpty || own == joinedFallback)
-        let who = standIn ? label : (own.isEmpty ? (fallback ?? "Someone outside") : own)
+        let who = standIn ? label : (own.isEmpty ? (fallback.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone outside") : own)
         let line = label.isEmpty ? "" : standIn ? "the name you gave them"
             : (row.externalAgent ? "on the Kosmos you invited as " + label : "invited as " + label)
         return (who, line)

@@ -6,7 +6,9 @@
 ## Calls
 - `Board.RoomRow.invitedAs`, read from the room route's `invited_as` (trimmed; blank or not a string is none).
 - `Board.externalWho(row, fallback:)` mirrors the board's xWho exactly: the label stands in for a person with no name or with the joining fallback, never for an agent; otherwise it goes on the line beside the name. `Board.joinedFallback` is the joining side's string.
-- RoomView: an outside row's name is `externalWho(...).who` (so the avatar's initial, the Block dialog and the reply line follow); the header shows the line beside "External", as the board's `.msg-ext-as`.
+- RoomView: an outside row's name is `externalWho(...).who` (so the avatar's initial and the reply line follow); the label's line is drawn on its own row under the name, wrapping, as the board's `.msg-ext-as` wraps. The Block dialog names `externalWho(row, fallback: "this person").who`, the same as the toast and as the board's dialog.
+- The run key (`RoomRow.sender`) for an outside row now includes the label, so two guests who share the joining fallback are never one run under the first one's name.
+- Not changed: a reply to a guest still starts its draft with `@` and the raw sender name (the mention addresses the sender; the label is private to the owner).
 - `Board.roomFilter`: an outside row is found by the shown name plus the label, never by the explanation line, as the board's external arm of pjRoomFilterRows.
 - Block toast: the name the Block dialog showed, its lower-case stand-ins sentence-cased, as the board's toast.
 - The card's comment suggested the route's 200 `name`. Rejected: the board's toast uses the dialog's name, not the route's, so preferring the route's would make the phone differ from the web. What would change this: the board's toast switching to the route's name.
@@ -17,4 +19,4 @@
 ios/LogicTests/room: the board's own xWho cases, decoding, search arms, the toast name, and pins on the board's xWho, search arm, toast and X_JOINED_FALLBACK, plus server.js's fallback.
 
 ## Weakest premise
-RoomView.swift and ProjectsView.swift are not compiled by the logic suite; only the iOS CI app build compiles them. The changes there are small (one name call, one Text in a ViewBuilder with a `let`, one line in block()).
+That matching the board's name, line, run key and dialog fallback is the whole of parity: other phone surfaces that name an outside sender (notifications, the reply mention) still use the sender's own name. RoomView.swift and ProjectsView.swift are not compiled by the logic suite, only by the iOS CI app build; their lines are pinned by text in the room suite.
