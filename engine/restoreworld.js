@@ -498,6 +498,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       if (held.length) because = 'this backup holds no list of rooms, so only the direct messages and settings were restored';
     }
   }
+  const restoredHere = new Set();
   for (const rel of files) {
     beat();
     if (!bb.allowed(rel)) { left++; continue; }
@@ -513,16 +514,24 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       if (!inside(fs.realpathSync(path.dirname(to)), fs.realpathSync(dataDir))) { left++; continue; }
       let there = true;
       try { fs.lstatSync(to); } catch { there = false; }
+      // Slice 2 (review 2): one picture of the person at a time. you.js reads whichever picture.* it lists first, so a
+      // restored one never goes beside one the new Kosmos already has.
+      if (!there && rel.startsWith('you-avatar/')) {
+        try { there = fs.readdirSync(path.join(dataDir, 'you-avatar')).some((n) => n.startsWith('picture.') && !restoredHere.has('you-avatar/' + n)); } catch { /* none */ }
+      }
       if (there) { left++; continue; }
       if (rel === 'settings.json') {
-        // Slice 2: written without the onboarding flag (bb.ONBOARDING_KEYS), so the new computer shows its own first run.
+        // Slice 2: only the person's own choices (bb.SETTINGS_KEYS), so this computer's state (its onboarding flag, the
+        // diagnostics switch) is the new computer's own.
         let s = null;
         try { s = JSON.parse(fs.readFileSync(path.join(src, 'settings.json'), 'utf8')); } catch { s = null; }
         if (!s || typeof s !== 'object' || Array.isArray(s)) { left++; continue; }
-        for (const k of bb.ONBOARDING_KEYS) delete s[k];
-        store.saveFlushed(to, JSON.stringify(s, null, 2));
+        const kept = {};
+        for (const k of bb.SETTINGS_KEYS) if (Object.prototype.hasOwnProperty.call(s, k)) kept[k] = s[k];
+        store.saveFlushed(to, JSON.stringify(kept, null, 2));
         try { fs.unlinkSync(path.join(src, 'settings.json')); } catch { /* shown as kept */ }
       } else renameRetrying(path.join(src, ...rel.split('/')), to);
+      restoredHere.add(rel);
       restored++;
     } catch { left++; }
   }

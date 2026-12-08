@@ -622,9 +622,16 @@ test('a room log with no whole line yet is skipped and says so; a non-log file i
 
 /* Slice 2: the person's settings on computer A, beside what must never go. */
 function withSettings(a) {
-  fs.writeFileSync(path.join(a.root, 'settings.json'), JSON.stringify({ timezone: 'America/Chicago', textSize: 'large', tasksTabShown: true, tasksTabShownAt: '2026-12-01T00:00:00Z' }));
-  fs.writeFileSync(path.join(a.root, 'you.json'), JSON.stringify({ about: 'I run a small bookshop.' }));
-  fs.writeFileSync(path.join(a.root, 'agent-language.json'), JSON.stringify({ language: 'fr' }));
+  // this computer's state beside the person's choices: only the choices may come back (review 2).
+  fs.writeFileSync(path.join(a.root, 'settings.json'), JSON.stringify({ timezone: 'America/Chicago', textSize: 'large', showDiagnostics: true,
+    tasksTabShown: true, tasksTabShownAt: '2026-12-01T00:00:00Z', laterMachineKey: 'x', updatedAt: '2026-12-01T00:00:00Z' }));
+  // About you and the language, written by the board's own modules so their shapes are the real ones (review 2).
+  a.lang = inBoard(a.roots, `
+    const you = require(E + '/you'), pl = require(E + '/personlanguage');
+    you.save({ name: 'Ann', does: 'runs a small bookshop', know: 'Closed on Mondays.' });
+    const tag = pl.CHOICES.find((c) => c.tag !== 'en').tag;
+    if (!pl.setChoice(tag).ok) throw new Error('setChoice');
+    return tag;`);
   fs.mkdirSync(path.join(a.root, 'you-avatar'), { recursive: true });
   fs.writeFileSync(path.join(a.root, 'you-avatar', 'picture.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
   for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json', 'instruction-adds.json']) fs.writeFileSync(path.join(a.root, n), '{"on":true}');
@@ -637,11 +644,15 @@ test('slice 2: the person\'s settings and picture come back on a second computer
   const { r } = await restoreOnB(b, a);
   const dataDir = path.join(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world).AGENT_WORKFORCE_DATA, 'Kosmos');
   const s = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8'));
-  assert.equal(s.textSize, 'large');
-  assert.equal(s.tasksTabShown, undefined, 'this computer\'s onboarding flag came back');
-  assert.equal(s.tasksTabShownAt, undefined);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'you.json'), 'utf8')).about, 'I run a small bookshop.');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'agent-language.json'), 'utf8')).language, 'fr');
+  assert.deepEqual(s, { timezone: 'America/Chicago', textSize: 'large' }, 'this computer\'s state came back with the choices');
+  // Read back on B by the board's own modules.
+  const back = inBoard(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world), `
+    const you = require(E + '/you'), pl = require(E + '/personlanguage');
+    return { you: you.read(), lang: pl.readChoice() };`);
+  assert.equal(back.you.state, 'saved', JSON.stringify(back.you));
+  assert.equal(back.you.you.does, 'runs a small bookshop');
+  assert.equal(back.you.you.know, 'Closed on Mondays.');
+  assert.deepEqual([back.lang.ok, back.lang.choice], [true, a.lang], JSON.stringify(back.lang));
   assert.ok(fs.existsSync(path.join(dataDir, 'you-avatar', 'picture.png')));
   for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json', 'instruction-adds.json']) {
     assert.equal(fs.existsSync(path.join(dataDir, n)), false, `${n} came back`);
@@ -692,4 +703,34 @@ test('slice 2 wiring: the personal backup takes settings only while its words na
     assert.equal(only().includes('settings.json'), true);
     assert.equal((tick.rootsForMode(tick.hereMode()).built.roots.find((r) => r.name === 'board')), undefined, 'a company backup took settings');
   } finally { [pb.wordsNameRooms, pb.wordsNameSettings] = was; }
+});
+
+test('slice 2: a settings-only backup restores the settings on their own, and says why the rooms did not come', async () => {
+  const a = withSettings(makeA());
+  const b = await backUp(a, { groups: { rooms: false, settings: true } });
+  assert.equal(b.built.roots.find((x) => x.name === 'board').only.some((rel) => !board.isSettings(rel)), false, 'premise: settings only');
+  const r = await pr.restoreFiles({ key: b.row.key }, { ...b.opts, memberName: 'Ann' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const dataDir = path.join(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world).AGENT_WORKFORCE_DATA, 'Kosmos');
+  assert.ok(fs.existsSync(path.join(dataDir, 'settings.json')));
+  assert.ok(fs.existsSync(path.join(dataDir, 'you.json')));
+  assert.equal(fs.existsSync(path.join(dataDir, 'projects.json')), false);
+});
+
+test('slice 2: one picture of the person at a time, and a settings.json that is not an object is left', () => {
+  const w = restored();
+  fs.mkdirSync(path.join(w.restoreDir, 'board', 'you-avatar'), { recursive: true });
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'you-avatar', 'picture.png'), 'old');
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'settings.json'), '[1,2]');
+  fs.mkdirSync(path.join(w.dataDir, 'you-avatar'));
+  fs.writeFileSync(path.join(w.dataDir, 'you-avatar', 'picture.jpg'), 'new');
+  restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.deepEqual(fs.readdirSync(path.join(w.dataDir, 'you-avatar')), ['picture.jpg'], 'a second picture went beside the one there');
+  assert.equal(fs.existsSync(path.join(w.dataDir, 'settings.json')), false, 'a settings.json that is not an object was written');
+  // CONTROL: with no picture there, the restored one comes back.
+  const c = restored();
+  fs.mkdirSync(path.join(c.restoreDir, 'board', 'you-avatar'), { recursive: true });
+  fs.writeFileSync(path.join(c.restoreDir, 'board', 'you-avatar', 'picture.png'), 'old');
+  restoreworld.finishBoard(c.restoreDir, c.dataDir, c.projectsDir, () => {}, c.world);
+  assert.deepEqual(fs.readdirSync(path.join(c.dataDir, 'you-avatar')), ['picture.png']);
 });

@@ -49,8 +49,9 @@ const ORIGIN = 'backup-origin.json';
    blocks. A file a person posted (attachments/) is not one of them, whatever its name (review 2). A path, or a folder
    ending in '/'. */
 const LINE_BLOCKS = Object.freeze(['messages.jsonl', 'messages.ids.jsonl', 'task-chats/']);
-/* Whether a path is the person's direct messages with their agents rather than a room's (review 3): these alone come
-   back when a backup holds no list of rooms, since a room's posts with no room to show them in are not a restore. */
+/* Whether a path belongs to no room (review 3): the direct messages with agents, and (slice 2) the person's settings.
+   These alone come back when a backup holds no list of rooms, since a room's posts with no room to show them in are
+   not a restore. */
 function directOnly(rel) {
   return rel === 'dm-seen.json' || rel.startsWith('attachments/agent/') || /^chats\/direct\.\./.test(rel) || isSettings(rel);
 }
@@ -65,9 +66,9 @@ const FOLDERS = Object.freeze([
   'attachments/project',  // files posted in rooms
   'attachments/agent',    // files sent in direct messages
 ]);
-/* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none holds one). settings.json holds the
-   keys POST /api/settings accepts plus one onboarding flag (tasksTabShown, engine/tasks.js), which a restore strips
-   (ONBOARDING_KEYS). Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
+/* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none is stored there by Kosmos; you.json and
+   policy.json hold text the person typed, which the snapshot scans like any file). settings.json comes back with
+   SETTINGS_KEYS only. Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
    with the brake off comes back off, the person's own choice; restored agents stay stopped until they are turned on.
    Left out (review 1): instruction-adds.json, which is not a setting: it holds proposals one agent wrote for another
    and an Undo copy of an agent's earlier instructions, keyed by agent name, so a new agent of the same name would
@@ -81,8 +82,11 @@ const SETTINGS_FILES = Object.freeze([
   'policy.json',            // AI policies (engine/policy.js)
   'limits.json',            // usage limits (engine/limits.js)
 ]);
-const SETTINGS_FOLDERS = Object.freeze(['you-avatar']);
-const ONBOARDING_KEYS = Object.freeze(['tasksTabShown', 'tasksTabShownAt']);   // this computer's, not the person's   // the person's picture (engine/you.js AVATAR_DIR)
+const SETTINGS_FOLDERS = Object.freeze(['you-avatar']);   // the person's picture (engine/you.js AVATAR_DIR)
+/* settings.json comes back with only these keys (review 2: an allowlist, so a key added later for this computer's own
+   state never rides along): the person's choices POST /api/settings takes. Not showDiagnostics, which server.js keeps
+   as this computer's, nor tasksTabShown(At), the onboarding flag engine/tasks.js writes, nor updatedAt. */
+const SETTINGS_KEYS = Object.freeze(['timezone', 'autohandoff', 'setupAssistant', 'waitingBadge', 'yourDay', 'textSize']);
 function isSettings(rel) {
   return SETTINGS_FILES.includes(rel) || SETTINGS_FOLDERS.some((f) => rel.startsWith(f + '/') && rel.length > f.length + 1);
 }
@@ -205,4 +209,4 @@ function repointProjects(text, o) {
   return { text: JSON.stringify(data, null, 2), moved, missing };   // as projects.writeAll writes it
 }
 
-module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, SETTINGS_FILES, SETTINGS_FOLDERS, ONBOARDING_KEYS, isSettings, wordsNameSettings, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };
+module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, SETTINGS_FILES, SETTINGS_FOLDERS, SETTINGS_KEYS, isSettings, wordsNameSettings, allowed, directOnly, rootFor, wordsName, writeOrigin, repointProjects };
