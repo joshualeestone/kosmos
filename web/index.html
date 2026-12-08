@@ -70253,8 +70253,8 @@ function chooseCreatePath(path, how) {
 let MARKET_ON = false;
 let MARKET_GEN = 0;
 let MARKET_KEY = null;   // the team whose detail is open, so Back returns to its tile
-/* kosmos#10414 (Mona, 03:41 on #10403): the open team's Kosmos+ answer from its detail ({ required, have, reason?, because? },
-   on a workflow team only), so Add leads someone without Kosmos+ to it before any setup question, not to a 403 at Go. */
+/* kosmos#10414 (Mona, 03:41 on #10403): the open team's Kosmos+ answer from its detail ({ required, have, reason?, because? }),
+   sent for any team the lock covers, so Add leads someone without Kosmos+ to it before any setup question, not to a 403 at Go. */
 let MARKET_PLUS = null;
 /* Where each Back goes is decided when the step is entered, never from MARKET_ON when Back is pressed: the switch is
    read again on every open, so it can change between the two. TEAM_VIA_MARKET: the Team step was reached from the
