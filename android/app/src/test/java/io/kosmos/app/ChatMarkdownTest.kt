@@ -181,6 +181,11 @@ class ChatMarkdownTest {
         // a CJK character before the mark is not a word character, so the italics hold.
         assertEquals(listOf(Chat.Span.Text("caf\u00E9"), Chat.Span.Text("x", italic = true)), Chat.spans("caf\u00E9_x_"))
         assertEquals(listOf(Chat.Span.Text("\u65E5\u672C"), Chat.Span.Text("x", italic = true)), Chat.spans("\u65E5\u672C*x*"))
+        // A link inside the marks stays a link, as on the board (links first, emphasis around them).
+        assertEquals(listOf(Chat.Span.Text("see ", italic = true), Chat.Span.Link("https://x.example/a", "https://x.example/a")),
+            Chat.spans("*see https://x.example/a*"))
+        assertEquals(listOf(Chat.Span.Link("the docs", "https://x.example/d"), Chat.Span.Text(" now", bold = true)),
+            Chat.spans("__[the docs](https://x.example/d) now__"))
         // Control: a single star or underscore with no partner stays as typed.
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }

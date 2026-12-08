@@ -1155,7 +1155,9 @@ private fun MessageRow(
                 val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }
                 CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions,
                     links = remember(r.text) { ChatMarkdown.tableMessageLinks(r.text) }) { actions ->
-                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions, spoken = spoken, linkActions = false)
+                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions, spoken = spoken,
+                        // CopyMenu offers a table message's links with Copy text, but only on a row it has text for.
+                        linkActions = Chat.copyText(r) == null)
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
@@ -1548,9 +1550,10 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
         return
     }
     val cellText = remember(p, open) { { s: String -> messageText(s, p, open) } }
-    val said = spoken ?: remember(text) { ChatMarkdown.messageSpoken(text) }
+    val own = remember(text) { ChatMarkdown.messageSpoken(text) }
+    val said = spoken ?: own
     // Its links as actions, here when the caller has no CopyMenu to offer them (a message still sending, the words above
-    // a message's files); a kept message's CopyMenu offers them with Copy text (linkActions = false).
+    // a message's files, a row CopyMenu has no text for); otherwise CopyMenu offers them with Copy text.
     val links = remember(text) { ChatMarkdown.tableMessageLinks(text) }
     val linkActs = if (!linkActions) emptyList() else
         ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { open(url); true } }

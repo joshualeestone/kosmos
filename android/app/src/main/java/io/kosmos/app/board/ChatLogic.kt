@@ -1051,9 +1051,11 @@ object Chat {
                 g[3] != null -> out.add(Span.Text(g[3]!!.value, bold = true))
                 g[4] != null -> out.add(Span.Text(g[4]!!.value, code = true))
                 g[5] != null -> out.add(Span.Text(g[5]!!.value, strike = true))
-                g[6] != null -> out.add(Span.Text(g[6]!!.value, bold = true))
-                g[7] != null -> out.add(Span.Text(g[7]!!.value, italic = true))
-                g[8] != null -> out.add(Span.Text(g[8]!!.value, italic = true))
+                // What the marks hold is read again, so a link inside stays a link (the board holds links first and
+                // puts the emphasis around them).
+                g[6] != null -> spans(g[6]!!.value).forEach { out.add(if (it is Span.Text) it.copy(bold = true) else it) }
+                g[7] != null -> spans(g[7]!!.value).forEach { out.add(if (it is Span.Text) it.copy(italic = true) else it) }
+                g[8] != null -> spans(g[8]!!.value).forEach { out.add(if (it is Span.Text) it.copy(italic = true) else it) }
                 else -> {
                     // A sentence's closing punctuation is not part of the address.
                     var url = g[9]!!.value
