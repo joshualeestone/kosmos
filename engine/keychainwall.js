@@ -78,7 +78,11 @@ const path = require('path');
 const store = require('./store');
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
-/* Everything allowed except the one folder. The folder is a parameter, never spliced into the text, as
+/* The system's log folders the profile refuses (kosmos#10260; see the rule below). The rule is built from this list,
+   so the profile and the test that pins it read one copy. */
+const LOG_FOLDERS = ['/private/var/db/diagnostics', '/private/var/db/powerlog'];
+/* Everything allowed except what the rules below refuse: the Keychains folder, other processes' environments and
+   job lists, and the log folders above. The Keychains folder is a parameter, never spliced into the text, as
    engine/pdfpages.js does: a path with a quote or a parenthesis in it cannot change the profile. */
 const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath (param "KEYCHAINS")))'
   /* Other processes' environments: this sysctl rule, in the PREFIX form with its trailing dot (the plain name does
@@ -94,20 +98,20 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
   + '(allow process-info-listpids)'
   + '(deny process-info* (target others))'
   + '(allow process-info* (target same-sandbox))'
-  /* kosmos#10260: the system's own log store and the power log. They are plain files outside the Keychains
-     folder that an admin user's programs can open, and they hold what every process on the computer logged
-     (names, paths, whatever a program chose to print). This refuses the stored files only (reads and listing
+  /* kosmos#10260: the system's own log store and the power log, plain files outside the Keychains folder. The log
+     store (diagnostics, root:admin 0750) holds what every process on the computer logged (names, paths, whatever a
+     program chose to print), and an admin user's programs can open it. The power log (powerlog, world-readable)
+     holds power and app-usage records, and EVERY user's programs can open it, so for a user who is not an admin this
+     rule is the only thing that closes it. This refuses the stored files only (reads and listing
      tested; writes refused too but not testable, since the folders' own permissions already refuse them). The
      live stream comes from a system service this profile allows; `log stream` and `log show` refuse to run
      behind a sandbox by their own check (exit 64), which is the program's choice, not this wall's.
-     Literal paths, not parameters: they are the system's, the same on every Mac, and hold no character a profile
-     could misread. Measured cost (2026-12-06): Codex and the Gemini CLI start and run a turn as far as the API's
+     Literal paths from LOG_FOLDERS, not parameters: they are the system's, the same on every Mac, and hold no
+     character a profile could misread. Measured cost (2026-12-06): Codex and the Gemini CLI start and run a turn as far as the API's
      answer the same with these refused; Grok and agy start the same. NOT measured: a signed-in Grok turn, and
      which of these files any tool opens (this system's log records no sandbox refusal, so that cannot be watched
      without root). */
-  + '(deny file-read* file-write* (subpath "/private/var/db/diagnostics") (subpath "/private/var/db/powerlog"))';
-/* The folders the rule above names, for the test that pins it. */
-const LOG_FOLDERS = ['/private/var/db/diagnostics', '/private/var/db/powerlog'];
+  + `(deny file-read* file-write* ${LOG_FOLDERS.map((f) => `(subpath "${f}")`).join(' ')})`;
 const RUNNERS = ['codex', 'grok'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
