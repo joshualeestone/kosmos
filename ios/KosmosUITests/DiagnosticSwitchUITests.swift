@@ -10,8 +10,8 @@ final class DiagnosticSwitchUITests: XCTestCase {
     // Review 8: the Settings test turns the real switch. If it failed midway the switch could stay on, and a later class that
     // closes a chat would meet a card. One launch that forgets the stored value puts the simulator back.
     // kosmos#9889 (Mac minutes): only that test, which registers it. The other two give the value as a launch argument, which
-    // the app reads over its stored value for that launch only and never writes back (the switch in Settings is the one
-    // writer, SettingsView's @AppStorage), so they leave nothing to forget; this relaunch ran after them too, two launches a run.
+    // the app reads over its stored value for that launch only and never writes back (the switch in Settings is the one thing
+    // that sets it, SettingsView's @AppStorage), so they leave nothing to forget; this relaunch ran after them too, two launches a run.
     private func forgetTheStoredSwitchAfterwards() {
         addTeardownBlock {
             let app = XCUIApplication()
@@ -64,8 +64,8 @@ final class DiagnosticSwitchUITests: XCTestCase {
     private func backToAgents(_ app: XCUIApplication) {
         let agents = app.tabBars.buttons["Agents"]
         // kosmos#9889 (Mac minutes): a fast flick, which coasts, in place of a plain swipe. Each gesture costs about 3 s whatever it
-        // covers (XCUITest waits for the list to rest), and plain swipes took three or four here, twice a test. Going back up
-        // a flick cannot overshoot: the top of Settings is where the full bar returns. (Going down to the switch keeps plain
+        // covers (XCUITest waits for the list to rest; measured on a local iPhone 17e), and plain swipes took three or four here, twice a test. Going back up
+        // a flick cannot overshoot: any scroll toward the top brings the full bar back (.onScrollDown), and past the top it bounces. (Going down to the switch keeps plain
         // swipes, which stop near it; a flick could carry the switch past the screen.) The loop still looks before each one.
         for _ in 0..<6 where !agents.exists { app.swipeDown(velocity: .fast) }
         XCTAssertTrue(agents.waitForExistence(timeout: 5), "no Agents tab to go back to")
