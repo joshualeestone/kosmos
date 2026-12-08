@@ -336,4 +336,6 @@ test('#10454: a heredoc line with many redirections and a failing tail is read i
   assert.equal(kr.kosmosCallOf(c), null);
   assert.ok(Date.now() - t < 200, 'took ' + (Date.now() - t) + ' ms');
   assert.equal(kr.kosmosCallOf("kosmos post --stdin r <<'E' >/dev/null 2>&1\nhi\nE"), 'post', 'the measured shape still reads');
+  assert.equal(kr.kosmosCallOf('kosmos post --stdin r <<E &>/dev/null\nx\nE'), 'post');
+  assert.equal(kr.kosmosCallOf('kosmos post --stdin r <<E >>log.txt\nx\nE'), 'post');
 });
