@@ -20,6 +20,7 @@
 - **Mac only:** the record is read only on a Mac (the app that writes it is the Mac app), though `installRoot()` also answers on Windows.
 - **Where the file is read from:** from `installRoot()`, the installed Kosmos home the app also uses (`~/.local/share/kosmos`). A source checkout or worktree reads nothing, so a developer's app run never reaches the report.
 - **Bounded reads:** at most 4096 bytes, and `at` from 2026 to an hour past now, on a whole minute, so a corrupt file costs nothing and carries no other data.
+- **`unknown` goes to the coordinator as is:** its `one_of` already turns any string off a list into `unknown`, so slice 2 needs no extra value for it.
 - **Never throws:** the module's existing promise holds. Any failure sends no `appLast`, and the report builds as before.
 
 ## Rejected
