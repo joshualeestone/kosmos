@@ -71,6 +71,17 @@ tapDesc "Add an emoji"; sleep 1; tapDesc "🤗"; echo "box after a pick with the
 tapDesc "Back to the keyboard"; sleep 1.5; "${ADB[@]}" shell input keyevent 123; sleep 0.5
 "${ADB[@]}" shell input keycombination 59 21; "${ADB[@]}" shell input keycombination 59 21; sleep 0.5
 tapDesc "Add an emoji"; sleep 1; tapDesc "😎"; echo "box after a pick over a selection: [$(box)] (expect Thanks, that looks right😀😄🤗😎)"
+# A tap in the box closes the panel and brings the keyboard back; then the panel is opened again for Back.
+dump tapbox; b=$(python3 - "$OUT/tapbox.xml" <<'PY2'
+import sys,re
+x=open(sys.argv[1]).read()
+n=[n for n in re.findall(r'<node [^>]*>',x) if 'android.widget.EditText' in n]
+a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]+)"',n[0]).group(1)))) if n else None
+print((a[0]+a[2])//2,(a[1]+a[3])//2) if a else print('NONE')
+PY2
+); echo "tap the box at $b"; [ "$b" != NONE ] && "${ADB[@]}" shell input tap ${=b}; sleep 1.5; snap tapped-box
+echo "a tap in the box (expect YES, no):"; has tapped-box "Add an emoji"; has tapped-box "Back to the keyboard"; echo "  $(ime) (expect true)"
+tapDesc "Add an emoji"; sleep 1
 "${ADB[@]}" shell input keyevent 4; sleep 1; snap back
 # The keyboard symbol is the panel's own (the box's words hold emoji too, so an emoji says nothing here).
 echo "Back closes the panel, not the chat (expect YES, YES, no):"; has back "Add an emoji"; has back "Dana"; has back "Back to the keyboard"
