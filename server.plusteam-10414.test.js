@@ -152,6 +152,27 @@ test('#10414 CONTROL: a subscriber builds the workflow team through the same rou
   assert.equal(r.json.specs.length, 2);
 });
 
+/* #10414 with #10405 (review of the rebase onto #10459): a refused call that carries setup answers and a project
+   writes no answers file, because the lock answers before the answers are checked or kept. CONTROL: the same call from
+   a subscriber writes the file, so the absence above is not a test that cannot see one. */
+test('#10414: the lock refuses before any setup answer is kept (CONTROL: the same call from a subscriber keeps them)', async () => {
+  const projects = require('./engine/projects');
+  const p = await call('POST', '/api/projects', { name: 'Payables 10414' });
+  const projectId = (p.json && (p.json.project ? p.json.project.id : p.json.id));
+  assert.ok(projectId, 'CONTROL: the project was made: ' + JSON.stringify(p.json));
+  const file = path.join(projects.readAll().find((x) => x.id === projectId).folder, 'setup-answers-payables.md');
+  const body = { names: { lead: 'Ada', clerk: 'Bo' }, project: projectId, setup: { erp: 'Xero' } };
+  plus(NOT_A_MEMBER);
+  const no = await call('POST', '/api/teams/seeded/payables/specs', body);
+  assert.equal(no.status, 403, JSON.stringify(no.json));
+  assert.equal(no.json.reason, 'not-plus');
+  assert.equal(fs.existsSync(file), false, 'a refused call keeps no answers');
+  plus(SUBSCRIBER);
+  const yes = await call('POST', '/api/teams/seeded/payables/specs', body);
+  assert.equal(yes.status, 200, JSON.stringify(yes.json));
+  assert.match(fs.readFileSync(file, 'utf8'), /^- erp: Xero$/m, 'CONTROL: the same call from a subscriber keeps them');
+});
+
 test('#10414: the free team builds for everyone, signed in or not', async () => {
   for (const who of [SIGNED_OUT, NOT_A_MEMBER, SUBSCRIBER]) {
     plus(who);
