@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
@@ -1164,7 +1165,8 @@ private fun MessageRow(
                 val shape = RoundedCornerShape(12.dp)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.clip(shape).clickable(role = Role.Button, onClick = onOpenBoard)
-                        .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
+                        // The tap is set inside as well (as ChatFileCards), so clearing the semantics never drops it for TalkBack.
+                        .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { onOpenBoard(); true } }
                         .minimumInteractiveComponentSize(),
                         contentAlignment = Alignment.Center) {
                         val edge = p.pillStroke
