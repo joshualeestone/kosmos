@@ -25,6 +25,9 @@ object LinkPreview {
 
     private val HTTP = Regex("^https?://")   // case-sensitive, as the iPhone's
     private val AUTHORITY = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)")
+    /** RFC 3986's unreserved and reserved characters, and % for an escape. */
+    private val URL_CHARS: Set<Char> =
+        (('A'..'Z') + ('a'..'z') + ('0'..'9') + "-._~:/?#[]@!$&'()*+,;=%".toList()).toSet()
 
     /** parseLinkPreview: an http(s) address with a host; at least a title, words or a picture; the title falls back to
      *  the address and the site to its host (with its port); the words capped as the iPhone caps them. */
@@ -32,6 +35,10 @@ object LinkPreview {
         val o = raw as? Map<*, *> ?: return null
         val s = o["url"] as? String ?: return null
         if (!HTTP.containsMatchIn(s)) return null   // case-sensitive, as the iPhone's
+        // Only characters an address may carry: a backslash, a space, a quote or a control character is no card. Swift's
+        // URL(string:) refuses such an address, and a browser may read it differently from hostOf (a backslash is a
+        // slash to Chrome), so a card could name one site and open another.
+        if (!s.all { it in URL_CHARS }) return null
         val host = hostOf(s) ?: return null
         fun words(key: String, cap: Int): String? {
             val w = (o[key] as? String)?.trim() ?: return null

@@ -26,12 +26,16 @@ no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): ow
 1. board/LinkPreview.kt (pure, unit-tested): `Preview` and `parse`, `host`, `siteLine`, `spoken`, `imageRequest`
    (https Mac, the unfurl prefix, ChatFiles.isBoardPath), `sampleSize` for a 900 px longer side, and `Pictures`, the
    cap-12 newest-kept store with its asked set and a generation that a drop moves.
-2. Chat.Row and Rooms.Row gain `preview`, parsed from the row (room: post rows only).
-3. chat/LinkPreviewCard.kt: the card, drawn under the bubble in the chat and under a post in the room; opens the address
+2. Chat.Row and Rooms.Row gain `preview`, parsed from the row (room: post rows only). An address with a character
+   outside RFC 3986 (a backslash, a space, a control character) gets no card, as Swift's URL refuses it: a browser could
+   open a different host from the one the card names.
+3. chat/LinkPreviewCard.kt: the card, drawn under the bubble in the chat (on a row with files too, under its words)
+   and under a post in the room; opens the address
    with the same opener the bubble's links use; its own TalkBack stop with the spoken words, Button role.
 4. A picture loader per open chat (as ChatFileOpener: the Mac, its cookie, the chat's scope, so its pictures go when
-   the chat closes) and one per Mac for the rooms, dropped whenever the room on screen changes, closes or goes out of
-   view (unlike the iPhone's room, which keeps them behind another tab: so a room and a chat never hold two stores),
+   the chat closes) and one per Mac for the rooms, dropped whenever the open room changes or closes, another tab is
+   shown or a board page covers it (roomPicturesKey; unlike the iPhone's room, which keeps them behind another tab, so
+   a room and a chat opened from it never hold two stores; the app going to the background is left to the memory signal),
    using UrlBoardNet.fetchBytes with a size cap, decoding off the main thread; both dropped on the phone's memory
    signal (LinkPreview.dropsOnTrim: from Android 14 only BACKGROUND and UI_HIDDEN are sent, and UI_HIDDEN alone keeps
    them). The newest 12 are kept, never one whose card is on screen; a passing failure is retried at most 3 times,

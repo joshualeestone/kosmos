@@ -1311,6 +1311,12 @@ private fun MessageRow(
                         if (words.isNotBlank()) {
                             Bubble(words, mine, p, maxWidth, lastOfRun = false,
                                 actions = Modifier.menuActions(actions), spoken = spoken)
+                            // kosmos#8046 (audit item 1): a link in the words keeps its card here too, under the words as the
+                            // iPhone's ChatBubble draws it for a file row with words.
+                            r.preview?.let { pv ->
+                                LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                                    modifier = Modifier.padding(top = 2.dp))
+                            }
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
