@@ -116,6 +116,7 @@ import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -909,7 +910,8 @@ private fun Conversation(
                 pullJobs.ease?.cancel()
                 if (available.y >= 0f || !pullable) return Offset.Zero
                 if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling) return Offset.Zero
-                pulled += with(density) { (-available.y).toDp().value } * pullDrag
+                // At most twice the threshold, so a long drag never lifts the conversation off the screen.
+                pulled = minOf(pulled + with(density) { (-available.y).toDp().value } * pullDrag, ChatPull.threshold * 2)
                 moved(dragging = true)
                 return Offset(0f, available.y)
             }
@@ -926,7 +928,9 @@ private fun Conversation(
                         val started = android.os.SystemClock.uptimeMillis()
                         // A failed read says what any failed read says (ChatPoller.readOnce); nothing more here. The read
                         // itself runs where the host puts it (the poller's scope), so this wait may end without ending it.
-                        try { read?.invoke() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+                        // A cancellation that is not this wait's own (the poller's scope ended under it: an account
+                        // change with the chat open) is a read that failed, so the dots still go.
+                        try { read?.invoke() } catch (e: kotlinx.coroutines.CancellationException) { ensureActive() } catch (_: Exception) { }
                         val rest = ChatPull.leastShowMs - (android.os.SystemClock.uptimeMillis() - started)
                         if (rest > 0) delay(rest)
                         hold.cancel(); end()
