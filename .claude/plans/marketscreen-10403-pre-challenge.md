@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketscreen-10403
-diff_hash: ef489263d19f474922cee4281e1fbf79b02636f22497a944ced1c3547f19e79a
+diff_hash: 682f650997358e9ed0d68928142aadef13dddb02b7ba3d87b7997a08ea8637f0
 validation: focused (tools/pre-pr.sh at a9f09d19fa after the rebase, 2026-12-08 00:10: PASSED, 566 test files and the gates; both browser gates green)
 subdir_audit: passed
 timestamp: 2026-12-07T22:53:14Z
@@ -131,4 +131,12 @@ The review ran with this branch stacked on marketfields-10403 (PR #10412), so th
 branches' commits (f9a4e465...). #10412 merged, and this branch was rebased onto main (82ee1ddf06): git range-diff of the 17
 marketscreen commits, old against new, reads `=` for all 17, so no line of this branch changed. The hash was recomputed
 over this branch alone against that main. Not re-reviewed: nothing to review changed.
+
+### After the PR opened (CI)
+Windows shard 1 was red: every test in cli.marketplace-10403.test.js skips on Windows (they run install/kosmos, the
+bash CLI). Fixed by hand in 8ca2f17f66: the file is listed in tools/windows-tests.js ALL_SKIP_OK with the same reason
+as its cli.community-* siblings. Re-reviewed 1 round (Sonnet): no BLOCKER, WARNING or CONVENTION; it confirmed the
+Windows CLI has no marketplace verb on purpose (tools.windows-kosmos-cli-verbs-parity lists it Mac-only until the
+switch is offered to others). The tests that read windows-tests.js pass (58 of 58) and the file's own 4 pass here.
+The hash above is over the branch with this fix.
 
