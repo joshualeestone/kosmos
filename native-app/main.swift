@@ -608,16 +608,21 @@ func showsAnotherComputer(_ page: URL?, board: (host: String, port: Int)?, ownPl
 /// until now only a switch from this computer's own board filled in (#kfrom=). A window in connect mode starts on
 /// Kosmos+ and never passes its own board, so there the far board could not say which row is the person's own.
 /// - Only on another computer's page (showsAnotherComputer): never on this computer's own board, a Kosmos+ service
-///   page or a foreign site, so this computer's address is told to the person's own computers only.
+///   page or a foreign site. That rule knows a Kosmos+ computer's page, not whose computer it is: if the window ever
+///   shows somebody else's, that page can read this computer's address (one host name; the app already keeps such a
+///   page as the one to reopen, computerToRemember).
 /// - Only an address of the shape a Kosmos+ computer has (isKosmosPlusURL: a-z, 0-9, "-" and dots), so the text put
 ///   between the quotes cannot end them. The page checks the shape again and only ever compares it with listed rows.
-/// - The app's word replaces one a link carried (a kfrom is unsigned): the app knows where the person sits.
+/// - The app's word replaces one a link carried (a kfrom is unsigned): the app knows where the person sits. The page
+///   keeps a link's kfrom from a script far down its document, after a write made at the commit, so the app says it
+///   again when the page has finished loading (tellHomeComputer), and when this computer's mode changes.
+/// - Never a Kosmos+ service name (sign-in and the other reserved labels): those are no computer's address.
 /// - `connect`: this computer runs no board now, so a click on its own row does NOT come home (#6585 applies to run
 ///   and both only) and would open an error page. kosmos-home-stays tells the page to leave an offline home a plain
 ///   row (computersHomeReturns); in run and both the mark is taken away again.
 func homeComputerScript(page: URL?, board: (host: String, port: Int)?, ownPlusHost: String?, connect: Bool) -> String? {
     guard let own = ownPlusHost?.lowercased(), let ownURL = URL(string: "https://\(own)/"), ownURL.host == own,
-          isKosmosPlusURL(ownURL), showsAnotherComputer(page, board: board, ownPlusHost: own)
+          isKosmosPlusURL(ownURL), isBoardPage(ownURL, board: nil), showsAnotherComputer(page, board: board, ownPlusHost: own)
     else { return nil }
     let stays = connect ? "sessionStorage.setItem('kosmos-home-stays','1')" : "sessionStorage.removeItem('kosmos-home-stays')"
     return "try{sessionStorage.setItem('kosmos-home-computer','\(own)');\(stays)}catch(e){}"
@@ -3098,7 +3103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // #4356: this computer's choice, read once at launch (readComputerMode) and changed only by the
     // first screen or the menu. `modeHome` is the install it was read from and is written back to;
     // nil under the KOSMOS_URL test path, where there is no install and the app behaves as today.
-    private(set) var computerMode: ComputerMode = .unset
+    private(set) var computerMode: ComputerMode = .unset {
+        // kosmos#10448: whether a click on the person's own row comes home follows the mode, so a page of another
+        // computer already on screen is told again (nothing is said before there is a window, or on any other page).
+        didSet { if oldValue != computerMode { tellHomeComputer() } }
+    }
     private var modeAskedThisLaunch = false   // kosmos#7205: the page asked this computer's choice in this launch
     private var modeHome: String?
     private var modePort: Int?   // the resolved install's port, for `kosmos stop` (stopBoard)
@@ -7692,7 +7701,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // MARK: WKNavigationDelegate -- instrumentation only, proves the request
     // actually landed rather than inferring it from process/network state.
 
+    /// kosmos#10448: another computer's page is told which computer the person sits at (homeComputerScript), from the
+    /// live address and the live mode. Said at the commit, again when the page has finished loading (after the page's
+    /// own script has kept whatever a link carried), and when this computer's mode changes. The page reads it at every
+    /// list, so a later telling corrects an earlier reading within one poll.
+    private func tellHomeComputer() {
+        guard let web = webView,
+              let tell = homeComputerScript(page: committedPageURL, board: badgeOrigin, ownPlusHost: ownKosmosPlusHost(), connect: computerMode == .connect)
+        else { return }
+        web.evaluateJavaScript(tell, completionHandler: nil)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        tellHomeComputer()   // kosmos#10448: after the page's own scripts, so the app's word is the one that stays
         // Blanket-clear, deliberately NOT attributed like the failure side:
         // any finished main-frame navigation means a healthy screen, and a
         // navigation that superseded the reload already disarmed it via its
@@ -7839,11 +7860,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         voice?.hostCancel("new page loaded")
         committedPageURL = webView.backForwardList.currentItem?.url   // #5167: the origin a download must share (moves only at a commit)
         updateBackHomeItem()   // #6411: shown only while the window is on another computer
-        // kosmos#10448: another computer's page is told which computer the person sits at (homeComputerScript). Run at
-        // the commit, so before or soon after the page's first list; the page reads it again at every list.
-        if let tell = homeComputerScript(page: committedPageURL, board: badgeOrigin, ownPlusHost: ownKosmosPlusHost(), connect: computerMode == .connect) {
-            webView.evaluateJavaScript(tell, completionHandler: nil)
-        }
+        tellHomeComputer()   // kosmos#10448: early, so the page's first list can already name the person's own row
         pageCommits += 1   // #5167: an Allow asked before this commit does not count for the new page
     }
 
@@ -11066,6 +11083,7 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
     tell("https://example.com/", "home.kosmosplus.com", true, nil, "A FOREIGN SITE IS NOT TOLD this computer's address")
     tell("https://amy.kosmosplus.com/", "home.kosmosplus.com');alert(1);('", true, nil, "AN ADDRESS THAT COULD END THE QUOTES is never put in a script")
     tell("https://amy.kosmosplus.com/", "home.example.com", true, nil, "an address that is not a Kosmos+ computer's is not told")
+    tell("https://amy.kosmosplus.com/", "login.kosmosplus.com", true, nil, "A KOSMOS+ SERVICE NAME is no computer's address and is not told")
     away(nil, "home.kosmosplus.com", false, "no page yet")
     // kosmos#8118: the computer kept for the next launch: only another computer's HOST, never a path or a ticket.
     func keep(_ s: String?, _ ownPlus: String?, _ want: String?, _ why: String) {
@@ -11496,7 +11514,7 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
     pin(String(localLoadRules(board: ownBoard).contains(#"127\\.0\\.0\\.1:16180/"#)), "true", "window rules: and it is this board's port that is named")
     pin(ruleCount(localLoadRules(board: nil)), "4 rules, 0 let through", "window rules: with no board nothing local is let through")
     pin(ruleCount(localLoadRules(board: (host: "localhost", port: 16180))), "4 rules, 0 let through", "window rules: a board address that is not plain 127.0.0.1 is not let through")
-    let expected = 357   // kosmos#10049: +28 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 click rows, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
+    let expected = 368   // kosmos#10448: +11 (homeComputerScript: 3 told rows, 8 untold incl. the quote-ending and service-name refusals); kosmos#10049: +28 (14 host rows incl. 6 controls, 6 local-load rows incl. 2 controls, 4 click rows, 4 window-rule rows); kosmos#9093: +9 (4 replacedSinceLaunch rows incl. 2 controls, 2 real-file rows incl. a control, 3 restart-words rows); kosmos#5167 (11-18): +8 (downloadRefusedByMacOS and its question, incl. the EACCES control); kosmos#8121 re-land: +10 (accountVerdict rows), +4 (downloadAnswer rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
     if ran != expected {
         print("\nmode-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)

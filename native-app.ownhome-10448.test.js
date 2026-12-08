@@ -37,6 +37,7 @@ test('kosmos#10448: only another computer\'s page is told, and only an address t
   const guard = fn.slice(fn.indexOf('guard let own'), fn.indexOf('else { return nil }'));
   assert.ok(guard.length > 0, 'the rule has no guard');
   assert.match(guard, /isKosmosPlusURL\(ownURL\)/, 'the address is put in a script without its shape being checked');
+  assert.match(guard, /isBoardPage\(ownURL, board: nil\)/, 'a Kosmos+ service name (sign-in) can be told as this computer\'s address');
   assert.match(guard, /ownURL\.host == own/, 'an address with a path, a port or a user could pass as its host alone');
   assert.match(guard, /showsAnotherComputer\(page, board: board, ownPlusHost: own\)/, 'a page that is not another computer\'s can be told this computer\'s address');
   // The address reaches the script in one place, inside single quotes, after the guard.
@@ -50,16 +51,32 @@ test('kosmos#10448: connect says the row does not come home; run and both take t
     'the mark no longer follows the mode in both directions, so a window that left connect mode would keep it');
 });
 
-test('kosmos#10448: it is said at every commit, from the live address and the live mode', () => {
-  const at = SRC.indexOf('func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {');
-  assert.notEqual(at, -1, 'the commit handler is gone');
-  const body = SRC.slice(at, SRC.indexOf('\n    }\n', at));
-  const set = body.indexOf('committedPageURL = webView.backForwardList.currentItem?.url');
-  const tell = body.indexOf('if let tell = homeComputerScript(page: committedPageURL, board: badgeOrigin, ownPlusHost: ownKosmosPlusHost(), connect: computerMode == .connect) {');
-  assert.ok(set > 0 && tell > set, 'the page is told before the app knows which page committed, or not at all');
-  assert.match(body.slice(tell), /webView\.evaluateJavaScript\(tell, completionHandler: nil\)/, 'the script is built and never run');
-  // Control that can fail: it is run from exactly one place.
+function method(sig) {
+  const at = SRC.indexOf(sig);
+  assert.notEqual(at, -1, sig + ' is gone from main.swift');
+  return SRC.slice(at, SRC.indexOf('\n    }\n', at));
+}
+
+test('kosmos#10448: one place says it, from the live address and the live mode', () => {
+  const say = method('private func tellHomeComputer() {');
+  assert.match(say, /let tell = homeComputerScript\(page: committedPageURL, board: badgeOrigin, ownPlusHost: ownKosmosPlusHost\(\), connect: computerMode == \.connect\)/,
+    'the page is not told from the page on screen, the live address and the live mode');
+  assert.match(say, /web\.evaluateJavaScript\(tell, completionHandler: nil\)/, 'the script is built and never run');
+  assert.match(say, /guard let web = webView,/, 'a mode set before there is a window would crash here');
+  // Control that can fail: the rule is asked in exactly one place outside the self-test.
   assert.equal((SRC.match(/homeComputerScript\(page: committedPageURL/g) || []).length, 1, 'the page is told from more than one place');
+});
+
+test('kosmos#10448: it is said at the commit, again when the page has finished (after a link\'s kfrom is kept), and when the mode changes', () => {
+  const commit = method('func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {');
+  const set = commit.indexOf('committedPageURL = webView.backForwardList.currentItem?.url');
+  assert.ok(set > 0 && commit.indexOf('tellHomeComputer()') > set, 'at the commit the page is told before the app knows which page committed, or not at all');
+  const finish = method('func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {');
+  assert.ok(finish.indexOf('tellHomeComputer()') > 0, 'a link\'s kfrom, kept by the page after the commit, is never replaced by the app\'s word');
+  assert.match(SRC, /private\(set\) var computerMode: ComputerMode = \.unset \{\n(?:\s+\/\/[^\n]*\n)*\s+didSet \{ if oldValue != computerMode \{ tellHomeComputer\(\) \} \}\n\s+\}/,
+    'a page on screen keeps the old answer to "does the row come home" after this computer\'s mode changes');
+  // Three callers and the definition.
+  assert.equal((SRC.match(/tellHomeComputer\(\)/g) || []).length, 4, 'tellHomeComputer is called from somewhere this test does not know');
 });
 
 test('kosmos#10448: the two names the app writes are the two the page reads', () => {
@@ -86,5 +103,10 @@ test('kosmos#10448: the rule\'s rows are in the self-test the bundle build runs,
     'A FOREIGN SITE IS NOT TOLD this computer\'s address',
     'AN ADDRESS THAT COULD END THE QUOTES is never put in a script',
     'no address of its own: nothing to tell',
+    'A KOSMOS+ SERVICE NAME is no computer\'s address and is not told',
   ]) assert.ok(st.includes(row), 'the self-test lost the row: ' + row);
+  // The tally the build checks counts these rows: every row function adds one, and the expected total names this card.
+  const rows = (st.match(/^    tell\("/gm) || []).length;
+  assert.equal(rows, 11, 'the number of rows changed; the expected total below must move with it');
+  assert.match(st, /let expected = 368   \/\/ kosmos#10448: \+11 /, 'the self-test\'s expected total was not raised for this card\'s rows, so the bundle build would fail');
 });
