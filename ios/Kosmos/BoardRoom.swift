@@ -1365,7 +1365,8 @@ extension Board {
         let label = r.invitedAs ?? ""
         let who = externalWho(r).who
         let own = (r.from ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let shown = !label.isEmpty && who == label && own != label ? label : (r.from.flatMap { name($0) ?? $0 } ?? "")
+        let shown = !label.isEmpty && who == label && own != label ? label
+            : (r.from.flatMap { f in name(f).flatMap { $0.isEmpty ? nil : $0 } ?? f } ?? "")
         return shown + (label.isEmpty ? "" : " " + label)
     }
 }

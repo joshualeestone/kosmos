@@ -2834,6 +2834,8 @@ do {
     check(ids("dana") == ["x2"], "kosmos#10515: found by the name the guest gave")
     check(ids("someone who joined") == [], "kosmos#10515: not by words the row no longer shows")
     check(ids("invited") == [] && ids("kosmos") == [] && ids("gave") == [], "kosmos#10515: not by the words of the explanation line")
+    check(Board.roomFilter([ext("zoe@elsewhere", "Pal")], name: { _ in "" }, query: "zoe").count == 1,
+          "kosmos#10515: an empty name from the lookup falls through to the sender's own, as the board's ||")
     check(Board.roomFilter([ext("zoe@elsewhere", "Pal")], name: { $0 == "zoe@elsewhere" ? "Zoe Park" : nil }, query: "park").count == 1,
           "kosmos#10515: a name the guest gave still goes through the name lookup, as pjNameOf")
     check(boardPage.contains("m.kind === 'external' ? (({ who, as }) => (as && who === as && String(m.from || '').trim() !== as ? as : (pjNameOf(p, m.from) || m.from || '')) + (as ? ' ' + as : ''))(xWho(m))"),
@@ -2851,8 +2853,8 @@ do {
     check(scout.sender != pal.sender, "kosmos#10515: two labelled guests on the fallback are two senders")
     check(scout.sender == ext("someone who joined", "Scout", id: "x3").sender, "kosmos#10515: the same labelled guest is one sender")
     // The views use it (not compiled here, so pinned by text): the shown name, the header line, the Block dialog and toast.
-    let roomView = (try? String(contentsOf: URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO"] ?? ".").appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
-    let projectsView = (try? String(contentsOf: URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO"] ?? ".").appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    let roomView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    let projectsView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(roomView.contains("if row.kind == .external { return Board.externalWho(row).who }"), "kosmos#10515: the room shows an outside row under externalWho")
     check(roomView.contains("let line = row.kind == .external ? Board.externalWho(row).line : \"\""), "kosmos#10515: the room draws the label's line")
     check(roomView.contains("blockName: row.kind == .external ? Board.externalWho(row, fallback: \"this person\").who : name")
