@@ -347,3 +347,67 @@ test('kosmos#9486: still at the dialog on the fresh read: handled; a failed fres
     assert.equal(quiet, 0, 'the cards were read again with nothing to handle');
   } finally { b.restore(); }
 });
+
+/* kosmos#9486 (#10056): an escalation is a red line a person reads, decided on a reading up to its TTL old. With
+   fresh(), it stands only if the fresh card still plans the escalation. Two ticks restart, so the third plans one. */
+function escalationBook(key) {
+  const book = new Map();
+  book.set(key, [1_000, 2_000]);   // two recent attempts: the next plan for a standing dialog is escalate
+  return book;
+}
+
+test('kosmos#9486 (#10056): an escalation whose dialog was answered on the fresh read waits, logs nothing, counts nothing', () => {
+  const stale = installBoard([{ name: 'escgone', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  let staleRows; let key;
+  try { staleRows = stale.agents; key = stale.keyOf.escgone; } finally { stale.restore(); }
+  const now = installBoard([{ name: 'escgone', paneState: 'idle' }]);
+  try {
+    assert.ok(now.agents.find((c) => c.sessionName === key), 'precondition: the same session is on the fresh read');
+    // CONTROL: without fresh(), the stale reading escalates (so the arm below can fail).
+    const control = class1.sweepOnce({ roster: staleRows, attempts: escalationBook(key), now: 3_000, ...fakeDeps() });
+    assert.equal(control.results.find((x) => x.session === key).act, 'escalate', 'CONTROL: the stale reading does not plan an escalation');
+    const logged = [];
+    const book = escalationBook(key);
+    const d = fakeDeps();
+    const { results } = class1.sweepOnce({ roster: staleRows, fresh: () => now.agents, attempts: book, now: 3_000, ...d, log: (r) => logged.push(r) });
+    const r = results.find((x) => x.session === key);
+    assert.equal(r.act, 'wait', 'an escalation went out for a dialog already answered');
+    assert.match(r.because, /no longer plans an escalation/);
+    assert.deepEqual(logged, [], 'a red line was logged for it');
+    assert.deepEqual(d.calls, []);
+    assert.deepEqual(book.get(key), [1_000, 2_000], 'the attempt record changed');
+  } finally { now.restore(); }
+});
+
+test('kosmos#9486 (#10056): still at the dialog on the fresh read, the escalation stands and its log reads the fresh card', () => {
+  const b = installBoard([{ name: 'escstill', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const key = b.keyOf.escstill;
+    const logged = [];
+    let reads = 0;
+    const d = fakeDeps();
+    const { results } = class1.sweepOnce({ roster: b.agents, fresh: () => { reads += 1; return b.agents; }, attempts: escalationBook(key), now: 3_000, ...d, log: (r) => logged.push(r) });
+    assert.equal(results.find((x) => x.session === key).act, 'escalate');
+    assert.equal(reads, 1);
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0].act, 'escalate');
+    assert.equal(logged[0].arm, 'trust-dialog');
+    assert.match(logged[0].prompt, /^Quick safety check:/);
+    assert.deepEqual(d.calls, [], 'an escalation restarted something');
+  } finally { b.restore(); }
+});
+
+test('kosmos#9486 (#10056): a fresh read that fails, or answers a promise, holds the escalation and says why', () => {
+  const b = installBoard([{ name: 'escfail', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const key = b.keyOf.escfail;
+    for (const [fresh, why] of [[() => { throw new Error('tmux'); }, /could not be read again/], [() => null, /could not be read again/], [async () => b.agents, /answered a promise/]]) {
+      const logged = [];
+      const { results } = class1.sweepOnce({ roster: b.agents, fresh, attempts: escalationBook(key), now: 3_000, ...fakeDeps(), log: (r) => logged.push(r) });
+      const r = results.find((x) => x.session === key);
+      assert.equal(r.act, 'wait');
+      assert.match(r.because, why);
+      assert.deepEqual(logged, []);
+    }
+  } finally { b.restore(); }
+});

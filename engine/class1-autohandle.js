@@ -418,7 +418,8 @@ function pruneAttempts(attempts, now, opts) {
  *   - roster: reconciled agent cards (the board passes the sweeps' shared reading, kosmos#9486); each needs `sessionName`, `state`,
  *     `stateReportedBy`, `stateEvidence` (and `name` for logs).
  *   - fresh(): optional; the cards read NOW, SYNCHRONOUSLY (kosmos#9486 slice 4; a promise holds every handle). When given, an agent is handled only if its fresh
- *     card still plans trust-and-restart; read at most once a sweep, and only when an agent would be handled.
+ *     card still plans trust-and-restart, and escalated only if it still plans the escalation (#10056); read at most
+ *     once a sweep, and only when an agent would be handled or escalated.
  *   - attempts: Map<sessionName, number[]> carried across ticks.
  *   - now, opts: forwarded to the planner / recordAttempt / pruneAttempts.
  *   - trustAgentFolder(sessionName), restart(sessionName, cause), RESTARTED: executor deps.
@@ -443,6 +444,21 @@ function sweepOnce(o) {
      that fails holds it (no attempt counted). Absent, the roster is acted on as before. */
   const freshOf = (o && typeof o.fresh === 'function') ? o.fresh : null;
   let freshRows;   // undefined: not read yet this sweep
+  /* kosmos#9486 (#10056): the agent planned again from its card read NOW, read at most once a sweep. Null when the
+     fresh read failed, answered a promise, or no longer has the agent; `why` says which, for the wait line. */
+  const freshPlan = (session) => {
+    if (freshRows === undefined) {
+      try { freshRows = freshOf(); } catch { freshRows = null; }
+      // Review 3: this sweep is synchronous; a promise here would hold every handle without a word, so it is named.
+      if (freshRows && typeof freshRows.then === 'function') freshRows = 'promise';
+    }
+    const card = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
+    let plan = null;
+    let standing = null;
+    try { if (card) { standing = standingFromAgent(card, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); } } catch { plan = null; }
+    const why = Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : freshRows === 'promise' ? 'fresh() answered a promise; it must answer the cards themselves' : 'the cards could not be read again before acting';
+    return { plan, standing, why };
+  };
   const results = [];
   for (const agent of roster) {
     const session = agent && agent.sessionName;   // the KEY the executor + loop-guard use
@@ -452,6 +468,18 @@ function sweepOnce(o) {
     let standing = null;
     try { standing = standingFromAgent(agent, isTrustDialogEvidence); plan = planClass1Handle(standing, book.get(session) || [], now, opts); }
     catch (err) { results.push({ session, name: display, act: 'none', because: 'plan threw: ' + String((err && err.message) || err) }); continue; }
+    /* kosmos#9486 (#10056): an escalation is a red line a person reads, decided on a reading up to its TTL old. With
+       fresh(), it stands only if the agent's fresh card plans the same escalation; otherwise it waits, logs nothing,
+       and counts nothing (an escalate never counts an attempt). The log then reads the card that confirmed it. */
+    if (plan.act === 'escalate' && freshOf) {
+      const f = freshPlan(session);
+      if (!f.plan || f.plan.act !== 'escalate') {
+        results.push({ session, name: display, act: 'wait', because: f.plan ? 'a fresh read no longer plans an escalation' : f.why });
+        continue;
+      }
+      plan = f.plan;
+      standing = f.standing;
+    }
     if (plan.act !== 'trust-and-restart') {
       results.push({ session, name: display, act: plan.act, because: plan.because });
       // escalate is logged too: it is the "a person should look" divergence signal.
@@ -466,16 +494,9 @@ function sweepOnce(o) {
       continue;
     }
     if (freshOf) {
-      if (freshRows === undefined) {
-        try { freshRows = freshOf(); } catch { freshRows = null; }
-        // Review 3: this sweep is synchronous; a promise here would hold every handle without a word, so it is named.
-        if (freshRows && typeof freshRows.then === 'function') freshRows = 'promise';
-      }
-      const now2 = Array.isArray(freshRows) ? freshRows.find((c) => c && c.sessionName === session) : null;
-      let again = null;
-      try { again = now2 ? planClass1Handle(standingFromAgent(now2, isTrustDialogEvidence), book.get(session) || [], now, opts) : null; } catch { again = null; }
-      if (!again || again.act !== 'trust-and-restart') {
-        results.push({ session, name: display, act: 'wait', because: Array.isArray(freshRows) ? 'a fresh read no longer shows the dialog' : freshRows === 'promise' ? 'fresh() answered a promise; it must answer the cards themselves' : 'the cards could not be read again before acting' });
+      const f = freshPlan(session);
+      if (!f.plan || f.plan.act !== 'trust-and-restart') {
+        results.push({ session, name: display, act: 'wait', because: f.why });
         continue;
       }
     }
