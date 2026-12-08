@@ -1,0 +1,139 @@
+package io.kosmos.app.board
+
+import java.net.URI
+import java.util.Locale
+
+/**
+ * kosmos#8046 (audit item 1): a link's preview under a chat message or a room post, ported from the iPhone's
+ * kosmos#7864 on origin/main (ios/Kosmos/BoardLogic.swift LinkPreview, parseLinkPreview, linkPreviewSpoken,
+ * linkPreviewSiteLine; BoardClient.swift loadPreviewImage and its store). The Mac attaches it to a row (server.js
+ * withPreviews): the page's site, title and words, and its picture as the Mac's own /api/unfurl/image path, so the phone
+ * never talks to the site. Pure, so the JVM tests pin every decision; LinkPreviewCard only draws and
+ * LinkPreviewPictures only fetches.
+ */
+object LinkPreview {
+
+    data class Preview(
+        val url: String,
+        val site: String,
+        val title: String,
+        val description: String?,
+        /** The Mac's own picture path (always [imagePrefix]...), or null. */
+        val image: String?,
+    )
+
+    const val imagePrefix = "/api/unfurl/image?url="
+
+    /** parseLinkPreview: an http(s) address with a host; at least a title, words or a picture; the title falls back to
+     *  the address and the site to its host (with its port); the words capped as the iPhone caps them. */
+    fun parse(raw: Any?): Preview? {
+        val o = raw as? Map<*, *> ?: return null
+        val s = o["url"] as? String ?: return null
+        if (!Regex("^https?://").containsMatchIn(s)) return null   // case-sensitive, as the iPhone's
+        val host = hostOf(s) ?: return null
+        fun words(key: String, cap: Int): String? {
+            val w = (o[key] as? String)?.trim() ?: return null
+            if (w.isEmpty()) return null
+            return capped(w, cap)
+        }
+        val title = words("title", 300)
+        val description = words("description", 500)
+        val image = (o["image"] as? String)?.takeIf { it.startsWith(imagePrefix) && ChatFiles.isBoardPath(it) }
+        if (title == null && description == null && image == null) return null
+        return Preview(url = s, site = words("site", 120) ?: host, title = title ?: s, description = description, image = image)
+    }
+
+    /** At most [cap] characters, never cutting a surrogate pair (Swift's prefix counts characters, not UTF-16 units). */
+    internal fun capped(s: String, cap: Int): String {
+        if (s.codePointCount(0, s.length) <= cap) return s
+        return s.substring(0, s.offsetByCodePoints(0, cap))
+    }
+
+    /** linkHost: an address's own host, with its port when it has one; null when there is no host. */
+    fun hostOf(url: String): String? = try {
+        val u = URI(url)
+        val h = u.host?.takeIf { it.isNotEmpty() }
+        if (h == null) null else if (u.port >= 0) "$h:${u.port}" else h
+    } catch (_: Exception) { null }
+
+    /** linkPreviewSiteLine: the page's site name, and the real host after it when the two differ (case and www. aside). */
+    fun siteLine(p: Preview): String {
+        val host = hostOf(p.url) ?: p.url
+        fun key(s: String) = s.lowercase(Locale.ROOT).removePrefix("www.")
+        return if (key(p.site) == key(host)) p.site else p.site + " · " + host
+    }
+
+    /** linkPreviewSpoken: "Link: title, host" (the address's own host, never the page's site name, which a page can make
+     *  up), then the page's words, cut at 160 with an ellipsis. */
+    fun spoken(p: Preview): String {
+        val host = hostOf(p.url) ?: p.url
+        val head = if (p.title == host) "Link: " + p.title else "Link: " + p.title + ", " + host
+        val words = p.description ?: return head
+        return head + ". " + (if (words.codePointCount(0, words.length) > 160) capped(words, 160) + "…" else words)
+    }
+
+    /** The picture's request: a GET through the chat's or room's own session, only for the unfurl route on an https Mac
+     *  (ChatFiles.attachmentRequest's rules for the session cookie). */
+    fun imageRequest(mac: String, path: String, cookie: String?): BoardRequest? {
+        if (!mac.lowercase(Locale.ROOT).startsWith("https://")) return null
+        if (!path.startsWith(imagePrefix) || !ChatFiles.isBoardPath(path)) return null
+        return Board.macRequest(mac, "GET", path.removePrefix("/"), cookie, accept = "image/*")
+    }
+
+    /** The longest side a picture is decoded at (the card's width at a phone's highest density). */
+    const val pictureMaxSidePx = 900
+
+    /** The largest power of two that brings the longer side to at most [pictureMaxSidePx]. */
+    fun sampleSize(width: Int, height: Int): Int {
+        if (width <= 0 || height <= 0) return 1
+        val long = maxOf(width, height)
+        var size = 1
+        while (long / size > pictureMaxSidePx) size *= 2
+        return size
+    }
+
+    /** The most bytes a picture answer is read to (a page's picture is often a large JPEG; past this it is not drawn). */
+    const val pictureMaxBytes = 8 * 1024 * 1024
+
+    /**
+     * The pictures kept for the cards on screen (BoardClient previewImages): the newest [cap] kept, each asked for once
+     * until it is dropped, all dropped on a memory warning or when the chat or room closes. [generation] moves with a
+     * drop, so a picture already on its way when the pictures went is not kept after it. Immutable: each step returns
+     * the next store. [T] is the decoded picture (a Bitmap on the phone, anything in a test).
+     */
+    data class Pictures<T>(
+        val kept: Map<String, T> = emptyMap(),
+        val asked: Set<String> = emptySet(),
+        val order: List<String> = emptyList(),
+        val generation: Int = 0,
+    ) {
+        /** Whether to ask for [path] now: not kept, not already on its way. */
+        fun wants(path: String): Boolean = path !in kept && path !in asked
+
+        fun asking(path: String): Pictures<T> = copy(asked = asked + path)
+
+        /** An answer that came back with nothing to keep: asked again when drawn again. */
+        fun failed(path: String, since: Int): Pictures<T> = if (since != generation) this else copy(asked = asked - path)
+
+        /** A decoded picture for [path], asked at generation [since]: kept only if no drop came in between; the oldest
+         *  past [cap] goes (and is asked for again when drawn again). */
+        fun keep(path: String, picture: T, since: Int): Pictures<T> {
+            if (since != generation) return this
+            var k = kept + (path to picture)
+            var o = order.filter { it != path } + path
+            var a = asked
+            while (o.size > cap) {
+                val oldest = o.first()
+                o = o.drop(1)
+                k = k - oldest
+                a = a - oldest
+            }
+            return copy(kept = k, order = o, asked = a)
+        }
+
+        /** A memory warning: everything goes, and answers on their way are not kept. */
+        fun dropped(): Pictures<T> = Pictures(generation = generation + 1)
+
+        companion object { const val cap = 12 }
+    }
+}

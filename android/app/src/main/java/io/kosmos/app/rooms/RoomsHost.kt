@@ -137,6 +137,20 @@ fun RoomsHost(
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
     // tab changes still lands.
     val scope = rememberCoroutineScope()
+    // kosmos#8046 (audit item 1): the room's link preview pictures, one store per Mac. Kept while another tab or room is
+    // shown (the iPhone's room keeps them too, capped at 12); dropped on a low-memory signal.
+    val previews = remember(mac) {
+        mac?.let { m ->
+            val net = UrlBoardNet()
+            io.kosmos.app.chat.LinkPreviewPictures(
+                m,
+                cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(m)) }.getOrNull() } },
+                scope = scope,
+                fetch = { request, cap -> net.fetchBytes(request, cap) },
+            )
+        }
+    }
+    previews?.let { io.kosmos.app.chat.DropPicturesOnLowMemory(it) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
@@ -238,6 +252,7 @@ fun RoomsHost(
             pending = pending[project.id].orEmpty(),
             onDiscard = { poller.discard(project.id, it) },
             onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
+            previews = previews,
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
             needsFailed = needsFailed[project.id],

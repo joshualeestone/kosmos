@@ -248,6 +248,8 @@ fun ChatScreen(
     onRetryEarlier: () -> Unit = {},
     /** kosmos#8046 slice E1: opens a row's files on the phone; null draws the plain "open it on your computer" line. */
     files: ChatFileOpener? = null,
+    /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures? = null,
     /** kosmos#8046 slice C2: Send as a new message, on a phone-sent reply the Mac refused because its original is gone. */
     onSendAsNew: suspend (String) -> Unit = {},
     /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
@@ -372,7 +374,7 @@ fun ChatScreen(
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
-                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
+                    loaded = shown.loaded, files = files, previews = previews, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
                     onPull = onPull, onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
@@ -607,6 +609,8 @@ private fun Conversation(
     /** While the search row is open: the whole conversation as loaded, for reply lines (ChatSearch.Loaded). */
     loaded: ChatSearch.Loaded? = null,
     files: ChatFileOpener? = null,
+    /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures? = null,
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
@@ -1012,7 +1016,7 @@ private fun Conversation(
                                 headHidden = it.row.id in headsHidden,
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
-                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files, onOpenBoard = onOpenBoard)
+                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files, previews = previews, onOpenBoard = onOpenBoard)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
@@ -1270,6 +1274,8 @@ private fun MessageRow(
     /** kosmos#8046 slice C2 part 3: toggles a reaction, where the message takes them (the agent's own); null elsewhere. */
     react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
+    /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures? = null,
     /** kosmos#8046: opens this agent's chat on the computer's board, for a way-through row that is a button. */
     onOpenBoard: () -> Unit,
 ) {
@@ -1371,6 +1377,12 @@ private fun MessageRow(
                     links = remember(r.text) { ChatMarkdown.tableMessageLinks(r.text) }) { actions, _ ->
                     // CopyMenu offers a table message's links with its other actions; the bubble offers none itself.
                     Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = Modifier.menuActions(actions), spoken = spoken)
+                }
+                // kosmos#8046 (audit item 1): the link's preview under the bubble (the iPhone's LinkPreviewCard), its own
+                // TalkBack stop, as a file card is (the bubble's words stay who, when and the text).
+                r.preview?.let { pv ->
+                    LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                        modifier = Modifier.padding(top = 2.dp))
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,

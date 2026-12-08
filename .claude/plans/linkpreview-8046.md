@@ -32,7 +32,9 @@ no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): ow
 4. A picture loader per open chat and per open room (as ChatFileOpener: the Mac, its cookie, the screen's scope),
    using BoardHttp.fetchBytes with a size cap, decoding off the main thread; dropped on onTrimMemory and when the screen
    closes.
-5. The bubble's spoken words gain the preview's, as the iPhone's one label does.
+5. TalkBack: the card is its own stop, one button named in the iPhone's spoken words (as Android's file cards are their
+   own stops); the bubble's words stay who, when and the text, so nothing is read twice. In a room the post stays one
+   stop and the card sits outside it.
 
 ## Rejected
 
