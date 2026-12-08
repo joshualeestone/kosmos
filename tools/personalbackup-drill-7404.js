@@ -15,6 +15,9 @@
  *        FEDPROOF_BIN_DIR=<dir>/debug FEDPROOF_BUCKET=<kosmos-relay>/tools/dev-backup-bucket.mjs \
  *          node tools/personalbackup-drill-7404.js
  *      FEDPROOF_KEEP=1 keeps the sandbox and prints its path.
+ *   3. Real-store mode (kosmos#7404): FEDPROOF_REAL_BUCKET=1 in place of FEDPROOF_BUCKET runs against the TEST bucket
+ *      kosmos-backup-drill-test-7404 with the three test-only keys on the secrets map (kosmos-backup-drill-7404-up,
+ *      -read, -list). What it uploads stays COMPLIANCE-locked for 30 to 38 days. See REAL below.
  *
  * WHAT IT PROVES
  *   0-2  the fake bucket, a local coordinator (trial list and allowance set, no escrow key in the process) and a relay
@@ -60,6 +63,40 @@ const BIN = {
 const FEDPROOF_DOMAIN = 'fedproof.localhost';
 const FEDPROOF_COORD_HOST = 'login.' + FEDPROOF_DOMAIN;
 const KEEP = process.env.FEDPROOF_KEEP === '1';
+/* kosmos#7404 real-store mode (Ice Cream Kitty, Splinter 12-08 12:49): FEDPROOF_REAL_BUCKET=1 runs the same drill against
+   the TEST bucket kosmos-backup-drill-test-7404 (AWS us-east-2, Object Lock COMPLIANCE, made-up data only, remove by
+   2027-01-16), with no fake bucket and no https front: the coordinator gets no KOSMOS_BACKUP_ENDPOINT, so it presigns to
+   https://<bucket>.s3.<region>.amazonaws.com/, and board L restores over that real https with no rewrite. Its three
+   test-only keys come from the secrets map by PATH (upload: PutObject and PutObjectRetention; read: GetObject; list:
+   ListBucket), each read here from its file and never printed or put on a command line. Every object it uploads stays
+   COMPLIANCE-locked for 30 to 38 days (backup.rs retain_until_at): nobody can delete it before then. */
+const REAL = process.env.FEDPROOF_REAL_BUCKET === '1';
+const REAL_BUCKET = 'kosmos-backup-drill-test-7404';
+const REAL_REGION = 'us-east-2';
+function realKeys(target) {
+  const file = execFileSync(path.join(os.homedir(), '.claude', 'scripts', 'secrets-map.sh'), ['path', target], { encoding: 'utf8', timeout: SYNC_MS }).trim();
+  const vals = {};
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) { const m = /^([A-Z_]+)=(.*)$/.exec(line); if (m) vals[m[1]] = m[2]; }
+  if (vals.KOSMOS_BACKUP_BUCKET !== REAL_BUCKET || !vals.AWS_ACCESS_KEY_ID || !vals.AWS_SECRET_ACCESS_KEY) {
+    throw new Error(target + ' is not a key for the test bucket ' + REAL_BUCKET + ': refusing');
+  }
+  return { id: vals.AWS_ACCESS_KEY_ID, secret: vals.AWS_SECRET_ACCESS_KEY };
+}
+/* Every object in the test bucket, as [{ key, size }], signed by curl (--aws-sigv4) with the list key on its STDIN, so the
+   secret is never in an argument. A truncated listing (over 1000 objects) is refused rather than read as whole. */
+function realList(list) {
+  const xml = execFileSync('curl', ['-q', '-sS', '--fail-with-body', '--max-time', '60', '--aws-sigv4', 'aws:amz:' + REAL_REGION + ':s3', '-K', '-',
+    'https://' + REAL_BUCKET + '.s3.' + REAL_REGION + '.amazonaws.com/?list-type=2'],
+  { input: 'user = "' + list.id + ':' + list.secret + '"\n', encoding: 'utf8', timeout: SYNC_MS * 2 });
+  if (/<IsTruncated>true<\/IsTruncated>/.test(xml)) throw new Error('the test bucket listing is truncated (over 1000 objects)');
+  if (!/<ListBucketResult/.test(xml)) throw new Error('the test bucket did not answer a listing: ' + xml.slice(0, 300));
+  const out = [];
+  for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+    const k = /<Key>([^<]*)<\/Key>/.exec(m[1]); const s = /<Size>(\d+)<\/Size>/.exec(m[1]);
+    if (k) out.push({ key: k[1], size: s ? Number(s[1]) : 0 });
+  }
+  return out;
+}
 // The watchdog: the company drill's 19 minutes, kept. A run slower than that goes red on the watchdog, never green.
 const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 19 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
@@ -465,8 +502,19 @@ async function main() {
     }
   }
 
+  // 0 (real-store mode). the test bucket answers a listing with its list key; the objects already there (earlier runs,
+  // the key check's) are the baseline that step B2 compares against.
+  let realUp = null, realRead = null, realListKey = null, realBefore = null;
+  if (REAL) {
+    realUp = realKeys('kosmos-backup-drill-7404-up');
+    realRead = realKeys('kosmos-backup-drill-7404-read');
+    realListKey = realKeys('kosmos-backup-drill-7404-list');
+    realBefore = new Set(realList(realListKey).map((o) => o.key));
+    chk(true, 'step 0: the real test bucket ' + REAL_BUCKET + ' answers a listing (' + realBefore.size + ' objects before this run)');
+  }
   // 0. the fake bucket, on loopback (kosmos-relay tools/dev-backup-bucket.mjs: refuses any other address).
-  if (!process.env.FEDPROOF_BUCKET) throw new Error('set FEDPROOF_BUCKET to kosmos-relay tools/dev-backup-bucket.mjs (see USAGE)');
+  if (!REAL && !process.env.FEDPROOF_BUCKET) throw new Error('set FEDPROOF_BUCKET to kosmos-relay tools/dev-backup-bucket.mjs (see USAGE)');
+  if (!REAL) {
   BUCKET.port = await freePort();
   BUCKET.base = 'http://127.0.0.1:' + BUCKET.port;
   // With FEDPROOF_KEEP=1 the bucket also writes each object to disk, for a reader to open afterwards (B5).
@@ -479,6 +527,7 @@ async function main() {
   }, 20000);
   if (!bucketUp || bucketUp.exited) throw new Error('the fake bucket did not come up:\n' + fedproofReadLog(bk.log).slice(-2000));
   chk(true, 'step 0: the fake bucket answers on loopback (' + BUCKET.base + ')');
+  }
   const escrowKey = path.join(SANDBOX, 'escrow.key');
   fs.writeFileSync(escrowKey, crypto.randomBytes(32), { mode: 0o600 });
 
@@ -504,6 +553,13 @@ async function main() {
     KOSMOS_ORG_BACKUP_READ_KEY_ID: 'AKIADEVBUCKETREAD000', KOSMOS_ORG_BACKUP_READ_SECRET: 'devbucket/placeholder/read/key00000', KOSMOS_BACKUP_BUCKET: BUCKET.name, KOSMOS_BACKUP_REGION: 'us-east-2',
     KOSMOS_BACKUP_AWS_ACCESS_KEY_ID: 'AKIADEVBUCKET0000000', KOSMOS_BACKUP_AWS_SECRET_ACCESS_KEY: 'devbucket/placeholder/secret/key0000',
     KOSMOS_BACKUP_ENDPOINT: BUCKET.base + '/' + BUCKET.name });
+  if (REAL) {
+    // Real-store mode: the test bucket and its test-only keys, and NO endpoint, so every grant names real AWS https.
+    delete coordEnv.KOSMOS_BACKUP_ENDPOINT;
+    Object.assign(coordEnv, { KOSMOS_BACKUP_BUCKET: REAL_BUCKET, KOSMOS_BACKUP_REGION: REAL_REGION,
+      KOSMOS_BACKUP_AWS_ACCESS_KEY_ID: realUp.id, KOSMOS_BACKUP_AWS_SECRET_ACCESS_KEY: realUp.secret,
+      KOSMOS_ORG_BACKUP_READ_KEY_ID: realRead.id, KOSMOS_ORG_BACKUP_READ_SECRET: realRead.secret });
+  }
   // No escrow key: a personal backup uses none, and a restore refuses while an org key is in this process
   // (read_needs_escrowd, content.rs refuse_escrow_in_process).
   void escrowKey;
@@ -602,8 +658,14 @@ async function main() {
   const projDir = path.join(K.home, '.claude', 'projects', agentDir.replace(/[^A-Za-z0-9]/g, '-'));
   fs.mkdirSync(projDir, { recursive: true });
   fs.writeFileSync(path.join(projDir, sid + '.jsonl'), JSON.stringify({ type: 'user', cwd: agentDir, sessionId: sid, message: { role: 'user', content: 'a question ' + RUN } }) + '\n');
+  if (REAL) {
+    // Real-store mode: the test bucket keeps earlier runs' locked objects, so the control is that nothing NEW is there yet.
+    const fresh0 = realList(realListKey).filter((o) => !realBefore.has(o.key));
+    chk(fresh0.length === 0, 'step B1 control: nothing new in the test bucket before the backup', fresh0.length + ' new objects');
+  } else {
   const idx0 = await http(BUCKET.base, 'GET', '/_index');
   chk(idx0.status === 200 && Array.isArray(idx0.json) && idx0.json.length === 0, 'step B1 control: the bucket holds nothing before the backup', String(idx0.text).slice(0, 120));
+  }
 
   // B2. ONE personal backup on K, as its hourly tick runs it (pb.runJob over the tick's roots), with K's environment.
   const T_BK = Date.now();
@@ -617,9 +679,10 @@ async function main() {
     info('run-once said: ' + (run ? JSON.stringify(run).slice(0, 600) : out.slice(-400)));
   }
   chk(!!run && run.ok === true, 'step B2: one personal backup on K finishes, with no paid plan (the trial allowance)', run ? String(run.because || '').slice(0, 300) : '-');
-  const idx1 = await http(BUCKET.base, 'GET', '/_index');
-  const objs = Array.isArray(idx1.json) ? idx1.json : [];
-  chk(objs.length > 0, 'step B2: its objects are in the local bucket', objs.length + ' objects, ' + objs.reduce((a, o) => a + o.size, 0) + ' bytes');
+  let objs;
+  if (REAL) objs = realList(realListKey).filter((o) => !realBefore.has(o.key));
+  else { const idx1 = await http(BUCKET.base, 'GET', '/_index'); objs = Array.isArray(idx1.json) ? idx1.json : []; }
+  chk(objs.length > 0, REAL ? 'step B2: its objects are in the real test bucket' : 'step B2: its objects are in the local bucket', objs.length + ' objects, ' + objs.reduce((a, o) => a + o.size, 0) + ' bytes');
   const minBackup = (Date.now() - T_BK) / 60000;
 
   // R. K is turned off and goes away (the person moves to a new computer); a SECOND computer, L, signs in as the same
@@ -630,6 +693,11 @@ async function main() {
      served over https as bucket.pbdrill.test (a TLS front in this harness, a CA from relay dev-cert, a dns.lookup shim
      preloaded into L and its restore child), and the read links Kosmos+ answers are rewritten to that origin before L
      sees them. linkFor and the rest of the restore run unchanged. */
+  let L;
+  if (REAL) {
+    // Real-store mode: L is an ordinary board; its restore reads AWS over real https with no front, shim or rewrite.
+    L = await startBoard('L', {});
+  } else {
   const tlsB = path.join(SANDBOX, 'bucket-tls');
   execFileSync(BIN.relay, ['dev-cert', '--hosts', 'bucket.pbdrill.test', '--out-dir', tlsB], { stdio: ['ignore', 'pipe', 'pipe'], timeout: SYNC_MS, killSignal: 'SIGKILL' });
   const httpsMod = require('node:https');
@@ -646,7 +714,8 @@ async function main() {
   const FRONT = 'https://bucket.pbdrill.test:' + front.address().port;
   const shim = path.join(SANDBOX, 'pbdrill-shim.js');
   fs.writeFileSync(shim, PBDRILL_SHIM);
-  const L = await startBoard('L', { NODE_OPTIONS: '--require ' + shim, NODE_EXTRA_CA_CERTS: path.join(tlsB, 'ca.pem'), PBDRILL_FROM: BUCKET.base, PBDRILL_TO: FRONT });
+  L = await startBoard('L', { NODE_OPTIONS: '--require ' + shim, NODE_EXTRA_CA_CERTS: path.join(tlsB, 'ca.pem'), PBDRILL_FROM: BUCKET.base, PBDRILL_TO: FRONT });
+  }
   chk(await boardSignin(L, email, 'pbl-' + RUN), 'step R1: L (the second computer) signs in as the same test account');
   // A second computer on an account waits until one already on it allows it (own_lineage): K allows L, as a person would.
   const waitingL = await waitFor(async () => {
