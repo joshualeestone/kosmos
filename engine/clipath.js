@@ -51,6 +51,10 @@ function kosmosCli(probeRoot) {
     surface has no one to refuse to. */
 function kosmosCliShown(probeRoot) {
   const cli = kosmosCli(probeRoot);
+  // kosmos#10451: the bare word where the agent's own PATH finds this very file, so a person's permission rule for the
+  // bare `kosmos` matches. Never for a test's probeRoot (that layout is not this machine's), and never until a lookup
+  // has answered: an unknown keeps the path, since a bare word that resolves to another binary is the worse failure.
+  if (probeRoot === undefined && cli !== 'kosmos' && bareIsSame(cli)) return 'kosmos';
   // Newlines are in the class too: a quoted path with a linebreak would
   // put a literal newline (and whatever follows it) inside the managed
   // block, which no other sanitizer ever sees. Marker strings likewise.
@@ -62,6 +66,71 @@ function kosmosCliShown(probeRoot) {
   // promises never to teach.
   return /[^A-Za-z0-9._/-]/.test(cli) ? '"' + cli + '"' : cli;
 }
+
+/* kosmos#10451: does the agent's bare `kosmos` run this same file?
+   The agent's shell takes its PATH from the person's login profile (where the installer wires ~/.local/bin, holding a
+   link to $KOSMOS_HOME/bin/kosmos), not from this board, which launchd often starts without it. So the question is
+   asked of a login shell (`$SHELL -l -c 'command -v kosmos'`), and both answers are compared by their real paths.
+   Asked in the background, bounded at LOOKUP_MS, and cached for REFRESH_MS: a teaching line never waits on a shell.
+   Until the first answer, and whenever the lookup fails, finds nothing, finds an alias or function, or finds a
+   different file, the answer is "not the same" and the full path is taught, as before. Not on Windows: there the
+   taught form is already the bare word (see installedKosmosCli below). */
+const LOOKUP_MS = 5000;
+const REFRESH_MS = 10 * 60 * 1000;
+let bareCache = null;      // { cli, same, at }
+let bareAsking = false;
+let lookupSeam = null;     // tests: (done) => done(err, stdout)
+
+function loginShell() {
+  const fromEnv = process.env.SHELL;
+  if (fromEnv && path.isAbsolute(fromEnv)) return fromEnv;
+  try { const s = require('node:os').userInfo().shell; if (s && path.isAbsolute(s)) return s; } catch { /* none recorded */ }
+  return process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh';
+}
+
+function lookupBare(done) {
+  if (lookupSeam) return lookupSeam(done);
+  // A test run never starts the person's login shell: a test that wants an answer gives one through the seam.
+  if (process.env.NODE_TEST_CONTEXT || process.env.KOSMOS_TEST_RUN) return done(new Error('test run'), '');
+  const { execFile } = require('node:child_process');
+  const child = execFile(loginShell(), ['-l', '-c', 'command -v kosmos'],
+    { timeout: LOOKUP_MS, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 64 * 1024 },
+    (err, stdout) => done(err, stdout));
+  try { child.unref(); } catch { /* best effort */ }
+}
+
+/* The last absolute path the lookup printed (a profile may print its own lines first), or null: an alias or a
+   function prints something else, and counts as not found. */
+function lookupAnswer(stdout) {
+  const lines = String(stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const last = lines[lines.length - 1];
+  return last && path.isAbsolute(last) ? last : null;
+}
+
+function samePath(a, b) {
+  try { return fs.realpathSync(a) === fs.realpathSync(b); } catch { return false; }
+}
+
+function bareIsSame(cli) {
+  if (process.platform === 'win32') return false;
+  const now = Date.now();
+  const fresh = bareCache && bareCache.cli === cli && now - bareCache.at < REFRESH_MS;
+  if (!fresh && !bareAsking) {
+    bareAsking = true;
+    try {
+      lookupBare((err, stdout) => {
+        bareAsking = false;
+        const found = err ? null : lookupAnswer(stdout);
+        bareCache = { cli, same: Boolean(found) && samePath(found, cli), at: Date.now() };
+      });
+    } catch { bareAsking = false; bareCache = { cli, same: false, at: now }; }
+  }
+  // A cached answer for this same cli is used even while a refresh runs; anything else is "not yet known".
+  return Boolean(bareCache && bareCache.cli === cli && bareCache.same);
+}
+
+/** Tests only: replace the login-shell lookup, and forget every answer. */
+function _bareForTest(seam) { lookupSeam = seam || null; bareCache = null; bareAsking = false; }
 
 /**
  * The INSTALLED kosmos CLI path, or null. Unlike kosmosCli() this NEVER falls
@@ -90,4 +159,4 @@ function installedKosmosCli(probeRoot) {
   return null;
 }
 
-module.exports = { kosmosCli, kosmosCliShown, installedKosmosCli };
+module.exports = { kosmosCli, kosmosCliShown, installedKosmosCli, lookupAnswer, _bareForTest };
