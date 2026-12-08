@@ -54,7 +54,7 @@ test('kosmos#10452: premise: the built PNGs read as the size they say', () => {
 test('kosmos#10452: a large phone-size image gets a smaller copy beside it, and the original is untouched', async (t) => {
   if (!ON_MAC) useStandIn();
   small.setWaitMs(120000);   // the real sips on a busy CI Mac: a slow run fails on the copy, not on the wait
-  t.after(() => small.setWaitMs(15000));
+  t.after(() => small.setWaitMs());
   const rec = attachments.save('project', 'p1', { name: 'IMG_0001.png', type: 'image/png', bytes: png(4032, 3024, true) });
   const before = sha(rec.file);
   assert.equal(small.wanted(rec), true, 'premise: 4032 px wide is over the threshold');
@@ -145,6 +145,35 @@ test('kosmos#10452: an image whose size is not in the bytes read is asked its si
   assert.equal(called, 1);
 });
 
+test('kosmos#10452: only a JPEG, PNG or HEIF by its bytes reaches sips; a TIFF named .png, or an animated PNG, never does (review 4)', async () => {
+  let called = 0;
+  small.setResizer((file, out) => { called += 1; fs.writeFileSync(out, TINY_JPEG); });
+  small.setProber(() => ({ width: 4032, height: 3024 }));
+  const tiff = attachments.save('project', 'p1', { name: 'scan.png', type: 'image/png', bytes: Buffer.concat([Buffer.from('II*\0', 'latin1'), crypto.randomBytes(small.SMALLER_OVER_BYTES + 1)]) });
+  assert.equal(tiff.kind, 'image', 'premise: stored as an image by its name');
+  assert.equal(small.wanted(tiff), false);
+  assert.equal(await small.make(tiff), null);
+  const still = png(3000, 2000);
+  const at = still.indexOf('IDAT', 0, 'latin1') - 4;
+  const actl = Buffer.alloc(20); actl.writeUInt32BE(8, 0); actl.write('acTL', 4, 'latin1');   // length and type; the rest is not read here
+  const apng = Buffer.concat([still.subarray(0, at), actl, still.subarray(at)]);
+  const rec = attachments.save('project', 'p1', { name: 'anim.png', type: 'image/png', bytes: apng });
+  assert.equal(small.wanted(rec), false);
+  assert.equal(called, 0, 'sips ran');
+  // CONTROL: the same PNG without the acTL chunk is wanted.
+  assert.equal(small.wanted(attachments.save('project', 'p1', { name: 'still.png', type: 'image/png', bytes: still })), true);
+  assert.equal(small.formatOf(Buffer.from('\0\0\0\x18ftypheic\0\0\0\0', 'latin1')), 'heif');
+  assert.equal(small.formatOf(Buffer.from('\0\0\0\x18ftypavif\0\0\0\0', 'latin1')), null);
+});
+
+test('kosmos#10452: on a Mac the real sips -g answer is read as the size (review 4)', { skip: !ON_MAC && 'no sips here' }, async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'probe-'));
+  fs.writeFileSync(path.join(dir, 'a.png'), png(3000, 2000));
+  require('node:child_process').execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', path.join(dir, 'a.png'), '--out', path.join(dir, 'a.heic')], { stdio: 'ignore', timeout: 30000 });
+  assert.deepEqual(await small.probe(path.join(dir, 'a.heic')), { width: 3000, height: 2000 });
+  assert.equal(await small.probe(path.join(dir, 'missing.heic')), null);
+});
+
 test('kosmos#10452: a non-image never gets a copy', async () => {
   useStandIn();
   const pdf = attachments.save('project', 'p1', { name: 'doc.pdf', type: 'application/pdf', bytes: Buffer.alloc(small.SMALLER_OVER_BYTES + 1, 0x41) });
@@ -166,11 +195,11 @@ test('kosmos#10452: the upload waits for its copy only so long; a copy that land
     assert.ok(Date.now() - t0 < 2000);
     assert.equal(small.smallerOf(rec), null, 'premise: no copy yet');
     release();
-    small.setWaitMs(15000);
+    small.setWaitMs();
     await small.settled();   // the slow job, now released
     assert.ok(small.smallerOf(rec), 'the copy never landed');
     assert.match(attachments.wireNote(rec), /a smaller JPEG copy/);
-  } finally { release(); small.setWaitMs(15000); }
+  } finally { release(); small.setWaitMs(); }
 });
 
 test('kosmos#10452: a header claiming a huge picture gets no copy (review 2: sips has no memory limit here)', async () => {

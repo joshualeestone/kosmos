@@ -7,7 +7,9 @@
  * Which images: an attachment of kind 'image' larger than SMALLER_OVER_BYTES on disk, or whose longest side (read from
  * its header, attachments.imageFacts) is over SMALLER_OVER_SIDE pixels. A smaller one gets no copy, and neither does:
  *   - one whose header says its longest side is already SMALLER_SIDE or less (sips -Z would ENLARGE it; review 1);
- *   - a GIF or a WebP, which can be animated: a JPEG copy would be one frame (review 1);
+ *   - anything that is not a JPEG, a PNG or a HEIF photo by its bytes (review 4: sips decodes whatever macOS can, so a
+ *     TIFF or RAW only named .png must not reach it), nor an animated PNG; GIF and WebP, which can be animated, are
+ *     not on the list (review 1);
  *   - a copy that comes out no smaller on disk than the original (an image with no readable size, such as HEIC);
  *   - one whose header claims over MAX_PIXELS (review 2: a few KB that claim 30000x30000 would have sips allocate
  *     gigabytes; sips has a time limit here but no memory limit). An image whose size is not read here (HEIC, or a
@@ -17,7 +19,7 @@
  * Only an image that wants a copy joins the queue (review 2: a PDF must not wait behind a burst of photos).
  *
  * How: macOS's own `sips`, in a subprocess with a timeout, writing to a temporary dot name and renamed into place, so
- * nothing ever reads a half-written copy. The file is a person's bytes: it is never decoded here. Off macOS there is no
+ * nothing ever reads a half-written copy. The file is a person's bytes: it is never decoded in the board's process, only by sips, and only a JPEG, PNG or HEIF. Off macOS there is no
  * `sips`, so no copy is made and the agent is told about the original only, as before.
  *
  * Copies are made one at a time (a burst of uploads queues instead of starting a dozen subprocesses), and a copy that
@@ -37,9 +39,11 @@ const SMALLER_SIDE = 1600;             // the copy's longest side
 const SIPS = '/usr/bin/sips';
 const SIPS_TIMEOUT_MS = 20000;
 let WAIT_MS = 15000;
-/* Test seam: shortens the wait, so the slow-queue path is reached without waiting 15 s. */
-function setWaitMs(ms) { WAIT_MS = ms; }
-const ANIMATABLE = new Set(['image/gif', 'image/webp']);
+const DEFAULT_WAIT_MS = WAIT_MS;
+/* Test seam: shortens the wait, so the slow-queue path is reached without waiting 15 s; no argument restores it. */
+function setWaitMs(ms) { WAIT_MS = ms === undefined ? DEFAULT_WAIT_MS : ms; }
+/* The HEIF brands a phone photo carries in its ftyp box (an iPhone writes heic; mif1 is the generic still image). */
+const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'mif1']);
 const MAX_PIXELS = 100 * 1000 * 1000;
 
 /* Test seam: a stand-in for sips, (file, out, side) => void or a promise, which writes `out` or throws. */
@@ -62,14 +66,33 @@ function probe(file) {
   });
 }
 
-function headFacts(file) {
+function headOf(file) {
   let fd = null;
   try {
     fd = fs.openSync(file, 'r');
     const buf = Buffer.allocUnsafe(256 * 1024);
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
-    return attachments.imageFacts(buf.subarray(0, n));
+    return buf.subarray(0, n);
   } catch { return null; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
+}
+function headFacts(file) { const h = headOf(file); return h ? attachments.imageFacts(h) : null; }
+
+/** The format a phone photo or a screenshot comes in, by its bytes: 'jpeg', 'png' or 'heif', else null. Review 4:
+    only these reach sips, whatever the uploader called the file; sips reads anything macOS's ImageIO does (TIFF,
+    PSD, camera RAW), and a file only named .png must not be decoded on every upload. An animated PNG (an acTL
+    chunk before its image data) is not one: a JPEG copy would be one frame. GIF and WebP, which can be animated,
+    are not on the list. */
+function formatOf(head) {
+  if (!head || head.length < 12) return null;
+  const sig = attachments.signatureType(head);
+  if (sig === 'image/jpeg') return 'jpeg';
+  if (sig === 'image/png') {
+    const idat = head.indexOf('IDAT', 8, 'latin1');
+    const actl = head.indexOf('acTL', 8, 'latin1');
+    return actl > -1 && (idat === -1 || actl < idat) ? null : 'png';
+  }
+  if (head.toString('latin1', 4, 8) === 'ftyp' && HEIF_BRANDS.has(head.toString('latin1', 8, 12))) return 'heif';
+  return null;
 }
 
 /** Whether this stored attachment gets a smaller copy. */
@@ -79,8 +102,9 @@ function wanted(rec) {
   let st = null;
   try { st = fs.statSync(rec.file); } catch { return false; }
   if (!st.isFile()) return false;   // never open a FIFO or a device
-  const f = headFacts(rec.file);
-  if (f && ANIMATABLE.has(f.type)) return false;
+  const head = headOf(rec.file);
+  if (!formatOf(head)) return false;
+  const f = attachments.imageFacts(head);
   if (f && f.width * f.height > MAX_PIXELS) return false;
   if (f && Math.max(f.width, f.height) <= SMALLER_SIDE) return false;   // already no larger than the copy would be
   if (st.size > SMALLER_OVER_BYTES) return true;
@@ -115,8 +139,8 @@ function make(rec) {
   const job = queue.then(async () => {
     if (!wanted(rec)) return null;
     const out = path.join(rec.dir, SMALLER_NAME);
-    /* A temporary copy a crash left in this folder (sweepOrphans keeps folders that have a record; review 1). */
-    try { for (const n of fs.readdirSync(rec.dir)) if (/^\.smaller-\d+-\d+\.jpg$/.test(n)) fs.rmSync(path.join(rec.dir, n), { force: true }); } catch { /* best effort */ }
+    /* A temporary copy a crash leaves behind stays in its folder (each upload has its own folder and one try, and
+       sweepOrphans keeps a folder with a record): only disk, since storedAsIs reserves its name (review 4). */
     if (!headFacts(rec.file)) {
       const size = await probe(rec.file);
       if (!size || size.width * size.height > MAX_PIXELS || Math.max(size.width, size.height) <= SMALLER_SIDE) return null;
@@ -143,4 +167,4 @@ function make(rec) {
   return Promise.race([job.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, make, settled, setResizer, setProber, setWaitMs };
+module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, make, settled, probe, formatOf, setResizer, setProber, setWaitMs };
