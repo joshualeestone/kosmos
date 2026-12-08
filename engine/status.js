@@ -330,8 +330,11 @@ function sh(cmd, args) {
  * does not.
  */
 function shDetail(cmd, args, timeoutMs) {
+  // kosmos#10529: stderr piped, never echoed. With no `stdio`, execFileSync also writes the child's stderr to the board's
+  // own, so a board with no agents logged tmux's "no server running" every two seconds (43 MB in 13 days). The error
+  // still carries it (e.stderr), so what callers read is unchanged.
   try {
-    return { ran: true, status: 0, out: execFileSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs || 5000, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }), err: '' };
+    return { ran: true, status: 0, out: execFileSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs || 5000, windowsHide: true, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }), err: '' };
   } catch (e) {
     const status = e && typeof e.status === 'number' ? e.status : null;
     return {

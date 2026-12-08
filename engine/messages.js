@@ -735,7 +735,7 @@ function paneSession(paneId) {
       ok: true,
       session: execFileSync(tmuxBin(),
         ['display-message', '-p', '-t', paneId, '#{session_name}'],
-        { encoding: 'utf8', timeout: 5000 }).trim(),
+        { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).trim(),   // kosmos#10529: never echoed to the board's log
     };
   } catch (e) {
     return { ok: false, because: String((e && e.stderr && e.stderr.toString().trim()) || (e && e.message) || 'nothing came back to explain why') };
@@ -750,7 +750,7 @@ function paneSession(paneId) {
 function paneClaim(paneId) {
   try {
     return execFileSync(tmuxBin(), ['display-message', '-p', '-t', paneId, '#{@kosmos_agent}'],
-      { encoding: 'utf8', timeout: 5000 }).trim();
+      { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();   // kosmos#10529: never echoed to the board's log
   } catch {
     return '';
   }
