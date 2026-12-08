@@ -58,7 +58,7 @@ function withoutHeredocBodies(cmd) {
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     out.push(lines[i]);
-    const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(lines[i]);
+    const m = /(?<!<)<<-?(?!<)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(lines[i]);   // review 6: not a <<< here-string
     if (!m) continue;
     while (i + 1 < lines.length && lines[i + 1].replace(/^\t+/, '') !== m[2]) i++;
     i++;   // the tag line itself
@@ -71,8 +71,11 @@ function withoutHeredocBodies(cmd) {
    is not such a command. Quoting is honoured (a quoted ; or && is part
    of a word); a separator outside quotes (; | & && || a newline, a subshell's parentheses) makes it chained, and a
    command substitution or backtick makes it more than one command. Leading NAME=value assignments are skipped. */
-/* The read-only filters a kosmos call may be piped into and still be read as one kosmos call (review 4). */
-const FILTERS = new Set(['head', 'tail', 'grep', 'jq', 'wc', 'sort', 'cut', 'cat', 'tr', 'uniq']);
+/* The filters a kosmos call may be piped into and still be read as one kosmos call (review 4). Review 6: Claude Code
+   refuses the whole line, so a rule on the FILTER reads the same as a rule on kosmos; only filters nobody plausibly
+   denies are kept, so a piped refusal is not pinned on kosmos falsely. `| jq ...` and `| grep ...` (which a company
+   may deny, and whose quoted arguments hold | and $) are deliberately not read: a missed notice, never a false one. */
+const FILTERS = new Set(['head', 'tail', 'wc']);
 function pipedToFilters(rest) {
   if (/[;&`\n()<>$]/.test(rest)) return false;   // another command, a substitution or a redirection: not read
   const stages = rest.split('|');
@@ -245,7 +248,7 @@ const BOOK = { swept: false, files: new Map(), agents: new Map() };
    sweep's tests do not hand-build roster rows, which fixture-discipline.test.js forbids; same choice as ownbounds). */
 function agentsOf(roster) {
   if (!Array.isArray(roster)) return null;
-  return roster.filter((a) => a && a.isNamedOurs === true && a.sessionName && a.name).map((a) => ({ key: a.sessionName, name: a.name, runner: a.runner || null }));
+  return roster.filter((a) => a && a.isNamedOurs === true && a.sessionName).map((a) => ({ key: a.sessionName, name: a.name || a.sessionName, runner: a.runner || null }));   // review 6: the same name fallback as ownbounds.sweepRoster
 }
 async function sweep({ agents, now, deps = {} }) {
   const out = { refused: [], cleared: [] };
