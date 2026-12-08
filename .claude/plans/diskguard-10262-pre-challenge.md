@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: diskguard-10262
-diff_hash: 265d736454e44de1f843158987d1ed36d88663c7eeef6a6b85f37096a40ac778
+diff_hash: d3307d282b420e90c15868f082f1fc861f8d37420ed567709c10499a732f38b2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T22:15:57Z
-iterations: 3
+timestamp: 2026-12-08T10:29:47Z
+iterations: 11
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
+**Iterations:** 11 (3 before the rebase of 12-08, 8 after it)
 **Converged:** Yes (iteration 3 returned no BLOCKER, WARNING or CONVENTION)
 **Total findings:** 7 actionable (0 BLOCKERs, 5 WARNINGs, 2 CONVENTIONs), plus NITs
 **Fixed:** 6 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -54,3 +54,81 @@ Validation: pre-pr PASSED on 4c30baaf7b (71 test files and the gates), 2026-12-0
 | 7 | 2 | WARNING | tools/queued-heavy.sh | unreadable df untested | FIXED | 784c573a34 |
 
 NITs, not changed: the refusal line can name a flag instead of the label; the args-file hint can end blank on a stale TMPDIR; the test's final count is hand-kept; ok() evals fixed strings.
+
+## Re-review after the rebase of 2026-12-08 (03:20 to 04:29 CST)
+
+Main had moved under the branch, and package.json's test:shell line conflicted. Resolved by hand as main's line with
+this branch's `bash tools/test-queued-heavy-diskmin-10262.sh && ` added before `bash -n tools/queued-heavy.sh`.
+Eight blind rounds followed, Opus and Sonnet alternating. Every round's validation ran in a queued-heavy turn; one
+(after round 2) came back red only because a commit landed while it ran, and was re-run.
+
+#### Iteration 4
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] tools/queued-heavy.sh:254 - the refusal named the wrapped command, not the run's label --> FIXED (12e69d349b), a test arm seen red without the fix
+- [WARNING] tools/queued-heavy.sh:233 - queued-heavy.sh runs started by suite tests re-checked the host disk --> FIXED (12e69d349b), run-tests.sh exports KOSMOS_DISK_MIN_GB=0
+- [NIT] package.json - no `bash -n` for the new test --> fixed in 12e69d349b
+- [NIT] queued-heavy.sh:74, :248, :253 - stale TMPDIR in the mktemp message, df column spacing, APFS purgeable space (not acted on here)
+
+#### Iteration 5
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 1 of the above (the BLOCKER: iteration 4's new arm made the count 15, the script still asserted 14)
+- [BLOCKER] test-queued-heavy-diskmin-10262.sh:59 - asserted 14 checks with 15 present, so it exited 1 --> FIXED (464ac6c4bb)
+- [WARNING] diskguard-10262.md - the plan's check count --> FIXED (464ac6c4bb)
+- [WARNING] queued-heavy.sh:72-74 - the mktemp message measured a possibly stale TMPDIR --> FIXED (464ac6c4bb), measures /tmp, the last place tried
+- [NIT] the awk was double-quoted --> single-quoted in the same fix
+
+#### Iteration 6
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] diskguard-10262.md:23 - the Rejected list still rejected the run-tests export iteration 4 added --> FIXED (72830465f5)
+- [WARNING] queued-heavy.sh:249-250 - no arm for the removed-TMPDIR fallback --> FIXED (72830465f5), seen red with the fallback pointed elsewhere
+- [NIT] header "(or /tmp)" --> fixed; [NIT] exit 7 versus a command exiting 7 (fixed in iteration 10); [NIT] arm placement; [NIT] dangling colon (not acted on)
+
+#### Iteration 7
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] queued-heavy.sh:233 - nothing pinned the refusal before any queue mark --> FIXED (bd2ba9c1d8): every mark and claim is a lib function, loaded at line 535 after the check, and arm 1 (7) against arm 2 (3) shows a refusal never reaches the lib. A marker-dir-empty arm was tried and dropped: its control showed a run past the check leaves it empty too. The test header's line saying the lib lock is taken there was false and is corrected.
+- [NIT] x3 (not acted on)
+
+#### Iteration 8
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] run-tests.sh:809 - pre-pr.sh runs its shell tests directly, outside the export --> FIXED (15c65be2d6), pre-pr.sh exports it in its turn
+- [WARNING] queued-heavy.sh:247 - a nested run inside a held turn was checked again --> FIXED (15c65be2d6) by a cookie skip; REVERSED in iteration 10
+- [NIT] x2 (not acted on)
+
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION (the plan exists; no action), 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] queued-heavy.sh:250 - a leaked cookie skipped the check silently --> FIXED (2ae3bd34b2) with a stderr note; superseded in iteration 10
+- [WARNING] queued-heavy.sh:78 - a truly full disk fails at the args file first --> DEFERRED: the plan's Not covered names it; making mktemp fail needs a full disk
+- [WARNING] queued-heavy.sh:260 - callers might mishandle 7 --> checked, no change: the callers that run queued-heavy.sh as code are pre-pr.sh (passes the code through) and promote-channel.sh (lists 7)
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] queued-heavy.sh:250 - a lapsed or leaked cookie skipped the check, then took its own turn unchecked --> FIXED (10a774fd2e): the cookie skip is gone, every run is checked (only the lib can tell a live cookie from a leaked one); the tests a suite or pre-pr starts stay off it through the export
+- [WARNING] test arm 3b tested the lapsed-cookie case --> FIXED (10a774fd2e), it now expects 7; seen red with the skip put back
+- [WARNING] queued-heavy.sh:233 - measured at join, not at turn take --> DEFERRED to the plan's Not covered (a second check at the turn is new scope)
+- [NIT] exit-7 comment names the END line --> fixed; [NIT] x2 (not acted on)
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION (the plan exists; no action), 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] a nested refusal mid-cut --> checked, no change: release.sh names queued-heavy.sh only in a comment
+- [WARNING] run-tests.sh and pre-pr.sh overwrite the floor with 0 --> intended and commented
+- [WARNING] `npm run test:shell` outside run-tests.sh --> checked, no change: CI's shell part runs through run-tests.sh (KOSMOS_TEST_PART=shell); a hand run is checked and its refusal names the disk, as the plan says
+**Converged** - no new actionable findings.
+
+Final validation (queued-heavy turn ending 04:29 CST, head 10a774fd2e): 699 pass, 0 fail, subdir audit clean; the
+branch's own test, run directly, 17 ok, rc 0; tools/test-queued-heavy-4977.sh and tools/test-light-side-4911.sh pass.
+
