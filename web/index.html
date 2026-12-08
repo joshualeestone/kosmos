@@ -22490,9 +22490,10 @@ let STEPUP_CODE_ROUNDS = 0;   // dialogs CLOSED so far, so a time limit can tell
    the code: the code is asked for inside the request the sheet waits on, and a texted code can take longer than the
    limit. Without this, the sheet said "Kosmos did not hear back in time" over a request that had gone through (an
    invite code made and never shown). While the dialog is open the limit waits, and once a dialog has closed (one open
-   when the limit began included) it starts again in full from that close, as the request sent again after the code has
-   its own whole minute. Rounds count closes, not opens: a dialog already open when the limit begins is a close still to
-   come. Returns the cancel. */
+   when the limit began included) it starts again in full from that close. Rounds count closes, not opens: a dialog
+   already open when the limit begins is a close still to come. After a dialog this limit no longer cuts the request:
+   the one sent again carries afterStepUpCode's own minute instead of the sheet's signal, so this only decides whether
+   its answer is read as timed out. Returns the cancel. */
 function stepUpAwareLimit(ctl, ms) {
   let timer = 0, done = false, seen = 0;
   const arm = () => { if (!done) { seen = STEPUP_CODE_ROUNDS; timer = setTimeout(tick, ms); } };
