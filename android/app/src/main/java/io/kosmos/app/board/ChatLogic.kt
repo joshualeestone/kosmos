@@ -1073,7 +1073,8 @@ object Chat {
      *  bubble's link annotations; nothing here wires that. */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
 
-    /** The person, as TalkBack names them on their own messages. English, as every word the chat speaks is today. */
+    /** The person, as the chat names them: in a bubble's TalkBack label and in the reply line over an answer. English, as
+     *  every word the chat speaks is today. */
     const val selfName = "You"
 
     /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
@@ -1106,7 +1107,7 @@ object Chat {
     fun replyHead(target: String?, rows: List<Row>, agentName: String, session: String = "", olderLeft: Int): ReplyHead? {
         target ?: return null
         rows.firstOrNull { it.atRaw == target }?.let { orig ->
-            return ReplyHead.Answers(if (orig.who == Who.PERSON) "You" else agentName, replyGist(orig, agentName, session))
+            return ReplyHead.Answers(if (orig.who == Who.PERSON) selfName else agentName, replyGist(orig, agentName, session))
         }
         // The Mac's `at` is an ISO time, so it orders as text, as the iPhone's String comparison does.
         val oldest = rows.mapNotNull { it.atRaw }.minOrNull()

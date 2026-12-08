@@ -14,7 +14,7 @@ TalkBack was driven through the emulator console (`event mouse`), which TalkBack
 | actions-copy-text | Actions holds Copy text (CopyMenu's custom action stays on the bubble) |
 | links | Links holds https://example.com/notes (the link is still reachable on its own) |
 
-`dump-branch.xml` and `dump-base.xml` are uiautomator dumps of the two builds with TalkBack on. Lined up by position, they differ only in this change: each bubble's TextView gains its label ("You, 11:02 AM: ...", "Dana, 3:14 AM: ..."), each time line under a run is still drawn but carries no text for TalkBack, and every clickable and focusable flag is as before. (The base dump also holds the search button from #10392, which this branch is not yet rebased onto.)
+`dump-branch.xml` and `dump-base.xml` are uiautomator dumps of the two builds with TalkBack on. Lined up by position, they differ only in this change: each bubble's TextView gains its label ("You, 11:02 AM: ...", "Dana, 3:14 AM: ..."), each time line under a run is still drawn but carries no text for TalkBack, and every clickable and focusable flag is as before. (The base dump also holds the search button from #10392, which this branch was not yet rebased onto when the dumps were taken.)
 
 Notes:
 
