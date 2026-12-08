@@ -1697,8 +1697,8 @@ class KosmosLauncher
     // kosmos-home-computer, which until now only a switch from this computer's own board filled in (#kfrom=). A window
     // in connect mode starts on Kosmos Plus and never passes its own board, so the far board could not say which row
     // is the person's own.
-    // - Only on another computer's page: a Kosmos Plus computer (IsKosmosPlusAddress), not the Kosmos Plus site
-    //   (sign-in, IsKosmosPlusSiteAddress), and not this computer's own address. The rule knows a Kosmos Plus
+    // - Only on another computer's page: a Kosmos Plus computer (IsKosmosPlusComputer: not the apex and not a reserved
+    //   service label, the Mac's isBoardPage), and not this computer's own address. The rule knows a Kosmos Plus
     //   computer's page, not whose it is, as the Mac's says: such a page can read one host name, this computer's.
     // - Only an own address of a Kosmos Plus computer's shape (a-z, 0-9, "-" under kosmosplus.com), so the text put
     //   between the quotes cannot end them. The page checks the shape again and only compares it with listed rows.

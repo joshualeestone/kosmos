@@ -23,7 +23,8 @@ are on main.
    each use; never throws; none when the file is missing or empty.
 3. `BoardWindowForm.TellHomeComputer()`: at each commit (OnContentLoading, not on an error page) and again at each
    successful finish (OnNavigationCompleted), as the Mac's tellHomeComputer: the page keeps a link's #kfrom= from a
-   script far down its document, so the window says it again after. Every mode (in run and both a switch's kfrom
+   script far down its document, so the window says it again after. Connect, run and both at the commit (a window
+   with no mode chosen returns first there) and every window at the finish (in run and both a switch's kfrom
    already names this computer; the window's word is the same).
 4. ICoreWebView2's ExecuteScript slot made real, with WebView2.h's ICoreWebView2ExecuteScriptCompletedHandler
    (49511172-cc67-4bca-9923-137112f4c4cc, read from the SDK header on this box) and a handler class that notes a
@@ -49,6 +50,12 @@ are on main.
   Controls: the old site-only check fails 2 tests; one name dropped from the list fails 1.
 - NITs taken: the "every mode" comment made exact; ExecuteScript's own HRESULT noted; get_Source explained; the
   test's TOLD written as a literal.
+
+## Review 2 (converged: no finding above NIT)
+- NITs taken: the HomeComputerScript comment named the pre-review-1 rule; this plan's "every mode" line.
+- NIT accepted, not taken: the address file is read on the UI thread at the commit and the finish. On a connect
+  computer whose Roaming AppData is redirected to a share that is down, each in-window navigation would wait on that
+  read. Left as the Mac does it (its review 2 noted the same read); a cache would make a changed address stale.
 
 ## Weakest premise
 That a Windows computer in connect mode has a Kosmos Plus address on disk at all: it does only if this install once
