@@ -4737,6 +4737,9 @@ function folderSentence(project) {
    wrote a "Your projects" section; for any other (an agent with no instructions file, say) the line names none, and
    gives the command that shows the project again, since nothing in its instructions will after a restart. */
 function membershipLine(project, kind, sessionName, { told } = {}) {
+  /* A verdict of "not tried" is no verdict: describe() fills it in for a member with no stored one, and nothing is
+     known then about what the agent's instructions hold. It reads as a caller that passed none. */
+  if (told && told.state === TOLD.NOT_TRIED) told = undefined;
   const name = oneLine((project && project.name) || 'a project');
   if (kind === 'left') {
     return 'Kosmos took you off the project "' + name + '". Do not post to its room any more'
