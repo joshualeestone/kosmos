@@ -1,7 +1,7 @@
 # logwall-10260: the keychain wall also refuses the system's log store and power log
 
-Card: kosmos#10260. STACKED on keychainwall-10228 (PR #10236): this branch starts from that PR's head and opens as
-its own PR once #10236 is on main (rebase onto main then; only engine/keychainwall.js and its test are touched).
+Card: kosmos#10260. Was stacked on keychainwall-10228 (PR #10236); #10236 merged 12-08, and this branch was rebased
+onto main then (one commit; only engine/keychainwall.js and its test are touched).
 
 ## What was open
 
@@ -49,3 +49,21 @@ ships), in a throwaway home with a made-up key:
 that refuses nothing (control) and none behind the wall; the folder does not list; the folder above it still does.
 Skipped, saying why, where no such file opens outside the wall. Mutations (each refused unless the rule is found
 once): writes only, the rule gone, allow in place of deny: all red.
+
+## Review 1 (Opus, 12-08): no BLOCKER or MAJOR; 4 MINOR, 3 NIT
+- MINOR, fixed: the comments said the log was closed; the rule refuses the stored FILES only. The live stream is a
+  system service the profile allows, and `log stream`/`log show` stop behind a sandbox by their own check (exit 64).
+  Both the module header and the rule's comment now say so; a program asking that service directly is NOT measured.
+- MINOR, fixed: the powerlog half was never tested by behaviour (its files sit under Library/, and the arm looked
+  only at the top of each folder). Now each folder the rule names must exist, and each is checked by behaviour with a
+  file found a few folders deep; a folder with no openable file is said in the output. Both folders are checked on
+  this Mac. Mutations, each red: powerlog taken out of the rule only; powerlog misspelled the same way in the rule
+  and the list (caught by the new folder-exists line, which the string check alone missed).
+- MINOR, fixed: the other-processes'-environment comment had been pushed above the log arm by the rebase; it is back
+  above its own test.
+- MINOR, recorded: CI may skip the arm everywhere. The diagnostics folder is root:admin 0750, so only an admin
+  account opens it; whether any CI runner account is an admin is NOT measured. The arm says why it skips.
+- NIT, fixed: "a file beside the store still opens" now says what the code checks (the folder above still lists).
+- NIT, accepted: a file rotated between the control and the walled read gives a red with "No such file"; it
+  cannot read green.
+- NIT, fixed: the stale "stacked" line above.
