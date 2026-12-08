@@ -136,8 +136,9 @@ function shownComplimentary(opts) {
   if (Object.prototype.hasOwnProperty.call(opts, 'shownComplimentary')) return opts.shownComplimentary === true;
   try { return require('./personalbackupoffer').offer().complimentary === true; } catch { return false; }
 }
-// Review 2: no retry invitation. A refusal here almost always means this account is not on the trial, and trying again
-// will not change that.
+// Review 2 and 5: no retry invitation. An account off the trial list is refused before this, by Kosmos+ itself
+// (personal_backup_off); this one is reached only when Kosmos+ answers without complimentary, or with a price or plans
+// beside it, which a retry does not change.
 const COMPLIMENTARY_UNCONFIRMED = 'Kosmos+ did not confirm that personal backup is at no charge on this account, so nothing was turned on. The no-charge trial may not include this account.';
 const PRICE_UNCONFIRMED = 'Kosmos+ did not confirm the price shown here, so nothing was turned on. Open personal backup again later.';
 
@@ -238,8 +239,8 @@ async function preview(opts = {}) {
   if (!served || !plans) return { ok: false, because: 'Kosmos+ answered in a form this Kosmos does not read. Nothing was turned on.' };
   // #7681 item 1: the ticket carries the price Kosmos+ confirmed, so switchOn can refuse one the screen no longer shows.
   // Review: the request above already made the (unbound) membership, so a price_unconfirmed press leaves one, as a
-  // decline does; #7658 ends it at a later join. While Kosmos+ sends no price, every press on a priced board does this, and every press on a no-charge board from an
-  // account off the trial list.
+  // decline does; #7658 ends it at a later join. While Kosmos+ sends no price, every press on a priced board does this, and every press on a
+  // no-charge board that Kosmos+ answers without complimentary.
   const shown = shownPrice(opts);
   /* kosmos#7404 (Josh first): a no-charge screen goes on only when Kosmos+ says this account is complimentary and offers
      no plan; a priced screen never goes on under a complimentary answer (the screen would have shown a charge). */
