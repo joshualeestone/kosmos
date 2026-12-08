@@ -201,3 +201,17 @@ test('the left-out list shows on a plain on view, stays open across a repaint, a
   assert.equal(el('pb-skipped').hidden, true, 'hidden beside a stop');
   assert.equal(el('pb-skipped').open, false, 'and closed, so it does not come back open');
 });
+
+test('kosmos#7404: a no-charge board shows Turn on with a no-charge line, never "billed"; a bare one shows neither', () => {
+  const { ctx, el } = load({ ok: true });
+  ctx.PB.st = { shown: true, price: null, complimentary: true, state: 'off' };
+  ctx.pbPaint();
+  assert.equal(el('pb-on-row').hidden, false, 'Turn on is hidden on a no-charge board');
+  assert.match(el('pb-price').textContent, /no charge/);
+  assert.doesNotMatch(el('pb-price').textContent, /billed/);
+  // CONTROL: no price and no word: nothing to agree to, so no Turn on and no line.
+  ctx.PB.st = { shown: true, price: null, complimentary: false, state: 'off' };
+  ctx.pbPaint();
+  assert.equal(el('pb-on-row').hidden, true);
+  assert.equal(el('pb-price').textContent, '');
+});

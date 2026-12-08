@@ -131,6 +131,12 @@ function shownPrice(opts) {
   if (Object.prototype.hasOwnProperty.call(opts, 'shownPrice')) return opts.shownPrice;
   try { return require('./personalbackupoffer').offer().price; } catch { return null; }
 }
+/* kosmos#7404 (Josh first): whether this board offers personal backup at no charge (personalbackupoffer.js). */
+function shownComplimentary(opts) {
+  if (Object.prototype.hasOwnProperty.call(opts, 'shownComplimentary')) return opts.shownComplimentary === true;
+  try { return require('./personalbackupoffer').offer().complimentary === true; } catch { return false; }
+}
+const COMPLIMENTARY_UNCONFIRMED = 'Kosmos+ did not confirm that this backup is at no charge, so nothing was turned on. Open personal backup again later.';
 const PRICE_UNCONFIRMED = 'Kosmos+ did not confirm the price shown here, so nothing was turned on. Open personal backup again later.';
 
 /* Its own ticket (never server.js ORG_TICKET): the exact words, hash, org and salt served to THIS screen, one use, ten
@@ -231,12 +237,19 @@ async function preview(opts = {}) {
   // Review: the request above already made the (unbound) membership, so a price_unconfirmed press leaves one, as a
   // decline does; #7658 ends it at a later join. While Kosmos+ sends no price, every press on a priced board does this.
   const shown = shownPrice(opts);
-  if (priceOf(r.data) !== shown) return { ok: false, code: 'price_unconfirmed', because: PRICE_UNCONFIRMED };
+  /* kosmos#7404 (Josh first): a no-charge screen goes on only when Kosmos+ says this account is complimentary and offers
+     no plan; a priced screen never goes on under a complimentary answer (the screen would have shown a charge). */
+  const comp = shownComplimentary(opts);
+  const saidComp = !!(r.data && r.data.complimentary === true);
+  if (comp) {
+    if (!saidComp || plans.length || shown !== null) return { ok: false, code: 'price_unconfirmed', because: COMPLIMENTARY_UNCONFIRMED };
+  } else if (saidComp || priceOf(r.data) !== shown) return { ok: false, code: 'price_unconfirmed', because: PRICE_UNCONFIRMED };
   served.price = shown;
+  served.complimentary = comp;
   const now = (opts.now || Date.now)();
   // Review: the confirmed price goes to the screen too, so the words screen shows what the ticket holds, never an
   // earlier read of this board's setting (a tab left open across a restart that changed it).
-  return { ok: true, ticket: issue(served, now), words: served.words, price: shown, plans };
+  return { ok: true, ticket: issue(served, now), words: served.words, price: shown, complimentary: comp, plans };
 }
 
 /** Step 2: the person accepted the words on `ticket`. Binds this computer, then makes the key and the recovery code.
@@ -266,6 +279,8 @@ async function bindAndKey(ticket, t, opts) {
   const oe = opts.orgenroll || require('./orgenroll');
   // #7681 item 1: the price on this board changed since Kosmos+ confirmed it at the preview: read the words again.
   if (t.price !== shownPrice(opts)) { TICKETS.delete(ticket); return { ok: false, code: 'price_unconfirmed', because: PRICE_UNCONFIRMED }; }
+  // kosmos#7404: so is a no-charge offer that this board no longer makes (or now makes) since the preview.
+  if ((t.complimentary === true) !== shownComplimentary(opts)) { TICKETS.delete(ticket); return { ok: false, code: 'price_unconfirmed', because: COMPLIMENTARY_UNCONFIRMED }; }
   // Bound elsewhere since the preview: refused before anything is sent (blocker 1). Unanswered: nothing sent, ticket kept.
   const remote = remoteOf(opts);
   const st = remote && typeof remote.macRequest === 'function' ? await readStatus(remote) : null;

@@ -23,6 +23,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fak
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 delete process.env.KOSMOS_PERSONAL_BACKUP;
 delete process.env.KOSMOS_PERSONAL_BACKUP_PRICE;
+delete process.env.KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY;
 
 const { start, server, needsRemoteStepUp } = require('./server');
 const fleet = require('./test-support/fleet');
@@ -77,10 +78,10 @@ test('#7404: switch on, an agent is refused on every route', async (t) => {
 test('#7404: GET answers shown, the price (only in Stripe shape) and the state, from the screen', async (t) => {
   offerOn(t, '$5/month');
   let g = await call('/api/personal-backup', { method: 'GET', headers: SCREEN });
-  assert.deepEqual(g.json, { shown: true, price: '$5/month', state: 'off', job: { lastOk: null, stopped: null, note: null } });
+  assert.deepEqual(g.json, { shown: true, price: '$5/month', complimentary: false, state: 'off', job: { lastOk: null, stopped: null, note: null } });
   process.env.KOSMOS_PERSONAL_BACKUP_PRICE = 'five dollars';
   g = await call('/api/personal-backup', { method: 'GET', headers: SCREEN });
-  assert.deepEqual(g.json, { shown: true, price: null, state: 'off', job: { lastOk: null, stopped: null, note: null } });
+  assert.deepEqual(g.json, { shown: true, price: null, complimentary: false, state: 'off', job: { lastOk: null, stopped: null, note: null } });
 });
 
 test('#7404: with no price set, nothing can be previewed or turned on (there is nothing to agree to)', async (t) => {
@@ -94,6 +95,22 @@ test('#7404: with no price set, nothing can be previewed or turned on (there is 
   // Restore and turn off are not a charge, so they work without a price.
   // Personal backup is not on in the sandbox, so the engine refuses before reading the code (not_on), with no price too.
   assert.equal((await call('/api/personal-backup/restore', { body: { code: 'x' }, headers: SCREEN })).json.code, 'not_on');
+});
+
+test('kosmos#7404: a no-charge board may preview with no price, and GET says complimentary', async (t) => {
+  offerOn(t);
+  process.env.KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY = '1';
+  t.after(() => { delete process.env.KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY; });
+  const g = await call('/api/personal-backup', { method: 'GET', headers: SCREEN });
+  assert.equal(g.json.complimentary, true, JSON.stringify(g.json));
+  assert.equal(g.json.price, null);
+  // Past the no_price gate: the engine answers (the sandbox has no remote access, so it is not reached), never no_price.
+  const r = await call('/api/personal-backup/preview', { body: {}, headers: SCREEN });
+  assert.notEqual(r.json.code, 'no_price', JSON.stringify(r.json));
+  assert.equal(r.json.ok, false, JSON.stringify(r.json));
+  // CONTROL: the word off again, and the same preview is no_price.
+  delete process.env.KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY;
+  assert.equal((await call('/api/personal-backup/preview', { body: {}, headers: SCREEN })).json.code, 'no_price');
 });
 
 test('#7404: from the screen, a decline turns nothing on; a bad code restores nothing; an unknown step is 404', async (t) => {
