@@ -2233,3 +2233,63 @@ test('#5171 beta day: leadingChannelWord names a channel only when the first who
     assert.equal(cs.leadingChannelWord(t), null, JSON.stringify(t));
   }
 });
+
+/* kosmos#10511: a board restored from a backup that kept the community records but not keys.json (credentials are
+   left out of backups on purpose). Registering then would give every agent a second public name, so nothing
+   registers until the person turns Community on knowing that (relink). Controls: a new board, and a board with keys. */
+function restoredWithoutKeys() {
+  fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
+  fs.writeFileSync(cs._paths.sentFile(), JSON.stringify({ old1: { state: 'sent', agent: 'rho', remoteId: 'r-old-1', sentAt: '2026-10-01T00:00:00.000Z' } }) + '\n');
+  try { fs.rmSync(cs._paths.keysFile()); } catch { /* none */ }
+}
+const registrations = () => be.st.seen.filter((s) => s.method === 'POST' && s.url === '/agents/register').length;
+test('kosmos#10511: restored without keys, nothing registers or posts, agents are told later, the person is told why', async () => {
+  restoredWithoutKeys();
+  await on();
+  const p = agentPost('rho', { topic: 'after the restore', body: 'b' });
+  assert.deepEqual(cs.willSend('rho', Date.now(), 'post'), { sends: true, later: true });
+  await cs.sweep(); await cs.sweep();
+  assert.equal(registrations(), 0, 'an agent registered under a second public name');
+  assert.deepEqual(posts(), []);
+  assert.notEqual(cs.statuses()[p.id] && cs.statuses()[p.id].state, 'sent');
+  assert.match(cs.restoreHold(), /restored from a backup without its Kosmos\+ community sign-in/);
+  assert.match(cs.restoreHold(), /new public name/);
+});
+test('kosmos#10511: once the person turns Community on (relink), the agents register and the held post goes', async () => {
+  restoredWithoutKeys();
+  await on();
+  agentPost('rho', { topic: 'held then sent', body: 'b' });
+  await cs.sweep();
+  assert.equal(registrations(), 0);
+  assert.equal(cs.relink(), true);
+  assert.equal(cs.restoreHold(), null);
+  assert.equal(typeof JSON.parse(fs.readFileSync(cs._paths.stateFile(), 'utf8')).relinkedAt, 'string');
+  await cs.sweep();
+  assert.equal(registrations(), 1);
+  assert.deepEqual(posts().map((x) => x.body.title), ['held then sent']);
+  assert.equal(cs.relink(), false, 'a second relink with nothing held records nothing');
+});
+test('kosmos#10511 control: a new board (no earlier sent rows) registers as before and is never held', async () => {
+  await on();
+  assert.equal(cs.restoreHold(), null);
+  agentPost('sia', { topic: 'first ever', body: 'b' });
+  await cs.sweep();
+  assert.equal(registrations(), 1);
+  assert.equal(cs.relink(), false);
+});
+test('kosmos#10511 control: rows that never reached the service (no remote id) do not hold', async () => {
+  fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
+  fs.writeFileSync(cs._paths.sentFile(), JSON.stringify({ w: { state: 'withheld', agent: 'tia' } }) + '\n');
+  await on();
+  assert.equal(cs.restoreHold(), null);
+  agentPost('tia', { topic: 'goes', body: 'b' });
+  await cs.sweep();
+  assert.equal(registrations(), 1);
+});
+test('kosmos#10511 control: a sent COMMENT row alone also holds; a board with a key on file is not held', async () => {
+  fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
+  fs.writeFileSync(cs._paths.commentsSentFile(), JSON.stringify({ c1: { state: 'sent', agent: 'uma', post: 'p', remoteId: 'rc1' } }) + '\n');
+  assert.match(String(cs.restoreHold()), /restored/);
+  fs.writeFileSync(cs._paths.keysFile(), JSON.stringify({ uma: { apiKey: 'k', name: 'Uma' } }) + '\n');
+  assert.equal(cs.restoreHold(), null);
+});

@@ -14277,7 +14277,10 @@ const server = http.createServer(async (req, res) => {
     try { const op = require('./engine/orgpolicy'); op.inForce(); const c = op.communityAllows(); return c.ok === true ? null : c.family === true ? FAMILY_COMMUNITY_STOPPED : COMMUNITY_STOPPED; }
     catch { return 'Kosmos cannot read the policy set for this Kosmos just now, so agents do not take part in the Kosmos+ community until it can.'; }   // round 3: as the send layer reads it
   };
-  const communityBody = () => { const r = communityswitch.read(); return { on: r.on, ok: r.ok, share: null, stopped: communityStopped() }; };
+  /* kosmos#10511: `restore` is the sentence for a board restored without its community sign-in (communitysend
+     restoreHold), else null: nothing registers until the person turns Community on, which is the re-link. */
+  const communityRestore = () => { try { return communitysend.restoreHold(); } catch { return null; } };
+  const communityBody = () => { const r = communityswitch.read(); return { on: r.on, ok: r.ok, share: null, stopped: communityStopped(), restore: communityRestore() }; };
   /* kosmos#10403 slice B: the marketplace switch (engine/marketplaceswitch.js). GET { on, ok }, read each time New Agent
      opens, so a change needs no restart. PUT { on }: the person's (also `kosmos marketplace on|off`), so an agent's token
      is refused, in the header or the body. */
@@ -14318,6 +14321,8 @@ const server = http.createServer(async (req, res) => {
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
         // #4373 part B: OFF ends the ON period now, so what is released while OFF never goes (the page says so).
         if (body.on === false) { try { communitysend.endOnPeriodNow(); } catch { /* the next sweep ends it */ } }
+        // kosmos#10511: ON while held after a restore is the person's re-link (the sentence beside the switch said what it means).
+        if (body.on === true) { try { communitysend.relink(); } catch { /* still held; the page keeps saying so */ } }
         sendJson(res, 200, communityBody());
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
