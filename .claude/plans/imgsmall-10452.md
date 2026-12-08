@@ -46,6 +46,13 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - DEFERRED: the copy is a dot name (.smaller.jpg). Some agent tools hide dotfiles in globs; the note gives the full
   absolute path, which every provider's file tools open. Not measured per provider: named in weakest premises.
 
+## Review round 5
+- FIXED: at most 4 copies wait or run at once; past that an upload gets no copy at once (its original is named).
+- FIXED: the comment says the pixel ceiling holds because JPEG and PNG decoders read the same header fields.
+- DEFERRED: EXIF orientation is not measured: the note's size is the copy's own frame header, so it is consistent with
+  the copy, but whether sips keeps the orientation tag is not checked. Weakest premises below.
+- DEFERRED (NIT): the head is read up to three times per image; bounded at 256 KB each.
+
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
 a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.
@@ -66,6 +73,8 @@ a JPEG. One copy at a time (a burst of uploads queues). A person's file is never
 - A transparent PNG over the threshold gets a flattened JPEG copy (review 3, deferred above).
 
 - The copy's path starts with a dot; an agent tool that lists folders may hide it, but the note names it in full.
+
+- A phone JPEG's EXIF orientation in the copy is not measured.
 
 ## Tests
 engine/attachsmall-10452.test.js: real PNGs built in the test; on a Mac the real sips makes a 1600x1200 copy, elsewhere
