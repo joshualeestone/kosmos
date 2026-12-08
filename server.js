@@ -25713,6 +25713,8 @@ const server = http.createServer(async (req, res) => {
            it. The conversion runs in a worker thread with a memory and a time limit (attachtext.js), so a hostile
            file cannot stall or crash the board; it never fails the upload. */
         return require('./engine/attachtext').render(rec).catch(() => null)
+          // kosmos#10452: a large image gets a smaller copy beside it before the answer, so the message can name it.
+          .then(() => require('./engine/attachsmall').make(rec))
           .then(() => {
             /* Review 20: the client left during the conversion, so it will never hear the id; take the file back. */
             // Review 25: not `!res.socket`, which is also true for a pipelined request still waiting its turn.

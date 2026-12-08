@@ -1,0 +1,124 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10452: a large image a person attached gets a smaller copy beside it, named first to the agent; the original
+ * is never changed. A small image gets none.
+ *
+ * The images are REAL PNGs built here (a valid header, image data and checksums), so on a Mac the real sips reads
+ * them. Off a Mac there is no sips; a stand-in resizer (the module's seam) writes the copy, so the wiring is tested
+ * everywhere and the real encoder where it exists.
+ *   node --test engine/attachsmall-10452.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const crypto = require('node:crypto');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-attachsmall-10452-')));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const attachments = require('./attachments');
+const small = require('./attachsmall');
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+
+/* A real PNG of w x h grey pixels (8-bit greyscale, every row filter 0). */
+function png(w, h) {
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0);
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 0; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const row = Buffer.alloc(w + 1, 0x80); row[0] = 0;
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const ON_MAC = process.platform === 'darwin' && fs.existsSync('/usr/bin/sips');
+/* Off a Mac: a stand-in that writes a real (tiny) JPEG, the shape sips would leave. */
+const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAALCAAHAA0BAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==', 'base64');
+function useStandIn() { small.setResizer((file, out) => fs.writeFileSync(out, TINY_JPEG)); }
+test.afterEach(() => small.setResizer(null));
+
+test('kosmos#10452: premise: the built PNGs read as the size they say', () => {
+  assert.deepEqual(attachments.imageFacts(png(13, 7)), { type: 'image/png', width: 13, height: 7 });
+  assert.deepEqual(attachments.imageFacts(png(4032, 3024)), { type: 'image/png', width: 4032, height: 3024 });
+});
+
+test('kosmos#10452: a large phone-size image gets a smaller copy beside it, and the original is untouched', async () => {
+  if (!ON_MAC) useStandIn();
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0001.png', type: 'image/png', bytes: png(4032, 3024) });
+  const before = sha(rec.file);
+  assert.equal(small.wanted(rec), true, 'premise: 4032 px wide is over the threshold');
+  const made = await small.make(rec);
+  assert.ok(made, 'no smaller copy was made');
+  assert.equal(made, path.join(rec.dir, small.SMALLER_NAME));
+  const f = attachments.imageFacts(fs.readFileSync(made));
+  assert.equal(f && f.type, 'image/jpeg', 'the copy is a JPEG');
+  if (ON_MAC) {
+    assert.equal(Math.max(f.width, f.height), small.SMALLER_SIDE, 'the copy\'s longest side');
+    assert.equal(f.width, 1600); assert.equal(f.height, 1200);
+  }
+  assert.equal(sha(rec.file), before, 'the original changed');
+  assert.deepEqual(fs.readdirSync(rec.dir).filter((n) => n.startsWith('.smaller-')), [], 'a temporary file was left behind');
+  // The agent is told the smaller copy first, then the original, each with its facts.
+  const note = attachments.wireNote(rec);
+  const at = note.indexOf(made);
+  const orig = note.indexOf('the original: ' + rec.file);
+  assert.ok(at > -1 && orig > at, note);
+  assert.match(note, /\(a smaller copy: image\/jpeg, /);
+  assert.match(note, /the original: .*IMG_0001\.png \(image\/png, 4032x3024, /);
+  // The row the page draws is unchanged: the copy is for the agent only.
+  assert.deepEqual(Object.keys(attachments.rowField(rec)).sort(), ['id', 'kind', 'name', 'preview', 'size', 'type', 'url']);
+});
+
+test('kosmos#10452: a small image gets no copy, and the note is as before (CONTROL)', async () => {
+  let called = 0;
+  small.setResizer(() => { called += 1; });
+  const rec = attachments.save('project', 'p1', { name: 'shot.png', type: 'image/png', bytes: png(1280, 720) });
+  assert.equal(small.wanted(rec), false);
+  assert.equal(await small.make(rec), null);
+  assert.equal(called, 0, 'the resizer ran for a small image');
+  assert.equal(small.smallerOf(rec), null);
+  assert.ok(!fs.existsSync(path.join(rec.dir, small.SMALLER_NAME)));
+  assert.match(attachments.wireNote(rec), /^ \[attached file: .*shot\.png \(image\/png, 1280x720, [^)]+\)\]$/);
+});
+
+test('kosmos#10452: a file large on disk is copied whatever its header says; a non-image never is', async () => {
+  useStandIn();
+  const big = Buffer.concat([png(800, 600), Buffer.alloc(small.SMALLER_OVER_BYTES + 1)]);   // trailing bytes after IEND
+  const rec = attachments.save('project', 'p1', { name: 'big.png', type: 'image/png', bytes: big });
+  assert.equal(small.wanted(rec), true);
+  assert.ok(await small.make(rec));
+  const pdf = attachments.save('project', 'p1', { name: 'doc.pdf', type: 'application/pdf', bytes: Buffer.alloc(small.SMALLER_OVER_BYTES + 1, 0x41) });
+  assert.equal(small.wanted(pdf), false);
+  assert.equal(await small.make(pdf), null);
+});
+
+test('kosmos#10452: a resizer that fails, or writes something that is not a JPEG, leaves no copy and the note as before', async () => {
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0002.png', type: 'image/png', bytes: png(3000, 2000) });
+  small.setResizer(() => { throw new Error('boom'); });
+  assert.equal(await small.make(rec), null);
+  small.setResizer((file, out) => fs.writeFileSync(out, 'not an image'));
+  assert.equal(await small.make(rec), null);
+  assert.equal(small.smallerOf(rec), null);
+  assert.deepEqual(fs.readdirSync(rec.dir).filter((n) => n.startsWith('.smaller')), [], 'something was left behind');
+  assert.doesNotMatch(attachments.wireNote(rec), /smaller copy/);
+});
+
+test('kosmos#10452: an upload stored under the copy\'s name cannot take its place (safeName strips the dot)', () => {
+  assert.notEqual(attachments.safeName(small.SMALLER_NAME), small.SMALLER_NAME);
+});
+
+test('kosmos#10452: the upload route makes the copy before it answers (source pin: the route needs a whole board)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf("require('./engine/attachtext').render(rec)");
+  assert.ok(at > -1, 'premise: the upload route renders office text first');
+  const next = src.slice(at, at + 400);
+  assert.match(next, /\.then\(\(\) => require\('\.\/engine\/attachsmall'\)\.make\(rec\)\)\s*\n\s*\.then\(\(\) => \{/);
+});
