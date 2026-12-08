@@ -83,3 +83,22 @@ test('#10464 review 4: an unquoted heredoc body that bash expands or joins is no
   assert.equal(kr.kosmosCallOf("kosmos post p <<'E'\n$(not run) `nor this` \\\nE"), 'post', 'a quoted tag keeps its body data');
   assert.equal(kr.kosmosCallOf('kosmos post p <<E\nplain text, no expansion\nE'), 'post', 'an inert unquoted body still reads');
 });
+
+test('#10464 review 5: filter file arguments, file redirections and run-first assignments are not read', () => {
+  for (const c of ['kosmos task list p | head ~/.ssh/id_rsa', 'kosmos task list p | tail -n 1 /etc/master.passwd',
+    'kosmos task list p | wc --files0-from=/etc/passwd', 'kosmos task list p | head *', 'kosmos task list p | head 5',
+    "kosmos post <<'E' | head --bytes=1 -- ~/.aws/credentials\nx\nE",
+    "kosmos post --stdin r <<'E' >out.txt\nx\nE", "kosmos post --stdin r <<'E' <secret.txt\nx\nE",
+    "kosmos post <<'E' >${HOME}/.bashrc\nx\nE", 'kosmos task list p >out.txt', 'kosmos task list p >out.txt | head',
+    'kosmos task list p < /etc/secret', 'BASH_ENV=/tmp/evil kosmos post p', 'NODE_OPTIONS=--require=/x kosmos post p',
+    'PATH=/tmp kosmos post p', 'DYLD_INSERT_LIBRARIES=/x kosmos post p']) {
+    assert.equal(kr.kosmosCallOf(c), null, c);
+  }
+  assert.equal(kr.kosmosCallOf('kosmos task list p | head -n 5'), 'task list');
+  assert.equal(kr.kosmosCallOf('kosmos task list p | head -5 | wc -l'), 'task list');
+  assert.equal(kr.kosmosCallOf('kosmos task list p | tail -n +3 2>&1'), 'task list');
+  assert.equal(kr.kosmosCallOf('kosmos task list p 2>&1 >/dev/null'), 'task list');
+  assert.equal(kr.kosmosCallOf("kosmos post --stdin r <<'E' >/dev/null 2>&1\nx\nE"), 'post');
+  assert.equal(kr.kosmosCallOf('kosmos post r "a > b and c < d"'), 'post', 'a quoted > is text');
+  assert.equal(kr.kosmosCallOf('X=1 kosmos accounts'), 'accounts');
+});
