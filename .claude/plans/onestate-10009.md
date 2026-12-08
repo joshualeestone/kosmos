@@ -16,7 +16,7 @@ The member row read /api/projects on its own 5 s timer, from its own snapshot, a
 - Engine: members carry deliveryStall (tie-gated) and needsYouReason names it 'delivery_stall', so "Messages stuck" is counted, quieted and dismissed like any other red; a member not on the live roster is quieted in a room silent for a day.
 Rejected: repainting only the member rows and notice (it fights the #3923/#5688/#762 source pins that expect them in paintOneProject); quieting every out-of-step row (a stopped agent never comes in step, so it would be calm for good while its page is red).
 
-Weakest part: a board poll that regularly answers more than ~15 s late can make a row alternate between the two readings, and the board-poll repaint doubles the project page's repaint rate; both carded as #10059 (the review loop stopped at its 8-round cap). The iPhone's wording for delivery_stall is #10057.
+Weakest part: a board poll that regularly answers more than ~15 s late can make a row alternate between the two readings, and the board-poll repaint doubles the project page's repaint rate; both carded as #10059 (the review loop stopped at its 8-round cap). The iPhone: this change gives delivery_stall its sentence in the room and Tasks tables (BoardRoom.swift, TasksLogic.swift, the two #10057 names); the phone's Today (engine/cardlabel.js reasonOf, ios/Kosmos/TodayLogic.swift) still words a stalled agent as "other" until #10057, decided, so Today's reason list and its counts (server.todayreason-7030, LogicTests) are not touched here.
 
 ## Tests
 - web.onestate-10009.test.js (12): every branch of memberWithOneState and memberPresent, lifted from the page, on real fleet cards and real projects.list member rows; arms fail on the earlier rounds' pages.
@@ -24,3 +24,8 @@ Weakest part: a board poll that regularly answers more than ~15 s late can make 
 - docs/browser-checks/render-onestate-10009.js (gated): fourteen agents painted through the board poll's own repaint into the real #pj-one-agents and the agent page's pill, plus the notice; pins that tick calls the repaint. Control: main's page has 10 apart.
 - The #3991 source pin in web.pill-remembered-3958.test.js now requires the stopped-member dot condition.
 - 983 related tests pass (pjMember, pjNeedsNotice, paintDetailState, NEEDS_REASONS and engine projects suites, fixture-discipline, engine.reachable).
+
+## Rebased onto main, 2026-12-08 (one commit on main; the 13 reviewed commits squashed)
+- Conflicts: main's kos_refused (#10454) beside delivery_stall in six places; both kept, kos_refused first (its ownBound arm returns before the stall check, as before). The one content line that changed against the reviewed diff: NEEDS_REASONS now lists kos_refused before delivery_stall.
+- Rebase review (blind, one round): WARNING memberInStep had no kos_refused arm (main's gap, met here) -> fixed, with a test over every counted reason and a control; WARNING Today stays "other" -> decided above; WARNING needsYouQuiet on an absent member -> its comment and test now say it means "quiet IF its card is red"; CONVENTIONs (this plan line, tasks.js waitingOnOf comment) and NITs (README count, a precedence test) taken. Left: the browser check's fixture using needsYouHere 'error' and its vinny message (a page check this box cannot run).
+- Known on Windows, not this change: server.todayreason-7030.test.js fails 7 of 10 on plain main here too.

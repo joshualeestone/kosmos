@@ -167,6 +167,33 @@ test('kosmos#10009 review 7: a counted reason the card still shows stays in step
   assert.notEqual(r.pjPending, true);
 });
 
+test('kosmos#10009 (rebase review): EVERY counted reason the card still shows stays in step though its state word flips (kos_refused included)', () => {
+  /* One row per reason engine/projects.js NEEDS_REASONS can give a member ('question' is judged by its because, 'other' and
+     'elsewhere' have no card field), with the card field that keeps it. The working/idle flip is the out-of-step case. */
+  const listed = fs.readFileSync(nodePath.join(__dirname, 'engine', 'projects.js'), 'utf8').match(/^const NEEDS_REASONS = \[([^\]]+)\];/m);
+  assert.ok(listed, 'NEEDS_REASONS vanished from engine/projects.js');
+  const reasons = [...listed[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+  assert.ok(reasons.includes('kos_refused') && reasons.includes('delivery_stall'), 'the engine\'s list was not read');
+  const keeps = {
+    trust: { state: 'needs_trust' }, crash_loop: { crashLoop: { looping: true, count: 4 } },
+    stuck_auth: { stuckError: { stuck: true, state: 'auth_failed' } }, gave_up: { state: 'connection_lost', reconnect: { phase: 'gave_up' } },
+    own_bound: { ownBound: { raised: true, items: [{ cls: 'gaveup' }] } }, kos_refused: { ownBound: { raised: true, items: [{ cls: 'kosrefused' }] } },
+    delivery_stall: { deliveryStall: { since: new Date().toISOString(), count: 2 } },
+  };
+  for (const why of Object.keys(keeps)) {
+    assert.ok(reasons.includes(why), why + ' is no longer one of the engine\'s reasons');
+    const onCard = { state: 'working', ...keeps[why] };
+    const onRow = { state: 'idle', ...keeps[why], needsYouHere: why, needsYouKey: why };
+    if (why === 'trust' || why === 'gave_up') onRow.state = 'idle';
+    const r = overlay([card('a', onCard)]).memberWithOneState(member('a', onRow));
+    assert.equal(r.needsYouHere, why, why + ': a member whose card still shows it dropped its counted reason');
+    assert.notEqual(r.pjPending, true, why + ': marked pending though its card still shows the reason');
+  }
+  /* CONTROL: the same flip with the card no longer showing it is out of step. */
+  const gone = overlay([card('a', { state: 'working' })]).memberWithOneState(member('a', { state: 'idle', needsYouHere: 'kos_refused', needsYouKey: 'kos_refused' }));
+  assert.equal(gone.pjPending, true, 'CONTROL: a reason the card no longer shows is not held in step');
+});
+
 test('kosmos#10009 review 7: out of step, the member is marked pending, so the notice waits for the projects poll', () => {
   const { memberWithOneState } = overlay([card('a', { state: 'needs_you', stateReportedBy: 'agent', because: 'New?', stateProject: 'p1' })]);
   const r = memberWithOneState(member('a', { state: 'idle', needsYouHere: null }));

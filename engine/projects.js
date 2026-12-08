@@ -1362,7 +1362,9 @@ function describe(project, roster, all) {
         : why === null && quiet.paused ? { reason: 'elsewhere', because: 'paused' }
           : why === null && m.present && m.tied && needsRedElsewhere(m) && !quiet.live ? { reason: 'elsewhere', because: 'inactive' }
             /* kosmos#10009 review 5: a member the live roster lacks (a stopped agent, on the board poll only) is drawn from its
-               board card on the page now, red included, so a room silent for a day quiets it there too. */
+               board card on the page now, red included, so a room silent for a day quiets it there too. The engine cannot
+               see that card, so on an absent member this means "quiet IF its card is red", never that it is red: a reader
+               that counts needsYouQuiet must count present members only (as projectview.listOf does). */
             : why === null && !m.present && !quiet.live ? { reason: 'elsewhere', because: 'inactive' } : null;
   }
   /* #6341: a dismissal lasts while its reason stands. Once the member's reason has been gone or different for
