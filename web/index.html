@@ -24518,6 +24518,8 @@ function stateReason(a, opts) {
     if (it.cls === 'quota') return 'Its quota reset, but it has not finished its turn. Kosmos tried to start it again and stopped ' + ago + '. Open it to see what it shows, or send it a message.';
     if (it.cls === 'nudge') return 'It sat idle with an open task. Kosmos tried to remind it and stopped ' + ago + '. Open it to see what it shows, or send it a message.';
     if (it.cls === 'firstreply') return 'It has not answered its first message. Kosmos tried to remind it and stopped ' + ago + '. Open it to see what it shows, or send it a message.';
+    // kosmos#10454: not a give-up but a rule: the person's own permission settings refuse the agent's kosmos command.
+    if (it.cls === 'kosrefused') return 'Your permission settings refuse its kosmos command, so it cannot post, reply or read tasks. Allow kosmos in its permission settings; Kosmos never changes them for you.';
   }
   /* kosmos#9011: the agent's own question (or what it was blocked on) was ended recently, and by what (engine/status.js
      waitClearedOf: the agent's own clear, its own other report, the person, leaving the project, starting again or the session ending), so a wait
@@ -74756,6 +74758,7 @@ const PJ_NEEDS_WHY = {
   // #6341: never counted on a project now (out of usage is quiet there), so never shown here; the words stay for reference.
   stuck_rate: ['Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.', 'Open'],
   own_bound: ['Kosmos could not get it going, and stopped trying. Open it to see what it shows.', 'Open'],   // #5154 slice B
+  kos_refused: ['Your permission settings refuse its kosmos command. Allow kosmos in its permission settings.', 'Open'],   // kosmos#10454
   other: ['Kosmos needs you to look at it.', 'Open'],
 };
 /* #5692: is this member's row drawn red? Asked of the row builder itself, so in the tab layout the needs-you block and
@@ -74793,7 +74796,12 @@ function pjAlsoWhy(m) {
   if (m.state === 'needs_trust') return [PJ_NEEDS_WHY.trust[0], 'Open'];
   // #5154 slice B: a Kosmos give-up is the LOWEST-priority specific reason, after the agent's own
   // question / connection / trust reasons, so those always win the wording (aligned with needsYouReason).
-  if (m.ownBound && m.ownBound.raised === true) return [PJ_NEEDS_WHY.own_bound[0], 'Open'];
+  if (m.ownBound && m.ownBound.raised === true) {
+    // kosmos#10454: a refused kosmos command is not Kosmos giving up, so it does not say so.
+    const first = Array.isArray(m.ownBound.items) && m.ownBound.items[0];
+    if (first && first.cls === 'kosrefused') return [PJ_NEEDS_WHY.kos_refused[0], 'Open'];
+    return [PJ_NEEDS_WHY.own_bound[0], 'Open'];
+  }
   return [PJ_NEEDS_WHY.other[0], 'Open'];
 }
 /* #8215: an agent's question as one line for the needs-you block: spacing collapsed, and cut at 160 characters on a

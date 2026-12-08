@@ -9,6 +9,10 @@
  *   - quota     : the Gemini quota resume gave up after MAX_TRIES reached nothing (engine/agyquota.js).
  *   - nudge     : the idle-agent nudge gave up after MAX_TRIES (engine/agentnudge.js).
  *   - firstreply: the first-reply reminder gave up after MAX_TRIES (engine/firstreply-nudge.js).
+ * And one that is not a helper giving up but rides the same record (kosmos#10454):
+ *   - kosrefused: a permission rule refused the agent's own call to the kosmos command (engine/kosmosrefused.js reads
+ *     the refusal from its transcript). It is re-noted on each refusal and recovered when a kosmos call goes through;
+ *     it is NEVER moot by state (a refused agent usually keeps working), so it ends by recovery or STALE_MS.
  * (connlost-heal.js is NOT here: its give-up is already surfaced on the board today -- #5154, Renet.)
  *
  * DELIBERATELY NOT HERE -- the Assigner give-up. The Assigner's MAX_ASK_FAILS is keyed on a PROJECT (a task
@@ -49,7 +53,7 @@ const store = require('./store');
 // The per-agent bounded helpers this routes. A `cls` not in here is ignored by note(), so a future helper
 // cannot raise an unnamed item by accident. Spellings are the `cls` tokens server.js passes and the board
 // reads. (The Assigner is NOT here -- see the header: its give-up is project-keyed, not per-agent.)
-const CLASSES = Object.freeze(['quota', 'nudge', 'firstreply']);
+const CLASSES = Object.freeze(['quota', 'nudge', 'firstreply', 'kosrefused']);
 
 // A give-up must have STOOD this long before it is raised. Deliberately small: the helper's own tries are the
 // real bound (giving up already means several failed attempts over minutes), so this only debounces a give-up
@@ -70,7 +74,10 @@ const STALE_MS = 2 * 60 * 60 * 1000;
 // agent is no longer idle, its give-up is MOOT and clears crisply -- the sweep does not wait out STALE_MS.
 // The quota resume is not idle-gated (a paused Antigravity agent is not "idle"), so it relies on recovered()
 // + the staleness backstop. This is a mootness check on the live state, NOT a re-derivation of the give-up.
-const IDLE_ONLY = Object.freeze({ nudge: true, firstreply: true, quota: false });
+const IDLE_ONLY = Object.freeze({ nudge: true, firstreply: true, quota: false, kosrefused: false });
+// kosmos#10454: classes no live state moots. A refused kosmos call is a rule on the agent, not a stall: the agent goes
+// on working, and only a kosmos call that goes through (recovered) or STALE_MS without another refusal ends it.
+const NEVER_MOOT = Object.freeze({ kosrefused: true });
 
 function isClass(cls) { return CLASSES.indexOf(cls) !== -1; }
 
@@ -92,6 +99,7 @@ function isClass(cls) { return CLASSES.indexOf(cls) !== -1; }
  */
 function isMoot(cls, state) {
   if (typeof state !== 'string' || state === '' || state === 'unknown') return false;
+  if (NEVER_MOOT[cls]) return false;
   if (IDLE_ONLY[cls]) return state !== 'idle';
   return state === 'working';
 }
@@ -298,4 +306,4 @@ function sweepRoster({ roster, told, now, tell }) {
   return true;
 }
 
-module.exports = { CLASSES, GRACE_MS, STALE_MS, IDLE_ONLY, isClass, isMoot, dir, fileFor, readRec, writeRec, note, recovered, assess, peek, forget, clearAll, keys, tellBounds, sweepRoster };
+module.exports = { CLASSES, GRACE_MS, STALE_MS, IDLE_ONLY, NEVER_MOOT, isClass, isMoot, dir, fileFor, readRec, writeRec, note, recovered, assess, peek, forget, clearAll, keys, tellBounds, sweepRoster };
