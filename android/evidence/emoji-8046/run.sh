@@ -81,6 +81,14 @@ print((a[0]+a[2])//2,(a[1]+a[3])//2) if a else print('NONE')
 PY2
 ); echo "tap the box at $b"; [ "$b" != NONE ] && "${ADB[@]}" shell input tap ${=b}; sleep 1.5; snap tapped-box
 echo "a tap in the box (expect YES, no):"; has tapped-box "Add an emoji"; has tapped-box "Back to the keyboard"; echo "  $(ime) (expect true)"
+# Search taking the keyboard closes the panel; Back puts the search away; then the panel is opened again for Back.
+tapDesc "Add an emoji"; sleep 1; tapDesc "Search this conversation"; sleep 1.5; snap search-open
+echo "search opened over the panel (expect YES, no):"; has search-open "Add an emoji"; has search-open "Back to the keyboard"; echo "  $(ime) (expect true)"
+# Back until the search row is gone (the first may only lower the keyboard), never past the chat itself.
+# (the search row is a second EditText above the box's own)
+edits() { dump sr; grep -o 'class="android.widget.EditText"' $OUT/sr.xml | wc -l | tr -d ' '; }
+for i in 1 2; do [ "$(edits)" = 1 ] && break; "${ADB[@]}" shell input keyevent 4; sleep 1; done
+echo "  text fields once search is put away: $(edits) (expect 1)"
 tapDesc "Add an emoji"; sleep 1
 "${ADB[@]}" shell input keyevent 4; sleep 1; snap back
 # The keyboard symbol is the panel's own (the box's words hold emoji too, so an emoji says nothing here).

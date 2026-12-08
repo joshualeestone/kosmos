@@ -310,7 +310,11 @@ fun ChatScreen(
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
         TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null)
-        if (searchMode) ChatSearchBar(query, p, searchFocus, onQuery = { query = it; sentWhileSearching = false }, onPutAway = putSearchAway)
+        // The search field taking the keyboard closes the emoji panel, as the box does (agreed with Kano: wired by whichever
+        // of the two rebased second).
+        if (searchMode) Box(Modifier.onFocusChanged { if (it.hasFocus && emojiOpen) emojiOpen = false }) {
+            ChatSearchBar(query, p, searchFocus, onQuery = { query = it; sentWhileSearching = false }, onPutAway = putSearchAway)
+        }
         HorizontalDivider(color = p.separator, thickness = 0.5.dp)
         if (state.thread != null && (state.notAnswering || state.refused != null)) {
             Text(
@@ -843,7 +847,7 @@ private fun Conversation(
     // sheet, a menu goes with its message (see LocalOpenMenu). A press that catches the list moving opens none.
     CompositionLocalProvider(LocalOpenMenu provides remember { mutableStateOf<Any?>(null) },
         LocalListMoving provides remember(list) { { list.isScrollInProgress } }, LocalOpenMore provides moreSheet) {
-    moreSheet.value?.let { t -> MoreReactions(t.mine, p, close = { moreSheet.value = null }, pick = t.react) }
+    moreSheet.value?.let { t -> key(t) { MoreReactions(t.mine, p, close = { moreSheet.value = null }, pick = t.react) } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
