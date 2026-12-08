@@ -32,6 +32,8 @@ let file = args[1]
 // SecKeychainOpen succeeds for a path that does not exist (it opens lazily), so the file is checked here first.
 guard FileManager.default.fileExists(atPath: file) else { fail("no keychain at \(file)") }
 
+// Per process, measured 12-08 (review 12): after another process turned it off, a second process still reads it on.
+// So this never turns off keychain prompts for the person's session.
 SecKeychainSetUserInteractionAllowed(false)
 var keychain: SecKeychain?
 let opened = SecKeychainOpen(file, &keychain)

@@ -123,6 +123,8 @@ test('the engine: off for every agent not listed and every runner but agy; liste
     out.damagedNamedLinux = k.ownHomeFor('a', 'antigravity', base(ok, { platform: 'linux' }));
     fs.rmSync(k.wallFile()); fs.mkdirSync(k.wallFile());
     out.unreadable = k.ownHomeFor('a', 'antigravity', base(ok));
+    out.unreadableUnlisted = k.ownHomeFor('zz', 'antigravity', base(ok));
+    out.unreadableOtherRunner = k.ownHomeFor('zz', 'grok', base(ok));
     fs.rmSync(k.wallFile(), { recursive: true });
     fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 'bad/name'] }));
     calls.length = 0;
@@ -143,6 +145,8 @@ test('the engine: off for every agent not listed and every runner but agy; liste
   assert.equal(out.damagedOther.stop, false, 'and an agent it does not mention starts as before');
   assert.equal(out.damagedNamedLinux.stop, false, 'off the Mac a damaged list stops nobody, as a valid one does not');
   assert.equal(out.unreadable.stop, true, 'a list that is there and cannot be read at all stops a listed agent on the Mac');
+  assert.equal(out.unreadableUnlisted.stop, true, 'and any other agy agent too: nothing says the list does not name it');
+  assert.equal(out.unreadableOtherRunner.stop, false, 'but never an agent on another runner');
   assert.equal(out.ready.home, '/store/agent-homes/a'); assert.equal(out.ready.stop, false);
   assert.match(out.ready.why, /kept there and not in your keychain \(it still runs as you, so it is not a wall\)/);
   // First start: the keychain is made with an empty password under the own home, set to stay unlocked, then checked.
@@ -341,6 +345,30 @@ const MISSING = brokenApp('app-missing', null);                                 
 // The engine and the store both cannot load: nothing in node can read the list, so the shell reads it.
 const NOSTORE = (() => { const sup = brokenApp('app-nostore', "throw new Error('broken engine');\n"); fs.writeFileSync(nodePath.join(nodePath.dirname(sup), '..', 'engine', 'store.js'), "throw new Error('broken store');\n"); return sup; })();
 const MIDWAY = brokenApp('app-midway', fs.readFileSync(WALL, 'utf8') + "\nmodule.exports.ownHomeFor = () => { throw new Error('mid-way'); };\n");
+/* A list that is there but cannot be read at all (here a folder in its place) stops every agy agent on the Mac, through
+   the engine and through the shell's fallback (no engine to ask), since nothing says it does not name them. Another
+   runner is never stopped by it. */
+for (const [label, sup, expect] of [
+  ['the engine reads it', SUP, /could not be read as a list of names, and it mentions this agent; it does not start/],
+  ['there is no engine to ask', MISSING, /the list \(.*\) is there but cannot be read; it does not start/],
+]) {
+test(`the supervisor, when the list is there but unreadable and ${label}: an agy agent does not start`, { skip: SKIP_POSIX_SUPERVISOR || (!MAC && 'a home of its own is built for the Mac only') }, () => {
+  const list = ask('require(process.argv[1]).wallFile()');
+  setList(null, list);
+  fs.mkdirSync(list, { recursive: true });
+  try {
+    const r = launch('agyseven', sup);
+    assert.notEqual(r.code, 0, 'it does not start');
+    assert.equal(r.words.length, 0, 'nothing was launched');
+    assert.match(r.out, expect);
+  } finally { fs.rmSync(list, { recursive: true, force: true }); }
+  // CONTROL: with the list gone, the same agent starts through the same supervisor.
+  const ctl = launch('agyseven', sup);
+  assert.equal(ctl.code, 0, ctl.out);
+  assert.ok(ctl.words.length > 0, 'with no list it starts');
+});
+}
+
 for (const [label, env, sup, expect, list0 = ['agyfive']] of [
   ['the engine ends without a word (store folder set)', ENV, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check could not run, or ended without an answer\), and the list names it/],

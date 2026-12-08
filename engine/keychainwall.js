@@ -283,7 +283,9 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    when told to and cannot be unlocked with a password, so it is made with an empty one and read as unlocked at the moment
    of each start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
    cannot check, stops the agent from starting (its log says why). On a Mac it never falls back to the person's home.
-   Off for everyone not listed: then `home` is '' and the launch is exactly today's. */
+   Off for everyone not listed: then `home` is '' and the launch is exactly today's. One exception, toward not
+   starting: on a Mac, a list that is there but cannot be read at all (a folder, no permission) stops every agy agent,
+   since nothing says it does not name them; the supervisor's fallbacks read it the same way. */
 const OWN_HOME_RUNNERS = ['antigravity'];
 const SECURITY = '/usr/bin/security';
 /* A roster name, as one folder: no separator, no dot-dot, nothing a path or the supervisor's line protocol would
@@ -316,7 +318,7 @@ function ownHomeFor(name, runner, seams) {
   const r = decideHome(name, runner, seams);
   return { home: r.home, stop: Boolean(r.stop), why: String(r.why).replace(/[\r\n]+/g, ' ') };
 }
-function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), tighten = (d) => fs.chmodSync(d, 0o700), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, plainDir = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } }, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
+function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), tighten = (d) => fs.chmodSync(d, 0o700), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, plainDir = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } }, present = (d) => { try { fs.lstatSync(d); return true; } catch { return false; } }, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
   if (!OWN_HOME_RUNNERS.includes(runner)) return { home: '', why: '' };
   const wall = readWall();
   if (wall.damaged) {
@@ -348,12 +350,13 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
      for the folders already there (so nothing is made through a link), and after it for all of them. */
   const chain = [path.dirname(home), home, path.join(home, 'Library'), kcDir];
   const notPlain = (d) => !plainDir(d);
-  const linkedBefore = chain.find((d) => exists(d) && notPlain(d));
+  // lstat, not exists: a link whose target is missing is still a link.
+  const linkedBefore = chain.find((d) => present(d) && notPlain(d));
   if (linkedBefore) return stop('the folder ' + linkedBefore + ' is not a plain folder (a link, or something else)');
   try { mkdir(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   const linked = chain.find(notPlain);
   if (linked) return stop('the folder ' + linked + ' is not a plain folder (a link, or something else)');
-  try { tighten(path.dirname(home)); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
+  try { tighten(path.dirname(home)); tighten(home); tighten(path.join(home, 'Library')); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
     // A failed create with the file now there is a second start that made it first; the checks below still decide.
