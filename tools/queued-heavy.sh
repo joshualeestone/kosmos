@@ -71,7 +71,7 @@ else
   _qh_af=""; trap '[ -n "$_qh_af" ] && rm -f "$_qh_af"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP   # review 5: each signal's own code
   # Review 1: a stale TMPDIR (a folder since removed) falls back to /tmp, as the capper's files do below (review 3 there).
   _qh_af="$(umask 077 && { mktemp "${TMPDIR:-/tmp}/queued-heavy-args.XXXXXX" 2>/dev/null || mktemp /tmp/queued-heavy-args.XXXXXX; })" \
-    || { echo "QUEUED-HEAVY: could not write its arguments aside (mktemp); if the disk is full, that is why (#10262): $(df -Pk "${TMPDIR:-/tmp}" 2>/dev/null | awk "NR==2 {print int(\$4/1048576) \" GB free\"}")" >&2; exit 3; }
+    || { echo "QUEUED-HEAVY: could not write its arguments aside (mktemp); if the disk is full, that is why (#10262): $(df -Pk /tmp 2>/dev/null | awk 'NR==2 {print int($4/1048576) " GB free in /tmp, the last place it tried"}')" >&2; exit 3; }
   printf '%s\0' "$@" > "$_qh_af" || { rm -f "$_qh_af"; echo "QUEUED-HEAVY: could not write its arguments aside; if the disk is full, that is why (#10262)" >&2; exit 3; }
   trap - INT TERM HUP
   shopt -s execfail   # review 5: without it a failed exec ends this shell at once (126) and the line below never runs
