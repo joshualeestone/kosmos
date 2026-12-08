@@ -38,6 +38,8 @@ engine/qwen-review2-5977.test.js
 engine/remove.redisable-7409.test.js
 # the DeepSeek, GLM, MiniMax and Kimi switch is Mac only (engine/anthropiccompat.js).
 server.compat-accounts-7206.test.js
+# kosmos#10228: a home and keychain of its own is built on the Mac only; its supervisor arms run there and skip elsewhere.
+supervisor.ownkeychain-10228.test.js
 # the same switch: its ON control cannot be on off a Mac. One test; a skip there would free the file.
 server.compat-hidden-7206.test.js
 # four tests need a disk that ignores letter case. A skip on those four would free the file.
