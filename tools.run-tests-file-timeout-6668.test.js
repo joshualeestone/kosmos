@@ -196,6 +196,40 @@ test('#6668 CONTROL: a file under the limit is not stopped and the run is green'
   assert.match(r.out, /tests 1\b/);
 });
 
+/* kosmos#10382: a ps that reads every process as a day old (field 3 of the watchdog's etime query), first on the inner
+   runner's PATH. On a GitHub Linux runner ps read a file as 30 min old 9 min into its shard; this is that, made
+   certain. Every other ps call passes through untouched. */
+const OLDPS_DIR = fs.mkdtempSync(path.join(DIR, 'oldps-'));
+const OLDPS_LOG = path.join(DIR, 'oldps.log');
+const REAL_PS = process.platform === 'win32' ? '' : spawnSync('sh', ['-c', 'command -v ps'], { encoding: 'utf8' }).stdout.trim();
+fs.writeFileSync(path.join(OLDPS_DIR, 'ps'), `#!/bin/bash
+case " $* " in
+  *etime=*) echo x >> ${JSON.stringify(OLDPS_LOG)}; ${JSON.stringify(REAL_PS)} "$@" | awk '{ $3 = "1-00:00:00"; print }' ;;
+  *) exec ${JSON.stringify(REAL_PS)} "$@" ;;
+esac
+`, { mode: 0o755 });
+const oldPsEnv = () => ({ PATH: OLDPS_DIR + ':' + process.env.PATH });
+function oldPsWasRead() {
+  const n = fs.existsSync(OLDPS_LOG) ? fs.readFileSync(OLDPS_LOG, 'utf8').split('\n').filter(Boolean).length : 0;
+  assert.ok(n > 0, 'the watchdog never asked the day-old ps for ages, so this arm tested nothing');
+}
+
+test('kosmos#10382 a ps that calls a file older than the suite does not stop it: held to the suite age, said once', { skip: SKIP_POSIX_GROUP }, () => {
+  fs.rmSync(OLDPS_LOG, { force: true });
+  const r = run(['--only', QUICK], { KOSMOS_TEST_FILE_TIMEOUT_S: QUICK_LIMIT_S, ...oldPsEnv() });
+  oldPsWasRead();
+  assert.equal(r.code, 0, r.out.slice(-1500));
+  assert.doesNotMatch(r.out, /TIMED OUT/);
+  const said = r.out.match(/run-tests: ps reads \S*quick\.test\.js as 86\d\d\d s old, but this suite started \d+ s ago; holding it to the suite's age \(kosmos#10382\)/g) || [];
+  assert.equal(said.length, 1, 'the mismatch was not said exactly once: ' + r.out.slice(-1500));
+});
+
+test('kosmos#10382 CONTROL: with that ps, a file that really runs past the limit is still stopped at it', { skip: SKIP_POSIX_GROUP }, () => {
+  fs.rmSync(OLDPS_LOG, { force: true });
+  timesOut(HANG, { extra: oldPsEnv() });
+  oldPsWasRead();
+});
+
 test('#6668 a limit that is not a whole number above 0 (or has a leading 0, or is over a day) is refused before anything runs', () => {
   for (const [k, v] of [['KOSMOS_TEST_FILE_TIMEOUT_MIN', '0'], ['KOSMOS_TEST_FILE_TIMEOUT_MIN', '1.5'], ['KOSMOS_TEST_FILE_TIMEOUT_MIN', '010'],
     ['KOSMOS_TEST_FILE_TIMEOUT_S', 'x'], ['KOSMOS_TEST_FILE_TIMEOUT_S', '0'], ['KOSMOS_TEST_FILE_TIMEOUT_S', '010']]) {

@@ -15,7 +15,8 @@
 # <cwd> (pid), N other gate runs, load L". The person then knows whether to
 # rerun alone or read the red. Green runs print nothing extra (#6668: except two file-watchdog lines on stderr: "node
 # --test not found yet", which prints on a green run whenever node takes 5 s or more to start, at any limit, and
-# "could not make the file watchdog's flag file", when its flag file cannot be made). On Windows (Git Bash) a green
+# "could not make the file watchdog's flag file", when its flag file cannot be made; kosmos#10382: and "ps reads ...
+# as N s old, but this suite started M s ago", once for any file ps calls older than the suite). On Windows (Git Bash) a green
 # run also prints the schtasks rule line (#7247), the chunk count (#7257) and that the leftover-process checks and
 # stops do not run there (#9278), and that the per-file limit is off when powershell or coreutils timeout is missing
 # or while the Windows process snapshot comes back empty (#9278).
@@ -292,6 +293,10 @@ fi
 # come from one ps snapshot in which the root's parent is this run's node; its descendants are not rechecked one by
 # one before the TERM, while the KILL targets are. A file is stopped, printed and flagged once. Behind a non-exec node
 # shim it watches the shim's own node --test child instead.
+# kosmos#10382: no file is older than the suite. A file's age is ps's etime, but never more than the time since the
+# watchdog started (it starts before node, so that bounds every file from above). On a GitHub Linux runner ps once
+# read a file as 30 min old 9 min into its shard and stopped it; when ps reads a file as older than the suite by more
+# than a minute, the run prints one line saying so (both ages), and the suite's age is the one held to the limit.
 # It prints `run-tests: TIMED OUT after <limit>: <file>` (minutes when whole, else seconds), and the run is red even
 # if node reports 0 (a flag file, read after node exits). The limit: KOSMOS_TEST_FILE_TIMEOUT_MIN minutes (default 30:
 # three times the slowest file estimated from summed per-test times under the incident's load, about 10 min, and 4.6x
@@ -327,6 +332,7 @@ rt_wd_tree() {
 rt_wd_loop() {
   local parent="$1" flag="$2" node="" tick=5 p f cmd kids old pid file victims alive fresh
   local sl="" stop=0 looks=0 stopped="" ent
+  local t0="$SECONDS" said="" line sk sa ss   # kosmos#10382: the suite's own clock starts here, before node does
   [ "$RT_FILE_TIMEOUT_S" -lt 30 ] && tick=1
   # A TERM from rt_file_watchdog_stop ends the loop at once: the tick is a BACKGROUND sleep plus wait, which the trap
   # interrupts. The grace sleeps (the up to 5 s between TERM and KILL) are foreground, so the trap runs after the one
@@ -366,10 +372,25 @@ rt_wd_loop() {
       # sleep or suspend counts as test time and can produce a TIMED OUT red (known limit; fleet Macs do not sleep).
       # Each is printed as pid@start (its start time, lstart, from the same snapshot), so "once per file" below is
       # keyed on the process, not on a pid that a long run may hand to a new process later.
-      old="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null | awk -v n="$node" -v lim="$RT_FILE_TIMEOUT_S" '
+      # kosmos#10382: an age past the suite's own is held to the suite's (lines starting "said" report the mismatch).
+      old="$(ps -A -o pid=,ppid=,etime=,lstart= 2>/dev/null | awk -v n="$node" -v lim="$RT_FILE_TIMEOUT_S" -v suite="$((SECONDS - t0))" '
         $2 == n { e = $3; d = 0; if (index(e, "-")) { split(e, a, "-"); d = a[1]; e = a[2] }
                   c = split(e, t, ":"); s = 0; for (i = 1; i <= c; i++) s = s * 60 + t[i]
-                  if (d * 86400 + s >= lim) print $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8 }')"
+                  age = d * 86400 + s; key = $1 "@" $4 "-" $5 "-" $6 "-" $7 "-" $8
+                  if (age > suite + 60) print "said " key " " age " " suite
+                  if (age > suite) age = suite
+                  if (age >= lim) print key }')"
+      while IFS= read -r line; do
+        case "$line" in said\ *) ;; *) continue ;; esac
+        read -r sk ent sa ss <<<"$line"   # "said", the file, ps's age, the suite's age
+        case "$said " in *" $ent "*) continue ;; esac
+        said="$said $ent"
+        cmd="$(ps -ww -o command= -p "${ent%%@*}" 2>/dev/null)" || cmd=""
+        echo "run-tests: ps reads ${cmd##* } as $sa s old, but this suite started $ss s ago; holding it to the suite's age (kosmos#10382)" >&2
+      done <<EOF_RT_SAID
+$old
+EOF_RT_SAID
+      old="$(printf '%s\n' "$old" | grep -v '^said ')"
       # One at a time: several files over the limit on the same look are each stopped in turn, so each can wait
       # up to the 5 s TERM grace of the ones before it.
       for ent in $old; do
