@@ -1673,7 +1673,7 @@ function olderCodeFields(name, read) {
   try { v = (read || require('./win32presence').startedOnVersion)(name); } catch { return {}; }
   if (v === undefined) return {};
   let board;
-  try { board = String(require('../package.json').version || ''); } catch { return {}; }
+  try { board = require('./win32presence').installedVersion(); } catch { return {}; }
   return board && v !== board ? { olderCode: true } : {};
 }
 
