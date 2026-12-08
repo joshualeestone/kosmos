@@ -16,7 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const report = require('./remote-report');
 
-const NOW = Date.UTC(2026, 11, 8, 14, 40) ;          // 2026-12-08 14:40 UTC
+const NOW = Date.UTC(2026, 11, 8, 14, 40);          // 2026-12-08 14:40 UTC
 const AT = Date.UTC(2026, 11, 8, 4, 43) / 1000;      // a whole minute, before NOW
 
 function fakeRemote(dir) {
@@ -105,8 +105,25 @@ test('read from the Kosmos home: the file is read, a missing one sends nothing, 
   assert.equal('appLast' in built({ appLastRoot: home }), false, 'over 4096 bytes');
 });
 
-test('a board that is not the installed Kosmos reads no record (this checkout is not)', () => {
-  const r = report.build({ remote: fakeRemote(dir()), appVersion: '0.8.53' });
-  assert.ok(r, 'the report still builds');
-  assert.equal('appLast' in r, false);
+test('on a Mac the record is read from the installed Kosmos home, and a board that is not installed reads none', { skip: process.platform !== 'darwin' && 'the home is read only on a Mac' }, () => {
+  const home = dir();
+  fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
+  assert.deepEqual(built({ installRoot: () => home }).appLast, FULL, 'the installed home is read');
+  assert.equal('appLast' in built({ installRoot: () => null }), false, 'not installed: nothing read');
+});
+
+test('off a Mac nothing is read, even with an installed home', { skip: process.platform === 'darwin' && 'Mac' }, () => {
+  const home = dir();
+  fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
+  assert.equal('appLast' in built({ installRoot: () => home }), false);
+});
+
+test('a path that is not a regular file is not read', () => {
+  const home = dir();
+  fs.mkdirSync(path.join(home, 'app-last.json'));
+  assert.equal('appLast' in built({ appLastRoot: home }), false, 'a folder');
+  const fifoHome = dir();
+  let fifo = false;
+  try { require('node:child_process').execFileSync('mkfifo', [path.join(fifoHome, 'app-last.json')]); fifo = true; } catch { /* no mkfifo here */ }
+  if (fifo) assert.equal('appLast' in built({ appLastRoot: fifoHome }), false, 'a FIFO, read without blocking');
 });
