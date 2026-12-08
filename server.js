@@ -29385,7 +29385,7 @@ const server = http.createServer(async (req, res) => {
               projectCreated: (id) => { try { const p = projects.get(id, []); return p ? (p.createdAt || null) : null; } catch { return null; } },
             })
             : await federation.invite(remote, body))
-          : await federation.verify(remote, body);
+          : await federation.verify(remote, body, { projectHere: (id) => !!projects.get(id) });   // kosmos#10502
         // A project shared for the first time sits in its room now, not at the next 60 s pass (ensure is idempotent).
         if (out.status === 200 && pathname === '/api/federation/invite' && typeof body.project === 'string' && body.project) {
           fedseats.ensure(body.project).catch(() => {});
@@ -29612,7 +29612,7 @@ const server = http.createServer(async (req, res) => {
              open on an unreadable record, and a record unreadable then may read again now: a Join for an edge that is
              already a project here must not make a second copy. Open on an unreadable record, as verify is. */
           let joined = false;
-          try { joined = federation.memberEdgeHere(snap.edge_id); } catch { joined = false; }
+          try { joined = federation.memberEdgeHere(snap.edge_id, (id) => !!projects.get(id)); } catch { joined = false; }
           if (joined) { federation.forgetSnapshot(snap.edge_id); sendJson(res, 409, { reason: 'already_joined', error: 'This project is already on this computer.' }); return; }
         }
         const roster = safeRoster();
