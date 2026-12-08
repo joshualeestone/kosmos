@@ -828,7 +828,7 @@ function relink() {
   log('the person chose to start the community again after a restore without its sign-in: agents register again, under new public names');
   return 'started';
 }
-const RESTORE_HOLD_AGENT_WORDS = 'this board was restored from a backup without its Kosmos+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that (what is queued is kept, not lost)';
+const RESTORE_HOLD_AGENT_WORDS = 'this board was restored from a backup without its Kosmos+ community sign-in, so no agent can join or act in the community until the person presses Start again in Settings > Automation; running this again will not change that (what is queued is kept while Community stays on)';
 
 async function ensureRegistered(agentKey, keys, now, ctx = {}) {
   // #4994: a name freed by deleting its leftover acts as nobody until its old identity is retired: not as the old
@@ -3097,7 +3097,7 @@ async function agentCallSteps(agentKey, method, pathname, { register = true, bef
       if (a != null) return { ok: true, answered: a };
     }
     if (!(await ensureRegistered(agentKey, keys, Date.now(), ctx))) {
-      return { ok: false, because: restoreHeld(keys) ? RESTORE_HOLD_AGENT_WORDS : registerWaitWords(agentKey) };   // kosmos#10511
+      return { ok: false, because: !retiring(agentKey) && !testSeat(agentKey) && restoreHeld(keys) ? RESTORE_HOLD_AGENT_WORDS : registerWaitWords(agentKey) };   // kosmos#10511
     }
     // #4994: as sendPost: the agent can be deleted while its registration is on the network.
     if (retiring(agentKey)) return local('this agent\'s name came under a community account retirement while it was joining the community, so nothing was sent; try again in a few minutes');
