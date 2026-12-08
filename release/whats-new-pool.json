@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.51",
+  "lastProd": "0.8.52",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -4909,7 +4909,12 @@
       "icon": "spark",
       "rank": 195,
       "since": "0.8.52",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.52",
+      "shipped": {
+        "mac": "0.8.52",
+        "windows": "0.8.52"
+      }
     },
     {
       "title": "Messages no longer get stuck unsent",
@@ -4917,7 +4922,12 @@
       "icon": "chat",
       "rank": 196,
       "since": "0.8.52",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.52",
+      "shipped": {
+        "mac": "0.8.52",
+        "windows": "0.8.52"
+      }
     },
     {
       "title": "Mac notifications, in Settings",
@@ -4928,7 +4938,11 @@
       ],
       "rank": 197,
       "since": "0.8.52",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.52",
+      "shipped": {
+        "mac": "0.8.52"
+      }
     },
     {
       "title": "A Mac viewing another computer updates itself",
@@ -4939,7 +4953,11 @@
       ],
       "rank": 198,
       "since": "0.8.52",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.52",
+      "shipped": {
+        "mac": "0.8.52"
+      }
     },
     {
       "title": "New files show on the project tile",
@@ -4947,10 +4965,45 @@
       "icon": "list",
       "rank": 199,
       "since": "0.8.52",
+      "status": "shown",
+      "shownIn": "0.8.52",
+      "shipped": {
+        "mac": "0.8.52",
+        "windows": "0.8.52"
+      }
+    },
+    {
+      "title": "Invite or join from a laptop window",
+      "line": "Inviting someone from outside, or joining with a code, works from a laptop window without signing in again.",
+      "icon": "chat",
+      "rank": 190,
+      "since": "0.8.53",
+      "status": "pending"
+    },
+    {
+      "title": "Large photos reach your agent",
+      "line": "A large photo you attach now reaches your agent with a smaller copy beside it, easier for it to read.",
+      "icon": "chat",
+      "rank": 191,
+      "since": "0.8.53",
+      "status": "pending",
+      "platforms": [
+        "mac"
+      ]
+    },
+    {
+      "title": "Which computer you are looking at",
+      "line": "In the Mac app, a window showing another computer's Kosmos now says Showing, and your own computer says This computer.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 192,
+      "since": "0.8.53",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.51",
+  "lastProdWin": "0.8.52",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
