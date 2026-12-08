@@ -188,6 +188,7 @@ test('Mac `kosmos task built` marks with the agent token and a quoted note; --cl
   tasks.setBuilt(projectId, m2, { by: 'mona' });
   const list = await mac(['task', 'list', projectId]);
   // kosmos#10425: this Mac CLI runs with no engine folder, so its tag is the fallback, without the time.
+  // cli.task-list-minebuilt-10425.test.js runs it with the engine and pins the time.
   assert.match(list.out, new RegExp('\\[' + m2 + '\\] \\[built( since [^\\]]+)?\\] Listed as finished'), list.out);
   const wlist = await win(['task', 'list', projectId]);
   assert.match(wlist.out, new RegExp('\\[' + m2 + '\\] \\[built since [^\\]]+\\] Listed as finished'), wlist.out);
