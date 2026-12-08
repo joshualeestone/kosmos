@@ -22,8 +22,9 @@ const SANDBOX = fs.realpathSync.native(fs.mkdtempSync(nodePath.join(os.tmpdir(),
 const DATA = nodePath.join(SANDBOX, 'data');
 const MAC = process.platform === 'darwin';
 // ownHomeFor is called only by bin/agent-supervisor.sh, which Windows never runs. The engine arms fake the Mac with
-// POSIX paths ('/store/agent-homes/a'), which path.join writes with backslashes on Windows, so they skip there; the Mac
-// and ubuntu run them in full (tools/windows-tests.js ALL_SKIP_OK names this file).
+// POSIX paths ('/store/agent-homes/a'), which path.join writes with backslashes on Windows, so they skip there
+// (tools/windows-tests.js ALL_SKIP_OK names this file). The Mac runs them on a pull request, and linux.yml runs the whole
+// suite on ubuntu.
 const SKIP_WIN_PATHS = require('./test-support/skip-on-win32').skipOnWin32('ownHomeFor is called only by the Mac and Linux supervisor (bin/agent-supervisor.sh), which Windows never runs; these arms fake the Mac with POSIX paths, which path.join writes with backslashes there');
 
 const FAKE_TMUX = nodePath.join(SANDBOX, 'rec-tmux.sh');
