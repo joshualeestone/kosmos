@@ -42,3 +42,8 @@ red. 30 first-run and Projects test files pass (238). Design shots: ~/work/desig
 - Review iteration 2: the sign-in gap is now on the card (kosmos#10540 comment), and 17 browser checks ran green on this
   Mac at 599a85a70f (render-first-run, click-first-run, contrast, render-fed-plus-gate and every check CI selects for a
   reason other than the showTab token; CI's own selection is 118, 103 of them for showTab alone).
+- Review iteration 3: on a "both" computer the link ends at the Kosmos+ sign-in (frEnd, Josh's #4356 ruling that the
+  sign-in is the last step); kept, since joining needs it, and now pinned by a test. Without Kosmos+, closing the
+  prompt leaves the Create form showing (the same as pressing Join); the PR says so as the main case's known outcome,
+  with the way back after sign-in proposed on the card. First-visit tips are not suppressed after this landing; they
+  never take focus, left as they are.

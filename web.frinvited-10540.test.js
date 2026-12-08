@@ -65,3 +65,14 @@ test('#10540: the Join choice and the invited link share one way into Join (pjEn
   assert.match(lift('frInvitedJoin'), /if \(!pjEnterJoin\(\)\) return;/);
   assert.equal((SCRIPT.match(/showPlusGate\('join'/g) || []).length, 1, 'the Join gate is opened in one place');
 });
+
+// On a "both" computer the Kosmos+ sign-in is first run's last step (#4356, Josh), so the link lands there instead of
+// Join a project; joining needs that sign-in anyway. Pinned so a change to either ending shows here.
+test('#10540: on a "both" computer the link ends at the Kosmos+ sign-in; otherwise at Join a project', () => {
+  for (const both of [true, false]) {
+    const calls = [];
+    const stubs = { frClose: () => calls.push('close'), frPlusLast: () => both, frPlusSignIn: () => calls.push('plus sign-in') };
+    new Function(...Object.keys(stubs), 'then', lift('frEnd') + '\nfrEnd(then);')(...Object.values(stubs), () => calls.push('join'));
+    assert.deepEqual(calls, both ? ['close', 'plus sign-in'] : ['close', 'join']);
+  }
+});

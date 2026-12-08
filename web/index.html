@@ -16236,10 +16236,10 @@ window.kosmosMeasureScrollbarWidth();
         <!-- kosmos#8938: on a company's work Kosmos, one line naming the company, below Josh's words (which stay verbatim). -->
         <p id="fr-work-org" hidden></p>
         <!-- kosmos#10540 (Mona Lisa): someone invited to one project does not need an AI model to join it, and
-             nothing else on this screen says so. Ends setup (marked seen, as Escape does) and opens Join a project. -->
+             nothing else on this screen says so. Ends setup the way Escape does (frFinish), then opens Join a project. -->
         <p><button type="button" id="fr-invited">I was invited to a project</button></p>
 
-        <!-- No graphic, no gate, no dynamic content on this screen. This one is the
+        <!-- No graphic and no gate on this screen (its dynamic lines are named in the header). This one is the
              shape sample: if this seam is right (my inner content drops into your
              #fr-screen-c and renders native), the rest follow the same pattern with
              s1-* / s2-* screen CSS + the data-gate hooks where they apply. -->
@@ -92674,9 +92674,9 @@ async function pjJoinSubmit() {
 
 document.getElementById('pj-mode-create').addEventListener('change', () => { if (document.getElementById('pj-mode-create').checked) pjSetAddMode('create'); });
 /* #3495 (Angel): the Join tab is always selectable, but a non-Plus/not-live viewer gets the
-   Plus-gate MESSAGE instead of the join form (Josh: "when clicked, show a message"). Open the
-   shared modal and snap the toggle back to Create so the gated form is never shown. */
-/* One way into Join, for the choice and for first run's "I was invited to a project" (#10540): true when the join form
+   Plus-gate MESSAGE instead of the join form (Josh: "when clicked, show a message"): open the
+   shared modal and snap the toggle back to Create so the gated form is never shown.
+   One way into Join, for the choice and for first run's "I was invited to a project" (#10540): true when the join form
    is shown, false when the Kosmos+ prompt opened instead and Create stays selected. */
 function pjEnterJoin() {
   if (!fedShow()) { showPlusGate('join', document.getElementById('pj-mode-create')); pjSetAddMode('create'); return false; }
