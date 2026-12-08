@@ -21597,7 +21597,7 @@ window.kosmosMeasureScrollbarWidth();
         <div id="pb-off" hidden>
           <p class="fhint">Back up this computer's Kosmos files to Kosmos+, locked with a recovery code only you hold.</p>
           <p class="fhint" id="pb-price"></p>
-          <!-- Mona Lisa's review 1: no price, nothing to agree to, so no Turn on and no "price to be set" line (pbPaint). -->
+          <!-- Mona Lisa's review 1: no price and no no-charge offer, nothing to agree to, so no Turn on and no "price to be set" line (pbPaint). -->
           <div class="frow" id="pb-on-row"><button class="btn uprime" type="button" id="pb-on">Turn on personal backup</button></div>
           <!-- Challenge round 5: a restore needs personal backup on here first (the engine checks Kosmos+ names this
                computer's own personal backup), so this says how, and the restore field opens when turning on finds the
@@ -62314,7 +62314,7 @@ function pbPaint() {
   document.getElementById('pb-restore').hidden = v !== 'restore';
   const price = pbPrice(st);
   document.getElementById('pb-price').textContent = pbPrice(st, true); document.getElementById('pb-price').hidden = !price;
-  document.getElementById('pb-on-row').hidden = !price;   // no price, nothing to agree to (the server refuses preview too)
+  document.getElementById('pb-on-row').hidden = !price;   // no price line and no no-charge line, nothing to agree to (the server refuses preview too)
   document.getElementById('pb-restore-hint').hidden = !price;   // Mona Lisa 1: the hint points at Turn on, so it goes with it
   document.getElementById('pb-words-price').textContent = PB.view === 'words' ? pbPrice({ price: PB.wordsPrice, complimentary: PB.wordsComplimentary, confirmed: true }, true) : pbPrice(st, true);
   const say = document.getElementById('pb-on-say');

@@ -1009,6 +1009,9 @@ test('#7404 complimentary: a no-charge screen goes on only when Kosmos+ says com
   for (const [label, extra, shownPrice = null] of [['no word from Kosmos+', {}], ['false', { complimentary: false }], ['a plan on offer too', { complimentary: true, plans: [{ gb: 25, price: '$5/month' }] }], ['a price beside it (review 1)', { complimentary: true, price: '$5/month' }], ['a shown price on this screen (review 1)', { complimentary: true }, '$5/month']]) {
     const r = await pb.preview({ root: fresh(t), remote: coordinator({ preview: answer(extra) }), shownPrice, shownComplimentary: true });
     assert.deepEqual([r.ok, r.code], [false, 'price_unconfirmed'], label + ': ' + JSON.stringify(r));
+    // Review 2: the words are the no-charge refusal, never the price one (no price was shown).
+    assert.match(r.because, /at no charge on this account/, label + ': ' + r.because);
+    assert.doesNotMatch(r.because, /price shown here/, label);
     assert.equal(r.ticket, undefined, label + ': a ticket was issued');
   }
   // A screen showing a price, and Kosmos+ saying complimentary: refused (what was shown is not what applies).
