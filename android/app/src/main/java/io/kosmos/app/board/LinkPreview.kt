@@ -23,12 +23,15 @@ object LinkPreview {
 
     const val imagePrefix = "/api/unfurl/image?url="
 
+    private val HTTP = Regex("^https?://")   // case-sensitive, as the iPhone's
+    private val AUTHORITY = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)")
+
     /** parseLinkPreview: an http(s) address with a host; at least a title, words or a picture; the title falls back to
      *  the address and the site to its host (with its port); the words capped as the iPhone caps them. */
     fun parse(raw: Any?): Preview? {
         val o = raw as? Map<*, *> ?: return null
         val s = o["url"] as? String ?: return null
-        if (!Regex("^https?://").containsMatchIn(s)) return null   // case-sensitive, as the iPhone's
+        if (!HTTP.containsMatchIn(s)) return null   // case-sensitive, as the iPhone's
         val host = hostOf(s) ?: return null
         fun words(key: String, cap: Int): String? {
             val w = (o[key] as? String)?.trim() ?: return null
@@ -57,7 +60,7 @@ object LinkPreview {
      * is no host (whitespace later in the address does not matter here).
      */
     fun hostOf(url: String): String? {
-        val m = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)").find(url) ?: return null
+        val m = AUTHORITY.find(url) ?: return null
         if (m.groupValues[1].any { it.isWhitespace() }) return null
         val authority = m.groupValues[1].substringAfterLast('@')
         val host: String
@@ -179,6 +182,9 @@ object LinkPreview {
             if (n >= maxRetries) return this   // settled after the last retry
             return copy(asked = asked - path, tries = tries + (path to n + 1), tick = tick + 1)
         }
+
+        /** Whether [path] has a retry left (the next [failed] with retry asks again rather than settling). */
+        fun retriesLeft(path: String): Boolean = (tries[path] ?: 0) < maxRetries
 
         /** How long to wait before a retry is asked for: longer each time. */
         fun retryAfterMs(path: String): Long = 3_000L * ((tries[path] ?: 0) + 1)
