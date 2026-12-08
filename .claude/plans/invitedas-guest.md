@@ -32,3 +32,12 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
   promises the label is "Only you see it", and the mail goes to support. Pinned by a test.
 - [NIT] fallback string shared with server.js as a magic string --> named X_JOINED_FALLBACK with a comment naming
   server.js. [NIT] disc assertion tightened to "G". [NIT] aria-labels and a non-string or blank from now tested.
+
+## Review round 2 (opus): no blocker; 3 warnings
+- [WARNING] the block toast preferred the route's name (the sender's claim) --> FIXED: the dialog's name first.
+- [WARNING] room search matched m.from, not what the row shows --> FIXED: an outside row matches xWho's name and the
+  label; tested.
+- [WARNING] Settings' blocked list stores row.from (server.js roomBlock, bm.block(row.member, row.from)), so an
+  unnamed guest is listed as "someone who joined" --> NOT CHANGED HERE: server.js, filed as a follow-up card.
+- [NIT] agent-facing room text (server.js) keeps the sender's own name: deliberate, the label is the owner's private
+  note and agents read the claim. [NIT] test helper renamed pageFns.
