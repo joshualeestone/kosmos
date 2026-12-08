@@ -1711,11 +1711,33 @@ class KosmosLauncher
         string ownAddress = "https://" + own + "/";
         Uri ownUri;
         if (!Uri.TryCreate(ownAddress, UriKind.Absolute, out ownUri) || ownUri.Host != own) return null;
-        if (!IsKosmosPlusAddress(ownAddress) || IsKosmosPlusSiteAddress(ownAddress)) return null;
-        if (!IsKosmosPlusAddress(page) || IsKosmosPlusSiteAddress(page)) return null;
+        if (!IsKosmosPlusComputer(ownAddress) || !IsKosmosPlusComputer(page)) return null;
         if (new Uri(page).Host.ToLowerInvariant() == own) return null;
         return "try{sessionStorage.setItem('kosmos-home-computer','" + own + "')}catch(e){}";
     }
+
+    // kosmos#10448 (review 1): a Kosmos Plus COMPUTER's address: IsKosmosPlusAddress, and its label not one the
+    // coordinator keeps for Kosmos Plus itself (the sign-in site, the community, docs, checkout and the rest), as the
+    // Mac's isBoardPage (native-app/main.swift kosmosPlusReservedLabels). The apex has no label and is refused too.
+    internal static bool IsKosmosPlusComputer(string address)
+    {
+        if (!IsKosmosPlusAddress(address)) return false;
+        string host = new Uri(address).Host.ToLowerInvariant();
+        string coordinator = new Uri(KosmosPlusSignIn).Host;
+        string suffix = coordinator.Substring(coordinator.IndexOf('.'));
+        if (!host.EndsWith(suffix, StringComparison.Ordinal)) return false;
+        string label = host.Substring(0, host.Length - suffix.Length);
+        return label.Length > 0 && KosmosPlusReservedLabels.IndexOf(" " + label + " ", StringComparison.Ordinal) < 0;
+    }
+
+    // A COPY of the Mac's kosmosPlusReservedLabels (itself a copy of RESERVED_NAMES in kosmos-relay
+    // coordinator/src/signin.rs): add a name there, add it here. One spaced string, not an array (an array initializer
+    // gives the build a per-build type name, which verify-launcher refuses). tools.win-launcher-ownhome-10448.test.js
+    // compares it with the Mac's list.
+    internal const string KosmosPlusReservedLabels =
+        " www api app relay coordinator admin mail smtp mx ns ns1 ns2 dns status help support kosmos billing community docs forum blog news"
+        + " cdn static assets autodiscover autoconfig login log-in signin sign-in signup sign-up setup register auth account accounts"
+        + " checkout pay payment payments secure verify ";
 
     // kosmos#10448: this computer's own Kosmos Plus host, or null. The board's tunnel keeps it in its state folder's
     // `address` file (engine/remote.js, STATE_DIR() = engine/tunnelstate.js stateDir: AGENT_WORKFORCE_TUNNEL_STATE, else
@@ -5749,8 +5771,11 @@ class BoardWindowForm : System.Windows.Forms.Form
     // kosmos#10448: tell another computer's page which computer the person sits at (KosmosLauncher.HomeComputerScript),
     // at the commit and again when the load finishes: the page keeps a link's #kfrom= from a script far down its
     // document, after a write made at the commit, so the window says it again after (as the Mac's tellHomeComputer).
-    // Every mode: in run and both a switch's kfrom already names this computer, and the window's word is the same.
-    // Never throws, and a script WebView2 refuses changes nothing else.
+    // Connect, run and both at the commit (OnContentLoading returns first for a window with no mode chosen) and every
+    // window at the finish: in run and both a switch's kfrom already names this computer, and the window's word is the
+    // same. The page is read from get_Source, which at ContentLoading is already the committed address; the script runs
+    // on whatever document is on top, and only ever writes this computer's host name. Never throws, and a script
+    // WebView2 refuses changes nothing else.
     void TellHomeComputer()
     {
         try
@@ -5761,7 +5786,8 @@ class BoardWindowForm : System.Windows.Forms.Form
             string script = KosmosLauncher.HomeComputerScript(onScreen,
                 KosmosLauncher.OwnKosmosPlusHost(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
             if (script == null) return;
-            webView.ExecuteScript(script, new ExecuteScriptDone());
+            int hr = webView.ExecuteScript(script, new ExecuteScriptDone());
+            if (hr != 0) KosmosLauncher.NoteHomeComputer("WebView2 would not run the home-computer script (0x" + hr.ToString("X8") + ")");
         }
         catch { /* the page keeps what it had: a switch's kfrom, or no home */ }
     }
