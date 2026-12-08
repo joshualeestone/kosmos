@@ -69,12 +69,51 @@ echo 'cp "$REPO/bin/xnewtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundl
 [ "$RC" = 1 ] && ok "a name that only ends the same does not count (xnewtool is not newtool)" || bad "a name suffix passed (rc=$RC): $OUT"
 
 # Naming the path is not making it (review round 1): the real build runs chmod, codesign and tests on these paths.
-for line in 'chmod +x "$STAGE/app/bin/newtool"' 'rm -f "$STAGE/app/bin/newtool"' '[ -x "$STAGE/app/bin/newtool" ] || exit 1' 'codesign -v "$STAGE/app/bin/newtool" 2>&1' 'cp "$STAGE/app/bin/newtool" "$OUT/elsewhere"' 'cp "$REPO/bin/other.sh" "$STAGE/app/bin/" ; echo "/newtool"' 'cp "$REPO/bin/other.sh" "$STAGE/app/bin/" && echo "$REPO/bin/newtool"' 'echo "cp to $STAGE/app/bin/newtool"'; do
+# Round 2 added the lines whose WORDS look like a copy, an output or a redirect and are not one.
+NOT_MADE=(
+  'chmod +x "$STAGE/app/bin/newtool"'
+  'rm -f "$STAGE/app/bin/newtool"'
+  '[ -x "$STAGE/app/bin/newtool" ] || exit 1'
+  'codesign -v "$STAGE/app/bin/newtool" 2>&1'
+  'cp "$STAGE/app/bin/newtool" "$OUT/elsewhere"'
+  'cp "$REPO/bin/other.sh" "$STAGE/app/bin/" ; echo "/newtool"'
+  'cp "$REPO/bin/other.sh" "$STAGE/app/bin/" && echo "$REPO/bin/newtool"'
+  'echo "cp to $STAGE/app/bin/newtool"'
+  'echo "could not install the helper" "$STAGE/app/bin/newtool"'
+  'echo cp "$REPO/bin/newtool" "$STAGE/app/bin/"'
+  'npm install --prefix "$STAGE/app/bin/newtool"'
+  'xcrun stapler staple -q install "$STAGE/app/bin/newtool"'
+  'strip "$X" 2>"$STAGE/app/bin/newtool"'
+  'codesign -v "$X" 2> "$STAGE/app/bin/newtool"'
+  'printf x &> "$STAGE/app/bin/newtool"'
+  'test "$a" \> "$STAGE/app/bin/newtool"'
+  '[ -n "$x" -o "$STAGE/app/bin/newtool" ] || exit 1'
+  'chmod +x "$STAGE/app/bin/other"   # cp "$REPO/bin/newtool" "$STAGE/app/bin/"'
+  'mv "$STAGE/app/bin/newtool" "$STAGE/app/bin/"'
+  'cp "$REPO/a/newtool" "$Y" "$(dirname "$STAGE/app/bin/")"'
+  "echo 'cp \"\$REPO/bin/newtool\" \"\$STAGE/app/bin/\"'"
+  'cp "$REPO/bin/$b" "$STAGE/app/bin/"'
+)
+for line in "${NOT_MADE[@]}"; do
   d="$(tree notmade)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
   [ "$RC" = 1 ] && ok "a line that names the file without writing it does not count: $line" || bad "a line that does not write the file passed (rc=$RC): $line"
 done
 # And the shapes that do write it.
-for line in 'cp "$REPO/bin/newtool" "$STAGE/app/bin/newtool"' '  cp -p "$REPO/bin/a" "$REPO/bin/newtool" "$STAGE/app/bin/" || exit 1' 'if [ -f x ]; then install -m 755 "$REPO/x/newtool" "$STAGE/app/bin/"; fi' 'mv "$TMP/built" "$STAGE/app/bin/newtool"' 'node make.js > "$STAGE/app/bin/newtool"' 'cc -O2 main.c -o "$STAGE/app/bin/newtool"'; do
+MADE=(
+  'cp "$REPO/bin/newtool" "$STAGE/app/bin/newtool"'
+  '  cp -p "$REPO/bin/a" "$REPO/bin/newtool" "$STAGE/app/bin/" || exit 1'
+  'if [ -f x ]; then install -m 755 "$REPO/x/newtool" "$STAGE/app/bin/"; fi'
+  'mv "$TMP/built" "$STAGE/app/bin/newtool"'
+  'node make.js > "$STAGE/app/bin/newtool"'
+  'node make.js >> "$STAGE/app/bin/newtool"'
+  'cc -O2 main.c -o "$STAGE/app/bin/newtool"'
+  'cp "$REPO/bin/newtool" "$STAGE/app/bin/" 2>/dev/null'
+  'cp "$REPO/bin/newtool" "$STAGE/app/bin/" >/dev/null 2>&1 || exit 1'
+  'cp "$REPO/bin/newtool" "$STAGE/app/bin/" # the helper'
+  '( cd "$REPO/bin" && cp newtool "$STAGE/app/bin/" )'
+  'swiftc -O "$REPO/x/main.swift" -o "$STAGE/app/bin/newtool" 2>&1 | sed "s/^/    /"'
+)
+for line in "${MADE[@]}"; do
   d="$(tree made)"; engine_names "$d" newtool; printf '%s\n' "$line" >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
   [ "$RC" = 0 ] && ok "a line that writes the file counts: $line" || bad "a line that writes the file was refused (rc=$RC): $line"
 done
@@ -86,6 +125,13 @@ echo 'cp "$REPO/bin/newtool" "$STAGE/app/"' >> "$d/tools/build-kosmos-bundle.sh"
 # The other sources of the demanded set: each dropped build line is a refusal.
 d="$(tree noweb)"; drop_line "$d" 'cp -R "$REPO/web"'; run "$d"
 { [ "$RC" = 1 ] && has 'app/web/index.html'; } && ok "the web copy line dropped: refused, naming a web file" || bad "a build with no web copy passed (rc=$RC): $OUT"
+# The whole-set rules read commands too: text that only quotes them is not the build doing them.
+d="$(tree quoted)"; drop_line "$d" 'cp -R "$REPO/web"'; echo ': disabled  # cp -R "$REPO/web" "$STAGE/app/web"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+{ [ "$RC" = 1 ] && has 'app/web/index.html'; } && ok "the web copy only in a trailing comment: refused" || bad "a web copy in a comment passed (rc=$RC): $OUT"
+d="$(tree widened)"; sed 's/\*\.test\.js) ;;/*.test.js|*\/a.js) ;;/' "$d/tools/build-kosmos-bundle.sh" > "$d/tools/b.tmp"; mv "$d/tools/b.tmp" "$d/tools/build-kosmos-bundle.sh"; run "$d"
+{ [ "$RC" = 1 ] && has 'app/engine/a.js'; } && ok "the engine loop's filter widened to skip a file: refused" || bad "a widened engine loop passed (rc=$RC): $OUT"
+has 'ENGINE_LOOP in tools/bundle-build-writes.js' && ok "the refusal names the loop it looked for" || bad "the refusal does not say which loop it looked for: $OUT"
+has 'cp -R "$REPO/web"' && bad "the refusal named the web copy, which was not missing: $OUT" || ok "and does not name the shapes that were found"
 d="$(tree noloop)"; drop_line "$d" 'cp "$f" "$STAGE/app/engine/"'; run "$d"
 { [ "$RC" = 1 ] && has 'app/engine/a.js'; } && ok "the engine copy loop dropped: refused, naming an engine file" || bad "a build with no engine loop passed (rc=$RC): $OUT"
 d="$(tree noserver)"; drop_line "$d" '"$REPO/server.js"'; run "$d"
@@ -109,6 +155,7 @@ run "$T/does-not-exist"
 
 # This checkout. Its count must be the real tree's, not a handful: a check that read an empty set would pass too.
 run "$REPO"
+case "$(git status --porcelain --ignored 2>/dev/null)" in *kosmos-walk-err*) bad "the check left a scratch file in the tree" ;; *) ok "this checkout: the check left no scratch file in the tree" ;; esac
 [ "$RC" = 0 ] && ok "this checkout: every demanded file is made by a build line" || bad "this checkout would be refused at step 4b (rc=$RC): $OUT"
 n="$(printf '%s' "$OUT" | sed -n 's/^check-bundle-names: all \([0-9][0-9]*\) files.*/\1/p')"
 { [ -n "$n" ] && [ "$n" -gt 100 ]; } && ok "this checkout: the check judged $n files" || bad "this checkout: the check judged '${n:-none}' files, expected hundreds: $OUT"
@@ -118,7 +165,8 @@ s1="$(grep -n 'tools/check-bundle-names.sh' tools/release.sh | grep -v '^[0-9]*:
 s2="$(grep -n '^step "== 2\. the version' tools/release.sh | head -1 | cut -d: -f1)"
 # Between the check and step 2 the step must end the cut on any answer but 0 (the cut itself, refusing, is an arm of
 # tools.release-gate.test.js).
-body="$(sed -n "${s1:-1},${s2:-1}p" tools/release.sh)"
+sN="$(awk -v a="${s1:-0}" 'NR>a && /^step "/ {print NR; exit}' tools/release.sh)"   # the step ends where the next begins
+body="$(sed -n "${s1:-1},${sN:-1}p" tools/release.sh)"
 case "$body" in *'if [ "$_bn_rc" -ne 0 ]; then'*'exit 1'*) ok "release.sh: any answer but 0 ends the cut" ;; *) bad "release.sh: the step does not end the cut on a non-zero answer" ;; esac
 { [ -n "$s1" ] && [ -n "$s2" ] && [ "$s1" -lt "$s2" ]; } && ok "release.sh runs the check before step 2 (line ${s1:-none} before ${s2:-none})" || bad "release.sh does not run the check before step 2 (check at '${s1:-none}', step 2 at '${s2:-none}')"
 

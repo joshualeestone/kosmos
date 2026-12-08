@@ -561,7 +561,7 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
   /* kosmos#10534: step 1g-ii asks whether a build line makes every file the bundle must carry, so the sandbox carries
      the real check and the real build script (tools/lib is copied whole above) and the arms past step 1 exercise it
      in place: green, since the real build names everything this small tree demands. */
-  for (const f of ['check-bundle-names.sh', 'build-kosmos-bundle.sh']) fs.copyFileSync(path.join(__dirname, 'tools', f), path.join(dir, 'tools', f));
+  for (const f of ['check-bundle-names.sh', 'bundle-build-writes.js', 'build-kosmos-bundle.sh']) fs.copyFileSync(path.join(__dirname, 'tools', f), path.join(dir, 'tools', f));
   fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
   // For the version the arms CUT: the next patch of `version` (0.6.02 -> 0.6.03), padding kept.
   const parts = String(version).split('.');
