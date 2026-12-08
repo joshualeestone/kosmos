@@ -7,7 +7,7 @@
 1. **This PR, the board:**
    - `engine/remote-report.js` reads `<Kosmos home>/app-last.json` and adds `appLast` to the standing report.
    - Fixed values only. No file, or no valid exit, sends nothing.
-2. **kosmos-relay:** `coordinator/src/macremote.rs` keeps `appLast` (`one_of` per field, a bounded `at`). Until then the coordinator drops the key it does not know, so this slice is safe first.
+2. **kosmos-relay:** `coordinator/src/macremote.rs` keeps `appLast` (`one_of` per field, and `at` kept as a bounded whole-minute integer or null; a null or bad `at` must not drop the object). Until then the coordinator drops the key it does not know, so this slice is safe first.
 3. **native-app/main.swift:** writes the record. **Two files, so the board always reads a finished run:** the live state goes in `app-run.json` (rewritten every 10 s and at quit, with `running`), and `app-last.json` is written only at launch, from the `app-run.json` the previous run left (an uncleared `running` becomes `exit: unclean`). Writing live state into `app-last.json` would drop the previous run's answer the moment the app relaunched, which is when it is needed.
    - While running: the main thread's stall (a background timer that times a no-op on the main queue), a script ping to the page, own or other computer, and time since the last wake.
    - Waits until the hosted-Mac jam (#9889) allows a native-app PR.
