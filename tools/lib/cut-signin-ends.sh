@@ -42,9 +42,12 @@ cut_signin_dates_skip_reason() {
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "GITHUB_ACTIONS is set"; return 0; fi
   if [ -n "${CI:-}" ]; then echo "CI is set"; return 0; fi
   if [ -n "${NODE_TEST_CONTEXT:-}" ]; then echo "this is a node --test run"; return 0; fi
+  # tools/run-tests.sh exports KOSMOS_TEST_RUN to every test it runs, shell tests included (review 2).
+  if [ -n "${KOSMOS_TEST_RUN:-}" ]; then echo "this is a run-tests.sh run"; return 0; fi
   local real; real="$(cut_signin_real_home)"
   if [ -z "$real" ]; then echo "this account's home could not be read"; return 0; fi
-  if [ "$real" != "${HOME:-}" ]; then echo "HOME is not this account's own home (a sandbox)"; return 0; fi
+  # -ef, not a string compare: release.sh notes HOME can be spelled /System/Volumes/Data/Users/<u> (review 2).
+  if ! [ "$real" -ef "${HOME:-/nonexistent}" ]; then echo "HOME is not this account's own home (a sandbox)"; return 0; fi
   return 1
 }
 
@@ -68,11 +71,17 @@ cut_signin_dates() {
   start=$SECONDS
   while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt "$bound" ]; do sleep 0.2; done
   if kill -0 "$pid" 2>/dev/null; then
-    if [ "$grp" = 1 ]; then kill -TERM -- "-$pid" 2>/dev/null || true; else kill "$pid" 2>/dev/null || true; fi
-    sleep 0.5
-    if [ "$grp" = 1 ]; then kill -KILL -- "-$pid" 2>/dev/null || true; fi
-    kill -KILL "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
+    # In braces with stderr dropped: bash prints "Terminated: 15 perl ..." for a killed job, which reads as a failure.
+    {
+      if [ "$grp" = 1 ]; then kill -TERM -- "-$pid" || true; else kill "$pid" || true; fi
+      sleep 0.5
+      if [ "$grp" = 1 ]; then kill -KILL -- "-$pid" || true; fi
+      kill -KILL "$pid" || true
+      # wait only once it is gone: a process stuck in the kernel after SIGKILL must not stall the cut (review 2).
+      local n=0
+      while kill -0 "$pid" && [ "$n" -lt 10 ]; do sleep 0.2; n=$((n + 1)); done
+      if ! kill -0 "$pid"; then wait "$pid" || true; fi
+    } 2>/dev/null
     rc=timeout
   else
     wait "$pid" 2>/dev/null && rc=0 || rc=$?

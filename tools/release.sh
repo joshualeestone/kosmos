@@ -1096,8 +1096,13 @@ step "== 1h. when each Claude sign-in on this machine ends, for the promote's ag
 # GITHUB_ACTIONS (kosmos's Actions logs are public), a node --test run, or a sandbox HOME, where it prints only why.
 # Its lines stay in this terminal and the local cut log (Splinter's ruling on #10086, 12-07 21:37). This file is the one
 # place outside the reader and its tests allowed to name the reader (tools.signin-dates-9977.test.js).
-. "$REPO/tools/lib/cut-signin-ends.sh"
-if _sd_skip="$(cut_signin_dates_skip_reason)"; then
+# A missing or broken lib cannot end the cut either (review 2). Measured on bash 3.2 under set -euo pipefail: a `.` of a
+# missing file, or of one with a parse error, ends the script even inside an `if`. So it is read-checked and
+# syntax-checked (bash -n) first, and sourced only when both pass.
+_sd_lib="$REPO/tools/lib/cut-signin-ends.sh"
+if ! { [ -r "$_sd_lib" ] && bash -n "$_sd_lib" 2>/dev/null && . "$_sd_lib" && command -v cut_signin_dates >/dev/null 2>&1; }; then
+  echo "sign-in dates: not read (tools/lib/cut-signin-ends.sh could not be loaded). Informational only: the cut goes on."
+elif _sd_skip="$(cut_signin_dates_skip_reason)"; then
   echo "sign-in dates: not read here ($_sd_skip). They are read only in a real cut, so they never reach a CI log."
 else
   # Without the cut's own AGENT_WORKFORCE_HOME (an empty cut-only home, above), as step 3b's browser checks run: the

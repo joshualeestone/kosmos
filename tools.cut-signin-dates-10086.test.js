@@ -22,7 +22,7 @@ const LABEL = 'fake-account-label-10086';
 // A child env with none of the "not a real cut" markers, HOME set to this account's own home.
 function realEnv(extra) {
   const env = { ...process.env, HOME: REAL_HOME, ...extra };
-  for (const k of ['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT']) if (!(extra && k in extra)) delete env[k];
+  for (const k of ['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT', 'KOSMOS_TEST_RUN']) if (!(extra && k in extra)) delete env[k];
   return env;
 }
 
@@ -94,6 +94,7 @@ for (const [name, extra, why] of [
   ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }, 'GITHUB_ACTIONS is set'],
   ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }, 'node --test run'],
   ['a sandbox HOME', { HOME: '/nonexistent/sandbox-home' }, 'HOME is not this account\'s own home'],
+  ['a run-tests.sh run (shell tests carry no NODE_TEST_CONTEXT)', { KOSMOS_TEST_RUN: '/tmp/kt1' }, 'run-tests.sh run'],
 ]) {
   test(`condition 3: under ${name} the gate names why and returns 0 (skip)`, { skip: SKIP }, () => {
     const r = runLib('cut_signin_dates_skip_reason && echo SKIP || echo RUN', realEnv(extra));
@@ -109,14 +110,15 @@ test('condition 3, control: in a real cut the gate is silent and says run', { sk
 
 /* The step itself, lifted out of release.sh (from its step line to step 2's), so this tests what the cut runs, with
    REPO a temp folder whose reader is a stub printing a fake label. */
-function runStep(env) {
+function runStep(env, { noLib = false, brokenLib = false } = {}) {
   const src = fs.readFileSync(RELEASE, 'utf8');
   const start = src.indexOf('step "== 1h.');
   const end = src.indexOf('step "== 2.', start);
   assert.ok(start > 0 && end > start, 'release.sh has step 1h before step 2');
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-repo-'));
   fs.mkdirSync(path.join(repo, 'tools', 'lib'), { recursive: true });
-  fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'));
+  if (brokenLib) fs.writeFileSync(path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'), 'cut_signin_dates() {\n');   // a parse error
+  else if (!noLib) fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'));
   fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); console.log('AWH=' + (process.env.AGENT_WORKFORCE_HOME === undefined ? 'unset' : process.env.AGENT_WORKFORCE_HOME)); process.exit(3);\n`);
   const script = `set -euo pipefail; REPO=${JSON.stringify(repo)}; step() { echo "$1"; }\n${src.slice(start, end)}\necho STEP-DONE`;
   return spawnSync('bash', ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
@@ -145,7 +147,7 @@ test('review 1: release.sh names the reader exactly once, inside step 1h', { ski
   assert.strictEqual((code(step).match(/signin-?dates/gi) || []).length, 1, 'and that line is in step 1h');
 });
 
-for (const [name, extra] of [['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }], ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }], ['a sandbox HOME', { HOME: '/nonexistent/sandbox-home' }]]) {
+for (const [name, extra] of [['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }], ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }], ['a sandbox HOME', { HOME: '/nonexistent/sandbox-home' }], ['a run-tests.sh run', { KOSMOS_TEST_RUN: '/tmp/kt1' }]]) {
   test(`condition 3, release.sh step 1h under ${name}: no label and no date reach the log, and it goes on`, { skip: SKIP }, () => {
     const r = runStep(realEnv(extra));
     assert.strictEqual(r.status, 0, r.stderr);
@@ -160,6 +162,23 @@ test('condition 4: step 1h writes nowhere but stdout (no file, card, room or man
   const src = fs.readFileSync(RELEASE, 'utf8');
   const step = src.slice(src.indexOf('step "== 1h.'), src.indexOf('step "== 2.'));
   const code = step.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  assert.ok(!/>>?\s*[^&\s]|\btee\b|gh |kosmos (post|msg)|manifest/.test(code), code);
+  // A redirect anywhere but /dev/null (or 2>&1) would be a second place the lines go.
+  assert.ok(!/>>?\s*(?!\/dev\/null|&)\S|\btee\b|gh |kosmos (post|msg)|manifest/.test(code), code);
   assert.ok(!/\|\|\s*(exit|return)|\bexit\b/.test(code), 'step 1h has no exit: it can never refuse the cut');
+});
+
+for (const [name, opt] of [['missing', { noLib: true }], ['broken (a parse error)', { brokenLib: true }]]) test(`review 2: a ${name} lib cannot end the cut (bash 3.2 ends a script on a failed . even inside an if); step 1h says so and goes on`, { skip: SKIP }, () => {
+  const r = runStep(realEnv(), opt);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes('could not be loaded). Informational only: the cut goes on.'), r.stdout);
+  assert.ok(!r.stdout.includes(LABEL), r.stdout);
+  assert.match(r.stdout, /STEP-DONE\n$/);
+});
+
+test('review 2: a killed reader leaves no "Terminated" line on the cut\'s stderr', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const reader = stubReader(dir, 'exec sleep 300');
+  const r = runLib(`cut_signin_dates 1 "${reader}"`);
+  assert.ok(!/Terminated|Killed/.test(r.stderr), r.stderr);
+  assert.ok(r.stdout.includes('so the reader was stopped'), r.stdout);
 });
