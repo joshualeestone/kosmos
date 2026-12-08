@@ -1270,6 +1270,8 @@ private fun MoreReactions(mine: Set<String>, p: ChatPalette, close: () -> Unit, 
     val act: (() -> Unit) -> Unit = { now ->
         if (!leaving) {
             leaving = true; now()
+            // Also run when the chat leaves mid-slide (the scope cancelled): the launch below then does nothing and close()
+            // is not called, which is fine, because the holder of the sheet goes with the chat.
             scope.launch { sheet.hide() }.invokeOnCompletion {
                 if (!sheet.isVisible) close()
                 else scope.launch {
