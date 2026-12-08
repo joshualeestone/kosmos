@@ -109,3 +109,13 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
   two steps, never counted twice; a mutant counting them as one is red).
 - A failure is announced every time (Try again included), at the failure itself.
 - Accepted: a stroke in progress while the phone turns is probably cancelled by the resize; the person sees it go.
+
+## Decided in review 7 (Opus): ready for a PR, no BLOCKER or MAJOR
+- The catch-up is bounded by construction (a short prefix still returns: tested), and counts from what the history
+  holds (tested from a held drawing; a mutant counting from the start is red).
+- PencilKit's own undo steps are never kept (registration disabled). If anything else still takes a stroke away, the
+  canvas's drawing becomes the current state, so the history never holds a stroke the person no longer sees.
+- The failure announcement is posted on the next turn, so the button's speech does not cut it off.
+- Device checks (for whoever runs it on an iPhone): each stroke is one Undo; draw, Clear, Undo restores; turning the
+  phone mid-drawing keeps the marks on the photo; a shake, a three-finger undo or Cmd-Z changes nothing; VoiceOver
+  speaks the failure on Done and on a retry; no "Modifying state during view update" in the console.
