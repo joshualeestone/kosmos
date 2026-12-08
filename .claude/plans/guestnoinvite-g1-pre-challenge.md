@@ -22,7 +22,7 @@ trailers); the 16 test files reaching openProject/fedMembersLoad/fedInviteOpen p
 web.guest-no-outside-invite.test.js 11/11 with seven mutants each red.
 
 ### Iteration 1 (sonnet, blind)
-- [WARNING] FIXED: the "+" kept aria-haspopup="menu" though it now opens a dialog; pjAddMenuSync's  folds in the
+- [WARNING] FIXED: the "+" kept aria-haspopup="menu" though it now opens a dialog; pjAddMenuSync's menu-state flag folds in the
   refusal, and fedMembersLoad runs the sync when its answer lands.
 - [WARNING] FIXED: a menu open when the refusing answer arrived kept its outside item; the sync closes it.
 - [NIT] no change: no wrong-project use found.
