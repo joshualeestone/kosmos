@@ -217,7 +217,8 @@ async function readStatus(remote) {
   return st && st.ok && st.data && typeof st.data === 'object' ? st : null;
 }
 
-/** Step 1: the words to show. { ok, ticket, words } (words: reports, backsUp, readers, never), or { ok: false }. */
+/** Step 1: the words to show. { ok, ticket, words, price, complimentary, plans } (words: reports, backsUp, readers, never),
+    or { ok: false, code?, because }. price and complimentary are what Kosmos+ confirmed for this ticket. */
 async function preview(opts = {}) {
   const remote = remoteOf(opts);
   if (!remote || typeof remote.macRequest !== 'function') return { ok: false, because: UNREACHED };
@@ -245,7 +246,7 @@ async function preview(opts = {}) {
   const comp = shownComplimentary(opts);
   const saidComp = !!(r.data && r.data.complimentary === true);
   if (comp) {
-    if (!saidComp || plans.length || priceOf(r.data) !== null || shown !== null) return { ok: false, code: 'price_unconfirmed', because: COMPLIMENTARY_UNCONFIRMED };
+    if (!saidComp || plans.length || (r.data.price !== undefined && r.data.price !== null) || shown !== null) return { ok: false, code: 'price_unconfirmed', because: COMPLIMENTARY_UNCONFIRMED };
   } else if (saidComp || priceOf(r.data) !== shown) return { ok: false, code: 'price_unconfirmed', because: PRICE_UNCONFIRMED };
   served.price = shown;
   served.complimentary = comp;
