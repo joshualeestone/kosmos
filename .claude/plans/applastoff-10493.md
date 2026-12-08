@@ -26,7 +26,7 @@ nothing (relay slice 2 pins this with a test). So this half can merge first; the
 ## Tests
 - `engine/mac-standing.test.js`: the off body with a record is exactly `{on:false, appLast}`; CONTROLs: no
   record and a throwing reader give the #4743 one-bit body; the on path never reads the seam.
-- Mutant: dropping the appLast line turns the new test red (measured).
+- Mutant: deleting `if (last) body.remote.appLast = last;` turns the new test red: `tools/run-tests.sh --only engine/mac-standing.test.js` gave pass 32, fail 1 (measured 13:49; restored from a copy).
 
 ## Weakest premise
 That the owner who switched remote access off still wants the app's run record sent. It is coarse (an exit
