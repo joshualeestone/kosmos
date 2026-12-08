@@ -280,8 +280,8 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's stored sign-in (a GH_TOKEN the supervisor hands every pane still reaches it). On a
    person's Mac its own home's path has a space in it (under Application Support), which a tool that expands $HOME
    without quotes does not survive (unmeasured). Kosmos's own paths are pinned back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
-   when told to and cannot be unlocked with a password, so it is made with an empty one and read as unlocked at every
-   start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
+   when told to and cannot be unlocked with a password, so it is made with an empty one and read as unlocked at the moment
+   of each start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
    cannot check, stops the agent from starting (its log says why). On a Mac it never falls back to the person's home.
    Off for everyone not listed: then `home` is '' and the launch is exactly today's. */
 const OWN_HOME_RUNNERS = ['antigravity'];

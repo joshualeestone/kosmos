@@ -309,9 +309,9 @@ const MIDWAY = brokenApp('app-midway', fs.readFileSync(WALL, 'utf8') + "\nmodule
 for (const [label, env, sup, expect, list0 = ['agyfive']] of [
   ['the engine ends without a word (store folder set)', ENV, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
-  ['the engine cannot load', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/],
-  ['the engine cannot load and the list is damaged but names the agent', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/, '{"agents": ["agyfive", 5'],
-  ['the engine throws part-way and the list cannot be parsed but names the agent', ENV, MIDWAY, /could not make or check the home of its own for this agent \(mid-way\)/, '{"agents": ["agyfive", '],
+  ['the engine cannot load', ENV, THROWS, /could not set up the home of its own for this agent \(broken engine\)/],
+  ['the engine cannot load and the list is damaged but names the agent', ENV, THROWS, /could not set up the home of its own for this agent \(broken engine\)/, '{"agents": ["agyfive", 5'],
+  ['the engine throws part-way and the list cannot be parsed but names the agent', ENV, MIDWAY, /could not set up the home of its own for this agent \(mid-way\)/, '{"agents": ["agyfive", '],
   ['neither the engine nor the store can load', ENV, NOSTORE, /the check could not run, or ended without an answer\), and the list names it/],
   ['there is no engine file to ask', ENV, MISSING, /the check could not run, or ended without an answer\), and the list names it/],
 ]) {
