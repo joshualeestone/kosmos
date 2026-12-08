@@ -1756,6 +1756,52 @@ if [ -z "$adopt" ]; then
     # The pane's own directory is agy's workspace (it has no --cwd). The person signs in to
     # Antigravity inside this pane with their own Google account; Kosmos never reads or reuses
     # agy's stored sign-in. Status comes from agy's own hooks (#4043, below).
+    # kosmos#10228 slice 2: an agy agent the person listed in agent-keychain-wall.json starts with a home
+    # and keychain of its own (engine/keychainwall.js ownHomeFor says why and what it costs). Off for
+    # everyone else: H is empty and nothing below changes. S means the engine refused (the own keychain
+    # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
+    # runs with the person's keychain. No node or no engine: nobody can be known to be listed, so it is off.
+    _OWN_HOME=""; _own_stop=""; _own_why=""
+    if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
+      while IFS= read -r _own_line; do
+        case "$_own_line" in
+          "H "?*) _OWN_HOME="${_own_line#H }" ;;
+          "S") _own_stop=1 ;;
+          "Y "?*) _own_why="${_own_line#Y }" ;;
+        esac
+      done < <("$NODE_BIN" -e '
+          try {
+            const r = require(process.argv[1]).ownHomeFor(process.argv[2], "antigravity");
+            const out = [];
+            if (r.home) out.push("H " + r.home);
+            if (r.stop) out.push("S");
+            if (r.why) out.push("Y " + r.why);
+            if (out.length) process.stdout.write(out.join("\n") + "\n");
+          } catch (e) { process.stdout.write("Y could not check whether this agent has a home of its own (" + String(e && e.message || e).split("\n")[0] + "); it starts with your home\n"); }
+        ' "$_eng/keychainwall.js" "$(token_roster_name)" 2>/dev/null || true)
+      [ -n "$_own_why" ] && say "$_own_why"
+      if [ -n "$_own_stop" ]; then
+        say "cannot start $SESSION: it is listed for a home and keychain of its own, and those are not ready (above)"
+        exit 1
+      fi
+      if [ -n "$_OWN_HOME" ]; then
+        # Replace HOME in the pane's environment rather than add a second one: tmux's handling of a
+        # duplicate key decides the winner otherwise (the #4592 note above).
+        _own_env=()
+        _i=0
+        while [ $_i -lt ${#PANE_ENV[@]} ]; do
+          if [ "${PANE_ENV[$_i]}" = "-e" ] && [ $((_i + 1)) -lt ${#PANE_ENV[@]} ] && [ "${PANE_ENV[$((_i + 1))]#HOME=}" != "${PANE_ENV[$((_i + 1))]}" ]; then
+            _i=$((_i + 2)); continue
+          fi
+          _own_env+=("${PANE_ENV[$_i]}"); _i=$((_i + 1))
+        done
+        PANE_ENV=(${_own_env[@]+"${_own_env[@]}"} -e "HOME=$_OWN_HOME")
+        # agy keeps its settings (and the trust answer below) under the home it runs with.
+        export AGENT_WORKFORCE_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
+        unset _own_env _i
+      fi
+    fi
+    unset _own_stop _own_why _own_line
     # agy asks "trust this folder?" on every new folder and has no flag to skip it (measured
     # 2026-09-25), so pre-answer it here, before every launch. Best-effort, like
     # ensure-launch-trust.js below for Claude: if it cannot write, the prompt shows instead.
