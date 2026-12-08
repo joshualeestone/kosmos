@@ -87,7 +87,13 @@ test('a caption is one clean line: no control character, no bracket, no double q
   assert.equal(clean('\u{646}\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}'), '\u{646}\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}', 'a Persian word keeps its non-joiner: it stays one word');
   for (const only of ['\u{200d}\u{200d}', '\u{fe0f}', '\u{200c}', ' \u{200d} \u{fe0f} ', '\u{180b}\u{16fe4}']) assert.equal(clean(only), '', 'nothing to see is no caption: ' + JSON.stringify(only));
   assert.equal(clean('a\u{200d}\u{200d}\u{200d}b'), 'a\u{200d}b', 'the same joiner repeated is one');
-  assert.equal(clean('a\u{200d} b \u{200d}c'), 'a b c', 'a joiner at a word\'s edge joins nothing and is dropped');
+  assert.equal(clean('a\u{200d} b \u{200d}c \u{fe0f}d'), 'a\u{200d} b c d', 'one at a word\'s start follows nothing seen and is dropped; one at its end stays');
+  assert.equal(clean('\u{d28}\u{d4d}\u{200d}'), '\u{d28}\u{d4d}\u{200d}', 'review 3: a Malayalam letter that ends in the joiner keeps it');
+  /* Review 3: a long run is not looked at whole. 200,000 joiners took 49 seconds before the raw cut. */
+  const began = Date.now();
+  assert.equal(clean('a' + '\u{200d}'.repeat(200000) + 'b'), 'a\u{200d}', 'only the first part of a huge caption is read');
+  assert.ok(Date.now() - began < 2000, 'and it is quick: ' + (Date.now() - began) + ' ms');
+  assert.equal(Array.from(clean('\u{1f600}'.repeat(5000))).length, attachments.MAX_CAPTION, 'a huge caption of real characters is still cut at the limit');
   assert.equal(clean('a\u{180b}b\u{16fe4}c'), 'a b c', 'two more blank characters are not typed');
   assert.equal(clean('cafe\u0301 \u00e9t\u00e9 \u65e5\u672c\u8a9e'), 'caf\u00e9 \u00e9t\u00e9 \u65e5\u672c\u8a9e', 'ordinary letters of any script are kept');
   for (const v of [undefined, null, 5, {}, ['a'], true]) assert.equal(clean(v), '', 'not text: ' + String(v));

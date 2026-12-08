@@ -4983,7 +4983,7 @@ function keptAttachment(a) {
     url: String(a.url || ''), preview: a.preview == null ? null : String(a.preview),
     ...(a.incomplete === true ? { incomplete: true } : {}),   // kosmos#9016: said beside the file in this conversation too
     /* kosmos#10470: what the person wrote on this file, as attachments.cleanCaption left it (a string, cut again here
-       at its limit, so what is kept is checked). A room's row keeps it too (messages.js passes the fields through). */
+       at its limit, so its length is bounded; it is never typed from the row). A room's row keeps it too (messages.js passes the fields through). */
     ...(typeof a.caption === 'string' && a.caption ? { caption: Array.from(a.caption).slice(0, 200).join('') } : {}),
   };
 }
