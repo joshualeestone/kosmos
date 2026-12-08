@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const report = require('./remote-report');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
 
 const NOW = Date.UTC(2026, 11, 8, 14, 40);          // 2026-12-08 14:40 UTC
 const AT = Date.UTC(2026, 11, 8, 4, 43) / 1000;      // a whole minute, before NOW
@@ -105,25 +106,24 @@ test('read from the Kosmos home: the file is read, a missing one sends nothing, 
   assert.equal('appLast' in built({ appLastRoot: home }), false, 'over 4096 bytes');
 });
 
-test('on a Mac the record is read from the installed Kosmos home, and a board that is not installed reads none', { skip: process.platform !== 'darwin' && 'the home is read only on a Mac' }, () => {
+test('on a Mac the record is read from the installed Kosmos home; a board not installed, or not on a Mac, reads none', () => {
   const home = dir();
   fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
-  assert.deepEqual(built({ installRoot: () => home }).appLast, FULL, 'the installed home is read');
-  assert.equal('appLast' in built({ installRoot: () => null }), false, 'not installed: nothing read');
+  assert.deepEqual(built({ platform: 'darwin', installRoot: () => home }).appLast, FULL, 'the installed home is read');
+  assert.equal('appLast' in built({ platform: 'darwin', installRoot: () => null }), false, 'not installed: nothing read');
+  for (const platform of ['linux', 'win32']) {
+    assert.equal('appLast' in built({ platform, installRoot: () => home }), false, platform + ': the app is Mac only');
+  }
 });
 
-test('off a Mac nothing is read, even with an installed home', { skip: process.platform === 'darwin' && 'Mac' }, () => {
-  const home = dir();
-  fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
-  assert.equal('appLast' in built({ installRoot: () => home }), false);
-});
-
-test('a path that is not a regular file is not read', () => {
+test('a folder at the path is not read', () => {
   const home = dir();
   fs.mkdirSync(path.join(home, 'app-last.json'));
-  assert.equal('appLast' in built({ appLastRoot: home }), false, 'a folder');
-  const fifoHome = dir();
-  let fifo = false;
-  try { require('node:child_process').execFileSync('mkfifo', [path.join(fifoHome, 'app-last.json')]); fifo = true; } catch { /* no mkfifo here */ }
-  if (fifo) assert.equal('appLast' in built({ appLastRoot: fifoHome }), false, 'a FIFO, read without blocking');
+  assert.equal('appLast' in built({ appLastRoot: home }), false);
+});
+
+test('a FIFO at the path is opened without blocking and sends nothing (opened plainly, this test never returns)', { skip: skipOnWin32('mkfifo makes a POSIX named pipe, which Windows has no such file for') }, () => {
+  const home = dir();
+  require('node:child_process').execFileSync('mkfifo', [path.join(home, 'app-last.json')]);
+  assert.equal('appLast' in built({ appLastRoot: home }), false);
 });
