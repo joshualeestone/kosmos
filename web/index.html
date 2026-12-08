@@ -36663,7 +36663,7 @@ function computersRender(data) {
      to its own Kosmos+ address back to its own board (#6585). So there that holds with no home known too, as in
      connect mode, where the window starts on Kosmos+ and no switch of ours carries one. On Windows only a known home
      says so (computersHereWord). A browser tab, as before. */
-  const me = rows.find((c) => c.this === true);
+  const me = rows.find((c) => c.this === true);   // rows already passed computerAddressOk (computersReopen reads the raw list, so it checks)
   if (me && typeof me.address === 'string' && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;   // typeof: tests lift this function alone
   // Served here, this board is the home: a kept value never names another row (see computersFromPart).
   const servedHere = typeof computersServedHere === 'function' && computersServedHere();
