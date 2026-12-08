@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: plusunlock-10414
-diff_hash: 11362fab4228e56803bee3643ed2c854454173d11354edd99582dc8d1902c66f
+diff_hash: a131cc4867ffbf55663c235cec4d1617aa6bd123135ad9a13b5e089453fdfc69
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T06:18:38Z
-iterations: 4
+timestamp: 2026-12-08T09:42:15Z
+iterations: 6
 converged: true
 ---
 
@@ -97,3 +97,14 @@ caller on this branch, and is run by web.pluslead-10414.test.js). The second run
 
 #### Rebase after kosmos#10412 merged
 Moved only this branch's own commits onto origin/main (April's slice B landed as rewritten commits). The added and removed lines are identical before and after (compared line by line), so the hash changed only through context; no line was re-reviewed because none changed. On the new base the four new test files and engine.reachable.test.js pass, 56 of 56; the full suite runs in CI on the pull request.
+
+#### Iteration 5
+**Reviewer model:** opus (rebase onto main after #10459 merged; web/index.html resolved by hand: #10405's setup-step block, then plusLead(), then openTeamCreate(key, opts))
+- Checked: web/index.html carries only #10414's 5 lines; one openTeamCreate; nothing of #10405 lost; the branch's added/removed lines identical before and after (489 each); 69 tests pass.
+- [CONVENTION] no test runs the lock with setup answers and a project --> FIXED (73d00b08a3): a refused call keeps no answers file, a subscriber's same call does; measured red with the lock moved after the write
+- [NIT] guidedSetupOpen does not read plus.have --> NO CHANGE here: nothing calls it until slice B; told April (m12106) to check plus.have on Add
+- [NIT] the Team dropdown shows the 403 sentence without a join link --> NO CHANGE: nothing is made, and the sentence names Kosmos+
+
+#### Iteration 6
+**Reviewer model:** sonnet (the new test alone)
+- No finding above NIT (two NITs on how the test builds the file path; a drift turns its control red) --> converged.
