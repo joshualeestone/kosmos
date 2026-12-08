@@ -21,6 +21,8 @@
  *     config, or a link in .git can point git elsewhere, and a Windows \\host\share or a macOS /net/<host> path opens a
  *     network connection (on Windows one that can send the person's login hash). unsafeToOpen() refuses any checkout
  *     that names another place at all, without parsing git's syntax, said as could not be checked.
+ * Residual, stated: the check and git's own reads are separate steps, so an agent writing in a checkout at that very
+ * moment could change what git opens after the check; git is handed the real path the check judged, which narrows it.
  * The board's own GIT_* variables are not passed on (they could point git at other objects or config).
  *
  * The repositories are found in the export's own skipped list (each .git is listed there as "git internals"), so nothing
@@ -76,7 +78,9 @@ function gitEnv() {
   // there, stated).
   const away = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   // On Windows a folder that is never made stands in for /dev/null (review 10: an older git reads %USERPROFILE%'s).
-  const nowhere = process.platform === 'win32' ? path.join(require('os').tmpdir(), 'kosmos-repohistory-no-home') : '/dev/null';
+  // A FILE stands in for the home folder, so no .gitconfig can be under it: /dev/null, or on Windows node.exe itself
+  // (review 11: a folder in %TEMP% could be made by an agent and hold one). Unmeasured on Windows, stated.
+  const nowhere = process.platform === 'win32' ? process.execPath : '/dev/null';
   Object.assign(away, { HOME: nowhere, XDG_CONFIG_HOME: nowhere });
   if (process.platform === 'win32') Object.assign(away, { USERPROFILE: nowhere, HOMEDRIVE: '', HOMEPATH: nowhere });
   return Object.assign(env, away, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'kosmos-no-transport' });
@@ -93,7 +97,8 @@ function invocation(gitDir, args) {
 function defaultRun(gitDir, args, waitMs) {
   return new Promise((resolve) => {
     const inv = invocation(gitDir, args);
-    execFile('git', inv.argv, {
+    // A fixed working folder (review 11: on Windows the current folder is searched for git first): Node's own.
+    execFile('git', inv.argv, { cwd: path.dirname(process.execPath),
       timeout: Math.max(1, Math.min(GIT_WAIT_MS, waitMs)), maxBuffer: 1024 * 1024, windowsHide: true, env: inv.env,
     }, (err, stdout) => {
       // EINVAL: a Windows git.cmd shim Node will not start (review 10); for this check that is no usable git.
@@ -180,14 +185,19 @@ function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null)
 }
 const inside = (p, roots, pathImpl = path) => !roots || roots.some((r) => p === r || p.startsWith(r.endsWith(pathImpl.sep) ? r : r + pathImpl.sep));
 
-async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = null) {
+async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = null, walked = null, stopped = () => false) {
   const lstat = (p) => { try { return fsImpl.lstatSync(p); } catch { return null; } };
   const read = (p, max = 1024 * 1024) => {
     const st = lstat(p);
     if (!st) return '';
     if (!st.isFile()) return null;
     if (st.size > max) return null;
-    try { return fsImpl.readFileSync(p, 'utf8'); } catch { return null; }
+    // As bytes, and only if they read back unchanged: git uses the raw bytes, so a file whose text decodes to something
+    // else (an invalid byte read as a stand-in character, review 11 on Linux) names a place the check never judged.
+    let buf;
+    try { buf = fsImpl.readFileSync(p); } catch { return null; }
+    const text = buf.toString('utf8');
+    return Buffer.from(text, 'utf8').equals(buf) ? text : null;
   };
   const realFolder = (p) => { const st = lstat(p); return !!st && st.isDirectory() && !st.isSymbolicLink(); };
   // A named place is taken only as a plain local path whose real path, found without following any link blindly, is
@@ -197,9 +207,10 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     const real = safeReal(v, fsImpl, path, from, within);
     return real && inside(real, within) ? real : null;
   };
-  if (!lstat(gitDir)) return 'its .git could not be found (its folder name may have been masked in this list)';
+  // Resolved safely before anything else touches it: a plain lstat would follow a link in the folders above (review 11).
+  if (safeReal(path.dirname(gitDir), fsImpl, path, null, within) === null) return 'its folder could not be found, or is reached through a link to another place (its name may have been masked in this list)';
   const real = safeReal(gitDir, fsImpl, path, null, within);
-  if (!real || !inside(real, within)) return 'its .git is reached through a link to another place';
+  if (!real || !inside(real, within)) return 'its .git could not be found, or is reached through a link to another place';
   gitDir = real;
   const top = lstat(gitDir);
   if (!top || top.isSymbolicLink()) return 'its .git is a link';
@@ -237,7 +248,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   // Not on the board's event loop (review 6): one folder read at a time, the time budget asked before each.
   let seen = 0;
   const walk = async (d, top = false) => {
-    if (timeLeft() <= 0) return OUT_OF_TIME;
+    if (timeLeft() <= 0 || stopped()) return OUT_OF_TIME;
     let list;
     try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); } catch { return null; }
     for (const e of list) {
@@ -250,7 +261,12 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     }
     return null;
   };
-  return (await walk(common, true)) || (common !== dir ? walk(dir, true) : null);
+  // A shared .git (the main checkout of many linked worktrees) is walked once per check (review 11: 167 worktrees of one
+  // repository walked it 167 times and spent the budget).
+  if (walked && walked.has(common)) return walked.get(common) || (common !== dir ? walk(dir, true) : null);
+  const shared = await walk(common, true);
+  if (walked && shared !== OUT_OF_TIME) walked.set(common, shared);
+  return shared || (common !== dir ? walk(dir, true) : null);
 }
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
@@ -343,6 +359,7 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   const repos = [];
   const why = [];
   const commons = new Set();
+  const walked = new Map();
   const rootPairs = (roots || []).map((x) => [path.resolve(x.path), safeReal(path.resolve(x.path))]).filter((p) => p[1]);
   const realRoots = rootPairs.map((p) => p[1]);
   // A root reached through a link (backupsnapshot follows it) is judged from its real path, or every checkout in it
@@ -362,8 +379,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
       if (left <= 0) return { outOfTime: true };
       return run(r.gitDir, args, left);
     };
-    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now(), realRoots);
-    if (odd === OUT_OF_TIME) { why.push('the check ran out of time'); break; }
+    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now(), realRoots, walked, () => !!(deps.aborted && deps.aborted()));
+    if (odd === OUT_OF_TIME) { why.push(deps.aborted && deps.aborted() ? 'the download stopped before the check finished' : 'the check ran out of time'); break; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     // git is handed the real path the check judged, not the path as the list wrote it (review 10).
     if (!deps.unsafeToOpen) r.gitDir = safeReal(r.gitDir, fs, path, null, realRoots) || r.gitDir;
