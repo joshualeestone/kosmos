@@ -422,8 +422,10 @@ class ChatPoller(
      * send only if the conversation does not hold it. A read that gets no answer either settles nothing, and the message
      * is sent anyway, as the iPhone's BoardClient.retry does (so a flaky connection can still duplicate it). A second
      * tap while this one runs does nothing. [dropReply] (kosmos#8046 slice C2, BoardClient.retryWithoutReply): Send as a
-     * new message, for a reply the Mac refused because its original is gone; the reply is dropped only as it goes, so a
-     * retry that sends nothing keeps it.
+     * new message, for a reply the Mac refused because its original is gone. The reply is dropped as the message is sent
+     * again, not before: a retry that sends nothing (the read found it kept, or the session ended) keeps it. Once sent
+     * without it, the message stays a plain one even if that send fails too, so its Try again is a plain retry, as on the
+     * iPhone (BoardClient.retry, dropReply).
      */
     suspend fun retryPending(id: String, dropReply: Boolean = false) {
         val s0 = _state.value
