@@ -183,7 +183,7 @@ test('kosmos#10368: run-tests.sh\'s own block exits 2 under a live pool, and pas
   assert.match(only.out, /BLOCK-PASSED/);
 });
 
-test('kosmos#10368: a suite under tools/release.sh is a cut even with no claim on disk; under another script it is asked', () => {
+test('kosmos#10368: a suite under tools/release.sh is a cut even with no claim on disk; under another script it is asked', { skip: process.platform === 'win32' && 'release.sh runs only on a Mac; this reads POSIX ancestry and pids (kosmos#9689)' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-cut-'));
   fs.mkdirSync(path.join(dir, 'tools'));
   const body = `. ${JSON.stringify(LIB)}
@@ -207,7 +207,7 @@ bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${
   assert.equal(named.rc, '1', 'a command that only NAMES tools/release.sh as an argument was read as a cut: ' + named.err);
 });
 
-test('kosmos#10368: a run started by a live release.sh (KOSMOS_RELEASE_CUT_PID) is a cut, under any command line', () => {
+test('kosmos#10368: a run started by a live release.sh (KOSMOS_RELEASE_CUT_PID) is a cut, under any command line', { skip: process.platform === 'win32' && 'release.sh runs only on a Mac; this reads POSIX ancestry and pids (kosmos#9689)' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
   fs.mkdirSync(path.join(dir, 'tools'));
   const rel = path.join(dir, 'tools', 'release.sh');
