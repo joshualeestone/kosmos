@@ -310,7 +310,9 @@ function defaultWhichGit() {
   for (const d of String(process.env.PATH || '').split(path.delimiter)) {
     if (!d) continue;
     const p = path.join(d, 'git');
-    try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* next */ }
+    // The fleet's one definition of runnable (a file, never a folder; on Windows git.exe by PATHEXT).
+    const found = require('./runners').runnableCandidate(p);
+    if (found) return found;
   }
   return null;
 }
@@ -461,4 +463,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
