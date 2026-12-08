@@ -9,8 +9,10 @@ which photo, or which part, was meant).
 - `cleanCaption`: one line, at most `MAX_CAPTION` (200) code points. What a person cannot see becomes a space: every
   control, format, unassigned and private-use character, every lone half of a pair, and a list of blank letters and
   selectors (tag characters can spell hidden words). The joiner, the non-joiner and the emoji selector are kept only
-  where they join or follow something seen. Square brackets become round and a double quote single, so a caption
-  can close neither the note's bracket nor its own quotation. A caption with nothing to see is no caption.
+  after something seen. Square brackets become round and a double quote single, so a caption can close neither the
+  note's bracket nor its own quotation. A caption of only spaces and those three is no caption (one of only combining
+  marks is still told: it has nothing to stand on, but it is not hidden text). Only the first 2,000 code units of what
+  was sent are looked at.
 - `resolveForMessage` puts the cleaned caption on a COPY of the file's record for this message. The stored record is
   not changed. A caption for an id the message does not carry is ignored; an own-property check keeps inherited names out.
 - `wireNote` says it last inside that file's bracket: `; the person's caption for this file: "..."`.
@@ -51,6 +53,9 @@ kept on the waiting file as it is typed (`BoardClient.caption`). `Board.sendRequ
   press check by id, client tests.
 - Round 2 (Opus, whole branch): 0 blockers, 5 warnings, 7 nits. Fixed: the direct row keeps the caption, joiners only
   where they join, a send-and-retry test on the phone, stale comments. Decided and written above: 6, 7, 8.
+- Round 3 (Sonnet, whole branch): 0 blockers, 1 warning, 3 nits. Its sweep of every code point in four positions
+  (4,456,448 inputs) found no control, bracket, quote, lone half or over-long result. Fixed: the raw cut (a pattern
+  ran 49 seconds on 200,000 joiners), a joiner at a word's end is kept (Malayalam), two comments.
 
 ## Evidence
 
