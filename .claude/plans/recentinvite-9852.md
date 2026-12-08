@@ -88,3 +88,11 @@ not-loosened list; the sentence on join and webhooks reaching this computer's ag
 - MINOR: the own-allow difference holds only for sealed rooms; the comment now says "in a sealed room".
 - NIT: the federation line in REMOTE_STEP_UP_EXACT no longer says own code "lets another Kosmos in".
 - NIT: the over-long comment line is rewrapped.
+
+## Review 4 (Sonnet, 12-08): ready after wording; 2 MINOR, 2 NIT
+- MINOR, fixed: "can post into it" now says Kosmos holds an unsealed own computer's posts until an Allow; only a
+  modified client need not.
+- MINOR, fixed: "the bound protected nothing" now names why: signing a computer in to the account stays bounded.
+- NIT, fixed: the note is posted the first time the code is shown.
+- NIT, accepted: the order of the removing sentences; the next sentence names the exception.
+The unsealed own-room gap is filed as kosmos#10498 and named in the comment.
