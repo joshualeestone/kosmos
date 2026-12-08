@@ -57,6 +57,8 @@ engine/heavyjobs-9217.test.js
 # the other arm. Green on ubuntu with those parts unrun. Read, not measured.
 # the no-key half of one test is reached only on a Mac.
 engine/anthropiccompat-7206.test.js
+# kosmos#10452: the real sips arms (the copy's 1600x1200 size, and reading a HEIC's size) run only on a Mac.
+engine/attachsmall-10452.test.js
 # the refusal of a name differing only by capitals is expected only on a Mac.
 engine/create.launch-refuse-3605.test.js
 # one block of checks is for a Mac.

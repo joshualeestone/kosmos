@@ -160,16 +160,23 @@ test('kosmos#10452: only a JPEG, PNG or HEIF by its bytes reaches sips; a TIFF n
   const rec = attachments.save('project', 'p1', { name: 'anim.png', type: 'image/png', bytes: apng });
   assert.equal(small.wanted(rec), false);
   assert.equal(called, 0, 'sips ran');
+  // A text chunk that says "acTL" is not the chunk (review 6).
+  const txt = Buffer.from('acTL in words', 'latin1');
+  const tEXt = Buffer.concat([Buffer.alloc(4), Buffer.from('tEXt', 'latin1'), txt, Buffer.alloc(4)]); tEXt.writeUInt32BE(txt.length, 0);
+  assert.equal(small.formatOf(Buffer.concat([still.subarray(0, at), tEXt, still.subarray(at)])), 'png');
+  assert.equal(small.formatOf(apng), null);
   // CONTROL: the same PNG without the acTL chunk is wanted.
   assert.equal(small.wanted(attachments.save('project', 'p1', { name: 'still.png', type: 'image/png', bytes: still })), true);
   assert.equal(small.formatOf(Buffer.from('\0\0\0\x18ftypheic\0\0\0\0', 'latin1')), 'heif');
   assert.equal(small.formatOf(Buffer.from('\0\0\0\x18ftypavif\0\0\0\0', 'latin1')), null);
 });
 
-test('kosmos#10452: on a Mac the real sips -g answer is read as the size (review 4)', { skip: !ON_MAC && 'no sips here' }, async () => {
+test('kosmos#10452: on a Mac the real sips -g answer is read as the size (review 4)', { skip: !ON_MAC && 'no sips here' }, async (t) => {
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'probe-'));
   fs.writeFileSync(path.join(dir, 'a.png'), png(3000, 2000));
-  require('node:child_process').execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', path.join(dir, 'a.png'), '--out', path.join(dir, 'a.heic')], { stdio: 'ignore', timeout: 30000 });
+  try {
+    require('node:child_process').execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', path.join(dir, 'a.png'), '--out', path.join(dir, 'a.heic')], { stdio: 'ignore', timeout: 30000 });
+  } catch { t.skip('this Mac cannot write HEIC (no HEVC encoder)'); return; }
   assert.deepEqual(await small.probe(path.join(dir, 'a.heic')), { width: 3000, height: 2000 });
   assert.equal(await small.probe(path.join(dir, 'missing.heic')), null);
 });
@@ -292,5 +299,5 @@ test('kosmos#10452: the upload route makes the copy before it answers (source pi
   const at = src.indexOf("require('./engine/attachtext').render(rec)");
   assert.ok(at > -1, 'premise: the upload route renders office text first');
   const next = src.slice(at, at + 400);
-  assert.match(next, /\.then\(\(\) => require\('\.\/engine\/attachsmall'\)\.make\(rec\)\)\s*\n\s*\.then\(\(\) => \{/);
+  assert.match(next, /\.then\(\(\) => \(res\.destroyed \|\| \(req\.socket && req\.socket\.destroyed\) \? null : require\('\.\/engine\/attachsmall'\)\.make\(rec\)\)\)\s*\n\s*\.then\(\(\) => \{/);
 });

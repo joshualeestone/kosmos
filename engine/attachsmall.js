@@ -26,7 +26,8 @@
  * Copies are made one at a time (a burst of uploads queues instead of starting a dozen subprocesses), and a copy that
  * could not be made says nothing: the original is still there and still named. The upload waits for its copy at most
  * WAIT_MS, queue included (review 1: a burst of photos must not hold the last upload for minutes); a copy that lands
- * later is still named in any message sent after it lands.
+ * later is still named in any message sent after it lands. Past MAX_QUEUED copies waiting, an upload gets no copy and
+ * none is tried later (review 6: the page sends files one after another, so a burst that large is not the page's).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -45,7 +46,7 @@ const DEFAULT_WAIT_MS = WAIT_MS;
 function setWaitMs(ms) { WAIT_MS = ms === undefined ? DEFAULT_WAIT_MS : ms; }
 /* The HEIF brands a phone photo carries in its ftyp box (an iPhone writes heic; mif1 is the generic still image). */
 const HEIF_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'mif1']);
-const MAX_PIXELS = 100 * 1000 * 1000;
+const MAX_PIXELS = 50 * 1000 * 1000;   // review 6: a 48 MP phone photo fits; a 16-bit 100 MP PNG would decode to near 1 GB
 
 /* Test seam: a stand-in for sips, (file, out, side) => void or a promise, which writes `out` or throws. */
 let resizer = null;
@@ -88,9 +89,15 @@ function formatOf(head) {
   const sig = attachments.signatureType(head);
   if (sig === 'image/jpeg') return 'jpeg';
   if (sig === 'image/png') {
-    const idat = head.indexOf('IDAT', 8, 'latin1');
-    const actl = head.indexOf('acTL', 8, 'latin1');
-    return actl > -1 && (idat === -1 || actl < idat) ? null : 'png';
+    /* Walk the chunks (length, type) up to the image data, so the four letters inside a text chunk are not read as
+       one (review 6). An acTL chunk before IDAT is an animated PNG. Past the bytes read, it is taken as a still. */
+    for (let at = 8; at + 8 <= head.length;) {
+      const type = head.toString('latin1', at + 4, at + 8);
+      if (type === 'acTL') return null;
+      if (type === 'IDAT' || type === 'IEND') break;
+      at += 12 + head.readUInt32BE(at);
+    }
+    return 'png';
   }
   if (head.toString('latin1', 4, 8) === 'ftyp' && HEIF_BRANDS.has(head.toString('latin1', 8, 12))) return 'heif';
   return null;
