@@ -1099,6 +1099,19 @@ _lo_fams="arm64"; [ "$CUT_LINUX" = yes ] && _lo_fams="arm64 linux-x64"
 # shellcheck disable=SC2086   # the family list is split on purpose
 release_leftovers_clear "$SITE" "$V" "${HOST:-https://installkosmos.com}" $_lo_fams || { echo "nothing was built"; exit 1; }
 
+step "== 1g-ii. every file the bundle must carry is made by a build line (kosmos#10534) =="
+# The cheap half of step 4b, asked before anything is bumped or built. 0.8.53's first cut ran its suite and page
+# layer for about two hours and was then refused at 4b for app/bin/kosmos-kc, a file the engine named and no build
+# line made; that had been readable from two files since the pull request merged. The same check runs on every
+# pull request (tools/test-bundle-names-10534.sh), so reaching a refusal here means main went red or was not read.
+# Any answer but 0 refuses: 2 means the question could not be asked, which is not a pass.
+_bn_out="$(bash "$REPO/tools/check-bundle-names.sh" "$REPO" 2>&1)" && _bn_rc=0 || _bn_rc=$?
+printf '%s\n' "$_bn_out"
+if [ "$_bn_rc" -ne 0 ]; then
+  echo "the bundle this cut would build is missing a file the app needs (or the check could not run, rc $_bn_rc). Fix main before cutting $V: step 4b would refuse the same thing after the suite."
+  exit 1
+fi
+
 step "== 1h. when each Claude sign-in on this machine ends, for the promote's agent gate (kosmos#10086), informational =="
 # The promote's agent-online gate runs on this machine hours from now, and it held on 0.8.48, 0.8.51 and 0.8.52 because
 # a Claude sign-in here had ended, a date readable days ahead. Printed here so the person cutting can act before then.
@@ -1133,19 +1146,6 @@ else
       cut_signin_dates 90 sh -c 'unset AGENT_WORKFORCE_HOME; exec node "$@"' sh "$REPO/tools/signin-dates.js" --warn-days 2
     fi
   ) || echo "sign-in dates: not read (step 1h could not finish, rc $?). Informational only: the cut goes on."
-fi
-
-step "== 1i. every file the bundle must carry is made by a build line (kosmos#10534) =="
-# The cheap half of step 4b, asked before anything is bumped or built. 0.8.53's first cut ran its suite and page
-# layer for about two hours and was then refused at 4b for app/bin/kosmos-kc, a file the engine named and no build
-# line made; that had been readable from two files since the pull request merged. The same check runs on every
-# pull request (tools/test-bundle-names-10534.sh), so reaching a refusal here means main went red or was not read.
-# Any answer but 0 refuses: 2 means the question could not be asked, which is not a pass.
-_bn_out="$(bash "$REPO/tools/check-bundle-names.sh" "$REPO" 2>&1)" && _bn_rc=0 || _bn_rc=$?
-printf '%s\n' "$_bn_out"
-if [ "$_bn_rc" -ne 0 ]; then
-  echo "the bundle this cut would build is missing a file the app needs (or the check could not run, rc $_bn_rc). Fix main before cutting $V: step 4b would refuse the same thing after the suite."
-  exit 1
 fi
 
 step "== 2. the version, in one place =="
