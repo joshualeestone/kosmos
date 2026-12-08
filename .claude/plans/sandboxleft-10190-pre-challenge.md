@@ -2,10 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: sandboxleft-10190
-diff_hash: f3ec8395de9515516d3ae66a5f8ba943ff5d27a05edcd35d0e79a7dd61c0c18e
+diff_hash: 1285e9e0d56673723a81e361a93908be71ccdf0b42f9076189c1691519dd9c54
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T06:49:21Z
+restamped: 2026-12-08T15:10:16Z
 iterations: 6
 converged: true
 ---
@@ -95,3 +96,10 @@ The diff hash covers origin/main...HEAD, so it includes #10192's diff.
 - Two-layer path guard with 12 hostile shapes and a zero-call assertion
 - Every sandbox arm has a product control, including the fail-closed HOME-only case
 - Each guard perturbed and its test went red
+
+## Restamp after rebase (12-08)
+
+The review above ran on this branch stacked on sandboxfolder-10188 (#10188), so its hash covered both pieces.
+#10188 has since merged to main through its own review, and this branch was rebased onto main. `git range-diff`
+shows every one of this branch's 8 commits identical (`=`) to the reviewed ones: rebased clean, no line changed.
+Only the hash is restamped, over this branch's own diff against main.
