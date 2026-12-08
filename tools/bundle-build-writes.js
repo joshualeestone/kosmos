@@ -14,18 +14,21 @@
  * It reads COMMANDS, not text (review round 2: a pattern over the line counted `npm install --prefix "$STAGE/x"` and
  * `2>"$STAGE/x"` as making x, and missed a real copy followed by `2>/dev/null`). Each line is split into simple
  * commands and each command into words, minding quotes, $( ), comments and backslash-joined lines. Then:
- *   cp, mv, install, ditto     the LAST plain word is the destination. "$STAGE/<path>" makes that path;
- *                              "$STAGE/<folder>/" makes <folder>/<name> for each source whose last part is a plain name
- *   any command                > or >> or >| "$STAGE/<path>" makes that path (not 2>, not &>: those hold errors)
- *   any command but [ / test   -o "$STAGE/<path>" makes that path (a compiler's output)
+ *   cp, mv                     the LAST plain word is the destination. "$STAGE/<path>" makes that path;
+ *                              "$STAGE/<folder>/" makes <folder>/<name> for each source whose last part is a plain name.
+ *                              (Not install or ditto: their options take values, and nothing in the build uses them.
+ *                              Not cp -t / --target-directory, which put the destination first.)
+ *   any command but [ [[ test  > or >> or >| "$STAGE/<path>" makes that path (not 2>, not &>: those hold errors)
+ *   a compiler (COMPILERS)     -o "$STAGE/<path>" makes that path
  *   cp -R "$REPO/web" "$STAGE/app/web"                               the web folder
  *   kosmos_stage_service_keys "$REPO" "$STAGE/app/engine"            the key set
  *   the engine loop, exactly as it stands today (ENGINE_LOOP below)  every engine file that is not a test
  * A word counts only when it is spelled "$STAGE/..." in double quotes, as the build spells every path today.
  *
- * What it cannot see: whether a command runs (a branch not taken, a function never called, a line inside a
- * here-document reads as a command), and what a command it does not know writes (rsync, ln, tee, a loop over
- * names). Everything it does not recognise is NOT written, which makes the check refuse: the loud side.
+ * What it cannot see: whether a command runs (a branch not taken, a function never called), a later command that
+ * removes or moves away what an earlier one wrote, and what a command it does not know writes (install, rsync, ln,
+ * tee, a loop over names). The body of a here-document is skipped. Everything it does not recognise is NOT written,
+ * which makes the check refuse: the loud side.
  */
 const fs = require('fs');
 
@@ -47,6 +50,10 @@ function commands(line) {
   while (i < n) {
     const c = line[i];
     if (c === '\\') { cur = (cur === null ? '' : cur) + line.slice(i, i + 2); i += 2; continue; }
+    if (c === '$' && line[i + 1] === "'") {                    // $'...': a backslash escapes the next character
+      let j = i + 2; while (j < n && line[j] !== "'") j += line[j] === '\\' ? 2 : 1;
+      cur = (cur === null ? '' : cur) + line.slice(i, Math.min(j + 1, n)); i = j + 1; continue;
+    }
     if (c === "'") { const j = line.indexOf("'", i + 1); const e = j < 0 ? n : j + 1; cur = (cur === null ? '' : cur) + line.slice(i, e); i = e; continue; }
     if (c === '"') {
       let j = i + 1; let depth = 0;
@@ -78,6 +85,13 @@ function commands(line) {
       if (cur !== null && /^[0-9]*[<>]$/.test(cur)) { cur += c; i++; continue; }   // 2>&1: one word, a redirect to a descriptor
       endCommand(); i++; continue;
     }
+    if (c === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {   // a here-document, seen only outside quotes
+      endWord(); i += 2; if (line[i] === '-') i++;
+      while (line[i] === ' ' || line[i] === '\t') i++;
+      const m = /^(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(line.slice(i));
+      if (m) { out.heredoc = m[2]; i += m[0].length; }
+      continue;
+    }
     if (c === '>' || c === '<') {
       let fd = '';
       if (cur !== null && /^[0-9]+$/.test(cur)) { fd = cur; cur = null; } else endWord();
@@ -93,7 +107,9 @@ function commands(line) {
 }
 
 const LEADERS = new Set(['then', 'do', 'else', 'elif', 'if', 'while', 'until', '!', 'time', 'exec', 'command']);
-const COPIERS = new Set(['cp', 'mv', 'install', 'ditto']);
+const COPIERS = new Set(['cp', 'mv']);
+const COMPILERS = new Set(['swiftc', 'cc', 'gcc', 'clang', 'c++', 'g++', 'clang++']);
+const TESTS = new Set(['[', '[[', 'test']);
 const staged = (w) => { const m = /^"\$STAGE\/([^"$`\\*?[\]]+)"$/.exec(w); return m ? m[1] : null; };
 /* The last part of a source word when it is a plain name: "$REPO/bin/x.sh" gives x.sh; "$f" and *.js give null. */
 const plainName = (w) => {
@@ -109,20 +125,25 @@ function writes(text) {
   for (let i = 0; i + ENGINE_LOOP.length <= squeezed.length; i++) {
     if (ENGINE_LOOP.every((want, k) => squeezed[i + k] === want)) made.add('engine');
   }
+  let heredocEnd = null;
   for (const line of logical) {
-    for (const cmdWords of commands(line)) {
+    if (heredocEnd !== null) { if (line.trim() === heredocEnd) heredocEnd = null; continue; }   // a here-document's body is text
+    const cmds = commands(line); if (cmds.heredoc) heredocEnd = cmds.heredoc;
+    for (const cmdWords of cmds) {
+      let plain = cmdWords.filter((w) => !w.redirect && !/^[0-9]*[<>]/.test(w.text)).map((w) => w.text);
+      while (plain.length && (LEADERS.has(plain[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(plain[0]))) plain = plain.slice(1);
+      if (plain[0] === 'xcrun' && plain.length > 1) plain = plain.slice(1);
+      const name = plain[0] || ''; const args = plain.slice(1);  // no name: a group's own redirect, `} > file`
+      if (TESTS.has(name)) continue;                              // inside a test, > compares and -o means "or"
       for (const w of cmdWords) {
         if (w.redirect === '>' || w.redirect === '>>' || w.redirect === '>|' || w.redirect === '1>' || w.redirect === '1>>') { const p = staged(w.text); if (p && !p.endsWith('/')) made.add('file ' + p); }
       }
-      let plain = cmdWords.filter((w) => !w.redirect && !/^[0-9]*[<>]/.test(w.text)).map((w) => w.text);
-      while (plain.length && (LEADERS.has(plain[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(plain[0]))) plain = plain.slice(1);
-      if (!plain.length) continue;
-      const name = plain[0]; const args = plain.slice(1);
-      if (name !== '[' && name !== '[[' && name !== 'test') {
+      if (COMPILERS.has(name)) {
         for (let k = 0; k + 1 < args.length; k++) if (args[k] === '-o') { const p = staged(args[k + 1]); if (p && !p.endsWith('/')) made.add('file ' + p); }
       }
       if (name === 'kosmos_stage_service_keys' && args[0] === '"$REPO"' && args[1] === '"$STAGE/app/engine"') made.add('keys');
       if (!COPIERS.has(name)) continue;
+      if (args.some((a) => a === '-t' || /^--target-directory/.test(a))) continue;
       const operands = args.filter((a) => !/^-/.test(a));
       if (operands.length < 2) continue;
       const dest = operands[operands.length - 1]; const sources = operands.slice(0, -1);
