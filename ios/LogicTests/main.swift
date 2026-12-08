@@ -2144,6 +2144,12 @@ do {
         late.catchUp(strokes: 2, count: { $0 }, prefix: { $0 })   // told again: nothing more
         check(late.now == 2 && late.undo() == 1 && late.undo() == 0 && !late.canUndo,
               "marked: strokes told late or together are one step each, and never counted twice")
+        var held = Board.MarkHistory(1)   // review 7: counted from what the history holds, not from an empty one
+        held.catchUp(strokes: 3, count: { $0 }, prefix: { $0 })
+        check(held.now == 3 && held.undo() == 2 && held.undo() == 1 && !held.canUndo, "marked: catching up from a held drawing adds only the new strokes")
+        var short = Board.MarkHistory(0)
+        short.catchUp(strokes: 3, count: { $0 }, prefix: { _ in 0 })   // a prefix that comes back short: it still returns
+        check(short.canUndo, "marked: a short prefix never hangs the catch-up")
         var f = Board.MarkHistory(0)
         f.drew(1); f.drew(2); f.forget()
         check(!f.canUndo && f.now == 2, "marked: forget keeps what is drawn and drops the steps")

@@ -360,7 +360,8 @@ struct MarkSheet: View {
     // Review 6: said every time it fails (Try again included), not only the first: VoiceOver is told here, at the failure.
     private func fail() {
         failed = true
-        UIAccessibility.post(notification: .announcement, argument: Self.failedLine)
+        // Review 7: on the next turn, so the button's own speech does not cut it off.
+        DispatchQueue.main.async { UIAccessibility.post(notification: .announcement, argument: Self.failedLine) }
     }
     private func refresh() {
         hasMarks = !canvas.drawing.strokes.isEmpty
@@ -398,7 +399,11 @@ struct MarkSheet: View {
 // canvas's own history (Board.MarkHistory), right whichever manager PencilKit records strokes in; PencilKit's own steps
 // go to a private manager nothing reads, so a shake cannot reach the draft or put a stale drawing back.
 final class MarkCanvasView: PKCanvasView {
-    private let ignoredUndos = UndoManager()
+    private let ignoredUndos: UndoManager = {   // review 7: PencilKit's own steps are never kept at all
+        let u = UndoManager()
+        u.disableUndoRegistration()
+        return u
+    }()
     override var undoManager: UndoManager? { ignoredUndos }
     private(set) var history = Board.MarkHistory(PKDrawing())
     private var applying = false
@@ -421,6 +426,9 @@ final class MarkCanvasView: PKCanvasView {
     /// here erases), so a change this class made itself, told late or not at all, is never counted.
     func drawingChanged() {
         guard !applying else { return }
+        // Review 7: strokes taken away by anything but this sheet (a system undo the canvas still answered) become the
+        // current drawing, so the history never holds a stroke the person no longer sees.
+        if drawing.strokes.count < history.now.strokes.count { history.replace(with: drawing); return }
         reconcile()
     }
     /// Review 6: counts every stroke on the canvas the history does not hold yet, one step each, whenever it is told

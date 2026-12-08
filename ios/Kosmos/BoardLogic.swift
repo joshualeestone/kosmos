@@ -2898,7 +2898,9 @@ enum Board {
         /// counted however late or bunched the canvas reported it. `count` reads a drawing's strokes, `prefix(n)` is the
         /// canvas's drawing cut to its first n.
         mutating func catchUp(strokes: Int, count: (Drawing) -> Int, prefix: (Int) -> Drawing) {
-            while strokes > count(now) { drew(prefix(count(now) + 1)) }
+            let have = count(now)   // review 7: bounded by construction, whatever `prefix` gives
+            guard strokes > have else { return }
+            for n in (have + 1)...strokes { drew(prefix(n)) }
         }
     }
 
