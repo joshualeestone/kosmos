@@ -1762,7 +1762,8 @@ if [ -z "$adopt" ]; then
     # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
     # runs with the person's keychain. An engine that throws for a listed agent stops it too, even one that cannot
     # load, as long as its store and the list can still be read. No node or no engine at all, or a node that dies
-    # without a word: the list is read by its default path below, and an agent it names does not start.
+    # without a word: the list is read by its default path below, and an agent it names does not start. Only that
+    # default list is read then: a list kept under another store root (a world's own) is not seen, and its agents start.
     _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""; _own_pins=(); _own_done=""
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       while IFS= read -r _own_line; do

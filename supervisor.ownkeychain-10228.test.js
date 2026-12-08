@@ -92,7 +92,7 @@ function decide(cases) {
     const made = new Set();
     const base = (answers, over = {}) => ({
       platform: 'darwin', helper: '/app/bin/kosmos-kc', helperOk: (p) => p === '/app/bin/kosmos-kc', dirFor: (n) => '/store/agent-homes/' + n,
-      real: (p) => p, mkdir: () => {}, tighten: () => {}, exists: (p) => made.has(p),
+      real: (p) => p, mkdir: () => {}, tighten: () => {}, plainDir: () => true, exists: (p) => made.has(p),
       run: (cmd, args, env) => {
         const r = fake(answers)(cmd, args, env);
         // A failed create leaves no file, unless another start made it at the same moment (the race stand-in).
@@ -179,15 +179,36 @@ test('the engine: a listed agy agent whose own keychain is not ready does not st
     out.helperFails = stopFor({ ...ok, 'kosmos-kc status': { status: 1, out: '', err: 'could not open' } });
     out.locked = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'locked\\n' } });
     out.oddAnswer = stopFor({ ...ok, 'kosmos-kc status': { status: 0, out: 'unlocked maybe\\n' } });
-    out.lineBreak = k.ownHomeFor('a', 'antigravity', base(ok, { dirFor: () => '/store/a\\nb' }));`);
+    out.lineBreak = k.ownHomeFor('a', 'antigravity', base(ok, { dirFor: () => '/store/a\\nb' }));
+    calls.length = 0;
+    out.linkedStub = stopFor(ok, { plainDir: (d) => d !== '/store/agent-homes/a' });
+    out.linkedStubCalls = calls.map((c) => c[1][0]);
+    // On the real disk: the home is a link to a folder outside the store. plainDir: undefined restores the real check.
+    const disk = path.join(process.env.AGENT_WORKFORCE_DATA, 'linktest');
+    const outside = path.join(disk, 'outside'); fs.mkdirSync(outside, { recursive: true });
+    fs.symlinkSync(outside, path.join(disk, 'a'));
+    const tightened = [];
+    const onDisk = (home) => ({ plainDir: undefined, exists: fs.existsSync, mkdir: (d) => fs.mkdirSync(d, { recursive: true }), tighten: (d) => tightened.push(d), dirFor: () => home });
+    out.linkedDisk = stopFor(ok, onDisk(path.join(disk, 'a')));
+    out.linkedDiskTightened = tightened.slice();
+    out.linkedDiskOutside = fs.readdirSync(outside);
+    // CONTROL: the same on a plain folder gets past the link check (it then stops at making the keychain).
+    out.plainDisk = stopFor(ok, onDisk(path.join(disk, 'plain')));`);
   for (const [k, v] of Object.entries(out)) {
-    if (['calls', 'lockedCalls', 'noHelperCalls', 'raced'].includes(k)) continue;
+    if (['calls', 'lockedCalls', 'noHelperCalls', 'raced', 'linkedStubCalls', 'linkedDiskTightened', 'linkedDiskOutside'].includes(k)) continue;
     assert.equal(v.home, '', k + ': no home is handed over');
     assert.equal(v.stop, true, k + ': the agent does not start');
     assert.match(v.why, /does not start, so that it never runs with your own keychain/, k);
     assert.doesNotMatch(v.why, /[\r\n]/, k + ': one line');
   }
   assert.match(out.badName.why, /name cannot be used as a folder/);
+  assert.match(out.linkedStub.why, /the folder \/store\/agent-homes\/a is not a plain folder/);
+  assert.deepEqual(out.linkedStubCalls, [], 'a linked home: no keychain is made or asked about');
+  assert.match(out.linkedDisk.why, /is not a plain folder \(a link, or something else\)/, 'a real link is refused');
+  assert.deepEqual(out.linkedDiskTightened, [], 'and nothing is chmodded through it');
+  assert.deepEqual(out.linkedDiskOutside, [], 'and nothing is made through it, outside the store');
+  assert.doesNotMatch(out.plainDisk.why, /not a plain folder/, 'CONTROL: a plain folder passes the link check');
+  assert.match(out.plainDisk.why, /its keychain could not be made/, 'CONTROL: and goes on to make the keychain (the stand-in writes no file, so it stops there)');
   assert.match(out.noCreate.why, /could not be made \(already exists\)/);
   assert.equal(out.raced.stop, false, 'a create that lost a race to another start goes on to the checks');
   assert.match(out.raced.home, /agent-homes\/a$/);
