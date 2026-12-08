@@ -1691,17 +1691,23 @@ function stateReadFields(note, status, scraped) {
 }
 
 /* kosmos#10422: { reportsOff: true } on a Windows Claude card while the agent's current run (its newest token) holds the
-   report hook's reporting-off mark, else {}. The hook writes that mark when it tells a session at its start that reporting is off (the
-   board could not be reached) and removes it when it tells the session reporting is on again, so the card shows the
-   fallback exactly while the session believes it. The mark is named from the run's agent token (the hook's throttle
-   key), which the board holds. A WORD, never a sentence: the page says it in its own words (#3729). Absent on every
-   other card, so those rows are byte-identical. */
-function reportsOffFields(name, throttleDir) {
+   report hook's reporting-off mark and no report from that run has been recorded since the mark was written, else {}.
+   The hook writes the mark when it tells a session at its start that reporting is off (the board could not be reached),
+   and removes it only at a prompt the board records, so a run whose heartbeats and turn ends get through again is
+   cleared here by the report itself (`report`: selfreport.read's latest row; a row naming another run, or none, as a
+   server-written one does, does not count). The mark is named from the run's agent token (the hook's throttle key),
+   which the board holds. A WORD, never a sentence: the page says it in its own words (#3729). Absent on every other
+   card, so those rows are byte-identical. */
+function reportsOffFields(name, report, throttleDir) {
   let hook;
   try { hook = require('./kosmos-report-hook'); } catch { return {}; }
-  const token = sendertoken.newestTokenOf(name);
-  if (!token) return {};
-  try { return fs.existsSync(hook.reportOffMarkFor(token, throttleDir)) ? { reportsOff: true } : {}; } catch { return {}; }
+  const run = sendertoken.newestTokenOf(name);
+  if (!run) return {};
+  let markMs;
+  try { markMs = fs.statSync(hook.reportOffMarkFor(run.token, throttleDir)).mtimeMs; } catch { return {}; }
+  const at = report && report.found === true && typeof report.at === 'string' ? Date.parse(report.at) : NaN;
+  if (run.instance && report && report.instance === run.instance && Number.isFinite(at) && at >= markMs) return {};
+  return { reportsOff: true };
 }
 
 /**
@@ -11100,7 +11106,7 @@ function snapshot() {
          stateReadFields); absent everywhere else, so a Mac card is byte-identical. */
       ...stateReadFields(readNote, status, scrapedStatus),
       // kosmos#10422: only on a Windows Claude card (see reportsOffFields).
-      ...((isNamedOurs(pane) && require('./win32roster').isWin32Pane(pane) && cardRunnerOf(pane) === 'claude') ? reportsOffFields(pane.name) : {}),
+      ...((isNamedOurs(pane) && require('./win32roster').isWin32Pane(pane) && cardRunnerOf(pane) === 'claude') ? reportsOffFields(pane.name, reportNow) : {}),
       /* Which runner this pane RECORDED at launch (#245/#246): 'codex',
          'gemini', 'grok', 'antigravity' or 'claude', with empty meaning claude the way it does
          everywhere the option is absent. The switch screen keys on this, and it is
