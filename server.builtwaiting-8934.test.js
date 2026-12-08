@@ -344,8 +344,8 @@ for (const [name, run, skip] of [['Mac', mac, process.platform === 'win32' && 't
     assert.equal(/did not record|--waiting person, review or release \(kosmos/.test(none.out), false, none.out);
     const l = await run(['task', 'list', projectId]);
     assert.equal(l.code, 0, l.out);
-    assert.match(l.out, new RegExp('\\[' + n + '\\] \\[built, waiting on the person\\] '), l.out);
-    assert.match(l.out, new RegExp('\\[' + m + '\\] \\[built\\] '), 'a mark without one lost its plain tag: ' + l.out);
+    assert.match(l.out, new RegExp('\\[' + n + '\\] \\[built, waiting on the person, since [^\\]]+\\] '), l.out);
+    assert.match(l.out, new RegExp('\\[' + m + '\\] \\[built since [^\\]]+\\] '), 'a mark without one lost its plain tag: ' + l.out);
   });
 
   test(`${name}: an unknown value, --waiting with nothing, and --waiting with --clear are refused before the board`, { skip }, async () => {

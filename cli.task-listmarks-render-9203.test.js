@@ -138,7 +138,7 @@ async function windowsRows() {
    (it writes \x27), so the shell's '...' around it holds it whole. */
 const KOSMOS_SRC = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8');
 function macProgram() {
-  const m = KOSMOS_SRC.match(/KOSMOS_MARKWORDS="\$\(kosmos_engine_module markwords\)\.js" "\$NODE" -e '([^']*)'/);
+  const m = KOSMOS_SRC.match(/KOSMOS_MARKWORDS="\$\(kosmos_engine_module markwords\)\.js" KOSMOS_TASKLIST="\$\(kosmos_engine_module tasklist\)\.js" "\$NODE" -e '([^']*)'/);   // kosmos#10425: and tasklist
   assert.ok(m, 'install/kosmos long task list program not found: the test can no longer reach that printer');
   assert.match(m[1], /console\.log\("\["\+/, 'the program found is not the long task list');
   return m[1];
@@ -146,7 +146,7 @@ function macProgram() {
 function macRows() {
   const out = execFileSync(process.execPath, ['-e', macProgram()], {
     input: JSON.stringify({ tasks: FIXTURES }),
-    env: { ...process.env, KOSMOS_MARKWORDS: path.join(__dirname, 'engine', 'markwords.js') },
+    env: { ...process.env, KOSMOS_MARKWORDS: path.join(__dirname, 'engine', 'markwords.js'), KOSMOS_TASKLIST: path.join(__dirname, 'engine', 'tasklist.js') },
     encoding: 'utf8',
   });
   return out.split('\n');
@@ -221,7 +221,7 @@ test('#9203 every mark the printers print, set in a title, is caught by usesList
   assert.deepEqual(missed, [], 'marks a title could print unquoted:\n' + missed.join('\n'));
   // The marks reached are real ones: these must all have been printed and checked somewhere.
   const seen = rows.map((r) => r.row).join('\n');
-  for (const m of ['[done]', '[not run]', '[replaced by 9]', '[on hold]', '[project paused]', '[built, waiting on the person]',
+  for (const m of ['[done]', '[not run]', '[replaced by 9]', '[on hold]', '[project paused]', '[built, waiting on the person, since ',
     '[added by mara]', 'subtasks done', '[repeats every Monday', '[woke: the branch moved]', '(under task 2)', '(nobody has taken it; ask mara',
     'nobody (mara holds #3)', 'outside text from webhook', 'still to finish', 'last activity', 'quiet ', 'left under closed task #5',
     'seen by the person since built', 'marked built by the person', 'only the person can lift it']) {
@@ -351,7 +351,9 @@ function helpersOutside(src) {
   const defined = new Set([...src.matchAll(new RegExp('(?:function\\s+|(?:const|let)\\s+)(' + ID + ')\\s*(?:\\(|=)', 'g'))].map((m) => m[1]));
   return [...new Set(callsWithX(src).map(([n]) => n))]
     // Built-ins that only test or convert the task (the two string-keyed field reads are counted by fieldsRead).
-    .filter((n) => !defined.has(n) && !['String', 'Number', 'Boolean', 'Array', 'Object', 'Array.isArray',
+    // kosmos#10425: both CLIs print the [built] tag through engine/tasklist.js builtTag (tl.builtTag), whose source the
+    // test adds to theirs, so it counts as defined there.
+    .filter((n) => !defined.has(n) && !defined.has(n.replace(/^tl\./, '')) && !['String', 'Number', 'Boolean', 'Array', 'Object', 'Array.isArray',
       'Object.prototype.hasOwnProperty.call', 'Object.hasOwn'].includes(n));
 }
 function between(src, from, to) {
@@ -366,8 +368,9 @@ test('#9203 the fixtures set every field the list printers read', () => {
     // compactLines and acrossLines and every helper they call sit before whenWords (task show's helpers follow it).
     'engine/tasklist.js (compact and across)': between(tl, 'function whoLeftWords', 'function whenWords'),
     'tools/windows/kosmos-cli.js taskList': between(win, 'async function taskList(', 'async function taskAdd(')
-      + between(win, 'function builtTag(', 'function holdUntilWords(') + between(win, 'function holdUntilWords(', '\n}\n'),
-    'install/kosmos long list': macProgram(),
+      + between(win, 'function builtTag(', 'function holdUntilWords(') + between(win, 'function holdUntilWords(', '\n}\n')
+      + between(tl, 'function builtSinceWords(', '// What a built mark waits on'),   // kosmos#10425: what both CLIs call for the tag
+    'install/kosmos long list': macProgram() + '\n' + between(tl, 'function builtSinceWords(', '// What a built mark waits on'),
   };
   // Review 3: the scan follows the name x, so each printer's row loop must still call its task x (a rename goes red
   // here instead of blinding the scan).

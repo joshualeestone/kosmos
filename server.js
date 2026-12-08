@@ -26832,7 +26832,10 @@ const server = http.createServer(async (req, res) => {
         }
         return Object.assign({}, t, extra);
       } : (t) => t;
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
+      /* kosmos#10425: on the caller's own open list, how many of its tasks are built and waiting, so an empty list can say
+         so ("no open tasks" while built work waits read as nothing to do). From the same scoped rows: no extra read. */
+      const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives

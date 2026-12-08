@@ -186,6 +186,21 @@ function builtSinceWords(x) {
   const when = x && typeof x.builtAt === 'string' && x.builtAt ? whenWords(x.builtAt) : null;
   return when ? ' since ' + when : '';
 }
+/* kosmos#10425: after "No open tasks of yours in <id>.", how many of the caller's tasks are built and waiting, from the
+   board's builtMine (sent on the mine list of the open group). Nothing from an older board or when none is built. */
+function builtMineWords(body, label, project) {
+  const n = body && Number.isInteger(body.builtMine) ? body.builtMine : 0;
+  if (label !== 'open' || n < 1) return '';
+  return ' ' + n + ' of yours ' + (n === 1 ? 'is' : 'are') + ' built and waiting: kosmos task list ' + one(project) + ' --mine --built';
+}
+/* kosmos#10425: the [built] tag of the plain `kosmos task list <id>` row, for both CLIs: what the mark waits on
+   (kosmos#8934) and since when (kosmos#9347's words). With no readable time, the tag is the one both CLIs printed before. */
+function builtTag(x) {
+  const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
+  const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
+  const since = builtSinceWords(x);
+  return '[built' + on + (since ? (on ? ',' : '') + since : '') + '] ';
+}
 // What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
 function builtWaitPhrase(x) {
   return (x.builtWaitingOn === 'person' ? 'waits on the person'
@@ -244,7 +259,7 @@ function acrossLines(body, flag, opts = {}) {
   } else {
     lines.push(n ? what + ' in ' + one(opts.project) + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'
-        : 'No ' + label + ' tasks of yours in ' + one(opts.project) + '.')   // kosmos#8867
+        : 'No ' + label + ' tasks of yours in ' + one(opts.project) + '.' + builtMineWords(body, label, opts.project))   // kosmos#8867
         : 'No open task in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.');
   }
   /* kosmos#7151: the tasks the board offers for retiring (leftUnder), with the rule, once. Nothing is retired for you. */
@@ -887,4 +902,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, builtSinceWords, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
