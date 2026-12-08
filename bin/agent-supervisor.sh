@@ -1811,7 +1811,7 @@ if [ -z "$adopt" ]; then
             }
             listed = listed && process.platform === "darwin";   // as the engine: off the Mac nobody has a home of their own
             process.stdout.write(listed
-              ? "S\nY could not make or check the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
+              ? "S\nY could not set up the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
               : "Y could not check whether this agent has a home of its own (" + why + "); it starts with your home\n");
             if (known) process.stdout.write("E\n");
           }
