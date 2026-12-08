@@ -966,7 +966,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (f.lineBlocks && /\.jsonl$/i.test(f.path) && got.buf.length > 0) {
       if (f.size === 0) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
       const cut = got.buf.lastIndexOf(0x0a, Math.min(got.buf.length, f.size) - 1) + 1;
-      if (cut <= 0) { skip({ path: f.path, why: 'it holds no whole line yet' }); continue; }
+      if (cut <= 0) { skip({ path: f.path, why: 'it changed while the snapshot was taken (no whole line yet)' }); continue; }
       got.buf = got.buf.subarray(0, cut);
     }
     // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
