@@ -1901,8 +1901,7 @@ struct RoomView: View {
     }
 
     private var emptyRoom: some View {
-        Text(project.members.isEmpty ? "Put an agent on this project and the room opens."
-             : "Nothing here yet. Post below and everyone on this project receives it; use @name to hand someone a request.")
+        Text(Board.emptyRoomLine(project))
             .font(.footnote).foregroundColor(Palette.secondary).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity).padding(.top, 24).padding(.horizontal, 16)
     }

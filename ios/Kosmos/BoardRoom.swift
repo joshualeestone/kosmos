@@ -795,6 +795,9 @@ extension Board {
         // kosmos#10542: this computer joined it from another account (the board's `shared`, set only for a member's link,
         // never for this account's own other computer). The owner's agents are on it but not listed here.
         var joinedFromOutside = false
+        // kosmos#10542 review 1: a room shared with another computer (the board's sharedRoom, #4649: a member's link or an
+        // own-computer join). Its agents may be on the other computer, so posting here works with none listed.
+        var sharedRoom = false
     }
 
     struct ProjectList: Equatable {
@@ -946,6 +949,16 @@ extension Board {
         p.joinedFromOutside ? "None of your agents are on this project yet." : "No agents on this project yet."
     }
 
+    /// kosmos#10542 review 1: the empty room's line, the board's (#4649 pilot walk). A room shared with another computer
+    /// has its agents there and posting here works, so it never says to add an agent before the room opens.
+    static func emptyRoomLine(_ p: ProjectRow) -> String {
+        if !p.members.isEmpty {
+            return "Nothing here yet. Post below and everyone on this project receives it; use @name to hand someone a request."
+        }
+        return p.sharedRoom ? "Nothing here yet. Post below and it shows in this room on the other computer too, where its agents read it."
+            : "Put an agent on this project and the room opens."
+    }
+
     static func parseProjects(_ data: Data) -> ProjectList? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let raw = obj["projects"] as? [[String: Any]] else { return nil }
@@ -980,7 +993,8 @@ extension Board {
                               notify: ["all", "mentions", "muted"].contains(p["notify"] as? String ?? "") ? (p["notify"] as! String) : "all",
                               pausedByPerson: isTrue(p["pausedByPerson"]),
                               // kosmos#10542: an object, as the board's withShared writes it; absent (or anything else) is own.
-                              joinedFromOutside: p["shared"] is [String: Any])
+                              joinedFromOutside: p["shared"] is [String: Any],
+                              sharedRoom: isTrue(p["sharedRoom"]))
         }
         return ProjectList(projects: rows, agentsUnreadable: isTrue(obj["agentsUnreadable"]))
     }
