@@ -26,7 +26,7 @@ async function raise(sid, now) {
   return got.cookie;
 }
 
-test('kosmos#9852: a right code raises this session, with its own cookie, for the session: a day at most, never ten minutes', async () => {
+test('kosmos#9852: a right code raises this session, with its own cookie, for the session: its hold a day at most, never ten minutes', async () => {
   let t = 1000000;
   const cookie = await raise(SID, () => t);
   assert.equal(stepup.HELD_MS, 24 * 60 * 60 * 1000, 'the ceiling is the longest a window from another computer lives');
@@ -44,6 +44,16 @@ test('kosmos#9852: a right code raises this session, with its own cookie, for th
   // kosmos#10505: past the hold, the same browser is still trusted for a caller content with a day's hold.
   assert.equal(stepup.passes(H(SID, mine), t + stepup.HELD_MS), true, 'the trusted browser was not let through after the hold');
   assert.equal(stepup.passes(H(SID, mine), t), false, 'a spent raise came back when the clock went back');
+});
+
+test('kosmos#10505: a clock set back before the raise ends the session hold itself, not only the trust', async () => {
+  // The session-hold branch alone (a caller asking for less than a day never reads the trust): an entry claiming more
+  // than its whole life is dropped, and stays dropped when the clock comes back.
+  const t = 5000000;
+  const mine = pairOf(await raise(SID, () => t));
+  assert.equal(stepup.passes(H(SID, mine), t + 1, stepup.HELD_MS - 1), true, 'CONTROL: the hold, read without the trust');
+  assert.equal(stepup.passes(H(SID, mine), t - 1, stepup.HELD_MS - 1), false, 'a clock set back stretched the hold past its whole life');
+  assert.equal(stepup.passes(H(SID, mine), t + 1, stepup.HELD_MS - 1), false, 'the stretched hold came back with the clock');
 });
 
 test('kosmos#9852: the hold ends with the session, because the next window is another id that was never raised', async () => {
