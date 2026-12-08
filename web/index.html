@@ -88341,7 +88341,7 @@ function xWho(m, fallback) {
   const own = m && typeof m.from === 'string' ? m.from.trim() : '';
   const standIn = !!as && (!own || own === X_JOINED_FALLBACK);
   const who = standIn ? as : (own || fallback || 'Someone outside');
-  const line = !as ? '' : standIn ? 'your label'
+  const line = !as ? '' : standIn ? 'the name you gave them'
     : (m.fromKind === 'agent' ? 'on the Kosmos you invited as ' + as : 'invited as ' + as);
   return { who, as, line };
 }
