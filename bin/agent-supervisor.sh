@@ -1762,7 +1762,7 @@ if [ -z "$adopt" ]; then
     # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
     # runs with the person's keychain. An engine that throws for a listed agent stops it too. No node or no
     # engine at all (or a node that dies without a word): nobody can be known to be listed, so it is off.
-    _OWN_HOME=""; _own_stop=""; _own_why=""
+    _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       while IFS= read -r _own_line; do
         case "$_own_line" in
@@ -1805,8 +1805,9 @@ if [ -z "$adopt" ]; then
           _own_env+=("${PANE_ENV[$_i]}"); _i=$((_i + 1))
         done
         PANE_ENV=(${_own_env[@]+"${_own_env[@]}"} -e "HOME=$_OWN_HOME")
-        # agy keeps its settings (and the trust answer below) under the home it runs with.
-        export AGENT_WORKFORCE_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
+        # agy keeps its settings (and the trust answer below) under the home it runs with. Handed to the
+        # trust step only, not exported: nothing else in this supervisor should read another agy folder.
+        _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
         unset _own_env _i
       fi
     fi
@@ -1816,7 +1817,11 @@ if [ -z "$adopt" ]; then
     # ensure-launch-trust.js below for Claude: if it cannot write, the prompt shows instead.
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agytrust.js" ] && [ -n "${NODE_BIN:-}" ]; then
       # stderr (why, if it could not) goes to the agent log; stdout is `trusted` only when it did (#4417's seed below).
-      _AGY_TRUSTED="$("$NODE_BIN" "$_eng/agytrust.js" "$WORKDIR" || true)"
+      if [ -n "$_OWN_AGY_HOME" ]; then
+        _AGY_TRUSTED="$(AGENT_WORKFORCE_AGY_HOME="$_OWN_AGY_HOME" "$NODE_BIN" "$_eng/agytrust.js" "$WORKDIR" || true)"
+      else
+        _AGY_TRUSTED="$("$NODE_BIN" "$_eng/agytrust.js" "$WORKDIR" || true)"
+      fi
     fi
     # #4043: agy's own hooks tell the board what it is doing (working / idle), in place of "Can't
     # tell". Before every launch, make the workdir's .agents/hooks.json carry Kosmos's one entry

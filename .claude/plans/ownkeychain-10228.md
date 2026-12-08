@@ -82,6 +82,12 @@ run (Ruling 3, 12-06 15:29).
 - An engine that throws for a listed agent stops it. A node that dies without a word cannot say who was listed,
   so the agent then starts with the person's home, as slice 1 does.
 
+- The first-launch seed (#4417) asks agystatus whether agy is signed in, which is the person's agy state, not the
+  own home's. So a listed agent can be seeded while its own agy is not yet signed in. The seed only sends a launch
+  note, so the cost is a wasted note, not a leak. Not followed in this slice.
+- Order (review 2): make the keychain, check it is the default, check it is unlocked, and only then set it to stay
+  unlocked. Changing a locked keychain's settings could itself ask for its password.
+
 ## Not done here
 
 - The signed-in agy run: it waits for a throwaway computer (Ruling 3).
