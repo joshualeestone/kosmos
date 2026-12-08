@@ -1645,24 +1645,24 @@ const SCREENS = [
     await page.waitForSelector('#fedinv-ask', { state: 'visible', timeout: 8000 });
     await page.fill('#fedinv-label', 'Dana Ruiz');
   } },
-  /* kosmos#10536: a project this board JOINED from outside. Its Members card names the owner under "Shared by". The
-     throwaway board joined nothing, so the members answer is stubbed with the guest shape engine/fedmembers.js
-     memberView gives, and the federation gate is stamped "show" as fed-invite does. */
+  /* kosmos#10536: a project this board JOINED from another account, with none of this board's agents on it. The
+     throwaway board joined nothing, so the projects answer is edited in this screen's own context. */
   { name: 'fed-guest-members', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
-    await page.route((u) => new URL(u).pathname === '/api/federation/members', (r) => r.fulfill({ status: 200, contentType: 'application/json',
-      body: JSON.stringify({ owner: false, owner_name: 'dana-ruiz', sealed: false, ended: false, removed: false, invites: [], checked_at: null }) }));
+    // The projects answer marks this project as joined from another account (server.js sets shared only for a member
+    // link) with nobody of this board's on it, which is what a guest sees right after Join.
+    await page.route((u) => new URL(u).pathname === '/api/projects', async (r) => {
+      if (r.request().method() !== 'GET') return r.continue();
+      const res = await r.fetch();
+      const body = await res.json();
+      const list = Array.isArray(body) ? body : (body.projects || []);
+      for (const p of list) if (p.id === data.projectId) { p.shared = { owner: 'dana-ruiz', description: 'Planning the spring catalogue together.' }; p.agents = []; }
+      return r.fulfill({ response: res, json: body });
+    });
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
-    await page.evaluate((id) => {
-      document.documentElement.setAttribute('data-fed-ui', 'show');
-      window.fedGateStamp = () => document.documentElement.setAttribute('data-fed-ui', 'show');   // eslint-disable-line no-undef
-      return fedMembersLoad(id);   // eslint-disable-line no-undef
-    }, data.projectId);
-    await page.waitForFunction(() => /Shared by/.test((document.getElementById('pj-fed-outside') || {}).textContent || '')
-      || /Shared by/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
-    // The row sits under the Members card's list: bring it on screen, wherever this size draws the card.
-    await page.evaluate(() => { const h = [...document.querySelectorAll('#pj-fed-outside .fedout-h, #alist .fedout-h')].find((e) => e.offsetParent && /Shared by/.test(e.textContent)); if (h) h.scrollIntoView({ block: 'center' }); });
+    await page.waitForFunction(() => /None of your agents are on it yet/.test((document.getElementById('pj-one-view') || {}).textContent || '')
+      || /None of your agents are on it yet/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
   } },
   /* kosmos#6708: the done step for a code the coordinator bound to one address. The throwaway board has no coordinator,
      so the invite answer is stubbed in this screen's own context with the echo a binding coordinator gives. */

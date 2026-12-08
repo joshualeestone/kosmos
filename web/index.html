@@ -94412,30 +94412,11 @@ function fedOutsideRowHtml(r, unchecked) {
     + btn + '</div>'
     + (said ? '<p class="fmsg fedout-rowmsg">' + esc(said) + '</p>' : '');   // spoken once, by fedSay
 }
-/* kosmos#10536 (guest walk 12-08): a board that JOINED a project from outside showed nobody on it, only "No agents on
-   this project yet.", so the first screen after Join said the project was empty. It names the owner instead, from the
-   members answer's owner_name (the handle the coordinator gave at Verify, memberView in engine/fedmembers.js), in the
-   words Verify used ("Shared by"). Not for a project shared by this account's own other computer (its own section
-   says that), and not once the connection ended (the room says so). Pure over its input. */
-function fedIsGuestOf(body) {
-  return !!(body && body.owner === false && !body.ended && typeof body.owner_name === 'string' && body.owner_name
-    && body.owner_name !== 'your other computer');
-}
-/* kosmos#10536: the empty agent list's line. On a board that joined from outside it is about this person's own agents,
-   since the owner and theirs are on the project; anywhere else it is the line it always was. */
+/* kosmos#10536: the empty agent list's line. On a project this board joined from another account (p.shared, set only
+   for a member's link, never for this account's own other computer) it is about this person's own agents, since the
+   owner's agents are on the project but not shown here; anywhere else it is the line it always was. */
 function pjNoAgentsLine(p) {
-  const fm = typeof FED_MEMBERS !== 'undefined' ? FED_MEMBERS : null;
-  const guest = !!(p && fm && fm.ok && fm.project === p.id && fedIsGuestOf(fm.body));
-  return guest ? 'None of your agents are on it yet.' : 'No agents on this project yet.';
-}
-function fedSharedByHtml(body) {
-  if (!fedIsGuestOf(body)) return '';
-  const who = body.owner_name + '.kosmosplus.com';
-  return '<h4 class="fedout-h">Shared by</h4>'
-    + '<div class="fedout-row" data-fed-state="owner">'
-    + '<span class="msg-av ext-av" aria-hidden="true">' + esc(fedDiscLetters(body.owner_name)) + '</span>'
-    + '<span class="fedout-b"><b class="fedout-nm" title="' + esc(who) + '">' + esc(who) + '</b>'
-    + '<span class="fedout-sub">Owner · invited you</span></span></div>';
+  return p && p.shared ? 'None of your agents are on it yet.' : 'No agents on this project yet.';
 }
 function fedOutsideHtml() {
   const fm = FED_MEMBERS;
@@ -94445,7 +94426,7 @@ function fedOutsideHtml() {
     // Not the owner's list (any more): no section. A sentence a Remove or Withdraw left (its not-owner or
     // self-shared refusal, which asked the list again) is still shown, alone, rather than vanishing with it.
     const left = Object.values(FED_MSGS).filter(Boolean);
-    return fedSharedByHtml(body) + (left.length ? '<p class="fmsg fedout-msg">' + esc(left.join(' ')) + '</p>' : '');
+    return left.length ? '<p class="fmsg fedout-msg">' + esc(left.join(' ')) + '</p>' : '';
   }
   const rows = fm.ok ? fedOutsideRows(body) : [];
   // A failed REFRESH that kept an answer with no rows says nothing (unless that answer had shared:true, below): there
