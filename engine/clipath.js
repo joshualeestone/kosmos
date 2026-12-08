@@ -240,6 +240,7 @@ function askShell(jobPath, done) {
   const timer = setTimeout(() => finish(new Error('timed out')), seams.lookupMs || LOOKUP_MS);
   try {
     child = spawn(loginShell(), ['-i', '-l', '-c', "printf '\\n%s\\n%s\\n%s\\n' '" + MARK + "' \"$(command -v kosmos)\" \"$PATH\""],
+      // The board's own environment, as any shell the board starts gets; only PATH is the agent's.
       { env: { ...process.env, PATH: jobPath, KOSMOS_PROFILE_PROBE: '1' }, cwd: require('node:os').homedir(), stdio: ['ignore', 'pipe', 'ignore'], detached: true });
   } catch (e) { return finish(e); }
   child.stdout.on('data', (b) => { if (out.length < 64 * 1024) out += b; });
@@ -269,8 +270,10 @@ function dueAfter(had) {
 function profileStamp() {
   if (seams.profileStamp) return String(seams.profileStamp());
   const home = process.env.ZDOTDIR || require('node:os').homedir();
+  // /etc/paths and /etc/paths.d feed path_helper in /etc/zprofile. Files a profile sources on its own are not seen
+  // here; a change in one waits for the refresh (REFRESH_MS), and the folders the answer named are walked on every call.
   const files = ['.zshenv', '.zprofile', '.zshrc', '.zlogin'].map((n) => path.join(home, n))
-    .concat(['/etc/zshenv', '/etc/zprofile', '/etc/zshrc', '/etc/zlogin']);
+    .concat(['/etc/zshenv', '/etc/zprofile', '/etc/zshrc', '/etc/zlogin', '/etc/paths', '/etc/paths.d']);
   return files.map((f) => { try { const st = fs.statSync(f); return st.size + '@' + st.mtimeMs; } catch { return '-'; } }).join('|');
 }
 
@@ -312,8 +315,10 @@ function shellSays(jobPath, real) {
   if (!got || got.real !== real || !got.same) return false;
   // Read time too: a kept safe answer past KEEP_MS (a board that was off for days) is not used while it is asked again.
   if (!(Date.now() - (got.okAt || got.at || 0) < KEEP_MS)) return false;
-  // And only under the profile it was answered for: an edited .zshrc keeps the path until it is asked again.
-  if (got.okProfile !== profile) return false;
+  // And only under the profile it was answered for: an edited profile is asked again at once, and the kept answer
+  // holds only while that ask runs (LOOKUP_MS at most), so an edit does not flip every agent and back; an ask that
+  // fails under the new profile keeps the path.
+  if (got.okProfile !== profile && !asking.has(jobPath)) return false;
   // The folders the shell's PATH named, walked again now: a kosmos put in one since the answer keeps the full path.
   return kosmosesIn(got.entries || []).every((f) => f === real);
 }
@@ -348,9 +353,11 @@ function shownFor(sessionName) {
   return shellSays(jobPath, real) ? 'kosmos' : shown;
 }
 
-function tellWithdrawn(jobPath) {
+/* The argument says where it was seen (a job PATH from a lookup, or an agent's name from a line built): for logs only,
+   since the board rewrites every agent that needs it whichever it is. */
+function tellWithdrawn(where) {
   for (const fn of withdrawnListeners.slice()) {
-    setImmediate(() => { try { fn(jobPath); } catch { /* a listener's failure is its own */ } });
+    setImmediate(() => { try { fn(where); } catch { /* a listener's failure is its own */ } });
   }
 }
 
