@@ -38,8 +38,10 @@ the tool does not start at all behind the wall when its own sandbox is on (exit 
 permitted", `GEMINI_SANDBOX=sandbox-exec`). What changed:
 
 - `keychainwall.geminiSandboxOn()`: whether the Gemini CLI's own sandbox is on, by the tool's own rule as read from the
-  0.72.0 bundle (`getSandboxCommand`, `loadSandboxConfig`): `GEMINI_SANDBOX` when set, else `tools.sandbox` in the
-  system settings file, the home the tool uses (`GEMINI_CLI_HOME`, else `$HOME`), then the system defaults file.
+  0.72.0 bundle (`getSandboxCommand`, `loadSandboxConfig`): `SANDBOX` set means off; then `GEMINI_SANDBOX` when set;
+  else `tools.sandbox` in the tool's merged settings (system defaults, then the home the tool uses, `GEMINI_CLI_HOME`
+  else `$HOME`, then the system file, objects merged key by key). Round 2 (review 1): the first version took the
+  first file that named `tools.sandbox`, which reads a system object with no `enabled` as off when the merged value is on.
   `decide()` then leaves the wall off for that Gemini agent and the log says where the sandbox is on.
 - The ON log line for a Gemini agent adds that a key or sign-in the Gemini CLI keeps in the keychain cannot be read.
 - The header: the false sentence is gone; what the bundle shows about where Gemini keeps keys and connector sign-ins is
@@ -85,7 +87,7 @@ list until it has a keychain of its own.
 
 - A real answer from Gemini behind the wall with a real key (it needs a turn on the person's key).
 - A Gemini pane started by the supervisor on a real board, behind the wall.
-- A person whose own Gemini CLI is set to a Google sign-in. Kosmos does not start Gemini that way.
+- A Gemini agent whose tool is set (in its own settings) to a Google sign-in, behind the wall.
 - A Gemini CLI sandbox switched on only in a project's own settings or in an `.env` file (not read; see the weakest
   premise).
 - A `docker` Gemini sandbox behind the wall (the wall is left off for it, unmeasured either way).
