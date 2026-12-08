@@ -97,3 +97,12 @@ test('kosmos#10422: a lost turn end at the same prompt is told in the same one o
   assert.ok(h.additionalContext.startsWith(hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE + ' Your last report'), h.additionalContext);
   assert.equal(marked(dir), false);
 });
+
+test('kosmos#10422: a startup whose answer was cut off (it said "could not confirm", not OFF) leaves no mark', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
+  const CUT = async (u) => (String(u).includes('/api/report') ? { ok: true, status: 200, text: async () => { throw abort; } } : reply('', 204));
+  const start = told(await run('SessionStart', dir, CUT, 'startup'));
+  assert.ok(start && /could not confirm/.test(start.additionalContext), 'premise: the startup said it could not confirm: ' + JSON.stringify(start));
+  assert.equal(marked(dir), false, 'a cut-off answer was marked as OFF');
+});
