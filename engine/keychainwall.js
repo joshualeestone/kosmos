@@ -275,7 +275,9 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    the person's keychain or any file in their home by its full path. What changes is only what it uses by default:
    its sign-in is saved in its own keychain, not the person's. The own keychain has an empty password and sits
    under the store, which the wall does not cover, so any program running as the person (another agent included)
-   can open it by its path. That keychain does not lock
+   can open it by its path. Anything else the pane found under the person's home is not there either: git's own
+   settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's sign-in. Kosmos's own paths are pinned
+   back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
    when told to and cannot be unlocked with a password, so it is made with an empty one and checked before every
    start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
    cannot check, stops the agent from starting (its log says why). It never falls back to the person's home.
@@ -285,6 +287,18 @@ const SECURITY = '/usr/bin/security';
 /* A roster name, as one folder: no separator, no dot-dot, nothing a path or the supervisor's line protocol would
    read as more than one word. */
 const HOME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/* The pane's own Kosmos paths, as THIS process resolves them (with the person's own HOME). A pane started with a home
+   of its own would otherwise derive the board's store, the workers folder and the projects folder from that home, so
+   the kosmos CLI in it would find no board token and could not post. The supervisor pins all three to these values. */
+function ownHomePins() {
+  const os = require('os');
+  const home = process.env.AGENT_WORKFORCE_HOME || os.homedir();
+  return {
+    AGENT_WORKFORCE_DATA: path.dirname(store.currentDataRoot()),
+    AGENT_WORKFORCE_WORKERS: store.workersRootFor(process.env, home),
+    AGENT_WORKFORCE_PROJECTS: require('./projects').projectsRoot(),
+  };
+}
 function ownHomeDir(name) { return path.join(store.ROOT, 'agent-homes', name); }
 /* The no-dialog lock check (native-kc/main.swift), shipped in the app's own bin beside this engine's folder. */
 function kcHelper() { return path.join(__dirname, '..', 'bin', 'kosmos-kc'); }
@@ -319,7 +333,8 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   try { mkdir(kcDir); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
-    if (made.status !== 0 || !exists(kc)) return stop('its keychain could not be made (' + (made.err || 'exit code ' + made.status) + ')');
+    // A failed create with the file now there is a second start that made it first; the checks below still decide.
+    if (!exists(kc)) return stop('its keychain could not be made (' + (made.err || 'exit code ' + made.status) + ')');
   }
   const def = run(SECURITY, ['default-keychain'], env);
   if (def.status !== 0 || real(def.out.trim().replace(/^"|"$/g, '')) !== real(kc)) return stop('its own keychain is not the one the system would use under its home');
@@ -335,4 +350,4 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   return { home, why: 'starts with a home and keychain of its own (' + home + '), so its sign-in is kept there and not in your keychain (it still runs as you, so it is not a wall)' };
 }
 
-module.exports = { wallFile, wallFor, wordsFor, launchPrefix, geminiSandboxOn, ownHomeFor, ownHomeDir, PROFILE, LOG_FOLDERS };
+module.exports = { wallFile, wallFor, wordsFor, launchPrefix, geminiSandboxOn, ownHomeFor, ownHomeDir, ownHomePins, PROFILE, LOG_FOLDERS };

@@ -1760,28 +1760,43 @@ if [ -z "$adopt" ]; then
     # and keychain of its own (engine/keychainwall.js ownHomeFor says why and what it costs). Off for
     # everyone else: H is empty and nothing below changes. S means the engine refused (the own keychain
     # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
-    # runs with the person's keychain. An engine that throws for a listed agent stops it too. No node or no
-    # engine at all (or a node that dies without a word): nobody can be known to be listed, so it is off.
-    _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""
+    # runs with the person's keychain. An engine that throws for a listed agent stops it too, even one that cannot
+    # load, as long as its store and the list can still be read. No node or no engine at all (or a node that dies
+    # without a word): nobody can be known to be listed, so it is off.
+    _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""; _own_pins=()
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       while IFS= read -r _own_line; do
         case "$_own_line" in
           "H "?*) _OWN_HOME="${_own_line#H }" ;;
           "S") _own_stop=1 ;;
+          "P AGENT_WORKFORCE_"*=?*) _own_pins+=("${_own_line#P }") ;;
           "Y "?*) _own_why="${_own_line#Y }" ;;
         esac
       done < <("$NODE_BIN" -e '
           try {
             const r = require(process.argv[1]).ownHomeFor(process.argv[2], "antigravity");
             const out = [];
-            if (r.home) out.push("H " + r.home);
+            if (r.home) {
+              out.push("H " + r.home);
+              const pins = require(process.argv[1]).ownHomePins();
+              for (const k of Object.keys(pins)) if (pins[k] && !/[\r\n]/.test(pins[k])) out.push("P " + k + "=" + pins[k]);
+            }
             if (r.stop) out.push("S");
             if (r.why) out.push("Y " + r.why);
             if (out.length) process.stdout.write(out.join("\n") + "\n");
           } catch (e) {
             // A listed agent never falls back to your home: if the list still says it is listed, it does not start.
+            // The engine may be what failed to load, so the list is read here as well, by its own path beside the
+            // store: a file that names this agent stops it even when keychainwall.js itself cannot be read.
             let listed = false;
-            try { listed = require(process.argv[1]).wallFor(process.argv[2]); } catch { listed = false; }
+            try { listed = require(process.argv[1]).wallFor(process.argv[2]); } catch {
+              try {
+                const fs = require("fs"), path = require("path");
+                const f = path.join(require(path.join(path.dirname(process.argv[1]), "store.js")).ROOT, "agent-keychain-wall.json");
+                const a = JSON.parse(fs.readFileSync(f, "utf8")).agents;
+                listed = Array.isArray(a) && a.includes(process.argv[2]);
+              } catch { listed = false; }
+            }
             const why = String(e && e.message || e).split("\n")[0];
             process.stdout.write(listed
               ? "S\nY could not make or check the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
@@ -1799,19 +1814,28 @@ if [ -z "$adopt" ]; then
         _own_env=()
         _i=0
         while [ $_i -lt ${#PANE_ENV[@]} ]; do
-          if [ "${PANE_ENV[$_i]}" = "-e" ] && [ $((_i + 1)) -lt ${#PANE_ENV[@]} ] && [ "${PANE_ENV[$((_i + 1))]#HOME=}" != "${PANE_ENV[$((_i + 1))]}" ]; then
-            _i=$((_i + 2)); continue
+          if [ "${PANE_ENV[$_i]}" = "-e" ] && [ $((_i + 1)) -lt ${#PANE_ENV[@]} ]; then
+            case "${PANE_ENV[$((_i + 1))]}" in
+              HOME=*|AGENT_WORKFORCE_DATA=*|AGENT_WORKFORCE_WORKERS=*|AGENT_WORKFORCE_PROJECTS=*) _i=$((_i + 2)); continue ;;
+            esac
           fi
           _own_env+=("${PANE_ENV[$_i]}"); _i=$((_i + 1))
         done
         PANE_ENV=(${_own_env[@]+"${_own_env[@]}"} -e "HOME=$_OWN_HOME")
+        # Kosmos's own store, workers and projects folders stay the person's (engine ownHomePins): resolved from a
+        # home of its own, the kosmos CLI in the pane would find no board token and could not post.
+        for _p in ${_own_pins[@]+"${_own_pins[@]}"}; do PANE_ENV+=(-e "$_p"); done
         # agy keeps its settings (and the trust answer below) under the home it runs with. Handed to the
         # trust step only, not exported: nothing else in this supervisor should read another agy folder.
         _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
         unset _own_env _i
       fi
+      if [ -n "$_OWN_HOME" ] && [ ${#_own_pins[@]} -ne 3 ]; then
+        say "cannot start $SESSION: its own home is ready, but where your Kosmos keeps its board could not be worked out, and from a home of its own it could not post"
+        exit 1
+      fi
     fi
-    unset _own_stop _own_why _own_line
+    unset _own_stop _own_why _own_line _own_pins _p
     # agy asks "trust this folder?" on every new folder and has no flag to skip it (measured
     # 2026-09-25), so pre-answer it here, before every launch. Best-effort, like
     # ensure-launch-trust.js below for Claude: if it cannot write, the prompt shows instead.

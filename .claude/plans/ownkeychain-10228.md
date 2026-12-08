@@ -27,7 +27,7 @@ run (Ruling 3, 12-06 15:29).
 
 ## Build
 
-1. `engine/keychainwall.js`: `ownHomeFor(name, runner, seams)` returns `{ home, why }`. It only acts for a
+1. `engine/keychainwall.js`: `ownHomeFor(name, runner, seams)` returns `{ home, stop, why }`. It only acts for a
    listed agent with runner `antigravity` on darwin; for everyone else it returns `{ home: '' }` and changes
    nothing.
    - The home path must have no line break, and the name must be a roster name (no `/`, no `..`).
@@ -87,6 +87,16 @@ run (Ruling 3, 12-06 15:29).
   note, so the cost is a wasted note, not a leak. Not followed in this slice.
 - Order (review 2): make the keychain, check it is the default, check it is unlocked, and only then set it to stay
   unlocked. Changing a locked keychain's settings could itself ask for its password.
+
+## Costs said plainly (review 3)
+
+- A home of its own moves everything the pane found under the person's home. Kosmos's own three paths (the board's
+  store, the workers folder, the projects folder) are pinned back to the person's, so the kosmos CLI in the pane
+  still finds the board and can post; a listed agent whose paths cannot be worked out does not start. NOT pinned,
+  deliberately, since they are the person's identity: git's settings (~/.gitconfig, so its name and email), ssh keys
+  and the GitHub CLI's sign-in. A listed agy agent starts without them.
+- If keychainwall.js itself cannot load, the supervisor reads the list by its own path beside the store, so a listed
+  agent still stops. Only a store that cannot be read either leaves it unknown.
 
 ## Not done here
 
