@@ -112,7 +112,10 @@ jobs:
           #   going: one is queued or running, and none was cancelled.
           #   stopping: one is queued or running BESIDE a cancelled one: a run in the middle of being stopped. Waited
           #     for; it is never read as "being tested". (An attempt started by "Re-run failed jobs" lists no
-          #     cancelled job beside the ones going: measured on two such attempts.)
+          #     cancelled job beside the ones going: measured on three such attempts.) This NARROWS a gap, it does
+          #     not close it: in the seconds between a stop being asked for and the first job turning cancelled,
+          #     every test job is still listed as running and reads "going". GitHub does not show a stop that is
+          #     on its way. The run then ends untested, its head stays red, and the label off and on again cures it.
           #   stopped: none is going and one was cancelled ("Re-run failed jobs" runs those again; measured). A job
           #     that ran into its time limit is listed as cancelled too, so the label runs that one again as well:
           #     the label is somebody asking for the UI on this head, and that job gave no verdict.
@@ -122,7 +125,7 @@ jobs:
           #     make them. GitHub lists such a job under its name as written in ios.yml, the matrix part not filled in
           #     (a dollar sign and two braces; measured on runs stopped before their UI build ended, where it reads
           #     cancelled; under a green UI build it has not been seen, so this is a net, not a measured case): a name
-          #     like that is "unstarted" whatever its result. So is: none going, cancelled or red, and one skipped
+          #     like that is "unstarted" whatever its result, once none is going. So is: none going, cancelled or red, and one skipped
           #     or none listed.
           #   odd: anything else (a conclusion this does not know). Never read as tested.
           teststate() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
