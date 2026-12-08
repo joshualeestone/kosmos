@@ -3,7 +3,7 @@ pre_challenge: true
 method: challenge-loop
 branch: marketscreen-10403
 diff_hash: ef489263d19f474922cee4281e1fbf79b02636f22497a944ced1c3547f19e79a
-validation: passed
+validation: focused (tools/pre-pr.sh at a9f09d19fa after the rebase, 2026-12-08 00:10: PASSED, 566 test files and the gates; both browser gates green)
 subdir_audit: passed
 timestamp: 2026-12-07T22:53:14Z
 iterations: 8
