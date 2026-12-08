@@ -1,0 +1,32 @@
+# photomark-10471: mark part of an attached photo on the iPhone (kosmos#10471, slice 3 of kosmos#10452)
+
+The call, posted on the card (comment 7513339356): a "Mark" action on an attached photo in the iPhone composer draws
+red freehand marks over the photo; Done uploads a marked JPEG as a second attachment beside the unchanged original.
+The board ties the two by one upload header and names them to the agent in one bracket.
+
+## Board half (this commit)
+- `engine/attachments.js`: `marksFor(header, scope, owner)` returns the original's id only when it is an image of the
+  same agent or project (case folded; 24 hex exactly); else null, and the upload is a plain file, never refused.
+  `finish` keeps `marks` on the record. `wireNote` names a marked copy and its original in one bracket, marked first,
+  the original not named again; a marked copy sent without its original names the original by its name and says it
+  is not attached. `namedFile` is the old per-file head (the smaller copy first), unchanged.
+- `server.js`: the upload route reads `x-attachment-marks` and passes the checked id to the store.
+- Test `server.attachment-marks-10471.test.js`: the link kept or not for every case (bad id, nothing stored, another
+  project, not an image, empty, extra characters, upper case, no header); the note in three orders, alone, and the
+  control. Seven mutants, all red. Every attachment test (212) green.
+
+## iPhone half (next)
+- The composer's attached-photo chip gets Mark: a full-screen PencilKit canvas over the photo (red marker; Undo,
+  Clear, Cancel, Done). Done renders photo plus marks to a JPEG, longest side at most 1600 (so no smaller copy is
+  made of it), named `<name> (marked).jpg`, uploaded with `X-Attachment-Marks: <original id>`.
+
+## Rejected
+- Text tags and pins (words are the caption, slice 2, #10470); sending only the marked copy; telling them apart by
+  file name alone.
+
+## Weakest premise
+That freehand marks at fit-to-screen size are precise enough to say "this part"; a zoomable canvas if not.
+
+## Found in flight
+- My first helper was named `headOf`, which the module already had (an image's first bytes): the later declaration
+  replaced it everywhere and six existing tests went red with "unknown type" while my new test passed. Renamed.

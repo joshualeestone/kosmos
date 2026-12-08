@@ -1,0 +1,119 @@
+'use strict';
+/*
+ * kosmos#10471: a person marks part of an attached photo on the phone (a circle, an arrow) before sending. The phone
+ * uploads the marked copy with `x-attachment-marks: <the original's id>`, and the agent's note names the marked copy
+ * and the original in one bracket, marked first, so the agent knows which is which.
+ *
+ *   - The link is kept only for an image of the same project or agent; anything else is kept as a plain file (the
+ *     upload is never refused for it): a bad id, an id of another owner, an id that is not an image, no such id.
+ *   - The note: the pair in one bracket, the original not named twice; a marked copy sent without its original names
+ *     the original by name; a message with no marked copy is as before (the control).
+ *
+ *   node --test server.attachment-marks-10471.test.js
+ */
+require('./test-support/tmpscope');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-attach-marks-'));
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-attach-marks-home-'));
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-attach-marks-proj-'));
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-attach-marks-work-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-attach-marks-launch-'));
+
+const { start, server } = require('./server');
+const attachments = require('./engine/attachments');
+const projects = require('./engine/projects');
+
+let project = null;
+let other = null;
+test.before(async () => {
+  await start(0);
+  project = projects.create({ name: 'Marks Check' });
+  other = projects.create({ name: 'Marks Other' });
+});
+test.after(() => { try { server.closeAllConnections(); server.close(); } catch { /* best effort */ } });
+
+// A real 1x1 PNG: small, so no smaller copy is made, and an image by its type.
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' +
+  '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+
+function put(owner, name, type, body, extra) {
+  return new Promise((resolve, reject) => {
+    const headers = { 'content-type': type, 'x-attachment-name': encodeURIComponent(name), ...(extra || {}) };
+    const r = http.request({ port: server.address().port, path: '/api/project/' + owner + '/attachment', method: 'PUT', headers }, (x) => {
+      const c = [];
+      x.on('data', (d) => c.push(d));
+      x.on('end', () => {
+        const text = Buffer.concat(c).toString();
+        let json = null;
+        try { json = JSON.parse(text); } catch { /* not JSON */ }
+        resolve({ status: x.statusCode, json });
+      });
+    });
+    r.on('error', reject);
+    r.end(body);
+  });
+}
+async function upload(owner, name, type, body, extra) {
+  const r = await put(owner, name, type, body, extra);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  return attachments.read(r.json.attachment.id);
+}
+
+test('a marked copy of the same project\'s photo keeps the link; anything else is a plain file', async () => {
+  const orig = await upload(project.id, 'IMG_1.png', 'image/png', PNG);
+  const marked = await upload(project.id, 'IMG_1 (marked).png', 'image/png', PNG, { 'x-attachment-marks': orig.id });
+  assert.strictEqual(marked.marks, orig.id, 'the link is kept on the record');
+  // Upper case is read as the same id (an id is hex, and the header is the phone's).
+  const upper = await upload(project.id, 'b.png', 'image/png', PNG, { 'x-attachment-marks': orig.id.toUpperCase() });
+  assert.strictEqual(upper.marks, orig.id);
+
+  const doc = await upload(project.id, 'notes.txt', 'text/plain', Buffer.from('hello'));
+  const elsewhere = await upload(other.id, 'theirs.png', 'image/png', PNG);
+  for (const [label, value] of [['not an id', 'not-an-id'], ['an id with nothing stored', '0123456789abcdef01234567'],
+    ['another project\'s photo', elsewhere.id], ['a file that is not an image', doc.id], ['empty', ''],
+    ['an id with more after it', orig.id + 'ff']]) {
+    const rec = await upload(project.id, 'x.png', 'image/png', PNG, { 'x-attachment-marks': value });
+    assert.strictEqual(rec.marks, undefined, label + ': no link');
+  }
+  const plain = await upload(project.id, 'plain.png', 'image/png', PNG);
+  assert.strictEqual(plain.marks, undefined, 'no header: no link (control)');
+});
+
+test('the note names the marked copy and the original in one bracket, the original once', async () => {
+  const orig = await upload(project.id, 'IMG_2.png', 'image/png', PNG);
+  const marked = await upload(project.id, 'IMG_2 (marked).png', 'image/png', PNG, { 'x-attachment-marks': orig.id });
+  const doc = await upload(project.id, 'list.txt', 'text/plain', Buffer.from('a list'));
+
+  for (const order of [[orig, marked, doc], [marked, orig, doc], [doc, orig, marked]]) {
+    const note = attachments.wireNote(order);
+    const brackets = note.match(/\[attached file: /g) || [];
+    assert.strictEqual(brackets.length, 2, 'the pair is one bracket, the text file another: ' + note);
+    const pair = note.split(' [attached file: ').find((b) => b.includes('marked copy'));
+    assert.ok(pair.startsWith(marked.file + " (the person's marked copy: they drew on the photo to show what the question is about; "), pair);
+    assert.ok(pair.includes('; the original, unmarked: ' + orig.file + ' ('), pair);
+    assert.strictEqual(note.split(orig.file).length - 1, 1, 'the original is named once');
+    assert.ok(note.includes(doc.file), 'the other file is still named');
+  }
+
+  // The marked copy alone: the original is named by its name and said not to be here.
+  const alone = attachments.wireNote([marked]);
+  assert.ok(alone.includes("the person's marked copy"), alone);
+  assert.ok(alone.includes('it is a copy of "IMG_2.png", not attached here'), alone);
+  assert.ok(!alone.includes(orig.file), 'the original\'s path is not named when it is not attached');
+
+  // The original alone, and files with no marked copy: as before (the control).
+  assert.strictEqual(attachments.wireNote([orig]), ' [attached file: ' + orig.file + ' (' + attachments.wireNote([orig]).split(' (')[1].split(')')[0] + ')]');
+  const plain = attachments.wireNote([orig, doc]);
+  assert.strictEqual((plain.match(/\[attached file: /g) || []).length, 2);
+  assert.ok(!plain.includes('marked copy'), plain);
+});

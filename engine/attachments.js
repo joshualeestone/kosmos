@@ -186,7 +186,7 @@ function slot(scope, owner, name) {
   return { id, dir, name: clean, file, part: path.join(dir, PART) };
 }
 /** The slot's part file renamed into place and its record written. Returns the record with its paths. */
-function finish(s, scope, owner, { type, size, by, from }) {
+function finish(s, scope, owner, { type, size, by, from, marks }) {
   // Review 25: a Windows scanner often opens a file just written; the repo's retrying rename rides that out.
   require('./win32swap').renameWithRetry(s.part, s.file);
   /* kosmos#9016: a zip-based file (xlsx, docx, pptx, epub and the like) whose end is missing is not whole, whatever
@@ -199,6 +199,7 @@ function finish(s, scope, owner, { type, size, by, from }) {
     // kosmos#9242: on a room post the owner is the project, so which agent sent it is kept too (its daily total reads it).
     ...(by === 'agent' && typeof from === 'string' && from ? { from } : {}),
     ...(incomplete ? { incomplete: true } : {}),   // kosmos#9016
+    ...(marksOk(marks) ? { marks } : {}),   // kosmos#10471: this is the person's marked copy of that attachment
   };
   fs.writeFileSync(path.join(s.dir, 'record.json'), JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });   // review 12: as the file
   return { ...record, dir: s.dir, file: s.file };
@@ -293,7 +294,7 @@ function saveFilled(scope, owner, { name, type, by, from }, fill) {
  * with nothing left behind. Resolves to the record; rejects with a sentence (err.tooLarge set for the cap). The
  * caller owns `source` after a rejection: it is paused, not destroyed, so an answer can still be written first.
  */
-function saveStream(scope, owner, { name, type, by, fileSize }, source) {
+function saveStream(scope, owner, { name, type, by, fileSize, marks }, source) {
   return new Promise((resolve, reject) => {
     let s;
     try { s = slot(scope, owner, name); } catch (err) { reject(err); return; }
@@ -337,7 +338,7 @@ function saveStream(scope, owner, { name, type, by, fileSize }, source) {
       out.once('close', () => {
         if (settled) return;
         settled = true;
-        try { resolve(finish(s, scope, owner, { type, size, by })); } catch (err) { abandon(s); reject(err); }
+        try { resolve(finish(s, scope, owner, { type, size, by, marks })); } catch (err) { abandon(s); reject(err); }
       });
       out.end();
     }
@@ -670,14 +671,19 @@ function factsOf(r) {
     Reads up to 256 KB of each image synchronously (two heads for an image with
     a copy; at most MAX_PER_MESSAGE files), on the send path. */
 function wireNote(recs) {
-  const list = Array.isArray(recs) ? recs : (recs ? [recs] : []);
-  return list.filter(Boolean).map((r) => {
-    /* kosmos#10452: named first when there is one (the shape is in the comment above). */
-    const small = require('./attachsmall').smallerOf(r);   // required here, not at the top: attachsmall requires this module
-    const head = small
-      ? small + ' (a smaller JPEG copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
-      : r.file + ' (' + factsOf(r) + ')';
-    return ' [attached file: ' + head + asText(r) + notWhole(r) + captionNote(r) + ']';
+  const list = (Array.isArray(recs) ? recs : (recs ? [recs] : [])).filter(Boolean);
+  /* kosmos#10471: an original whose marked copy is in the same message is named inside the copy's bracket, not twice. */
+  const ids = new Set(list.map((r) => r.id));
+  const inPair = new Set(list.filter((r) => marksOk(r.marks) && r.marks !== r.id && ids.has(r.marks)).map((r) => r.marks));
+  return list.filter((r) => !inPair.has(r.id)).map((r) => {
+    if (marksOk(r.marks) && r.marks !== r.id) {
+      const orig = list.find((o) => o.id === r.marks);
+      const own = r.file + ' (' + MARKED + '; ' + factsOf(r) + ')';
+      if (orig) return ' [attached file: ' + own + '; the original, unmarked: ' + namedFile(orig) + asText(orig) + notWhole(orig) + captionNote(orig) + notWhole(r) + captionNote(r) + ']';
+      const was = read(r.marks);   // the original was sent earlier, or not at all: named by its name when it is still here
+      return ' [attached file: ' + own + (was ? '; it is a copy of ' + JSON.stringify(String(was.name)) + ', not attached here' : '') + notWhole(r) + captionNote(r) + ']';
+    }
+    return ' [attached file: ' + namedFile(r) + asText(r) + notWhole(r) + captionNote(r) + ']';
   }).join('');
 }
 /* kosmos#10470: what the person wrote on this one file, said inside that file's own bracket, so a message with three
@@ -713,6 +719,24 @@ function cleanCaption(v) {
     .replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, '\'')
     .replace(/\s+/g, ' ').trim();
   return Array.from(one).slice(0, MAX_CAPTION).join('').trim();
+}
+/* kosmos#10452: a smaller copy is named first when there is one (the shape is in the comment above wireNote). */
+function namedFile(r) {
+  const small = require('./attachsmall').smallerOf(r);   // required here, not at the top: attachsmall requires this module
+  return small
+    ? small + ' (a smaller JPEG copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
+    : r.file + ' (' + factsOf(r) + ')';
+}
+/* kosmos#10471: what the agent is told a marked copy is. */
+const MARKED = "the person's marked copy: they drew on the photo to show what the question is about";
+function marksOk(m) { return typeof m === 'string' && /^[0-9a-f]{24}$/.test(m); }
+/** kosmos#10471: the id an upload says it marks, when it names one of the same owner's images; else null. The upload
+    is never refused for it: a copy whose original is gone or not an image is kept, and named as a plain file. */
+function marksFor(header, scope, owner) {
+  const m = String(header || '').trim().toLowerCase();
+  if (!marksOk(m)) return null;
+  const orig = read(m);
+  return orig && orig.scope === scope && orig.owner === String(owner) && orig.kind === 'image' ? m : null;
 }
 /* kosmos#9016: an agent is told a file is not whole, so it asks for it again instead of working from part of it. */
 function notWhole(r) { return r && r.incomplete === true ? '; INCOMPLETE: its ending could not be found, so it may be cut short. Ask for it to be sent again before relying on it' : ''; }
@@ -760,4 +784,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#10471: marksFor   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js

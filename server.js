@@ -26242,7 +26242,9 @@ const server = http.createServer(async (req, res) => {
     const sent = req.headers['x-attachment-size'];
     const sizeOf = typeof sent === 'string' && /^\d{1,30}$/.test(sent.trim()) ? Number(sent.trim()) : null;   // up to 30 digits is still a plain number, and far past the cap is refused
     if (sizeOf !== null && sizeOf > attachments.MAX_BYTES) { refuseUpload(req, res, attachments.TOO_LARGE); return; }
-    attachments.saveStream(scope, owner, { name, type: req.headers['content-type'], ...(sizeOf === null ? {} : { fileSize: sizeOf }) }, req)
+    // kosmos#10471: a marked copy of a photo names its original (same agent or project, an image); else it is a plain file.
+    const marks = attachments.marksFor(req.headers['x-attachment-marks'], scope, owner);
+    attachments.saveStream(scope, owner, { name, type: req.headers['content-type'], ...(sizeOf === null ? {} : { fileSize: sizeOf }), ...(marks ? { marks } : {}) }, req)
       .then((rec) => {
         /* #6098: an office file gets its text rendering before the answer, so the message that carries it can name
            it. The conversion runs in a worker thread with a memory and a time limit (attachtext.js), so a hostile
