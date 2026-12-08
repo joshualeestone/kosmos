@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: inviterwall-9852
-diff_hash: cf92fa757ee542574a268abdd6689ef9098bd4ce0982ee2e93ad0756b1cfcb38
+diff_hash: a1d6a02e9bdc677246a67077a362d31c347cc3829e21232c3cd6485f76d2560b
 validation: affected suites and repo guards passed locally (201 of 201); the full suite runs in CI on the PR
 subdir_audit: passed
 timestamp: 2026-12-08T15:54:20Z
@@ -35,3 +35,6 @@ converged: true
 - render-federation-invite-4649, render-fedinvreturn-8938, render-ownremove-4658, render-stepuphere-8728: all pass.
 - node --test on the browser-check meta tests, tools.browser-checks-*, engine.reachable, web.federation-3312, web.fedinvreturn-8938, server.stepuphere-8728: 201 of 201.
 - The page's inline script passes node --check.
+
+#### After convergence: a CI red fixed
+- CI suite (node linux 3/3) failed 13 unit tests in web.offline-note, native-app.macnotice-9827 and web.rename-4421: they lift the page's top-level tick() by name, and stepUpAwareLimit's inner function was also named tick and came first. Renamed limitTick. All 4519 web.* and native-app.* unit tests pass locally; render-stepupwait-9852 still ALL PASS.
