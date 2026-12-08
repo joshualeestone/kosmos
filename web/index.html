@@ -24512,7 +24512,8 @@ function stateReason(a, opts) {
      needs_you / own-question precedence is the a.state guard below. Oldest-standing give-up wins (items[0]). */
   if (a && a.ownBound && a.ownBound.raised === true && Array.isArray(a.ownBound.items) && a.ownBound.items.length
       && a.state !== 'needs_you') {   // precedence: a needs_you agent (reported question handled above, or a bare needs_you) keeps its own reason, matching the pill (needsYouReason)
-    const it = a.ownBound.items[0];
+    // kosmos#10454 review 4: a refused kosmos command wins over an older give-up beside it (needsYouReason does too).
+    const it = a.ownBound.items.find((x) => x && x.cls === 'kosrefused') || a.ownBound.items[0];
     const mins = Math.max(1, Math.round((Number(it.forMs) || 0) / 60000));
     const ago = 'about ' + mins + (mins === 1 ? ' minute' : ' minutes') + ' ago';
     if (it.cls === 'quota') return 'Its quota reset, but it has not finished its turn. Kosmos tried to start it again and stopped ' + ago + '. Open it to see what it shows, or send it a message.';
@@ -74798,8 +74799,8 @@ function pjAlsoWhy(m) {
   // question / connection / trust reasons, so those always win the wording (aligned with needsYouReason).
   if (m.ownBound && m.ownBound.raised === true) {
     // kosmos#10454: a refused kosmos command is not Kosmos giving up, so it does not say so.
-    const first = Array.isArray(m.ownBound.items) && m.ownBound.items[0];
-    if (first && first.cls === 'kosrefused') return [PJ_NEEDS_WHY.kos_refused[0], 'Open'];
+    // Review 4: it wins over an older give-up beside it, as needsYouReason does.
+    if (Array.isArray(m.ownBound.items) && m.ownBound.items.some((it) => it && it.cls === 'kosrefused')) return [PJ_NEEDS_WHY.kos_refused[0], 'Open'];
     return [PJ_NEEDS_WHY.own_bound[0], 'Open'];
   }
   return [PJ_NEEDS_WHY.other[0], 'Open'];

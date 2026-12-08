@@ -56,6 +56,13 @@ function commandPart(cmd) {
    is not such a command. Quoting is honoured (a quoted ; or && is part
    of a word); a separator outside quotes (; | & && || a newline, a subshell's parentheses) makes it chained, and a
    command substitution or backtick makes it more than one command. Leading NAME=value assignments are skipped. */
+/* The read-only filters a kosmos call may be piped into and still be read as one kosmos call (review 4). */
+const FILTERS = new Set(['head', 'tail', 'grep', 'jq', 'wc', 'sort', 'cut', 'cat', 'tr', 'uniq']);
+function pipedToFilters(rest) {
+  if (/[;&`\n()<>$]/.test(rest)) return false;   // another command, a substitution or a redirection: not read
+  const stages = rest.split('|');
+  return stages.every((st) => { const w = st.trim().split(/\s+/)[0]; return FILTERS.has(w); });
+}
 function kosmosCallOf(cmd) {
   if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return null;
   const part = commandPart(cmd.replace(/^\s+|\s+$/g, ''));
@@ -77,6 +84,9 @@ function kosmosCallOf(cmd) {
     else if (/[;|&()\n]/.test(ch)) {
       /* 2>&1, >&2 and &>/dev/null are redirections, not a separator. */
       if (ch === '&' && (/[<>]$/.test(part.slice(0, i)) || part[i + 1] === '>')) continue;
+      /* Review 4: `kosmos task list p | head` is a common shape. When every later stage is a read-only filter that no
+         permission rule here refuses, the refused piece can only be kosmos, so it counts; anything else is not read. */
+      if (ch === '|' && part[i + 1] !== '|' && pipedToFilters(part.slice(i + 1))) break;
       return null;
     } else if (/\s/.test(ch)) { if (cur || any) words.push(cur); cur = ''; any = false; }
     else { cur += ch; any = true; }
@@ -169,12 +179,7 @@ function readPushes(file) {
   return out;
 }
 function writePushes(file, b) {
-  try {
-    const fs = require('node:fs');
-    const tmp = file + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(b));
-    fs.renameSync(tmp, file);
-  } catch { /* the in-memory copy still holds it while the board runs */ }
+  try { require('./store').saveFlushed(file, JSON.stringify(b) + '\n'); } catch { /* the in-memory copy still holds it while the board runs */ }
 }
 function pushDue(key, now, file, book = BOOK) {
   try {
@@ -223,7 +228,7 @@ const BOOK = { swept: false, files: new Map(), agents: new Map() };
    sweep's tests do not hand-build roster rows, which fixture-discipline.test.js forbids; same choice as ownbounds). */
 function agentsOf(roster) {
   if (!Array.isArray(roster)) return null;
-  return roster.filter((a) => a && a.isNamedOurs === true && a.key && a.name).map((a) => ({ key: a.key, name: a.name, runner: a.runner || null }));
+  return roster.filter((a) => a && a.isNamedOurs === true && a.sessionName && a.name).map((a) => ({ key: a.sessionName, name: a.name, runner: a.runner || null }));
 }
 async function sweep({ agents, now, deps = {} }) {
   const out = { refused: [], cleared: [] };

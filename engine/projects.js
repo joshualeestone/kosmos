@@ -1020,8 +1020,9 @@ function needsYouReason(m, projectId) {
   // crash loop, stuck error and connection-gave-up all win the wording first (aligned with pjAlsoWhy ordering).
   if (m.ownBound && m.ownBound.raised === true) {
     // kosmos#10454: a refused kosmos command is a permission rule (the person's or a company's), not Kosmos giving up, so it has its own words.
-    const first = Array.isArray(m.ownBound.items) ? m.ownBound.items[0] : null;
-    return first && first.cls === 'kosrefused' ? 'kos_refused' : 'own_bound';
+    // Review 4: it wins over an older give-up beside it (the person can act on a rule; a give-up is said either way).
+    const items = Array.isArray(m.ownBound.items) ? m.ownBound.items : [];
+    return items.some((it) => it && it.cls === 'kosrefused') ? 'kos_refused' : 'own_bound';
   }
   return 'other';   // needsPerson learned a condition this list has not: still counted, worded generally
 }
