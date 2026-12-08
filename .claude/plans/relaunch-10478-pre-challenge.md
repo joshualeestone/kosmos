@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: relaunch-10478
-diff_hash: c8d55153bff7376c2fe4f8aa1df536b74be53e98b7df6e9e0df1bcf27e917d13
+diff_hash: 3086a4efaf0b77d858a73885e82bfd873e87bc6e40ece0218bdb85efe2b8e362
 validation: pre-pr.sh PASSED on c24772e6f0 (529 pass, 0 fail, 06:06 CST)
 subdir_audit: ios/tools/ui-sample.sh, ios/tools/ui-flaky-count.sh, ios.ui-sample-relaunch-10478.test.js, ios.ui-sample-zeroran-9811.test.js, .claude/plans/
-timestamp: 2026-12-08T12:06:14Z
+timestamp: 2026-12-08T12:06:34Z
 iterations: 4
 converged: true
 ---
@@ -48,3 +48,5 @@ against a scripted xcodebuild and the real tally; 19 mutants over the four commi
 ios.ui-sample-zeroran-9811.test.js widened to let the relaunch note follow the retry note on the PASS line.
 
 Not proven here: that a new simulator gets the app running. That is seen on CI once the iPhone hold lifts (#10314).
+
+- Plan file added after the gate (text only); hash reset to include it.
