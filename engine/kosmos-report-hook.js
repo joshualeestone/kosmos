@@ -469,8 +469,8 @@ function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.away
    the board takes can say it is on again. */
 function reportOffFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportoff'); }
 /* kosmos#10422: the sentence that prompt carries, after REPORT_OFF_NOTICE. */
-const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board took this prompt\'s report, so it no longer reads '
-  + 'the screen for you. The notice at the start of this session that reporting was off no longer applies.';
+const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board recorded this prompt\'s report. The notice at the '
+  + 'start of this session that reporting was off no longer applies.';
 const AWAY_RETRY_TIMEOUT_MS = 3000;   // the next prompt's own budget: once, so a slow board is waited for one time only
 /* kosmos#9422: the sentence that prompt carries, after REPORT_OFF_NOTICE (install/kosmos-report-hook.sh says the same). */
 function lostSentence(reason) {
@@ -752,7 +752,11 @@ async function main(io) {
   // the mark waits through turns for the next prompt whose report the board took.
   if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', 'resume', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
-    // kosmos#10422: so is a startup's "reporting is OFF" (a failing startup below marks it again).
+  }
+  /* kosmos#10422: a startup's "reporting is OFF" belongs to its conversation, which a resume or a compaction carries on with
+     the notice still in it, and which a session end does not take away (a later resume brings it back). Only a new
+     conversation (startup, clear, or no source) drops the mark; a failing startup below marks it again. */
+  if (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || ''))) {
     try { fs.unlinkSync(reportOffFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
   if (!event) return 0;
@@ -1049,7 +1053,7 @@ async function main(io) {
         catch { ctxText = ''; }
         if (ctxText) {
           stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
-            (backOn ? REPORT_OFF_NOTICE + backOn + '\n\n' : '') + 'The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from '
+            'The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from '
             + 'the person that came with this prompt may be counted in it:\n\n' + ctxText } }) + '\n');
           return 0;
         }

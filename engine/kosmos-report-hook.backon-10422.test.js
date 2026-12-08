@@ -65,16 +65,26 @@ test('kosmos#10422 CONTROL: a startup that reached the board leaves no mark, and
   assert.ok(!h || !h.additionalContext.includes('reporting is ON'), JSON.stringify(h));
 });
 
-test('kosmos#10422: a new session or a session end drops the last session\'s mark', async () => {
+test('kosmos#10422: only a new conversation (startup, clear, no source) drops the mark; resume, compact and a session end keep it', async () => {
+  for (const [event, source, kept] of [
+    ['SessionStart', 'startup', false], ['SessionStart', 'clear', false], ['SessionStart', '', false],
+    ['SessionStart', 'resume', true], ['SessionStart', 'compact', true], ['SessionEnd', '', true],
+  ]) {
+    const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+    await run('SessionStart', dir, DOWN, 'startup');
+    assert.ok(marked(dir), 'premise: a mark was left');
+    await run(event, dir, UP, source || undefined);
+    assert.equal(marked(dir), kept, event + ' ' + (source || '(no source)') + (kept ? ' dropped the mark' : ' kept the last conversation\'s mark'));
+  }
+});
+
+test('kosmos#10422: a resumed conversation that was told OFF is told reporting is on at its next prompt the board takes', async () => {
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
   await run('SessionStart', dir, DOWN, 'startup');
-  assert.ok(marked(dir), 'premise: a mark was left');
-  await run('SessionEnd', dir, UP);
-  assert.equal(marked(dir), false, 'a session end kept the mark');
-  await run('SessionStart', dir, DOWN, 'startup');
-  assert.ok(marked(dir), 'premise: marked again');
-  await run('SessionStart', dir, UP, 'clear');
-  assert.equal(marked(dir), false, 'a /clear that reached the board kept the last session\'s mark');
+  await run('SessionEnd', dir, DOWN);
+  await run('SessionStart', dir, UP, 'resume');
+  const h = told(await run('UserPromptSubmit', dir, UP));
+  assert.ok(h && h.additionalContext === hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE, JSON.stringify(h));
 });
 
 test('kosmos#10422: a lost turn end at the same prompt is told in the same one object, after the reporting-on sentence', async () => {
