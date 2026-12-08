@@ -12,20 +12,22 @@ The job's step decided from the `ui build (sample board)` job alone. Any ended U
 
 ## The change
 
-- `.github/workflows/ios-ui-label.yml`: when the UI build is green, the step reads the four UI test jobs of the run's latest attempt as one word.
+- `.github/workflows/ios-ui-label.yml`: when the UI build is green, the step reads the UI test jobs of the run's latest attempt as one word.
   - going (one is queued or running): nothing to start.
-  - ran (each ended green or red): nothing to start. A red test is a verdict; the label does not run it again.
-  - untested (none queued or running, and one was cancelled or skipped, or none is listed): once the run has ended and the pull request's head is still this one, it asks GitHub for "Re-run failed jobs", which runs the cancelled and failed jobs again on the build the run already has. It says so, with the new attempt number.
-  - A run still being stopped is waited for; one that does not end in time is a red job, nothing started.
-  - A refused start is a red job that names "Re-run failed jobs" to press by hand.
+  - ran (there is one, and each ended green or red): nothing to start. A red test is a verdict; the label does not run it again.
+  - stopped (none going, one cancelled): once the run has ended and the pull request's head is still this one, it asks GitHub for "Re-run failed jobs", which runs the cancelled and failed jobs again on the build the run already has. Then it LOOKS: it says "started" only once a UI test job of the new attempt is seen queued or running. Not seen in time is a red job.
+  - unstarted (none going or cancelled; one skipped, or none listed): the run was stopped before the test jobs were made. It takes the existing "Re-run all jobs" path, which looks at the new attempt's UI build.
+  - odd (any other conclusion): red, "could not be read". Never read as tested.
+  - A run still being stopped, or whose test jobs are not listed yet, is waited for; one that does not settle in time is a red job, nothing started.
+  - A refused start is a red job that names what to press by hand.
 - A UI build that ended red is unchanged: nothing to start. Its red is a verdict.
-- `tools/test-ci-ios-uilabel-9889.sh`: the fake job list can hold the four test jobs; the case seen and its neighbours; a control that runs the step with the new read taken out and sees the old green "nothing to start".
+- `tools/test-ci-ios-uilabel-9889.sh`: the fake job list can hold the test jobs, before and after a start; the case seen and its neighbours; cases where a new attempt starts no test job (red, never "started"); a control that runs the step with the reads taken out and sees the old green "nothing to start".
 
 ## Decided, and what was rejected
 
-- "Re-run failed jobs", not "Re-run all jobs": the build and the logic tests are green and cost Mac minutes; route is not asked again, and it had already taken the UI jobs in this run. Rejected: re-running everything, as the skipped-UI path does (there route must decide again, here it must not).
-- No job list at all under a green build on a finished run is read as untested, never as green.
-- Weakest premise: that GitHub's "Re-run failed jobs" always includes cancelled and skipped jobs under a green dependency. Measured today by hand on three runs (attempt 2 queued the four test jobs); not measured for a run whose test jobs were skipped but none cancelled.
+- "Re-run failed jobs" for cancelled test jobs, not "Re-run all jobs": the build and the logic tests are green and cost Mac minutes; route is not asked again, and it had already taken the UI jobs in this run. Measured on three runs on 2026-12-08: the failed-jobs attempt queued the four cancelled test jobs, and the job list of that attempt reads "going".
+- Review round 1 changed the first design, which sent skipped and unlisted test jobs down the same path and said "started" on a new attempt number alone. "Re-run failed jobs" is not known to make jobs that were skipped under a green dependency, and no real run with that shape was found to measure. So those take the whole re-run, and no path says "started" without looking.
+- Weakest premise: that a skipped test job under a green UI build only happens when the run was stopped. If GitHub ever lists one for another reason, the label re-runs the whole run, which costs minutes and is never a false green.
 
 ## Not changed
 
