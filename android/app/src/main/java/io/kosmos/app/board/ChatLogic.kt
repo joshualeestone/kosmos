@@ -1122,6 +1122,19 @@ object Chat {
         return if (words.isBlank()) said else "$said: $words"
     }
 
+    /** kosmos#8046 (the bubble read's follow-up): what TalkBack says for a message with files, the iPhone's
+     *  Board.filesRowSpoken (BoardLogic.swift): who, the time when it has one, the words shown (as [bubbleSpoken] reads
+     *  them) and how many files, then the not-sent words, lowercased. "You" for the person's own. The names are each
+     *  card's own to say. */
+    fun filesRowSpoken(mine: Boolean, name: String, at: String?, text: String, count: Int, notSent: String?): String {
+        val words = spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
+        var said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "") + ": "
+        if (words.isNotBlank()) said += "$words, "
+        said += if (count == 1) "1 file" else "$count files"
+        notSent?.let { said += ", " + it.lowercase(java.util.Locale.ROOT) }
+        return said
+    }
+
     // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
     // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
 
