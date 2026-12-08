@@ -92,3 +92,17 @@ test('kosmos#10511: restored without keys, Settings says so; the switch (any cli
   assert.equal(again.status, 409, 'nothing held: nothing to start again');
   assert.equal(again.json.restore, null);
 });
+
+test('kosmos#10511: Start again whose save FAILS answers 500 with the board still held, never the 409 "nothing to start"', { skip: process.platform === 'win32' ? 'Windows does not enforce folder modes' : (process.getuid && process.getuid() === 0 ? 'root writes anyway' : false) }, async () => {
+  restoredWithoutKeys();
+  fs.chmodSync(cs._paths.endpointDir(), 0o500);   // the save of keys.json cannot be written
+  try {
+    const r = await call('PUT', '/api/community-setting', { relink: true });
+    assert.equal(r.status, 500, JSON.stringify(r.json));
+    assert.match(r.json.error, /could not save that/);
+    assert.match(String(r.json.restore), /restored from a backup/, 'still held, and the page is told so');
+  } finally { fs.chmodSync(cs._paths.endpointDir(), 0o700); }
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false);
+  const go = await call('PUT', '/api/community-setting', { relink: true });
+  assert.equal(go.status, 200, 'CONTROL: once it can save, Start again works');
+});
