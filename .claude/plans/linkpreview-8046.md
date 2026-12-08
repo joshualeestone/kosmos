@@ -1,0 +1,49 @@
+# linkpreview-8046: link previews under chat messages and room posts on Android (kosmos#8046, audit item 1)
+
+## Why
+
+Liu Kang's #8046 audit (comment 7519292371, slice 1): the Mac already attaches a `preview` to chat rows and room posts
+(server.js withPreviews), and the iPhone draws it as a card under the message (kosmos#7864). Android has none of it:
+no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): own branch off 465aa69bf5, local only.
+
+## What the iPhone does (origin/main, the reference)
+
+- Parse (BoardLogic.swift parseLinkPreview): an http(s) address with a host; at least a title, words or a picture; the
+  title falls back to the address, the site to the host (with its port); words capped (site 120, title 300, words
+  500); the picture only as the Mac's own `/api/unfurl/image?url=` board path. Chat rows (BoardLogic) and room posts
+  (BoardRoom, posts only, never an outside row).
+- Card (ChatView.swift LinkPreviewCard): the site line (the site, then the real host after a middle dot when they
+  differ, ignoring case and www.), the title (2 lines), the words (3 lines), then the picture at the card's width,
+  min(width x 0.52, 220) tall, cropped; card fill, 14 corner, hairline edge; the whole card opens the address.
+- Picture (BoardClient.swift loadPreviewImage): fetched through the Mac (never the site), decoded at most 900 px on its
+  longer side, once per run, the newest 12 kept, re-fetched when drawn again after being dropped; dropped on a memory
+  warning and when the chat closes; an answer that lands after the chat changed is not kept.
+- Spoken (linkPreviewSpoken): "Link: title, host" (the host only when it differs from the title), then the words cut at
+  160 with an ellipsis; the host is the address's own, never the page's site name.
+
+## What changes (android/ only)
+
+1. board/LinkPreview.kt (pure, unit-tested): `Preview` and `parse`, `host`, `siteLine`, `spoken`, `imageRequest`
+   (https Mac, the unfurl prefix, ChatFiles.isBoardPath), `sampleSize` for a 900 px longer side, and `Pictures`, the
+   cap-12 newest-kept store with its asked set and a generation that a drop moves.
+2. Chat.Row and Rooms.Row gain `preview`, parsed from the row (room: post rows only).
+3. chat/LinkPreviewCard.kt: the card, drawn under the bubble in the chat and under a post in the room; opens the address
+   with the same opener the bubble's links use; its own TalkBack stop with the spoken words, Link role.
+4. A picture loader per open chat and per open room (as ChatFileOpener: the Mac, its cookie, the screen's scope),
+   using BoardHttp.fetchBytes with a size cap, decoding off the main thread; dropped on onTrimMemory and when the screen
+   closes.
+5. The bubble's spoken words gain the preview's, as the iPhone's one label does.
+
+## Rejected
+
+- Fetching the picture from the site: the iPhone never does, and the Mac's unfurl route exists for exactly this.
+- Folding the card into the bubble's one TalkBack stop: Android's file cards are already their own stops (slice E1);
+  one stop per card keeps the link activatable.
+- A disk cache: the iPhone keeps nothing on disk.
+
+## Weakest premise
+
+That the card is right without a device check: it is checked by unit tests and reading only, since no emulator runs
+for this slice. (Checked, not assumed: room pages pass through the same server.js withPreviews as chat rows, at
+server.js:28697 and :28704 on origin/main ba0cf85d98, so a room post carries `preview` in the chat's shape, and
+Kosmos's own and outside rows never carry one.)
