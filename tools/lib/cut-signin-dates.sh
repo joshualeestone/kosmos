@@ -26,11 +26,14 @@
 # The account's own home from the directory service, never from $HOME (which is what is being checked).
 # Empty when it cannot be read, which counts as "not a real cut".
 cut_signin_real_home() {
-  local u; u="$(id -un 2>/dev/null)" || return 0
+  local u o; u="$(id -un 2>/dev/null)" || return 0
+  # Captured first, then read to the end: no reader here stops early (kosmos#8195).
   if [ "$(uname -s)" = Darwin ]; then
-    dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p' | head -1 || true
+    o="$(dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null)" || o=""
+    printf '%s\n' "$o" | sed -n '1s/^NFSHomeDirectory: //p'
   else
-    getent passwd "$u" 2>/dev/null | cut -d: -f6 | head -1 || true
+    o="$(getent passwd "$u" 2>/dev/null)" || o=""
+    printf '%s\n' "$o" | awk -F: 'NR == 1 { print $6 }'
   fi
 }
 
@@ -68,7 +71,7 @@ cut_signin_dates() {
   else
     wait "$pid" 2>/dev/null && rc=0 || rc=$?
   fi
-  sed 's/^/  /' "$out" 2>/dev/null | head -40 || true
+  awk 'NR <= 40 { print "  " $0 }' "$out" 2>/dev/null || true   # at most 40 lines, read to the end (kosmos#8195)
   rm -f "$out"
   case "$rc" in
     0) msg="every Claude sign-in here has more than a day left" ;;
