@@ -93651,12 +93651,14 @@ document.getElementById('pj-add-member').addEventListener('click', (e) => pjAddP
    tab view and #rail-agents-new while the consolidated rail groups the project's members. */
 /* PJ_ADDMENU_OPENER / PJ_ADDMENU_AGENT are declared beside AGENTS_GROUPED, above: setAgentsGrouped
    and fedGateStamp read them, and a `let` read before its line runs throws. */
-// Gap G1 (spec section 2; Splinter 2026-12-08, from the guest walk): "Invite someone outside" is not offered on a project
+// G1 (spec section 2's gap, closed 2026-12-08 from Splinter's guest walk): "Invite someone outside" is not offered on a project
 // this board only joined from outside, nor on one shared only with this account's own computers. The board would refuse
 // the code either way (409 not-owner, 409 self-shared), and a guest was offered the invite and told no only afterwards.
 // The members answer says which (fedmembers.js members(): owner:false for a joined project, self_shared:true). With
 // the outside invite gone the menu has one item, so the "+" opens the agent picker directly, as a board without
-// federation does. Only a KNOWN answer for this project hides it: owner === false, not !== true, because a board without
+// federation does; pjAddMenuSync drops its menu semantics (aria-haspopup) and closes a menu already open when the answer
+// arrives (fedMembersLoad calls it). Adding one's own agents to a joined project is unchanged (it was the menu's first
+// item before); whether a guest may do that is not this change's question. Only a KNOWN answer for this project hides it: owner === false, not !== true, because a board without
 // the members route answers {} (fedMembersLoad's 404), and a first load still in flight or failed knows nothing.
 function pjAddOutsideRefused() {
   const fm = FED_MEMBERS;
@@ -93745,14 +93747,18 @@ function pjAddMenuSync() {
   // A menu left open across a project switch or a tab change (its "+" no longer on screen) closes on the next
   // stamp rather than coming back stale for another project.
   const m = document.getElementById('pj-addmenu');
-  if (m && !m.hidden && (PJ_ADDMENU_PROJECT !== PJ_CURRENT || !PJ_ADDMENU_OPENER || !PJ_ADDMENU_OPENER.getClientRects().length)) pjAddMenuCloseKeepFocus();
+  // G1: so does a menu whose project's members answer arrived after it opened and says this board may not invite (its
+  // "Invite someone outside" would only be refused); the next press opens the agent picker directly.
+  if (m && !m.hidden && (PJ_ADDMENU_PROJECT !== PJ_CURRENT || !PJ_ADDMENU_OPENER || !PJ_ADDMENU_OPENER.getClientRects().length || pjAddOutsideRefused())) pjAddMenuCloseKeepFocus();
   // The sheet's asking step belongs to the project it was opened on: after a switch it closes (a code already on
   // screen stays: it cannot be shown again). Make also refuses a changed project. FEDINV_PROJECT is declared further
   // down; it is read only once the sheet is open (the !inv.hidden test short-circuits first), so never in its TDZ.
   const inv = document.getElementById('fedinv-modal');
   const ask = document.getElementById('fedinv-ask');
   if (inv && !inv.hidden && ask && !ask.hidden && FEDINV_PROJECT !== PJ_CURRENT && typeof fedInviteClose === 'function') fedInviteClose();
-  const on = fedShow() && !!PJ_CURRENT;   // with no project open the + opens the add-agent dialog, not a menu
+  // With no project open the + opens the add-agent dialog, not a menu; nor (G1) on a project this board may not invite
+  // into, where pjAddPlus opens the agent picker directly.
+  const on = fedShow() && !!PJ_CURRENT && !pjAddOutsideRefused();
   const grouped = AGENTS_GROUPED === true;   // declared near the top (a typeof guard would not shield a TDZ read anyway)
   for (const [id, opensMenu] of [['pj-add-member', on], ['rail-agents-new', on && grouped]]) {
     const b = document.getElementById(id);
@@ -94942,6 +94948,8 @@ async function fedMembersLoad(project) {
   }
   FED_MEMBERS = entry;
   fedOutsidePaint(false);
+  // G1: the "+" is a menu only while this board may invite; the answer that says so arrives here, not with a gate stamp.
+  if (typeof pjAddMenuSync === 'function') pjAddMenuSync();
 }
 // Called by fedGateStamp on every gate stamp.
 function fedGateMembers(show, mode) {
