@@ -5,7 +5,7 @@ When a person attaches an image that is over 2 MB on disk, or whose longest side
 header), the board makes a smaller JPEG copy (longest side 1600 px, quality 80) beside it as `.smaller.jpg`, before the
 upload is answered. The note the agent receives names the copy first and the original after it, each with its facts:
 
-    [attached file: /…/.smaller.jpg (a smaller copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (image/jpeg, 4032x3024, 6.1 MB)]
+    [attached file: /…/.smaller.jpg (a smaller JPEG copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (image/jpeg, 4032x3024, 6.1 MB)]
 
 The original is never changed. The row the page draws is unchanged: the copy is for the agent.
 
@@ -18,6 +18,13 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - A copy no smaller on disk than the original is dropped (covers HEIC, whose size is not read).
 - The upload waits at most 15 s for its copy, queue included; a copy that lands later is named in later messages.
 - A temporary copy a crash left in the folder is removed before the next try there.
+
+## Review round 2 (fixed)
+- Only an image that wants a copy joins the queue; anything else is answered at once.
+- No copy for a header claiming over 100 MP (sips has no memory limit here).
+- Off macOS with no test resizer, no work at all.
+- A copy is not written into a folder whose record was taken back (the person left).
+- `.smaller.jpg` and the temporary pattern are reserved names in storedAsIs.
 
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as

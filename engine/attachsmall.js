@@ -8,7 +8,11 @@
  * its header, attachments.imageFacts) is over SMALLER_OVER_SIDE pixels. A smaller one gets no copy, and neither does:
  *   - one whose header says its longest side is already SMALLER_SIDE or less (sips -Z would ENLARGE it; review 1);
  *   - a GIF or a WebP, which can be animated: a JPEG copy would be one frame (review 1);
- *   - a copy that comes out no smaller on disk than the original (an image with no readable size, such as HEIC).
+ *   - a copy that comes out no smaller on disk than the original (an image with no readable size, such as HEIC);
+ *   - one whose header claims over MAX_PIXELS (review 2: a few KB that claim 30000x30000 would have sips allocate
+ *     gigabytes; sips has a time limit here but no memory limit);
+ *   - any image, off macOS with no test resizer (there is no sips), answered at once without touching the file.
+ * Only an image that wants a copy joins the queue (review 2: a PDF must not wait behind a burst of photos).
  *
  * How: macOS's own `sips`, in a subprocess with a timeout, writing to a temporary dot name and renamed into place, so
  * nothing ever reads a half-written copy. The file is a person's bytes: it is never decoded here. Off macOS there is no
@@ -34,6 +38,7 @@ let WAIT_MS = 15000;
 /* Test seam: shortens the wait, so the slow-queue path is reached without waiting 15 s. */
 function setWaitMs(ms) { WAIT_MS = ms; }
 const ANIMATABLE = new Set(['image/gif', 'image/webp']);
+const MAX_PIXELS = 100 * 1000 * 1000;
 
 /* Test seam: a stand-in for sips, (file, out, side) => void or a promise, which writes `out` or throws. */
 let resizer = null;
@@ -52,11 +57,13 @@ function headFacts(file) {
 /** Whether this stored attachment gets a smaller copy. */
 function wanted(rec) {
   if (!rec || rec.kind !== 'image' || typeof rec.file !== 'string' || typeof rec.dir !== 'string') return false;
+  if (!resizer && process.platform !== 'darwin') return false;   // no sips: nothing could make the copy
   let st = null;
   try { st = fs.statSync(rec.file); } catch { return false; }
   if (!st.isFile()) return false;   // never open a FIFO or a device
   const f = headFacts(rec.file);
   if (f && ANIMATABLE.has(f.type)) return false;
+  if (f && f.width * f.height > MAX_PIXELS) return false;
   if (f && Math.max(f.width, f.height) <= SMALLER_SIDE) return false;   // already no larger than the copy would be
   if (st.size > SMALLER_OVER_BYTES) return true;
   return !!f && Math.max(f.width, f.height) > SMALLER_OVER_SIDE;
@@ -82,8 +89,11 @@ function runSips(file, out) {
 }
 
 let queue = Promise.resolve();
+/** Resolves when every copy queued so far is done (tests). */
+function settled() { return queue; }
 /** Make the smaller copy when the image wants one. Resolves to its path, or null. Never rejects. */
 function make(rec) {
+  if (!wanted(rec)) return Promise.resolve(null);   // checked again in the queue: the file can change while it waits
   const job = queue.then(async () => {
     if (!wanted(rec)) return null;
     const out = path.join(rec.dir, SMALLER_NAME);
@@ -97,6 +107,8 @@ function make(rec) {
       const f = headFacts(tmp);
       if (!f || f.type !== 'image/jpeg') return null;
       if (fs.statSync(tmp).size >= fs.statSync(rec.file).size) return null;
+      /* The upload was taken back while sips ran (the person left; server.js discardStored): write nothing into it. */
+      if (!fs.existsSync(path.join(rec.dir, 'record.json'))) return null;
       fs.renameSync(tmp, out);
       return out;
     } catch { return null; } finally {
@@ -109,4 +121,4 @@ function make(rec) {
   return Promise.race([job.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
-module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, wanted, smallerOf, make, setResizer, setWaitMs };
+module.exports = { SMALLER_NAME, SMALLER_OVER_BYTES, SMALLER_OVER_SIDE, SMALLER_SIDE, MAX_PIXELS, wanted, smallerOf, make, settled, setResizer, setWaitMs };
