@@ -1133,7 +1133,8 @@ final class BoardClient: ObservableObject {
         // Not while a press to this agent is in the air: one key and one paste never overlap (dmChoiceBlocksSend).
         // Not with the composer's files while another is still on its way to it: the message would go without it.
         // (Files sent again from a row are already on the Mac, and wait for nothing.)
-        let fromComposer = files.contains { f in attached[agent.session]?.contains(f) == true }
+        // By id (kosmos#10470 review 1): a file is the same file whatever caption it carries by now.
+        let fromComposer = files.contains { f in attached[agent.session]?.contains { $0.id == f.id } == true }
         guard Board.fitsBoard(said), files.count <= Board.maxFiles, !pressing.contains(agent.session),
               !fromComposer || uploading[agent.session, default: 0] == 0 else { return false }
         let ids = Set(files.map(\.id))

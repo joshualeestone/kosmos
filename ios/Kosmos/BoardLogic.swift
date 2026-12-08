@@ -2744,11 +2744,15 @@ enum Board {
     }
 
     // kosmos#10470: a caption as it is sent: one line (any run of spaces or line breaks is one space), at most
-    // captionMax characters, the Mac's own limit (engine/attachments.js MAX_CAPTION). The Mac cleans it again.
+    // captionMax code points, counted as the Mac counts them (engine/attachments.js MAX_CAPTION; review 1: not
+    // the letters a person sees, which can each be several). The Mac cleans it again.
     static let captionMax = 200
+    static func captionCut(_ s: String) -> String {
+        s.unicodeScalars.count <= captionMax ? s : String(String.UnicodeScalarView(s.unicodeScalars.prefix(captionMax)))
+    }
     static func captionClean(_ s: String) -> String {
         let one = s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
-        return String(one.prefix(captionMax)).trimmingCharacters(in: .whitespaces)
+        return captionCut(one).trimmingCharacters(in: .whitespaces)
     }
     // The captions of the files a message carries, by id; a file with none is left out.
     static func captions(of files: [Attached]) -> [String: String] {

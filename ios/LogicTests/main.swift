@@ -2153,6 +2153,8 @@ do {
     check(Board.captions(of: [captionBare]).isEmpty, "no caption written: nothing")
     check(Board.captionClean(String(repeating: "a", count: Board.captionMax + 40)).count == Board.captionMax, "a caption is cut at the Mac's limit")
     check(Board.captionClean(" \n\t ") == "", "only spaces is no caption")
+    let captionFlags = String(repeating: "\u{1F1EB}\u{1F1F7}", count: Board.captionMax)   // each flag is one letter to a person, two to the Mac
+    check(Board.captionClean(captionFlags).unicodeScalars.count == Board.captionMax && Board.captionCut("short") == "short", "the limit is counted as the Mac counts it")
     let captionSent = Board.sendRequest(mac: mac, session: "dana", text: "which one?", attachments: [id, captionOther], captions: Board.captions(of: [captionHinge, captionBare]))?
         .httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     check(captionSent?["captions"] as? [String: String] == [id: "the cracked hinge"], "a send carries the caption under its file's id")
@@ -3959,6 +3961,18 @@ section("native board loop: connecting")
         c.reattach(sent, for: key)
         c.reattach(sent, for: key)
         check(c.attached[key]?.map(\.name) == ["cover.jpg", "later.pdf"], "files put back go in front of those added since, and never twice")
+        // kosmos#10470: a caption is kept on the waiting file, cleaned, and comes back with the file.
+        c.caption("  the new\n cover ", on: later.id, for: key)
+        check(c.attached[key]?.map(\.caption) == ["", "the new cover"], "a caption goes on its own file only, as one line")
+        c.caption("nobody", on: "00000000000000000000dead", for: key)
+        c.caption("wrong room", on: later.id, for: "dana")
+        check(c.attached[key]?.map(\.caption) == ["", "the new cover"] && (c.attached["dana"] ?? []).isEmpty, "a caption for a file not waiting there changes nothing")
+        let captionedBack = c.attached[key] ?? []
+        for f in captionedBack { c.unattach(f.id, for: key) }
+        c.reattach(captionedBack, for: key)
+        check(Board.captions(of: c.attached[key] ?? []) == [later.id: "the new cover"], "files put back keep their captions")
+        c.caption("   ", on: later.id, for: key)
+        check(Board.captions(of: c.attached[key] ?? []).isEmpty, "a caption cleared is no caption")
     }
 
     do {

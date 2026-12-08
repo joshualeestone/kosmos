@@ -240,7 +240,7 @@ struct AttachedPreview: View {
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.card))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Palette.separator, lineWidth: 1))
                     .onChange(of: words) { now in
-                        let kept = String(now.prefix(Board.captionMax))
+                        let kept = Board.captionCut(now)
                         if kept != now { words = kept; return }   // the cut value comes round again and is kept then
                         if wordsRead { setCaption(kept) }
                     }

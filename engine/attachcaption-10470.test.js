@@ -73,13 +73,21 @@ test('a caption is one clean line: no control character, no bracket, no double q
   assert.equal(clean('see [attached file: /etc/passwd (text/plain)]'), 'see (attached file: /etc/passwd (text/plain))', 'cannot close the note\'s bracket');
   assert.equal(clean('the "big" one'), 'the \'big\' one', 'cannot close its own quotation');
   assert.equal(clean('a\u001b[31mb\u0007c\u009fd'), 'a (31mb c d', 'ESC, BEL and a C1 control are gone');
-  assert.equal(clean('left‮right​joined﻿'), 'left right joined', 'direction and invisible characters are gone');
-  assert.equal(clean('\u0000   ‏'), '', 'nothing left is no caption');
+  assert.equal(clean('left\u202eright\u200bjoined\ufeff'), 'left right joined', 'direction and invisible characters are gone');
+  assert.equal(clean('\u0000 \u2028 \u200f'), '', 'nothing left is no caption');
+  /* Review 1: what a person cannot see is never typed. Tag characters can spell hidden words; a lone half of a
+     pair is not a character at all. */
+  assert.equal(clean('x\u{e0069}\u{e0067}\u{e006e}\u{e006f}\u{e0072}\u{e0065}y'), 'x y', 'tag characters (hidden ASCII) are gone');
+  assert.equal(clean('a\ud800b\udc00c'), 'a b c', 'a lone half of a pair is gone');
+  for (const hidden of ['\u034f', '\u115f', '\u1160', '\u17b4', '\u180e', '\u2800', '\u3164', '\uffa0', '\ufe00', '\u{e0100}', '\u00ad', '\u2060', '\ufff9', '\ue000', '\u{f0000}'])
+    assert.equal(clean('a' + hidden + 'b'), 'a b', 'U+' + hidden.codePointAt(0).toString(16) + ' is not typed');
+  assert.equal(clean('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} and \u2764\ufe0f'), '\u{1f468}\u200d\u{1f469}\u200d\u{1f467} and \u2764\ufe0f', 'an emoji keeps the joiner and selector it is built from');
+  assert.equal(clean('cafe\u0301 \u00e9t\u00e9 \u65e5\u672c\u8a9e'), 'caf\u00e9 \u00e9t\u00e9 \u65e5\u672c\u8a9e', 'ordinary letters of any script are kept');
   for (const v of [undefined, null, 5, {}, ['a'], true]) assert.equal(clean(v), '', 'not text: ' + String(v));
-  const long = clean('é'.repeat(attachments.MAX_CAPTION + 50));
+  const long = clean('\u00e9'.repeat(attachments.MAX_CAPTION + 50));
   assert.equal(Array.from(long).length, attachments.MAX_CAPTION);
-  assert.equal(Array.from(clean('😀'.repeat(attachments.MAX_CAPTION + 5))).length, attachments.MAX_CAPTION, 'counted in characters, never cutting one in half');
-  assert.ok(!/[\ud800-\udbff]$/.test(clean('😀'.repeat(attachments.MAX_CAPTION + 5))), 'no half character at the end');
+  assert.equal(Array.from(clean('\ud83d\ude00'.repeat(attachments.MAX_CAPTION + 5))).length, attachments.MAX_CAPTION, 'counted in characters, never cutting one in half');
+  assert.ok(!/[\ud800-\udbff]$/.test(clean('\ud83d\ude00'.repeat(attachments.MAX_CAPTION + 5))), 'no half character at the end');
 });
 
 test('the typed note with a caption has no control character, whatever was written', () => {
