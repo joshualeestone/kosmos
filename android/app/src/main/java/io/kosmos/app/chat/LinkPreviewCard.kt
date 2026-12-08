@@ -142,7 +142,7 @@ fun DropPicturesOnLowMemory(pictures: LinkPreviewPictures<*>) {
 /** The pictures for one open chat, or for the rooms, on the phone: decoded as [LinkPreviewPictures.decodeBitmap]. */
 fun linkPreviewPictures(mac: String, cookie: suspend () -> String?, scope: CoroutineScope,
                         fetch: (BoardRequest, Int) -> BoardBytes): LinkPreviewPictures<ImageBitmap> =
-    LinkPreviewPictures(mac, cookie, scope, fetch, decode = LinkPreviewPictures::decodeBitmap)
+    LinkPreviewPictures(mac, cookie, scope, fetch, decode = LinkPreviewPictures.Companion::decodeBitmap)
 
 /**
  * The pictures for the cards of one open chat or room (the iPhone's BoardClient previewImages): fetched through the
