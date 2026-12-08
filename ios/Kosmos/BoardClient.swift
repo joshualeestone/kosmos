@@ -1330,6 +1330,13 @@ final class BoardClient: ObservableObject {
     func unattach(_ id: String, for session: String) {
         attached[session]?.removeAll { $0.id == id }
     }
+    // kosmos#10470: the caption written on a waiting file (its picture's sheet). Kept on the file, so it goes with
+    // the message that carries it and comes back with the file if that message did not go (reattach).
+    func caption(_ text: String, on id: String, for session: String) {
+        guard let i = attached[session]?.firstIndex(where: { $0.id == id }) else { return }
+        let clean = Board.captionClean(text)
+        if attached[session]?[i].caption != clean { attached[session]?[i].caption = clean }
+    }
     // kosmos#7093: files a room post took off the box at the press, back in front of any added since, when it did not
     // go (or may not have). The Mac still holds them, so nothing is uploaded again.
     func reattach(_ files: [Board.Attached], for key: String) {
@@ -1848,7 +1855,8 @@ final class BoardClient: ObservableObject {
 
     private func send(_ text: String, files: [Board.Attached], replyTo: String?, to session: String) async -> Board.SendResult {
         guard let held = admitted else { return .noAnswer }
-        guard let request = Board.sendRequest(mac: held.url, session: session, text: text, attachments: files.map(\.id), replyTo: replyTo) else { return .refused(nil) }
+        guard let request = Board.sendRequest(mac: held.url, session: session, text: text, attachments: files.map(\.id), replyTo: replyTo,
+                                              captions: Board.captions(of: files)) else { return .refused(nil) }
         let result = await env.send(request)
         return Board.sendResult(status: result?.1.statusCode ?? 0, body: result?.0)
     }
