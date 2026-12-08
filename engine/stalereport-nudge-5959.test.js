@@ -384,7 +384,11 @@ test('#9486 slice 11: the fresh read is taken once a sweep, only when a reminder
   let reads = 0;
   // The fresh roster also holds an agent started since the decision's reading (not ours, so never told), so the record's
   // live set (round 3) shows which roster it was built from.
-  const freshCards = [ray, sam].map((c) => ({ ...c })).concat([{ ...ray, sessionName: 'started-since-9486', isNamedOurs: false }]);
+  const later = fleet.install([fleet.stranger('started-since-9486', { state: 'needs_you' })]);
+  let since;
+  try { since = later.agents.find((c) => c.sessionName === 'started-since-9486'); } finally { later.restore(); }
+  assert.ok(since && since.isNamedOurs === false, 'CONTROL: the fleet gave a card that is not ours');
+  const freshCards = [ray, sam].map((c) => ({ ...c })).concat([{ ...since }]);
   const reminded = memReminded();
   const { sent, screens } = runFresh([ray, sam], reports, () => { reads += 1; return freshCards; }, { reminded });
   assert.equal(reads, 1, 'two reminders, one read');
