@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: awayunheld-9486
-diff_hash: 44ab91f5809e51fb3439f3f00e948036d34072feeb68bafad8efb7b7a5561344
+diff_hash: 656d540771475089ed5f91a74ebcd84d526bfe64c4726eced51b0cb02c3027d9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T13:33:17Z
+timestamp: 2026-12-08T13:47:18Z
 iterations: 2
 converged: true
 ---
@@ -28,3 +28,5 @@ Two blind rounds; round 2 found no bug.
 
 #### Controls run by the author (each turned a test red)
 - the blocking safeRoster() back on the route · safeRosterUnheld without after · startup no longer the at=startup ask
+
+- Rebased onto main 305eed8407 (07:47 CST 12-08) after slice 4 (#10015) merged: its test and this branch's were appended at the same place in server.sweeproster-unheld-9486.test.js; both kept. server.js has the reviewed patch id; the test file's added lines are identical, only their position moved. 74 tests pass, 0 fail.
