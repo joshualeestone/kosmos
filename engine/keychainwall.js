@@ -75,11 +75,12 @@
  * WHERE THE SETTING LIVES. `<store root>/agent-keychain-wall.json`, `{ "agents": ["<roster name>", ...] }`, matched
  * exactly (the name as the roster has it: the session's name without a `-discord` ending or a world's suffix; a
  * different case or a display name does not match, and nothing says so), in the store root the agent's own world
- * uses, beside the token-only list it is modelled on (sendertoken.tokenOnlyFor). No file, an unreadable file or
- * a wrong shape all read as nobody listed: the setting only ever narrows an agent, so failing toward off is
- * failing toward what every agent does today. A file that is THERE and cannot be read as a list of names (a stray
- * comma, an entry that is not a name)
- * is said in the log of every Codex, Grok and Gemini agent at its start, because the person who wrote it meant somebody.
+ * uses, beside the token-only list it is modelled on (sendertoken.tokenOnlyFor). For the wall, no file, an
+ * unreadable file or a wrong shape all read as nobody listed: the wall only ever narrows an agent, so failing toward
+ * off is failing toward what every agent does today. A file that is THERE and cannot be read as a list of names (a
+ * stray comma, an entry that is not a name) is said in the log of every Codex, Grok, Gemini and Antigravity agent at
+ * its start, because the person who wrote it meant somebody. For an Antigravity agent's home of its own (ownHomeFor)
+ * it is the other way round: a damaged file that mentions the agent's name stops it, since off would be your home.
  * The supervisor asks at every launch, so a change takes effect at the agent's next start and needs no plist
  * rewrite.
  */

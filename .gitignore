@@ -59,6 +59,7 @@ dist/
 # #3660: the connector is staged only by the bundle build. A copy here would make a checkout offer the hosted setup
 # assistant (remote.hostedAvailable), sending a developer's chat to the production coordinator.
 /bin/kosmos-tunnel
+/bin/kosmos-kc
 # #4408: throwaway modules the freshness tests load at the app root (removed after; this catches a killed run)
 /.probe-*/
 # kosmos#8930: the supervisor puts agent secrets in ${AGENT_WORKFORCE_DATA:-$_app}/launch-secrets, and from a source
