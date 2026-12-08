@@ -15,7 +15,10 @@ BoardLogic.swift messageBlocks, tableCells, tableAligns, tableSpoken, tableRowLa
   fence is a table (an unclosed fence runs to the end of the message); rows are padded or cut to the header's width;
   cells are trimmed as JavaScript's trim() trims.
 - Drawing: each column as wide as its widest cell, capped at 200 pt at the default text size and growing with it; cells
-  wrap inside that; each row as tall as its tallest cell. Header cells semibold on a tinted ground; every cell a hairline
+  wrap inside that; each row as tall as its tallest cell. On main (kosmos#9696, newer than the shell branch's base) a
+  table wider than the bubble's budget (the pane x 0.78 less the bubble's inset) first narrows its wider columns to one
+  common level, none under its longest word (in the style it is drawn in) or 72 pt; past those floors it scrolls. This
+  branch ports main's version. Header cells semibold on a tinted ground; every cell a hairline
   border; alignment from the separator. A table narrower than the bubble takes its own width; a wider one scrolls
   sideways inside the bubble and never widens it. Cells read inline Markdown as a sentence does.
 - VoiceOver: the table is one element: "Table: <headers>", then each row as "<header>: <cell>, ..." (empty cells
@@ -47,17 +50,25 @@ BoardLogic.swift messageBlocks, tableCells, tableAligns, tableSpoken, tableRowLa
   trim() differs: it keeps U+00A0, U+2007, U+202F and drops U+001C-U+001F).
 - The table is a custom Layout whose size depends only on its cells (the iPhone's TableCellsLayout and Angel's #9619
   call), inside horizontalScroll, which gives a narrow table its own width and a wide one the bubble's.
-- A bubble with a table is one TalkBack stop that says the message with tables read as rows (Chat.messageSpoken) and
-  carries the bubble's actions; its links are offered as "Open link to <host>" actions there, as the iPhone's bubble
+- A bubble with a table is one TalkBack stop that says the message with tables read as rows (ChatMarkdown.messageSpoken)
+  and carries the bubble's actions; its links are offered as "Open link to <host>" actions there, as the iPhone's bubble
   does, because the pieces' own link stops are cleared with the pipes. A message without a table is unchanged.
-- After Kano's #10443 (the bubble's label says who and when) merges, its words come from Chat.messageSpoken so a table
-  is read as rows there too; done in this branch's rebase onto it.
+- Kano's #10443 (merged, 92c49856f6) gives the bubble a label saying who and when. Its words now come from
+  ChatMarkdown.messageSpoken (the same words as before for a message with no table), so a table is read as rows there.
+  The bubble sets that one label on its own node, beside its actions, and clears its pieces on a node inside it, so the
+  label and the actions are never on a node that also clears (which would leave which label wins to modifier order).
 - Italics follow the board's regexes (pjInline), which agree with the iPhone's system reader on ordinary text; the
   edge cases where Apple's CommonMark reader differs (nested or intraword emphasis) are named, not chased.
 
-Weakest part: TalkBack heard on a device or only read from the layout dump, and the links in a table message becoming
-actions rather than stops (a deliberate difference from the rest of Android's bubbles, matching the iPhone).
+Weakest part: TalkBack is read from the layout dump, not heard on a device, and the links in a table message become
+actions rather than stops (a deliberate difference from the rest of Android's bubbles, matching the iPhone). Column
+widths are the iPhone's rule, but measured with Android's fonts, so a table wraps at slightly different words.
 
 ## Verified
 
-- (to be filled from the build and device run)
+- At 24f1d1d386 (before the rebase): Gradle 884/0; device CHECKS_WRONG 0, FATAL 0, but the shots showed words split
+  inside narrowed columns ("Sectio n", "Tuesda y"). A diagnostic run logged the widths: those columns were at their own
+  natural width (72.8 and 77.0 dp), not narrowed, so a cell laid out at exactly its intrinsic width wrapped its last
+  letter. Fixed at 35610c22fd (one pixel over each cell, floors measured in the drawn style): 884/0, CHECKS_WRONG 0,
+  no split word in any shot.
+- Rebased onto 92c49856f6 (Kano's #10443): to be measured.

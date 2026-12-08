@@ -81,6 +81,16 @@ has tables "The two drafts, side by side:" YES
 has tables "Table: Section, What changes, Who, When, Status. Section: Intro" YES
 has tables "| Draft |" no
 has tables "*side by side*" no
+# One TalkBack stop for the table bubble, with who wrote it and when first (Chat.bubbleSpoken), never a second one.
+python3 - "$OUT/tables.xml" "$OUT/wrong" <<'PY2'
+import sys,re,html
+x=open(sys.argv[1]).read()
+ds=[html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1)) for n in re.findall(r'<node [^>]*>',x)]
+hits=[d for d in ds if 'Table: Draft' in d]
+ok = len(hits)==1 and hits[0].startswith('Dana, ')
+print("  nodes saying the narrow table: %d, first words %r (expect 1, starting 'Dana, ')%s" % (len(hits), hits[0][:24] if hits else None, "" if ok else "  WRONG"))
+if not ok: open(sys.argv[2],'a').write("tables: one stop with who and when\n")
+PY2
 # The wide table's bubble stays within the bubble's widest (78% of the screen); it scrolls instead of widening.
 B=$(box tables "Table: Section"); echo "  wide bubble bounds: $B (screen $WIDTH)"
 if [ "$B" != NONE ]; then
