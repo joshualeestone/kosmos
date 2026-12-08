@@ -37,6 +37,12 @@ on:
       - ".github/workflows/ios.yml"
 permissions:
   contents: read
+# #6742: every workflow carries this at its top level, so a board a workflow starts can never send a real install
+# ping. This file starts no board; the guard (tools/test-ci-created-url-6742.sh) asks it of every workflow file, so a
+# later step that does start one is covered from its first line.
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
 jobs:
   start:
     name: ui-ready label starts the iPhone UI jobs
