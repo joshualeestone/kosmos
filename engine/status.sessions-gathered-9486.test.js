@@ -280,7 +280,9 @@ test('kosmos#9486 slice 14: the status route refills the session list after its 
   const between = src.slice(gather, src.lastIndexOf('\n', refill)).split('\n').slice(1).join('\n')
     .replace(/^\s*let launchProbes = null;\s*$/m, '')
     .replace(/^\s*try \{ launchProbes = await create\.launchProbesForStatus\([^\n]*$/m, '');
-  assert.doesNotMatch(between, /^\s*(const|let|if|for|try)\b/m, 'the build reads something between the gather and the refill');
+  // Review 12-08 round 2: any code line at all (a bare await, an assignment, a loop), not only declarations.
+  const codeLines = between.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l));
+  assert.deepEqual(codeLines, [], 'the build does something between the gather and the refill');
   const staleness = src.indexOf('instructions.staleness(a.sessionName', cards);
   assert.ok(staleness > cards && staleness - cards < 8000, 'CONTROL: the staleness read is not in the card build');
 });

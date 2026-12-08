@@ -9852,7 +9852,8 @@ const server = http.createServer(async (req, res) => {
          held its loop 8.9 s in one night). Each card's staleness reads the session list (status.sessionText), kept
          SESSION_CACHE_MS. The gather fills it off the board's thread, but a gather slowed by load ends after it has aged,
          and the first card then refilled it with a blocking list-sessions. Refilled here off the thread once it is over
-         SESSION_REFILL_WITHIN_MS old (review 1: a margin, so a card a moment later does not find it aged), and here,
+         SESSION_REFILL_WITHIN_MS old (review 1: a margin, so the list has about 1 s of the card build left before it ages; a
+         build slower than that makes at most one blocking read per poll, review 12-08), and here,
          right after the gather and after slice 16's probe wait (blind review 12-08: the probe can wait up to 1 s, which would age the list past its margin), so everything read below (the removal records too, review 1) is read after the wait. */
       try { await require('./engine/status').sessionsRefill(); } catch { /* the cards read it as before */ }
       // Attach what each agent says it is holding. Read here rather than in the
