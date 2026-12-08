@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketscreen-10403
-diff_hash: f9a4e465c0f7fecf8bbd4b24a0c009c2fa9ae7dec47547cce935d9267c6dc098
+diff_hash: ef489263d19f474922cee4281e1fbf79b02636f22497a944ced1c3547f19e79a
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-07T22:53:14Z
@@ -125,3 +125,10 @@ going elsewhere with the switch on, Add disabled for a workflow team with guided
 - PUT refuses an agent token in header and body, with a control that the person's PUT works (5, 6, 8)
 - Tiles are injection-safe: esc/textContent, icon and colour only from fixed sets, a planted-markup arm (4, 5, 7, 8)
 - Back destinations recorded on entry, stale list marked rather than dropped (6, 7, 8)
+
+### After the base merged (rebase, no line changed)
+The review ran with this branch stacked on marketfields-10403 (PR #10412), so the hash above was first taken over both
+branches' commits (f9a4e465...). #10412 merged, and this branch was rebased onto main (82ee1ddf06): git range-diff of the 17
+marketscreen commits, old against new, reads `=` for all 17, so no line of this branch changed. The hash was recomputed
+over this branch alone against that main. Not re-reviewed: nothing to review changed.
+
