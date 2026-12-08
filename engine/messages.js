@@ -3068,18 +3068,20 @@ function personNote(word, wokeNone) {
      here. Every other question is asked in whichever room the person posts in, because it has no room of its own and
      missing it is the stale marker this card is about: one that names no project; one whose project was only carried
      from an earlier report (projectInferred, which server.js clearLeftovers and the recommender also read as not
-     named); and one that names something that is no project the member is on (the route keeps the agent's own words,
-     so it may be a project's name, or a project it has left).
+     named); and one that names something that is no live project the member is on (the route keeps the agent's own
+     words, so it may be a project's name, a project it has left, or one archived since).
    - Not when the post is a reply to that member's own post: the person answered the agent directly, as before.
    - ONCE per question, shared with the direct conversation's note (chat.dmQuestionTold: the agent and when it asked,
      and again after six hours), so a busy room does not ask at every post, and a question already asked about in the
      direct conversation is not asked about again here.
    Returns { <member>: { askedAt, note } }. Never throws: a report that cannot be read asks nothing. */
-function memberOfProject(projectId, name) {
+/* The raw record (readAll), not get(): get() describes the whole project (tasks, posts, parent) for one membership
+   read, inside the person's post. An ARCHIVED project is no room any more (projects.js counts membership the same
+   way), so a question that named one is asked about in the rooms that are left. */
+function memberOfLiveProject(projectId, name) {
   try {
-    const p = require('./projects').get(projectId);   // lazy: projects requires this module
-    // get() describes each member as a card; a raw record keeps the session names.
-    return Boolean(p && Array.isArray(p.agents) && p.agents.some((m) => m === name || (m && m.sessionName === name)));
+    const p = require('./projects').readAll().find((x) => x && x.id === projectId);   // lazy: projects requires this module
+    return Boolean(p && p.archived !== true && Array.isArray(p.agents) && p.agents.includes(name));
   } catch { return false; }
 }
 function standingQuestionAsks({ projectId, to, answered, nowMs }) {
@@ -3092,7 +3094,7 @@ function standingQuestionAsks({ projectId, to, answered, nowMs }) {
       const r = selfreport.read(name);
       if (!r || r.found !== true || r.state !== 'needs_you' || selfreport.isAutoPermissionWait(r) || !r.askedAt) continue;
       if (typeof r.project === 'string' && r.project && r.project !== projectId && r.projectInferred !== true
-        && memberOfProject(r.project, name)) continue;
+        && memberOfLiveProject(r.project, name)) continue;
       if (chat.dmQuestionTold(name, r.askedAt, nowMs)) continue;
       const words = r.because || (r.held === true ? (r.on || (r.owner ? 'a question for ' + r.owner : null)) : null);
       const note = chat.dmStandingQuestionNote(words, { held: r.held === true, room: true });
