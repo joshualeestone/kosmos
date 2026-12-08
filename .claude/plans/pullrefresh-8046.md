@@ -70,5 +70,5 @@ lifted, not stretched. RESOLVED.
 Known and accepted: while a pull's read is out, or with the search row open, the connection takes nothing, so a drag
 past the end shows the system's stretch there, as the iPhone's list still bounces then. Rejected: turning the chat's
 overscroll off (LocalOverscrollConfiguration), which would take the stretch from every other drag too.
-Not checked on a device: the haptic tick on arming (the AVD has no vibrator to observe); it is the same
+Not checked on a device: the haptic tick on arming (a tick shows in no screenshot or log here); it is the same
 performHapticFeedback the chat's long press uses.
