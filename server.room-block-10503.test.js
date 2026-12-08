@@ -58,7 +58,9 @@ test.before(async () => {
   const row = (invite_id, member, label) => ({ invite_id, member, label, created_at: 1700000000, expires_at: 1700604800 });
   fs.writeFileSync(path.join(store.ROOT, 'fed-invites.json'), JSON.stringify({ [pid]: [
     row('i-g', 'acctG', 'Gail from sales'), row('i-h', 'acctH', 'Hal, the plumber'), row('i-n', 'acctN', 'Nia (design)'),
-  ] }));
+  ],
+  // acctU is labelled only in ANOTHER project: a block in this room must not take that project's label.
+  'p-other-10503': [row('i-u', 'acctU', 'Uma, other project')] }));
 });
 test.after(() => {
   try { server.closeAllConnections(); server.close(); } catch { /* down */ }
@@ -96,7 +98,7 @@ test('#10503: the owner\'s label is used even when the guest gave a name of thei
   assert.equal(listed('acctN'), 'Nia (design)');
 });
 
-test('#10503: with no label the sender\'s own name is kept, as before (CONTROL)', async () => {
+test('#10503: with no label in this room the sender\'s own name is kept, even when another project labels them (CONTROL)', async () => {
   const u = await block('x-u');
   assert.equal(u.status, 200);
   assert.equal(u.json.name, 'someone who joined');
