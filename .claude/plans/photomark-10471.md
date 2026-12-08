@@ -80,3 +80,13 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
 - The failure line is always laid out (shown by opacity), so it never resizes the canvas.
 - Wording: "to show which part they mean" (the agent's note) and "Draw on the photo to show which part you mean"
   (the hint): a photo may come with no question at all.
+
+## Decided in review 4 (Sonnet)
+- Its MAJOR could not be settled without a device: whether PencilKit records strokes through the overridden
+  `undoManager`, and whether `canUndo` is true when the delegate is told. Made true either way: Undo is enabled while
+  there is a mark or a step, and `undoStep()` takes the canvas's own step when there is one, else the last stroke. The
+  state is read once more on the next turn of the main queue.
+- Clear's undo registers its redo. The failure line is one line at any text size (scaled down), so its height is
+  fixed.
+- On a device, still to be seen: a stroke then Undo removes it; Clear then Undo restores; turning the phone keeps the
+  marks on the photo.
