@@ -56,6 +56,14 @@ kept on the waiting file as it is typed (`BoardClient.caption`). `Board.sendRequ
 - Round 3 (Sonnet, whole branch): 0 blockers, 1 warning, 3 nits. Its sweep of every code point in four positions
   (4,456,448 inputs) found no control, bracket, quote, lone half or over-long result. Fixed: the raw cut (a pattern
   ran 49 seconds on 200,000 joiners), a joiner at a word's end is kept (Malayalam), two comments.
+- Round 4 (Opus, whole branch): 0 blockers, 0 warnings, 3 nits. Converged; no code changed after it. Its probes:
+  4 MB of any repeated character or pair cleans in about a millisecond; the code point sweep and 300,000 random
+  hostile strings gave no forbidden output. The three nits, left as they are and written here so nobody rediscovers
+  them: (1) only a run of the SAME joiner is collapsed, so a mixed run of the three survives after one seen
+  character (collapsing any run would break emoji that are a selector then a joiner); the comment's "kept only
+  after something seen" is true, its "never says what the person did not see" overstates by that much. It cannot
+  spell words, close the bracket or carry a control. (2) chat.js cuts at a literal 200 where attachments.js has
+  MAX_CAPTION; raise both together. (3) the test's time bound cannot be the line that fails; the equality above it is.
 
 ## Evidence
 
