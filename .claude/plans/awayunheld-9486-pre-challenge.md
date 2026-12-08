@@ -30,3 +30,4 @@ Two blind rounds; round 2 found no bug.
 - the blocking safeRoster() back on the route · safeRosterUnheld without after · startup no longer the at=startup ask
 
 - Rebased onto main 305eed8407 (07:47 CST 12-08) after slice 4 (#10015) merged: its test and this branch's were appended at the same place in server.sweeproster-unheld-9486.test.js; both kept. server.js has the reviewed patch id; the test file's added lines are identical, only their position moved. 74 tests pass, 0 fail.
+- Re-reviewed 1 blind round on the resolution (Sonnet, 07:48 CST 12-08): no findings. The slice 17 test is byte-identical to before the rebase, main's slice 4 test is intact and closed, and the route change still matches its pin against main's current server.js.
