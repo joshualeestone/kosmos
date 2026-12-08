@@ -29063,7 +29063,8 @@ const server = http.createServer(async (req, res) => {
         if (!own) { try { own = bm.isOwn(row, bm.ownAccounts(messages.record().rows)); } catch { own = false; } }
         if (own) { sendJson(res, 409, { error: 'that message is from your own account, on another of your computers' }); return; }
         /* kosmos#10503: the Blocked list (Settings, Your Profile) names the person by the owner's own label for that account
-           when there is one, the label the room shows as invited_as (fedmembers.labelsFor, keyed the same way the room reads
+           in the room it was blocked from, when there is one (the block covers every room; the name is this room's label,
+           and a later block from another room replaces it), the label the room shows as invited_as (fedmembers.labelsFor, keyed the same way the room reads
            it). The sender's claim is the fallback: a guest with no name arrives as "someone who joined", and two of them
            blocked would otherwise be two identical lines. */
         let name = row.from;
