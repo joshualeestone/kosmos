@@ -1,0 +1,89 @@
+'use strict';
+/**
+ * kosmos#10422, the Windows report hook: a session whose startup report could not reach the board is told "reporting is
+ * OFF". When the board later takes one of its prompt reports, the session is told once that reporting is on again.
+ * Driven through main() with stand-in proofs and fetches, as engine/kosmos-report-hook.lost-9422.test.js does.
+ *   node --test engine/kosmos-report-hook.backon-10422.test.js
+ */
+require('../test-support/tmpscope');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-backon-10422-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;   // never the real board.token
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const hook = require('./kosmos-report-hook');
+
+const BOARD = 'BOARDTOKEN_10422_' + 'e'.repeat(32);
+const AGENT = 'cd'.repeat(16);
+const ENV = { KOSMOS_AGENT_TOKEN: AGENT };
+const evt = (name, source) => JSON.stringify({ hook_event_name: name, session_id: 's', ...(source ? { source } : {}) });
+const reply = (body, status) => ({ ok: (status || 200) < 300, status: status || 200, text: async () => body });
+const DOWN = async () => { throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }); };
+const UP = async (u) => (String(u).includes('/api/report') ? reply('{"recorded":true}') : reply('', 204));
+
+/* One hook run in the given throttle folder, against a board that is down or up; returns what it printed. */
+async function run(event, throttleDir, fetchImpl, source) {
+  let out = '';
+  await hook.main({
+    input: evt(event, source), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD, platform: 'win32', ppid: 10422,
+    throttleDir, now: () => 1000, stdout: (s) => { out += s; }, retryPauseMs: 5, sleep: async () => {},
+    proveBoard: async () => true, fetchImpl,
+  });
+  return out;
+}
+const told = (out) => { const l = out.split('\n').find((x) => x.includes('hookSpecificOutput')); return l ? JSON.parse(l).hookSpecificOutput : null; };
+const marked = (dir) => fs.readdirSync(dir).some((f) => f.endsWith('.reportoff'));
+
+test('kosmos#10422: a session that started with the board down is told reporting is on once the board takes a prompt', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  const start = told(await run('SessionStart', dir, DOWN, 'startup'));
+  assert.ok(start && /reporting is OFF/.test(start.additionalContext), 'premise: the startup said OFF: ' + JSON.stringify(start));
+  assert.ok(marked(dir), 'no mark was left: ' + fs.readdirSync(dir).join(', '));
+  const h = told(await run('UserPromptSubmit', dir, UP));
+  assert.ok(h, 'the prompt after the board came up told the session nothing');
+  assert.equal(h.hookEventName, 'UserPromptSubmit');
+  assert.equal(h.additionalContext, hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE);
+  assert.equal(marked(dir), false, 'the mark stayed');
+  assert.equal(told(await run('UserPromptSubmit', dir, UP)), null, 'told twice');
+});
+
+test('kosmos#10422: while the board stays down, a prompt does not say reporting is on, and the mark waits', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', dir, DOWN, 'startup');
+  const h = told(await run('UserPromptSubmit', dir, DOWN));
+  assert.ok(!h || !h.additionalContext.includes(hook.BACK_ON_SENTENCE), 'said ON while the board was down');
+  assert.ok(marked(dir), 'the mark went before reporting came back');
+});
+
+test('kosmos#10422 CONTROL: a startup that reached the board leaves no mark, and a prompt says nothing about reporting', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', dir, UP, 'startup');
+  assert.equal(marked(dir), false);
+  const h = told(await run('UserPromptSubmit', dir, UP));
+  assert.ok(!h || !h.additionalContext.includes('reporting is ON'), JSON.stringify(h));
+});
+
+test('kosmos#10422: a new session or a session end drops the last session\'s mark', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', dir, DOWN, 'startup');
+  assert.ok(marked(dir), 'premise: a mark was left');
+  await run('SessionEnd', dir, UP);
+  assert.equal(marked(dir), false, 'a session end kept the mark');
+  await run('SessionStart', dir, DOWN, 'startup');
+  assert.ok(marked(dir), 'premise: marked again');
+  await run('SessionStart', dir, UP, 'clear');
+  assert.equal(marked(dir), false, 'a /clear that reached the board kept the last session\'s mark');
+});
+
+test('kosmos#10422: a lost turn end at the same prompt is told in the same one object, after the reporting-on sentence', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', dir, DOWN, 'startup');
+  fs.writeFileSync(path.join(dir, hook.throttleKey(ENV, 10422) + '.reportlost'), 'idle not delivered: test');
+  const out = await run('UserPromptSubmit', dir, UP);
+  assert.equal(out.split('\n').filter((x) => x.includes('hookSpecificOutput')).length, 1, 'more than one object: ' + out);
+  const h = told(out);
+  assert.ok(h.additionalContext.startsWith(hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE + ' Your last report'), h.additionalContext);
+  assert.equal(marked(dir), false);
+});
