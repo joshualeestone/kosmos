@@ -77,8 +77,9 @@ final class EndPullUITests: XCTestCase {
 
     // A chat long enough to fill the screen: the list bounces back under the dots, and stays where it was.
     // kosmos#10477: the read is held 20 s, not 10: on a loaded hosted simulator the checks below ran past a 10 s read and found
-    // the dots rightly gone (their frame read -inf). Twice the window, for 10 s more on half 2/2 (#10345 is its limit); the
-    // wait for the dots to go allows the longer hold.
+    // the dots rightly gone (their frame read -inf). 20 s is also the most a hold can give: PullRefreshLogic.longestHold ends
+    // every read at 20 s, so a larger number here changes nothing. It costs 10 s in each arm's half 2/2 (#10345 is their
+    // limit); the wait for the dots to go allows the longer hold.
     func testALongChatPullBouncesBackUnderTheDots() {
         let app = launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_PULL_SECONDS": "20"])
         let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
@@ -99,6 +100,9 @@ final class EndPullUITests: XCTestCase {
         XCTAssertLessThanOrEqual(landed, before + 20, "the list landed below where it opened, " + waited)
         XCTAssertGreaterThanOrEqual(landed, before - 160, "the list did not bounce back, " + waited)
         if before - landed > 20 { print("UI-NOTE kosmos#8072: the long chat landed \(Int(before - landed)) pt above where it opened") }
+        // kosmos#10477: the dots are still up here, or the checks below would blame the app (a working line back, a -inf place)
+        // for a read that simply ended first on a loaded simulator.
+        XCTAssertTrue(dots(app).exists, "the dots went before their place was read, " + waited)
         if UIKitListArm.on {
             // kosmos#8283: on the UIKit list the working line is drawn over the strip above the box, in the room the dots rest in,
             // so it is taken away while they show. The dots rest clear of the newest message above them (its whole bubble, the
@@ -106,8 +110,6 @@ final class EndPullUITests: XCTestCase {
             XCTAssertFalse(working.exists, "the working line shows under the dots")
             let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You' AND label CONTAINS 'Message 260 of 260'")).firstMatch
             XCTAssertTrue(bubble.exists, "CONTROL: the newest message's bubble was not found")
-            // kosmos#10477: a read after the dots went says so in words (a loaded simulator read -inf here).
-            XCTAssertTrue(dots(app).exists, "the dots went before their place was read, " + waited)
             let dot = dots(app).frame, above = dot.minY - bubble.frame.maxY, below = Self.box(app).frame.minY - dot.maxY
             let said = "\(above) under the newest message's bubble, \(below) above the box"
             print("UI-NOTE kosmos#8283 uikit: dots " + said)
@@ -120,7 +122,6 @@ final class EndPullUITests: XCTestCase {
         } else {
             // The lazy list keeps its working line's row (kosmos#8283): clear of the working line, and of the box and its fade.
             XCTAssertTrue(working.exists, "CONTROL: no working line, so this checks no gap")
-            XCTAssertTrue(dots(app).exists, "the dots went before their place was read, " + waited)
             let dot = dots(app).frame, above = dot.minY - working.frame.maxY, below = Self.box(app).frame.minY - dot.maxY
             XCTAssertGreaterThanOrEqual(above, 8, "the dots hang off the working line: \(above) above, \(below) below")
             XCTAssertGreaterThanOrEqual(below, 18, "the box's fade cuts the dots: \(above) above, \(below) below")
