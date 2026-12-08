@@ -45,6 +45,17 @@ function readPresence(name) {
    its own, and the old one's stop must not erase it. Claim by rename, then decide, as clearState does. A rename that
    fails for another reason (the board reading the file at that moment) leaves the record; once this process has
    exited its pipe and pid are gone, so the reader judges it dead, which is true. */
+/* kosmos#10375: the Kosmos version `name`'s supervisor started on, from its presence record: a string, or null when
+   the record names none (a supervisor that started before records carried it, so older than this code), or undefined
+   when there is no valid record (no live supervisor to ask about). A supervisor keeps the code it started with until
+   it restarts: an update moves only the board and the supervisors started after it. */
+function startedOnVersion(name) {
+  if (!readPresence(name)) return undefined;
+  let rec;
+  try { rec = JSON.parse(fs.readFileSync(presencePath(name), 'utf8')); } catch { return undefined; }
+  return rec && typeof rec.app === 'string' && rec.app ? rec.app : null;
+}
+
 function clearPresence(name, ownerPid) {
   const at = presencePath(name);
   /* Read first: a record that already names someone else is never claimed, so a failed put-back cannot lose it. */
@@ -77,6 +88,12 @@ function clearPresence(name, ownerPid) {
  * that happens before it listens, no record is written, so the agent falls back to the state-file rule. (An error
  * after listening leaves the record, which the reader's pipe and pid rules then judge.)
  */
+/* kosmos#10375: the version this process loaded (read once, at the supervisor's start). opts.appVersion is a test seam. */
+function appVersionOf(o) {
+  if (typeof o.appVersion === 'string') return o.appVersion;
+  try { return String(require('../package.json').version || ''); } catch { return ''; }
+}
+
 function start(name, opts) {
   const o = opts || {};
   const onProblem = typeof o.onProblem === 'function' ? o.onProblem : () => {};
@@ -122,7 +139,7 @@ function start(name, opts) {
   try {
     server.listen(pipe, () => {
       if (stopped) return;
-      const text = JSON.stringify({ v: PRESENCE_VERSION, pid: process.pid, pipe });
+      const text = JSON.stringify({ v: PRESENCE_VERSION, pid: process.pid, pipe, app: appVersionOf(o) });   // kosmos#10375: app
       /* One retry, 50 ms later on a timer (never blocking this process's loop): a rename over a file the board is reading can fail. */
       const tryWrite = (attempt) => {
         if (stopped || wrote) return;
@@ -200,4 +217,4 @@ function presenceByName(opts) {
   return out;
 }
 
-module.exports = { PRESENCE_VERSION, PRESENCE_EXT, PIPE_PREFIX, presencePath, readPresence, clearPresence, start, presenceByName };
+module.exports = { PRESENCE_VERSION, PRESENCE_EXT, PIPE_PREFIX, presencePath, readPresence, clearPresence, start, presenceByName, startedOnVersion /* kosmos#10375 */ };

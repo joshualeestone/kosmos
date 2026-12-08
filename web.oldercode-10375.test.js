@@ -1,0 +1,64 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits
+/**
+ * kosmos#10375: an agent whose supervisor started before Kosmos last updated (card.olderCode) gets one sentence on its
+ * page and the shared Restart, like #5333's lost link. The block is cut out of paintDetailState and RUN against a stub
+ * document; the markup, the empty-message rule, the clear-on-open and the detail rail are source pins.
+ *   node --test web.oldercode-10375.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+
+const RAW = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+const START = "  const oldCode = document.getElementById('d-oldcode');";
+const END = '  /* #5668: the token-only guard';
+const at = RAW.indexOf(START);
+assert.ok(at > -1, 'the kosmos#10375 block vanished from paintDetailState');
+const BLOCK = RAW.slice(at, RAW.indexOf(END, at));
+
+function stubDoc() {
+  const els = {
+    'd-oldcode': { hidden: true },
+    'd-oldcode-text': { textContent: '' },
+    'd-oldcode-restart': { dataset: { restartAgent: '' } },
+  };
+  return { els, getElementById: (id) => els[id] || null };
+}
+/* eslint-disable-next-line no-new-func */
+const paint = new Function('document', 'card', 'a', BLOCK);
+const run = (card, a) => { const d = stubDoc(); paint(d, card, a); return d.els; };
+const A = { name: 'Raph', sessionName: 'raph', state: 'idle' };
+const SAY = 'Raph is still running the version of Kosmos it started with, from before the last update, so recent fixes have not reached it. Restart it to bring it up to date.';
+
+test('kosmos#10375: a card with olderCode shows the sentence and aims Restart at this agent', () => {
+  const els = run({ olderCode: true }, A);
+  assert.equal(els['d-oldcode'].hidden, false);
+  assert.equal(els['d-oldcode-text'].textContent, SAY);
+  assert.equal(els['d-oldcode-restart'].dataset.restartAgent, 'raph');
+});
+
+test('kosmos#10375 CONTROL: absent, false or a non-boolean shows nothing', () => {
+  for (const card of [{}, { olderCode: false }, { olderCode: 'yes' }, null]) assert.equal(run(card, A)['d-oldcode'].hidden, true, JSON.stringify(card));
+});
+
+test('kosmos#10375: not on a stopped, signed-out or restarting agent (each has its own remedy, or is already restarting)', () => {
+  for (const state of ['stopped', 'auth_failed', 'restarting']) assert.equal(run({ olderCode: true }, { ...A, state })['d-oldcode'].hidden, true, state);
+  assert.equal(run({ olderCode: true }, { ...A, state: 'working' })['d-oldcode'].hidden, false, 'CONTROL: a working agent shows it');
+});
+
+test('kosmos#10375: the field is read with `in` first (a strict card object throws on a blind read)', () => {
+  const strict = new Proxy({}, { get(t, k) { if (!(k in t)) throw new Error('blind read of ' + String(k)); return t[k]; }, has: (t, k) => k in t });
+  assert.equal(run(strict, A)['d-oldcode'].hidden, true);
+});
+
+test('kosmos#10375: markup, empty-message rule, clear on open and the detail rail (source pins); no em dash', () => {
+  assert.match(RAW, /<p class="fhint detail-linklost" id="d-oldcode" hidden><span id="d-oldcode-text"><\/span><br>/);
+  assert.match(RAW, /id="d-oldcode-restart"[^>]*data-restart-agent=""[^>]*data-restart-note="d-oldcode-msg"/);
+  assert.match(RAW, /<div class="fmsg" id="d-oldcode-msg" role="status" aria-live="polite"><\/div>/);
+  assert.match(RAW, /#d-oldcode-msg:empty/);
+  assert.match(RAW, /const om = document\.getElementById\('d-oldcode-msg'\); if \(om\) om\.textContent = '';/);
+  assert.match(RAW, /const DRAIL_NEEDS = \[[^\]]*'d-oldcode'/);
+  assert.doesNotMatch(BLOCK, /—/);
+});

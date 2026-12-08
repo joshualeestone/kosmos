@@ -13463,7 +13463,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
    OUT OF FLOW instead (review 1: its parent .dtext is a flex column with a gap, and any in-flow item, even at zero
    height, is charged that gap, 4px on a sideways phone DM). Written into, it is an ordinary line again. */
 #rst-modal.rst-newconv #rst-cost, #rst-modal.rst-newconv #rst-list { display: none; }   /* kosmos#9817: see openRestartModal */
-#d-linklost-msg:empty, #d-newconv-msg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0;
+#d-linklost-msg:empty, #d-newconv-msg:empty, #d-oldcode-msg:empty { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0;
                         overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* #5977 (Mona Lisa's review): first run's Qwen row reads as available (it is, in Settings), not as Coming soon;
    on Windows, where it is not offered yet, it takes the Coming soon look again. */
@@ -14236,6 +14236,12 @@ window.kosmosMeasureScrollbarWidth();
       <p class="fhint detail-linklost" id="d-newconv" hidden><span id="d-newconv-text"></span><br>
         <button type="button" class="btn" id="d-newconv-go" style="margin-top:8px;" data-restart-agent="" data-restart-new-conversation="1" data-restart-note="d-newconv-msg">Start a new conversation</button></p>
       <div class="fmsg" id="d-newconv-msg" role="status" aria-live="polite"></div>
+      <!-- kosmos#10375: a Windows agent whose supervisor started on another Kosmos version than the board runs
+           (card.olderCode) keeps that code until it restarts, so recent fixes do not reach it. One sentence and the
+           one remedy, the shared restart confirm. Shown ONLY while the card says so. -->
+      <p class="fhint detail-linklost" id="d-oldcode" hidden><span id="d-oldcode-text"></span><br>
+        <button type="button" class="btn" id="d-oldcode-restart" style="margin-top:8px;" data-restart-agent="" data-restart-note="d-oldcode-msg">Restart</button></p>
+      <div class="fmsg" id="d-oldcode-msg" role="status" aria-live="polite"></div>
       <!-- #5668: a token-only agent whose last guard run was not whole (with the reason), or whose denied paths are past
            what the sandbox is known to take (its commands may stop running). Shown only then; a guarded agent shows nothing. -->
       <p class="fhint detail-tokenguard" id="d-tokenguard" hidden></p>
@@ -50599,6 +50605,23 @@ function paintDetailState(card) {
       if (b && b.dataset.restartAgent !== a.sessionName) b.dataset.restartAgent = a.sessionName;
     }
   }
+  /* kosmos#10375: this agent's supervisor started before Kosmos last updated (the card's own field, never a sentence
+     read). Not beside "Start this agent" or the sign-in button: those states have their own remedy. Written only when
+     it changes (this runs every poll). */
+  const oldCode = document.getElementById('d-oldcode');
+  if (oldCode) {
+    const on = !!(card && typeof card === 'object' && 'olderCode' in card && card.olderCode === true)
+      && a.state !== 'stopped' && a.state !== 'auth_failed' && a.state !== 'restarting';
+    if (oldCode.hidden === on) oldCode.hidden = !on;
+    if (on) {
+      const words = a.name + ' is still running the version of Kosmos it started with, from before the last update,'
+        + ' so recent fixes have not reached it. Restart it to bring it up to date.';
+      const t = document.getElementById('d-oldcode-text');
+      if (t && t.textContent !== words) t.textContent = words;
+      const b = document.getElementById('d-oldcode-restart');
+      if (b && b.dataset.restartAgent !== a.sessionName) b.dataset.restartAgent = a.sessionName;
+    }
+  }
   /* #5668: the token-only guard's last run (card.tokenGuard, from the record every run writes). Written only when it
      changes (this runs every poll). The words are built here, not in a helper, because page tests lift this function. */
   const tg = document.getElementById('d-tokenguard');
@@ -56086,6 +56109,7 @@ async function loadRemoval(sessionName, { fromPoll = false } = {}) {
   if (!fromPoll) {
     document.getElementById('d-restart-msg').textContent = '';
     { const lm = document.getElementById('d-linklost-msg'); if (lm) lm.textContent = ''; }   // #5333 round 9
+    { const om = document.getElementById('d-oldcode-msg'); if (om) om.textContent = ''; }   // kosmos#10375, as d-linklost-msg
     { const nm = document.getElementById('d-newconv-msg'); if (nm) nm.textContent = ''; }    // kosmos#9817
     rstBtn.disabled = false;
     /* The same name detailNavNames paints (the mock's long form), not the
@@ -60313,7 +60337,7 @@ document.getElementById('rail-agents-new').addEventListener('click', (e) => {
 /* kosmos#8303: My Agents' own controls. The + is the same New agent the board's button starts. */
 document.getElementById('my-agents-new').addEventListener('click', () => document.getElementById('new-agent').click());
 /* kosmos#9499: the rail's chevron. Nothing is remembered: an agent page always opens with its rail. */
-const DRAIL_NEEDS = ['d-start-wrap', 'd-reauth', 'd-linklost', 'd-newconv', 'd-tokenguard', 'd-said-box', 'd-instr-stale'];
+const DRAIL_NEEDS = ['d-start-wrap', 'd-reauth', 'd-linklost', 'd-newconv', 'd-oldcode', 'd-tokenguard', 'd-said-box', 'd-instr-stale'];
 /* What the closed rail hides that a person may need: the chevron carries a dot for it, and its name says whose panel it is. */
 function drailSay() {
   const b = document.getElementById('d-rail-fold');
