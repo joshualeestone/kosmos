@@ -28,7 +28,9 @@
  *   - for a caller that takes the day's hold (never one that asks FRESH_MS: letting in a device, what outlives the window);
  *   - never on a time-bounded route (server.js asks for none of those here).
  * The cookie's own life is longer than the trust (COOKIE_MAX_AGE_S), so the server's record is what ends it. What ends it
- * early: thirty days unused; removing any device on this computer, which forgets every trusted browser (forgetTrusted);
+ * early: thirty days unused; the Remove button on this computer's Devices list, forgetting this computer, or signing
+ * it in to an account, each of which forgets every trusted browser (forgetTrusted; windows that already typed a code
+ * keep their own day, as before); a new code typed in a trusted browser, which ends its previous cookie's trust;
  * and, at the gate, Sign out everywhere or removing the laptop, after which no window from it is let in until it signs in
  * again with its second step.
  *
@@ -83,6 +85,7 @@ function loadTrusted() {
     const got = JSON.parse(fs.readFileSync(trustedFile(), 'utf8'));
     if (got && typeof got === 'object' && !Array.isArray(got)) {
       for (const [k, v] of Object.entries(got)) {
+        if (trusted.size >= MAX_TRUSTED) break;   // a hand-edited or damaged file: the first MAX_TRUSTED, no more
         if (/^[0-9a-f]{64}$/.test(k) && v && Number.isSafeInteger(v.at) && Number.isSafeInteger(v.last)) trusted.set(k, { at: v.at, last: v.last, saved: v.last });
       }
     }
@@ -105,6 +108,10 @@ function trust(hashHex, now) {
   while (t.size >= MAX_TRUSTED) t.delete(t.keys().next().value);   // the oldest
   t.set(hashHex, { at: now, last: now, saved: now });
   saveTrusted();
+}
+function untrust(hashHex) {
+  const t = loadTrusted();
+  if (t.delete(hashHex)) saveTrusted();
 }
 /* Whether this cookie's browser is trusted now; a use slides it. */
 function trustedNow(cookie, now) {
@@ -211,7 +218,11 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
     raised.delete(sid);   // so a second code in one session is the newest entry, not the first one pruned
     prune(raised, now());
     raised.set(sid, { hash: hashOf(value), at: now(), until: now() + HELD_MS });
-    trust(hashOf(value).toString('hex'), now());   // kosmos#9852: and the browser, for thirty days from its last use
+    // kosmos#9852: and the browser, for thirty days from its last use. The cookie this browser sent with the code is
+    // replaced by the new one, so its trust ends here (a copy of the old cookie must not outlive the browser's own).
+    const before = cookieOf(headers);
+    if (before) untrust(hashOf(before).toString('hex'));
+    trust(hashOf(value).toString('hex'), now());
     return { ok: true, cookie: setCookie(value) };
   } catch { return { ok: false, because: UNREACHED, over: false }; } finally { busy.delete(sid); }
 }
