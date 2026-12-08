@@ -22,5 +22,7 @@ tools/windows/kosmos-cli.js verbClaim), documented in `kosmos claim --how` (engi
 ## Steps
 1. [x] Exit 4 in both CLIs; guide line.
 2. [x] Tests: four old "taken exits 1" assertions now 4; new arms for askedOf (4) and a plain refusal (1) on both
-   CLIs, and --status. Six fail on main's two CLIs.
+   CLIs, and --status. Six fail on main's two CLIs (the 4 arms); the plain-refusal, --status and --release arms
+   pass on main too: they guard against 4 spreading. engine/roomclaim-6946 pins that react()'s not-a-member and
+   no-such-post refusals carry neither field; the route's own refusals are literal { ok:false, because } and unpinned.
 3. [ ] Review, PR.
