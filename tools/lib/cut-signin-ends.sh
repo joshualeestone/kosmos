@@ -83,8 +83,12 @@ cut_signin_dates() {
   pid=$!
   # A ^C or TERM to the cut while the reader runs (review 6): the reader is in its own group, so the signal does not
   # reach it. This stops it and removes the temp file. In release.sh this runs in a subshell, whose INT and TERM are
-  # reset to the default, so the trap is set here; release.sh's own traps then end the cut as before.
-  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid"; kill -TERM "$pid"; rm -f "$out"; } 2>/dev/null; trap - INT TERM; exit 130' INT TERM
+  # reset to the default, so the trap is set here; release.sh's own traps then end the cut as before. The caller's own
+  # INT and TERM traps are saved and put back afterwards, so a caller outside a subshell keeps them (review 7).
+  local old_int old_term
+  old_int="$(trap -p INT)"; old_term="$(trap -p TERM)"
+  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid"; kill -TERM "$pid"; rm -f "$out"; } 2>/dev/null; exit 130' INT
+  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid"; kill -TERM "$pid"; rm -f "$out"; } 2>/dev/null; exit 143' TERM
   start=$SECONDS
   while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt "$bound" ]; do sleep 0.2; done
   if kill -0 "$pid" 2>/dev/null; then
@@ -103,11 +107,12 @@ cut_signin_dates() {
   else
     wait "$pid" 2>/dev/null && rc=0 || rc=$?
   fi
-  trap - INT TERM
+  if [ -n "$old_int" ]; then eval "$old_int"; else trap - INT; fi
+  if [ -n "$old_term" ]; then eval "$old_term"; else trap - TERM; fi
   awk 'NR <= 40 { print "  " $0 }' "$out" 2>/dev/null || true   # at most 40 lines, read to the end (kosmos#8195)
   rm -f "$out" 2>/dev/null || true
   case "$rc" in
-    0) msg="every Claude sign-in here has more than two days left" ;;
+    0) msg="no Claude sign-in here ends within two days" ;;   # also true when the reader found none (review 7)
     3) msg="a Claude sign-in here ends within two days or has ended, so the promote's agent gate may hold on it: sign in again before the promote, or plan the hand check (#10086)" ;;
     2) msg="a sign-in here could not be read, so this cannot tell" ;;
     timeout) msg="not read within ${bound}s, so the reader was stopped" ;;
