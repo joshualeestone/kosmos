@@ -283,15 +283,18 @@ function brokenApp(dirName, body) {
   const app = nodePath.join(SANDBOX, dirName);
   fs.cpSync(nodePath.join(__dirname, 'bin'), nodePath.join(app, 'bin'), { recursive: true });
   fs.cpSync(nodePath.join(__dirname, 'engine'), nodePath.join(app, 'engine'), { recursive: true, filter: (f) => !f.endsWith('.test.js') });
-  fs.writeFileSync(nodePath.join(app, 'engine', 'keychainwall.js'), body);
+  if (body === null) fs.rmSync(nodePath.join(app, 'engine', 'keychainwall.js'));
+  else fs.writeFileSync(nodePath.join(app, 'engine', 'keychainwall.js'), body);
   return nodePath.join(app, 'bin', 'agent-supervisor.sh');
 }
 const SILENT = brokenApp('app-silent', 'process.exit(0);\n');      // as a node that was killed would
 const THROWS = brokenApp('app-throws', "throw new Error('broken engine');\n");   // an engine that cannot load
+const MISSING = brokenApp('app-missing', null);                                      // no engine file at all
 for (const [label, env, sup, expect] of [
-  ['the engine ends without a word (store folder set)', ENV, SILENT, /the check ended without an answer\), and the list names it/],
-  ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check ended without an answer\), and the list names it/],
+  ['the engine ends without a word (store folder set)', ENV, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
+  ['the engine ends without a word (store derived from HOME)', ENV_NO_DATA, SILENT, /the check could not run, or ended without an answer\), and the list names it/],
   ['the engine cannot load', ENV, THROWS, /could not make or check the home of its own for this agent \(broken engine\)/],
+  ['there is no engine file to ask', ENV, MISSING, /the check could not run, or ended without an answer\), and the list names it/],
 ]) {
 test(`the supervisor, when ${label}: a listed agy agent does not start, and an unlisted one does`, { skip: SKIP_POSIX_SUPERVISOR }, () => {
   const list = ask('require(process.argv[1]).wallFile()', env);
