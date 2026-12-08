@@ -1,0 +1,38 @@
+# kosmos#10452 slice 1: a smaller copy of a large image, beside the original
+
+## The call
+When a person attaches an image that is over 2 MB on disk, or whose longest side is over 2048 px (read from its
+header), the board makes a smaller JPEG copy (longest side 1600 px, quality 80) beside it as `.smaller.jpg`, before the
+upload is answered. The note the agent receives names the copy first and the original after it, each with its facts:
+
+    [attached file: /…/.smaller.jpg (a smaller copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (image/jpeg, 4032x3024, 6.1 MB)]
+
+The original is never changed. The row the page draws is unchanged: the copy is for the agent.
+
+New module engine/attachsmall.js; wired into the upload route after the office-text rendering (#6098), the same place
+and the same "never fails the upload" rule. wireNote (engine/attachments.js) names the copy when it is there.
+
+## How the copy is made
+macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
+a JPEG. One copy at a time (a burst of uploads queues). A person's file is never decoded in the board's process.
+
+## Rejected
+- Replacing the original with the smaller one: the card says the original is kept, and a person may want the detail.
+- Making the copy lazily when the message is sent: the send path is synchronous and must stay fast.
+- A JS image decoder: hostile bytes would be decoded in the board's process.
+
+## Weakest premises
+- Off macOS there is no copy (Windows and Linux boards keep today's behaviour). A Windows resizer (PowerShell and
+  System.Drawing) is a follow-up if Windows users send phone photos.
+- HEIC: its header gives no pixel size here, so a HEIC under 2 MB gets no copy. Phone photos are usually larger, and
+  the iPhone app sends JPEG.
+- The thresholds (2 MB, 2048 px, 1600 px) are judgement, chosen so an ordinary screenshot (1280x720, a few hundred KB)
+  is never copied and a phone photo (12 MP) always is.
+
+## Tests
+engine/attachsmall-10452.test.js: real PNGs built in the test; on a Mac the real sips makes a 1600x1200 copy, elsewhere
+a stand-in resizer; a large image gets a copy and the original's hash is unchanged; a small image gets none (the
+resizer is never called); a file large on disk is copied whatever its header; a PDF never is; a failing resizer or one
+that writes a non-JPEG leaves nothing; the note names the copy first; the upload route makes it before answering
+(source pin). Mutants, each red: the note not naming the copy; every image copied; the route hook dropped; a non-JPEG
+accepted.

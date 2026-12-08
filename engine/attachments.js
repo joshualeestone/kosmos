@@ -666,7 +666,16 @@ function factsOf(r) {
     files), on the send path. */
 function wireNote(recs) {
   const list = Array.isArray(recs) ? recs : (recs ? [recs] : []);
-  return list.filter(Boolean).map((r) => ' [attached file: ' + r.file + ' (' + factsOf(r) + ')' + asText(r) + notWhole(r) + ']').join('');
+  return list.filter(Boolean).map((r) => {
+    /* kosmos#10452: a large image a person sent has a smaller copy beside it; that one is named first, so the agent
+       looks at it, and the original after it, unchanged:
+         [attached file: /…/.smaller.jpg (a smaller copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (…)] */
+    const small = require('./attachsmall').smallerOf(r);
+    const head = small
+      ? small + ' (a smaller copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
+      : r.file + ' (' + factsOf(r) + ')';
+    return ' [attached file: ' + head + asText(r) + notWhole(r) + ']';
+  }).join('');
 }
 /* kosmos#9016: an agent is told a file is not whole, so it asks for it again instead of working from part of it. */
 function notWhole(r) { return r && r.incomplete === true ? '; INCOMPLETE: its ending could not be found, so it may be cut short. Ask for it to be sent again before relying on it' : ''; }
