@@ -44,7 +44,7 @@ const ON_MAC = process.platform === 'darwin' && fs.existsSync('/usr/bin/sips');
 /* Off a Mac: a stand-in that writes a real (tiny) JPEG, the shape sips would leave. */
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAALCAAHAA0BAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==', 'base64');
 function useStandIn() { small.setResizer((file, out) => fs.writeFileSync(out, TINY_JPEG)); }
-test.afterEach(() => small.setResizer(null));
+test.afterEach(() => { small.setResizer(null); small.setProber(null); });
 
 test('kosmos#10452: premise: the built PNGs read as the size they say', () => {
   assert.deepEqual(attachments.imageFacts(png(13, 7)), { type: 'image/png', width: 13, height: 7 });
@@ -116,6 +116,7 @@ test('kosmos#10452: a GIF or WebP, which can be animated, gets no copy however l
 
 test('kosmos#10452: an image with no readable size, heavy on disk, is copied; a copy no smaller is dropped', async () => {
   useStandIn();
+  small.setProber(() => ({ width: 4032, height: 3024 }));
   const heic = Buffer.concat([Buffer.from('\0\0\0\x18ftypheic', 'latin1'), crypto.randomBytes(small.SMALLER_OVER_BYTES + 1)]);
   const rec = attachments.save('project', 'p1', { name: 'IMG_0003.heic', type: 'image/heic', bytes: heic });
   assert.equal(rec.kind, 'image', 'premise: HEIC is stored as an image');
@@ -125,6 +126,23 @@ test('kosmos#10452: an image with no readable size, heavy on disk, is copied; a 
   small.setResizer((file, out) => fs.writeFileSync(out, Buffer.concat([TINY_JPEG, Buffer.alloc(heic.length)])));
   assert.equal(await small.make(rec2), null, 'a copy larger than the original was kept');
   assert.equal(small.smallerOf(rec2), null);
+});
+
+test('kosmos#10452: an image whose size is not in the bytes read is asked its size first; huge, small or unknown gets no copy (review 3)', async () => {
+  let called = 0;
+  small.setResizer((file, out) => { called += 1; fs.writeFileSync(out, TINY_JPEG); });
+  const heic = Buffer.concat([Buffer.from('\0\0\0\x18ftypheic', 'latin1'), crypto.randomBytes(small.SMALLER_OVER_BYTES + 1)]);
+  for (const [size, why] of [[{ width: 30000, height: 30000 }, 'huge'], [{ width: 1200, height: 900 }, 'already small'], [null, 'unknown']]) {
+    small.setProber(() => size);
+    const rec = attachments.save('project', 'p1', { name: 'IMG_0009.heic', type: 'image/heic', bytes: heic });
+    assert.equal(small.wanted(rec), true, 'premise: heavy on disk');
+    assert.equal(await small.make(rec), null, why + ' was copied');
+  }
+  assert.equal(called, 0, 'sips ran');
+  small.setProber(() => ({ width: 4032, height: 3024 }));   // CONTROL: a size that is fine is copied
+  const ok = attachments.save('project', 'p1', { name: 'IMG_0010.heic', type: 'image/heic', bytes: heic });
+  assert.ok(await small.make(ok));
+  assert.equal(called, 1);
 });
 
 test('kosmos#10452: a non-image never gets a copy', async () => {
