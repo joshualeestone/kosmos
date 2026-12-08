@@ -79,8 +79,9 @@ run (Ruling 3, 12-06 15:29).
   included, can open it by its path and read the agy agent's sign-in.
 - Slice 2c is where both of these close: putting a listed agy agent behind the wall as well (around the person's
   Keychains folder), and putting agent-homes behind every other walled agent's wall.
-- An engine that throws for a listed agent stops it. A node that dies without a word cannot say who was listed,
-  so the agent then starts with the person's home, as slice 1 does.
+- An engine that throws for a listed agent stops it. A node that dies without a word (review 4): the engine's last
+  line is E, and without it the supervisor reads the list at the store's default path and stops any agent the file
+  names. Only a list kept somewhere else (a world's own store) is then not seen.
 
 - The first-launch seed (#4417) asks agystatus whether agy is signed in, which is the person's agy state, not the
   own home's. So a listed agent can be seeded while its own agy is not yet signed in. The seed only sends a launch

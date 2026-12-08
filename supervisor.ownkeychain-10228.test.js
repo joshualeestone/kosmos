@@ -268,6 +268,25 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
 });
 }
 
+test('the supervisor: when the engine ends without a word, a listed agy agent does not start, and an unlisted one does', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  // A copy of the app whose keychainwall.js exits at once with nothing printed, as a node that was killed would.
+  const app = nodePath.join(SANDBOX, 'app-silent');
+  fs.cpSync(nodePath.join(__dirname, 'bin'), nodePath.join(app, 'bin'), { recursive: true });
+  fs.cpSync(nodePath.join(__dirname, 'engine'), nodePath.join(app, 'engine'), { recursive: true, filter: (f) => !f.endsWith('.test.js') });
+  fs.writeFileSync(nodePath.join(app, 'engine', 'keychainwall.js'), 'process.exit(0);\n');
+  const sup = nodePath.join(app, 'bin', 'agent-supervisor.sh');
+  setList(['agyfive']);
+  try {
+    const listed = launch('agyfive', sup);
+    assert.notEqual(listed.code, 0, 'a listed agent does not start');
+    assert.equal(listed.words.length, 0, 'nothing was launched');
+    assert.match(listed.out, /the check ended without an answer\), and the list names it/);
+    const other = launch('agysix', sup);
+    assert.equal(other.code, 0, other.out);
+    assert.ok(other.words.length > 0, 'an agent the list does not name still starts');
+  } finally { setList(null); }
+});
+
 test('kosmos-kc compiles, and refuses a missing file and bad usage without touching a keychain', { skip: MAC ? (spawnSync('/usr/bin/xcrun', ['--find', 'swiftc'], { encoding: 'utf8' }).status === 0 ? false : 'no swiftc here') : 'the helper is for the Mac' }, () => {
   const out = nodePath.join(SANDBOX, 'kosmos-kc');
   const b = spawnSync('/usr/bin/xcrun', ['swiftc', '-O', nodePath.join(__dirname, 'native-kc', 'main.swift'), '-o', out], { encoding: 'utf8', timeout: 300000 });

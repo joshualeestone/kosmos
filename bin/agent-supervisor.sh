@@ -1761,14 +1761,15 @@ if [ -z "$adopt" ]; then
     # everyone else: H is empty and nothing below changes. S means the engine refused (the own keychain
     # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
     # runs with the person's keychain. An engine that throws for a listed agent stops it too, even one that cannot
-    # load, as long as its store and the list can still be read. No node or no engine at all (or a node that dies
-    # without a word): nobody can be known to be listed, so it is off.
-    _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""; _own_pins=()
+    # load, as long as its store and the list can still be read. No node or no engine at all: nobody can be known
+    # to be listed, so it is off. A node that dies without a word: the list is read by its default path below.
+    _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""; _own_pins=(); _own_done=""
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       while IFS= read -r _own_line; do
         case "$_own_line" in
           "H "?*) _OWN_HOME="${_own_line#H }" ;;
           "S") _own_stop=1 ;;
+          "E") _own_done=1 ;;
           "P AGENT_WORKFORCE_"*=?*) _own_pins+=("${_own_line#P }") ;;
           "Y "?*) _own_why="${_own_line#Y }" ;;
         esac
@@ -1783,7 +1784,8 @@ if [ -z "$adopt" ]; then
             }
             if (r.stop) out.push("S");
             if (r.why) out.push("Y " + r.why);
-            if (out.length) process.stdout.write(out.join("\n") + "\n");
+            out.push("E");
+            process.stdout.write(out.join("\n") + "\n");
           } catch (e) {
             // A listed agent never falls back to your home: if the list still says it is listed, it does not start.
             // The engine may be what failed to load, so the list is read here as well, by its own path beside the
@@ -1801,8 +1803,22 @@ if [ -z "$adopt" ]; then
             process.stdout.write(listed
               ? "S\nY could not make or check the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
               : "Y could not check whether this agent has a home of its own (" + why + "); it starts with your home\n");
+            process.stdout.write("E\n");
           }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" 2>/dev/null || true)
+      # E is the engine's last line. Without it node died before answering (killed, out of memory), so nothing
+      # said who is listed. The list is then read here, at the store's default place (engine/store.js dataRootFor:
+      # AGENT_WORKFORCE_DATA/Kosmos, else <home>/Library/Application Support/Kosmos), and any mention of this
+      # agent's name stops it: wrong only toward not starting.
+      if [ -z "$_own_done" ]; then
+        _own_list="${AGENT_WORKFORCE_DATA:+$AGENT_WORKFORCE_DATA/Kosmos}"
+        [ -n "$_own_list" ] || _own_list="${AGENT_WORKFORCE_HOME:-$HOME}/Library/Application Support/Kosmos"
+        _own_list="$_own_list/agent-keychain-wall.json"
+        if [ -f "$_own_list" ] && grep -qF "\"$(token_roster_name)\"" "$_own_list" 2>/dev/null; then
+          _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check ended without an answer), and the list names it; it does not start, so that it never runs with your own keychain"
+        fi
+        unset _own_list
+      fi
       [ -n "$_own_why" ] && say "$_own_why"
       if [ -n "$_own_stop" ]; then
         say "cannot start $SESSION: it is listed for a home and keychain of its own, and those are not ready (above)"
@@ -1835,7 +1851,7 @@ if [ -z "$adopt" ]; then
         exit 1
       fi
     fi
-    unset _own_stop _own_why _own_line _own_pins _p
+    unset _own_stop _own_why _own_line _own_pins _p _own_done
     # agy asks "trust this folder?" on every new folder and has no flag to skip it (measured
     # 2026-09-25), so pre-answer it here, before every launch. Best-effort, like
     # ensure-launch-trust.js below for Claude: if it cannot write, the prompt shows instead.
