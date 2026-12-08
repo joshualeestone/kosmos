@@ -39,3 +39,15 @@ labels that board's own row (`c.this`), so in any window showing another compute
 - Mutants, each red: Showing removed; home kept in a browser; shape unchecked on keep; the switch ignoring the kept
   home; any other row taken as home.
 - The switcher, reopen and seen tests (4648, 8118, 8325) still pass.
+
+## Round 1 changes
+- **Only a page the app loaded from this computer starts a home** (`computersServedHere`: both apps load their own
+  board at http://127.0.0.1:<port>). Before, a window that started on a far board (connect mode), or one whose home
+  was lost at a sign-in page, would carry the far board as home and mislabel it. Now such a window carries nothing and
+  reads as today, which is what the weakest premise above claims.
+- **The launch reopen (#8118), Josh's path**, takes this board's address from its own list: it can run before the
+  menu's first list. Tested through computersReopen.
+- **The top-left button** (kappHeadPaint, worldswOneKosmos) says "Your computers. Showing: <name>" in a far window
+  (`COMPUTERS_ON_FAR`, set by computersRender; a var so an early paint reads false).
+- A comment says a kfrom is unsigned: it can only choose which listed computer the menu calls the person's own.
+- Mutants, each red: served-here dropped; the reopen not noting the address; the button word never Showing.

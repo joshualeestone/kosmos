@@ -23267,7 +23267,7 @@ function kappHeadPaint() {
   if (comp) {
     const name = typeof THIS_COMPUTER_NAME === 'string' && THIS_COMPUTER_NAME ? THIS_COMPUTER_NAME : 'This computer';
     document.getElementById('kapp-comp-name').textContent = name;
-    comp.setAttribute('aria-label', 'Your computers. This computer: ' + name);
+    comp.setAttribute('aria-label', 'Your computers. ' + (typeof computersHereWord === 'function' ? computersHereWord() : 'This computer') + ': ' + name);
     const hide = !(typeof COMPUTERS_OPENABLE !== 'undefined' && COMPUTERS_OPENABLE);
     // Back to one computer while the switcher has focus: focus moves to the face rather than falling to the page.
     const hadFocus = hide && !comp.hidden && document.activeElement === comp;
@@ -35983,7 +35983,7 @@ function worldswOneKosmos() {
     btn.removeAttribute('tabindex');
     btn.setAttribute('aria-controls', 'worldsw-menu');
     btn.setAttribute('aria-expanded', menu && !menu.hidden ? 'true' : 'false');
-    btn.setAttribute('aria-label', 'Your computers. This computer: ' + name);
+    btn.setAttribute('aria-label', 'Your computers. ' + (typeof computersHereWord === 'function' ? computersHereWord() : 'This computer') + ': ' + name);
   } else {
     /* Hidden (#6396), so nothing to expand: no expanded state, no controls and no Tab stop. A menu or the At a glance
        sheet (which lives inside the switcher) left open goes with it, and focus that was inside moves to the first
@@ -36409,17 +36409,30 @@ function computersInApp() {
    is the person's own. A browser tab carries nothing: it says nothing about where the person sits. */
 const COMPUTERS_HOME_KEY = 'kosmos-home-computer';
 const COMPUTERS_HOST_SHAPE = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
-let COMPUTERS_THIS_ADDRESS = '';   // this board's own address, from its last good list (computersRender)
+let COMPUTERS_THIS_ADDRESS = '';   // this board's own address, from its last list (computersRender, computersReopen)
+/* True while this window shows another computer than its home (computersRender): the top-left button then says
+   "Showing", not "This computer". A var, so the button's paint can read it before this line has run. */
+var COMPUTERS_ON_FAR = false;
+/* A page the app loaded from this computer's own board (both apps load it at http://127.0.0.1:<port>): only then is this
+   board the computer the person sits at, so only then may its address start a window's home. A window in connect mode
+   starts on a far board's address and carries nothing. */
+function computersServedHere() {
+  try { return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(String(location.hostname || '')); } catch { return false; }
+}
+/* The words for the board on screen, in the top-left button and its menu row. */
+function computersHereWord() { return COMPUTERS_ON_FAR ? 'Showing' : 'This computer'; }
 function computersHomeHost() {
   if (!computersInApp()) return '';
   let h = '';
   try { h = String(sessionStorage.getItem(COMPUTERS_HOME_KEY) || '').toLowerCase(); } catch { return ''; }
   return COMPUTERS_HOST_SHAPE.test(h) ? h : '';
 }
-/* The fragment a switch adds after the ticket: this window's home, or this board when the window has none yet. */
+/* The fragment a switch adds after the ticket: this window's home, or this board when the window has none yet and the
+   page was loaded from it (computersServedHere). A kfrom is an address anyone can put in a link, unsigned: it can only
+   name which of the person's own listed computers the menu calls theirs, never where a link goes. */
 function computersFromPart() {
   if (!computersInApp()) return '';
-  const h = computersHomeHost() || String(COMPUTERS_THIS_ADDRESS || '').toLowerCase();
+  const h = computersHomeHost() || (computersServedHere() ? String(COMPUTERS_THIS_ADDRESS || '').toLowerCase() : '');
   return COMPUTERS_HOST_SHAPE.test(h) ? 'kfrom=' + encodeURIComponent(h) : '';
 }
 /* kosmos#6406 (Josh 12:04): every link to another of the person's computers. In the Kosmos app, no target: the app keeps
@@ -36613,6 +36626,10 @@ async function computersReopen(host) {
     return 'gone';
   }
   if (c.this === true) { say('Staying on this computer.'); return 'home'; }   // review 4: never leave "Going back" up
+  /* kosmos#10445: the launch reopen can run before the menu's first list, so this board's address is taken from this
+     list, for the home the switch carries (computersFromPart). */
+  const me = data.computers.find((x) => x && x.this === true && typeof x.address === 'string');
+  if (me && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;
   const name = typeof c.name === 'string' && c.name ? c.name : label;
   if (c.updating === true) { say(name + ' is updating, so Kosmos opened this computer\'s agents. Switch to it from the top-left menu when it is done.'); return 'updating'; }
   if (c.online !== true) { say(name + ' is not connected, so Kosmos opened this computer\'s agents.'); return 'offline'; }
@@ -36665,7 +36682,7 @@ function computersRender(data) {
      one-Kosmos helpers do not exist; a lifted copy behaves as before. */
   const good = !!data && (data.ok === true || data.signedIn === false);
   // Only this computer (or nothing): there is nowhere else to go, so the section stays hidden.
-  if (rows.length < 2) { list.textContent = ''; box.hidden = true; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
+  if (rows.length < 2) { list.textContent = ''; box.hidden = true; if (typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
   list.textContent = '';
   /* kosmos#10445: in the app, on another computer's board, the person's own computer is the window's home row: it
      says "This computer", and the board on screen, still ticked, says "Showing". With no home row listed, as before. */
@@ -36673,6 +36690,7 @@ function computersRender(data) {
   if (me && typeof me.address === 'string' && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;   // typeof: tests lift this function alone
   const homeHost = typeof computersHomeHost === 'function' ? computersHomeHost() : '';
   const home = homeHost ? rows.find((c) => c.this !== true && typeof c.address === 'string' && c.address.toLowerCase() === homeHost) : null;
+  if (typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = !!home;   // typeof: tests lift this function alone
   for (const c of rows) {
     /* Only an ONLINE computer is a link. An offline one would open a browser error page (the
        relay closes a computer that is not connected at the TLS handshake, and HSTS keeps it https),
