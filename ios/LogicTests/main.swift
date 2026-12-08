@@ -2139,6 +2139,11 @@ do {
         var r = Board.MarkHistory(0)
         r.drew(1); r.replace(with: 0); r.rescale { $0 * 10 }
         check(r.undo() == 10, "marked: draw, Clear, turn the phone, Undo: the marks come back at the new size")
+        var late = Board.MarkHistory(0)
+        late.catchUp(strokes: 2, count: { $0 }, prefix: { $0 })   // two strokes told at once (or not yet told)
+        late.catchUp(strokes: 2, count: { $0 }, prefix: { $0 })   // told again: nothing more
+        check(late.now == 2 && late.undo() == 1 && late.undo() == 0 && !late.canUndo,
+              "marked: strokes told late or together are one step each, and never counted twice")
         var f = Board.MarkHistory(0)
         f.drew(1); f.drew(2); f.forget()
         check(!f.canUndo && f.now == 2, "marked: forget keeps what is drawn and drops the steps")

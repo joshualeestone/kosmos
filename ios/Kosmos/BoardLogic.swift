@@ -2894,6 +2894,12 @@ enum Board {
         /// The canvas changed size: every kept drawing is rescaled with it, so Undo never puts a mark back in the wrong place.
         mutating func rescale(_ scale: (Drawing) -> Drawing) { now = scale(now); past = past.map(scale) }
         mutating func forget() { past = [] }
+        /// Review 6: the canvas holds `strokes` strokes; every one the history does not hold yet is a step of its own,
+        /// counted however late or bunched the canvas reported it. `count` reads a drawing's strokes, `prefix(n)` is the
+        /// canvas's drawing cut to its first n.
+        mutating func catchUp(strokes: Int, count: (Drawing) -> Int, prefix: (Int) -> Drawing) {
+            while strokes > count(now) { drew(prefix(count(now) + 1)) }
+        }
     }
 
     /// Where the photo is drawn in the Mark sheet: the largest size that fits `box` at the photo's own shape.

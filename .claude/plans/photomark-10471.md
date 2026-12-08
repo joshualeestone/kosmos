@@ -101,3 +101,11 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
 - A resize rescales every kept drawing, an empty one after Clear included.
 - The failure line keeps its room with a hidden copy, at its full size and wrapped; VoiceOver is told when it shows.
 - Remaining device checks: strokes are counted by the delegate one by one; Undo after each; turning the phone.
+
+## Decided in review 6 (Sonnet)
+- MAJOR fixed: a stroke the delegate had not reported yet was wiped by a resize (the canvas was set from the history)
+  and never counted; Clear and Undo had the same race. Every change the canvas makes itself first counts the strokes
+  on the canvas the history lacks, one step each (`MarkHistory.catchUp`, tested: two strokes told together or late are
+  two steps, never counted twice; a mutant counting them as one is red).
+- A failure is announced every time (Try again included), at the failure itself.
+- Accepted: a stroke in progress while the phone turns is probably cancelled by the resize; the person sees it go.

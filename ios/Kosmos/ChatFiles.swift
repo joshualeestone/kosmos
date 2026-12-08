@@ -345,7 +345,6 @@ struct MarkSheet: View {
             }
             .padding(.horizontal, 12)
             .background(Palette.ground.ignoresSafeArea())
-            .onChange(of: failed) { now in if now { UIAccessibility.post(notification: .announcement, argument: Self.failedLine) } }
             .navigationTitle("Mark the photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -358,6 +357,11 @@ struct MarkSheet: View {
     }
 
     static let failedLine = "We could not make the marked copy. Try again."
+    // Review 6: said every time it fails (Try again included), not only the first: VoiceOver is told here, at the failure.
+    private func fail() {
+        failed = true
+        UIAccessibility.post(notification: .announcement, argument: Self.failedLine)
+    }
     private func refresh() {
         hasMarks = !canvas.drawing.strokes.isEmpty
         canUndo = canvas.history.canUndo
@@ -365,14 +369,15 @@ struct MarkSheet: View {
 
     private func finish() {
         guard !sent else { return }
+        failed = false
         // Review 2: from the canvas's own origin, not its bounds' (a scroll view's bounds start at its scroll offset).
         let bounds = CGRect(origin: .zero, size: canvas.bounds.size)
-        guard bounds.width > 0, let upright = Self.upright(photo) else { failed = true; return }
+        guard bounds.width > 0, let upright = Self.upright(photo) else { fail(); return }
         var marks: CGImage?
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
             marks = canvas.drawing.image(from: bounds, scale: CGFloat(upright.width) / bounds.width).cgImage
         }
-        guard let data = Board.markedJPEG(photo: upright, marks: marks) else { failed = true; return }
+        guard let data = Board.markedJPEG(photo: upright, marks: marks) else { fail(); return }
         sent = true
         done(data)
         dismiss()
@@ -405,6 +410,7 @@ final class MarkCanvasView: PKCanvasView {
         let was = drawnAt
         drawnAt = now   // review 2: before the drawing is set, so a layout that setting starts does not scale it twice
         guard was.width > 0 else { return }
+        reconcile()   // review 6: a stroke not yet reported is counted before the drawing is replaced
         // Review 5: every kept drawing is rescaled, an empty one after Clear included, so Undo after a turn is in place.
         let scale = CGAffineTransform(scaleX: now.width / was.width, y: now.width / was.width)
         history.rescale { $0.transformed(using: scale) }
@@ -414,17 +420,25 @@ final class MarkCanvasView: PKCanvasView {
     /// The delegate said the drawing changed. Only a stroke the person added is a step (the pen adds strokes; nothing
     /// here erases), so a change this class made itself, told late or not at all, is never counted.
     func drawingChanged() {
-        guard !applying, drawing.strokes.count > history.now.strokes.count else { return }
-        history.drew(drawing)
+        guard !applying else { return }
+        reconcile()
+    }
+    /// Review 6: counts every stroke on the canvas the history does not hold yet, one step each, whenever it is told
+    /// (late, coalesced, or not at all before a resize, a Clear or an Undo).
+    private func reconcile() {
+        let strokes = drawing.strokes
+        history.catchUp(strokes: strokes.count, count: { $0.strokes.count }, prefix: { PKDrawing(strokes: Array(strokes.prefix($0))) })
     }
     /// Clear, as one step Undo can take back.
     func clearMarks() {
+        reconcile()
         guard !drawing.strokes.isEmpty else { return }
         history.replace(with: PKDrawing())
         apply(history.now)
     }
     /// One step back: the last stroke, or a Clear.
     func undoStep() {
+        reconcile()
         guard let back = history.undo() else { return }
         apply(back)
     }
