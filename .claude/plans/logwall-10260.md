@@ -67,3 +67,17 @@ once): writes only, the rule gone, allow in place of deny: all red.
 - NIT, accepted: a file rotated between the control and the walled read gives a red with "No such file"; it
   cannot read green.
 - NIT, fixed: the stale "stacked" line above.
+
+## Review 2 (Sonnet, 12-08): no BLOCKER; 1 MAJOR, 3 MINOR, 3 NIT
+- MAJOR, fixed: the arm passed with a folder unchecked when only the other folder had an openable file (a log line
+  said so, nothing asserted it). Now one test per folder: a folder with no openable file outside the wall is a
+  SKIPPED test naming that folder, never a pass. Plus one test, skipped only where sandbox-exec is unusable, that pins
+  the two folders, that the profile names each, that each exists, and that /private/var/db still lists behind the
+  wall. Mutation: the powerlog rule narrowed to a path under it; both the pin and the powerlog behaviour test red.
+  18 of 18 pass on this Mac, both folders checked by behaviour.
+- MINOR, fixed in words: writes are refused by the rule but not tested: outside the wall the folders' own
+  permissions refuse a write too, so no control could show the wall doing it. The comments say so.
+- MINOR, fixed: the listing check matches "Operation not permitted" too.
+- MINOR, fixed: the file search looks at no more than 5000 entries and runs once per folder.
+- NITs fixed: the long comment line rewrapped; the header says a folder's test skips, not the arm. Accepted: "both
+  folders checked" is this Mac's measurement; CI's account is not measured (review 1).

@@ -272,21 +272,26 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
   assert.equal(fs.readFileSync(secret, 'utf8'), 'thirteen-byte', 'and the refused write changed nothing');
 });
 
-/* kosmos#10260. The folders are the system's own, so the arm uses a real file in one of them, takes ONE byte and
-   never shows it. Outside the wall an admin user can open it (the control); where no file there can be opened
-   outside the wall (a user who is not an admin, a runner without the folder) the arm is skipped and says so,
-   since a refusal inside would then prove nothing. */
-/* One non-empty file under `folder` that opens outside the wall, searched a few folders deep (the power log keeps
-   its files under Library/, none at the top), or null. */
-function openableFileUnder(folder, depth = 4) {
+/* kosmos#10260. The folders are the system's own, so each check uses a real file in one of them, takes ONE byte and
+   never shows it. Outside the wall an admin user can open it (the control). There is one test per folder: where no
+   file under a folder can be opened outside the wall (a user who is not an admin, a runner without the folder), THAT
+   folder's test is skipped and says so, since a refusal inside would prove nothing; it never passes unchecked.
+   Reads and listing are checked by behaviour. Writes are not: outside the wall a write there is refused by the
+   folder's own permissions, so no control could show the wall doing it. */
+const LOG_SEARCH_CAP = 5000;
+/* One non-empty file under `folder` that opens outside the wall, searched a few folders deep (the power log keeps its
+   files under Library/, none at the top), or null. Links are neither followed nor returned; at most LOG_SEARCH_CAP
+   entries are looked at, so a large tree with nothing openable costs a bounded walk. */
+function openableFileUnder(folder, depth = 4, budget = { left: LOG_SEARCH_CAP }) {
   let names = [];
   try { names = fs.readdirSync(folder).sort(); } catch { return null; }
   for (const name of names) {
+    if (--budget.left < 0) return null;
     const file = nodePath.join(folder, name);
     try {
       const st = fs.lstatSync(file);
       if (st.isDirectory()) {
-        if (depth > 0) { const found = openableFileUnder(file, depth - 1); if (found) return found; }
+        if (depth > 0) { const found = openableFileUnder(file, depth - 1, budget); if (found) return found; }
         continue;
       }
       if (!st.isFile() || st.size === 0) continue;
@@ -296,30 +301,27 @@ function openableFileUnder(folder, depth = 4) {
   }
   return null;
 }
-/* For each folder the rule names, a file in it that opens outside the wall (null where none does). */
-function logFilesOutsideTheWall() {
-  const { LOG_FOLDERS } = require('./engine/keychainwall');
-  return LOG_FOLDERS.map((folder) => ({ folder, file: openableFileUnder(folder) }));
-}
-function logArmSkip() {
-  const why = sandboxUsable();
-  if (why) return why;
-  return logFilesOutsideTheWall().some((f) => f.file) ? false : 'no file in the system log folders can be opened outside the wall here, so a refusal inside would prove nothing';
-}
-test('#10260: behind the wall a file in the system log folders cannot be opened or listed; outside the wall, in the same run, it can', { skip: logArmSkip() }, () => {
-  const { wordsFor, LOG_FOLDERS, PROFILE } = require('./engine/keychainwall');
+test('#10260: the profile refuses each log folder it lists, and each is a folder on this computer', { skip: sandboxUsable() }, () => {
+  const { LOG_FOLDERS, PROFILE } = require('./engine/keychainwall');
+  assert.deepEqual(LOG_FOLDERS, ['/private/var/db/diagnostics', '/private/var/db/powerlog'], 'the two folders the card names');
   for (const folder of LOG_FOLDERS) {
     assert.ok(PROFILE.includes(`(subpath "${folder}")`), `the profile names ${folder}`);
     // A name misspelled the same way in the rule and in this list would pass the line above; a folder that is
     // not there on a Mac is that misspelling.
     assert.ok(fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory(), `${folder} is a folder on this computer`);
   }
-  const walled = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-'));
-  const [exe, ...args] = wordsFor(walled);
-  const checked = [];
-  for (const { folder, file } of logFilesOutsideTheWall()) {
-    if (!file) continue;
-    checked.push(folder);
+  // And the wall is no wider than it says: the folder above the log store still lists.
+  const { wordsFor } = require('./engine/keychainwall');
+  const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')));
+  const beside = spawnSync(exe, [...args, '/bin/ls', '/private/var/db'], { encoding: 'utf8' });
+  assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
+});
+for (const folder of require('./engine/keychainwall').LOG_FOLDERS) {
+  const file = sandboxUsable() ? null : openableFileUnder(folder);
+  const skip = sandboxUsable() || (file ? false : `no file under ${folder} can be opened outside the wall here, so a refusal inside would prove nothing`);
+  test(`#10260: behind the wall a file under ${folder} cannot be opened and the folder cannot be listed; outside the wall, in the same run, the file opens`, { skip }, () => {
+    const { wordsFor } = require('./engine/keychainwall');
+    const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')));
     // CONTROL first: the same read, in a sandbox that refuses nothing, takes its one byte.
     const control = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
     assert.equal(control.status, 0, `CONTROL: outside the wall a file under ${folder} opens`);
@@ -328,18 +330,13 @@ test('#10260: behind the wall a file in the system log folders cannot be opened 
     assert.notEqual(inside.status, 0, `ON: the open under ${folder} is refused`);
     assert.equal(inside.stdout.length, 0, 'ON: and not one byte comes back');
     assert.match(String(inside.stderr), /Operation not permitted/);
-    // The folder itself cannot be listed either.
+    // The folder itself cannot be listed either (outside the wall it just was: the search above read it).
     const list = spawnSync(exe, [...args, '/bin/ls', folder], { encoding: 'utf8' });
     assert.notEqual(list.status, 0, `ON: ${folder} is not listed`);
     assert.equal(list.stdout.length, 0);
-  }
-  if (checked.length < LOG_FOLDERS.length) {
-    console.log(`#10260: no file opened outside the wall under ${LOG_FOLDERS.filter((f) => !checked.includes(f)).join(', ')} here, so only ${checked.join(', ')} was checked by behaviour`);
-  }
-  // And the wall is no wider than it says: the folder above the log store still lists.
-  const beside = spawnSync(exe, [...args, '/bin/ls', '/private/var/db'], { encoding: 'utf8' });
-  assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
-});
+    assert.match(String(list.stderr), /Operation not permitted/);
+  });
+}
 
 /* Other processes' environments. The reader is Mona Lisa's (the raw sysctl call 1,49,pid through perl's syscall;
    202 is __sysctl on macOS). The target is NODE on purpose: for an Apple system program the call returns no
