@@ -184,7 +184,8 @@ test.before(() => {
 const parked = async (q) => (await (await fetch(`${base}/api/tasks?project=${encodeURIComponent(parkedId)}${q}`)).json()).tasks;
 const parkedMarks = (out, since = ' since [^\\]]+') => {
   const l = (k) => out.split('\n').find((x) => x.includes('Task ' + k)) || '';
-  // kosmos#10425: the Mac arm runs with no engine folder (the fallback tag, no time); the time is pinned in tasklist-mine-10425.
+  // kosmos#10425: `since` is the built time's pattern: required on Windows (the engine's builtTag); empty on the Mac arm,
+  // which runs with no engine folder and so pins install/kosmos's fallback tag. cli.task-list-minebuilt-10425 pins the Mac time.
   assert.match(l('pbuilt'), new RegExp('^\\[\\d+\\] \\[built' + since + '\\] \\[project paused\\] '), out);
   assert.doesNotMatch(l('pbuilt'), /\[on hold\]/, out);
   assert.match(l('popen'), /^\[\d+\] \[on hold\] /, out);
@@ -244,5 +245,5 @@ test('Mac: task list prints open first, then built, on hold, done; --state keeps
 test('#5864 Mac: a built task in a paused project prints [built] [project paused]', { skip: SKIP_POSIX_SHELL }, async () => {
   const r = await mac(['task', 'list', parkedId]);
   assert.equal(r.code, 0, r.out);
-  parkedMarks(r.out, '( since [^\\]]+)?');   // kosmos#10425: no engine folder here, so the fallback tag may print
+  parkedMarks(r.out, '');   // kosmos#10425: no engine folder here, so install/kosmos prints its own fallback tag, with no time
 });

@@ -199,7 +199,8 @@ function builtMineWords(body, label, project) {
 function builtTag(x) {
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
-  const since = builtSinceWords(x);
+  const since = builtSinceWords(x);   // " since <time>", with its leading space
+  // "[built since T]", or after what it waits on "[built, waiting on a review, since T]" (the comma goes before " since").
   return '[built' + on + (since ? (on ? ',' : '') + since : '') + '] ';
 }
 // What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
