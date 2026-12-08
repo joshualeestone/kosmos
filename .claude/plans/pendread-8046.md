@@ -29,6 +29,8 @@ Side branch into android-shell-8046, off 92c49856f6 (#10443, the bubble read). T
 That the merged Box reads the label once and not the label and then the words. The kept row's label sits on the Text
 node itself and was heard once (android/evidence/bubbleread-8046); here the Text is merged into a clickable Box, where
 Compose carries both the content description and the text up to the one node, and TalkBack speaks the content
-description when there is one. Not heard on a device for this branch yet.
+description when there is one. Heard on 2026-12-08 (TalkBack 15, API 35 AVD, android/evidence/pendread-8046): the
+sent reply is read "You, 9:18 AM: Yes, the printer has it." once, its time line is not a stop, and the failed one is
+read "You: About that old quote. Button" (no time, still a button). RESOLVED.
 Would change my mind: TalkBack reading both, in which case the label moves to the Box with the Text's own semantics
 cleared.
