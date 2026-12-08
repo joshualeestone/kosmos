@@ -1760,7 +1760,8 @@ if [ -z "$adopt" ]; then
     # and keychain of its own (engine/keychainwall.js ownHomeFor says why and what it costs). Off for
     # everyone else: H is empty and nothing below changes. S means the engine refused (the own keychain
     # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
-    # runs with the person's keychain. No node or no engine: nobody can be known to be listed, so it is off.
+    # runs with the person's keychain. An engine that throws for a listed agent stops it too. No node or no
+    # engine at all (or a node that dies without a word): nobody can be known to be listed, so it is off.
     _OWN_HOME=""; _own_stop=""; _own_why=""
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       while IFS= read -r _own_line; do
@@ -1777,7 +1778,15 @@ if [ -z "$adopt" ]; then
             if (r.stop) out.push("S");
             if (r.why) out.push("Y " + r.why);
             if (out.length) process.stdout.write(out.join("\n") + "\n");
-          } catch (e) { process.stdout.write("Y could not check whether this agent has a home of its own (" + String(e && e.message || e).split("\n")[0] + "); it starts with your home\n"); }
+          } catch (e) {
+            // A listed agent never falls back to your home: if the list still says it is listed, it does not start.
+            let listed = false;
+            try { listed = require(process.argv[1]).wallFor(process.argv[2]); } catch { listed = false; }
+            const why = String(e && e.message || e).split("\n")[0];
+            process.stdout.write(listed
+              ? "S\nY could not make or check the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
+              : "Y could not check whether this agent has a home of its own (" + why + "); it starts with your home\n");
+          }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" 2>/dev/null || true)
       [ -n "$_own_why" ] && say "$_own_why"
       if [ -n "$_own_stop" ]; then

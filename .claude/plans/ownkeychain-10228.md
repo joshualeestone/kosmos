@@ -6,8 +6,9 @@ Stacked on geminislice-10228 (PR #10487). Rebase onto main once #10487 merges.
 
 An agent the person lists in `agent-keychain-wall.json` that runs Antigravity (agy) on a Mac starts with
 `HOME=<store root>/agent-homes/<roster name>`. That home holds `Library/Keychains/login.keychain-db`, made by
-Kosmos the first time. So agy saves its sign-in in a keychain of its own, and cannot see the person's login
-keychain or their home. An agent that is not listed starts exactly as today (the built launch is identical).
+Kosmos the first time. So agy saves its sign-in in a keychain of its own, and the person's login keychain is not
+in its search list. It is NOT a wall: agy still runs as the person, outside slice 1's sandbox, so it can still open
+the person's keychain or files by their full path (review 1). An agent that is not listed starts exactly as today (the built launch is identical).
 If the own keychain cannot be made, or it reads as locked, the agent does NOT start, and its log says why
 in one line. It never falls back to the person's HOME. The PR says plainly that the signed-in arm has not been
 run (Ruling 3, 12-06 15:29).
@@ -70,6 +71,16 @@ run (Ruling 3, 12-06 15:29).
   off-by-default setting): the board's other readers of agy's data (engine/agysession.js, engine/usageproviders.js,
   engine/backuptick.js) still read the person's home. So for a listed agent they see nothing; its status still
   comes from agy's own hooks in the workdir (#4043).
+
+## Costs said plainly (review 1)
+
+- The own keychain has an empty password (a password unlock does not work on it) and sits under the store, which
+  slice 1's wall does not cover. So any program running as the person, a walled Codex, Grok or Gemini agent
+  included, can open it by its path and read the agy agent's sign-in.
+- Slice 2c is where both of these close: putting a listed agy agent behind the wall as well (around the person's
+  Keychains folder), and putting agent-homes behind every other walled agent's wall.
+- An engine that throws for a listed agent stops it. A node that dies without a word cannot say who was listed,
+  so the agent then starts with the person's home, as slice 1 does.
 
 ## Not done here
 
