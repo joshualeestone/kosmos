@@ -20,3 +20,10 @@ follow); a narrower single column on desktop (item 5).
 
 **Weakest premise:** that "Start from scratch" with the list second reads as intended to a first-time person. Mona
 reviews the new shots; if it still reads as a second marketplace, the list can collapse behind a link.
+
+## Open for Mona (design call, round 5)
+
+From scratch with teams loaded, the gold button is still "Create this team" in the second block; the org chart button
+on top is the plain one (loadSeededTeams drops its gold whenever teams exist). Kept as is: two gold buttons on one
+step would be worse, and which action leads is hers to call. Asked with the new shots. Also for the shots: the gap
+under "Who is on it" (the label's margin plus the list's).

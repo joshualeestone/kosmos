@@ -72,6 +72,7 @@ async function run(engine, setting, viewport) {
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
         // The roles answer carries the own entry, so the Team step shows its org chart option by the page's own path.
+        if (u.includes('/api/roles') && window.__rolesFail) return enc({ error: 'x' }, 500);   // one arm: roles fail
         if (u.includes('/api/roles')) {
           return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }],
             own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: true } });
@@ -330,6 +331,23 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(250);
     chk(loading.pickHidden && loading.msgHidden && loading.chartShown, `${name}: CONTROL: mid-load the list's block is empty under a shown org chart`, JSON.stringify(loading));
     chk(loading.border === '0px' && loading.pad === '0px', `${name}: from scratch while the team list loads, no empty divider under the org chart`, JSON.stringify(loading));
+    // The roles really fail (the page's own loadRoles, asked again): from scratch the chart is gone, the list has no
+    // "Or" and no divider, and the note above it says how to try again.
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { ROLES = null; ROLES_FETCH = null; window.__rolesFail = true; });
+    await page.click('#mk-list .mk-scratch');
+    await page.waitForTimeout(400);
+    const failed = await page.evaluate(() => ({
+      chartShown: !document.getElementById('team-orgchart-opt').hidden,
+      label: document.querySelector('label[for="team-seeded"]').textContent,
+      border: getComputedStyle(document.getElementById('team-seeded-pick').parentElement).borderTopWidth,
+      note: document.getElementById('team-orgchart-msg').hidden ? '' : document.getElementById('team-orgchart-msg').textContent,
+      hint: document.getElementById('cstep-team-hint').textContent }));
+    await page.evaluate(() => { window.__rolesFail = false; ROLES = null; ROLES_FETCH = null; });
+    chk(!failed.chartShown && failed.label === 'Pick a team from a list' && failed.border === '0px' && /Go back and try again\./.test(failed.note),
+      `${name}: from scratch when the roles fail, no org chart, no "Or", no divider, and the note says try again`, JSON.stringify(failed));
+    chk(failed.hint === 'Upload an org chart of your own people, or pick a team from the list.', `${name}: from scratch the line under the title says what this step offers`, JSON.stringify(failed));
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     // A workflow team picked on that Team step goes through guided setup too, and its Back returns to the Team step.

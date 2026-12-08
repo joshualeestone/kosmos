@@ -17500,7 +17500,7 @@ window.kosmosMeasureScrollbarWidth();
        #4557's openTeamCreate), or the org chart (#1280), moved here from the Single screen. -->
   <div id="cstep-team" hidden>
     <h2 id="cstep-team-title" tabindex="-1">Create a Team of Agents</h2>
-    <p class="dhint" style="margin:-6px 0 14px;">A lead and the agents who report to it, made in one go.</p>
+    <p id="cstep-team-hint" class="dhint" style="margin:-6px 0 14px;">A lead and the agents who report to it, made in one go.</p>
     <div class="nak-team-opt">
       <!-- Mona's review: no dropdown or disabled Create while no teams exist; the note below says so once. -->
       <div id="team-seeded-pick">
@@ -70279,6 +70279,9 @@ function teamStepScratchLayout(scratch) {
   if (scratch) document.getElementById('cstep-team').dataset.scratch = '1';
   else delete document.getElementById('cstep-team').dataset.scratch;
   document.getElementById('cstep-team-title').textContent = scratch ? 'Start from scratch' : 'Create a Team of Agents';
+  document.getElementById('cstep-team-hint').textContent = scratch
+    ? 'Upload an org chart of your own people, or pick a team from the list.'
+    : 'A lead and the agents who report to it, made in one go.';
   teamPickLabel();
   document.getElementById('team-orgchart-label').textContent = scratch ? 'Upload an org chart of your own people' : 'Or upload an org chart';
 }
@@ -70407,7 +70410,7 @@ async function openMarketTeam(key) {
     if (!res.ok || !d || !d.team) { msg.textContent = (d && d.error) || 'Kosmos could not read this team just now.'; msg.hidden = false; return; }
     document.getElementById('mk-team-purpose').textContent = d.team.purpose || '';
     // Mona's design review: the team's own description replaces its tile line, so the page says it once.
-    document.getElementById('mk-team-blurb').hidden = Boolean(d.team.purpose);
+    document.getElementById('mk-team-blurb').hidden = Boolean(String(d.team.purpose || '').trim());
     add.disabled = !(typeof window.openTeamCreate === 'function' || (t.workflow && typeof window.guidedSetupOpen === 'function'));
     const ms = Array.isArray(d.members) ? d.members : [];
     if (ms.length) {
