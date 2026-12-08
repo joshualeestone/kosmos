@@ -29,6 +29,8 @@ const teamseed = require('./teamseed');
 const plusteam = require('./plusteam');
 const roles = require('./roles');
 const messages = require('./messages');
+const marketplaceswitch = require('./marketplaceswitch');
+marketplaceswitch.setOn(true);   // modules, like workflow teams, are held back while the marketplace switch is off
 
 const BASE = JSON.parse(fs.readFileSync(fixture.FIXTURE, 'utf8'));
 const SKILL = ['You are **{{NAME}}**, a tidy-up helper.', '', 'You tidy one export at a time and list every change.', '', '## What you never do', '', '- Change the original.'];
@@ -162,7 +164,7 @@ test('#10432: setup answers reach the module\'s agent, worded for an agent added
 });
 
 test('#10432: a module comes with Kosmos+, a module this board cannot read included; the words name a module', () => {
-  hold([mod({}), mod({ key: 'unreadable', rank: 2, rank2: 1, project: null })]);
+  hold([mod({}), mod({ key: 'unreadable', rank: 2, project: null })]);
   const no = { enrolled: () => true, kosmosPlus: () => false, read: () => ({ ok: true, standing: 'lapsed' }), refreshStandingIfStale: async () => {} };
   const yes = { enrolled: () => true, kosmosPlus: () => true, read: () => ({ ok: true, standing: 'good' }), refreshStandingIfStale: async () => {} };
   const cat = teamseed.catalogue();
@@ -206,6 +208,27 @@ test('#10432: the setup rewording never touches the person\'s answers (CONTROL: 
   const ins = r.specs[0].spec.instructions;
   assert.ok(ins.includes('- note (Anything else?): ' + said), 'the answer is kept word for word');
   assert.match(ins, /answered these before you were added/, 'CONTROL: the fixed sentence is reworded');
+});
+
+test('#10432: with the marketplace switch off, the board lists, opens and locks no module (CONTROL: on, the same module is there)', () => {
+  hold([mod({})]);
+  marketplaceswitch.setOn(false);
+  try {
+    assert.deepEqual(catalogue.modules(), []);
+    assert.equal(catalogue.rawModule('tidy-up'), null);
+    assert.equal(catalogue.moduleEntry('tidy-up'), null);
+    const l = teamseed.list(undefined, { modules: true });
+    assert.ok(l.ok, JSON.stringify(l));
+    assert.equal(l.teams.some((x) => x.key === 'tidy-up'), false, 'not listed for the marketplace either');
+  } finally { marketplaceswitch.setOn(true); }
+  assert.equal(catalogue.modules().length, 1, 'CONTROL: with the switch on it is read');
+});
+
+test('#10432: a module whose setup questions are malformed is left out, the rule a team\'s goes through (CONTROL: well formed)', () => {
+  for (const workflow of [{}, { promise: 'p', setup: [] }, { promise: 'p', setup: [{ key: 'Bad Key', ask: 'x?' }] }]) {
+    assert.equal(catalogue.moduleProblem(mod({ workflow })), 'its setup is malformed', JSON.stringify(workflow));
+  }
+  assert.equal(catalogue.moduleProblem(mod({})), null, 'CONTROL');
 });
 
 test('#10432: a module\'s lock sentence reads for a module', () => {
