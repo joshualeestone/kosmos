@@ -1726,7 +1726,13 @@ async function rearmAttempts(t, firstSleep) {
     connect.setAbandonedSigninMs(WINDOW);
     const term = fakeTerminal();
     term.onCode = () => { term.screen = SCREEN_PASTE; }; // rejected: still parked, pane unchanged
-    connect.setRunner(term.runner);
+    // The last time the flow read the pane: proof a tick ran late enough to have seen an unreset expiry.
+    let lastCapture = 0;
+    const runner = (file, args) => {
+      if (args[0] === 'capture-pane') lastCapture = Date.now();
+      return term.runner(file, args);
+    };
+    connect.setRunner(runner);
     connect.setDryRun(false);
 
     const tStart = Date.now();
@@ -1738,8 +1744,9 @@ async function rearmAttempts(t, firstSleep) {
       // apart: arriving at the paste prompt, or having already sat there past the window (STUCK by the abandoned
       // sign-in expiry, on the paste screen), means a stall, so this attempt says nothing and runs again. Any other
       // outcome, STUCK for another reason included, is the real failure.
-      const expiredAtPrompt = () => connect.state().phase === connect.PHASE.STUCK && term.screen === SCREEN_PASTE
-        && /so it expired/.test(String(connect.state().because || ''));
+      // Only after the window has passed: an expiry sooner than that is a broken clock, not a stall.
+      const expiredAtPrompt = () => Date.now() - tStart > WINDOW && connect.state().phase === connect.PHASE.STUCK
+        && term.screen === SCREEN_PASTE && /so it expired/.test(String(connect.state().because || ''));
       const late = await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE || expiredAtPrompt(), 10000)
         .then(() => true, () => false);
       if (!late) {
@@ -1769,7 +1776,11 @@ async function rearmAttempts(t, firstSleep) {
 
     const timing = { attempt, submitAfter: tSubmit - tStart, readAfterSubmit: tRead - tSubmit, readAfterAwait: tRead - tAwait, phase };
     tries.push(timing);
-    if ((tRead - tSubmit) >= WINDOW - MARGIN || (tRead - tAwait) <= WINDOW + MARGIN) continue;
+    timing.lastTickAfterAwait = lastCapture - tAwait;
+    // A not-STUCK read is judged only if a tick read the pane after the original window ended (else a stall over that
+    // stretch could hide a missing reset). A STUCK read needs no such tick: STUCK stops the ticks, and is the answer.
+    const lateTick = phase === connect.PHASE.STUCK || (lastCapture - tAwait) > WINDOW + MARGIN;
+    if ((tRead - tSubmit) >= WINDOW - MARGIN || (tRead - tAwait) <= WINDOW + MARGIN || !lateTick) continue;
     assert.notEqual(phase, connect.PHASE.STUCK,
       `a code submitted before the bound did not re-arm the expiry clock (${JSON.stringify(timing)})`);
     return { judgedOn: attempt, tries };

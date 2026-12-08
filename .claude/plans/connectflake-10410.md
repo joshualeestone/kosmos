@@ -15,7 +15,10 @@ until()'s 3000 ms deadline, is run again; three in a row skip with the timings. 
 land late on purpose (submitting 2700 ms after the paste prompt, so the code is refused) and asserts the second attempt is the judged one.
 A start() that misses until()'s 3000 ms deadline is given 10 s more: if it then reaches the paste prompt, or went
 STUCK there by the abandoned sign-in expiry (the paste screen, "so it expired"), it was a stall and the attempt runs
-again; anything else, STUCK for another reason included, is thrown with the phase and reason (a real failure, red).
+again; anything else, STUCK for another reason included, is thrown with the phase and reason (a real failure, red). An expiry is accepted as a stall only after the window has passed, so a clock that expires
+too soon is red. A judged attempt that reads not-STUCK also needs a tick that read the pane after the original window ended, so a stall
+over exactly that stretch cannot hide a missing reset. A start() that becomes slow (over 3 s to the prompt every
+time) would skip rather than fail; the skip message carries the timings.
 The retry test covers only the late-submit arm; the start-stall arm is reasoned, not exercised. A
 broken reset reads red on any attempt that is judged.
 
