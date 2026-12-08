@@ -245,5 +245,7 @@ test('Mac: task list prints open first, then built, on hold, done; --state keeps
 test('#5864 Mac: a built task in a paused project prints [built] [project paused]', { skip: SKIP_POSIX_SHELL }, async () => {
   const r = await mac(['task', 'list', parkedId]);
   assert.equal(r.code, 0, r.out);
+  // The premise of the exact fallback tag: no engine folder where install/kosmos looks (kosmos_engine_module).
+  assert.ok(!fs.existsSync(path.join(MAC_HOME, 'app', 'engine')) && !fs.existsSync(path.join(MAC_HOME, 'engine')), 'premise: no engine folder');
   parkedMarks(r.out, '');   // kosmos#10425: no engine folder here, so install/kosmos prints its own fallback tag, with no time
 });
