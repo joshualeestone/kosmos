@@ -142,7 +142,9 @@ test('kosmos#10422 END TO END: the card shows the fallback from the hook\'s OFF 
     const m2 = sendertoken.mint(name);
     assert.match(await hookRun('SessionStart', 'startup', DOWN, m2.token), /reporting is OFF/);
     assert.equal(card(name).reportsOff, true, 'premise: the new run is marked');
-    await new Promise((r) => setTimeout(r, 20));   // the report's time is after the mark's
+    // The report's time must be after the mark's; wait on the clocks themselves (Windows ticks coarsely).
+    const markMs2 = fs.statSync(hook.reportOffMarkFor(m2.token)).mtimeMs;
+    for (let i = 0; i < 200 && Date.now() <= markMs2 + 1; i++) await new Promise((r) => setTimeout(r, 10));
     const r = require('./selfreport').record(name, { state: 'idle', auto: true, instance: m2.instance });
     assert.ok(r && r.ok !== false, 'premise: the report was recorded: ' + JSON.stringify(r));
     assert.ok(fs.existsSync(hook.reportOffMarkFor(m2.token)), 'premise: the hook\'s mark is still there (no prompt yet)');
