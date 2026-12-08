@@ -3,47 +3,32 @@
 /**
  * kosmos#7404 DRILL (Splinter 12-08): personal backup on a TEST account on the coordinator's trial list, at no
  * charge; one backup on computer K, then a SECOND computer L signs in as the same account and restores the files with
- * the recovery code. Prints the minutes each part took. Built from tools/companybackup-e2e-8529.js (below, its words).
- * Same USAGE; the binaries must carry pbtrial-7404 (KOSMOS_PERSONAL_BACKUP_ACCOUNTS).
- *
- * kosmos#8529 (for #8526): a REAL Mac board backs up to a REAL coordinator, end to end, through a LOCAL debug
- * coordinator, relay and fake bucket (never production, never a real bucket: a real one's Object Lock keeps every
- * object for weeks). Made from tools/family-e2e-6239.js, whose sign-in, join and teardown it keeps.
+ * the recovery code. Prints the minutes each part took. Built from tools/companybackup-e2e-8529.js (its sign-in,
+ * services and teardown); nothing here is production: every service and board runs under one mktemp sandbox on free
+ * high ports, with a fake bucket on loopback and placeholder keys.
  *
  * USAGE
- *   1. Build the three debug binaries from a kosmos-relay that carries kosmos#8529's KOSMOS_BACKUP_ENDPOINT:
+ *   1. Build the three debug binaries from a kosmos-relay that carries pbtrial-7404 (KOSMOS_PERSONAL_BACKUP_ACCOUNTS):
  *        cd <kosmos-relay> && CARGO_TARGET_DIR=<dir> cargo build --locked \
  *          --bin kosmos-coordinator --bin kosmos-relay --bin kosmos-tunnel
  *   2. From this repo's root:
  *        FEDPROOF_BIN_DIR=<dir>/debug FEDPROOF_BUCKET=<kosmos-relay>/tools/dev-backup-bucket.mjs \
- *          node tools/companybackup-e2e-8529.js
+ *          node tools/personalbackup-drill-7404.js
  *      FEDPROOF_KEEP=1 keeps the sandbox and prints its path.
- *      FEDPROOF_ROTATE=1 adds the lost-key steps R1 to R3 (kosmos#5744); without it the run is as before.
  *
  * WHAT IT PROVES
- *   0    the fake bucket (kosmos-relay tools/dev-backup-bucket.mjs) comes up on loopback.
- *   1-2  a local coordinator with company backup ON (an in-process escrow key, KOSMOS_DEV_MODE=1 and a loopback
- *        KOSMOS_BACKUP_ENDPOINT, the only way it presigns to a local bucket) and a relay come up.
- *   3-4  the admin signs up on the web and on board P (the admin's computer); a member signs in on board K; the
- *        admin's browser is allowed from P, as the console needs.
- *   5    the operator makes the company: org-create --kind company, the admin its admin.
- *   6    the admin makes a join code in the console.
- *   7    K previews it: a company, with the company's words, and nothing joined (control).
- *   9    with the words read and accepted on K, K joins; the audit row records the join under the company's words.
- *   B1   an agent on K has a chat (a Claude Code transcript in its folder) and a file of its work; the bucket is empty
- *        (control).
- *   B2   ONE backup on K, the hourly tick's own steps started by hand (tools/companybackup-run-once-8529.js, with K's
- *        environment): its gate passes, it covers the workers folder and the agent's transcripts, and it finishes.
- *   B3   its objects are in the local bucket, each sent with the Object Lock a real bucket would be given.
- *   B4   the coordinator recorded the run's manifest for this company and member, and the bucket holds those exact
- *        bytes (same SHA-256).
- *   With FEDPROOF_ROTATE=1 (kosmos#5744) it goes on: K loses its backup key and gets a new one with no person.
- *   R1   K's key file is deleted; the coordinator holds the one key of epoch 1 (control).
- *   R2   the backup right after does not go up: the coordinator takes a new key at most once a day. Nothing is stored.
- *   R3   a day later (made, not waited: see the step) the first run goes up under epoch 2 with a new key; epoch 1's
- *        key, wrap and signature are unchanged and no object of the first backup was written again.
- *   Not proven by R1 to R3: that the company can still OPEN the first backup (that is a restore, kosmos#5536).
- * Nothing here is production: every service and board runs under one mktemp sandbox on free high ports.
+ *   0-2  the fake bucket, a local coordinator (trial list and allowance set, no escrow key in the process) and a relay
+ *        come up.
+ *   4-5  the test account signs in on board K, which offers personal backup at no charge
+ *        (KOSMOS_PERSONAL_BACKUP_COMPLIMENTARY=1, no price).
+ *   6    the coordinator restarts with that account on its trial list.
+ *   7    K previews: Kosmos+ answers complimentary with no plans, the words say no charge, Turn on takes the recovery
+ *        code, and personal backup is on.
+ *   B1-B2 an agent's chat and a file are on K; ONE backup run (the hourly tick's roots, started by hand) finishes.
+ *   R1   a second board L signs in as the same account, is allowed from K, and takes the recovery code.
+ *   R2   L lists K's backup.
+ *   R3   the restore on L finishes with nothing failed, and the agent's notes are on L with the same bytes.
+ * Not proven: a real bucket or a real upload (the bucket is a fake), and Windows.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -75,11 +60,7 @@ const BIN = {
 const FEDPROOF_DOMAIN = 'fedproof.localhost';
 const FEDPROOF_COORD_HOST = 'login.' + FEDPROOF_DOMAIN;
 const KEEP = process.env.FEDPROOF_KEEP === '1';
-// The bounded waits, worst case: coordinator 60 + relay 30 + 2 boards x 60 + 4 codes x 20 + P's waiting list 60
-// + the console's Allow 45 + K's join 30 + the two audit polls 2 x 20 + K's first report (at worst the next 5-minute tick
-// after the join, plus 90) 390 + a retried first sign-in 90 = 945 s, before HTTP timeouts (90 s each). 19 min leaves
-// room for two. FEDPROOF_ROTATE=1 adds two backup runs (180 s each at worst) and one 30 s child, 390 s more, which
-// at the very worst is past the 19 min; a run that slow goes red on the watchdog, never green.
+// The watchdog: the company drill's 19 minutes, kept. A run slower than that goes red on the watchdog, never green.
 const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 19 * 60 * 1000;
 const RUN = crypto.randomBytes(3).toString('hex');
 // Round 11: a synchronous child (the preflight, dev-cert, org-create) blocks the watchdog's timer, so each has its own.
@@ -122,9 +103,6 @@ const PERSONAL_RUN_ONCE = "(async()=>{const out={ok:false};try{const tick=requir
   + "out.may=pb.mayBackUp();const plan=tick.rootsFor(tick.inputsHere());out.roots=plan.roots.map((r)=>r.name);"
   + "const r=await pb.runJob({roots:plan.roots});out.ok=!!(r&&r.ok);out.because=r&&r.because;out.keys=r&&typeof r==='object'?Object.keys(r):null;}"
   + "catch(e){out.because=String(e&&e.stack||e).slice(0,800);}console.log(JSON.stringify(out));process.exit(0);})();";
-// kosmos#5744: with FEDPROOF_ROTATE=1 the run goes on after B4: K loses its backup key and gets a new one (R1 to R3).
-const ROTATE = process.env.FEDPROOF_ROTATE === '1';
-if (ROTATE) Object.assign(STEP_CHECKS, { 'step R1': 2, 'step R2': 4, 'step R3': 6 });
 const EXPECTED_CHECKS = Object.values(STEP_CHECKS).reduce((a, b) => a + b, 0);
 const T0 = Date.now();
 
@@ -592,7 +570,7 @@ async function main() {
   } catch (e) { info('accounts read: ' + String(e && e.message || e).slice(0, 300)); }
   await stopPids([coord.child.pid]);
   await startCoord(acct);
-  chk(/^[A-Za-z0-9_-]+$/.test(acct), 'step 6: the coordinator restarts with the test account on the trial list', acct ? acct.slice(0, 8) + '...' : '-');
+  chk(/^[A-Za-z0-9_-]+$/.test(acct), 'step 6: the coordinator restarts with the test account on the trial list', acct ? 'set' : '-');
   // K's tunnel reconnects by itself; wait until the board reaches Kosmos+ again.
   const back = await waitFor(async () => { const r = await http(K.base, 'GET', '/api/org', undefined, SCREEN); return r.status === 200; }, 60000, 1500);
   info('K after the restart: ' + (back ? 'answers' : 'no answer'));
