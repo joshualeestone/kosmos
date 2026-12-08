@@ -152,7 +152,8 @@ function announce(v) {
        `read().on && enrolled() && ...`, and status() answers 'the switch is off'.
        This line is that same shape, deliberately. (One deliberate exception elsewhere: the signed
        STANDING check-in still goes out while off, twice a day and on a flip, so the coordinator can
-       tell an unused computer from a gone one: #4731, #4743. It says only that the switch is off.)
+       tell an unused computer from a gone one: #4731, #4743. It says that the switch is off, plus how the
+       Mac app's last run ended when there is a record (kosmos#10493).)
        read() never throws and returns {on:false} on every error path (ENOENT,
        unreadable, unparseable, non-object), so a damaged settings file fails
        CLOSED here, which is the safe direction for a paid route. */

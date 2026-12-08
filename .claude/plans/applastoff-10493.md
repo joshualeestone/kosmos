@@ -35,6 +35,9 @@ A coordinator ignores the field until the relay follow-up lands, so this half ca
   `appLast` export (patched on the module), and the export exists.
 - Mutant: deleting `if (last) body.remote.appLast = last;` turns the new test red: `tools/run-tests.sh --only engine/mac-standing.test.js` gave pass 32, fail 1 (measured at 4ae4a3fd1c, 33 tests, before the round 2 wiring test; restored from a copy).
 
+- Meta tests for a new engine export and changed comments: engine.reachable.test.js (setAppLastSource is
+  excused there as a test seam, as setCloudCheck is), plus fixture-discipline and tmpscope-first.
+
 ## Weakest premise
 That the owner who switched remote access off still wants the app's run record sent. It is coarse (an exit
 kind, stall buckets, a whole-minute time), it already went out while on, and it goes to the same
