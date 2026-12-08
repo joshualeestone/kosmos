@@ -330,7 +330,7 @@ function sh(cmd, args) {
  * does not.
  */
 function shDetail(cmd, args, timeoutMs) {
-  // kosmos#10529: stderr piped, never echoed. With no `stdio`, execFileSync also writes the child's stderr to the board's
+  // kosmos#10529: stderr piped, never echoed (and stdin ignored: none of these calls passes `input`). With no `stdio`, execFileSync also writes the child's stderr to the board's
   // own, so a board with no agents logged tmux's "no server running" every two seconds (43 MB in 13 days). The error
   // still carries it (e.stderr), so what callers read is unchanged.
   try {

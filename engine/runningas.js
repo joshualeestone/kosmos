@@ -123,7 +123,7 @@ function sh(cmd, args, deadline) {
     if (left <= 0) return '';
     ms = Math.min(CALL_MS, left);
   }
-  try { return execFileSync(cmd, args, { encoding: 'utf8', timeout: ms }); } catch { return ''; }
+  try { return execFileSync(cmd, args, { encoding: 'utf8', timeout: ms, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return ''; }   // kosmos#10529: stderr never echoed to the board's log
 }
 
 /** session name -> pane pid, from tmux. */
