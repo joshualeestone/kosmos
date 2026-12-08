@@ -5050,7 +5050,8 @@ function react({ project, of, emoji, from, operator, members, claim }) {
       ...(askedNow ? { askedOf: askedNow.asked, askedMinutes: askedNow.mins, askedWho: askedNow.who } : {}) };
   }
   /* kosmos#10421: both CLIs exit 4 (the post is someone else's) on a claim refusal that carries claimedBy or askedOf (this
-     one, and the asked-first refusal below), and 1 on any other: a refusal for any other reason must carry neither field. */
+     one, and the asked-first refusal below), and 1 on any other: a refusal for any other reason must carry neither field,
+     here and in server.js's /api/react route, which refuses before react() runs. */
   const refuse = () => ({ ok: false, claimedBy: holder.by, claimedAt: holder.at,
     because: holder.by + ' claimed that post ' + claimAge(holder.at)
       + ', so do not post that you are taking it: read the room, and ask ' + holder.by + ' if you can help' });
