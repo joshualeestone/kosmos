@@ -188,8 +188,12 @@ test('a failure inside the read is exit 2 with one line, and no message text (it
  * Windows and Linux builders' inputs), for either spelling, so a require, a spawn by path or a CLI verb all show.
  * Only the reader, its tools/ wrapper, tests and the .claude/plans/ notes may name it (review 7: not hooks, skills or
  * settings under .claude/, which can run commands). Not covered: a name built at run
- * time from pieces ('signin' + 'dates'); a reviewer reads for that. */
-const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/plans/');
+ * time from pieces ('signin' + 'dates'); a reviewer reads for that.
+ * kosmos#10086 item 3 (Splinter, 12-07 21:37): tools/release.sh, and only it, by its exact name. A release cut is "our
+ * own job" in the ruling's words: its step 1h prints the dates on the cut machine, and only in a real cut (never under
+ * CI, a node --test run or a sandbox HOME), to the cut's own terminal and log. A literal, never a pattern, so no other
+ * tools/ file gains it by its name. */
+const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || f === 'tools/release.sh' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/plans/');
 function filesNaming(root, pattern) {
   const fs = require('fs');
   const found = [];
