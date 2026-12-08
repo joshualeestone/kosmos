@@ -48,7 +48,7 @@ const { spawn, execFileSync } = require('node:child_process');
 const REPO = path.resolve(__dirname, '..');
 // Absolute: the services run with cwd SANDBOX and the boards with cwd REPO, and the orphan
 // sweep compares command lines against these exact paths.
-// Required (rounds 1, 4, 6, 8): the three binaries must be built from relay main for this run, so no default can be
+// Required (rounds 1, 4, 6, 8): the three binaries must be built from a kosmos-relay carrying pbtrial-7404 for this run, so no default can be
 // trusted to hold them. USAGE above says how to build them.
 if (!process.env.FEDPROOF_BIN_DIR) { console.error('set FEDPROOF_BIN_DIR to the debug dir holding kosmos-coordinator, kosmos-relay and kosmos-tunnel built from a kosmos-relay carrying pbtrial-7404 (see USAGE at the top of this file)'); process.exit(2); }
 const BIN_DIR = path.resolve(process.env.FEDPROOF_BIN_DIR);
@@ -84,11 +84,22 @@ function realKeys(target) {
   if (vals.KOSMOS_BACKUP_BUCKET !== REAL_BUCKET || !vals.AWS_ACCESS_KEY_ID || !vals.AWS_SECRET_ACCESS_KEY) {
     throw new Error(target + ' is not a key for the test bucket ' + REAL_BUCKET + ': refusing');
   }
+  SECRETS.push(vals.AWS_SECRET_ACCESS_KEY, vals.AWS_ACCESS_KEY_ID);
   return { id: vals.AWS_ACCESS_KEY_ID, secret: vals.AWS_SECRET_ACCESS_KEY };
 }
 /* Review 6: text from a service, a child or S3 can carry a presigned AWS URL (X-Amz-Credential names the access key id;
    X-Amz-Signature and a security token are live for minutes). Every such echo goes through this. */
-const redact = (t) => String(t).replace(/(X-Amz-[A-Za-z-]+=)[^&\s"'<]*/g, '$1[redacted]').replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, '[key id]');
+// Review 7: case-insensitive (header dumps are lowercase), the URL-encoded '=' too, the S3 error body's signature fields,
+// and, by exact match, every secret this run read (SECRETS below), wherever it appears.
+const SECRETS = [];
+const redact = (t) => {
+  let out = String(t)
+    .replace(/(x-amz-[a-z-]+(?:=|%3d|:\s*))[^&\s"'<]*/gi, '$1[redacted]')
+    .replace(/<(SignatureProvided|StringToSign|StringToSignBytes|CanonicalRequest|AWSAccessKeyId)>[^<]*</gi, '<$1>[redacted]<')
+    .replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, '[key id]');
+  for (const v of SECRETS) if (v) out = out.split(v).join('[secret]');
+  return out;
+};
 /* Every object in the test bucket, as [{ key, size }], signed by curl (--aws-sigv4) with the list key on its STDIN, so the
    secret is never in an argument. A truncated listing (over 1000 objects) is refused rather than read as whole. */
 function realList(list) {
@@ -434,7 +445,7 @@ async function webSignupSession(email, deviceId) {
   if (r.status !== 200) { info('signup/start ' + r.status + ' ' + r.text.slice(0, 200)); return null; }
   const code = await nextCode(email, before);
   if (!code) { info('no signup code for ' + email); return null; }
-  r = await http(REL.coordinator, 'POST', '/v1/signup/verify', { email, code, device_id: deviceId, device_name: 'companybackup-e2e browser', accepted_terms: terms });
+  r = await http(REL.coordinator, 'POST', '/v1/signup/verify', { email, code, device_id: deviceId, device_name: 'personalbackup-drill browser', accepted_terms: terms });
   if (r.status !== 200 || !r.json || !r.json.token) { info('signup/verify ' + r.status + ' ' + r.text.slice(0, 200)); return null; }
   return r.json;
 }
@@ -511,7 +522,7 @@ async function main() {
   if (!REAL) {
   BUCKET.port = await freePort();
   BUCKET.base = 'http://127.0.0.1:' + BUCKET.port;
-  // With FEDPROOF_KEEP=1 the bucket also writes each object to disk, for a reader to open afterwards (B5).
+  // With FEDPROOF_KEEP=1 the bucket also writes each object to disk, for a reader to open afterwards.
   BUCKET.dir = KEEP ? path.join(SANDBOX, 'bucket-objects') : null;
   const bk = start('bucket', process.execPath, [path.resolve(process.env.FEDPROOF_BUCKET), '--port', String(BUCKET.port)].concat(BUCKET.dir ? ['--dir', BUCKET.dir] : []),
     { env: serviceEnv(path.join(SANDBOX, 'bucket-home'), {}) });
@@ -629,7 +640,7 @@ async function main() {
   let pv = null;
   await waitFor(async () => { pv = await http(K.base, 'POST', '/api/personal-backup/preview', {}, SCREEN); return pv.json && pv.json.ok === true; }, 60000, 3000);
   chk(pv && pv.json && pv.json.ok === true && pv.json.complimentary === true && typeof pv.json.ticket === 'string',
-    'step 7: K previews personal backup: the words, at no charge, confirmed by Kosmos+', pv ? pv.status + ' ' + pv.text.slice(0, 200) : '-');
+    'step 7: K previews personal backup: the words, at no charge, confirmed by Kosmos+', pv ? pv.status + ' ' + redact(pv.text.slice(0, 200)) : '-');
   let code = '';
   if (pv && pv.json && pv.json.ticket) {
     const on = await http(K.base, 'POST', '/api/personal-backup/on', { ticket: pv.json.ticket, accepted: true }, SCREEN);
@@ -745,15 +756,15 @@ async function main() {
   let list = null;
   await waitFor(async () => { list = await http(L.base, 'POST', '/api/personal-backup/backups', {}, SCREEN); return list.json && list.json.ok === true && Array.isArray(list.json.backups) && list.json.backups.length > 0; }, 120000, 3000);
   const bks = list && list.json && Array.isArray(list.json.backups) ? list.json.backups : [];
-  chk(bks.length > 0 && !bks[0].problem, 'step R2: L lists K\'s backup', list ? list.status + ' ' + list.text.slice(0, 200) : '-');
+  chk(bks.length > 0 && !bks[0].problem, 'step R2: L lists K\'s backup', list ? list.status + ' ' + redact(list.text.slice(0, 200)) : '-');
   let fin = null;
   if (bks.length) {
     const st = await http(L.base, 'POST', '/api/personal-backup/files', { key: bks[0].key }, SCREEN);
-    info('files start: ' + st.status + ' ' + st.text.slice(0, 160));
+    info('files start: ' + st.status + ' ' + redact(st.text.slice(0, 160)));
     await waitFor(async () => { const g = await http(L.base, 'GET', '/api/personal-backup/files', undefined, SCREEN); fin = g.json; return g.json && g.json.running === false && g.json.last; }, 600000, 3000);
   }
   const last = fin && fin.last;
-  chk(!!last && last.ok === true && (last.failed || 0) === 0, 'step R3: the restore of files on L finishes with nothing failed', last ? JSON.stringify(last).slice(0, 400) : '-');
+  chk(!!last && last.ok === true && (last.failed || 0) === 0, 'step R3: the restore of files on L finishes with nothing failed', last ? redact(JSON.stringify(last).slice(0, 400)) : '-');
   // The note's exact bytes are somewhere under L now (in the new Kosmos the restore made), and were not before.
   const found = [];
   const walk = (d, depth) => { if (depth > 12) return; let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
