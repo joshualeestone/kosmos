@@ -48,7 +48,7 @@ function harness() {
   const el = (id) => ({ id, textContent: '', hidden: false, attrs: {}, cls: new Set(), focus() { doc.activeElement = this; },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, removeAttribute(k) { delete this.attrs[k]; },
     get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; } });
-  const els = { 'export-size': el('export-size'), 'export-note': el('export-note'), 'export-save': el('export-save') };
+  const els = { 'export-size': el('export-size'), 'export-note': el('export-note'), 'export-save': el('export-save'), 'export-repos': el('export-repos') };
   els['export-save'].textContent = 'Download';
   let handler = null;
   const asks = [];
@@ -214,4 +214,23 @@ test('#10088 button review 3: no second walk of the folders while a zip is being
   h.timers.at(-1)();
   h.ctx.paintExportSummary();
   assert.equal(h.asks.at(-1).url, '/api/export/summary', 'CONTROL: after the wait it reads again');
+});
+
+test('#10157 item 2: the repositories whose history is only here are named under the button, at most five; none hides the line', async () => {
+  const h = harness();
+  const paint = async (body) => { h.ctx.paintExportSummary(); h.asks.shift().resolve(h.answer(200, body)); await h.tick(); await h.tick(); };
+  const base = { ok: true, files: 3, bytes: 10, tooLarge: null };
+  await paint(Object.assign({}, base, { repos: { repos: [{ stored: 'workers/ada/app', remote: false, branches: [] }, { stored: 'workers/bo/site', remote: true, branches: [{ name: 'main', commits: 2 }] }], incomplete: false } }));
+  assert.equal(h.els['export-repos'].hidden, false);
+  assert.equal(h.els['export-repos'].textContent, 'Code history is not in the download. Push these repositories first, or that history stays only on this computer: workers/ada/app (no remote), workers/bo/site (commits not pushed).');
+  const seven = Array.from({ length: 7 }, (_, i) => ({ stored: 'w/r' + i, remote: false, branches: [] }));
+  seven[0] = { stored: 'w/r0', error: 'git could not read it' };
+  await paint(Object.assign({}, base, { repos: { repos: seven, incomplete: false } }));
+  assert.match(h.els['export-repos'].textContent, /: w\/r0 \(could not be checked\), w\/r1 \(no remote\), w\/r2 \(no remote\), w\/r3 \(no remote\), w\/r4 \(no remote\), and 2 more \(the list in the zip names them all\)\.$/);
+  // CONTROL: nothing to push (or an older board with no repos field) hides it and clears the words.
+  await paint(Object.assign({}, base, { repos: { repos: [], incomplete: false } }));
+  assert.equal(h.els['export-repos'].hidden, true);
+  assert.equal(h.els['export-repos'].textContent, '');
+  await paint(base);
+  assert.equal(h.els['export-repos'].hidden, true, 'an older board without the field showed the line');
 });

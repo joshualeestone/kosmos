@@ -21829,6 +21829,7 @@ window.kosmosMeasureScrollbarWidth();
         <a class="btn-quiet" id="export-save" href="/api/export/download" download aria-describedby="export-size export-note">Download</a>
       </div>
       <p class="dhint" id="export-note" role="status" tabindex="-1" style="margin:8px 0 0;"></p>
+      <p class="dhint" id="export-repos" hidden style="margin:8px 0 0;"></p>
     </section>
     <!-- #5959 slice 4: one file for the people who build Kosmos. Made on this computer when pressed (GET /api/diagnostics,
          engine/diagnostics.js), redacted there, and saved here; nothing is sent anywhere. -->
@@ -54206,6 +54207,21 @@ document.addEventListener('click', (e) => {
    time. Both reads carry x-kosmos-page: export, which Safari before 16.4 needs (it sends no Sec-Fetch-Site). The
    addresses are written out here so the route tests can read them (#3957). */
 const EXPORT_PAGE_HEADERS = { 'x-kosmos-page': 'export' };
+/* kosmos#10157 item 2: code history (.git) never goes in the zip, so the summary names the checkouts whose history is only
+   on this computer, and this line says to push them first. Folder names as the zip names them; at most five, then a count
+   (LEFT-OUT.txt in the zip names every one). Hidden when there is nothing to say. */
+function exportReposLine(r) {
+  const el = document.getElementById('export-repos');
+  if (!el) return;
+  const list = r && Array.isArray(r.repos) ? r.repos.filter((x) => x && typeof x.stored === 'string') : [];
+  if (!list.length) { el.hidden = true; el.textContent = ''; return; }
+  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'no remote' : 'commits not pushed');
+  const shown = list.slice(0, 5).map((x) => x.stored + ' (' + why(x) + ')');
+  const more = list.length - shown.length;
+  el.textContent = 'Code history is not in the download. Push ' + (list.length === 1 ? 'this repository' : 'these repositories')
+    + ' first, or that history stays only on this computer: ' + shown.join(', ') + (more > 0 ? ', and ' + more + ' more (the list in the zip names them all).' : '.');
+  el.hidden = false;
+}
 const EXPORT_TOO_LARGE_NEXT = 'For now, download what you need from each agent\u2019s and each project\u2019s Files page.';
 const EXPORT_WAIT_LINE = 'Kosmos is making the zip. Your browser shows the download when it starts; a large Kosmos can take a minute.';
 const EXPORT_BUSY_MS = 60000;   // the board says nothing when a navigated download ends, so the wait is a minute at most
@@ -54282,6 +54298,7 @@ async function paintExportSummary() {
     return;
   }
   size.textContent = exportSizeWords(Number(j.bytes)).replace(/^./, (c) => c.toUpperCase()) + ', ' + n.toLocaleString() + (n === 1 ? ' file.' : ' files.');
+  exportReposLine(j.repos);
   if (j.tooLarge) { note.textContent = exportRefusalLine(413, 'this Kosmos holds ' + j.tooLarge); note.classList.add('refused'); exportHideButton(link, note); return; }
   link.hidden = false;
   if (!EXPORT_BUSY_TIMER) { note.textContent = ''; note.classList.remove('refused'); }
