@@ -36,6 +36,7 @@ const STATE = path.join(SANDBOX, 'remote');
 process.env.AGENT_WORKFORCE_TUNNEL_STATE = STATE;
 process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = 'https://coord.example.test';
 
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
 const { start, server, boardAuthState } = require('./server');
 const phonenotify = require('./engine/phonenotify');
 
