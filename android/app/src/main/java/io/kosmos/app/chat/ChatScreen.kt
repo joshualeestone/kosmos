@@ -569,7 +569,7 @@ private fun Conversation(
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
-    onOpenBoard: (() -> Unit)? = null,
+    onOpenBoard: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -1116,7 +1116,7 @@ private fun MessageRow(
     react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
     /** kosmos#8046: opens this agent's chat on the computer's board, for a way-through row that is a button. */
-    onOpenBoard: (() -> Unit)? = null,
+    onOpenBoard: () -> Unit,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp
@@ -1150,16 +1150,21 @@ private fun MessageRow(
         // kosmos#8046: a file or unsent words is a button that opens this agent's chat on the computer's board (the
         // iPhone's WayThroughRow), named for TalkBack in the iPhone's words; a question or permission opens nothing.
         r.wayThrough != null -> {
-            val way = if (asking) Chat.askedWay(r.wayThrough, approval) else r.wayThrough
+            val way = Chat.wayShown(r.wayThrough, asking, approval)
             val line = Chat.wayThroughLine(way, name, open = asking)
             val spoken = Chat.wayThroughSpoken(way, name)
-            if (spoken != null && onOpenBoard != null) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp)
-                    .clickable(role = Role.Button, onClick = onOpenBoard)
-                    .semantics { contentDescription = spoken }
-                    .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(line, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+            if (spoken != null) {
+                // The iPhone's pill: the card fill with a hairline edge, the words, then an arrow for "opens elsewhere"
+                // (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not read.
+                val shape = RoundedCornerShape(12.dp)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.clip(shape).background(p.card).border(0.5.dp, p.separator, shape)
+                        .clickable(role = Role.Button, onClick = onOpenBoard)
+                        .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
+                        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(line + " " + Chat.opensElsewhereMark, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
                 }
             } else {
                 Text(line, color = p.secondary, fontSize = 13.sp,
