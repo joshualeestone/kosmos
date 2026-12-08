@@ -95,3 +95,7 @@ Not checked on a Windows box (none on this Mac); the source path above has no st
   sentence, nothing clipped), and the real button opening the ordinary restart confirm. It is also the browser-check
   change the #1720 gate asks for.
 - The seven checks the surface gate named were run on this branch through queued-heavy (see the commit trailers).
+- Round 8 (the cap): the check's "not clipped" half measured the inline span, whose scroll sizes are always 0; it now
+  measures the block <p> and that the sentence ends inside it, plus a real text width. The page test asserts its end
+  anchor was found. The per-poll read on Windows cards (a file read, a parse and a pid check) is left as it is: it
+  cannot throw out of snapshot(), and a cache keyed on the record's mtime is the follow-up if it ever shows up.
