@@ -3,8 +3,8 @@
 Taken 2026-12-08 00:00 CST at c9b4dd5e11 (rebased onto android-shell-8046 669d401b90, after review round 1) on a
 read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590), headless, through tools/queued-heavy.sh, from
 the debug-only `ChatFixtureActivity --es show replying`. The script that drove it is `run.sh`; layout dumps beside four of
-the shots (.xml). No crash in the log (FATAL 0). Gradle in the same run: 847 tests, 0 failures. The one later commit
-(a8de78508b) changes a comment only.
+the shots (.xml). No crash in the log (FATAL 0). Gradle in the same run: 847 tests, 0 failures. Later
+commits change comments and docs only.
 
 Seen once, not since: in the run before this one (at 78f503296c, the same steps), the first Reply after the app's first
 launch drew no strip and no keyboard, while the dark and 1.5x Replies in that run did. This run, at the next commit,
