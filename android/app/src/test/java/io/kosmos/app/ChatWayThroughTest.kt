@@ -133,9 +133,9 @@ class ChatWayThroughTest {
         assertTrue("decides by Chat.wayThroughSpoken", b.contains("val spoken = Chat.wayThroughSpoken(way, name)"))
         assertTrue("a button only where there are spoken words", b.contains("if (spoken != null) {"))
         val click = b.indexOf(".clickable(role = Role.Button, onClick = onOpenBoard)")
-        val name = b.indexOf(".clearAndSetSemantics { contentDescription = spoken; role = Role.Button }")
+        val name = b.indexOf(".clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { onOpenBoard(); true } }")
         assertTrue("a click with the Button role that calls onOpenBoard", click >= 0)
-        assertTrue("TalkBack hears the spoken words once, the arrow and the shown text cleared", name >= 0)
+        assertTrue("TalkBack hears the spoken words once, the arrow and the shown text cleared, and can still activate it", name >= 0)
         // On one element: the semantics after the click, so the click's own action stays and only what is under it is
         // cleared (before it, the click's role and action would be cleared too).
         assertTrue("the name is set after the click, on the same element", name > click &&
