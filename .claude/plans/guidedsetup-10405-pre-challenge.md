@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: guidedsetup-10405
-diff_hash: f8161b32fac0f9014f55ff0472f8f9076fac7d069584893ae354e624051415db
+diff_hash: 1f06529573bd4ee853d800047de76d9e2a65d94c2b84421fb1a8c593b06776bb
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T06:23:24Z
+timestamp: 2026-12-08T06:35:05Z
 iterations: 6
 converged: true
 ---
@@ -143,3 +143,9 @@ Rebased this branch's own commits onto origin/main. engine/teamseed.js and its t
 **Reviewer model:** sonnet
 - No finding above NIT. Checked that nothing outside the two files depends on the old looser line rule (server.js forwards only setup, project and check). Mutations on copies: normalLine reduced to line fails a test; the default-in-choices check removed fails a test.
 - [NIT] the normalLine cases sit inside a larger test --> DEFERRED: diagnostic only, the mutation shows they fire
+
+#### Test fix for the interaction with kosmos#10414: review 1
+**Reviewer model:** sonnet
+With #10414 (the Kosmos+ lock) also on main, the setup-answers route test made a workflow team and got 403 instead of 400. The test now makes this computer a subscriber through engine/remote's own functions, restored in finally. Measured: alone 12 of 12; stacked with #10414's commits 18 of 18 (it failed before the change).
+- No finding above NIT.
+- [NIT] the require is inline, and the swap is unguarded --> DEFERRED: matches #10414's own test
