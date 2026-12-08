@@ -97,3 +97,13 @@ It re-measured the refusal under /private/var, /var and the data-volume path (0 
   described as power and app-usage records; sandboxUsable() is worked out once for the log tests; two stale
   comments reworded (the profile's "everything allowed except the one folder", and where the folder was listed).
 19 of 19 pass on this Mac.
+
+## Review 4 (Sonnet, 12-08): ready; no BLOCKER or MAJOR; 4 MINOR, 2 NIT
+Checked the round 3 fixes: LOG_FOLDERS defined before PROFILE, the built rule identical to the pin's string, no
+other caller of the module, the folder modes as the comments say.
+- MINOR, fixed in words: the header said a missing folder is a red; it is, but only where the folder-exists test
+  runs (a Mac with a working sandbox-exec). The header now says so.
+- Accepted: the parent-listing check catches only a wall wider than /private/var/db's children, not every
+  over-broad rule; a non-admin CI account skips the diagnostics test (said by its skip; review 1); the file search
+  runs at load even under a name filter (bounded by 5000 entries and depth 4); temp folders follow the file's
+  existing pattern.
