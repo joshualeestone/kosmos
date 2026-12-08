@@ -516,7 +516,7 @@ enum Board {
     static func noticeCount(_ a: Agent) -> Int {
         a.isGuide ? 0 : (a.needsYou ? 1 : 0) + max(0, a.dmUnread)   // the Mac counts nothing of the guide's (server.js countAgents)
     }
-    // The count to VoiceOver, which does not see the badge (Mona Lisa, #7342: "Dana, Working, 3 notifications").
+    // The count to VoiceOver, which does not see the badge (Mona Lisa, #7342: "Mona Lisa, Working, 3 notifications").
     static func noticeWords(_ n: Int) -> String? { n > 0 ? (n == 1 ? "1 notification" : "\(n) notifications") : nil }
     // kosmos#7342 (Mona Lisa): the row's bubble shows the number in full to 99, then "99+" ("9+" hid exactly what Josh
     // was looking for); nothing at 0.
@@ -1803,7 +1803,7 @@ enum Board {
         return cut.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) + "\u{2026}"
     }
 
-    // pjDropSelfName: an agent's own name at the start of its message ("Dana: ...", "**Dana**: ...", "Dana - ..."), which
+    // pjDropSelfName: an agent's own name at the start of its message ("Mona Lisa: ...", "**Mona Lisa**: ...", "Mona Lisa - ..."), which
     // the strip and the header already say beside the gist. Exact case, longest name first; kept when nothing follows.
     static func dropSelfName(_ words: String, names: [String]) -> String {
         let sorted = names.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.sorted { $0.count > $1.count }

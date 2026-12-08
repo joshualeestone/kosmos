@@ -298,7 +298,7 @@ private struct NeedsYouCard: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
-        // One element: "Cleo, Question, Launch the spring catalogue, 3 minutes ago. Waiting for your answer."
+        // One element: "Splinter, Question, Launch the spring catalogue, 3 minutes ago. Waiting for your answer."
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([agent.name, word, agent.stateProjectName, ago(Board.todayWaitingSince(agent))].compactMap { $0 }.joined(separator: ", ")
                             + ". " + why.sentence + (stale ? " Not updating." : ""))
@@ -368,7 +368,7 @@ private struct ReadyCard: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
         .contentShape(Rectangle())
         .onTapGesture(perform: check)
-        // "Task 4, Pages 1 to 8, marked built by Dana 20 minutes ago."
+        // "Task 4, Pages 1 to 8, marked built by Mona Lisa 20 minutes ago."
         .accessibilityElement(children: .ignore)
         // Review 2: names keep their case, and the parts are joined with commas, not the middle dot.
         .accessibilityLabel(spoken)

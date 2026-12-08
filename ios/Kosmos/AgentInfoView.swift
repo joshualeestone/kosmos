@@ -657,7 +657,7 @@ struct AgentInfoView: View {
                                    modelName: "Opus 5.5", plannedModelName: nil, settingModelName: nil, neverRecorded: false,
                                    accountProvider: nil, accountLabel: "Work account", running: true, isNamedOurs: true)
         // kosmos#8626: a computer with Claude, OpenAI and Gemini connected, for the switch's design shots.
-        accountRows = Board.parseSwitchAccounts(Data(#"{"accounts":[{"provider":"anthropic","dir":"/s/c","name":"Work account","email":"work@example.com","memoryShared":true,"isDefault":true},{"provider":"openai","dir":"/s/o","name":"Studio","keyTail":"4F2A"},{"provider":"google","dir":"/s/g","keyTail":"91C0"},{"provider":"xai","dir":"/s/x","keyTail":"7B1D"}]}"#.utf8))
+        accountRows = Board.parseSwitchAccounts(Data(#"{"accounts":[{"provider":"anthropic","dir":"/s/c","name":"Work account","email":"work@example.com","memoryShared":true,"isDefault":true},{"provider":"openai","dir":"/s/o","name":"Studio","keyTail":"4F2A"},{"provider":"google","dir":"/s/g","keyTail":"91C0"},{"provider":"xai","dir":"/s/x","keyTail":"7B1D"},{"provider":"alibaba","dir":"/s/q","keyTail":"3E8B"}]}"#.utf8))
         claudeModels = Board.parseSwitchModels(Data(#"{"models":[{"key":"opus","label":"Claude Opus 5.5","default":true},{"key":"sonnet","label":"Claude Sonnet 5.5"},{"key":"haiku","label":"Claude Haiku 5.5"}]}"#.utf8), openai: false)
         details = d
         fill(d)

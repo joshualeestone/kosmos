@@ -500,7 +500,7 @@ enum Tasks {
         return " Suggested: " + s + (s.hasSuffix(".") || s.hasSuffix("!") || s.hasSuffix("?") ? "" : ".")
     }
 
-    // tskRow's waitLine and whoLine: "Cleo: Waiting for your answer for 24 seconds." for a question; "Just started
+    // tskRow's waitLine and whoLine: "Splinter: Waiting for your answer for 24 seconds." for a question; "Just started
     // waiting for your answer."; any other reason "Waiting on you for 2 hours", then each agent's reason.
     static func decisionLine(_ t: Board.TaskRow, now: Date, name: (String) -> String) -> String {
         let wait = ago(t.waitingSince, now: now)
