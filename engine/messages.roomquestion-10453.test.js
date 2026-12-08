@@ -93,6 +93,7 @@ test('ONCE per question: the person\'s next post in the room asks nothing more; 
     await new Promise((res) => setTimeout(res, 5));
     const fresh = selfreport.record(w.asker, { state: 'needs_you', because: 'Which logo?', by: 'agent', project: w.room });
     assert.equal(fresh.recorded, true);
+    assert.equal(selfreport.read(w.asker).because, 'Which logo?', 'premise: the new question is the one on file');
     const third = recorder();
     await post(board, w, { project: w.room, text: 'the blue one' }, third);
     assert.match(trailerOf(third, w.asker), /still open on the board: "Which logo\?"/, 'a new question was not asked about');
@@ -180,6 +181,23 @@ test('only a project the report NAMED, and that the agent is on, counts as anoth
       assert.match(trailerOf(r, w2.asker), ASKS, 'a named project that is no room of the agent\'s (' + said + ') silenced the ask everywhere');
     });
   }
+  // Named, and the agent is on it, but it was archived since: no room is left to ask in, so this one asks.
+  const w4 = world();
+  await withBoard(w4, async (board) => {
+    ask(w4.asker, { project: w4.elsewhere });
+    const live = recorder();
+    await post(board, w4, { project: w4.room, text: 'Friday is fine.' }, live);
+    assert.equal(trailerOf(live, w4.asker), '', 'premise: while the named project is live, another room asks nothing');
+    const all = projects.readAll();
+    const rec = all.find((p) => p.id === w4.elsewhere);
+    assert.ok(rec, 'premise: the named project is on file');
+    rec.archived = true; rec.archivedAt = new Date().toISOString();
+    projects.writeAll(all);
+    assert.equal(projects.readAll().find((p) => p.id === w4.elsewhere).archived, true, 'premise: it reads back archived');
+    const after = recorder();
+    await post(board, w4, { project: w4.room, text: 'Friday is fine.' }, after);
+    assert.match(trailerOf(after, w4.asker), ASKS, 'a question that named a project archived since is never asked about anywhere');
+  });
   // CONTROL: a project the agent IS on, named, still gates (the another-room arm above), and one it is NOT on does not.
   const w3 = world();
   const notMine = projects.create({ name: 'Somebody Else ' + seq, agents: [w3.other] });

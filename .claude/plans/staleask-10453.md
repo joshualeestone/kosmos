@@ -38,7 +38,7 @@ room. The direct conversation already asks the agent once per question whether t
 a reply to the agent's post (nothing), a new post in the room (asked, the other member not, question not cleared),
 a post in another room (nothing, with the same words in the right room as the control). Also: once per question and
 again for a new question; a roomless question; a line that never reached the agent; an agent's post; already asked in
-the direct conversation; the reports never asked about. 21 mutants, each red.
+the direct conversation; the reports never asked about. 22 mutants, each red.
 
 ## Not verified
 
@@ -60,3 +60,11 @@ repeat is #5943's choice for a conversation, carried over to rooms without a mea
 - NIT not taken: an unconfirmed line is not marked (asked again, the cheap direction, as the conversation does);
   two of the person's posts in flight at once can both ask.
 - My own tests caught one bug in the fix before review: a project read back describes members as cards, not names.
+
+## Review round 2 (Sonnet, whole branch), fixed
+
+- WARNING: a question that named a project ARCHIVED since was never asked about anywhere. An archived project no
+  longer gates.
+- WARNING (cost): membership was read through the described project. Now the raw record.
+- NIT not taken: a question naming the parent project is not asked about in a sub-project's room (it is asked in its
+  own); an unconfirmed line is not marked.
