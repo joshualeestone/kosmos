@@ -7,7 +7,9 @@ to count as a release cut. On Windows the pool check refuses them instead (rc 1 
 Mona Lisa on #10368 and #9689.
 
 ## Call
-Skip those two tests on win32, with the reason in the skip. A release cut runs `tools/release.sh` in bash on a Mac
+Skip those two tests on win32 with the repo's `skipOnWin32` helper (test-support/skip-on-win32.js), its reason naming
+the mechanism: `ps -o command=` / `ps -o ppid=` and `kill -0` on a node pid (pool-wait.sh), which Git Bash does not
+answer the same way. Read from the code, not measured on Windows. A release cut runs `tools/release.sh` in bash on a Mac
 (codesign and notarytool steps; windows-tests.js already says "tools/release.sh, bash on a Mac" for #10086), and
 both tests read POSIX process ancestry and pids, which Git Bash on Windows does not give the same way. No code
 change: the rule they test is a rule about a cut, and Windows never runs one.
@@ -30,5 +32,8 @@ Rejected: wording the skip so the selector misses it, which would keep the file 
 - 2 of 13 skip on win32, so ALL_SKIP_OK in tools/windows-tests.js is not needed.
 
 ## Weakest premise
+The skipped arms would also miss a real Windows gap in `_kosmos_pool_wait_cut_holds`: on a Windows computer under a
+live pool marker, a suite would be refused even if it were a cut. Accepted: a cut never runs on Windows, and the
+marker is written only by the Mac's merge-pool tooling.
 Not measured on Windows: that the two skips are the whole failure there. This PR's own `windows` job is the check
 (the nightly run no longer runs this file). #9689 also names server.macinuse-9827, not touched here.

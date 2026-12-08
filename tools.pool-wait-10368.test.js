@@ -16,6 +16,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { skipOnWin32 } = require('./test-support/skip-on-win32');
+
+// kosmos#9689: a release cut (tools/release.sh: notarize and sign) runs only on a Mac. These arms find one with
+// `ps -o command=` / `ps -o ppid=` and `kill -0` on a node pid, which Git Bash's ps and MSYS pids do not answer the
+// same way (read from pool-wait.sh, not measured on Windows).
+const CUT_IS_MAC_ONLY = 'a release cut runs only on a Mac, and these arms find it with ps -o command=/ppid= and kill -0 on a node pid, which Git Bash does not answer the same way (kosmos#9689)';
 
 const LIB = path.join(__dirname, 'tools', 'lib', 'pool-wait.sh');
 const CUT = path.join(__dirname, 'tools', 'lib', 'cut-guard.sh');
@@ -183,7 +189,7 @@ test('kosmos#10368: run-tests.sh\'s own block exits 2 under a live pool, and pas
   assert.match(only.out, /BLOCK-PASSED/);
 });
 
-test('kosmos#10368: a suite under tools/release.sh is a cut even with no claim on disk; under another script it is asked', { skip: process.platform === 'win32' && 'release.sh runs only on a Mac; this reads POSIX ancestry and pids (kosmos#9689)' }, () => {
+test('kosmos#10368: a suite under tools/release.sh is a cut even with no claim on disk; under another script it is asked', { skip: skipOnWin32(CUT_IS_MAC_ONLY) }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-cut-'));
   fs.mkdirSync(path.join(dir, 'tools'));
   const body = `. ${JSON.stringify(LIB)}
@@ -207,7 +213,7 @@ bash -c '. "$1"; kosmos_refuse_whole_suite_if_pool_waiting x; echo "rc=$?"' _ ${
   assert.equal(named.rc, '1', 'a command that only NAMES tools/release.sh as an argument was read as a cut: ' + named.err);
 });
 
-test('kosmos#10368: a run started by a live release.sh (KOSMOS_RELEASE_CUT_PID) is a cut, under any command line', { skip: process.platform === 'win32' && 'release.sh runs only on a Mac; this reads POSIX ancestry and pids (kosmos#9689)' }, () => {
+test('kosmos#10368: a run started by a live release.sh (KOSMOS_RELEASE_CUT_PID) is a cut, under any command line', { skip: skipOnWin32(CUT_IS_MAC_ONLY) }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poolwait-'));
   fs.mkdirSync(path.join(dir, 'tools'));
   const rel = path.join(dir, 'tools', 'release.sh');
