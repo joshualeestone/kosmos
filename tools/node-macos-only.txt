@@ -77,7 +77,8 @@ tools.gap-alarm.test.js
 # return, and the three that start a real walled process skip. The cost: its supervisor-level off-Mac arm runs only in
 # linux.yml now; the engine's off-Mac decision is still pinned on every runner by the file's seam test.
 supervisor.keychainwall-10228.test.js
-# kosmos#10228: a home and keychain of its own is built on the Mac only; its supervisor arms run there and skip elsewhere.
+# kosmos#10228: a home and keychain of its own is built on the Mac only; nine supervisor arms and the helper test skip off
+# a Mac. The cost: the off-Mac arm of "cannot be checked" now runs in no PR job, only in linux.yml.
 supervisor.ownkeychain-10228.test.js
 
 # --- Listed by reading, not measured on ubuntu (arrived on main with #10112 after the measurement). Its last test

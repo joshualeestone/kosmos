@@ -21,10 +21,10 @@ const WALL = nodePath.join(__dirname, 'engine', 'keychainwall.js');
 const SANDBOX = fs.realpathSync.native(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-ownkeychain-10228-')));
 const DATA = nodePath.join(SANDBOX, 'data');
 const MAC = process.platform === 'darwin';
-// The engine arms fake the Mac (platform 'darwin') with POSIX paths ('/store/agent-homes/a'), and the engine builds its
-// paths with path.join, which writes backslashes on Windows, so the two never match there. The feature is the Mac's
-// alone and the Mac runs these arms in full (tools/windows-tests.js ALL_SKIP_OK names this file).
-const SKIP_WIN_PATHS = require('./test-support/skip-on-win32').skipOnWin32('the arms fake the Mac with POSIX paths, and the engine joins them with path.join, which writes backslashes on Windows');
+// ownHomeFor is called only by bin/agent-supervisor.sh, which Windows never runs. The engine arms fake the Mac with
+// POSIX paths ('/store/agent-homes/a'), which path.join writes with backslashes on Windows, so they skip there; the Mac
+// and ubuntu run them in full (tools/windows-tests.js ALL_SKIP_OK names this file).
+const SKIP_WIN_PATHS = require('./test-support/skip-on-win32').skipOnWin32('ownHomeFor is called only by the Mac and Linux supervisor (bin/agent-supervisor.sh), which Windows never runs; these arms fake the Mac with POSIX paths, which path.join writes with backslashes there');
 
 const FAKE_TMUX = nodePath.join(SANDBOX, 'rec-tmux.sh');
 fs.writeFileSync(FAKE_TMUX, [
