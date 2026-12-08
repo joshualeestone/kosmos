@@ -30,13 +30,19 @@ test('kosmos#9852: a right code raises this session, with its own cookie, for th
   let t = 1000000;
   const cookie = await raise(SID, () => t);
   assert.equal(stepup.HELD_MS, 24 * 60 * 60 * 1000, 'the ceiling is the longest a window from another computer lives');
-  for (const part of ['__Host-kosmos_stepup=', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Strict', 'Max-Age=86400']) assert.ok(cookie.includes(part), part);
+  for (const part of ['__Host-kosmos_stepup=', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Strict']) assert.ok(cookie.includes(part), part);
+  // kosmos#10505: the cookie outlives the browser's trust (30 days), so the record on disk decides, never the cookie.
+  const age = Number((/Max-Age=(\d+)/.exec(cookie) || [])[1]);
+  assert.ok(age * 1000 > stepup.TRUSTED_MS, 'the cookie (Max-Age ' + age + ') ends before the trust it carries');
   assert.doesNotMatch(cookie, /Domain/i, '__Host- allows no Domain');
   const mine = pairOf(cookie);
   assert.equal(stepup.passes(H(SID, 'x=1; ' + mine), t), true);
   assert.equal(stepup.passes(H(SID, mine), t + 10 * 60 * 1000), true, 'it was asked again after ten minutes');
   assert.equal(stepup.passes(H(SID, mine), t + stepup.HELD_MS - 1), true);
-  assert.equal(stepup.passes(H(SID, mine), t + stepup.HELD_MS), false, 'it outlived the ceiling');
+  // The session's hold ends at the ceiling: seen by a caller that will not take the browser's trust (within < a day).
+  assert.equal(stepup.passes(H(SID, mine), t + stepup.HELD_MS, stepup.HELD_MS - 1), false, 'the hold outlived the ceiling');
+  // kosmos#10505: past the hold, the same browser is still trusted for a caller content with a day's hold.
+  assert.equal(stepup.passes(H(SID, mine), t + stepup.HELD_MS), true, 'the trusted browser was not let through after the hold');
   assert.equal(stepup.passes(H(SID, mine), t), false, 'a spent raise came back when the clock went back');
 });
 
@@ -45,7 +51,10 @@ test('kosmos#9852: the hold ends with the session, because the next window is an
   const mine = pairOf(await raise(SID, () => t));
   const NEXT = SID.slice(0, -1) + (SID.endsWith('a') ? 'b' : 'a');
   assert.equal(stepup.passes(H(SID, mine), t + 1), true, 'CONTROL: the session that typed it');
-  assert.equal(stepup.passes(H(NEXT, mine), t + 1), false, 'a new session (signed in again, a new window, a new pairing) carried the old one\'s cookie in');
+  // The hold is per session: a new one is not raised (seen by a caller that will not take the browser's trust).
+  assert.equal(stepup.passes(H(NEXT, mine), t + 1, stepup.HELD_MS - 1), false, 'a new session (signed in again, a new window, a new pairing) carried the old one\'s hold in');
+  // kosmos#10505, on purpose: the same browser in a new session of its own is trusted, which is the change.
+  assert.equal(stepup.passes(H(NEXT, mine), t + 1), true, 'the browser that typed the code was asked again in a new window');
   assert.equal(stepup.passes({ cookie: mine }, t + 1), false, 'a request the gate named no session for');
   assert.equal(stepup.passes(H(SID, mine), t + 2), true, 'CONTROL: asking for another session did not spend this one');
 });
