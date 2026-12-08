@@ -108,8 +108,9 @@ const marksAgree = (out) => out.split('\n').filter((l) => /^\[\d+\] /.test(l)).e
   const k = l.replace(/^.*Task (\S+).*$/, '$1');
   if (k === 'done') return l.includes('[done]');
   if (k.startsWith('held')) return l.includes('[on hold]');
-  if (k === 'ready') return l.includes('[built]') && !l.includes('[on hold]');
-  return !/\[(done|on hold|built)\]/.test(l);
+  // kosmos#10425: the [built] tag now says since when ("[built since <time>]").
+  if (k === 'ready') return /\[built( since [^\]]+)?\]/.test(l) && !l.includes('[on hold]');
+  return !/\[(done|on hold|built)\]|\[built since /.test(l);
 });
 /* An older board: ignores order and state and lists everything, with no listState (review 1). */
 async function oldBoard() {
@@ -183,10 +184,11 @@ test.before(() => {
 const parked = async (q) => (await (await fetch(`${base}/api/tasks?project=${encodeURIComponent(parkedId)}${q}`)).json()).tasks;
 const parkedMarks = (out) => {
   const l = (k) => out.split('\n').find((x) => x.includes('Task ' + k)) || '';
-  assert.match(l('pbuilt'), /^\[\d+\] \[built\] \[project paused\] /, out);
+  // kosmos#10425: the Mac arm runs with no engine folder (the fallback tag, no time); the time is pinned in tasklist-mine-10425.
+  assert.match(l('pbuilt'), /^\[\d+\] \[built( since [^\]]+)?\] \[project paused\] /, out);
   assert.doesNotMatch(l('pbuilt'), /\[on hold\]/, out);
   assert.match(l('popen'), /^\[\d+\] \[on hold\] /, out);
-  assert.match(l('pheld'), /^\[\d+\] \[on hold\] \[built\] /, out);
+  assert.match(l('pheld'), /^\[\d+\] \[on hold\] \[built( since [^\]]+)?\] /, out);
   assert.doesNotMatch(l('pheld'), /\[project paused\]/, out);
 };
 test('#5864 route: in a paused project the built task is in built, not held; the unbuilt one is held', async () => {

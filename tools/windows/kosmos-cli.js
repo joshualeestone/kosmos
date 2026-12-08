@@ -2375,8 +2375,12 @@ async function taskMessage(ctx, args) {
   return 1;
 }
 
-/* kosmos#8934, as install/kosmos's list: the [built] tag names what the mark says it waits on. */
+/* kosmos#8934, as install/kosmos's list: the [built] tag names what the mark says it waits on. kosmos#10425: and since
+   when, from engine/tasklist.js builtTag, which install/kosmos prints too; this one only when that cannot be loaded. */
 function builtTag(x) {
+  let tl = null;
+  try { tl = require(path.join(engineDir(), 'tasklist.js')); } catch (_) { tl = null; }
+  if (tl && typeof tl.builtTag === 'function') return tl.builtTag(x);
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   return '[built' + (Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '') + '] ';
 }

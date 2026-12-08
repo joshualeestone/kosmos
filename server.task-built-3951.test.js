@@ -187,9 +187,10 @@ test('Mac `kosmos task built` marks with the agent token and a quoted note; --cl
   const m2 = newTask('Listed as finished');   // kosmos#9188: a title with no list mark word ("built" is one)
   tasks.setBuilt(projectId, m2, { by: 'mona' });
   const list = await mac(['task', 'list', projectId]);
-  assert.match(list.out, new RegExp('\\[' + m2 + '\\] \\[built\\] Listed as finished'), list.out);
+  // kosmos#10425: this Mac CLI runs with no engine folder, so its tag is the fallback, without the time.
+  assert.match(list.out, new RegExp('\\[' + m2 + '\\] \\[built( since [^\\]]+)?\\] Listed as finished'), list.out);
   const wlist = await win(['task', 'list', projectId]);
-  assert.match(wlist.out, new RegExp('\\[' + m2 + '\\] \\[built\\] Listed as finished'), wlist.out);
+  assert.match(wlist.out, new RegExp('\\[' + m2 + '\\] \\[built since [^\\]]+\\] Listed as finished'), wlist.out);
   const help = await mac(['task']);
   assert.match(help.out, /kosmos task built <project-id> <task-number>/);
 });
