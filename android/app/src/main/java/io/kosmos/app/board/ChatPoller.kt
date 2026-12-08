@@ -161,8 +161,11 @@ class ChatPoller(
     /** One read of the conversation, applied. true when it was the newest page only, and it landed. While the chat is
      *  open, a read that brings a new message from the agent marks it seen again, so a reply read here is not left
      *  unread on the board (the iPhone marks seen on each read while open, kosmos#7354).
-     *  [markSeen]: the read loop's own reads only. A Try again's read never waits on a /seen, so a slow one cannot hold
-     *  its message on "sending" for the request's whole timeout. [answered] is told whether this read got the thread or
+     *  [markSeen]: the read loop's own reads, and a pull's (kosmos#8046 slice I): a pull that brings the agent's new
+     *  message has shown it to the reader, and the loop's next read would not count it as new. A Try again's read never
+     *  waits on a /seen, so a slow one cannot hold its message on "sending" for the request's whole timeout (a pull's
+     *  dots may wait on one; they go after 20 s at most). A pull racing the loop's first read of an opening can send
+     *  /seen twice, which the Mac takes as once. [answered] is told whether this read got the thread or
      *  "unchanged" (before an older-than-applied read is dropped): the read loop's gap fill follows its own read by it. */
     suspend fun readOnce(markSeen: Boolean = false, answered: (Boolean) -> Unit = {}): Boolean {
         val n = ++readsStarted
