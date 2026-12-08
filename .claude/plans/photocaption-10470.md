@@ -6,13 +6,16 @@ which photo, or which part, was meant).
 ## What is built
 
 **The Mac (engine/attachments.js).** A send may carry `captions: { <attachment id>: words }`.
-- `cleanCaption`: one line, at most `MAX_CAPTION` (200) characters. Control and invisible direction characters become a
-  space (the note is typed into a terminal, and chat.js refuses a trailer with a control character). Square brackets
-  become round and a double quote single, so a caption can close neither the note's bracket nor its own quotation.
+- `cleanCaption`: one line, at most `MAX_CAPTION` (200) code points. What a person cannot see becomes a space: every
+  control, format, unassigned and private-use character, every lone half of a pair, and a list of blank letters and
+  selectors (tag characters can spell hidden words). The joiner, the non-joiner and the emoji selector are kept only
+  where they join or follow something seen. Square brackets become round and a double quote single, so a caption
+  can close neither the note's bracket nor its own quotation. A caption with nothing to see is no caption.
 - `resolveForMessage` puts the cleaned caption on a COPY of the file's record for this message. The stored record is
   not changed. A caption for an id the message does not carry is ignored; an own-property check keeps inherited names out.
 - `wireNote` says it last inside that file's bracket: `; the person's caption for this file: "..."`.
-- `rowField` keeps `caption` on the message's row beside its file.
+- `rowField` keeps `caption` on the message's row beside its file, and `chat.js` keeps it when it writes a direct
+  conversation's row (review 2: its fixed field list dropped it; a room's row passes the fields through).
 - All three routes that resolve attachments already hand the whole request body to `resolveForMessage`, so none changed.
 
 **The iPhone.** `Board.Attached` gains `caption`. The sheet a waiting picture opens (`AttachedPreview`) gains one
@@ -32,9 +35,26 @@ kept on the waiting file as it is typed (`BoardClient.caption`). `Board.sendRequ
 5. **No route-level test.** A room post in a test project reaches nobody and is not recorded, so a route test needs
    pane fixtures; the link it would prove (the route hands the body to the resolver) is code this branch does not touch.
 
+6. **A message that did not go brings its captions back with its files, though a returned file has no picture and so
+   no sheet to see or change the caption in** (review 2). Kept: the caption is the person's own words for that file
+   and the retry is the same message. Weakest premise: that they would not want to change it; removing the file is
+   then the only way. Drawing the caption on the chip and the bubble is the follow-up slice (decision 3).
+7. **A Mac older than this branch ignores `captions`**, so a newer phone's caption is not told there, and the sheet's
+   line says it is sent with the picture. Both halves ship in this one branch; a Mac behind the phone is the only gap.
+8. **Known small losses, accepted:** the flags of England, Scotland and Wales (spelled with tag characters) come out
+   as a plain flag; the cut at 200 code points can end inside an emoji; the phone counts before the Mac normalizes,
+   so a rare caption is cut a little again on the Mac; a character newer than the Mac's Unicode tables is a space.
+
+## Reviews
+
+- Round 1 (Sonnet): 0 blockers, 2 warnings, 6 nits. Fixed: hidden characters and lone halves, the phone's count, the
+  press check by id, client tests.
+- Round 2 (Opus, whole branch): 0 blockers, 5 warnings, 7 nits. Fixed: the direct row keeps the caption, joiners only
+  where they join, a send-and-retry test on the phone, stale comments. Decided and written above: 6, 7, 8.
+
 ## Evidence
 
-- `node --test engine/attachcaption-10470.test.js`: 7 of 7. The six other attachment test files: 193 more, all pass.
-- `ios/LogicTests/run.sh` 3103/3103 and `run-room.sh` 1288/1288 on this Mac (the UIKit-free logic).
+- `node --test engine/attachcaption-10470.test.js`: 8 of 8. The other attachment test files pass with it.
+- `ios/LogicTests/run.sh` and `run-room.sh` pass on this Mac (the UIKit-free logic); the counts are in the proof.
 - **Not measured:** the sheet's field, drawn and typed into. No Xcode build is run on the fleet Mac; CI compiles the
   app, and no UI test types into the field. "Measured in the app" (the card's done-when) is owed at the next release.

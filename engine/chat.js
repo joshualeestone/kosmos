@@ -2902,6 +2902,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   /* `trailer` (#358) is the attached file's path and its facts (#5448: type,
      an image's pixel size, size; attachments.wireNote holds the uploader's
      type to plain media-type characters so it cannot trip the refusal below),
+     and since kosmos#10470 the person's caption for it, which
+     attachments.cleanCaption has already cleared of every control character,
      appended AFTER the checks:
      the cap is measured against the person's words alone (the envelope
      comment above), and `cleanMessage` must not collapse the spaces in a
@@ -4980,6 +4982,9 @@ function keptAttachment(a) {
     size: Number(a.size) || 0, kind: String(a.kind || 'other'),
     url: String(a.url || ''), preview: a.preview == null ? null : String(a.preview),
     ...(a.incomplete === true ? { incomplete: true } : {}),   // kosmos#9016: said beside the file in this conversation too
+    /* kosmos#10470: what the person wrote on this file, as attachments.cleanCaption left it (a string, cut again here
+       at its limit, so what is kept is checked). A room's row keeps it too (messages.js passes the fields through). */
+    ...(typeof a.caption === 'string' && a.caption ? { caption: Array.from(a.caption).slice(0, 200).join('') } : {}),
   };
 }
 function appendLocked(projectId, agent, entry, bornAt) {

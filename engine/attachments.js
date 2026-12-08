@@ -30,7 +30,7 @@
  * decoded.
  *
  * The record on a message row, the shape the page draws against:
- *   attachment: { id, name, type, size, kind, url, preview, incomplete? }
+ *   attachment: { id, name, type, size, kind, url, preview, incomplete?, caption? }
  *     kind     'image' | 'pdf' | 'text' | 'other'
  *     url      '/api/attachment/<id>', the file itself
  *     preview  '/api/attachment/<id>/preview' for image and pdf (a PNG, or
@@ -689,16 +689,23 @@ function captionNote(r) { return r && typeof r.caption === 'string' && r.caption
    becomes a space, so the note never says what the person did not see themselves write (review 1): every control,
    format, unassigned and private-use character and every lone half of a pair (Unicode's C classes, which hold the
    direction marks and the tag characters that can spell hidden words), the line and paragraph separators, and the
-   blank letters and selectors INVISIBLE lists. Two format characters are kept because emoji are built from them:
-   the joiner U+200D and the selector U+FE0F. The note is typed into a terminal, and chat.js refuses a trailer with
+   blank letters and selectors INVISIBLE lists. Three format characters are kept where they join or follow something
+   seen, because writing is built from them: the joiner U+200D and the selector U+FE0F (emoji) and the non-joiner
+   U+200C (Persian and other scripts). Standing alone, at a word's edge, or in a run, they are dropped (review 2),
+   and a caption with nothing in it to see is no caption. Known loss: the flags of England, Scotland and Wales are
+   spelled with tag characters and come out as a plain black flag. The note is typed into a terminal, and chat.js refuses a trailer with
    a control character, which would refuse the whole message. Square brackets become round ones and a double quote
    a single one, so a caption can neither close the note's bracket nor its own quotation. '' for anything that is
    not text or that cleans to nothing. */
-const INVISIBLE = /[\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0\ufe00-\ufe0e\u{e0100}-\u{e01ef}]/gu;
+const INVISIBLE = /[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\uffa0\ufe00-\ufe0e\u{16fe4}\u{e0100}-\u{e01ef}]/gu;
+const JOINS = '\u200c\u200d\ufe0f';   // kept only between or after something seen
 const MAX_CAPTION = 200;
 function cleanCaption(v) {
   if (typeof v !== 'string') return '';
-  const one = v.replace(/(?![\u200d\ufe0f])[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(INVISIBLE, ' ')
+  const one = v.replace(new RegExp('(?![' + JOINS + '])[\\p{C}\\p{Zl}\\p{Zp}]', 'gu'), ' ').replace(INVISIBLE, ' ')
+    .replace(new RegExp('(^|\\s)[' + JOINS + ']+', 'gu'), '$1')          // nothing seen before it
+    .replace(new RegExp('[\u200c\u200d]+(?=\\s|$)', 'gu'), '')         // a joiner with nothing after it
+    .replace(new RegExp('([' + JOINS + '])\\1+', 'gu'), '$1')                // the same one repeated is one
     .normalize('NFC')
     .replace(/\[/g, '(').replace(/\]/g, ')').replace(/"/g, '\'')
     .replace(/\s+/g, ' ').trim();
