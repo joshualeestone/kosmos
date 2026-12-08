@@ -54215,11 +54215,11 @@ function exportReposLine(r) {
   if (!el) return;
   const list = r && Array.isArray(r.repos) ? r.repos.filter((x) => x && typeof x.stored === 'string') : [];
   if (!list.length) { el.hidden = true; el.textContent = ''; return; }
-  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'not copied anywhere else' : 'work not yet sent');
+  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'its history is only here' : 'may have work not yet on GitHub');
   const shown = list.slice(0, 5).map((x) => x.stored + ' (' + why(x) + ')');
   const more = list.length - shown.length;
-  el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history. Before this computer is turned off, send '
-    + (list.length === 1 ? 'this one' : 'these') + ' to GitHub, or wherever ' + (list.length === 1 ? 'it lives' : 'they live') + ' (push), or ask the agent that works in each one to: '
+  el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history. If you are moving off this computer, first send the history of '
+    + (list.length === 1 ? 'this one' : 'these') + ' to GitHub, or wherever ' + (list.length === 1 ? 'it lives' : 'they live') + ' (push); the agent that works in each one can do it for you. '
     + shown.join(', ') + (more > 0 ? ', and ' + more + ' more (the list in the zip names them all).' : '.')
     + (r.incomplete === true ? ' This list may be incomplete; the list in the zip says why.' : '');
   el.hidden = false;

@@ -44,7 +44,7 @@ test('a checkout with no remote is named with its whole history, each commit onc
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/alone'], 'the pushed checkout was named, or the lone one was not');
   assert.equal(got.incomplete, false);
   // 3 on main and 1 more on side: 4 commits, not the 7 that adding up the branches gives (review 1).
-  assert.equal(rh.sentence(got.repos[0]), 'work/alone: not copied anywhere else (it has no remote), so all of it (4 commits) is only on this computer');
+  assert.equal(rh.sentence(got.repos[0]), 'work/alone: it has no remote, so all of its history (4 commits) is only on this computer');
 });
 
 test('an empty repository (no commits) has nothing to lose and is not named', async () => {
@@ -60,7 +60,7 @@ test('an unpushed commit, and a branch the remote never had, are named with thei
   const got = await rh.notOnARemote(skippedFor('ahead'), 0, ROOTS);
   assert.equal(got.repos.length, 1);
   assert.deepEqual(got.repos[0].branches, [{ name: 'main', commits: 1 }, { name: 'side', commits: 2 }]);
-  assert.equal(rh.sentence(got.repos[0]), 'work/ahead: work not yet sent to its remote (as far as this computer last heard from it), on main (1 commit), side (2 commits)');
+  assert.equal(rh.sentence(got.repos[0]), 'work/ahead: these branches have commits its remote may not have: main (1 commit), side (2 commits). A branch already merged on GitHub as one squashed commit shows here too; if so, it is safe');
   git(dir, 'push', '-q', 'origin', 'main', 'side');
   assert.deepEqual((await rh.notOnARemote(skippedFor('ahead'), 0, ROOTS)).repos, []);
 });
@@ -136,7 +136,7 @@ test('a branch name shaped like a credential is masked in the sentence; an ordin
   const key = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
   const s = rh.sentence({ stored: 'work/x', remote: true, total: 0, branches: [{ name: key, commits: 1 }, { name: 'feature/login', commits: 2 }] });
   assert.ok(!s.includes(key), 'the key went into LEFT-OUT.txt');
-  assert.match(s, /feature\/login \(2 commits\)$/);
+  assert.match(s, /feature\/login \(2 commits\)\. A branch already merged/);
 });
 
 test('what the skipped list names: only .git entries called git internals, inside a root', () => {
@@ -214,9 +214,54 @@ test('through the export: the summary and the top of LEFT-OUT.txt name the lone 
     const files = zip.indexOf('Files left out:');
     assert.ok(at > 0, 'no push-first section in LEFT-OUT.txt');
     assert.ok(files > at, 'the push-first section is not above the files left out (CONTROL: that list exists, with the .git entries)');
-    assert.match(zip, /workers\/ada\/lonecode: not copied anywhere else \(it has no remote\), so all of it \(1 commit\) is only on this computer/);
+    assert.match(zip, /workers\/ada\/lonecode: it has no remote, so all of its history \(1 commit\) is only on this computer/);
     assert.doesNotMatch(zip, /workers\/ada\/pushedcode: /);
     assert.match(zip, /Kosmos\/workers\/ada\/lonecode\/a\.txt/, "CONTROL: the checkout's own files are in the zip");
     assert.doesNotMatch(zip, /Kosmos\/workers\/ada\/lonecode\/\.git\//, 'a .git file went into the zip');
   } finally { fs.rmSync(top, { recursive: true, force: true }); }
+});
+
+test('a checkout whose git files name another computer is refused before git opens it; a local one is not (CONTROL)', async () => {
+  const dir = repo('farobj', 1);
+  const marks = [];
+  const run = async (gitDir, args) => { marks.push(gitDir); return { out: args[0] === 'rev-parse' ? '.\n' : args[0] === 'remote' ? '' : args[0] === 'for-each-ref' ? '' : '0\n' }; };
+  fs.mkdirSync(path.join(dir, '.git', 'objects', 'info'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.git', 'objects', 'info', 'alternates'), '\\\\fileserver\\share\\objects\n');
+  const far = await rh.notOnARemote(skippedFor('farobj'), 0, ROOTS, { run });
+  assert.deepEqual(far.repos, [{ stored: 'work/farobj', error: 'its git settings (alternates) point at another computer, so it was not opened' }]);
+  assert.deepEqual(marks, [], 'git was run on it anyway');
+  fs.writeFileSync(path.join(dir, '.git', 'objects', 'info', 'alternates'), path.join(BASE, 'local-objects') + '\n');
+  assert.equal(rh.networkPath(path.join(dir, '.git')), null, 'CONTROL: a local alternates path was refused');
+  const inc = repo('farinc', 1);
+  git(inc, 'config', 'include.path', '/net/fileserver/gitconfig');
+  assert.equal(rh.networkPath(path.join(inc, '.git')), 'config');
+  git(inc, 'config', 'include.path', path.join(BASE, 'local.gitconfig'));
+  assert.equal(rh.networkPath(path.join(inc, '.git')), null, 'CONTROL: a local include was refused');
+  git(inc, 'config', 'remote.origin.url', '//not-a-path-key/x');
+  assert.equal(rh.networkPath(path.join(inc, '.git')), null, 'a remote URL (never used: no transport is allowed) was refused');
+  const wtfile = path.join(BASE, 'root', 'fargit');
+  fs.mkdirSync(wtfile, { recursive: true });
+  fs.writeFileSync(path.join(wtfile, '.git'), 'gitdir: //fileserver/share/repo.git\n');
+  assert.equal(rh.networkPath(path.join(wtfile, '.git')), '.git');
+});
+
+test("a Mac with only the developer-tools placeholder git counts as no git, and git is never run (it would raise a dialog)", async () => {
+  let ran = 0;
+  const run = async () => { ran++; return { out: '' }; };
+  const stub = await rh.notOnARemote([{ path: 'work/x/.git', why: 'git internals' }], 0, ROOTS, { run, platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: () => false });
+  assert.deepEqual([stub.why, ran], [['git is not installed on this computer, so no repository could be checked'], 0]);
+  // CONTROL: the same placeholder with the tools installed, and a git elsewhere, both run it.
+  assert.equal(rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: () => true }), true);
+  assert.equal(rh.gitHere({ platform: 'darwin', whichGit: () => '/opt/homebrew/bin/git', devToolsThere: () => false }), true);
+  assert.equal(rh.gitHere({ platform: 'linux' }), true);
+});
+
+test('linked worktrees are merged before any commit is counted (review 3: 20 worktrees of one repository cost 20 counts)', async () => {
+  const main = repo('manywt', 1);
+  for (let i = 0; i < 3; i++) git(main, 'worktree', 'add', '-q', '-b', 'w' + i, path.join(BASE, 'root', 'manywt-' + i));
+  const calls = [];
+  const real = async (gitDir, args, wait) => { calls.push(args[0]); return require('child_process').execFileSync('git', ['--git-dir=' + gitDir, ...args], { encoding: 'utf8' }) !== null ? { out: require('child_process').execFileSync('git', ['--git-dir=' + gitDir, ...args], { encoding: 'utf8' }) } : { failed: true }; };
+  const got = await rh.notOnARemote(skippedFor('manywt', 'manywt-0', 'manywt-1', 'manywt-2'), 0, ROOTS, { run: real });
+  assert.deepEqual(got.repos.map((r) => r.stored), ['work/manywt']);
+  assert.equal(calls.filter((c) => c === 'rev-list').length, 4 + 1, 'the other worktrees were counted too (4 branches and the total, once)');
 });
