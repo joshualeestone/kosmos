@@ -705,7 +705,7 @@ test('slice 2 wiring: the personal backup takes settings only while its words na
   } finally { [pb.wordsNameRooms, pb.wordsNameSettings] = was; }
 });
 
-test('slice 2: a settings-only backup restores the settings on their own, and says why the rooms did not come', async () => {
+test('slice 2: a settings-only backup restores the settings on their own, and no rooms', async () => {
   const a = withSettings(makeA());
   const b = await backUp(a, { groups: { rooms: false, settings: true } });
   assert.equal(b.built.roots.find((x) => x.name === 'board').only.some((rel) => !board.isSettings(rel)), false, 'premise: settings only');

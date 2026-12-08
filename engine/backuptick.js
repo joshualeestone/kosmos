@@ -15,7 +15,7 @@
  * Names never nest (backupsnapshot refuses `projects` beside `projects/x`), hence `elsewhere/`. A folder inside one
  * already covered is not added again. Every root but `workers` is optional, so one folder that cannot be read is left
  * out and named in the snapshot's skipped list rather than failing the backup.
- *   board             the rooms and direct messages: named files of the data root, by engine/backupboard.js's allowlist
+ *   board             the rooms, direct messages and settings: named files of the data root, by engine/backupboard.js's allowlist
  *                     (kosmos#10517, optional, an `only` list).
  * NOT covered, on purpose: the rest of the data root (keys, the backup state itself, pairing, codex-homes). Its credentials are what
  * the card says never to take, and what is left is Kosmos's own state, not the person's work. The ONE exception: each
@@ -140,9 +140,9 @@ function rootsFor(input) {
       const only = Array.isArray(input.board.only) ? input.board.only.filter((x) => b.allowed(x)) : [];
       if (input.board.name === b.ROOT_NAME && typeof input.board.path === 'string' && path.isAbsolute(input.board.path) && only.length) {
         roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: [...b.LINE_BLOCKS] });
-        if (input.board.cut) left.push({ what: 'some of the rooms\' and direct messages\' files', why: 'there were more files than one backup takes' });
+        if (input.board.cut) left.push({ what: 'some of the rooms, direct messages and settings', why: 'there were more files than one backup takes' });
       }
-    } catch { left.push({ what: 'the rooms and direct messages', why: 'they could not be listed' }); }
+    } catch { left.push({ what: 'the rooms, direct messages and settings', why: 'they could not be listed' }); }
   }
   // Transcript roots (`only` lists) last, against every folder root (review 2): a provider folder may be a link, so its
   // real path can sit inside, or hold, a root added after it was listed, and the snapshot would drop both. Inside one:
@@ -156,7 +156,7 @@ function rootsFor(input) {
     const outer = roots.find((o) => !o.only && inside(rp, o.path));
     const holds = roots.find((o) => !o.only && inside(o.path, rp));
     if (outer) roots.splice(i, 1);
-    else if (holds) { roots.splice(i, 1); left.push({ what: r.name === 'board' ? 'the rooms and direct messages' : 'an agent\'s transcripts', why: 'their folder holds another folder being backed up' }); }
+    else if (holds) { roots.splice(i, 1); left.push({ what: r.name === 'board' ? 'the rooms, direct messages and settings' : 'an agent\'s transcripts', why: 'their folder holds another folder being backed up' }); }
   }
   return { roots, left };
 }
