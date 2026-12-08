@@ -251,3 +251,10 @@ test('#10454: server.js runs the sweep in the 60 s tick before the own-bounds te
   assert.ok(src.slice(sweepAt, tellAt).includes("ownbounds.note(k, c, e)"), 'it notes through ownbounds');
   assert.match(src, /it\.cls === 'kosrefused' && !require\('\.\/engine\/kosmosrefused'\)\.pushDue\(/);
 });
+
+test('#10454: a refused kosmos call with no subcommand counts (measured: Claude Code 2.1.339 refused `kosmos --version`)', () => {
+  // The rows as Claude Code 2.1.339 wrote them in a headless run with deny Bash(kosmos *), 2026-12-08.
+  const t = '2026-12-08T06:20:00.000Z';
+  const s = kr.scanText(use('toolu_01', 'kosmos --version', t) + '\n' + result('toolu_01', 'Permission to use Bash with command kosmos --version has been denied.', true, t), new Map());
+  assert.deepEqual(s.refused.map((r) => [r.toolUseId, r.sub]), [['toolu_01', '']]);
+});
