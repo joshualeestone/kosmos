@@ -50,6 +50,12 @@ function machine() {
 function plistWith(pathValue) {
   return '<plist><dict><key>EnvironmentVariables</key><dict><key>PATH</key><string>' + pathValue + '</string></dict></dict></plist>';
 }
+/* Makes every kept answer old, as after a board that was off for hours, so the next ask happens at once. */
+function ageAnswers(file) {
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const k of Object.keys(saved)) saved[k].at = Date.now() - 7 * 60 * 60 * 1000;
+  fs.writeFileSync(file, JSON.stringify(saved));
+}
 function said(found, pathValue, before) { return (before || '') + '\n' + MARK + '\n' + found + '\n' + pathValue + '\n'; }
 
 /* Asks once (starting the lookup, which the seam answers at once), then once more. */
@@ -167,7 +173,8 @@ test('a lookup that fails keeps the last answer instead of flipping the spelling
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
-  // A board that starts again has the kept answer; its new lookup fails.
+  // A board that starts again hours later has the kept answer; its new lookup fails.
+  ageAnswers(answersFile);
   let answer = null;
   stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
   assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
@@ -181,6 +188,7 @@ test('CONTROL: a lookup that ANSWERS differently does flip it', () => {
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
   assert.strictEqual(shown(m, { jobPath, shell: said(m.cli, jobPath), answersFile }), 'kosmos');
+  ageAnswers(answersFile);
   let answer = null;
   stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: (_p, done) => { answer = done; }, answersFile });
   kosmosCliShownFor('ada');
@@ -189,7 +197,7 @@ test('CONTROL: a lookup that ANSWERS differently does flip it', () => {
   _bareForTest(null);
 });
 
-test('the answers file: a board that starts again teaches what it last knew, and asks again at once', () => {
+test('the answers file: a board that starts again teaches what it last knew, and does not ask while it is fresh', () => {
   const m = machine();
   const jobPath = m.local + ':/usr/bin';
   const answersFile = path.join(tmp(), 'answers.json');
@@ -197,8 +205,15 @@ test('the answers file: a board that starts again teaches what it last knew, and
   assert.ok(fs.existsSync(answersFile), 'the answer was kept');
   let asked = 0;
   stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => { asked += 1; }, answersFile });
-  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'the kept answer is used before the new one arrives');
-  assert.strictEqual(asked, 1, 'and it is asked again at once');
+  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos', 'the kept answer is used');
+  assert.strictEqual(asked, 0, 'a fresh kept answer ran the profile again');
+  // An answer kept from long ago is used, and asked again at once.
+  const saved = JSON.parse(fs.readFileSync(answersFile, 'utf8'));
+  for (const k of Object.keys(saved)) saved[k].at = Date.now() - 7 * 60 * 60 * 1000;
+  fs.writeFileSync(answersFile, JSON.stringify(saved));
+  stand({ cli: m.cli, platform: 'darwin', plist: () => plistWith(jobPath), lookup: () => { asked += 1; }, answersFile });
+  assert.strictEqual(kosmosCliShownFor('ada'), 'kosmos');
+  assert.strictEqual(asked, 1, 'an old kept answer was not asked again');
   _bareForTest(null);
 });
 
@@ -271,9 +286,12 @@ test('the projects section: a change of spelling alone is written, and owes no r
     const w = require('./instructions').wroteBy('otto', fs.statSync(file).mtimeMs);
     assert.ok(w && w.quiet === true, 'a change of spelling was not a quiet write: ' + JSON.stringify(w));
   } finally { _bareForTest(null); }
+  // Back to the full path (the bare word stopped being safe): the running agent must re-read it.
   const back = projects.syncAgent('otto', board.roster);
   assert.ok(fs.readFileSync(file, 'utf8').includes(FULL + ' post ' + p.id), 'and back');
-  assert.equal(back.rulesChanged, false, 'a change of spelling back was read as a changed rule');
+  assert.equal(back.rulesChanged, true, 'a change back to the full path owed no re-read');
+  const wb = require('./instructions').wroteBy('otto', fs.statSync(file).mtimeMs);
+  assert.ok(wb && wb.quiet !== true, 'a change back to the full path was quiet');
 });
 
 /* ── the real lookup, through a stand-in shell (seams.shell): it is passed -i -l -c <command> as a login shell is ── */
@@ -364,7 +382,7 @@ test('spellingOnly: true only when the texts differ in how the command is spelle
   const a = 'run ' + FULL + ' post p1 "hi"\nand ' + FULL + ' msg ada';
   const b = 'run kosmos post p1 "hi"\nand kosmos msg ada';
   assert.strictEqual(projects.spellingOnly(a, b), true);
-  assert.strictEqual(projects.spellingOnly(b, a), true);
+  assert.strictEqual(projects.spellingOnly(b, a), false, 'back to the full path is not a quiet respelling');
   assert.strictEqual(projects.spellingOnly(a, a), false, 'no change at all is not a respelling');
   assert.strictEqual(projects.spellingOnly(a, b + '\nmore'), false, 'a respelling plus another change');
 });
@@ -428,6 +446,11 @@ for (const [label, mod] of [["you.tellAgent", require("./you")], ["policy.tellAg
       fs.writeFileSync(file, "# otto\n\nYou work here.\n\n" + stale + "\n\n" + fullBlock + "\n");
       const r2 = mod.tellAgent("otto", board.roster);
       assert.equal(r2.changed, true, label + ": a real change was not reported: " + JSON.stringify(r2));
+      // Back to the full path: a change the running agent is owed.
+      stand(null);
+      const r3 = mod.tellAgent("otto", board.roster);
+      assert.ok(fs.readFileSync(file, "utf8").includes(FULL + " msg "), "fixture: back to the full path");
+      assert.equal(r3.changed, true, label + ": a change back to the full path was not reported: " + JSON.stringify(r3));
     } finally { stand(null); }
   });
 }
