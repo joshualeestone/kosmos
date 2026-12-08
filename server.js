@@ -29064,7 +29064,16 @@ const server = http.createServer(async (req, res) => {
         let own = row.sameAccount === true;
         if (!own) { try { own = bm.isOwn(row, bm.ownAccounts(messages.record().rows)); } catch { own = false; } }
         if (own) { sendJson(res, 409, { error: 'that message is from your own account, on another of your computers' }); return; }
-        const out = bm.block(row.member, row.from);
+        /* kosmos#10503: the Blocked list (Settings, Your Profile) names the person by the owner's own label for that account
+           when there is one, the label the room shows as invited_as (fedmembers.labelsFor, keyed the same way the room reads
+           it). The sender's claim is the fallback: a guest with no name arrives as "someone who joined", and two of them
+           blocked would otherwise be two identical lines. */
+        let name = row.from;
+        try {
+          const label = typeof row.member === 'string' && row.member ? fedmembers.labelsFor(found.id).get(row.member) : null;
+          if (typeof label === 'string' && label) name = label;
+        } catch { /* the sender's name, as before */ }
+        const out = bm.block(row.member, name);
         if (!out.ok) { sendJson(res, out.full || !row.member ? 409 : 503, { error: out.because }); return; }
         /* The ids of the outside rows this block now hides, per room, so a phone that already shows them removes them (its
            room merge only ever adds rows). */
@@ -29075,7 +29084,7 @@ const server = http.createServer(async (req, res) => {
             if (bm.hides(m, set) && typeof m.id === 'string' && typeof m.project === 'string') (hidden[m.project] = hidden[m.project] || []).push(m.id);
           }
         } catch { /* the phone re-reads the room either way */ }
-        sendJson(res, 200, { blocked: true, name: row.from, hidden });
+        sendJson(res, 200, { blocked: true, name, hidden });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
