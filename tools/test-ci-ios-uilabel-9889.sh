@@ -210,10 +210,13 @@ world; run_is completed; uibuild success; tests_are "cancelled cancelled cancell
 is "stopped test jobs, but the pull request's head has moved on: nothing is started" 0 "" "^nothing to start: the pull request's head has moved on"
 world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; printf '{"number":41,"state":"closed","head":{"sha":"%s"}}\n' "$HEAD" > "$S/pull.json"; rm -f "$S"/pull.json.*
 is "stopped test jobs on a pull request that is not open: nothing is started" 0 "" "^nothing to start: the pull request is not open"
-world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; printf '{"id":501,"status":"completed","run_attempt":1}\n' > "$S/run-again.json"
-is "the stopped jobs were asked for but no new attempt is seen in time: red, never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; again 1 success; tests_are "queued queued queued queued" again
+is "the stopped jobs were asked for and test jobs are listed queued, but the attempt number has NOT moved: red, never 'started' (only a NEW attempt's jobs count)" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
+grep -q '^started: ' "$T/log" && fail "it said started on the old attempt's number: $(cat "$T/log")" || pass "and it does not say started"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; again 2 success; tests_are "queued cancelled cancelled cancelled" again
+is "a new attempt that lists one test job queued beside others still cancelled: not yet 'going'; red at the end of the wait, never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
 world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; rm -f "$S/attempt.json"; again 2 success; tests_are "queued queued queued queued" again
-is "the attempt number cannot be read before the start (the call fails): asked for, then red (nothing to compare with), never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
+is "the attempt number cannot be read before the start (the call fails): asked for, then red, never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
 world; run_is in_progress; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; status_then in_progress completed; again 2 success; tests_are "queued queued queued queued" again
 is "a run still being stopped (tests already cancelled): waited for, then the stopped jobs are run again, with no second stop" 0 "$RERUNFAILED" "^started: the stopped UI test jobs"
 world; run_is in_progress; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; status_then in_progress in_progress in_progress in_progress in_progress in_progress in_progress
