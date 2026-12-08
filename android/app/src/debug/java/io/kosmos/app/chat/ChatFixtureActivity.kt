@@ -224,6 +224,13 @@ class ChatFixtureActivity : ComponentActivity() {
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                         // Not applied (the fixture's rows are fixed); logged, so a run can count what a pick sent.
                         onReact = { e, at -> android.util.Log.i("KosmosFixture", "react emoji=$e at=$at") },
+                        // kosmos#8046 slice I: a pull's read, logged at its start and end, taking 1.5 s as a slow Mac
+                        // would, so a run can count reads against its pulls and see the dots stay while it is out.
+                        onPull = {
+                            android.util.Log.i("KosmosFixture", "pull read start")
+                            kotlinx.coroutines.delay(1_500)
+                            android.util.Log.i("KosmosFixture", "pull read end")
+                        },
                     )
                 }
                 // A scroll container that shows when the chat closes, as the board WebView does between the list and a
