@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: plusunlock-10414
-diff_hash: d800613a468e202dd1c3505649a048b9eb00ae289ad4dbec2777c65f3c587ef1
+diff_hash: 11362fab4228e56803bee3643ed2c854454173d11354edd99582dc8d1902c66f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T22:40:43Z
+timestamp: 2026-12-08T06:18:38Z
 iterations: 4
 converged: true
 ---
@@ -94,3 +94,6 @@ caller on this branch, and is run by web.pluslead-10414.test.js). The second run
 - Fails closed everywhere: signed out before any standing read, every throwing read is a no, an unreadable workflow block still locks (all rounds)
 - The lock is on the one route that builds a catalogue team, before any spec is made; free teams never read Kosmos+, proven by a read counter (all rounds)
 - Tests carry controls: the subscriber builds through the same route; a mutant without the lock line fails exactly the lock test (iterations 1, 3, 4)
+
+#### Rebase after kosmos#10412 merged
+Moved only this branch's own commits onto origin/main (April's slice B landed as rewritten commits). The added and removed lines are identical before and after (compared line by line), so the hash changed only through context; no line was re-reviewed because none changed. On the new base the four new test files and engine.reachable.test.js pass, 56 of 56; the full suite runs in CI on the pull request.
