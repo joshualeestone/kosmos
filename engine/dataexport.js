@@ -164,7 +164,10 @@ function keepAsIs(scan, rel, buf) {
 
 const TOP = 'Kosmos';
 const LEFT_OUT_NAME = 'LEFT-OUT.txt';
-const LEFT_OUT_LINES = 5000;   // the file names that many, then counts the rest
+const LEFT_OUT_LINES = 5000;
+// kosmos#10157 review 3: the list in the zip is the lasting record, and the zip takes minutes anyway, so its repositories
+// check gets more time than the page's (repohistory.BUDGET_MS).
+const ZIP_REPO_BUDGET_MS = 20 * 1000;   // the file names that many, then counts the rest
 // A margin under the format's own limits, for the headers, LEFT-OUT.txt and the central directory.
 const MAX_BYTES = 3.5 * 2 ** 30;
 const MAX_ENTRIES = zipwrite.LIMIT_ENTRIES - 2;
@@ -391,7 +394,7 @@ async function writeExport(input, put, deps = {}) {
   }
   } finally { scanner.close(); }
   const files = count;
-  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await historyOf(c, Object.assign({}, deps, { repohistory: Object.assign({ aborted: deps.aborted }, deps.repohistory) }))));
+  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await historyOf(c, Object.assign({}, deps, { repohistory: Object.assign({ aborted: deps.aborted, budgetMs: ZIP_REPO_BUDGET_MS }, deps.repohistory) }))));
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
   const cd = Buffer.concat(central);
   await put(cd);

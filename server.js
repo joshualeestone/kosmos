@@ -9637,8 +9637,10 @@ const server = http.createServer(async (req, res) => {
     if (look) {
       // kosmos#10157 item 2 review 1: the click's own look needs only whether the zip can be made, not the repositories
       // check (git, up to its budget), so it never waits on it.
-      if (!EXPORT_LOOK) EXPORT_LOOK = require('./engine/dataexport').summary(input, { repos: false }).finally(() => { EXPORT_LOOK = null; });
-      EXPORT_LOOK.then((s) => {
+      // A summary already under way (the page's, with the repositories check) answers this look too, so the two never walk
+      // every folder at once (review 3); otherwise one without the check, shared the same way.
+      if (!EXPORT_SUMMARY && !EXPORT_LOOK) EXPORT_LOOK = require('./engine/dataexport').summary(input, { repos: false }).finally(() => { EXPORT_LOOK = null; });
+      (EXPORT_SUMMARY || EXPORT_LOOK).then((s) => {
         if (!s.ok) { exportRefuse(s.because, 409); return; }
         if (s.tooLarge) { exportRefuse('this Kosmos holds ' + s.tooLarge, 413); return; }
         if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }

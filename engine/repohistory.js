@@ -17,6 +17,11 @@
  *     protocol.<name>.allow overrides (review 2 reproduced it), the variable replaces every config rule).
  *   - core.fsmonitor: read only by commands that read the index, which none of these do; turned off anyway.
  *   - hooks: none of these commands runs one.
+ *   - a path to another computer (review 3): a .git file's gitdir line, objects/info/alternates, commondir and an
+ *     include.path in the config all point git at other paths, and a Windows \\host\share or a macOS /net/<host> path
+ *     opens a network connection (on Windows one that can send the person's login hash). networkPath() reads those
+ *     files first and refuses the checkout, said as could not be checked. Residual, stated: an include file can include
+ *     another, and only the first level is read.
  * The board's own GIT_* variables are not passed on (they could point git at other objects or config).
  *
  * The repositories are found in the export's own skipped list (each .git is listed there as "git internals"), so nothing
@@ -66,7 +71,7 @@ function reposIn(skipped, roots) {
 function gitEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
-  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' });
+  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' });
 }
 
 /* The command line and environment every call uses, exported so a test can run the very same invocation. --git-dir names
@@ -91,12 +96,70 @@ function defaultRun(gitDir, args, waitMs) {
 
 const stopped = (r) => r.missing || r.outOfTime || r.aborted;
 
+const NETWORK_PATH = /(^|[\s="'])(\\\\|\/\/[^/\s]|\/net\/|\/Network\/|smb:|afp:|nfs:)/i;
+/* The first of the files that point git at other paths which names another computer's path, or null. Files that are
+   missing are fine (most checkouts have none of them). */
+function networkPath(gitDir, fsImpl = fs) {
+  const read = (p) => { try { return fsImpl.readFileSync(p, 'utf8'); } catch { return ''; } };
+  let dir = gitDir;
+  try {
+    if (fsImpl.statSync(gitDir).isFile()) {
+      const line = read(gitDir);
+      if (NETWORK_PATH.test(line)) return '.git';
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(line);
+      if (m) dir = path.resolve(path.dirname(gitDir), m[1]);
+    }
+  } catch { return null; }
+  const commondir = read(path.join(dir, 'commondir')).trim();
+  const common = commondir ? path.resolve(dir, commondir) : dir;
+  for (const [p, name] of [[path.join(dir, 'commondir'), 'commondir'], [path.join(common, 'objects', 'info', 'alternates'), 'alternates'],
+    [path.join(common, 'config'), 'config'], [path.join(dir, 'config.worktree'), 'config.worktree']]) {
+    const text = read(p);
+    if (name === 'config' || name === 'config.worktree') {
+      // Only path-valued keys matter here (a remote URL to another computer is never used: no transport is allowed).
+      for (const l of text.split('\n')) if (/^\s*(path|gitdir|worktree|hookspath|excludesfile|attributesfile)\s*=/i.test(l) && NETWORK_PATH.test(l.split('=').slice(1).join('='))) return name;
+    } else if (NETWORK_PATH.test(text)) return name;
+  }
+  return null;
+}
+
+/* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
+   placeholder that raises an install dialog on every call (review 3), so it counts as missing; xcode-select -p says
+   whether the tools are there without raising anything. */
+function gitHere(deps = {}) {
+  const platform = deps.platform || process.platform;
+  if (platform !== 'darwin') return true;
+  const which = (deps.whichGit || defaultWhichGit)();
+  if (which && which !== '/usr/bin/git') return true;
+  if (!which) return false;
+  return (deps.devToolsThere || defaultDevTools)();
+}
+function defaultWhichGit() {
+  for (const d of String(process.env.PATH || '').split(path.delimiter)) {
+    if (!d) continue;
+    const p = path.join(d, 'git');
+    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch { /* next */ }
+  }
+  return null;
+}
+function defaultDevTools() {
+  try { require('child_process').execFileSync('/usr/bin/xcode-select', ['-p'], { stdio: 'ignore', timeout: 2000 }); return true; } catch { return false; }
+}
+
 /* One checkout. Resolves { common, remote, total, branches: [{ name, commits }], cut } or { error } or { missing: true } or
    { outOfTime: true }. branches: those with commits no remote has (with no remote, every branch with a commit). total:
    with no remote, the commits on all branches together, each counted once. */
-async function checkOne(dir, ask) {
-  const common = await ask(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+async function checkOne(dir, ask, seen) {
+  const common = await ask(['rev-parse', '--git-common-dir']);
   if (common.out === undefined) return stopped(common) ? common : { error: 'git could not read it' };
+  // Relative to the .git it was asked about (git answers "." or a relative path for a plain checkout); the last line,
+  // so nothing an older git prints before it is taken for the path.
+  const lines = common.out.split('\n').map((l) => l.trim()).filter(Boolean);
+  let key = path.resolve(dir, lines.length ? lines[lines.length - 1] : '.');
+  try { key = fs.realpathSync.native(key); } catch { /* as resolved */ }
+  // A linked worktree shares every branch with its main checkout: checked once, before anything is counted (review 3).
+  if (seen && seen.has(key)) return { same: true };
+  if (seen) seen.add(key);
   const remotes = await ask(['remote']);
   if (remotes.out === undefined) return stopped(remotes) ? remotes : { error: 'git could not read it' };
   const hasRemote = remotes.out.split('\n').some((l) => l.trim());
@@ -112,17 +175,17 @@ async function checkOne(dir, ask) {
   };
   const branches = [];
   for (const ref of names) {
-    const c = await count(hasRemote ? [ref, '--not', '--remotes'] : [ref]);
+    const c = await count(hasRemote ? [ref, '--not', '--remotes', '--'] : [ref, '--']);
     if (c.n === undefined) return c;
     if (c.n > 0) branches.push({ name: ref.slice('refs/heads/'.length), commits: c.n });
   }
   let total = 0;
   if (!hasRemote && branches.length) {
-    const t = await count(['--branches']);
+    const t = await count(['--branches', '--']);
     if (t.n === undefined) return t;
     total = t.n;
   }
-  return { common: common.out.trim(), remote: hasRemote, total, branches, cut: all.length > names.length };
+  return { remote: hasRemote, total, branches, cut: all.length > names.length };
 }
 
 /* Every checkout in the skipped list whose branches hold history no remote has, or that could not be checked. Resolves
@@ -137,6 +200,7 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   const repos = [];
   const why = [];
   const commons = new Set();
+  if (found.length && !gitHere(deps)) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
   for (const r of found.slice(0, MAX_REPOS)) {
@@ -146,16 +210,15 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
       if (left <= 0) return { outOfTime: true };
       return run(r.gitDir, args, left);
     };
-    const got = await checkOne(r.gitDir, ask);
+    const far = (deps.networkPath || networkPath)(r.gitDir);
+    if (far) { repos.push({ stored: r.stored, error: `its git settings (${far}) point at another computer, so it was not opened` }); continue; }
+    const got = await checkOne(r.gitDir, ask, commons);
+    if (got.same) continue;
     if (got.aborted) { why.push('the download stopped before the check finished'); break; }
     if (got.outOfTime) { why.push('the check ran out of time'); break; }
     if (got.missing) { why.push('git is not installed on this computer, so no repository could be checked'); break; }
     if (got.error) { repos.push({ stored: r.stored, error: got.error }); continue; }
     if (got.cut) why.push(`${r.stored} has more than ${MAX_BRANCHES} branches; only the first were checked`);
-    let key = got.common;
-    try { key = fs.realpathSync.native(got.common); } catch { /* as git said it */ }
-    if (commons.has(key)) continue;
-    commons.add(key);
     if (got.branches.length) repos.push({ stored: r.stored, remote: got.remote, total: got.total, branches: got.branches });
   }
   return { repos, incomplete: why.length > 0, why };
@@ -175,16 +238,17 @@ function maskName(name) {
 /* One plain sentence per repository, for LEFT-OUT.txt. */
 function sentence(r) {
   if (r.error) return `${r.stored}: could not be checked (${r.error}); push it to be sure`;
-  if (!r.remote) return `${r.stored}: not copied anywhere else (it has no remote), so all of it (${plural(r.total, 'commit', 'commits')}) is only on this computer`;
+  if (!r.remote) return `${r.stored}: it has no remote, so all of its history (${plural(r.total, 'commit', 'commits')}) is only on this computer`;
   const which = r.branches.map((b) => `${maskName(b.name)} (${plural(b.commits, 'commit', 'commits')})`).join(', ');
-  return `${r.stored}: work not yet sent to its remote (as far as this computer last heard from it), on ${which}`;
+  return `${r.stored}: these branches have commits its remote may not have: ${which}. A branch already merged on GitHub as one squashed commit shows here too; if so, it is safe`;
 }
 
 /* The section for LEFT-OUT.txt, ending with a blank line, or nothing when there is nothing to say. */
 function leftOutLines(result) {
   if (!result || (!result.repos.length && !result.incomplete)) return [];
-  const lines = ['The files of your code folders are in this download, but not their saved history (.git). Before this computer',
-    'is turned off, send these to GitHub, or wherever they live (push them), or ask the agent that works in each one to:'];
+  const lines = ['The files of your code folders are in this download, but not their saved history (.git). If you are moving off',
+    'this computer, first send the history of these to GitHub, or wherever they live (push them); the agent that works in',
+    'each one can do it for you:'];
   for (const r of result.repos) lines.push(`  ${sentence(r)}`);
   const noneChecked = result.why.some((w) => /^git is not installed|^the check itself failed/.test(w));
   if (!result.repos.length) lines.push(noneChecked ? '  none could be checked' : '  none found among those checked');
@@ -193,4 +257,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, MAX_REPOS, MAX_BRANCHES };
+module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, networkPath, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };

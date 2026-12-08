@@ -124,6 +124,15 @@ test('#10088: the page\'s look (?check=1) is answered from the summary, and summ
     assert.deepEqual(JSON.parse(a.body.toString()), JSON.parse(c.body.toString()));
     assert.equal(b.status, 200);
     assert.equal(walks, 1, 'three summaries asked at once walked the folders once');
+    // kosmos#10157 review 3: a click's look that comes while the page's summary is under way joins it, one walk.
+    walks = 0;
+    const [sum, look] = await Promise.all([get('/api/export/summary', { 'sec-fetch-site': 'same-origin' }), get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })]);
+    assert.deepEqual([sum.status, look.status], [200, 204]);
+    assert.equal(walks, 1, 'a look during the summary walked the folders a second time');
+    // CONTROL: two looks alone share one walk too (EXPORT_LOOK).
+    walks = 0;
+    await Promise.all([1, 2].map(() => get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' })));
+    assert.equal(walks, 1, 'two looks at once walked twice');
   } finally { snap.listRoots = real; }
 });
 

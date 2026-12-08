@@ -222,13 +222,13 @@ test('#10157 item 2: the repositories whose history is only here are named under
   const base = { ok: true, files: 3, bytes: 10, tooLarge: null };
   await paint(Object.assign({}, base, { repos: { repos: [{ stored: 'workers/ada/app', remote: false, branches: [] }, { stored: 'workers/bo/site', remote: true, branches: [{ name: 'main', commits: 2 }] }], incomplete: false } }));
   assert.equal(h.els['export-repos'].hidden, false);
-  assert.equal(h.els['export-repos'].textContent, 'Your code folders\u2019 files are in the download, but not their saved history. Before this computer is turned off, send these to GitHub, or wherever they live (push), or ask the agent that works in each one to: workers/ada/app (not copied anywhere else), workers/bo/site (work not yet sent).');
+  assert.equal(h.els['export-repos'].textContent, 'Your code folders\u2019 files are in the download, but not their saved history. If you are moving off this computer, first send the history of these to GitHub, or wherever they live (push); the agent that works in each one can do it for you. workers/ada/app (its history is only here), workers/bo/site (may have work not yet on GitHub).');
   const seven = Array.from({ length: 7 }, (_, i) => ({ stored: 'w/r' + i, remote: false, branches: [] }));
   seven[0] = { stored: 'w/r0', error: 'git could not read it' };
   await paint(Object.assign({}, base, { repos: { repos: seven, incomplete: false } }));
-  assert.match(h.els['export-repos'].textContent, /: w\/r0 \(could not be checked\), w\/r1 \(not copied anywhere else\), w\/r2 \(not copied anywhere else\), w\/r3 \(not copied anywhere else\), w\/r4 \(not copied anywhere else\), and 2 more \(the list in the zip names them all\)\.$/);
+  assert.match(h.els['export-repos'].textContent, /for you\. w\/r0 \(could not be checked\), w\/r1 \(its history is only here\), w\/r2 \(its history is only here\), w\/r3 \(its history is only here\), w\/r4 \(its history is only here\), and 2 more \(the list in the zip names them all\)\.$/);
   await paint(Object.assign({}, base, { repos: { repos: seven.slice(1, 2), incomplete: true, why: ['the check ran out of time'] } }));
-  assert.match(h.els['export-repos'].textContent, /\(not copied anywhere else\)\. This list may be incomplete; the list in the zip says why\.$/);
+  assert.match(h.els['export-repos'].textContent, /\(its history is only here\)\. This list may be incomplete; the list in the zip says why\.$/);
   // A later read that fails clears it (review 1: it stayed from the last good read).
   h.ctx.paintExportSummary(); h.asks.shift().resolve(h.answer(500, null)); await h.tick(); await h.tick();
   assert.equal(h.els['export-repos'].hidden, true, 'a failed read left the last list showing');
