@@ -6869,10 +6869,12 @@ const REMOTE_STEP_UP_HERE = Object.freeze({
 /* kosmos#9507: a window opened by a ticket (from another of the person's computers) on a time-bounded route, which the code
    above never opens. Signing out of anything does not help it: it has no sign-in of its own, and a new window from the same
    place has none either. So it says what does. No button: nothing on the page does either of the two. A browser this
-   computer has never let in waits for an Allow at the computer (#4462), hence "already lets in". */
+   computer has never let in waits for an Allow at the computer (#4462), hence "already lets in". kosmos#9852 (Mona Lisa,
+   12-08): "the computer this window shows" became "the computer Kosmos runs on (the one this window opened)", since a
+   person does not think of a window as showing a computer. */
 const REMOTE_STEP_UP_ELSEWHERE = Object.freeze({
   code: 'remote_step_up',
-  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer this window shows. Or use a web browser that computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open that computer, and do it within 10 minutes.',
+  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it on the computer Kosmos runs on (the one this window opened). Or use a web browser that computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open that computer, and do it within 10 minutes.',
 });
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
