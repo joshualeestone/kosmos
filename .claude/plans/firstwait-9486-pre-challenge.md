@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: firstwait-9486
-diff_hash: cf58805381bb30e3562457c8bbd350b11128085e5f3b19c0dab1efb36c91ba3e
+diff_hash: ef744ed0d11f67cc990fea39675279080d2ffe9960d61b2347fbf571b5da3787
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T12:46:32Z
+timestamp: 2026-12-08T13:46:01Z
 iterations: 4
 converged: true
 ---
@@ -33,3 +33,4 @@ missing source pin, added.
 - Reviewed blind (Sonnet), 1 round: no blocker. Nits only.
 - pre-pr passed after the fix (see the gate log for this branch).
 - Rebased again onto main 17ca039f1a (06:46 CST 12-08) after #10054 merged: only the #4588 pin list conflicted, resolved as main's autohandoff entry plus this branch's first-reply entry. Every other file's patch id equals the reviewed one; the pin and first-reply tests and fixture-discipline pass (83, 0 fail). No line of this branch's own change altered.
+- Rebased again onto main 305eed8407 (07:46 CST 12-08) after #10073, #10015 and #10043 merged: a comment list of awaiting sweeps (both items kept) and a test-export list (both entries kept). Every file but server.js has the reviewed patch id; server.js differs only by main's added comment item. 104 tests pass, 0 fail.
