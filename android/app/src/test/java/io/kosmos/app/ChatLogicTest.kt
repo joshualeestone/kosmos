@@ -340,4 +340,26 @@ class ChatLogicTest {
         // A first character outside the BMP is kept whole, never half a surrogate pair.
         assertEquals("\uD83D\uDE00 done.", Chat.sentence("\uD83D\uDE00 done"))
     }
+
+    // kosmos#8046 TalkBack bubble read: the iPhone's spoken(who:at:text:) shape; the words as drawn (the iPhone reads marks).
+    @Test fun bubbleSpokenNamesTheSpeakerAndTime() {
+        assertEquals("Dana, 8:05 AM: Noted.", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "Noted."))
+        assertEquals("You: Thanks", Chat.bubbleSpoken(true, "Dana", null, "Thanks"))
+        assertEquals("You, 8:01 AM: Thanks", Chat.bubbleSpoken(true, "Dana", "8:01 AM", "Thanks"))
+        assertEquals("Dana, 9:00 AM: bold and code, see the docs",
+            Chat.bubbleSpoken(false, "Dana", "9:00 AM", "**bold** and `code`, see [the docs](https://example.com/d)"))
+        // Control: a text with no marks is read unchanged, so the stripping above is the marks' doing.
+        assertEquals("Dana, 9:00 AM: bold and code, see the docs", Chat.bubbleSpoken(false, "Dana", "9:00 AM", "bold and code, see the docs"))
+        assertEquals("Dana, 9:00 AM: bold", Chat.bubbleSpoken(false, "Dana", "9:00 AM", "**bold**"))
+        // A bare address is read as itself; a link to something that is not a web page is read by its words.
+        assertEquals("Dana: see https://example.com/a", Chat.bubbleSpoken(false, "Dana", null, "see https://example.com/a"))
+        assertEquals("Dana: open the file", Chat.bubbleSpoken(false, "Dana", null, "open [the file](file:///tmp/x)"))
+        // Strike marks are not read; line breaks are kept, as drawn.
+        assertEquals("Dana: old new", Chat.bubbleSpoken(false, "Dana", null, "~~old~~ new"))
+        assertEquals("Dana: one\ntwo", Chat.bubbleSpoken(false, "Dana", null, "one\ntwo"))
+        // A table is read as drawn (Android draws no tables yet), pipes and all.
+        assertEquals("Dana: | a | b |\n|---|---|", Chat.bubbleSpoken(false, "Dana", null, "| a | b |\n|---|---|"))
+        // A blank message says only who and when, with no dangling colon.
+        assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
+    }
 }

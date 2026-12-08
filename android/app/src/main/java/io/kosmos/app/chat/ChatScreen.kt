@@ -1146,9 +1146,18 @@ private fun MessageRow(
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
-                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
+                // TalkBack reads who wrote it and when with the words (kosmos#8046), on the bubble's own text node, so
+                // its actions and each link's entry stay; the time line under it is then not read again. Every message
+                // with a time says it, also inside a run where only the last one draws it (as the iPhone).
+                val saidAt = r.at?.let(time)
+                val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }
+                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions ->
+                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun,
+                        actions = actions.semantics { contentDescription = spoken })
+                }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
-                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { }) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
                 else r.notSent?.let { words ->
@@ -1163,8 +1172,8 @@ private fun MessageRow(
 /**
  * kosmos#8046 slice C2: the line over a message that answers another (the iPhone's ReplyHeadLine): who and the first line
  * of what it answers, two lines at most, after a bar. TalkBack reads "Answers Dana: ..." as its own stop just before the
- * bubble (the iPhone puts the words in the bubble's own label; here the bubble's text keeps its links' entries and its
- * Copy text action, which a replaced label would lose). A reply right under its original has no line on screen
+ * bubble (the iPhone puts the words in the bubble's own label; here the line is its own stop by design, and the bubble's
+ * label says only who, when and the words). A reply right under its original has no line on screen
  * ([hidden]); TalkBack still hears it, from a 1 dp line that only speaks.
  */
 @Composable
@@ -1192,7 +1201,8 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
  *  3) with More after them (the chat's sheet of the 80, audit item 8) and Reply ([reply], part 2); Delete is a later
  *  slice. Only a long press: a tap does nothing, so the bubble is not
  *  announced as a button. For TalkBack, all are actions on the bubble's own text element ([content] puts them there),
- *  which keeps its words and each link's own entry; nothing is merged. */
+ *  which keeps each link's own entry; nothing is merged (MessageRow gives that element a label: who, when and the
+ *  words). */
 @Composable
 private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,
@@ -1323,8 +1333,8 @@ private fun QuickReactions(pills: List<Chat.Reaction>, p: ChatPalette, onMore: (
  *  only past one), the person's own in their bubble colour, with a link-coloured edge where tappable. Tappable (a 44 dp
  *  target, toggling it) only where [toggle] is given; elsewhere plain words, never a button that does nothing. Wrapped
  *  onto more lines, never one wide row. Each pill is its own TalkBack stop, the person's own selected: the iPhone instead
- *  reads the pills inside the bubble's one element (". Reactions: ..."), which Android's bubble, with its links as
- *  their own stops, does not have. */
+ *  reads the pills inside the bubble's one element (". Reactions: ..."), which Android's bubble, whose text node keeps
+ *  its own actions and its links' entries (TalkBack's Links menu), does not have. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReactionPills(pills: List<Chat.Reaction>, p: ChatPalette, toggle: ((String) -> Unit)?, trailing: Boolean) {

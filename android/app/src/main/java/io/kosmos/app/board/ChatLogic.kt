@@ -1069,8 +1069,26 @@ object Chat {
         return out
     }
 
-    /** The links a message shows, in order (the iPhone's messageLinks; TalkBack actions for them are not wired yet). */
+    /** The links a message shows, in order (the iPhone's messageLinks). TalkBack offers each in its Links menu, from the
+     *  bubble's link annotations; nothing here wires that. */
     fun links(text: String): List<String> = spans(text).filterIsInstance<Span.Link>().map { it.url }
+
+    /** The person, as the chat names them: in a bubble's TalkBack label and in the reply line over an answer. English, as
+     *  every word the chat speaks is today. */
+    const val selfName = "You"
+
+    /** kosmos#8046 (TalkBack bubble read): what TalkBack says for a bubble, shaped as the iPhone's ChatView
+     *  `spoken(who:at:text:)`: who wrote it, the time when the row has one, then the words. Unlike the iPhone (whose
+     *  Board.messageSpoken passes text with no table through unchanged, marks and all), the words are read as the bubble
+     *  draws them: no Markdown marks, a link by its words. A table is read as drawn too, pipes and all, because Android
+     *  does not draw tables yet (audit item 10); reading it by rows, as the iPhone does, belongs with that slice.
+     *  "You" for the person's own ([mine]), else [name]. A blank message says only who and when (the iPhone keeps the
+     *  colon). Only the label: the bubble keeps its own node, so its actions and each link's entry stay where they are. */
+    fun bubbleSpoken(mine: Boolean, name: String, at: String?, text: String): String {
+        val words = spans(text).joinToString("") { when (it) { is Span.Text -> it.text; is Span.Link -> it.text } }
+        val said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "")
+        return if (words.isBlank()) said else "$said: $words"
+    }
 
     // MARK: kosmos#8046 slice C2 part 1: the line over a message that answers another (the board's dmReplyHead, the
     // iPhone's Board.replyHead and ReplyHeadLine, BoardLogic.swift and ChatView.swift).
@@ -1089,7 +1107,7 @@ object Chat {
     fun replyHead(target: String?, rows: List<Row>, agentName: String, session: String = "", olderLeft: Int): ReplyHead? {
         target ?: return null
         rows.firstOrNull { it.atRaw == target }?.let { orig ->
-            return ReplyHead.Answers(if (orig.who == Who.PERSON) "You" else agentName, replyGist(orig, agentName, session))
+            return ReplyHead.Answers(if (orig.who == Who.PERSON) selfName else agentName, replyGist(orig, agentName, session))
         }
         // The Mac's `at` is an ISO time, so it orders as text, as the iPhone's String comparison does.
         val oldest = rows.mapNotNull { it.atRaw }.minOrNull()
