@@ -98,21 +98,21 @@ function makeA({ posts = 0 } = {}) {
 }
 
 /* What inputsHere does for a backup whose words name the rooms: the origin recorded, then the root built. */
-function boardOf(a) {
+function boardOf(a, groups) {
   board.writeOrigin(a.root, a.roots.AGENT_WORKFORCE_PROJECTS);
-  return board.rootFor(a.root);
+  return board.rootFor(a.root, groups);
 }
 
 /* A real snapshot of A's roots as rootsFor builds them, and a Kosmos+ and a store that answer for it (the pattern of
    personalrestore-7404.test.js). withBoard false: the control, the backup as it was before #10517. */
 let seq = 0;
-async function backUp(a, { withBoard = true, maxText, fsDep } = {}) {
+async function backUp(a, { withBoard = true, maxText, fsDep, groups } = {}) {
   seq += 1;
   const pair = { org: 'borg' + seq, member: 'bacct' + seq };
   const member = backupkeys.newMemberKey();
   memberkeys.writeKeys(pair.org, pair.member, { 1: { sk: member.sk, pk: member.pk, registered: true } });
   const built = tick.rootsFor({ workersDir: a.roots.AGENT_WORKFORCE_WORKERS, projectsDir: a.roots.AGENT_WORKFORCE_PROJECTS, agents: [], projects: [],
-    protect: [a.root], board: withBoard ? boardOf(a) : null });
+    protect: [a.root], board: withBoard ? boardOf(a, groups) : null });
   const nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   const ctx = { ...pair, epoch: '1', period: PERIOD, snapshot: SNAP_ID };
   const objects = new Map();
@@ -238,10 +238,15 @@ test('a Kosmos that already has rooms keeps them: the restored ones are not put 
 });
 
 test('the allowlist: content in, every other name out, and no way out of the root', () => {
-  for (const rel of ['projects.json', 'messages.jsonl', 'chats/direct..ann.json', 'task-chats/p.task-1.jsonl', 'attachments/project/p/0123/file.png', 'attachments/agent/ann/x']) {
+  for (const rel of ['projects.json', 'messages.jsonl', 'chats/direct..ann.json', 'task-chats/p.task-1.jsonl', 'attachments/project/p/0123/file.png', 'attachments/agent/ann/x', 'settings.json', 'you.json', 'you-avatar/picture.png']) {
     assert.equal(board.allowed(rel), true, rel);
   }
-  for (const rel of ['board.token', 'remote.json', 'settings.json', 'federation.json', 'backupkeys/x', 'chats', 'attachments/x', 'chats/../board.token', '/etc/passwd', 'chats\\x', '', 'codex-homes/a/sessions/x.jsonl']) {
+  // Slice 2's never-covered list: permissions, the community and marketplace switches, this computer's own state.
+  for (const rel of ['agent-permission-settings.json', 'community.json', 'community-industry.json', 'marketplace.json', 'keepawake.json',
+    'first-run.json', 'autoupdate.json', 'you-avatar', 'profiles/ann.json', 'org-consent.json']) {
+    assert.equal(board.allowed(rel), false, rel);
+  }
+  for (const rel of ['board.token', 'remote.json', 'federation.json', 'backupkeys/x', 'chats', 'attachments/x', 'chats/../board.token', '/etc/passwd', 'chats\\x', '', 'codex-homes/a/sessions/x.jsonl']) {
     assert.equal(board.allowed(rel), false, rel);
   }
 });
@@ -613,4 +618,72 @@ test('a room log with no whole line yet is skipped and says so; a non-log file i
   assert.match(why['board/messages.jsonl'] || '', /no whole line yet/);
   assert.equal(why['board/task-chats/notes.txt'], undefined, 'a file that is not a log was cut or skipped');
   assert.equal(r.files, 2);
+});
+
+/* Slice 2: the person's settings on computer A, beside what must never go. */
+function withSettings(a) {
+  fs.writeFileSync(path.join(a.root, 'settings.json'), JSON.stringify({ timezone: 'America/Chicago', textSize: 'large' }));
+  fs.writeFileSync(path.join(a.root, 'you.json'), JSON.stringify({ about: 'I run a small bookshop.' }));
+  fs.writeFileSync(path.join(a.root, 'agent-language.json'), JSON.stringify({ language: 'fr' }));
+  fs.mkdirSync(path.join(a.root, 'you-avatar'), { recursive: true });
+  fs.writeFileSync(path.join(a.root, 'you-avatar', 'picture.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+  for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json']) fs.writeFileSync(path.join(a.root, n), '{"on":true}');
+  return a;
+}
+
+test('slice 2: the person\'s settings and picture come back on a second computer, and nothing on the never list does', async () => {
+  const a = withSettings(makeA());
+  const b = await backUp(a, { groups: { rooms: true, settings: true } });
+  const { r } = await restoreOnB(b, a);
+  const dataDir = path.join(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world).AGENT_WORKFORCE_DATA, 'Kosmos');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).textSize, 'large');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'you.json'), 'utf8')).about, 'I run a small bookshop.');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'agent-language.json'), 'utf8')).language, 'fr');
+  assert.ok(fs.existsSync(path.join(dataDir, 'you-avatar', 'picture.png')));
+  for (const n of ['agent-permission-settings.json', 'community.json', 'marketplace.json', 'first-run.json']) {
+    assert.equal(fs.existsSync(path.join(dataDir, n)), false, `${n} came back`);
+  }
+  assert.ok(fs.existsSync(path.join(dataDir, 'projects.json')), 'the rooms came back too');
+});
+
+test('slice 2: each line brings only what it names', () => {
+  const a = withSettings(makeA());
+  const roomsOnly = board.rootFor(a.root, { rooms: true, settings: false }).only;
+  assert.ok(roomsOnly.includes('projects.json') && !roomsOnly.some((r) => board.isSettings(r)), JSON.stringify(roomsOnly));
+  const settingsOnly = board.rootFor(a.root, { rooms: false, settings: true }).only;
+  assert.deepEqual([...settingsOnly].sort(), ['agent-language.json', 'settings.json', 'you-avatar/picture.png', 'you.json']);
+  assert.equal(board.rootFor(a.root, { rooms: false, settings: false }), null);
+  assert.equal(board.wordsNameSettings(['your Kosmos settings, and what you told Kosmos about yourself']), true);
+  assert.equal(board.wordsNameSettings(['your agents\' folders and the files in them', 'your project folders',
+    'your conversations with your agents that Kosmos can find on this computer']), false, 'today\'s words name no settings');
+});
+
+test('slice 2: settings come back with no list of rooms, and never over a setting the new Kosmos already has', () => {
+  const w = restored();
+  fs.unlinkSync(path.join(w.restoreDir, 'board', 'projects.json'));
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'settings.json'), '{"textSize":"large"}');
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'you.json'), '{"about":"restored"}');
+  fs.writeFileSync(path.join(w.dataDir, 'you.json'), '{"about":"already here"}');
+  const got = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.equal(fs.readFileSync(path.join(w.dataDir, 'settings.json'), 'utf8'), '{"textSize":"large"}');
+  assert.equal(fs.readFileSync(path.join(w.dataDir, 'you.json'), 'utf8'), '{"about":"already here"}', 'a setting was written over');
+  assert.equal(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')), false);
+  assert.ok(got.left >= 2, JSON.stringify(got));
+});
+
+test('slice 2 wiring: the personal backup takes settings only while its words name them', () => {
+  const store = require('./store');
+  fs.mkdirSync(require('./create').WORKERS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(store.ROOT, 'settings.json'), '{}');
+  const pb = require('./personalbackup');
+  const was = [pb.wordsNameRooms, pb.wordsNameSettings];
+  const only = () => (tick.rootsForMode(tick.personalMode()).built.roots.find((r) => r.name === 'board') || { only: [] }).only;
+  try {
+    pb.wordsNameRooms = () => false;
+    pb.wordsNameSettings = () => false;
+    assert.equal(only().includes('settings.json'), false);
+    pb.wordsNameSettings = () => true;
+    assert.equal(only().includes('settings.json'), true);
+    assert.equal((tick.rootsForMode(tick.hereMode()).built.roots.find((r) => r.name === 'board')), undefined, 'a company backup took settings');
+  } finally { [pb.wordsNameRooms, pb.wordsNameSettings] = was; }
 });
