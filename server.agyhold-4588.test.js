@@ -389,14 +389,19 @@ test('#4588 ask 3 review 3 pin: the restart pickup and the wake hello (sends aft
 
 /* kosmos#9486 slice 6: the first-reply nudge decides on a reading up to 20 s old, so its send asks the fresh reading
    whether the agent is still idle from a live look. */
-test('kosmos#9486: stillIdleIn is true only for an idle card read from a live look', () => {
+test('kosmos#9486: stillIdleIn is true only for an idle card read from a live look', (t) => {
   const { _stillIdleInForTest: stillIdleIn } = require('./server');
-  const idle = { sessionName: 'a', state: 'idle' };
-  assert.equal(stillIdleIn([idle], 'a'), true, 'CONTROL: an idle card read live');
-  assert.equal(stillIdleIn([{ ...idle, state: 'working' }], 'a'), false, 'started working since the reading');
-  assert.equal(stillIdleIn([{ ...idle, screenRead: 'remembered' }], 'a'), false, 'a remembered idle (#5949)');
-  assert.equal(stillIdleIn([idle], 'b'), false, 'no card for it');
-  assert.equal(stillIdleIn(null, 'a'), false, 'no reading');
+  /* Real cards from the status engine (fixture-discipline: no hand-built card). */
+  const board = fleet.install([fleet.agent('a', { state: 'idle' }), fleet.agent('w', { state: 'working' })]);
+  t.after(() => board.restore());
+  const idle = board.card('a');
+  const s = idle.sessionName;
+  assert.equal(idle.state, 'idle', 'the fleet gave an idle card');
+  assert.equal(stillIdleIn([idle], s), true, 'CONTROL: an idle card read live');
+  assert.equal(stillIdleIn([{ ...board.card('w') }], board.card('w').sessionName), false, 'started working since the reading');
+  assert.equal(stillIdleIn([{ ...idle, screenRead: 'remembered' }], s), false, 'a remembered idle (#5949)');
+  assert.equal(stillIdleIn([idle], 'b-discord'), false, 'no card for it');
+  assert.equal(stillIdleIn(null, s), false, 'no reading');
 });
 
 test('kosmos#9486: the first-reply send (makeFirstreplyDeliver) delivers through chat.deliverAutomatic, never chat.deliver', () => {
@@ -407,21 +412,25 @@ test('kosmos#9486: the first-reply send (makeFirstreplyDeliver) delivers through
   assert.equal(/chat\.deliver\(/.test(body), false);
 });
 
-test('kosmos#9486: the first-reply send reads fresh once per tick, again on the next, and holds when it cannot read', () => {
+test('kosmos#9486: the first-reply send reads fresh once per tick, again on the next, and holds when it cannot read', (t) => {
   const { _makeFirstreplyDeliverForTest: make } = require('./server');
   let reads = 0;
-  const busy = [{ sessionName: 'a', state: 'working' }, { sessionName: 'b', state: 'working' }];
+  const board = fleet.install([fleet.agent('a', { state: 'working' }), fleet.agent('b', { state: 'working' })]);
+  t.after(() => board.restore());
+  const busy = board.agents;
+  const A = board.card('a').sessionName;
+  const B = board.card('b').sessionName;
   const deliver = make(() => { reads += 1; return busy; });
   const tick1 = [];   // one tick's decision reading (an object of its own)
-  assert.deepEqual(deliver('a', 'x', tick1), { held: true, heldBy: 'busy' });
-  assert.deepEqual(deliver('b', 'x', tick1), { held: true, heldBy: 'busy' });
+  assert.deepEqual(deliver(A, 'x', tick1), { held: true, heldBy: 'busy' });
+  assert.deepEqual(deliver(B, 'x', tick1), { held: true, heldBy: 'busy' });
   assert.equal(reads, 1, 'two sends in one tick read fresh twice');
-  deliver('a', 'x', []);   // the next tick
+  deliver(A, 'x', []);   // the next tick
   assert.equal(reads, 2, 'the next tick did not read fresh');
   const unread = make(() => null);
-  assert.deepEqual(unread('a', 'x', []), { held: true, heldBy: 'unread' });
+  assert.deepEqual(unread(A, 'x', []), { held: true, heldBy: 'unread' });
   const threw = make(() => { throw new Error('tmux'); });
-  assert.deepEqual(threw('a', 'x', []), { held: true, heldBy: 'unread' });
+  assert.deepEqual(threw(A, 'x', []), { held: true, heldBy: 'unread' });
 });
 
 test('kosmos#9486: the first-reply nudge decides on a per-tick copy of the shared reading, not a blocking safeRoster()', () => {
