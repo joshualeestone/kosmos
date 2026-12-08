@@ -28,7 +28,7 @@ function line(start) {
 }
 const DECLS = line('const COMPUTERS_HOME_KEY = ') + line('const COMPUTERS_HOST_SHAPE = ') + line('var COMPUTERS_THIS_ADDRESS = ') + line('var COMPUTERS_ON_FAR = ');
 const HELPERS = slice('computerAddressOk') + slice('computersInApp') + slice('computersLinkTarget') + slice('computersHomeHost')
-  + slice('computersServedHere') + slice('computersFromPart') + slice('computersOpens') + slice('computersHereWord') + slice('computersMacGoesHome');
+  + slice('computersServedHere') + slice('computersFromPart') + slice('computersOpens') + slice('computersHereWord') + slice('computersMacGoesHome') + slice('computersHomeReturns');
 const RENDER = slice('computersRender');
 // The page's load-time block that takes the ticket (and now the home) out of the address.
 const STRIP = (() => {
@@ -127,6 +127,38 @@ test('kosmos#10445: in the Mac app an offline home row is still the way home (th
   assert.equal(mOld.list.children.find((r) => r.children[1].textContent === 'laptop').getAttribute('data-computer-instant'), null, 'the Mac app goes home itself');
   const mortals = mac.list.children.find((r) => r.children[1].textContent === 'mortals');
   assert.equal(mortals.href, 'https://mortals.kosmosplus.com/', 'CONTROL: other rows are as before');
+});
+
+test('kosmos#10448: a Mac in connect mode is told its home by the app, and its offline home stays a plain row (no step there comes home)', () => {
+  const STAYS = 'kosmos-home-stays';
+  // What the app's script leaves in the window on a connect computer (native-app/main.swift homeComputerScript).
+  const connect = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com', [STAYS]: '1' }));
+  assert.deepEqual(connect.rows, { laptop: 'This computer, not connected', agent1s: 'Showing', mortals: 'Online' },
+    'the far board does not name the person\'s own computer on a connect Mac');
+  assert.equal(connect.here, 'Showing');
+  const row = connect.list.children.find((r) => r.children[1].textContent === 'laptop');
+  assert.ok(!row.href, 'an offline home on a connect Mac is a link, which opens an error page: nothing there comes home');
+  // CONTROL: the same window without the mark (run or both) keeps the way home, so the mark is what decides.
+  const run = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }));
+  assert.equal(run.list.children.find((r) => r.children[1].textContent === 'laptop').href, 'https://laptop.kosmosplus.com/');
+  // Any other value of the mark is not the mark.
+  const other = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com', [STAYS]: '0' }));
+  assert.ok(other.list.children.find((r) => r.children[1].textContent === 'laptop').href, 'a mark that is not "1" took the way home away');
+  // An ONLINE home on a connect Mac is a link like any online row, and keeps the older-Kosmos mark like any other.
+  const online = JSON.parse(JSON.stringify(FLEET));
+  online.computers[0].online = true; online.computers[0].instant = false;
+  const on = render(online, APP, store({ [HOME]: 'laptop.kosmosplus.com', [STAYS]: '1' }));
+  const onRow = on.list.children.find((r) => r.children[1].textContent === 'laptop');
+  assert.equal(onRow.href, 'https://laptop.kosmosplus.com/');
+  assert.equal(onRow.getAttribute('data-computer-instant'), '0', 'on a connect Mac the click is an ordinary switch, so the mark must stay');
+  // A window whose storage cannot be read keeps the way home (the rule before this card).
+  const broken = store({ [HOME]: 'laptop.kosmosplus.com' });
+  const get = broken.getItem;
+  broken.getItem = (k) => { if (k === STAYS) throw new Error('no storage'); return get(k); };
+  assert.ok(render(FLEET, APP, broken).list.children.find((r) => r.children[1].textContent === 'laptop').href);
+  // The mark means nothing on Windows (no step there comes home either way).
+  const win = render(FLEET, WINAPP, store({ [HOME]: 'laptop.kosmosplus.com', [STAYS]: '1' }));
+  assert.ok(!win.list.children.find((r) => r.children[1].textContent === 'laptop').href);
 });
 
 test('kosmos#10445: the top-left button says Showing on a far board before any list, and This computer on its own', () => {
