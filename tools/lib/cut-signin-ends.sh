@@ -10,7 +10,9 @@
 # cut, because the promote has a named hand-check route for exactly that. So cut_signin_dates returns 0 whatever the
 # reader does: exit 2 (cannot tell), exit 3 (one ends soon or has ended), any other exit, or a hang, which is stopped
 # at the bound. It never stalls the cut: the reader runs in the background and is killed at the bound, and the home
-# lookup before it is bounded at 5 s, so the step takes about 90 s at most (the bound, plus about 3 s to kill and reap).
+# lookup before it is bounded at 5 s, so the step takes about 100 s at most (5 s lookup, the 90 s bound, about 3 s to
+# kill and reap). Without perl there is no bound for the lookup, so it is not done: the home counts as unread and the
+# step skips (perl ships with macOS).
 #
 # ONLY IN A REAL CUT (condition 3): kosmos is public and its Actions logs are public, so account labels and end dates
 # must never reach one. cut_signin_dates_skip_reason names why this run is not a real cut, and release.sh then prints
@@ -25,10 +27,11 @@
 # this file never does. release.sh passes the command in.
 
 # Runs a command with a time limit of $1 seconds: perl's alarm survives the exec, so the command itself gets SIGALRM.
-# Without perl it runs unbounded (perl ships with macOS).
+# Without perl it does not run at all and returns 1: an unbounded lookup could stall the cut (review 6).
 cut_signin_bounded() {
   local secs="$1"; shift
-  if command -v perl >/dev/null 2>&1; then perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or exit 127' "$secs" "$@"; else "$@"; fi
+  command -v perl >/dev/null 2>&1 || return 1
+  perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or exit 127' "$secs" "$@"
 }
 
 # The account's own home from the directory service, never from $HOME (which is what is being checked).
@@ -78,6 +81,10 @@ cut_signin_dates() {
     "$@" >"$out" 2>&1 </dev/null &
   fi
   pid=$!
+  # A ^C or TERM to the cut while the reader runs (review 6): the reader is in its own group, so the signal does not
+  # reach it. This stops it and removes the temp file. In release.sh this runs in a subshell, whose INT and TERM are
+  # reset to the default, so the trap is set here; release.sh's own traps then end the cut as before.
+  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid"; kill -TERM "$pid"; rm -f "$out"; } 2>/dev/null; trap - INT TERM; exit 130' INT TERM
   start=$SECONDS
   while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt "$bound" ]; do sleep 0.2; done
   if kill -0 "$pid" 2>/dev/null; then
@@ -96,9 +103,7 @@ cut_signin_dates() {
   else
     wait "$pid" 2>/dev/null && rc=0 || rc=$?
   fi
-  # Known residual (review 1): a ^C to the cut during this step does not reach the reader, which is in its own group
-  # (and a background job of a script ignores SIGINT anyway). It then ends on its own bounds, about 5 s per account,
-  # and its temp file (mode 600, in this account's TMPDIR) stays. Not trapped here: release.sh owns the traps.
+  trap - INT TERM
   awk 'NR <= 40 { print "  " $0 }' "$out" 2>/dev/null || true   # at most 40 lines, read to the end (kosmos#8195)
   rm -f "$out" 2>/dev/null || true
   case "$rc" in

@@ -130,7 +130,7 @@ function runStep(env, { noLib = false, brokenLib = false } = {}) {
   fs.mkdirSync(path.join(repo, 'tools', 'lib'), { recursive: true });
   if (brokenLib) fs.writeFileSync(path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'), brokenLib);
   else if (!noLib) fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'));
-  fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); console.log('AWH=' + (process.env.AGENT_WORKFORCE_HOME === undefined ? 'unset' : process.env.AGENT_WORKFORCE_HOME)); process.exit(3);\n`);
+  fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); console.log('AWH=' + (process.env.AGENT_WORKFORCE_HOME === undefined ? 'unset' : process.env.AGENT_WORKFORCE_HOME)); console.log('ARGS=' + process.argv.slice(2).join(' ')); process.exit(3);\n`);
   const script = `set -euo pipefail; REPO=${JSON.stringify(repo)}; step() { echo "$1"; }\n${src.slice(start, end)}\necho STEP-DONE`;
   return spawnSync(BASH, ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
 }
@@ -140,6 +140,10 @@ test('condition 3, release.sh step 1h in a real cut: prints the dates and goes o
   assert.strictEqual(r.status, 0, r.stderr);
   assert.ok(r.stdout.includes(LABEL), r.stdout);
   assert.ok(r.stdout.includes('Informational only: the cut goes on.'), r.stdout);
+  // The reader is asked to warn two days ahead (the promote can come more than a day later; review 6).
+  assert.ok(r.stdout.includes('ARGS=--warn-days 2\n'), r.stdout);
+  // and the step's bound is the 90 s the docs state.
+  assert.match(fs.readFileSync(RELEASE, 'utf8'), /\n\s+cut_signin_dates 90 sh -c /);
   assert.match(r.stdout, /STEP-DONE\n$/);
 });
 
@@ -227,7 +231,8 @@ for (const [envName, extra] of [['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GIT
   });
 }
 
-test('review 5: a directory lookup that hangs is stopped at 5 s and the home counts as unread', { skip: SKIP }, () => {
+const NO_PERL = spawnSync(BASH, ['-c', 'command -v perl'], { encoding: 'utf8' }).status !== 0;
+test('review 5: a directory lookup that hangs is stopped at 5 s and the home counts as unread', { skip: SKIP || (NO_PERL && 'no perl: the lookup is not run at all, which the next test covers') }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
   for (const name of ['dscl', 'getent']) {
     fs.writeFileSync(path.join(dir, name), '#!/bin/sh\nexec sleep 300\n', { mode: 0o755 });
@@ -237,4 +242,34 @@ test('review 5: a directory lookup that hangs is stopped at 5 s and the home cou
   const took = Date.now() - t0;
   assert.ok(took < 15000, `took ${took} ms`);
   assert.match(r.stdout, /this account's home could not be read\nAFTER rc=0\n$/, r.stdout + r.stderr);
+});
+
+test('review 6: without perl the directory lookup is not run, and the home counts as unread (closed)', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  // PATH has the tools the lib uses and a dscl/getent that would print a home, but no perl.
+  for (const name of ['dscl', 'getent']) fs.writeFileSync(path.join(dir, name), '#!/bin/sh\necho "NFSHomeDirectory: $HOME"; echo "u:x:1:1::$HOME:/bin/sh"\n', { mode: 0o755 });
+  for (const name of ['id', 'uname', 'sed', 'awk']) {
+    const p = spawnSync(BASH, ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+    fs.symlinkSync(p, path.join(dir, name));
+  }
+  const r = runLib('cut_signin_dates_skip_reason; echo "AFTER rc=$?"', realEnv({ PATH: dir }));
+  assert.match(r.stdout, /this account's home could not be read\nAFTER rc=0\n$/, r.stdout + r.stderr);
+});
+
+test('review 6: a TERM to the cut during the read stops the reader and removes its temp file', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-tmp-'));
+  const pidFile = path.join(dir, 'reader.pid');
+  const reader = stubReader(dir, `echo $$ > "${pidFile}"; exec sleep 300`);
+  // The step runs in a subshell in release.sh; a background subshell here stands in for it, and gets the TERM.
+  const r = spawnSync(BASH, ['-c', `set -euo pipefail; . "${LIB}"; ( cut_signin_dates 60 "${reader}" ) & p=$!; for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "${pidFile}" ] && break; sleep 0.2; done; kill -TERM "$p"; wait "$p" && echo "SUB rc=0" || echo "SUB rc=$?"`],
+    { encoding: 'utf8', env: realEnv({ TMPDIR: tmp }), timeout: 30000 });
+  // Look at the reader first, and kill it if it outlived the TERM, so a red run leaves no sleep behind.
+  const rpid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+  let alive = true;
+  for (let i = 0; i < 20 && alive; i++) { try { process.kill(rpid, 0); spawnSync('sleep', ['0.1']); } catch { alive = false; } }
+  if (alive) process.kill(rpid, 'SIGKILL');
+  assert.match(r.stdout, /SUB rc=130\n$/, r.stdout + r.stderr);
+  assert.strictEqual(alive, false, 'the reader outlived the TERM');
+  assert.deepStrictEqual(fs.readdirSync(tmp).filter((n) => n.startsWith('cut-signin.')), [], 'the temp file stayed');
 });
