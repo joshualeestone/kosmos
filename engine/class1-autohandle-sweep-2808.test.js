@@ -386,13 +386,17 @@ test('kosmos#9486 (#10056): still at the dialog on the fresh read, the escalatio
     const logged = [];
     let reads = 0;
     const d = fakeDeps();
-    const { results } = class1.sweepOnce({ roster: b.agents, fresh: () => { reads += 1; return b.agents; }, attempts: escalationBook(key), now: 3_000, ...d, log: (r) => logged.push(r) });
+    // The fresh card's evidence carries a marker the stale one lacks, so the log line shows which card it read.
+    const freshCards = b.agents.map((c) => (c.sessionName === key ? { ...c, stateEvidence: String(c.stateEvidence) + ' [read again]' } : c));
+    assert.ok(status.isTrustDialogEvidence(freshCards.find((c) => c.sessionName === key).stateEvidence), 'precondition: the marked evidence is still the trust dialog');
+    const { results } = class1.sweepOnce({ roster: b.agents, fresh: () => { reads += 1; return freshCards; }, attempts: escalationBook(key), now: 3_000, ...d, log: (r) => logged.push(r) });
     assert.equal(results.find((x) => x.session === key).act, 'escalate');
     assert.equal(reads, 1);
     assert.equal(logged.length, 1);
     assert.equal(logged[0].act, 'escalate');
     assert.equal(logged[0].arm, 'trust-dialog');
     assert.match(logged[0].prompt, /^Quick safety check:/);
+    assert.match(logged[0].prompt, /\[read/, 'the escalation log read the stale card, not the one that confirmed it');
     assert.deepEqual(d.calls, [], 'an escalation restarted something');
   } finally { b.restore(); }
 });
