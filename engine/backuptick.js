@@ -139,7 +139,7 @@ function rootsFor(input) {
       const b = require('./backupboard');
       const only = Array.isArray(input.board.only) ? input.board.only.filter((x) => b.allowed(x)) : [];
       if (input.board.name === b.ROOT_NAME && typeof input.board.path === 'string' && path.isAbsolute(input.board.path) && only.length) {
-        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: true });
+        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: [...b.LINE_BLOCKS] });
         if (input.board.cut) left.push({ what: 'some of the rooms\' attachments', why: 'there were more files than one backup takes' });
       }
     } catch { left.push({ what: 'the rooms and direct messages', why: 'they could not be listed' }); }
@@ -377,15 +377,24 @@ function mayBackUp() {
 /* The board's own tick: mayBackUp, the roots of this world, the real run. say: one console line, which reaches the
    board's log. RESIDUAL: the gate is asked when a run starts; a Leave during a run does not stop that run's uploads (a
    rollup re-asks per batch). A run is bounded by the week's allowance and is one an hour at most. */
-function startHere() { return startWorld({ stage: 'agy', run: (input) => require('./backuprun').runBackup(input), enrolled: mayBackUp }); }
+const hereMode = () => ({ stage: 'agy', run: (input) => require('./backuprun').runBackup(input), enrolled: mayBackUp });
+function startHere() { return startWorld(hereMode()); }
 /* kosmos#7404 (pbjob-7404): a personal backup's own tick, the same run under its own key step. Its own instance, so a pause
    the company's took never carries over, and its own stage folder, since each tick clears its folder. */
-function startPersonal() {
+// kosmos#10517: the rooms go only under accepted words that name them (personalbackup.wordsNameRooms). A company's
+// backup does not take them: no company restore puts them back yet, and its words do not name them.
+function personalMode() {
   const pb = () => require('./personalbackup');
-  // kosmos#10517: the rooms go only under accepted words that name them (personalbackup.wordsNameRooms). A company's
-  // backup does not take them: no company restore puts them back yet, and its words do not name them.
-  return startWorld({ stage: 'agy-personal', label: 'personal backup', run: (input) => pb().runJob(input), enrolled: () => pb().mayBackUp(),
-    withBoard: () => pb().wordsNameRooms() });
+  return { stage: 'agy-personal', label: 'personal backup', run: (input) => pb().runJob(input), enrolled: () => pb().mayBackUp(),
+    withBoard: () => pb().wordsNameRooms() };
+}
+function startPersonal() { return startWorld(personalMode()); }
+/* The roots one run of `mode` backs up, and its inputs (kosmos#10517: the rooms only when mode.withBoard says so). */
+function rootsForMode(mode) {
+  let withBoard = false;
+  try { withBoard = typeof mode.withBoard === 'function' && mode.withBoard() === true; } catch { withBoard = false; }
+  const input = inputsHere({ withBoard });
+  return { input, built: rootsFor(input) };
 }
 function startWorld(mode) {
   // kosmos#5883 slice 3: Antigravity conversations are live SQLite files, copied whole into a staging folder under
@@ -406,11 +415,9 @@ function startWorld(mode) {
       } finally { agy.clearStage(stageDir()); }
     },
     roots: () => {
-      let withBoard = false;
-      try { withBoard = typeof mode.withBoard === 'function' && mode.withBoard() === true; } catch { withBoard = false; }
-      const input = inputsHere({ withBoard });
+      const { input, built } = rootsForMode(mode);
       lastAgents = (input.agents || []).map((a) => ({ dir: a.dir, seg: rootSegment(a.id) })).filter((a) => a.seg);
-      return rootsFor(input);
+      return built;
     },
     enrolled: mode.enrolled,
     label: mode.label,
@@ -418,4 +425,4 @@ function startWorld(mode) {
   });
 }
 
-module.exports = { rootsFor, rootSegment, startTick, nextWeekStart, inputsHere, startHere, startPersonal, mayBackUp };   // rootSegment: engine/handoversend.js (kosmos#8710)
+module.exports = { rootsFor, rootSegment, startTick, nextWeekStart, inputsHere, startHere, startPersonal, mayBackUp, hereMode, personalMode, rootsForMode };   // rootSegment: engine/handoversend.js (kosmos#8710)

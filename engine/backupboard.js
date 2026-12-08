@@ -41,6 +41,11 @@ const FILES = Object.freeze([
   'backup-origin.json',   // ORIGIN: where the projects folder was, written for the restore (writeOrigin)
 ]);
 const ORIGIN = 'backup-origin.json';
+/* The room logs, scanned a block of whole lines at a time when they outgrow the snapshot's whole-file scan (they are
+   never rotated). Only these: each line is one JSON record with no raw newline, so nothing a scan looks for spans two
+   blocks. A file a person posted (attachments/) is not one of them, whatever its name (review 2). A path, or a folder
+   ending in '/'. */
+const LINE_BLOCKS = Object.freeze(['messages.jsonl', 'messages.ids.jsonl', 'task-chats/']);
 /* Where a room whose folder did not come back is pointed: a folder in the new Kosmos's projects folder that a restore
    never makes, so the board shows the room as missing its folder. Never its old path: a restore onto the SAME computer
    would otherwise have the restored room work in the original Kosmos's live folder (review 1). */
@@ -117,9 +122,7 @@ function writeOrigin(dataRoot, projectsDir) {
     let was = null;
     try { was = fs.readFileSync(file, 'utf8'); } catch { /* none yet */ }
     if (was === text) return;
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, text, { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    require('./store').saveFlushed(file, text);   // flushed temp, then rename (engine/rawwrites-8718.test.js)
   } catch { /* the restore then points rooms at their restored copies only when they were kept elsewhere */ }
 }
 
@@ -165,4 +168,4 @@ function repointProjects(text, o) {
   return { text: JSON.stringify(data, null, 2), moved, missing };   // as projects.writeAll writes it
 }
 
-module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, FILES, FOLDERS, allowed, rootFor, wordsName, writeOrigin, repointProjects };
+module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, LINE_BLOCKS, FILES, FOLDERS, allowed, rootFor, wordsName, writeOrigin, repointProjects };
