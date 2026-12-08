@@ -299,10 +299,11 @@ fun ChatScreen(
         // The press line (why a press did not go) outranks a microphone line, which can stay for the visit.
         val micLine = ChatDictation.micLine(mic.dictation.state)
         Composer(
-            // The search's own line comes last, so a refusal, a press line or a microphone line is never hidden behind it
-            // (ChatView).
+            // The search's line comes after a refusal and a press line, never hidden behind them (ChatView). A microphone
+            // line can stay for the whole visit, so it comes after the search's line, which says why a message just sent
+            // is not among the matches (review 9).
             name = name, draft = draft, p = p,
-            note = note ?: state.pressLine ?: micLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
+            note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching } ?: micLine,
             noteDanger = note == null && state.pressLine != null,
             onDraft = { onDraft(it); blocked = null }, mic = mic,
             onSend = {

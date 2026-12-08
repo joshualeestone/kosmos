@@ -203,6 +203,9 @@ class ChatDictationFlowTest {
         assertEquals(1, services.size)            // no new session
         assertEquals("cancel", services[0].calls.last())
         assertFalse(d.listening)
+        assertFalse(d.busy)                       // ended now: no dots and no held Send for the rest of the wait
+        assertEquals(clockMs, d.endedAt)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // said once, after the microphone was let go
     }
 
     @Test fun theFallbackStartsOnTheNextTurn() {

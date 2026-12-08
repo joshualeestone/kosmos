@@ -154,7 +154,9 @@ class Dictation(
                         if (mine != generation) return@launch
                         recognizer?.cancel()
                         recognizer = null
-                        if (!finishing) begin(onDevice = false)
+                        // Stopped by hand in the gap: nothing is left to bring the last words, so end now rather than
+                        // keep the dots and hold Send for the whole wait (review 9).
+                        if (finishing) stop() else begin(onDevice = false)
                     }
                     return
                 }
