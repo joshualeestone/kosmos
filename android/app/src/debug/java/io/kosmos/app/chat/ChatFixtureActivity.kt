@@ -135,6 +135,9 @@ class ChatFixtureActivity : ComponentActivity() {
                 "text" to "Two drafts are ready.\nWhich version should go to the printer?", "kind" to "question")), 0, choices)),
                 choices, armedN = 3, answeredN = 1)
             "files" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + filesRow), 0))
+            // kosmos#8046 slice C2 part 3: Dana's message with files, with the person's rocket on it: its pill under the cards.
+            "reactfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("reactions" to listOf(
+                mapOf("emoji" to "\uD83D\uDE80", "count" to 1, "mine" to true))))), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -152,6 +155,19 @@ class ChatFixtureActivity : ComponentActivity() {
                     Chat.PendingState.Failed("That message is no longer in this conversation. Press \u00D7 to send this as a new message."),
                     replyTo = "2026-11-20T09:00:00Z"),
             ))
+            // kosmos#8046 slice C2 part 3: pills on Dana's messages (the person's own thumbs up marked, a count of two) and
+            // on one of the person's (plain words: it takes no reactions); long press Dana's for the quick reactions. A
+            // layout case, not the Mac's output: a direct conversation's pills are always count 1 and the person's own
+            // (engine/chat.js dmReactionPills), on the agent's rows only. Taps toggle nothing here (no Mac).
+            "reactions" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(replyRows.map { r ->
+                when (r["at"]) {
+                    "2026-12-05T14:00:00Z" -> r + ("reactions" to listOf(mapOf("emoji" to "\uD83D\uDC4D", "count" to 2, "mine" to true),
+                        mapOf("emoji" to "\u2764\uFE0F", "count" to 1, "mine" to false)))
+                    "2026-12-05T14:01:00Z" -> r + ("reactions" to listOf(mapOf("emoji" to "\uD83D\uDC40", "count" to 1, "mine" to false)))
+                    "2026-12-05T14:26:00Z" -> r + ("reactions" to listOf(mapOf("emoji" to "\uD83C\uDF89", "count" to 1, "mine" to true)))
+                    else -> r
+                }
+            }), 12))
             else -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), 0), pending = listOf(
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
@@ -183,7 +199,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent, session = "dana",
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
-                        files = if (show == "files") fileOpener else null,
+                        files = if (show == "files" || show == "reactfiles") fileOpener else null,
                         // Logged, so a device check that taps Send as a new message can see that it went.
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                     )

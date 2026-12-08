@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -213,6 +214,8 @@ fun ChatScreen(
     files: ChatFileOpener? = null,
     /** kosmos#8046 slice C2: Send as a new message, on a phone-sent reply the Mac refused because its original is gone. */
     onSendAsNew: suspend (String) -> Unit = {},
+    /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
+    onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -311,7 +314,7 @@ fun ChatScreen(
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
-                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew) }
+                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -540,6 +543,7 @@ private fun Conversation(
     loaded: ChatSearch.Loaded? = null,
     files: ChatFileOpener? = null,
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
+    onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -832,6 +836,7 @@ private fun Conversation(
                                 head = heads[it.row.id],
                                 headHidden = it.row.id in headsHidden,
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
+                                react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files)
                         }
                     }
@@ -1076,7 +1081,9 @@ private fun ChoiceButton(
 private fun MessageRow(
     item: Chat.Item.Message, name: String, p: ChatPalette, time: (Long) -> String, maxWidth: androidx.compose.ui.unit.Dp,
     newestMine: String?, flying: Set<String>, asking: Boolean = false, approval: Boolean = false,
-    head: Chat.ReplyHead? = null, headHidden: Boolean = false, reply: (() -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
+    head: Chat.ReplyHead? = null, headHidden: Boolean = false, reply: (() -> Unit)? = null,
+    /** kosmos#8046 slice C2 part 3: toggles a reaction, where the message takes them (the agent's own); null elsewhere. */
+    react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
 ) {
     val r = item.row
@@ -1091,6 +1098,9 @@ private fun MessageRow(
                 val words = ChatFiles.wordsShown(r.text, r.files)
                 if (words.isNotEmpty()) { Bubble(words, mine, p, maxWidth, lastOfRun = false); Spacer(Modifier.height(6.dp)) }
                 FileCards(r.files, files, mine, p, maxWidth)
+                // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own). The
+                // quick reactions in a long-press menu wait for E1's file-row menu, which will carry Reply and Copy too.
+                if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 r.notSent?.let { w ->
                     Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
@@ -1109,7 +1119,8 @@ private fun MessageRow(
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
-                CopyMenu(r.id, Chat.copyText(r), p, reply) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
+                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions -> Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions) }
+                if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 val failed = Chat.failedLine(r, newestMine, flying = r.atRaw in flying)
                 if (failed != null) FailedLineView(failed, p) { onRetry(r) }
@@ -1150,12 +1161,17 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
 }
 
 /** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as
- *  the iPhone's sheet does for any message, and Reply on the agent's own messages ([reply], slice C2; reactions and
- *  Delete are later slices). Only a long press: a tap does nothing, so the bubble is not announced as a button. For
- *  TalkBack, both are actions on the bubble's own text element ([content] puts them there), which keeps its words and
- *  each link's own entry; nothing is merged. */
+ *  the iPhone's sheet does for any message, and on the agent's own messages the quick reactions ([react], slice C2 part
+ *  3) and Reply ([reply], part 2); Delete is a later slice. Only a long press: a tap does nothing, so the bubble is not
+ *  announced as a button. For TalkBack, all are actions on the bubble's own text element ([content] puts them there),
+ *  which keeps its words and each link's own entry; nothing is merged. */
 @Composable
-private fun CopyMenu(key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null, content: @Composable (actions: Modifier) -> Unit) {
+private fun CopyMenu(
+    key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,
+    /** kosmos#8046 slice C2 part 3: the quick reactions at the menu's top, the person's own ([pills] marked) taken off by a tap. */
+    react: ((String) -> Unit)? = null, pills: List<Chat.Reaction> = emptyList(),
+    content: @Composable (actions: Modifier) -> Unit,
+) {
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // A row that loses its text closes its menu, so it does not come back by itself when the text does.
@@ -1175,16 +1191,72 @@ private fun CopyMenu(key: String, text: String?, p: ChatPalette, reply: (() -> U
         }
     }) {
         content(if (text == null) Modifier else Modifier.semantics {
-            customActions = listOfNotNull(
-                reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } },
-                CustomAccessibilityAction(Chat.copyTextAction) { copy(); true },
-            )
+            // Reply, then each reaction, then Copy text (ChatView's replyActions, then the bubble's copy).
+            customActions = listOfNotNull(reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } }) +
+                (if (react == null) emptyList() else Chat.reactActions(pills).map { (label, e) -> CustomAccessibilityAction(label) { react(e); true } }) +
+                CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }
         })
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (text != null) MessageMenu(menu.shown, menu::close, p) {
-            // Reply first, as the iPhone's sheet puts it above Copy.
+            // The quick reactions first, as the iPhone's sheet; a tap toggles one and closes the menu.
+            if (react != null) QuickReactions(pills, p) { e -> menu.close(); react(e) }
+            // Reply next, as the iPhone's sheet puts it above Copy.
             if (reply != null) DropdownMenuItem(text = { Text(Chat.replyAction, color = p.primary) }, onClick = { menu.close(); reply() })
             DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu.close() })
+        }
+    }
+}
+
+/** kosmos#8046 slice C2 part 3: the sheet's row of quick reactions (Chat.quickReactions), each a 44 dp target, the person's
+ *  own marked; wrapped onto more lines when they do not fit (large text), never cut. TalkBack hears "React with" or
+ *  "Remove your" and a button, as the iPhone's sheet says it, with no selected state (it would add "Not selected" to
+ *  the six that are not the person's). The pills under a message differ on purpose: there the words are the emoji and
+ *  count, so the person's own is marked selected, where here the words already say it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickReactions(pills: List<Chat.Reaction>, p: ChatPalette, onPick: (String) -> Unit) {
+    FlowRow(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+        for (e in Chat.quickReactions) {
+            val mine = pills.any { it.emoji == e && it.mine }
+            Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape)
+                .background(if (mine) p.personBubble else Color.Transparent)
+                .clickable(role = Role.Button) { onPick(e) }
+                .clearAndSetSemantics { contentDescription = if (mine) "Remove your $e" else "React with $e" },
+                contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) }
+        }
+    }
+}
+
+/** kosmos#8046 slice C2 part 3: the pills under a message (the iPhone's ReactionPills), each "\uD83D\uDC4D 2" (the count
+ *  only past one), the person's own in their bubble colour, with a link-coloured edge where tappable. Tappable (a 44 dp
+ *  target, toggling it) only where [toggle] is given; elsewhere plain words, never a button that does nothing. Wrapped
+ *  onto more lines, never one wide row. Each pill is its own TalkBack stop, the person's own selected: the iPhone instead
+ *  reads the pills inside the bubble's one element (". Reactions: ..."), which Android's bubble, with its links as
+ *  their own stops, does not have. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReactionPills(pills: List<Chat.Reaction>, p: ChatPalette, toggle: ((String) -> Unit)?, trailing: Boolean) {
+    // As the iPhone's: 6 dp between pills on a line; between wrapped lines, plain pills keep 6 dp and tappable ones touch
+    // target to target (the gap is the target's own margin), with 3 dp above and below the pill so lines taller than 44 dp
+    // at large text do not touch.
+    FlowRow(Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = if (trailing) Arrangement.spacedBy(6.dp, Alignment.End) else Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (toggle == null) 6.dp else 0.dp)) {
+        for (pill in pills) key(pill.emoji) {
+            val face = Modifier.clip(RoundedCornerShape(50)).background(if (pill.mine) p.personBubble else p.card)
+                .then(if (toggle != null) Modifier.border(if (pill.mine) 1.dp else 0.5.dp, if (pill.mine) p.link else p.separator, RoundedCornerShape(50)) else Modifier)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+            val said = Chat.pillSpoken(pill)
+            if (toggle == null) Text(Chat.pillShown(pill), color = p.primary, fontSize = 13.sp,
+                modifier = face.clearAndSetSemantics { contentDescription = said })
+            else Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(RoundedCornerShape(50))
+                .clickable(role = Role.Button) { toggle(pill.emoji) }
+                // clickable gives the role and the click; the words are the pill's own, said once, and the person's own is
+                // selected (the iPhone's isSelected trait), the others say no state at all, never "Not selected".
+                .clearAndSetSemantics { contentDescription = said; if (pill.mine) selected = true },
+                contentAlignment = Alignment.Center) {
+                Text(Chat.pillShown(pill), color = p.primary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp).then(face))
+            }
         }
     }
 }
