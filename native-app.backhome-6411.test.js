@@ -49,7 +49,16 @@ test('#6411: the item is re-decided at every commit, when the page goes away, an
 });
 
 test('#6411: the action checks again and holds off during an update before it loads', () => {
-  const b = body('@objc func backToThisComputer(_ sender: Any?)');
+  // kosmos#10445: the action now asks this computer's board first (probeBoardHealth) and goHomeNow does the loading,
+  // so the two bodies are read in the order they run. goHomeNow checks again itself (asserted below).
+  const act = body('@objc func backToThisComputer(_ sender: Any?)');
+  const ask = act.indexOf('probeBoardHealth(');
+  assert.ok(ask > 0, 'the action no longer asks this computer\'s board before going home (kosmos#10445)');
+  const go = body('private func goHomeNow()');
+  assert.ok(go.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {') > 0
+    && go.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {') < go.indexOf('loadBoard()'),
+    'goHomeNow no longer checks again, after the asks, that the window is still on another computer');
+  const b = act.slice(0, ask) + go;
   const load = b.indexOf('loadBoard()');
   const guard = b.indexOf('guard isOnAnotherComputer(), !boardStartInFlight else {');
   assert.ok(guard > 0 && guard < load, 'the action no longer checks, before loading, that the window is still on another computer');

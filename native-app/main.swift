@@ -1141,6 +1141,44 @@ func wakeProbeOutcome(hasHTTPResponse: Bool, errorCode: Int) -> WakeProbeOutcome
     return .down
 }
 
+/// kosmos#10445: PURE, for --kosmos-app-home-probe-selftest. What View > Back to This Computer does with what this
+/// computer's own board said when asked /api/health (the wake path's probe and its three outcomes):
+/// - it answered: go home (loadBoard). An answer is an answer however slow, so a busy board is never offered a restart.
+/// - it is down (refused, unreachable): start it and go home, as before this card (loadBoard runs kosmos start).
+/// - it holds its port and said nothing: ask once more (confirm), and only if it says nothing AGAIN offer the person
+///   a restart. Nothing is restarted without their press. A plain kosmos start reads a held port as already running
+///   and does nothing, so going home on such a board used to load a page that never came, with no words.
+enum HomeStep: String { case goHome, startAndGoHome, confirm, offerRestart }
+func homeProbeStep(first: WakeProbeOutcome, confirm: WakeProbeOutcome?) -> HomeStep {
+    switch first {
+    case .alive: return .goHome
+    case .down: return .startAndGoHome
+    case .wedged:
+        guard let confirm = confirm else { return .confirm }
+        switch confirm {
+        case .alive: return .goHome
+        case .down: return .startAndGoHome
+        case .wedged: return .offerRestart
+        }
+    }
+}
+
+/// kosmos#10445: PURE. The offer's words when this computer's board held its port and answered neither probe.
+let ownBoardNotAnsweringTitle = "Kosmos on this computer is not answering"
+func ownBoardRestartOfferSaid() -> String {
+    "Kosmos on this computer is running but did not answer, so its page cannot be shown. Restarting it can interrupt agents that are working there. Nothing is restarted unless you choose Restart Kosmos. You can stay on the other computer and try again later with View > Back to This Computer (Cmd-Shift-H)."
+}
+
+/// kosmos#10445: PURE. What is said when the page of this computer's own board did not load on a computer that runs
+/// agents (a connect computer has its own sentence, about Kosmos+). The way to try again is the one that is on
+/// screen: Back to This Computer while the window still shows another computer, Reload otherwise.
+func ownBoardLoadFailedSaid(onAnotherComputer: Bool) -> String {
+    let again = onAnotherComputer
+        ? "The window is still on the other computer. Choose View > Back to This Computer (Cmd-Shift-H) to try again."
+        : "Press Cmd-R (View > Reload) to try again."
+    return "Kosmos on this computer did not answer, so its page could not be opened. Your agents are not stopped by this. \(again) If it keeps happening, quit Kosmos and open it again."
+}
+
 // onSpawn hands the just-launched Process to the caller so the caller's
 // watchdog can terminate a hung start (#965). Terminating a hung CHILD
 // closes its stderr and unblocks the drain below via EOF; it cannot reach a
@@ -3006,6 +3044,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // watchdog to ITS start, so a stale watchdog cannot clear a newer one's
     // flag.
     private var boardStartInFlight = false
+    // kosmos#10445: Back to This Computer is asking this computer's board whether it answers (up to two probes).
+    // A second press meanwhile beeps, as one during a board start does.
+    private var homeProbeInFlight = false
     private var boardStartGeneration = 0
     // #965: the live `kosmos start` Process of the current generation, kept
     // so the watchdog can TERMINATE a hung start rather than just abandon it
@@ -3962,6 +4003,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // Checked again: the item was shown for the page at its last commit, and the address file can change since,
         // so a press when the window is no longer on another computer beeps. The item also stays shown while a board
         // start is in flight (nothing hides it then), and a press during one beeps too: the start is already under way.
+        guard !homeProbeInFlight else {
+            NSSound.beep(); logLine("backToThisComputer: refused (already asking this computer's board whether it answers)"); return
+        }
         guard isOnAnotherComputer(), !boardStartInFlight else {
             NSSound.beep(); logLine("backToThisComputer: refused (not on another computer, or a start is in flight)"); return
         }
@@ -3975,6 +4019,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return
         }
         window.makeKeyAndOrderFront(nil)
+        // kosmos#10445: ask this computer's board first. One that holds its port and says nothing is offered a
+        // restart (homeProbeStep); every other answer goes home as before. No home or port to ask (the first-run
+        // switch is off, or nothing resolved yet): go home as before.
+        guard let home = modeHome, let port = resolvedPort ?? modePort else { goHomeNow(); return }
+        homeProbeInFlight = true
+        logLine("backToThisComputer: asking this computer's board whether it answers on \(port)")
+        probeBoardHealth(port: port, timeout: Self.wakeStuckTimeout) { [weak self] first in
+            guard let self = self else { return }
+            guard homeProbeStep(first: first, confirm: nil) == .confirm else {
+                self.homeProbeInFlight = false
+                logLine("backToThisComputer: this computer's board is \(first.rawValue); going home")
+                self.goHomeNow()
+                return
+            }
+            logLine("backToThisComputer: this computer's board did not answer; asking once more before offering a restart")
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeSettleBeforeConfirm) { [weak self] in
+                guard let self = self else { return }
+                self.probeBoardHealth(port: port, timeout: Self.wakeStuckTimeout) { [weak self] second in
+                    guard let self = self else { return }
+                    self.homeProbeInFlight = false
+                    if homeProbeStep(first: first, confirm: second) == .offerRestart {
+                        self.offerOwnBoardRestart(home: home, port: port)
+                    } else {
+                        logLine("backToThisComputer: this computer's board is \(second.rawValue) on the second ask; going home")
+                        self.goHomeNow()
+                    }
+                }
+            }
+        }
+    }
+
+    /// kosmos#10445: the offer, and the restart only on the person's press. The restart is the wake path's own
+    /// (reclaimStuckBoard), behind the wake path's gate, read again after the dialog: a board stopped on purpose, an
+    /// update, or a start already under way is left alone.
+    private func offerOwnBoardRestart(home: String, port: Int) {
+        logLine("backToThisComputer: this computer's board held its port and answered neither ask; offering a restart")
+        let alert = NSAlert()
+        alert.messageText = ownBoardNotAnsweringTitle
+        alert.informativeText = ownBoardRestartOfferSaid()
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Restart Kosmos")
+        alert.addButton(withTitle: "Not Now")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            logLine("backToThisComputer: restart not chosen; the window stays where it is")
+            return
+        }
+        guard computerMode != .connect, wakeRecoveryGateOpen(home: home) else { return }   // the gate logs its reason
+        logLine("backToThisComputer: restart chosen; restarting this computer's board")
+        reclaimStuckBoard(home: home, port: port, thenGoHome: true)
+    }
+
+    /// #6411: the going home itself, once this computer's board has answered or is to be started (kosmos#10445 asks
+    /// first). Checked again, quietly: the asks take time, and the window can have gone home, a start can have
+    /// begun, or the computer can have become a connect one meanwhile.
+    private func goHomeNow() {
+        guard isOnAnotherComputer(), !boardStartInFlight else {
+            logLine("backToThisComputer: no longer on another computer, or a start is in flight; nothing to do")
+            return
+        }
         logLine("backToThisComputer: loading this computer's board")
         // Marked as this start's origin: if it fails or hangs, the alert says to choose this item again. Cmd-R would
         // usually just reload the other computer's page (it starts the board only if that reload's navigation fails,
@@ -4209,7 +4312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// ensureBoardRunning's start so a Cmd-R (or a second wake) meanwhile does not race it. On success
     /// the page's own poll reconnects; a failure is said quietly to the log (the watchdog remains the
     /// backstop, and the person can still Cmd-R).
-    private func reclaimStuckBoard(home: String, port: Int) {
+    private func reclaimStuckBoard(home: String, port: Int, thenGoHome: Bool = false) {
         guard !boardStartInFlight else { return }
         boardStartInFlight = true
         boardStartGeneration += 1
@@ -4249,8 +4352,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 switch result {
                 case .alreadyRunningOrStarted:
                     logLine("#4342: wake reclaim restarted the board; the page will reconnect on its next poll")
+                    // kosmos#10445: asked for from Back to This Computer, where the window shows another
+                    // computer and no page of this one is there to reconnect: load it.
+                    if thenGoHome { self.goHomeNow() }
                 case .failed(let why):
                     logLine("#4342: wake reclaim could not restart the board: \(why)")
+                    // kosmos#10445: the person pressed Restart Kosmos and is waiting, so this is said.
+                    if thenGoHome {
+                        self.showStartupFailureAlert(detail: "Kosmos on this computer could not be restarted. The window stays on the other computer. If it keeps happening, quit Kosmos and open it again.", title: ownBoardNotAnsweringTitle)
+                    }
                 }
             }
         }
@@ -7710,6 +7820,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             showStartupFailureAlert(detail: "Kosmos could not reach Kosmos+ (\(kosmosPlusSignIn.host!)). Check this computer's internet connection, then press Cmd-R (View > Reload) to try again.", title: "Kosmos+ did not answer")
             return
         }
+        // kosmos#10445: on a computer that runs agents, a failed load of ITS OWN board's page said nothing, so a
+        // window left on another computer looked as if the click had done nothing. Only the load loadBoard itself
+        // began (isBoardLoadNav), once per attempt; a cancelled or superseded load returned above.
+        if computerMode != .connect && !policyCancel && isBoardLoadNav {
+            logLine("this computer's own board page did not load; saying so (kosmos#10445)")
+            showStartupFailureAlert(detail: ownBoardLoadFailedSaid(onAnotherComputer: isOnAnotherComputer()), title: ownBoardNotAnsweringTitle)
+            return
+        }
         // One-shot fall-through: the user's reload hit a dead page (the
         // board died AFTER a good load, the likeliest field case). Recover
         // on THIS press instead of making them press twice, whichever
@@ -8347,6 +8465,23 @@ if CommandLine.arguments.contains("--kosmos-app-wake-reclaim-selftest") {
         for code in [NSURLErrorTimedOut, NSURLErrorCannotConnectToHost] {
             print("hasHTTPResponse=\(hasResponse) errorCode=\(code) -> \(wakeProbeOutcome(hasHTTPResponse: hasResponse, errorCode: code).rawValue)")
         }
+    }
+    exit(0)
+}
+
+// kosmos#10445: the going-home decision and its words, every arm, no window server. The build gate and
+// tools/test-scan-hatch-symlink-2125b.sh (which compiles the app on CI's Mac) diff this table.
+if CommandLine.arguments.contains("--kosmos-app-home-probe-selftest") {
+    let all: [WakeProbeOutcome] = [.alive, .wedged, .down]
+    for first in all {
+        print("first=\(first.rawValue) -> \(homeProbeStep(first: first, confirm: nil).rawValue)")
+    }
+    for second in all {
+        print("first=wedged confirm=\(second.rawValue) -> \(homeProbeStep(first: .wedged, confirm: second).rawValue)")
+    }
+    print("offer: \(ownBoardNotAnsweringTitle) | \(ownBoardRestartOfferSaid())")
+    for away in [true, false] {
+        print("load failed, on another computer=\(away): \(ownBoardLoadFailedSaid(onAnotherComputer: away))")
     }
     exit(0)
 }

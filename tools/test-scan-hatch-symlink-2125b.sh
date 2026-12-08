@@ -83,3 +83,25 @@ if rows:
     print('scan-hatch-symlink: FAIL (confused-deputy) -- a non-allowlisted root was walked:', rows[:2]); sys.exit(1)
 print('scan-hatch-symlink: PASS (refusal arm -- a non-allowlisted root yields no rows)')
 PY
+
+# kosmos#10445: the going-home decision, run from the binary this file already compiled (CI's Mac compiles the app
+# here and nowhere else on a pull request, so the table rides this compile). Every arm: an answer goes home, a down
+# board is started, and a restart is offered only after two silences. Then the words of a failed load, both arms.
+_home_expected='first=alive -> goHome
+first=wedged -> confirm
+first=down -> startAndGoHome
+first=wedged confirm=alive -> goHome
+first=wedged confirm=wedged -> offerRestart
+first=wedged confirm=down -> startAndGoHome'
+_home_all="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$BIN" --kosmos-app-home-probe-selftest 2>/dev/null)" || { echo "home-probe: the app's --kosmos-app-home-probe-selftest did not finish (kosmos#10445)"; exit 1; }
+_home_actual="$(printf '%s\n' "$_home_all" | grep '^first=')"
+[ "$_home_actual" = "$_home_expected" ] || { printf '%s\n' "home-probe: FAIL, the going-home decision table drifted (kosmos#10445). Expected:" "$_home_expected" "Got:" "$_home_actual"; exit 1; }
+printf '%s\n' "$_home_all" | grep -q '^load failed, on another computer=true: .*View > Back to This Computer (Cmd-Shift-H)' \
+  || { echo "home-probe: FAIL, on another computer the failed-load words no longer name Back to This Computer"; exit 1; }
+printf '%s\n' "$_home_all" | grep -q '^load failed, on another computer=false: .*Cmd-R (View > Reload)' \
+  || { echo "home-probe: FAIL, at home the failed-load words no longer name Reload"; exit 1; }
+printf '%s\n' "$_home_all" | grep '^load failed, on another computer=false: ' | grep -q 'Back to This Computer' \
+  && { echo "home-probe: FAIL, at home the failed-load words name an item that is hidden there"; exit 1; }
+printf '%s\n' "$_home_all" | grep -q '^offer: Kosmos on this computer is not answering | .*Nothing is restarted unless you choose Restart Kosmos\.' \
+  || { echo "home-probe: FAIL, the offer no longer says the restart is the person's choice"; exit 1; }
+echo "home-probe: PASS (an answer goes home, a down board is started, only two silences offer a restart)"

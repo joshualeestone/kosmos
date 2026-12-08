@@ -83,7 +83,7 @@ test('#8118: forgotten on the page\'s gone or home, and on Back to This Computer
   const ask = step.slice(step.indexOf('case .ask(let host):'));
   assert.match(ask, /if reopenRetryUntil != nil, !reopenRetryAllowed\(now: Date\(\), until: reopenRetryUntil\) \{[\s\S]*reopenAskedThisLaunch = true[\s\S]*\} else \{\s*askPageToReopen\(host, webView\)/,
     'a retry hours later still asks (review 7: the bound must be where the ask happens)');
-  const home = body('@objc func backToThisComputer(_ sender: Any?)');
+  const home = body('private func goHomeNow()');   // kosmos#10445: the going home itself, after the action's asks
   assert.match(home, /reopenOutstanding = false/, 'going home on purpose leaves a reopen outstanding');
   const forget = home.indexOf('reopenComputerHost = nil');
   assert.ok(forget > 0 && forget < home.lastIndexOf('loadBoard()'), 'Back to This Computer does not forget the computer before loading home');
@@ -129,5 +129,5 @@ test('#8125: a switch that never landed counts one miss at quit, before quit dec
   const f = body('private func rememberOrReopenComputer(');
   const at = f.indexOf('case .keep(let host):');
   assert.match(f.slice(at, f.indexOf('case .forget:', at)), /reopenLandingDue = false/, 'the page landing does not clear the due landing');
-  assert.match(body('@objc func backToThisComputer(_ sender: Any?)'), /reopenLandingDue = false/, 'going home on purpose leaves a landing due');
+  assert.match(body('private func goHomeNow()'), /reopenLandingDue = false/, 'going home on purpose leaves a landing due');
 });
