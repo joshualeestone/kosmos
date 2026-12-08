@@ -73,6 +73,40 @@ class LinkPreviewTest {
         assertNull(LinkPreview.parse("https://example.com/"))
     }
 
+    @Test fun anAddressABrowserCouldReadDifferentlyHasNoCard() {
+        // Named good.example by its host, opened as evil.example by a browser that reads the backslash as a slash.
+        assertNull(LinkPreview.parse(raw("url" to "https://evil.example\\@good.example/", "title" to "Good")))
+        assertNull(LinkPreview.parse(raw("url" to "https://good.example/a b", "title" to "T")))
+        assertNull(LinkPreview.parse(raw("url" to "https://good.example/\u0000", "title" to "T")))
+        assertNull(LinkPreview.parse(raw("url" to "https://good.example/\"x\"", "title" to "T")))
+        // An ordinary address, its escapes, query and fragment, and user info naming the real host, all keep their card.
+        assertEquals("good.example", LinkPreview.hostOf(LinkPreview.parse(raw("url" to "https://good.example/a%20b?q=1&r=[2]#top", "title" to "T"))!!.url))
+        assertEquals("evil.example", LinkPreview.hostOf(LinkPreview.parse(raw("url" to "https://good.example@evil.example/", "title" to "T"))!!.url))
+    }
+
+    @Test fun theRoomsPicturesBelongToTheRoomOnTheTab() {
+        assertEquals("p1", io.kosmos.app.rooms.roomPicturesKey("p1", projectsTab = true, boardOver = false))
+        assertNull(io.kosmos.app.rooms.roomPicturesKey("p1", projectsTab = false, boardOver = false))   // another tab
+        assertNull(io.kosmos.app.rooms.roomPicturesKey("p1", projectsTab = true, boardOver = true))     // the board over it
+        assertNull(io.kosmos.app.rooms.roomPicturesKey(null, projectsTab = true, boardOver = false))     // no room open
+        // The app's foreground is not an input: a trip to the background does not change the key, so it drops nothing.
+    }
+
+    @Test fun aFileRowWithWordsKeepsItsCard() {
+        val src = source("src/main/java/io/kosmos/app/chat/ChatScreen.kt")
+        val files = src.substringAfter("r.wayThrough == Chat.WayThrough.ATTACHMENT && r.files.isNotEmpty()").substringBefore("FileCards(r.files")
+        assertTrue("the file row draws the card under its words", files.contains("LinkPreviewUnder(pv, previews"))
+    }
+
+    private fun source(path: String): String {
+        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            for (f in listOf(path, "android/app/$path", "app/$path").map { java.io.File(dir, it) }) if (f.isFile) return f.readText()
+            dir = dir.parentFile
+        }
+        error("no $path above ${System.getProperty("user.dir")}")
+    }
+
     // MARK: the site line and the spoken words
 
     @Test fun theSiteLineAddsTheRealHostWhenItDiffers() {

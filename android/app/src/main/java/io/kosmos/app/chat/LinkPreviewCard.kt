@@ -70,7 +70,7 @@ fun LinkPreviewCard(preview: LinkPreview.Preview, picture: ImageBitmap?, width: 
                     open: (String) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.width(width).clip(shape).background(colors.fill).border(Dp.Hairline, colors.edge, shape)
+        modifier.width(width).clip(shape).background(colors.fill).border(1.dp, colors.edge, shape)   // the iPhone's 1 pt edge
             .clickable(role = Role.Button, onClickLabel = "Open") { open(preview.url) }
             // Cleared and set, so TalkBack reads the card once; the tap is set here as well, as the file cards do, so
             // clearing the card's semantics never drops it.
@@ -157,7 +157,8 @@ fun linkPreviewPictures(mac: String, cookie: suspend () -> String?, scope: Corou
  * longer side, the newest [LinkPreview.Pictures.cap] kept, nothing on disk. Its decisions are LinkPreview.Pictures and
  * LinkPreview.pictureAnswer (unit-tested), and this loop is tested with a fake fetch (LinkPreviewPicturesTest).
  * Main thread only for [want], [drop], [onScreen] and [offScreen] when [scope] is the main thread's (the store is read
- * and written there); [decode] and [fetch] run on [io].
+ * and written there); [decode] and [fetch] run on [io]. A drop while a fetch is on its way lets the card ask again at
+ * once, so the two requests can overlap; the generation check throws the first answer away, so it costs one request.
  */
 class LinkPreviewPictures<T>(
     private val mac: String,
@@ -189,7 +190,9 @@ class LinkPreviewPictures<T>(
                         ?: return@withContext (if (LinkPreview.noSessionYet(mac, path, c)) LinkPreview.Answer.RETRY else LinkPreview.Answer.SETTLED) to null
                     val got = fetch(request, LinkPreview.pictureMaxBytes)
                     when (val a = LinkPreview.pictureAnswer(got.status, got.contentType, got.bytes, got.oversize)) {
-                        LinkPreview.Answer.TAKE -> decode(got.bytes!!)?.let { LinkPreview.Answer.TAKE to it } ?: (LinkPreview.Answer.SETTLED to null)
+                        // A picture that will not decode, or throws in the decoder, settles: the same bytes would come again.
+                        LinkPreview.Answer.TAKE -> (try { decode(got.bytes!!) } catch (e: CancellationException) { throw e } catch (_: Exception) { null })
+                            ?.let { LinkPreview.Answer.TAKE to it } ?: (LinkPreview.Answer.SETTLED to null)
                         else -> a to null
                     }
                 } catch (e: CancellationException) {

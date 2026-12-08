@@ -1134,7 +1134,16 @@ private fun MessageRow(
                 // file cards have no one label (each card is its own stop).
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 val words = ChatFiles.wordsShown(r.text, r.files)
-                if (words.isNotEmpty()) { Bubble(words, mine, p, maxWidth, lastOfRun = false); Spacer(Modifier.height(6.dp)) }
+                if (words.isNotEmpty()) {
+                    Bubble(words, mine, p, maxWidth, lastOfRun = false)
+                    // kosmos#8046 (audit item 1): a link in the words keeps its card here too, under the words as the
+                    // iPhone's ChatBubble draws it for a file row with words.
+                    r.preview?.let { pv ->
+                        LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                            modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
                 FileCards(r.files, files, mine, p, maxWidth)
                 // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own). The
                 // quick reactions in a long-press menu wait for E1's file-row menu, which will carry Reply and Copy too.

@@ -97,6 +97,15 @@ class LinkPreviewPicturesTest {
         assertFalse(l.store.value.wants(pic))
     }
 
+    @Test fun aDecoderThatThrowsSettles() {
+        val fake = Fake(image("bad"))
+        val l = loader(fake, decode = { throw IllegalArgumentException("not a picture") })
+        l.want(pic); l.want(pic)
+        assertEquals("settled, not retried", 1, fake.asked.size)
+        assertFalse(l.store.value.wants(pic))
+        assertEquals(0, l.store.value.tick)
+    }
+
     @Test fun aPictureLandingAfterADropIsNotKept() = runBlocking {
         val fake = Fake(image("PIC"))
         val gate = CompletableDeferred<String?>()

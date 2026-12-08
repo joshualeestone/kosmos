@@ -41,6 +41,14 @@ fun rememberRoomsPoller(): RoomsPoller = remember {
 }
 
 /**
+ * kosmos#8046 (audit item 1): what the rooms' link preview pictures belong to: the open room while it is on the Projects
+ * tab with no board page over it, else nothing. When it changes the pictures are dropped. The app's foreground is left
+ * out on purpose: going to the background is the memory signal's to decide.
+ */
+fun roomPicturesKey(open: String?, projectsTab: Boolean, boardOver: Boolean): String? =
+    if (projectsTab && !boardOver) open else null
+
+/**
  * Whether the native Projects list covers the board page: the tab up, a list read from [mac], its session not ended,
  * and the board's own page not opened over it ([boardOver]).
  */
@@ -192,8 +200,10 @@ fun RoomsHost(
     LaunchedEffect(reading, mac) { if (reading) poller.runList(mac!!) }
     // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
     val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
-    // The pictures belong to the room on screen: another room, none, or the room out of view starts the store afresh.
-    LaunchedEffect(previews, open, roomInView) { previews?.drop() }
+    // The pictures belong to the room on the tab: another room, none, another tab or a board page over it starts the store
+    // afresh (roomPicturesKey). Not the app going to the background: that is the memory signal's to decide, so a quick
+    // trip away keeps the cards and the list does not shift as they come back.
+    LaunchedEffect(previews, roomPicturesKey(open, projectsTab, boardOver)) { previews?.drop() }
     LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
     // kosmos#10064 piece 3b: the room's own status read for its working line, only while the room can be on screen.
     LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
