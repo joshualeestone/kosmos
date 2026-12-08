@@ -186,13 +186,12 @@ test('kosmos#8785: the identity-change routes still need a RECENT full sign-in; 
   const caps = new Set(['session-headers']);
   const full = (age) => ({ ...VIA_PLUS, 'x-kosmos-session-iat': String(t - age), 'x-kosmos-session-second': '1' });
   assert.equal(REMOTE_RECENT_SECS, 12 * 60);
-  // The members, named: the second factor, this computer's enrolment, a company, another computer, another Kosmos.
+  // The members, named: the second factor, this computer's enrolment, a company, another computer's key.
   for (const path of ['/api/remote/second-reset', '/api/remote/signin-start', '/api/remote/signin-register',
     '/api/remote/setup-start', '/api/remote/setup-complete', '/api/remote/company/start', '/api/remote/forget',
-    '/api/org/enroll', '/api/federation/own-allow', '/api/federation/own-confirm', '/api/federation/join',
-    '/api/federation/invite', '/api/federation/own-code']) assert.ok(REMOTE_RECENT_ONLY.has(path), path + ' is no longer time-bounded');
-  assert.equal(REMOTE_RECENT_ONLY.size, 13, 'a route was added to or dropped from the time-bounded set; name it above');
-  for (const path of [...REMOTE_RECENT_ONLY, '/api/project/p1/webhooks']) {
+    '/api/org/enroll', '/api/federation/own-allow', '/api/federation/own-confirm']) assert.ok(REMOTE_RECENT_ONLY.has(path), path + ' is no longer time-bounded');
+  assert.equal(REMOTE_RECENT_ONLY.size, 10, 'a route was added to or dropped from the time-bounded set; name it above');
+  for (const path of REMOTE_RECENT_ONLY) {
     assert.equal(needsRemoteStepUp(path, 'POST'), true, path + ' is time-bounded but not gated at all');
     for (const method of ['POST', 'PUT', 'PATCH']) {
       const req = (headers) => ({ method, headers });
@@ -684,4 +683,29 @@ test('R01c: isOrphanedTunnel matches only a re-parented `run` of the tunnel with
   assert.equal(is(1, '/y/kosmos-tunnel run --status-file ' + f + '\nother run --status-file ' + f), true, 'CONTROL: first line only');
   assert.equal(is(1, 'x\n/y/kosmos-tunnel run --status-file ' + f), false, 'a second line was read');
   assert.equal(remote.isOrphanedTunnel(null, f, bin), false);
+});
+
+/* kosmos#9852 (Josh 09:24 12-08, inviting from a window his laptop opened): letting one person or one other Kosmos into
+   one project is an owner's action. These four are still gated, and a full sign-in of ANY age passes them. */
+const ONE_PROJECT = ['/api/federation/invite', '/api/federation/join', '/api/federation/own-code', '/api/project/p1/webhooks'];
+test('kosmos#9852: inviting into a project, joining one, sharing its code and making its webhook take a full sign-in of any age', () => {
+  const t = now();
+  const caps = new Set(['session-headers']);
+  const full = (age) => ({ ...VIA_PLUS, 'x-kosmos-session-iat': String(t - age), 'x-kosmos-session-second': '1' });
+  for (const path of ONE_PROJECT) {
+    assert.equal(REMOTE_RECENT_ONLY.has(path), false, path + ' is time-bounded again');
+    assert.equal(needsRemoteStepUp(path, 'POST'), true, path + ' is no longer gated at all');
+    for (const method of ['POST', 'PUT', 'PATCH']) {
+      const req = (headers) => ({ method, headers });
+      for (const age of [30, REMOTE_RECENT_SECS + 1, 24 * 3600, 365 * 24 * 3600]) {
+        assert.equal(remoteStepUpRefusal(req(full(age)), path, t, caps), null, `${method} ${path}: a full sign-in ${age} s old`);
+      }
+      // What still refuses: no second step, a time from the future, no readable time.
+      const noSecond = { ...VIA_PLUS, 'x-kosmos-session-iat': String(t - 30), 'x-kosmos-session-second': '0' };
+      assert.notEqual(remoteStepUpRefusal(req(noSecond), path, t, caps), null, `${method} ${path}: no second step passed`);
+      assert.equal(remoteStepUpRefusal(req(full(-600)), path, t, caps), REMOTE_STEP_UP_CLOCK, `${method} ${path}: ahead`);
+    }
+  }
+  // CONTROL: the same day-old sign-in on a route that stays time-bounded is still refused.
+  assert.equal(remoteStepUpRefusal({ method: 'POST', headers: full(24 * 3600) }, '/api/remote/second-reset', t, caps), REMOTE_STEP_UP_RECENT);
 });

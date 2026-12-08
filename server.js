@@ -6666,14 +6666,19 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
    here over loopback, which is never asked. What ends a stolen session is the gate: its expiry, Log out, Sign out
    everywhere and Remove of the device. Those are kosmos-relay's, measured there on 2026-11-19 and recorded with the
    residual risk on kosmos#8785 (the session then lived a year); this file cannot check them.
-   The routes kept on a time bound (REMOTE_RECENT_ONLY, REMOTE_RECENT_PATTERNS) are the ones that let ANOTHER PARTY in,
-   or replace who the account is, the new-device exception the ruling keeps: resetting the account's second factor
-   (the thief's own factor then passes every sign-in), signing this computer in to a Kosmos+ account or forgetting its
-   enrolment (it could then belong to the thief's account), joining a company or family (its policy and reporting),
-   handing a sealed room's key to another computer, joining or inviting another Kosmos into a project or sharing its
-   code, and making a project webhook (an outside address that posts tasks). Each lasts past Sign out everywhere. The
-   bound keeps these rare acts behind a recent sign-in in the page and the apps; for the reason above it slows a thief
-   who holds a full session, and does not stop one.
+   The routes kept on a time bound (REMOTE_RECENT_ONLY) are the ones that replace WHO OWNS the account or this
+   computer, or hand away what cannot be taken back, the new-device exception the ruling keeps: resetting the
+   account's second factor (the thief's own factor then passes every sign-in), signing this computer in to a Kosmos+
+   account or forgetting its enrolment (it could then belong to the thief's account), joining a company or family (its
+   policy and reporting), handing a sealed room's key to another computer, and Download my Kosmos (REMOTE_RECENT_READS).
+   Each lasts past Sign out everywhere. The bound keeps these rare acts behind a recent sign-in in the page and the
+   apps; for the reason above it slows a thief who holds a full session, and does not stop one.
+   kosmos#9852 (Josh, 09:24 12-08, met this wall inviting someone from a window his laptop opened on his Mac; his
+   ruling of 11-19 stands: no ten-minute step-ups): letting ONE person or ONE other Kosmos into ONE project is an
+   owner's action, undone by removing them, so it is off the bound: joining or inviting another Kosmos or a person into
+   a project, sharing a project's code, and making a project webhook (removed by deleting it). They stay gated
+   (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like making an agent: a full sign-in of any age passes, and a window
+   opened from another of the person's computers passes on the second step typed in it, held for its day.
    Left out on purpose, though they also last: making agents, entering keys and tokens, updating, and personal backups.
    Those are the owner's own evening's work on their own computer, which is what the ruling is for. Allowing a device
    (POST /api/remote/devices/allow, kosmos#9667) lets another party in and is left out too, by Josh's ruling (12-01 20:02,
@@ -6683,9 +6688,10 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
 const REMOTE_RECENT_ONLY = new Set(['/api/remote/second-reset',
   '/api/remote/signin-start', '/api/remote/signin-register', '/api/remote/setup-start', '/api/remote/setup-complete',
   '/api/remote/company/start', '/api/remote/forget', '/api/org/enroll',
-  '/api/federation/own-allow', '/api/federation/own-confirm',
-  '/api/federation/join', '/api/federation/invite', '/api/federation/own-code']);
-const REMOTE_RECENT_PATTERNS = [/^\/api\/project\/[^/]+\/webhooks$/];
+  '/api/federation/own-allow', '/api/federation/own-confirm']);
+/* Time-bounded routes whose path carries a name. None since kosmos#9852 took project webhooks off the bound; kept so a
+   later one has a place, and read by remoteStepUpRefusal. */
+const REMOTE_RECENT_PATTERNS = [];
 /* kosmos#10088: GET routes held to the same time bound, apart from REMOTE_RECENT_ONLY (whose members are writes, and whose
    tests ask them as such). "Download my Kosmos" hands a remote window everything at once, so a sign-in of any age is not
    enough: it must be from the last REMOTE_RECENT_SECS. A code typed on the board does not stand in for it here (as on
@@ -6745,6 +6751,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/register/hide',
   // Federation: joining another Kosmos's project opens a room here that outsiders post into and agents act on;
   // inviting one, or sharing this project's own code, lets another Kosmos in. Removing and withdrawing take away.
+  // Not time-bounded since kosmos#9852 (see REMOTE_RECENT_ONLY): one project, undone by removing.
   'POST /api/federation/join', 'POST /api/federation/invite', 'POST /api/federation/own-code',
   // kosmos#4658: an Allow hands a sealed room's key to another computer of this account; a confirm decides whose key
   // this computer seals its posts to.
@@ -6771,7 +6778,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
 ]);
 /* The gated routes whose path carries a name: a service's token, a provider runner's install, an agent brought back,
    and a project webhook (making one mints a secret address an outside party can post tasks to, for as long as it lives;
-   it also needs a recent sign-in, REMOTE_RECENT_PATTERNS). */
+   deleting it ends that, so since kosmos#9852 it needs no RECENT sign-in). */
 const REMOTE_STEP_UP_PATTERNS = [
   /^\/api\/svc\/[a-z0-9-]+\/token$/, /^\/api\/runners\/[a-z]+\/install$/, /^\/api\/agent\/[^/]+\/restore$/,
   /* kosmos#8719: linking a window gives Kosmos a typing channel into a Claude window kept outside it, the same class as

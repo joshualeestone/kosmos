@@ -81,8 +81,8 @@ test('a sign-in with no second step is asked the same way', () => {
 test('a raised session never passes a time-bounded route', async () => {
   const cookie = await raisedCookie();
   // The server's own list, so one added later is held to this too.
-  assert.ok(S.REMOTE_RECENT_ONLY.size > 10, 'CONTROL: the list was not read');
-  for (const p of [...S.REMOTE_RECENT_ONLY, '/api/project/p1/webhooks']) {
+  assert.ok(S.REMOTE_RECENT_ONLY.size >= 10, 'CONTROL: the list was not read');
+  for (const p of S.REMOTE_RECENT_ONLY) {
     const got = remoteStepUpRefusal(req({ ...ticket, cookie }), p, now(), CAPS);
     assert.ok(got && got !== REMOTE_STEP_UP_HERE, p + ' passed, or offered the code, for a raised session');
   }
@@ -107,7 +107,8 @@ test('kosmos#9507: a window with no sign-in of its own is told, on a time-bounde
     assert.equal(remoteStepUpRefusal(req(ticket), '/api/remote/forget', now(), CAPS), REMOTE_STEP_UP, 'a cloud machine was told to go to a computer');
   } finally { cm.isCloudMachine = realCloud; }
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/remote/forget', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE, 'CONTROL: the same request off a cloud machine');
-  assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
+  // kosmos#9852: a project's webhook is off the time bound, so a window is offered the code there instead.
+  assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_HERE);
   assert.doesNotMatch(REMOTE_STEP_UP_ELSEWHERE.error, /sign out|log out|press /i, 'it names a way that does not help this window');
   assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /at the computer this window shows.*web browser that computer already lets in.*within 10 minutes/);
   assert.equal(REMOTE_STEP_UP_ELSEWHERE.code, 'remote_step_up');
@@ -236,4 +237,20 @@ test('page: nothing is asked for a read, another origin, a body that is not text
   const r = refused();
   assert.equal(await slow.run(r, POST(), async () => assert.fail('repeated after Not now')), r);
   assert.equal(slow.asked(), 1);
+});
+
+/* kosmos#9852 (Josh 09:24 12-08): from a window his laptop opened, Invite met REMOTE_STEP_UP_ELSEWHERE, which no code
+   opens. The four one-project routes now offer the code, pass once it is typed, and keep passing for the window's day
+   (not FRESH_MS). The routes that stay bounded still refuse a raised window. */
+test('kosmos#9852: a laptop window is offered the code for an invite, and a code typed hours earlier still opens it', async () => {
+  const ONE_PROJECT = ['/api/federation/invite', '/api/federation/join', '/api/federation/own-code', '/api/project/p1/webhooks'];
+  for (const p of ONE_PROJECT) assert.equal(remoteStepUpRefusal(req(ticket), p, now(), CAPS), REMOTE_STEP_UP_HERE, p + ': not offered the code');
+  const macRequest = async (m, route) => (route.endsWith('start') ? { ok: true, data: { second: 'totp', challenge: 'c', expires_in: 600 } } : { ok: true, data: { ok: true } });
+  const elevenHoursAgo = () => Date.now() - 11 * 3600 * 1000;
+  await stepup.start(ticket, { macRequest, now: elevenHoursAgo });
+  const cookie = (await stepup.verify(ticket, '123456', { macRequest, now: elevenHoursAgo })).cookie.split(';')[0];
+  for (const p of ONE_PROJECT) assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie }), p, now(), CAPS), null, p + ': a code typed 11 hours ago in this window did not open it');
+  // CONTROLS: the same raised window on a route that stays bounded; another window with that cookie.
+  assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie }), '/api/remote/second-reset', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/federation/invite', now(), CAPS), REMOTE_STEP_UP_HERE);
 });
