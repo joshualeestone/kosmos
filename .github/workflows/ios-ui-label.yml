@@ -11,14 +11,16 @@
 # when the label put on is ui-ready: it finds ios.yml's run for the pull request's head and
 #   - it waits until that run's route job has answered (until then the UI build is listed as queued whether or not
 #     it will run);
-#   - if the UI build then ran or is going to (not skipped, not cancelled), it does nothing: the UI is already
-#     tested, or being tested, on this head;
+#   - if the UI build then failed, or is going or going to, it does nothing: that is a verdict, or one is coming;
+#   - if the UI build is green and its UI test jobs ran or are going, it does nothing: the UI is tested, or being
+#     tested, on this head;
 #   - else, if the pull request's head is still this one, it stops that run if it is still going, waits for it to
 #     end, and starts it again ("Re-run all jobs"). A head that has moved is left alone: the newer push's own run
 #     sees the label on its event.
 #     A run somebody stopped by hand counts as not tested: the label starts it again. That holds after a green UI
-#     build too: the four UI test jobs are read, and when they were stopped (or never ran) only the stopped and
-#     failed jobs are run again ("Re-run failed jobs"), on the build the run already has.
+#     build too: the UI test jobs are read. Cancelled ones are run again alone ("Re-run failed jobs", on the build
+#     the run already has), and the job then looks for one of them queued or running before it says "started".
+#     Ones that were never made (the run was stopped before them) take the whole "Re-run all jobs" path above.
 #     ios.yml's route reads the label from GitHub as it is NOW (a run started again carries its first event), so
 #     this time the UI jobs run, and its record step then writes the head's ios-tested-tree over the red
 #     "UI NOT TESTED" one. The job then LOOKS: a run started again that skips its UI jobs again is a red job.
@@ -103,13 +105,17 @@ jobs:
           # taken for the new one's.
           uistate() { ATT="${1:-}" gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
                         --jq '[.jobs[] | select(env.ATT == "" or .run_attempt == (env.ATT | tonumber))] as $j | ([$j[] | select(.name == "route")][0]) as $r | ([$j[] | select(.name == "ui build (sample board)")][0]) as $u | [($r | if . == null then "absent" else (.conclusion // .status) end), ($u | if . == null then "absent" else (.conclusion // .status) end), (($r | if . == null then 0 else (.id // 0) end) | tostring)] | join(" ")' 2>/dev/null; }
-          # kosmos#9889: the four UI TEST jobs of the run's latest attempt, as one word. A green UI build says only that
-          # the tests could start: a run stopped after it has a green build and four test jobs that tested nothing
-          # (seen 2026-12-08 on three pull requests, where this job then said "nothing to start").
-          #   going: one is queued or running.   untested: none is, and one was cancelled or skipped, or none is listed.
-          #   ran: every one ended with a verdict of its own (green or red).
+          # kosmos#9889: the UI TEST jobs of the run's latest attempt, as one word. A green UI build says only that the
+          # tests could start: a run stopped after it has a green build and test jobs that tested nothing (seen
+          # 2026-12-08 on three pull requests, where this job then said "nothing to start").
+          #   going: one is queued or running.
+          #   ran: there is one, and every one ended green or red.
+          #   stopped: none is going and one was cancelled ("Re-run failed jobs" runs those again; measured).
+          #   unstarted: none is going or cancelled, and one was skipped or none is listed (the run was stopped before
+          #     they were made): only "Re-run all jobs" is known to make them.
+          #   odd: anything else (a conclusion this does not know). Never read as tested.
           teststate() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
-                        --jq '[.jobs[] | (.name // "") as $n | select(($n | startswith("ui tests (sample board)")) or ($n | startswith("uikit list (sample board)"))) | (.conclusion // .status // "")] | if any(.[]; . == "queued" or . == "in_progress" or . == "waiting" or . == "pending" or . == "requested") then "going" elif length == 0 or any(.[]; . == "cancelled" or . == "skipped") then "untested" else "ran" end' 2>/dev/null; }
+                        --jq '[.jobs[] | (.name // "") as $n | select(($n | startswith("ui tests (sample board)")) or ($n | startswith("uikit list (sample board)"))) | (.conclusion // .status // "")] | if any(.[]; . == "queued" or . == "in_progress" or . == "waiting" or . == "pending" or . == "requested") then "going" elif any(.[]; . == "cancelled") then "stopped" elif length == 0 or any(.[]; . == "skipped") then "unstarted" elif all(.[]; . == "success" or . == "failure") then "ran" else "odd" end' 2>/dev/null; }
           w1() { echo "${1%% *}"; }; w2() { local r="${1#* }"; echo "${r%% *}"; }; w3() { echo "${1##* }"; }
           ended() { case "$1" in success|failure|cancelled|skipped|timed_out|neutral|action_required|stale) return 0 ;; esac; return 1; }
           # Did route SAY it skips the UI jobs? Its own notice, read from its job's annotations: the one answer that
@@ -152,17 +158,17 @@ jobs:
             queued|waiting|pending|in_progress) [ "$status" != completed ] || { echo "::error::$unread"; exit 1; }   # a finished run with a job still going is not a list to act on
               say "nothing to start: the ios run for this head ($id) has its UI jobs already ($ui). kosmos#9889"; exit 0 ;;
             success)
-              # The UI build is green: did the tests it built for run? Stopped ones are started again below.
+              # The UI build is green: did the tests it built for run? Stopped or never made, they are started below.
               tests=$(teststate) || tests=''
               n=0
-              while [ "$tests" = untested ] && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do   # a run being stopped: wait for it to end
+              while { [ "$tests" = stopped ] || [ "$tests" = unstarted ]; } && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do   # a run being stopped, or test jobs not made yet: wait
                 sleep "$WAIT_SLEEP"; n=$((n + 1))
                 status=$(runstatus) || status=''
                 tests=$(teststate) || tests=''
               done
               case "$tests" in
                 going|ran) say "nothing to start: the ios run for this head ($id) has its UI jobs already (UI build $ui, UI tests $tests). kosmos#9889"; exit 0 ;;
-                untested) [ "$status" = completed ] || { echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) is being stopped and had not ended in time. Take the label off and put it on again in a few minutes. kosmos#9889"; exit 1; } ;;
+                stopped|unstarted) [ "$status" = completed ] || { echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) has a green UI build and UI test jobs that are not running, and the run had not ended in time (or its status could not be read). Take the label off and put it on again in a few minutes. kosmos#9889"; exit 1; } ;;
                 *) echo "::error::$unread"; exit 1 ;;
               esac ;;
             *) say "nothing to start: the ios run for this head ($id) has its UI jobs already ($ui). kosmos#9889"; exit 0 ;;
@@ -181,23 +187,29 @@ jobs:
           }
           still_head
           attempt() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.run_attempt // 0' 2>/dev/null; }
-          if [ "${tests:-}" = untested ]; then
+          if [ "${tests:-}" = stopped ]; then
             # A green UI build whose tests were stopped: only the stopped (and failed) jobs run again ("Re-run failed
             # jobs"), on the build the run already has. Route is not asked again: it took the UI jobs in this run.
+            # Then it LOOKS: "started" is said only once a UI test job of the new attempt is seen queued or running.
+            # (Test jobs never made, "unstarted", go on to "Re-run all jobs" below, which looks too.)
+            notgoing="UI JOBS NOT STARTED: the stopped UI test jobs of the ios run for this head ($id) were asked to run again and were not seen to start. By hand: open the pull request's ios run and press Re-run all jobs. kosmos#9889"
             att=$(attempt) || att=''
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/rerun-failed-jobs" >/dev/null 2>&1 \
               || { echo "::error::UI JOBS NOT STARTED: the stopped UI test jobs of the ios run for this head ($id) could not be started again. By hand: open the pull request's ios run and press Re-run failed jobs. kosmos#9889"; exit 1; }
             n=0
-            case "$att" in ''|*[!0-9]*) n=$WAIT_TRIES ;; esac
+            case "$att" in ''|*[!0-9]*) n=$WAIT_TRIES ;; esac   # the attempt before could not be read: nothing to compare with
             while [ "$n" -lt "$WAIT_TRIES" ]; do
               sleep "$WAIT_SLEEP"; n=$((n + 1))
               now=$(attempt) || now=''
               case "$now" in ''|*[!0-9]*) continue ;; esac
               [ "$now" -gt "$att" ] || continue
-              say "started: the UI test jobs of the ios run for this head ($id) were stopped before they tested anything, and run again (attempt $now). kosmos#9889"; exit 0
+              tests=$(teststate) || tests=''
+              case "$tests" in
+                going) say "started: the stopped UI test jobs of the ios run for this head ($id) run again (attempt $now). kosmos#9889"; exit 0 ;;
+                *) continue ;;   # the new attempt's jobs may not be listed yet: ask again
+              esac
             done
-            echo "::warning::the stopped UI test jobs of the ios run for this head ($id) were asked to run again, but a new attempt was not seen in time: look at the run (kosmos#9889)"
-            say "started: the stopped UI test jobs of the ios run for this head ($id) were asked to run again; a new attempt was not seen in time. kosmos#9889"; exit 0
+            echo "::error::$notgoing"; exit 1
           fi
           if [ "$status" != completed ]; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" >/dev/null 2>&1 || true   # already ending is fine: the wait below decides
