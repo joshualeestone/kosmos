@@ -98,7 +98,8 @@ function storedAsIs(name) {
   if (typeof name !== 'string' || !name || name.length > 640 || name === '.' || name === '..') return false;
   if (/[/\\\0\u0000-\u001f\u007f]/.test(name)) return false;
   const plain = foldName(name);
-  return plain !== PART && !RESERVED.has(plain) && plain !== PAGES_FILE && !/^\.pdf-page-\d+\.png$/.test(plain) && !/^\.pdf-zoom-\d+\.jpg$/.test(plain);   // kosmos#8637, #9470
+  return plain !== PART && !RESERVED.has(plain) && plain !== PAGES_FILE && !/^\.pdf-page-\d+\.png$/.test(plain) && !/^\.pdf-zoom-\d+\.jpg$/.test(plain)
+    && plain !== '.smaller.jpg' && !/^\.smaller-\d+-\d+\.jpg$/.test(plain);   // kosmos#8637, #9470; kosmos#10452 (attachsmall.js)
 }
 
 /** Where an owner's attachments live: ('project', id) or ('agent', name). */
@@ -662,8 +663,11 @@ function factsOf(r) {
     facts (#5448) so the agent knows what it is before deciding to open it:
       [attached file: /…/shot.png (image/png, 1280x720, 312 KB)]
     The path already ends with the file's name, so the name is not repeated.
-    Reads up to 256 KB of each image synchronously (at most MAX_PER_MESSAGE
-    files), on the send path. */
+    kosmos#10452: an image with a smaller copy beside it (attachsmall.js) names
+    the copy first, then the original, each with its facts:
+      [attached file: /…/.smaller.jpg (a smaller JPEG copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (…)]
+    Reads up to 256 KB of each image synchronously (two heads for an image with
+    a copy; at most MAX_PER_MESSAGE files), on the send path. */
 function wireNote(recs) {
   const list = Array.isArray(recs) ? recs : (recs ? [recs] : []);
   return list.filter(Boolean).map((r) => {

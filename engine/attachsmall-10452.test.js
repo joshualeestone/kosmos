@@ -51,8 +51,10 @@ test('kosmos#10452: premise: the built PNGs read as the size they say', () => {
   assert.deepEqual(attachments.imageFacts(png(4032, 3024)), { type: 'image/png', width: 4032, height: 3024 });
 });
 
-test('kosmos#10452: a large phone-size image gets a smaller copy beside it, and the original is untouched', async () => {
+test('kosmos#10452: a large phone-size image gets a smaller copy beside it, and the original is untouched', async (t) => {
   if (!ON_MAC) useStandIn();
+  small.setWaitMs(120000);   // the real sips on a busy CI Mac: a slow run fails on the copy, not on the wait
+  t.after(() => small.setWaitMs(15000));
   const rec = attachments.save('project', 'p1', { name: 'IMG_0001.png', type: 'image/png', bytes: png(4032, 3024, true) });
   const before = sha(rec.file);
   assert.equal(small.wanted(rec), true, 'premise: 4032 px wide is over the threshold');
@@ -146,10 +148,62 @@ test('kosmos#10452: the upload waits for its copy only so long; a copy that land
     assert.ok(Date.now() - t0 < 2000);
     assert.equal(small.smallerOf(rec), null, 'premise: no copy yet');
     release();
-    await small.make({ kind: 'other' });   // queued behind the slow job, so it settles after it
+    small.setWaitMs(15000);
+    await small.settled();   // the slow job, now released
     assert.ok(small.smallerOf(rec), 'the copy never landed');
     assert.match(attachments.wireNote(rec), /a smaller JPEG copy/);
   } finally { release(); small.setWaitMs(15000); }
+});
+
+test('kosmos#10452: a header claiming a huge picture gets no copy (review 2: sips has no memory limit here)', async () => {
+  let called = 0;
+  small.setResizer(() => { called += 1; });
+  const head = png(13, 7);
+  head.writeUInt32BE(30000, 16); head.writeUInt32BE(30000, 20);   // the IHDR size; the checksum is not read here
+  const rec = attachments.save('project', 'p1', { name: 'bomb.png', type: 'image/png', bytes: head });
+  assert.equal(attachments.imageFacts(fs.readFileSync(rec.file)).width, 30000, 'premise: the header reads as huge');
+  assert.equal(small.wanted(rec), false);
+  assert.equal(await small.make(rec), null);
+  assert.equal(called, 0);
+});
+
+test('kosmos#10452: a file that wants no copy is answered at once, never behind a slow copy (review 2)', async () => {
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0007.png', type: 'image/png', bytes: png(3000, 2000) });
+  const pdf = attachments.save('project', 'p1', { name: 'notes.pdf', type: 'application/pdf', bytes: Buffer.from('%PDF-1.4') });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const backstop = setTimeout(() => release(), 2000);
+  try {
+    small.setResizer(async (file, out) => { await gate; fs.writeFileSync(out, TINY_JPEG); });
+    const slow = small.make(rec);
+    const t0 = Date.now();
+    assert.equal(await small.make(pdf), null);
+    assert.ok(Date.now() - t0 < 1000, 'the PDF waited behind the photo');
+    release();
+    await slow;
+  } finally { clearTimeout(backstop); release(); await small.settled(); }
+});
+
+test('kosmos#10452: no copy is written into an upload taken back while sips ran (review 2)', async () => {
+  const rec = attachments.save('project', 'p1', { name: 'IMG_0008.png', type: 'image/png', bytes: png(3000, 2000) });
+  small.setResizer((file, out) => { fs.writeFileSync(out, TINY_JPEG); fs.rmSync(path.join(rec.dir, 'record.json')); });
+  assert.equal(await small.make(rec), null);
+  assert.ok(!fs.existsSync(path.join(rec.dir, small.SMALLER_NAME)));
+  assert.deepEqual(fs.readdirSync(rec.dir).filter((n) => n.startsWith('.smaller')), []);
+});
+
+test('kosmos#10452: an older record stored as-is under the copy\'s names is not found as that name (reserved, review 2)', () => {
+  const plant = (id, name) => {
+    const dir = path.join(attachments.ROOT, 'project', 'p1', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), TINY_JPEG);
+    fs.writeFileSync(path.join(dir, 'record.json'), JSON.stringify({ id, name, type: 'image/jpeg', size: 1, kind: 'image', scope: 'project', owner: 'p1' }));
+    return attachments.read(id);
+  };
+  // CONTROL: an older record stored as-is under an ordinary dot name (safeName now strips the dot) IS found.
+  assert.ok(plant('aaaaaaaaaaaaaaaaaaaaaaa1', '.photo.jpg'), 'premise: an as-is name is found');
+  assert.equal(plant('aaaaaaaaaaaaaaaaaaaaaaa2', small.SMALLER_NAME), null, '.smaller.jpg was read as an upload');
+  assert.equal(plant('aaaaaaaaaaaaaaaaaaaaaaa3', '.smaller-123-456.jpg'), null, 'a temporary copy was read as an upload');
 });
 
 test('kosmos#10452: a resizer that fails, or writes something that is not a JPEG, leaves no copy and the note as before', async () => {
