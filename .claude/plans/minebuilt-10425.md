@@ -6,8 +6,8 @@ Card: joshualeestone/kosmos#10425 (Splinter routed, 2026-12-07; from the 0.8.51 
 1. `kosmos task list <id> --mine` with none of the caller's tasks open but some built prints, after
    "No open tasks of yours in <id>.", how many of the caller's tasks are built and waiting and the command that lists
    them (`kosmos task list <id> --mine --built`). Both CLIs (both print engine/tasklist.js acrossLines).
-2. The plain `kosmos task list <id>` row of a built task carries its built time in the same words `--built` uses
-   ("since <local time>"), in both CLIs, from one engine function.
+2. The plain `kosmos task list <id>` row of a built task carries its built time in the same time words `--built` uses
+   ("since <local time>"; the rest of the tag is the list's own), in both CLIs, from one engine function.
 3. A test for each, failing on main.
 
 ## Decisions
@@ -23,4 +23,4 @@ Card: joshualeestone/kosmos#10425 (Splinter routed, 2026-12-07; from the 0.8.51 
 ## Steps
 1. [x] server.js builtMine; tasklist.js acrossLines line; builtTag.
 2. [x] install/kosmos and tools/windows/kosmos-cli.js call builtTag.
-3. [x] Tests. [ ] Review; validation; PR.
+3. [x] Tests; review (converged in 7 rounds). [ ] Validation; PR.
