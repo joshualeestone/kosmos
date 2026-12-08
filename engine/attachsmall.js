@@ -90,7 +90,8 @@ function formatOf(head) {
   if (sig === 'image/jpeg') return 'jpeg';
   if (sig === 'image/png') {
     /* Walk the chunks (length, type) up to the image data, so the four letters inside a text chunk are not read as
-       one (review 6). An acTL chunk before IDAT is an animated PNG. Past the bytes read, it is taken as a still. */
+       one (review 6). An acTL chunk before IDAT is an animated PNG. Past the bytes read (a chunk longer than the head
+       read), it is taken as a still: sips then copies its first frame, which is harmless. */
     for (let at = 8; at + 8 <= head.length;) {
       const type = head.toString('latin1', at + 4, at + 8);
       if (type === 'acTL') return null;
@@ -147,7 +148,8 @@ let pending = 0;
 function settled() { return queue; }
 /** Make the smaller copy when the image wants one. Resolves to its path, or null. Never rejects. */
 function make(rec) {
-  if (!wanted(rec)) return Promise.resolve(null);   // checked again in the queue: the file can change while it waits
+  /* Review 7: the checks before the queue run synchronously, so a throw there is caught here too: make never rejects. */
+  try { if (!wanted(rec)) return Promise.resolve(null); } catch { return Promise.resolve(null); }   // checked again in the queue
   if (pending >= MAX_QUEUED) return Promise.resolve(null);
   pending += 1;
   const job = queue.then(async () => {

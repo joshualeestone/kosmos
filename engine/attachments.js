@@ -671,9 +671,7 @@ function factsOf(r) {
 function wireNote(recs) {
   const list = Array.isArray(recs) ? recs : (recs ? [recs] : []);
   return list.filter(Boolean).map((r) => {
-    /* kosmos#10452: a large image a person sent has a smaller copy beside it; that one is named first, so the agent
-       looks at it, and the original after it, unchanged:
-         [attached file: /…/.smaller.jpg (a smaller JPEG copy: image/jpeg, 1600x1200, 310 KB); the original: /…/IMG_1.jpg (…)] */
+    /* kosmos#10452: named first when there is one (the shape is in the comment above). */
     const small = require('./attachsmall').smallerOf(r);   // required here, not at the top: attachsmall requires this module
     const head = small
       ? small + ' (a smaller JPEG copy: ' + factsOf({ kind: 'image', file: small, type: 'image/jpeg' }) + '); the original: ' + r.file + ' (' + factsOf(r) + ')'
