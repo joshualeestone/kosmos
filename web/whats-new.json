@@ -7,8 +7,13 @@
       "line": "Inviting someone from outside, or joining with a code, works from a laptop window: you confirm with a code instead of signing in again."
     },
     {
+      "icon": "shield",
+      "title": "When a rule blocks an agent",
+      "line": "When a permission rule stops one of an agent's kosmos commands, you are told on its card and by a phone notice, at most once a day."
+    },
+    {
       "icon": "chat",
-      "title": "Large photos reach your agent",
+      "title": "Large photos come with a smaller copy",
       "line": "A large photo you attach now reaches your agent with a smaller copy beside it, easier for it to read.",
       "platforms": [
         "mac"
