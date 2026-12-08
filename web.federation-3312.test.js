@@ -426,11 +426,13 @@ test('kosmos#6595: pjFedMessage shows a remote step-up refusal as the board says
 
 // The project page's Make an invite code sheet (fedInviteMake), run on a 403 answer from the board.
 async function sheetSays(status, answer) {
-  const src = [lift('fedRemoteSays'), lift('pjFedMessage'), lift('fedInviteMake')].join('\n');
+  // kosmos#9852: the sheet's time limit is stepUpAwareLimit, which reads the code dialog's two globals.
+  const src = [lift('fedRemoteSays'), lift('pjFedMessage'), lift('stepUpAwareLimit'), lift('fedInviteMake')].join('\n');
   // eslint-disable-next-line no-new-func
   const factory = new Function('document', 'fetch', 'fedShow', 'pjFieldBad', 'pjFieldOk', 'fedMembersLoad',
     'var FEDINV_PROJECT = "p1"; var PJ_CURRENT = "p1"; var FEDINV_SEQ = 0; var FEDINV_INFLIGHT = false;'
-    + ' var FEDINV_MAKE_LIMIT_MS = 60000; var FEDINV_TIMED_OUT = "timed out"; var FED_UNREACHABLE = "unreachable";\n'
+    + ' var FEDINV_MAKE_LIMIT_MS = 60000; var FEDINV_TIMED_OUT = "timed out"; var FED_UNREACHABLE = "unreachable";'
+    + ' var STEPUP_CODE_OPEN = null; var STEPUP_CODE_ROUNDS = 0;\n'
     + src + '\nreturn fedInviteMake;');
   const doc = makeDoc();
   doc.getElementById('fedinv-label').value = 'Dana';

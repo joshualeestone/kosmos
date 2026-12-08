@@ -22485,6 +22485,25 @@ for (const type of ['pointerdown', 'keydown']) {
   document.addEventListener(type, (e) => { if (e.isTrusted) STEPUP_PRESSED_AT = Date.now(); }, { capture: true, passive: true });
 }
 let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
+let STEPUP_CODE_ROUNDS = 0;   // dialogs opened so far, so a time limit can tell one came and went (stepUpAwareLimit)
+/* kosmos#9852: a sheet's own time limit (the invite sheet, Remove, Allow) never counts the time a person spends typing
+   the code: the code is asked for inside the request the sheet waits on, and a texted code can take longer than the
+   limit. Without this, the sheet said "Kosmos did not hear back in time" over a request that had gone through (an
+   invite code made and never shown). While the dialog is open the limit waits, and once a dialog has come and gone it
+   starts again in full, as the request sent again after the code has its own whole minute. Returns the cancel. */
+function stepUpAwareLimit(ctl, ms) {
+  let timer = 0, done = false, seen = STEPUP_CODE_ROUNDS;
+  const arm = () => { if (!done) timer = setTimeout(tick, ms); };
+  function tick() {
+    timer = 0;
+    if (done) return;
+    if (STEPUP_CODE_OPEN) { STEPUP_CODE_OPEN.then(arm, arm); return; }
+    if (seen !== STEPUP_CODE_ROUNDS) { seen = STEPUP_CODE_ROUNDS; arm(); return; }
+    ctl.abort();
+  }
+  arm();
+  return () => { done = true; if (timer) clearTimeout(timer); };
+}
 function askStepUpCode() {
   if (STEPUP_CODE_OPEN) return STEPUP_CODE_OPEN;
   // Not over the update or restart screen: the board is going away, and that screen would not cover this one.
@@ -22591,6 +22610,7 @@ function askStepUpCode() {
     begin(false);
   });
   if (!over) STEPUP_CODE_OPEN = asked;
+  STEPUP_CODE_ROUNDS++;
   return asked;
 }
 function showStepUpAsk(body, key) {
@@ -93943,7 +93963,7 @@ async function fedInviteMake() {
     // flight). The limit sits well above the board's own worst case (its coordinator call gives up at 20 s, and one
     // project's invites queue one after another), and a request given up on says a code may still have been made.
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), FEDINV_MAKE_LIMIT_MS) : 0;
+    const timer = ctl ? stepUpAwareLimit(ctl, FEDINV_MAKE_LIMIT_MS) : null;   // kosmos#9852: typing a code is not waiting
     let res, body;
     try {
       res = await fetch('/api/federation/invite', {
@@ -93951,7 +93971,7 @@ async function fedInviteMake() {
         body: JSON.stringify({ project: FEDINV_PROJECT, invited_kind: kind, label, ...(email ? { email } : {}) }), signal: ctl ? ctl.signal : undefined,
       });
       body = await res.json().catch(() => null);
-    } finally { if (timer) clearTimeout(timer); }
+    } finally { if (timer) timer(); }
     // An abort that lands while the body is read is swallowed by that catch: the signal still says it timed out.
     if (ctl && ctl.signal.aborted) { const e = new Error('timed out'); e.name = 'AbortError'; throw e; }
     if (seq !== FEDINV_SEQ) {
@@ -95027,13 +95047,13 @@ const FED_ACT_TIMED_OUT = 'Kosmos did not hear back in time. Check the list to s
 // `send(signal)` makes the request, so each caller's URL stays a literal the route check (#3957) can read.
 async function fedActPost(send) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), FED_ACT_LIMIT_MS) : 0;
+  const timer = ctl ? stepUpAwareLimit(ctl, FED_ACT_LIMIT_MS) : null;   // kosmos#9852: typing a code is not waiting
   try {
     const res = await send(ctl ? ctl.signal : undefined);
     const body = await res.json().catch(() => null);
     if (ctl && ctl.signal.aborted) { const e = new Error('timed out'); e.name = 'AbortError'; throw e; }
     return { res, body };
-  } finally { if (timer) clearTimeout(timer); }
+  } finally { if (timer) timer(); }
 }
 async function fedRemoveGo() {
   const p = MEM_PENDING;

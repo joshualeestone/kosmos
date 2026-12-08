@@ -538,6 +538,7 @@ const SITE_COUNTS = {
   'render-signin-visible-3892.js': [1, 0],
   'render-sound-master-2436.js': [1, 1],
   'render-special-purpose.js': [1, 0],
+  'render-stepupwait-9852.js': [1, 1],
   'render-subback-4586.js': [1, 0],
   'render-subview-cleanup-3502.js': [1, 0],
   'render-swarm-ui-3564.js': [2, 0],
