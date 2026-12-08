@@ -2,6 +2,8 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits
 process.env.AGENT_WORKFORCE_DATA = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'oc10375w-'));
 process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'workers');   // never this computer's real workers
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = require('node:path').join(process.env.AGENT_WORKFORCE_DATA, 'claude.json');
 /**
  * kosmos#10375: an agent whose supervisor started on another Kosmos version (card.olderCode) gets one sentence on its
  * page and the shared Restart, like #5333's lost link. The block is cut out of paintDetailState and RUN against a stub
@@ -35,7 +37,7 @@ const paint = new Function('document', 'card', 'a', BLOCK);
 const run = (card, a) => { const d = stubDoc(); paint(d, card, a); return d.els; };
 const fleet = require('./test-support/fleet');
 /* A real card from test-support/fleet (fixture-discipline): the block reads its name, sessionName and state. */
-const A = fleet.install([fleet.agent('raph', { state: 'idle' })]).agents.find((x) => x.sessionName === 'raph');
+const A = fleet.install([fleet.agent('raph', { displayName: 'Raph', state: 'idle' })]).agents.find((x) => x.sessionName === 'raph');
 fleet.restore();
 assert.ok(A && A.name === 'Raph' && A.state === 'idle', 'premise: the fleet card is Raph, idle');
 const SAY = 'Raph is still running the version of Kosmos it started with, not the one Kosmos runs now, so recent fixes may not reach it. Restart it to bring it in step.';
