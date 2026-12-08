@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: firstwait-9486
-diff_hash: 6117562f62a34bd0db0dd85e73a9bb34774499d4646a8adeceb76d6029ebf6a0
+diff_hash: 89edc726f3ee59f1a21a7a727295034338db130add50cb908db0b2e62eb0464e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T10:41:13Z
+timestamp: 2026-12-08T11:26:37Z
 iterations: 4
 converged: true
 ---
@@ -27,3 +27,8 @@ missing source pin, added.
 
 #### Iteration 4: 1 SHOULD (test pin), fixed
 - [SHOULD] the decision reading unpinned: source pin with a control.
+
+### CI fix, 05:26 CST 12-08
+- Rebased onto main (clean). CI was red on fixture-discipline.test.js (hand-built cards in this slice's tests). Fixed in the tests only, with real cards from test-support/fleet; no product line changed.
+- Reviewed blind (Sonnet), 1 round: no blocker. Nits only.
+- pre-pr passed after the fix (see the gate log for this branch).
