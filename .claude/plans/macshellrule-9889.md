@@ -1,6 +1,6 @@
 # macshellrule-9889: the macOS shell job runs only for a pull request that touches what it opens
 
-Card: kosmos#9889, fix 3 of the ranked list. Built on top of fix 2 (branch nomacdata-9889), which this needs.
+Card: kosmos#9889, fix 3 of the ranked list. Built on fix 2 (#10312, on main since 2026-12-07); replayed onto main on 2026-12-08, see the end.
 
 ## The measurement
 
@@ -117,3 +117,15 @@ Is the 12-06 measurement still true of main? Read, not measured again: since 6ba
 no test; one test in it changed (test-supervisor-agentbrowser-3633.sh, 12 lines, none naming a cleared place); the
 syntax-check list changed, and the test that no syntax-checked file is cleared passes. Weakest premise, as before:
 a require chain grown since then inside a file those tests already open.
+
+## Review of the replay, round 1 (Opus), fixed
+
+- WARNING: refusing every Mac-less run as a reuse source made each plan-only push on a pull request this rule clears
+  run six suite jobs again, where before it ran none. Fixed with the reviewer's rule: a Mac-less run is a source when
+  THIS head would also run without the job. test.yml asks the base copy of the decider about this head, under the
+  same switch, and hands the answer to the reuse. The two cases above stay closed: a retargeted pull request that
+  carries other code is not cleared, and with the switch off no answer is handed over.
+- NIT taken: this plan's opening line.
+- NIT not taken: the gh stub does not run the jq filter (it fails toward running the suite); one long comment line.
+- Found by my own mutants: the step asks the decider twice (once for the reuse, once for the matrix), so a check of
+  what it was asked has to keep every ask. Ten mutants of the rule and its wiring, each red.
