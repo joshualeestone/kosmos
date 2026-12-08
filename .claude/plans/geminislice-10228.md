@@ -1,6 +1,6 @@
-# geminiwall-10228: the keychain wall covers the Gemini CLI too (kosmos#10228, slice 2a)
+# geminislice-10228: the keychain wall covers the Gemini CLI too (kosmos#10228, slice 2a)
 
-Stacks on slice 1 (branch `keychainwall-10228`, PR 10236). Slice 1 gave a listed Codex or Grok agent a wall around the
+Follows slice 1 (PR 10236, on main since 12-08 02:17Z; this branch is rebased onto it). Slice 1 gave a listed Codex or Grok agent a wall around the
 person's Keychains folder and left out the two tools it believed need the keychain to sign in: Antigravity and the
 Gemini CLI.
 
