@@ -1,0 +1,59 @@
+# projnotice-10066: cards #10066 and #10067 (the project notice, from Josh's phone 2026-12-05)
+
+## Problem
+- #10066: adding an agent with no instructions file showed red "may not know about this project yet ... we will not
+  create one" while the agent had been told in its session and was answering. The notice it got pointed at a
+  "Your projects" section that was never written.
+- #10067: the notice told every agent to open room posts "YourName -> Name:", so agents opened every answer to their
+  person that way; and `kosmos post` said "Josh is not on this project, so this post did not reach them" about an
+  agent named josh, while the person read the room.
+
+## Decision
+- Phone: could_not with `said.state == "placed"` is told-in-session, a grey note with the restart cost.
+- membershipLine takes the write verdict; with no section it gives `kosmos project show <id>`; the leave line drops
+  its "no longer list it" clause when the write did not happen.
+- Room line, post hint (Mac, Windows) and outsider line say the person reads every post and is answered plainly.
+- No invented instructions file; no hiding of openers on display (reasons on the cards).
+
+## Weakest premise
+"Not remembered after a restart" is read from the code (no session-start project list, no retell for a missing
+file), not watched on a restarted agent.
+
+## Proof
+- engine/projects.test.js #10066 tests (a mutant that ignores the verdict turns them red), the six pinned-sentence
+  files updated, iPhone room logic tests 1283/1283 with six #10066 checks, static set 4276/0.
+
+## Review rounds
+
+### Round 1 (Sonnet, blind): no BLOCKER; two WARNINGs, three NITs
+- WARNING (accepted): "will not remember it after a restart" is false for a resumed session. Now "may not remember it
+  after a restart" on the phone and "after a fresh start you may not have this message" in the agent's line.
+- WARNING (accepted): "the person reads every post" overclaims in a room shared with another computer. Now "can read"
+  in the room line and the outsider line.
+- NIT (accepted): the task-join caller (sayJoinedForTask) passes the member's stored verdict too.
+- NIT (declined): an unconfirmed line keeps the red line; it may have reached the agent, but the red is the safe side.
+- NIT (declined): not_tried reads as not written; syncAgent never returns it today, and it errs to the honest side.
+
+### Round 2 (Opus, blind, whole branch): no BLOCKER; three WARNINGs, two NITs
+- WARNING (accepted): the grey note covered every failed write, hiding reasons the person can fix (size limit, two
+  Kosmos sections, a file changed mid-write). Now grey only for the missing file (isNoInstructionsFile); any other
+  reason says the agent was told in its session, gives the reason, and stays red. A Node test pins the phone's
+  sentence to the one tellAgent stores.
+- WARNING (declined, residual): `placed` also covers a queued line or one whose box could not be read after Enter, a
+  few of which are lost (chat.js notes 6 of 55 first messages in one check). The board has no finer signal; the note
+  is grey, not a claim of proof. Stated here.
+- WARNING (declined): a re-add whose write fails after a leave whose write also failed would say "Your instructions do
+  not list it" while an old section may. Two failures in a row; the error is an understatement of what it knows.
+- NIT (accepted): a test that the Mac and Windows kosmos post hints are the same text (a mutant on one turns it red).
+- NIT (accepted): the wiring test counts all four joined callers, sayJoinedForTask included.
+
+### Round 3 (Sonnet, blind, whole branch): no BLOCKER; two WARNINGs (one a symmetry check), one NIT; no code change
+- WARNING (declined, decided): the web project page still shows the no-file case as a RETRY notice ("X has no
+  instructions file, and Kosmos will not create one. Give X some instructions, then try again."). Kept: it is a
+  standing notice with a real fix, it never says "may not know", and the web has no record of whether the line was
+  placed (the told verdict stores no delivery). The phone's line is the one-shot add result the card is about.
+- WARNING (no defect): the web remove path matches the phone's removal wording.
+- NIT (declined): the phone matches only the singular reason; the plural is a GROUP_BECAUSE rewrite the member
+  route never returns. The new Node test pins the singular to tellAgent's stored text.
+- Measured for the card: Splinter's launcher (launch-discord-bot.sh) passes no --continue/--resume, so a restart is a
+  fresh session and the project is forgotten; "may" covers agents resumed by hand.
