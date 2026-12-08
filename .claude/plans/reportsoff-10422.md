@@ -68,3 +68,12 @@ card half of the card's "Done when": the agent's card showed the fallback in the
 - "Not reporting" sits before "Not started yet" on purpose (a session told OFF before its first turn).
 - Mutants added, each red: the report clearing removed, the instance match removed, the after-the-mark check removed,
   the exact-name preference removed.
+
+## Round 4
+
+- The END TO END test waits until the clock is past the mark's mtime rather than a fixed 20 ms (Windows ticks
+  coarsely).
+- Deferred: a session resumed on the same token shows "Not reporting" until its first report. The session still holds
+  its OFF notice then, and the hover says it clears when reports arrive: the safe direction, by design.
+- Deferred: the per-snapshot token read and stat per Windows Claude card. Small, never throws; a cache is not worth its
+  own staleness rules yet.
