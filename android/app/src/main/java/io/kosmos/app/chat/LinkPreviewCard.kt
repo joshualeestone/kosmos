@@ -2,7 +2,10 @@ package io.kosmos.app.chat
 
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import io.kosmos.app.board.BoardBytes
 import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.LinkPreview
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +56,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** The colours a card is drawn in, so the chat (ChatPalette) and the room (AgentsPalette) draw the same card. */
@@ -172,6 +178,8 @@ class LinkPreviewPictures<T>(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val warn: (String, Throwable) -> Unit = { m, e -> Log.w(TAG, m, e) },
 ) {
+    // At most LinkPreview.picturesAtOnce fetched and decoded at once (each answer can be up to pictureMaxBytes).
+    private val gate = Semaphore(LinkPreview.picturesAtOnce)
     private val _store = MutableStateFlow(LinkPreview.Pictures<T>())   // written only on [scope]'s thread (see the class note)
     val store: StateFlow<LinkPreview.Pictures<T>> = _store
 
@@ -184,7 +192,7 @@ class LinkPreviewPictures<T>(
             // TAKE with the picture, or what the answer came to (LinkPreview.pictureAnswer). Cancelled with the chat: the
             // store is then not written at all.
             val (answer, pic) = withContext(io) {
-                try {
+                gate.withPermit { try {
                     val c = cookie()
                     val request = LinkPreview.imageRequest(mac, path, c)
                         ?: return@withContext (if (LinkPreview.noSessionYet(mac, path, c)) LinkPreview.Answer.RETRY else LinkPreview.Answer.SETTLED) to null
@@ -202,7 +210,7 @@ class LinkPreviewPictures<T>(
                 } catch (e: Exception) {
                     warn("a link preview picture could not be fetched", e)
                     LinkPreview.Answer.RETRY to null
-                }
+                } }
             }
             if (pic != null) { _store.value = _store.value.keep(path, pic, since); return@launch }
             val retry = answer == LinkPreview.Answer.RETRY
@@ -220,12 +228,23 @@ class LinkPreviewPictures<T>(
     companion object {
         private const val TAG = "LinkPreviewPictures"
 
-        /** BitmapFactory, at [LinkPreview.sampleSize]: never decoded at full size. */
+        /** BitmapFactory, at [LinkPreview.sampleSize] (never decoded at full size), then turned upright by its EXIF
+         *  orientation ([LinkPreview.turnFor]), as the iPhone's decoder does. The framework's ExifInterface reads it
+         *  (API 24, the app's minimum: no library added). */
         fun decodeBitmap(bytes: ByteArray): ImageBitmap? {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val opts = BitmapFactory.Options().apply { inSampleSize = LinkPreview.sampleSize(bounds.outWidth, bounds.outHeight) }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            val orientation = try {
+                ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+            val turn = LinkPreview.turnFor(orientation)
+            if (turn.degrees == 0f && !turn.mirror) return bitmap.asImageBitmap()
+            val m = Matrix().apply { if (turn.mirror) postScale(-1f, 1f); postRotate(turn.degrees) }
+            val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+            if (upright !== bitmap) bitmap.recycle()
+            return upright.asImageBitmap()
         }
     }
 }

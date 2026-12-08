@@ -153,6 +153,26 @@ object LinkPreview {
      *  or RUNNING_MODERATE (5). From Android 14 only UI_HIDDEN and BACKGROUND are sent. */
     fun dropsOnTrim(level: Int): Boolean = level == 10 || level == 15 || level >= 40
 
+    /** How a picture is turned upright from its EXIF orientation (1 to 8): [degrees] clockwise after mirroring it
+     *  left-right when [mirror]. The iPhone's decoder applies the orientation itself (kCGImageSourceCreateThumbnailWithTransform);
+     *  Android's BitmapFactory does not, so a phone photo would otherwise be drawn on its side. Unknown values: as is. */
+    data class Turn(val degrees: Float, val mirror: Boolean)
+
+    fun turnFor(orientation: Int): Turn = when (orientation) {
+        2 -> Turn(0f, true)
+        3 -> Turn(180f, false)
+        4 -> Turn(180f, true)
+        5 -> Turn(270f, true)   // transpose: mirrored, then a quarter turn back (mirror first, so 5 and 7 swap angles)
+        6 -> Turn(90f, false)
+        7 -> Turn(90f, true)    // transverse
+        8 -> Turn(270f, false)
+        else -> Turn(0f, false)
+    }
+
+    /** How many pictures are fetched and decoded at once per store: a fast scroll past many cards cannot hold many
+     *  answers of up to [pictureMaxBytes] at the same time. */
+    const val picturesAtOnce = 3
+
     /** The most bytes a picture answer is read to (a page's picture is often a large JPEG; past this it is not drawn). */
     const val pictureMaxBytes = 8 * 1024 * 1024
 

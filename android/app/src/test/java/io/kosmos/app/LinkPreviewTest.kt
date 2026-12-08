@@ -279,14 +279,8 @@ class LinkPreviewTest {
 
     @Test fun theCardsTapSurvivesItsClearedSemantics() {
         // As ChatFileCards: the tap is set inside clearAndSetSemantics too, so TalkBack can double-tap the card.
-        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
-        var src: String? = null
-        while (dir != null && src == null) {
-            for (f in listOf("src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt", "android/app/src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt",
-                "app/src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt").map { java.io.File(dir, it) }) if (f.isFile) src = f.readText()
-            dir = dir.parentFile
-        }
-        val start = src!!.indexOf("fun LinkPreviewCard(")
+        val src = source("src/main/java/io/kosmos/app/chat/LinkPreviewCard.kt")
+        val start = src.indexOf("fun LinkPreviewCard(")
         val end = src.indexOf("\n}\n", start)
         assertTrue("the card's function is found", start >= 0 && end > start)
         val card = src.substring(start, end)
@@ -297,6 +291,29 @@ class LinkPreviewTest {
         assertTrue(sem.contains("contentDescription = LinkPreview.spoken(preview)"))
         assertTrue(sem.contains("role = Role.Button"))
         assertTrue(sem.contains("onClick(label = \"Open\") { open(preview.url); true }"))
+    }
+
+    @Test fun aPhotoIsTurnedUprightByItsOrientation() {
+        assertEquals(LinkPreview.Turn(0f, false), LinkPreview.turnFor(1))
+        assertEquals(LinkPreview.Turn(0f, true), LinkPreview.turnFor(2))
+        assertEquals(LinkPreview.Turn(180f, false), LinkPreview.turnFor(3))
+        assertEquals(LinkPreview.Turn(180f, true), LinkPreview.turnFor(4))
+        assertEquals(LinkPreview.Turn(270f, true), LinkPreview.turnFor(5))
+        assertEquals(LinkPreview.Turn(90f, false), LinkPreview.turnFor(6))   // the usual phone photo held upright
+        assertEquals(LinkPreview.Turn(90f, true), LinkPreview.turnFor(7))
+        assertEquals(LinkPreview.Turn(270f, false), LinkPreview.turnFor(8))
+        assertEquals(LinkPreview.Turn(0f, false), LinkPreview.turnFor(0))    // missing or unknown: as is
+        assertEquals(LinkPreview.Turn(0f, false), LinkPreview.turnFor(9))
+        // Checked as matrices, mirror first then the turn: each must equal the EXIF definition of its orientation.
+        fun m(t: LinkPreview.Turn): List<Int> {   // [a b; c d] for x' = a x + b y, y' = c x + d y, y pointing down
+            val (c, s) = when (t.degrees.toInt()) { 0 -> 1 to 0; 90 -> 0 to 1; 180 -> -1 to 0; else -> 0 to -1 }
+            val f = if (t.mirror) -1 else 1
+            return listOf(c * f, -s, s * f, c)
+        }
+        assertEquals(listOf(0, 1, 1, 0), m(LinkPreview.turnFor(5)))     // transpose: swap x and y
+        assertEquals(listOf(0, -1, -1, 0), m(LinkPreview.turnFor(7)))   // transverse: swap and negate
+        assertEquals(listOf(-1, 0, 0, 1), m(LinkPreview.turnFor(2)))    // mirror left-right
+        assertEquals(listOf(1, 0, 0, -1), m(LinkPreview.turnFor(4)))    // mirror top-bottom
     }
 
     // MARK: the rows that carry it
