@@ -217,3 +217,21 @@ test('kosmos#10009 review 8: a stale board reading does not make an off-roster m
   const fresh = overlay([card('a', { state: 'stopped', running: false })], undefined, { lastAt: now - 2000, pjAt: now });
   assert.equal(fresh.memberPresent(m), true, 'CONTROL: a fresh board card does');
 });
+
+test('kosmos#10009 rebase review 5: every card field the row\'s word, red and dot are read from is laid over (main\'s reportsOff included)', () => {
+  /* A field main adds to stateCopyOf, cardStOf or memberDotClass but not to ONE_STATE_FIELDS splits the agent's own page
+     from the project row (reportsOff, kosmos#10422: "Not reporting" on the page, "Idle" on the row). */
+  const fields = RAW.match(/^const ONE_STATE_FIELDS = (\[[\s\S]*?\]);/m);
+  assert.ok(fields, 'ONE_STATE_FIELDS vanished from web/index.html');
+  const list = [...fields[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]);
+  assert.ok(list.includes('reportsOff'), 'reportsOff is not laid over: a Windows agent reads Not reporting on its page and Idle on the row');
+  for (const name of ['stateCopyOf', 'cardStOf', 'memberDotClass']) {
+    const src = pageFnSource(name);
+    const read = new Set();
+    for (const x of src.matchAll(/\b(?:a|m|card|c|row)\.([A-Za-z]+)\b/g)) read.add(x[1]);
+    for (const x of src.matchAll(/'([A-Za-z]+)' in (?:a|m|card|c|row)\b/g)) read.add(x[1]);
+    assert.ok(read.size > 0, name + ': no field read was found (the pattern no longer matches the page)');
+    const missing = [...read].filter((f) => !list.includes(f));
+    assert.deepEqual(missing, [], name + ' reads fields the overlay never lays over');
+  }
+});
