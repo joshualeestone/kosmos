@@ -65,6 +65,7 @@ test('#10454 review 4: a real roster row reaches the sweep, the record and the p
     const shown = { ...card, name: 'Shown Name' };   // review 5: a board row's name is the SHOWN name, not the folder's
     const agents = kr.agentsOf([shown]);
     assert.deepEqual(agents.map((a) => a.key), [card.sessionName], 'the board row is read by its session name');
+    assert.deepEqual(kr.agentsOf([{ ...card, name: '' }]).map((a) => a.name), [card.sessionName], 'review 6: a row with no name falls back to its session name');
     const dir = fs.mkdtempSync(path.join(SANDBOX, 'tx-'));
     const file = path.join(dir, 's.jsonl');
     fs.writeFileSync(file, '');

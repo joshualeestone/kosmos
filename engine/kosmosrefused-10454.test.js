@@ -271,7 +271,9 @@ test('#10454: a refused kosmos call with no subcommand counts (measured: Claude 
 
 test('#10454 review 4: a kosmos call piped into read-only filters is still one kosmos call; anything else is not', () => {
   assert.equal(kr.kosmosCallOf('kosmos task list fleetbuilders | head -20'), 'task');
-  assert.equal(kr.kosmosCallOf('/Users/u/.local/share/kosmos/bin/kosmos task list p --mine | grep -i open | wc -l'), 'task');
+  assert.equal(kr.kosmosCallOf('/Users/u/.local/share/kosmos/bin/kosmos task list p --mine | tail -5 | wc -l'), 'task');
+  // Review 6: a filter a rule may deny (cat, jq, grep) is not read, so its refusal is never pinned on kosmos.
+  for (const c of ['kosmos task list p | cat', "kosmos task list p --json | jq '.[]'", 'kosmos task list p | grep open']) assert.equal(kr.kosmosCallOf(c), null, c);
   for (const c of ['kosmos task list p | sh', 'kosmos task list p | head; rm -f x', 'kosmos task list p | tee out.txt', 'kosmos post r hi || echo no',
     'kosmos task list p | head > out.txt', 'kosmos task list p | $(echo head)', 'echo hi | kosmos post --stdin r']) assert.equal(kr.kosmosCallOf(c), null, c);
 });
@@ -292,4 +294,8 @@ test('#10454 review 5: an agent that leaves the roster leaves the sweep book', a
   await kr.sweep({ agents: [], now: now + 60000, deps });
   assert.equal(deps.book.agents.has('ada-s'), false);
   assert.equal(deps.book.lists.has('ada-s'), false);
+});
+
+test('#10454 review 6: a <<< here-string is not a heredoc', () => {
+  assert.deepEqual([...kr.kosmosSubsAnywhere('cd d && kosmos reply <<<"hi"\nkosmos post r x')], ['reply', 'post']);
 });
