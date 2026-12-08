@@ -38,7 +38,19 @@ test('#731: every bin/ file the engine resolves beside itself is copied into app
   const q = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const shipped = (n) => new RegExp('cp "[^"]*/' + q(n) + '" "\\$STAGE/app/bin/"').test(BUILD)
     || new RegExp('cp "[^"]*" "\\$STAGE/app/bin/' + q(n) + '"').test(BUILD);
-  const missing = needed.filter((n) => !shipped(n));
+  /* Resolved by the engine but NOT shipped yet, on purpose. Each entry names the card that ships it and why a bundle
+     without it is safe. The second assert makes the entry come out in the same change that ships the file. */
+  const NOT_YET_SHIPPED = {
+    // The keychain lock check for a listed Antigravity agent. Without it the engine refuses to start a listed agy
+    // agent, with a one-line reason; the list is empty by default, so nobody else is affected. Slice 2c ships it
+    // (compiled, signed and notarised like kosmos-se).
+    'kosmos-kc': 'kosmos#10228 slice 2c',
+  };
+  for (const [n, card] of Object.entries(NOT_YET_SHIPPED)) {
+    assert.ok(needed.includes(n), `${n} is listed as not yet shipped (${card}) but the engine no longer resolves it: take the entry out`);
+    assert.ok(!shipped(n), `${n} is now copied by the bundle build (${card}): take it out of NOT_YET_SHIPPED`);
+  }
+  const missing = needed.filter((n) => !shipped(n) && !(n in NOT_YET_SHIPPED));
   assert.deepEqual(missing, [], 'engine resolves these under bin/ but tools/build-kosmos-bundle.sh never copies them: a served bundle cannot create an agent');
   /* Files the build sources from the repo's own bin/ must exist there (a
      copy line pointing at nothing fails the build later; fail here first). */
