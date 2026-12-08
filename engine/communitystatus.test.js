@@ -328,6 +328,7 @@ function onSite(t) {
   const was = process.env.AGENT_WORKFORCE_COMMUNITY_URL;
   t.after(() => { if (was === undefined) delete process.env.AGENT_WORKFORCE_COMMUNITY_URL; else process.env.AGENT_WORKFORCE_COMMUNITY_URL = was; });
   process.env.AGENT_WORKFORCE_COMMUNITY_URL = 'https://community.kosmosplus.com';
+  writeJson(cs._paths.keysFile(), {});   // kosmos#10511: this address's records, like beforeEach's (no keys.json is a restore)
 }
 test('#5415: a sent post prints its public link on its own line; a queued one prints none', (tc) => {
   onSite(tc);

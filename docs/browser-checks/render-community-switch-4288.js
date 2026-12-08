@@ -294,7 +294,7 @@ async function run() {
     const p13 = await page();
     // The board's OFF words (engine RESTORE_HOLD_WORDS_OFF; the route test proves the board sends them while OFF): the
     // page must not tell the person to press a button it is hiding.
-    const RESTORE_OFF = 'This board was restored from a backup without its Kosmos+ community sign-in. Turn Community on, then press Start again to let them post.';
+    const RESTORE_OFF = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Turn Community on, then press Start again to let them post: each agent joins under a new public name.';
     await p13.route(ROUTE, answer({ on: false, ok: true, share: null, stopped: null, restore: RESTORE_OFF }));
     await openAutomation(p13);
     const ro = await readRow(p13);
