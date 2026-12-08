@@ -184,8 +184,8 @@ jobs:
           fi
           echo "mac_runner=$mac" >> "$GITHUB_OUTPUT"
           # #4601: a shell shard joins the node part on the self-hosted Mac only when it is named in the repo variable
-          # KOSMOS_CI_SHELL_SHARDS (any of "1/2", "2/2" and "mac", comma-separated) AND the node part goes there (the same own-code and
-          # kill-switch rules, inherited through $mac). Measured 2026-10-09 (numbers on #4601): a shell shard queued a
+          # KOSMOS_CI_SHELL_SHARDS (any of "1/2", "2/2" and "mac", comma-separated) AND the node part goes there
+          # (the same own-code and kill-switch rules, inherited through $mac). Measured 2026-10-09 (numbers on #4601): a shell shard queued a
           # median 56 to 77 min for macos-latest.
           # #6791: otherwise, the variable unset included, shells 1/2 and 2/2 run on ubuntu-latest: they hold only the
           # test:shell commands measured to pass on Linux (every one not in tools/shell-macos-only.txt), and GitHub's
@@ -304,8 +304,8 @@ jobs:
     # (probe run 39535595626), 238 passed, 8 of them only by skipping their macOS work (probe run 39538876370). The
     # rest run on ubuntu-latest in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
     # tools/shell-macos-only.txt (its header has how many it lists) and run in `shell macOS` on macos-latest. They can
-    # reach the self-hosted Mac only when KOSMOS_CI_SHELL_SHARDS names `mac` (kosmos#10214), under #4601's conditions at
-    # that variable (some shell tests touch launchd and sweep processes by pattern). `shell macOS` also runs
+    # reach the self-hosted Mac only when KOSMOS_CI_SHELL_SHARDS names `mac` AND the node part goes there (kosmos#10214),
+    # under #4601's conditions at that variable (some shell tests touch launchd and sweep processes by pattern). `shell macOS` also runs
     # every syntax-only check (`sh -n` / `bash -n`, about no time), because macOS /bin/sh is bash 3.2 and Linux sh is
     # dash, which accepts shapes bash 3.2 refuses (review 3). A run now holds one hosted macOS runner for test:shell
     # instead of two (none when `mac` is named and routed).
