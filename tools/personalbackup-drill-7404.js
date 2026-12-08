@@ -724,7 +724,8 @@ async function main() {
     // The code both screens show is worked out between the two computers (pair/send), a little after L asks.
     return devs.find((d) => d && typeof d.code === 'string' && d.code !== '') || null;
   }, 240000, 2000);
-  info('K lists as waiting: ' + (waitingL ? JSON.stringify(waitingL).slice(0, 200) : 'nothing'));
+  // Baron's review 5: the pairing code is a secret for its minute; print only that one is there.
+  info('K lists as waiting: ' + (waitingL ? 'device ' + String(waitingL.device_id).slice(0, 12) + ' with a code' : 'nothing'));
   if (waitingL) {
     const a = await http(K.base, 'POST', '/api/remote/devices/allow', { device_id: waitingL.device_id, code: waitingL.code }, SCREEN);
     info('K allows L: ' + a.status + ' ' + a.text.slice(0, 160));
@@ -738,7 +739,14 @@ async function main() {
   let onL = null;
   if (pvL && pvL.json && pvL.json.ticket) onL = await http(L.base, 'POST', '/api/personal-backup/on', { ticket: pvL.json.ticket, accepted: true }, SCREEN);
   info('L preview: ' + (pvL ? pvL.status + ' ' + pvL.text.slice(0, 200) : '-'));
-  info('L on: ' + (onL ? onL.status + ' ' + onL.text.slice(0, 200) : '-'));
+  // Baron's review 5: L's /on answer carries a recovery code on success; mask any code it holds, K's included.
+  const maskCodes = (t) => {
+    let out = String(t);
+    if (code) out = out.split(code).join('[code]');
+    out = out.replace(/"recoveryCode"\s*:\s*"[^"]*"/g, '"recoveryCode":"[code]"');
+    return out;
+  };
+  info('L on: ' + (onL ? onL.status + ' ' + maskCodes(onL.text).slice(0, 200) : '-'));
   const rs = await http(L.base, 'POST', '/api/personal-backup/restore', { code }, SCREEN);
   chk(rs.json && rs.json.ok === true, 'step R1: L takes the recovery code (the backup key is now on L)', rs.status + ' ' + (code ? rs.text.split(code).join('[code]') : rs.text).slice(0, 200));
   let list = null;
