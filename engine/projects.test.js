@@ -3050,6 +3050,11 @@ test('#10066: an agent whose instructions were not written is not pointed at a "
   assert.doesNotMatch(projects.membershipLine(p, 'left', undefined, { told: noFile }), /no longer list it/, 'a failed write still claimed the instructions no longer list it');
   assert.match(projects.membershipLine(p, 'left', undefined, { told: { state: projects.TOLD.TOLD } }), /no longer list it\.$/, 'CONTROL: a told leave lost its clause');
   assert.match(projects.membershipLine(p, 'left'), /no longer list it\.$/, 'CONTROL: a caller with no verdict lost the clause');
+  // "Not tried" is what describe() gives a member with no stored verdict: nothing is known, so it reads as no verdict.
+  const untried = { state: projects.TOLD.NOT_TRIED };
+  assert.equal(projects.membershipLine(p, 'joined', undefined, { told: untried }), projects.membershipLine(p, 'joined'), 'a not-tried verdict was read as a failed write');
+  assert.equal(projects.membershipLine(p, 'left', undefined, { told: untried }), projects.membershipLine(p, 'left'), 'a not-tried verdict changed the leave line');
+  assert.notEqual(projects.membershipLine(p, 'joined', undefined, { told: noFile }), projects.membershipLine(p, 'joined'), 'CONTROL: a failed write reads the same as no verdict, so the two lines above prove nothing');
   // A removed project: the same rule (review after the replay onto main).
   assert.doesNotMatch(projects.membershipLine(p, 'removed', undefined, { told: noFile }), /no longer list it/, 'a failed write on a removed project still claimed the instructions no longer list it');
   assert.match(projects.membershipLine(p, 'removed', undefined, { told: noFile }), /was removed from Kosmos\. Do not post to its room\.$/, 'a removed project lost its room sentence');
