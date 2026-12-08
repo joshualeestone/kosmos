@@ -709,3 +709,19 @@ test('kosmos#9852: inviting into a project, joining one, sharing its code and ma
   // CONTROL: the same day-old sign-in on a route that stays time-bounded is still refused.
   assert.equal(remoteStepUpRefusal({ method: 'POST', headers: full(24 * 3600) }, '/api/remote/second-reset', t, caps), REMOTE_STEP_UP_RECENT);
 });
+
+/* Review 1 (MINOR): REMOTE_RECENT_PATTERNS is empty since kosmos#9852, so nothing fed a pattern through its check. One
+   pushed for the length of this test must bound its route, and be gone after. */
+test('kosmos#9852: a path pattern added to the time-bounded list still bounds its route', () => {
+  const S = require('./server');
+  assert.deepEqual(S.REMOTE_RECENT_PATTERNS, [], 'the pattern list is no longer empty: name the route in the plan');
+  const t = now();
+  const caps = new Set(['session-headers']);
+  const old = { method: 'POST', headers: { ...VIA_PLUS, 'x-kosmos-session-iat': String(t - 24 * 3600), 'x-kosmos-session-second': '1' } };
+  assert.equal(remoteStepUpRefusal(old, '/api/project/p1/webhooks', t, caps), null, 'CONTROL: unbounded before');
+  S.REMOTE_RECENT_PATTERNS.push(/^\/api\/project\/[^/]+\/webhooks$/);
+  try {
+    assert.equal(remoteStepUpRefusal(old, '/api/project/p1/webhooks', t, caps), REMOTE_STEP_UP_RECENT, 'a pattern on the list did not bound its route');
+  } finally { S.REMOTE_RECENT_PATTERNS.length = 0; }
+  assert.equal(remoteStepUpRefusal(old, '/api/project/p1/webhooks', t, caps), null);
+});

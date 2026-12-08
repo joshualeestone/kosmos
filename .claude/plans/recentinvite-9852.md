@@ -25,8 +25,10 @@ enrolment and company start; own-allow and own-confirm (a sealed room's key to a
 Untouched: allowing a new device (remoteAllowCheck), ticket minting, and a ticket window still needing its own code.
 
 ## The call
-- One project, undone by removing (the invitee, the joined room, the code, the webhook): an owner's action under the
-  ruling. Rejected: a ticket window passing with no code of its own (it carries no proof the person is at the laptop,
+- A NAMED party into ONE project (the invitee, the joined room, the code, the webhook): an owner's action under the
+  ruling. Said plainly (review 1): the party sees the room and, if sealed, its key; what it posts there this computer's
+  agents may act on, with their shells; removing it stops that from then on and undoes nothing read or done. That is
+  the reach making an agent already has, also off the bound. Rejected: a ticket window passing with no code of its own (it carries no proof the person is at the laptop,
   the one thing a stolen session lacks); dropping the bound everywhere (the kept routes change who owns the account or
   the computer); raising 12 minutes to a day (still a timer he hits).
 - Weakest premise: "undone by removing" for an invite. Once accepted, the invitee has read the project until removed.
@@ -40,3 +42,23 @@ day and a year old, and still refuse no second step and a time from the future; 
 on each, and a code typed 11 hours earlier in that window opens each (controls: the same window on second-reset still
 refused; another window with the same cookie still asked). Mutation: invite put back on the bound; three tests red.
 No web/, ios/, relay or package.json change.
+
+## Review 1 (Opus, 12-08): not ready; 2 MAJOR, 2 MINOR, 1 NIT
+- MAJOR, decided against the suggested fix: Splinter's 12-03 ruling (REMOTE_STEP_UP_OUTLIVES) says what lets another
+  party in asks a code from the last ten minutes, so the reviewer asked to put the four routes there. That is the wall
+  Josh hit at 09:24 and his 11-19 ruling removes; Splinter accepted the owner-action design at 09:28 today, which
+  overrides 12-03 for these four. Fixed: that override is now written at REMOTE_STEP_UP_OUTLIVES and at
+  REMOTE_RECENT_ONLY, so neither comment is false.
+- MAJOR, fixed in words: "one project, undone by removing" understated it. Join and webhooks put this computer's agents
+  at an outside party's posts, and an invitee to a sealed room is sent its key. The comment and the call above now say
+  what is handed over. The reviewer's inversion: own-allow (the key to one of the owner's own computers) stays bounded
+  while invite (the key to a person) does not. Kept, with the reason now written: own-allow lets in a COMPUTER that reads
+  the room as one of the owner's own, which nobody in the room sees; an invitee is a named member everyone sees.
+  Weakest premise added: that being seen in the room is the difference that matters. What would change my mind: a way
+  an invitee reads a sealed room without appearing in it.
+- MINOR, fixed: a test now pushes a pattern onto the (now empty) REMOTE_RECENT_PATTERNS and checks it bounds its route,
+  and pins the list empty. REMOTE_RECENT_PATTERNS exported for it.
+- MINOR, accepted: the other test's size check (>= 10) adds nothing beside the exact pin of 10.
+- NIT, accepted: docs/browser-checks/render-fedinvreturn-8938.js names "refused for a fresh sign-in"; that flow still
+  happens (a sign-in with no second step), only the words are dated. Left for a browser-check change.
+The eleven files: 217/217.
