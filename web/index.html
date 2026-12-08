@@ -50605,7 +50605,7 @@ function paintDetailState(card) {
       if (b && b.dataset.restartAgent !== a.sessionName) b.dataset.restartAgent = a.sessionName;
     }
   }
-  /* kosmos#10375: this agent's supervisor started before Kosmos last updated (the card's own field, never a sentence
+  /* kosmos#10375: this agent's supervisor started on another Kosmos version (the card's own field, never a sentence
      read). Not beside "Start this agent" or the sign-in button: those states have their own remedy. Written only when
      it changes (this runs every poll). */
   const oldCode = document.getElementById('d-oldcode');

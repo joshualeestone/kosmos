@@ -1,7 +1,7 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits
 /**
- * kosmos#10375: an agent whose supervisor started before Kosmos last updated (card.olderCode) gets one sentence on its
+ * kosmos#10375: an agent whose supervisor started on another Kosmos version (card.olderCode) gets one sentence on its
  * page and the shared Restart, like #5333's lost link. The block is cut out of paintDetailState and RUN against a stub
  * document; the markup, the empty-message rule, the clear-on-open and the detail rail are source pins.
  *   node --test web.oldercode-10375.test.js
