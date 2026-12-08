@@ -17,8 +17,7 @@ and by the relay standing check (auth.rs retired_refusal, kosmos#6390). A signed
 - server.js: GET /api/federation/own-allowed adds openToAccount: true only when true, so every other answer keeps
   its exact shape (server.ownremove-7028 pins { computers: [] }).
 - web/index.html: FED_OWN carries openToAccount by the list's miss rule; fedOwnHtml, when the list is empty and the
-  room is open, says: "While nobody from outside your account is in this project, every computer on your Kosmos+
-  account can read it. Allowing a computer only lets it post here. To keep a computer out, remove it on your account
+  room is open, says: "Every computer on your Kosmos+ account can read this project. Allowing a computer only lets it post here. To keep a computer out, remove it on your account
   page: it stops reading within about ten minutes, and what it already read stays on it." fedOwnSig includes the flag;
   fedOwnOpenKept states the miss rule once.
 - Review 1 (Opus): copy (no "signed in", which reads as "sign out to keep it out"; "Allowing a computer" instead of a
@@ -38,3 +37,9 @@ own-allowed: 447/447 across 16 files.
 No BLOCKER or MAJOR. Fixed: the grace citation (kosmos#6636), and a pin that fedOwnLoad passes (allowedAns, prev,
 allowedMissed) in that order and stores the flag. Left as named: ownOpenToAccount on an unreadable room is not tested
 (ownerClearRoom answers false when the room state cannot be read, so the line is not shown, the safe side).
+
+## Review 3 (Opus)
+No BLOCKER or MAJOR. Confirmed: unreadable rooms or links records answer false. Fixed: the clause "While nobody from
+outside your account is in this project" is dropped (an old room with pre-#3728 guests later shared with own computers
+could still show the line, and the clause would read as a promise); a test for a sealing invite in flight (stashed,
+link not yet marked), with its open control first.

@@ -19,7 +19,7 @@ const BASE = { project: 'p1', waiting: [], allowed: [], code: null, pending: fal
 test('#10498: an unsealed room open to the account says who reads it and what keeps a computer out', () => {
   const { html } = render({ ...BASE, openToAccount: true });
   assert.match(html, /Your other computers in this room/);
-  assert.match(html, /every computer on your Kosmos\+ account can read it\. Allowing a computer only lets it post here\./);
+  assert.match(html, /Every computer on your Kosmos\+ account can read this project\. Allowing a computer only lets it post here\./);
   assert.match(html, /To keep a computer out, remove it on your account page: it stops reading within about ten minutes, and what it already read stays on it\./);
   assert.doesNotMatch(html, /\bMac\b/);
 });

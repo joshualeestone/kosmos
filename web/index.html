@@ -94533,10 +94533,11 @@ function fedOwnHtml() {
   } else if (o.openToAccount) {
     /* kosmos#10498: an unsealed room shared with the person's other computers keeps no list (any computer of the account
        can read it), so where the list would be the screen says who can read it and what keeps one out, rather than
-       showing nothing, which reads as "nobody". "Within about ten minutes": a computer already seated keeps its room ticket
+       showing nothing, which reads as "nobody". It does not say nobody from outside is in: an old room whose guests came
+       before sealing (#3728) and was later shared with own computers could still show it. "Within about ten minutes": a computer already seated keeps its room ticket
        (FED_ROOM_TICKET, 300 s) plus up to one more lifetime of grace (kosmos#6636, kosmos-relay crates/e2e/tests/federation.rs) after it is removed. */
     h += '<h4 class="fedout-h">Your other computers in this room</h4>'
-      + '<p class="fhint">While nobody from outside your account is in this project, every computer on your Kosmos+ account can read it. Allowing a computer only lets it post here. To keep a computer out, remove it on your account page: it stops reading within about ten minutes, and what it already read stays on it.</p>';
+      + '<p class="fhint">Every computer on your Kosmos+ account can read this project. Allowing a computer only lets it post here. To keep a computer out, remove it on your account page: it stops reading within about ten minutes, and what it already read stays on it.</p>';
   }
   // A press's sentence stays while the section still shows what the press left (fedOwnLoad clears it on a change),
   // including when the press emptied the section (the last computer allowed, the key taken).
