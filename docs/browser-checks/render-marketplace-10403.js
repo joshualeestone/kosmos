@@ -214,8 +214,9 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(250);
     chk((await shown(page, 'cstep-marketteam')) && (await page.evaluate(() => document.getElementById('mk-team-title').textContent)) === 'Sales Team', `${name}: the team step's Back returns to the team's detail`);
 
-    // A workflow team on a page without guided setup (main until #10405) still adds, through the team step.
-    await page.evaluate(() => { delete window.guidedSetupOpen; window.__calls = []; });
+    // A workflow team on a page without guided setup still adds, through the team step. guidedSetupOpen is declared on
+    // the page since #10405, and a declared global cannot be deleted, so the arm sets it to undefined.
+    await page.evaluate(() => { window.guidedSetupOpen = undefined; window.__calls = []; });
     await page.click('#mk-back');
     await page.waitForTimeout(150);
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
@@ -268,7 +269,7 @@ const screen = (page) => page.evaluate(() => {
       document.getElementById('team-seeded-go').click();
     });
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books']]), `${name}: from scratch, a workflow team goes through guided setup`, JSON.stringify(await page.evaluate(() => window.__calls)));
-    await page.evaluate(() => { window.__gsBack(); delete window.guidedSetupOpen; });
+    await page.evaluate(() => { window.__gsBack(); window.guidedSetupOpen = undefined; });
     await page.waitForTimeout(200);
     chk(await shown(page, 'cstep-team'), `${name}: guided setup's Back returns to the Team step`);
     await page.click('#create-path-back');
