@@ -121,3 +121,12 @@ test('room search finds an outside row by the name it shows and by the owner\'s 
   assert.deepEqual(f('dana'), ['two']);
   assert.deepEqual(f('someone who joined'), [], 'a row is found by words it no longer shows');
 });
+
+test('copying an outside message leaves out the owner\'s label, as it does the name and the tag', () => {
+  // msgCopyText reads an outside row from the DOM (no record behind it) and removes the furniture by class.
+  const fn = PAGE.slice(PAGE.indexOf('function msgCopyText(row)'), PAGE.indexOf('async function msgClipboard('));
+  const sel = (fn.match(/c\.querySelectorAll\('([^']*\.msg-ext-tag[^']*)'\)\.forEach\(\(n\) => n\.remove\(\)\)/) || [])[1];
+  assert.ok(sel, 'the removal list was not found in msgCopyText');
+  for (const cls of ['.msg-nm', '.msg-ext-tag', '.msg-ext-as']) assert.ok(sel.split(/,\s*/).includes(cls), cls + ' is not removed when copying: ' + sel);
+  assert.match(ext({ from: 'Dana Ruiz', invited_as: 'Scout' }), /class="msg-ext-as"/, 'the class the copy removes is not the one the row draws');
+});

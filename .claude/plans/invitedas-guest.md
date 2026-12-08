@@ -41,3 +41,8 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
   unnamed guest is listed as "someone who joined" --> NOT CHANGED HERE: server.js, filed as a follow-up card.
 - [NIT] agent-facing room text (server.js) keeps the sender's own name: deliberate, the label is the owner's private
   note and agents read the claim. [NIT] test helper renamed pageFns.
+
+## Review round 3 (sonnet)
+- [WARNING] copying an outside message (msgCopyText reads it from the DOM) would carry "invited as <label>" into the
+  paste, the owner's private label included --> FIXED: .msg-ext-as is in the removal list; a test pins it (mutant: red).
+- [NIT] the block toast line is not exercised by a test (an async route answer); left, stated here.
