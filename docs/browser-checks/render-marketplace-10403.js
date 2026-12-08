@@ -192,9 +192,14 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
     chk(det.title === 'Bookkeeping Team' && det.members === 3 && /Keeps your books/.test(det.wf) && /3 in all/.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
-    await page.evaluate(() => { window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key, typeof onBack]); }; });
+    await page.evaluate(() => { window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key, typeof onBack]); window.__mkGsBack = onBack; }; });
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books', 'function']]), `${name}: Add on a workflow team opens guided setup with a Back`, JSON.stringify(await page.evaluate(() => window.__calls)));
+    // Guided setup's own Back (the closure Add hands it): back to this team's page, on the Team path. guidedSetupOpen opens
+    // New Agent afresh, which clears the path, so the closure puts it back (review); the stub clears it the same way here.
+    const gsBack = await page.evaluate(() => { CREATE_PATH = null; window.__mkGsBack(); return { path: CREATE_PATH, title: document.getElementById('mk-team-title').textContent }; });
+    chk((await shown(page, 'cstep-marketteam')) && gsBack.path === 'team' && gsBack.title === 'Bookkeeping Team', `${name}: guided setup's Back returns to the team's page, on the Team path`, JSON.stringify(gsBack));
+    await page.waitForTimeout(250);
     await page.click('#mk-back');
     await page.waitForTimeout(150);
     const focus = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
