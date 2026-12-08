@@ -109,6 +109,14 @@ run (Ruling 3, 12-06 15:29).
 - If neither the engine nor its store can load, node cannot read the list, says nothing final (no E), and the shell
   reads the list at its default path and stops an agent it names.
 
+## Costs said plainly (review 13)
+
+- The lock check holds at the moment of the start, not for the agent's whole run: if the keychain locked afterwards, a
+  write could still raise a dialog. The measured login-named keychain does not lock when told to, which is why this is
+  accepted; it is the same premise as the weakest one below.
+- A keychain already at the own home's path is used as it is (review 8's comment). So a program running as the person
+  could put one there first and read the agent's sign-in from it, the same exposure as the empty password above.
+
 ## Not done here
 
 - The signed-in agy run: it waits for a throwaway computer (Ruling 3).
