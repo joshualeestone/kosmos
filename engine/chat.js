@@ -485,8 +485,11 @@ function tmux(args) {
       err: 'this copy of Kosmos is running without permission to touch agents',
     };
   }
+  // kosmos#10529: stderr piped, never echoed. With no `stdio`, execFileSync also writes the child's stderr to the board's
+  // own, so a board with no agents logged tmux's "no server running" every two seconds (43 MB in 13 days). The error
+  // still carries it (e.stderr), so what callers read is unchanged.
   try {
-    return { ran: true, spawnFailed: false, status: 0, out: execFileSync(tmuxBin(), args, { encoding: 'utf8', timeout: 5000 }), err: '' };
+    return { ran: true, spawnFailed: false, status: 0, out: execFileSync(tmuxBin(), args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }), err: '' };
   } catch (e) {
     const code = e && typeof e.status === 'number' ? e.status : null;
     return {
