@@ -1,0 +1,107 @@
+#!/bin/bash
+# kosmos#10534: tools/check-bundle-names.sh, the cheap half of the release's bundle check (step 4b), with no build.
+# The arms build a small Kosmos tree in a temp folder, with this checkout's own tools/lib/release-freeze.sh (so the
+# demanded set is the real function's) and a short build script written in the real one's own line shapes.
+# The last arms run the check on this checkout itself and read its wiring in tools/release.sh.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+REPO="$PWD"
+FAILS=0; ok(){ echo "PASS  $1"; }; bad(){ echo "FAIL  $1"; FAILS=$((FAILS+1)); }
+T="$(mktemp -d "${TMPDIR:-/tmp}/bundle-names-10534.XXXXXX")"; trap 'rm -rf "$T"' EXIT
+
+# A fresh tree at $T/$1: one engine file, one web file, the command, the hook, and a build that makes all of them.
+tree() {
+  local d="$T/$1"; rm -rf "$d"; mkdir -p "$d/engine" "$d/web" "$d/install" "$d/bin" "$d/tools/lib"
+  cp "$REPO/tools/lib/release-freeze.sh" "$d/tools/lib/"
+  printf '{"version":"9.9.9"}\n' > "$d/package.json"
+  printf 'require("./engine/a.js");\n' > "$d/server.js"
+  printf 'module.exports = 1;\n' > "$d/engine/a.js"
+  printf 'test\n' > "$d/engine/a.test.js"
+  printf '<html></html>\n' > "$d/web/index.html"
+  printf '#!/bin/sh\n' > "$d/install/kosmos"; printf '#!/bin/sh\n' > "$d/install/kosmos-report-hook.sh"
+  cat > "$d/tools/build-kosmos-bundle.sh" <<'BUILD_END'
+#!/usr/bin/env bash
+STAGE="$OUT/kosmos-bundle"
+cp "$REPO/server.js" "$REPO/package.json" "$STAGE/app/"
+mkdir -p "$STAGE/app/engine" "$STAGE/app/bin"
+for f in "$REPO"/engine/*.js; do
+  case "$f" in *.test.js) ;; *) cp "$f" "$STAGE/app/engine/" ;; esac
+done
+cp -R "$REPO/web" "$STAGE/app/web"
+cp "$REPO/install/kosmos" "$STAGE/bin/kosmos"
+cp "$REPO/install/kosmos-report-hook.sh" "$STAGE/app/bin/kosmos-report-hook.sh"
+BUILD_END
+  printf '%s' "$d"
+}
+# Run the check on a tree; leaves its exit status in RC and its output in OUT.
+run() { OUT="$(bash "$REPO/tools/check-bundle-names.sh" "$1" 2>&1)"; RC=$?; }
+# The engine names a file under bin/ by path, as engine/keychainwall.js named kosmos-kc.
+engine_names() { printf "const p = require('path').join(__dirname, '..', 'bin', '%s');\n" "$2" > "$1/engine/names-$2.js"; }
+# Take every line holding a fixed string out of the tree's build script.
+drop_line() { grep -vF -e "$2" "$1/tools/build-kosmos-bundle.sh" > "$1/tools/b.tmp"; mv "$1/tools/b.tmp" "$1/tools/build-kosmos-bundle.sh"; }
+
+d="$(tree whole)"; run "$d"
+[ "$RC" = 0 ] && ok "a tree whose build makes every demanded file passes" || bad "a whole tree was refused (rc=$RC): $OUT"
+
+# The card's own case, and its control.
+d="$(tree named)"; engine_names "$d" newtool; run "$d"
+{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/bin/newtool'; } && ok "an engine file names bin/newtool and no build line makes it: refused, and it is named" || bad "a bin file no build makes was not refused by name (rc=$RC): $OUT"
+printf '%s' "$OUT" | grep -qF 'step 4b' && ok "the refusal says what it would have cost: a cut refused at step 4b" || bad "the refusal does not mention step 4b: $OUT"
+echo 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 0 ] && ok "control: the same engine line plus a cp of that name into app/bin passes" || bad "a named and copied bin file was refused (rc=$RC): $OUT"
+
+d="$(tree compiled)"; engine_names "$d" newtool
+echo 'swiftc -O "$REPO/native-x/main.swift" -o "$STAGE/app/bin/newtool" 2>&1 | sed "s/^/    /"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 0 ] && ok "a file the build compiles to its exact path passes" || bad "a compiled bin file was refused (rc=$RC): $OUT"
+
+d="$(tree commented)"; engine_names "$d" newtool
+echo '  # cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 1 ] && ok "a build line that is only a comment does not count" || bad "a commented-out build line passed (rc=$RC): $OUT"
+
+d="$(tree prefix)"; engine_names "$d" newtool
+echo 'cp "$REPO/bin/newtool-helper" "$STAGE/app/bin/newtool-helper"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 1 ] && ok "a longer name that starts the same does not count (newtool-helper is not newtool)" || bad "a name prefix passed (rc=$RC): $OUT"
+echo 'cp "$REPO/bin/xnewtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 1 ] && ok "a name that only ends the same does not count (xnewtool is not newtool)" || bad "a name suffix passed (rc=$RC): $OUT"
+
+d="$(tree otherdir)"; engine_names "$d" newtool
+echo 'cp "$REPO/bin/newtool" "$STAGE/app/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 1 ] && ok "a copy of that name into another folder does not count" || bad "a copy into the wrong folder passed (rc=$RC): $OUT"
+
+# The other sources of the demanded set: each dropped build line is a refusal.
+d="$(tree noweb)"; drop_line "$d" 'cp -R "$REPO/web"'; run "$d"
+{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/web/index.html'; } && ok "the web copy line dropped: refused, naming a web file" || bad "a build with no web copy passed (rc=$RC): $OUT"
+d="$(tree noloop)"; drop_line "$d" 'cp "$f" "$STAGE/app/engine/"'; run "$d"
+{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/engine/a.js'; } && ok "the engine copy loop dropped: refused, naming an engine file" || bad "a build with no engine loop passed (rc=$RC): $OUT"
+d="$(tree noserver)"; drop_line "$d" '"$REPO/server.js"'; run "$d"
+{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/server.js' && printf '%s' "$OUT" | grep -qF 'app/package.json'; } && ok "the server.js and package.json copy dropped: refused, naming both" || bad "a build that copies no server.js passed (rc=$RC): $OUT"
+d="$(tree nocmd)"; drop_line "$d" '"$STAGE/bin/kosmos"'; run "$d"
+{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qxF '   no build line makes it (the tree and the app need it): bin/kosmos'; } && ok "the command's copy dropped: refused, naming bin/kosmos" || bad "a build that makes no bin/kosmos passed (rc=$RC): $OUT"
+d="$(tree keys)"; printf '{}\n' > "$d/engine/service-keys.json"; run "$d"
+{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/engine/service-keys.json'; } && ok "a tree with a service key set and no staging call: refused" || bad "an unstaged service key set passed (rc=$RC): $OUT"
+echo 'kosmos_stage_service_keys "$REPO" "$STAGE/app/engine" || exit 1' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 0 ] && ok "control: with the staging call it passes" || bad "a staged service key set was refused (rc=$RC): $OUT"
+
+# The question that cannot be asked is a 2, never a pass.
+mkdir -p "$T/empty"; run "$T/empty"
+[ "$RC" = 2 ] && ok "a folder that is not a Kosmos tree: exit 2" || bad "a non-tree did not exit 2 (rc=$RC): $OUT"
+d="$(tree nobuild)"; rm -f "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 2 ] && ok "a tree with no build script: exit 2" || bad "a tree with no build script did not exit 2 (rc=$RC): $OUT"
+d="$(tree allcomment)"; printf '# nothing\n' > "$d/tools/build-kosmos-bundle.sh"; run "$d"
+[ "$RC" = 2 ] && ok "a build script of comments only: exit 2" || bad "a comment-only build script did not exit 2 (rc=$RC): $OUT"
+run "$T/does-not-exist"
+[ "$RC" = 2 ] && ok "a tree that does not exist: exit 2" || bad "a missing tree did not exit 2 (rc=$RC): $OUT"
+
+# This checkout. Its count must be the real tree's, not a handful: a check that read an empty set would pass too.
+run "$REPO"
+[ "$RC" = 0 ] && ok "this checkout: every demanded file is made by a build line" || bad "this checkout would be refused at step 4b (rc=$RC): $OUT"
+n="$(printf '%s' "$OUT" | sed -n 's/^check-bundle-names: all \([0-9][0-9]*\) files.*/\1/p')"
+{ [ -n "$n" ] && [ "$n" -gt 100 ]; } && ok "this checkout: the check judged $n files" || bad "this checkout: the check judged '${n:-none}' files, expected hundreds: $OUT"
+
+# The cut asks at its start, before anything is bumped or built, and refuses on any answer but 0.
+s1="$(grep -n 'tools/check-bundle-names.sh' tools/release.sh | grep -v '^[0-9]*:[[:space:]]*#' | head -1 | cut -d: -f1)"
+s2="$(grep -n '^step "== 2\. the version' tools/release.sh | head -1 | cut -d: -f1)"
+{ [ -n "$s1" ] && [ -n "$s2" ] && [ "$s1" -lt "$s2" ]; } && ok "release.sh runs the check before step 2 (line ${s1:-none} before ${s2:-none})" || bad "release.sh does not run the check before step 2 (check at '${s1:-none}', step 2 at '${s2:-none}')"
+
+echo
+if [ "$FAILS" -eq 0 ]; then echo "all bundle-names checks passed"; else echo "$FAILS bundle-names check(s) FAILED"; exit 1; fi
