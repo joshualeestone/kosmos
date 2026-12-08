@@ -127,9 +127,29 @@ function kosmosSubsAnywhere(cmd) {
   const out = new Set();
   if (typeof cmd !== 'string' || cmd.length > 100000) return out;
   cmd = withoutHeredocBodies(cmd);   // review 5: a card body quoting `kosmos post ...` is text, not a call
-  const re = /(?:^|[;&|(\n`]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:\S*\/)?kosmos\s+(?:-\S+\s+)*([a-z][a-z-]{0,30})\b/gi;
-  let m;
-  while ((m = re.exec(cmd)) !== null) out.add(m[1].toLowerCase());
+  /* Review 7: one pass, quote-aware. A separator (; | & ( ) a newline, a backtick, $( ) splits only OUTSIDE quotes, so a
+     grep pattern or a commit message that only mentions `kosmos post` is text, and the cost is linear in the length
+     (the regex this replaces went quadratic on long separator-dense inline code: 2 s at 100k characters). */
+  const take = (seg) => {
+    const words = seg.trim().split(/\s+/);
+    let i = 0;
+    while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
+    const prog = words[i];
+    if (!prog || !(prog === 'kosmos' || /\/kosmos$/.test(prog))) return;
+    const sub = words.slice(i + 1).find((w) => w && !w.startsWith('-'));
+    out.add(typeof sub === 'string' && /^[a-z][a-z-]{0,30}$/i.test(sub) ? sub.toLowerCase() : '');
+  };
+  let seg = '';
+  let q = null;
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (q) { if (ch === q) q = null; else if (ch === '\\' && q === '"') i++; else seg += ch; continue; }
+    if (ch === "'" || ch === '"') { q = ch; continue; }
+    if (ch === '\\') { i++; continue; }
+    if (/[;|&()\n`]/.test(ch) || (ch === '$' && cmd[i + 1] === '(')) { take(seg); seg = ''; continue; }
+    seg += ch;
+  }
+  take(seg);
   return out;
 }
 
@@ -288,7 +308,7 @@ async function sweep({ agents, now, deps = {} }) {
       /* First seen on the board's first sweep: from its end (no backlog). First seen later (a session that began since):
          from its start, but never more than LATE_TAIL from its end (review 2: a long resumed session read whole in one
          tick), so a cut first line is skipped as unparseable and its call, if any, is simply not seen. */
-      if (!e) { e = { offset: first ? st.size : Math.max(0, st.size - LATE_TAIL), calls: new Map(), listed: at, coldUntil: 0 }; book.files.set(f, e); }
+      if (!e) { e = { offset: Math.max(0, st.size - LATE_TAIL), calls: new Map(), listed: at, coldUntil: 0 }; book.files.set(f, e); }
       if (at - st.mtimeMs > RECENT_MS) { e.coldUntil = at + COLD_RECHECK_MS; continue; }
       if (st.size === e.offset || budget <= 0) continue;
       const r = readFrom(f, e.offset, budget);
@@ -296,7 +316,10 @@ async function sweep({ agents, now, deps = {} }) {
       budget -= r.read;
       e.offset = r.next;
       const sc = scanText(r.text, e.calls);
-      for (const h of sc.refused) if (h.at !== null && at - h.at < FRESH_MS) refused.push(h);
+      /* Review 7: a board restart clears every own-bounds record (ownbounds.clearAll), and an agent that was refused
+         usually stops trying, so the first sweep raises a refusal up to FORGET_MS old again from the transcript's tail
+         (its push is held by the push file, so the phone is not told twice). Later sweeps raise only fresh ones. */
+      for (const h of sc.refused) if (h.at !== null && at - h.at < (first ? FORGET_MS : FRESH_MS)) refused.push(h);
       through.push(...sc.through);
     }
     let rec = book.agents.get(a.key);
