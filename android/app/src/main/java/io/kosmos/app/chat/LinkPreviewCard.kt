@@ -97,14 +97,18 @@ fun LinkPreviewUnder(preview: LinkPreview.Preview, pictures: LinkPreviewPictures
                      modifier: Modifier = Modifier) {
     val path = preview.image
     // Only this card's own picture and the drop count are read, so a change to another card's picture does not redraw
-    // this one. The 12 kept are the newest asked for: more than 12 picture cards composed at once would push each other
-    // out and fetch again (the iPhone's cap, kept; a phone's chat composes far fewer).
+    // this one.
     val store = pictures?.store?.collectAsState()
     val picture by remember(store, path) { derivedStateOf { path?.let { store?.value?.kept?.get(it) } } }
     val generation by remember(store) { derivedStateOf { store?.value?.generation ?: 0 } }
     if (pictures != null && path != null) {
+        // Counted on screen while drawn, so a picture in view is never the one pushed out (LinkPreview.Pictures.keep).
+        DisposableEffect(pictures, path) {
+            pictures.onScreen(path)
+            onDispose { pictures.offScreen(path) }
+        }
         val held = picture != null
-        LaunchedEffect(path, generation, held) { if (!held) pictures.want(path) }
+        LaunchedEffect(pictures, path, generation, held) { if (!held) pictures.want(path) }
     }
     val uris = LocalUriHandler.current
     LinkPreviewCard(preview, picture, width, colors,
@@ -117,9 +121,11 @@ fun DropPicturesOnLowMemory(pictures: LinkPreviewPictures) {
     val context = LocalContext.current.applicationContext
     DisposableEffect(context, pictures) {
         val callbacks = object : ComponentCallbacks2 {
+            // Only while running short (RUNNING_LOW, RUNNING_CRITICAL), as the iPhone's memory warning: not UI_HIDDEN or the
+            // background levels, so going to the background and back does not blank every card.
             override fun onTrimMemory(level: Int) {
                 @Suppress("DEPRECATION")
-                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) pictures.drop()
+                if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) pictures.drop()
             }
             override fun onConfigurationChanged(newConfig: Configuration) {}
             @Deprecated("Deprecated in Java")
@@ -157,7 +163,9 @@ class LinkPreviewPictures(
             // store is then not written at all.
             val (answer, pic) = withContext(Dispatchers.IO) {
                 try {
-                    val request = LinkPreview.imageRequest(mac, path, cookie()) ?: return@withContext LinkPreview.Answer.SETTLED to null
+                    val c = cookie()
+                    val request = LinkPreview.imageRequest(mac, path, c)
+                        ?: return@withContext (if (LinkPreview.noSessionYet(mac, path, c)) LinkPreview.Answer.RETRY else LinkPreview.Answer.SETTLED) to null
                     val got = fetch(request, LinkPreview.pictureMaxBytes)
                     when (val a = LinkPreview.pictureAnswer(got.status, got.contentType, got.bytes, got.oversize)) {
                         LinkPreview.Answer.TAKE -> decode(got.bytes!!)?.let { LinkPreview.Answer.TAKE to it } ?: (LinkPreview.Answer.SETTLED to null)
@@ -176,6 +184,9 @@ class LinkPreviewPictures(
     }
 
     fun drop() { _store.value = _store.value.dropped() }
+
+    fun onScreen(path: String) { _store.value = _store.value.onScreen(path) }
+    fun offScreen(path: String) { _store.value = _store.value.offScreen(path) }
 
     private fun decode(bytes: ByteArray): ImageBitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

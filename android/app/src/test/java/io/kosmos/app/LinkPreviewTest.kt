@@ -111,6 +111,7 @@ class LinkPreviewTest {
         assertEquals(1, LinkPreview.sampleSize(900, 900))
         assertEquals(2, LinkPreview.sampleSize(1200, 800))
         assertEquals(4, LinkPreview.sampleSize(600, 3000))
+        assertEquals(4, LinkPreview.sampleSize(1801, 10))   // BitmapFactory rounds up: 1801 at 2 would be 901
         assertEquals(1, LinkPreview.sampleSize(0, 100))
         for ((w, h) in listOf(4032 to 3024, 901 to 10, 10 to 7200)) assertTrue(maxOf(w, h) / LinkPreview.sampleSize(w, h) <= 900)
     }
@@ -172,7 +173,7 @@ class LinkPreviewTest {
         assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(0, null, null, oversize = false))
         assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(503, "text/html", null, oversize = false))
         assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(200, "text/html", img, oversize = false))
-        assertEquals(LinkPreview.Answer.RETRY, LinkPreview.pictureAnswer(200, "image/jpeg", ByteArray(0), oversize = false))
+        assertEquals(LinkPreview.Answer.SETTLED, LinkPreview.pictureAnswer(200, "image/jpeg", ByteArray(0), oversize = false))   // as one that will not decode
         // And never after a refusal or a picture over the cap: the same bytes would come again.
         assertEquals(LinkPreview.Answer.SETTLED, LinkPreview.pictureAnswer(404, "text/plain", null, oversize = false))
         assertEquals(LinkPreview.Answer.SETTLED, LinkPreview.pictureAnswer(403, null, null, oversize = false))
@@ -189,16 +190,49 @@ class LinkPreviewTest {
         assertEquals("::1", LinkPreview.hostOf("http://[::1]/"))
         assertEquals("example.com", LinkPreview.hostOf("https://example.com:/"))   // an empty port is no port
         assertEquals("example.com", LinkPreview.hostOf("https://example.com?q=1"))
+        assertEquals("example.com:80", LinkPreview.hostOf("http://example.com:0080/"))   // Swift's port is a number
+        assertEquals("example.com", LinkPreview.hostOf("https://example.com/a b"))   // whitespace after the host is not the host
     }
 
     @Test fun addressesWithNoHostAreNone() {
         assertNull(LinkPreview.hostOf("https:///nohost"))
         assertNull(LinkPreview.hostOf("https://exa mple.com/"))
+        assertNull(LinkPreview.hostOf("https://example.com:99999999999/"))
         assertNull(LinkPreview.hostOf("https://example.com:80a/"))
         assertNull(LinkPreview.hostOf("not an address"))
         assertNull(LinkPreview.hostOf("http://[::1/"))
         // A card is drawn for an underscore host, as on the iPhone.
         assertNotNull(LinkPreview.parse(raw("url" to "https://my_host.example.com/x", "title" to "T")))
+    }
+
+    @Test fun aPictureOnScreenIsNeverPushedOut() {
+        // More picture cards on screen than the cap: none of them is pushed out (they would refetch each other in a loop).
+        var s = LinkPreview.Pictures<Int>()
+        for (i in 0 until 14) s = s.onScreen("p$i")
+        for (i in 0 until 14) s = s.asking("p$i").keep("p$i", i, since = 0)
+        assertEquals(14, s.kept.size)
+        for (i in 0 until 14) assertFalse(s.wants("p$i"))
+        // Once they leave the screen, the next keep brings it back to the cap, oldest first.
+        for (i in 0 until 14) s = s.offScreen("p$i")
+        s = s.keep("p14", 14, since = 0)
+        assertEquals(12, s.kept.size)
+        assertFalse("p0" in s.kept)
+        assertTrue(s.shown.isEmpty())
+    }
+
+    @Test fun aDropKeepsWhatIsOnScreenCounted() {
+        val s = LinkPreview.Pictures<Int>().onScreen("a").onScreen("a").dropped()
+        assertEquals(2, s.shown["a"])
+        assertEquals(1, s.offScreen("a").shown["a"])
+        assertNull(s.offScreen("a").offScreen("a").shown["a"])
+    }
+
+    @Test fun noSessionYetIsAskedAgainAndTheOtherRefusalsAreNot() {
+        assertTrue(LinkPreview.noSessionYet("https://studio.kosmosplus.com/", pic, null))
+        assertTrue(LinkPreview.noSessionYet("https://studio.kosmosplus.com/", pic, ""))
+        assertFalse(LinkPreview.noSessionYet("https://studio.kosmosplus.com/", pic, "abc"))
+        assertFalse(LinkPreview.noSessionYet("http://studio.local/", pic, null))
+        assertFalse(LinkPreview.noSessionYet("https://studio.kosmosplus.com/", "/api/attachment/0123456789abcdef01234567", null))
     }
 
     // MARK: the rows that carry it

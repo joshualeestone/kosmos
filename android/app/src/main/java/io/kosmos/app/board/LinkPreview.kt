@@ -53,11 +53,12 @@ object LinkPreview {
      * linkHost: an address's own host, with its port when it has one; null when there is no host. Read off the address
      * itself rather than java.net.URI, which refuses hosts Swift's URL accepts (an underscore, say) and would lose the
      * card the iPhone draws. User info is dropped, an IPv6 host loses its brackets as Swift's host does, and an empty
-     * port is no port. An address with whitespace is none (Swift's URL refuses it).
+     * port is no port; a port is read as a number (`:0080` is `:80`, as Swift's Int port). Whitespace in the host part
+     * is no host (whitespace later in the address does not matter here).
      */
     fun hostOf(url: String): String? {
-        if (url.any { it.isWhitespace() }) return null
         val m = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)").find(url) ?: return null
+        if (m.groupValues[1].any { it.isWhitespace() }) return null
         val authority = m.groupValues[1].substringAfterLast('@')
         val host: String
         var port: String? = null
@@ -72,7 +73,9 @@ object LinkPreview {
         }
         if (host.isEmpty()) return null
         if (port != null && !port.all { it.isDigit() }) return null
-        return if (port != null) "$host:$port" else host
+        val n = port?.toIntOrNull()
+        if (port != null && n == null) return null
+        return if (n != null) "$host:$n" else host
     }
 
     /** linkPreviewSiteLine: the page's site name, and the real host after it when the two differ (case and www. aside). */
@@ -92,28 +95,36 @@ object LinkPreview {
     }
 
     /** The picture's request: a GET through the chat's or room's own session, only for the unfurl route on an https Mac
-     *  (ChatFiles.attachmentRequest's rules for the session cookie). */
+     *  (ChatFiles.attachmentRequest's rules for the session cookie). Null also with no session yet, which is worth asking
+     *  again later ([noSessionYet]); the other nulls never change. */
     fun imageRequest(mac: String, path: String, cookie: String?): BoardRequest? {
         if (!mac.lowercase(Locale.ROOT).startsWith("https://")) return null
         if (!path.startsWith(imagePrefix) || !ChatFiles.isBoardPath(path)) return null
         return Board.macRequest(mac, "GET", path.removePrefix("/"), cookie, accept = "image/*")
     }
 
+    /** Whether a null [imageRequest] was only for want of a session (a cookie not read yet): asked again later, as the
+     *  iPhone asks again when its request cannot be made. */
+    fun noSessionYet(mac: String, path: String, cookie: String?): Boolean =
+        cookie.isNullOrEmpty() && mac.lowercase(Locale.ROOT).startsWith("https://") && path.startsWith(imagePrefix) && ChatFiles.isBoardPath(path)
+
     /** The longest side a picture is decoded at (the card's width at a phone's highest density). */
     const val pictureMaxSidePx = 900
 
-    /** The largest power of two that brings the longer side to at most [pictureMaxSidePx]. */
+    /** The smallest power of two that brings the longer side to at most [pictureMaxSidePx], counted as BitmapFactory
+     *  rounds (up: 1801 at 2 is 901). */
     fun sampleSize(width: Int, height: Int): Int {
         if (width <= 0 || height <= 0) return 1
         val long = maxOf(width, height)
         var size = 1
-        while (long / size > pictureMaxSidePx) size *= 2
+        while ((long + size - 1) / size > pictureMaxSidePx) size *= 2
         return size
     }
 
     /** What a picture answer comes to (BoardClient.loadPreviewImage): a picture to decode; [RETRY], asked again when the
      *  card is drawn again (no answer, a server error, or an answer that is not a picture); [SETTLED], not asked again
-     *  until the pictures are dropped (a 404 or other refusal, an answer over the cap). */
+     *  until the pictures are dropped (a 404 or other refusal, an answer over the cap, a picture with no bytes or one
+     *  that will not decode). */
     enum class Answer { TAKE, RETRY, SETTLED }
 
     fun pictureAnswer(status: Int, contentType: String?, bytes: ByteArray?, oversize: Boolean): Answer {
@@ -121,7 +132,7 @@ object LinkPreview {
         val image = (contentType ?: "").lowercase(Locale.ROOT).startsWith("image/")
         return when {
             ok && oversize -> Answer.SETTLED
-            ok && image && bytes != null && bytes.isNotEmpty() -> Answer.TAKE
+            ok && image -> if (bytes != null && bytes.isNotEmpty()) Answer.TAKE else Answer.SETTLED   // as a picture that will not decode
             status == 0 || status >= 500 || ok -> Answer.RETRY
             else -> Answer.SETTLED
         }
@@ -141,6 +152,9 @@ object LinkPreview {
         val asked: Set<String> = emptySet(),
         val order: List<String> = emptyList(),
         val generation: Int = 0,
+        /** How many cards on screen show each picture: a shown picture is never pushed out past [cap], so more cards than
+         *  [cap] on screen at once cannot push each other out and fetch again in a loop (they go over the cap instead). */
+        val shown: Map<String, Int> = emptyMap(),
     ) {
         /** Whether to ask for [path] now: not kept, not already on its way. */
         fun wants(path: String): Boolean = path !in kept && path !in asked
@@ -152,24 +166,31 @@ object LinkPreview {
         fun failed(path: String, since: Int, retry: Boolean): Pictures<T> =
             if (since != generation || !retry) this else copy(asked = asked - path)
 
-        /** A decoded picture for [path], asked at generation [since]: kept only if no drop came in between; the oldest
-         *  past [cap] goes (and is asked for again when drawn again). */
+        /** A card showing [path] came on screen, or went. */
+        fun onScreen(path: String): Pictures<T> = copy(shown = shown + (path to (shown[path] ?: 0) + 1))
+        fun offScreen(path: String): Pictures<T> {
+            val n = (shown[path] ?: 0) - 1
+            return copy(shown = if (n > 0) shown + (path to n) else shown - path)
+        }
+
+        /** A decoded picture for [path], asked at generation [since]: kept only if no drop came in between; past [cap],
+         *  the oldest not on screen goes (and is asked for again when drawn again). */
         fun keep(path: String, picture: T, since: Int): Pictures<T> {
             if (since != generation) return this
             var k = kept + (path to picture)
             var o = order.filter { it != path } + path
             var a = asked
             while (o.size > cap) {
-                val oldest = o.first()
-                o = o.drop(1)
+                val oldest = o.firstOrNull { it != path && (shown[it] ?: 0) == 0 } ?: break
+                o = o - oldest
                 k = k - oldest
                 a = a - oldest
             }
             return copy(kept = k, order = o, asked = a)
         }
 
-        /** A memory warning: everything goes, and answers on their way are not kept. */
-        fun dropped(): Pictures<T> = Pictures(generation = generation + 1)
+        /** A memory warning: every picture goes, and answers on their way are not kept. The cards on screen stay counted. */
+        fun dropped(): Pictures<T> = Pictures(generation = generation + 1, shown = shown)
 
         companion object { const val cap = 12 }
     }
