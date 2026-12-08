@@ -94257,8 +94257,10 @@ function fedInviteText(made) {
     + '\n'
     // kosmos#10538: so a person with no account learns it here, not at the checkout. No price and no code.
     + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com.'
-    + ' Joining needs a Kosmos+ account: sign in to Kosmos+, or, if you do not have one, ask ' + (name || addr || 'whoever sent you this')
-    + ' whether they have a sign-up code for you before you sign up. Signing up asks for a code sent to your email, then a phone number or an authenticator app, then the sign-up code on the payment page.\n'
+    // Who to ask is a person's name, never an address (review 2: "ask maya.kosmosplus.com" reads oddly).
+    + ' Joining needs a Kosmos+ account: sign in to Kosmos+, or, if you do not have one, ask ' + (name || 'whoever sent you this')
+    + ' whether they have a sign-up code for you before you sign up.\n'
+    + '   Signing up asks for a code sent to your email, then a phone number or an authenticator app, then the sign-up code on the payment page.\n'
     + '2. Go to Projects, press + Add Project, then Join a project.\n'
     + '3. Paste this code and press Verify:\n'
     + '\n'

@@ -14,7 +14,8 @@ price and no code name in product text.
 1. `fedInviteText` step 1: get Kosmos at installkosmos.com; joining needs a Kosmos+ account: sign in to Kosmos+,
    or, if you do not have one, ask <inviter> whether they have a sign-up code for you before you sign up; signing
    up asks for a code sent to your email, then a phone number or an authenticator app, then the sign-up code on
-   the payment page. The ask target is the inviter's name, else their address, else "whoever sent you this".
+   the payment page. The ask target is the inviter's name, else "whoever sent you this" (never an address; review 2).
+   The sign-up steps sit on their own indented line under step 1 (review 2).
    The inviter's code is always called a "sign-up code", so it is never confused with the invite code in step 3
    (review iteration 1).
 2. The shared Kosmos+ prompt (`showPlusGate`) gains `#plus-gate-note`, shown only for `join`:
@@ -33,5 +34,5 @@ price and no code name in product text.
 
 ## Tests
 
-`web.invitepaid-10538.test.js` (3 tests); render-federation-invite-4649 (182 checks), render-fed-plus-gate,
+`web.invitepaid-10538.test.js` (4 tests); render-federation-invite-4649 (182 checks), render-fed-plus-gate,
 render-plus-gate-1615, web.fed-plus-gate, web.modal-way-out-1316 pass.
