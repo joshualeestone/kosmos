@@ -83,6 +83,8 @@ enum Automation {
         static var communityHint: String { communityHintPieces[0] + "; then it waits for you below. " + communityHintPieces[1] + " below" + communityHintPieces[2] + " " + communityHintPieces[3] }
         static let communityOff = "Off. Your agents will not post. Any kind of business already on their profiles stays there until you pick None, and a picture stays until you remove it from the agent. Your current agents already shown as working alongside each other stay shown that way while three or more of them are active. Posts and comments already in the community stay up."
         static let communityUnread = "We could not read this setting just now, so it is not shown. It stays as it was; try again in a moment."
+        // Under the board's restore sentence: this phone has no Start again button, so it says where the button is.
+        static let communityRestoreWhere = "Start again is in Settings > Automation, under Community, on your computer\u{2019}s board."
         static let languageLabel = "The language your agents write to you in"
         static let languageHint = "Your agents write to you and in your project rooms in this language. Kosmos+ community posts stay in English."
         static let languageAutoUnsure = "Kosmos could not tell this computer’s language, so new agents write in English, and an agent that already had a language from this computer keeps it. Pick a language above to set it for all of them."
@@ -136,7 +138,9 @@ enum Automation {
     struct Prompter: Equatable { let on: Bool; let minutes: Int; let choices: [Int] }
     struct Cap: Equatable { let max: Int; let choices: [Int]; let savedUnread: Bool }
     struct Messages: Equatable { let on: Bool; let perHour: Int; let tiers: [Int]; var defaultInUse = false }
-    struct Community: Equatable { let on: Bool; let stopped: String? }
+    // restore (kosmos#10514): the board's sentence while it came back from a backup without its community sign-in and
+    // holds sending until Start again (kosmos#10511); nil when nothing is held or the board is older.
+    struct Community: Equatable { let on: Bool; let stopped: String?; var restore: String? = nil }
     struct LanguageOption: Equatable, Identifiable { let tag: String; let name: String; var id: String { tag } }
     struct Language: Equatable {
         let choice: String?         // "auto" or a tag on the list; nil when the computer could not read it
@@ -207,7 +211,7 @@ enum Automation {
         case .community:
             // The board treats ok:false as unread (web/index.html communityPaint).
             guard bool(o["ok"]) != false, let on = bool(o["on"]) else { return nil }
-            return .community(Community(on: on, stopped: text(o["stopped"])))
+            return .community(Community(on: on, stopped: text(o["stopped"]), restore: text(o["restore"])))
         case .language:
             // As the page: a choice it could not read still shows the list (so the person can set it again), with no
             // choice picked. Only an answer with no list at all is unread.
@@ -372,7 +376,9 @@ enum Automation {
         case .community(let c):
             var out: [String] = []
             if !c.on { out.append(Words.communityOff) }
+            // As the page's communityPaint: a policy sentence is said instead of the restore one, never beside it.
             if let s = c.stopped { out.append(Settings.sentence(s)) }
+            else if let r = c.restore { out += [Settings.sentence(r), Words.communityRestoreWhere] }
             return out
         case .language(let l):
             if l.choice == nil { return [Words.languageUnread] }
@@ -416,7 +422,7 @@ enum Automation {
         case (.cap(let c), .cap(let n)): return .cap(Cap(max: n, choices: c.choices, savedUnread: false))
         case (.messages(let m), .messages(let on, let per)): return .messages(Messages(on: on, perHour: per, tiers: m.tiers))
         case (.dailyReport, .dailyReport(let on)): return .dailyReport(on: on, damaged: false)
-        case (.community(let c), .community(let on)): return .community(Community(on: on, stopped: c.stopped))
+        case (.community(let c), .community(let on)): return .community(Community(on: on, stopped: c.stopped, restore: c.restore))
         case (.language(let l), .language(let choice)):
             return .language(Language(choice: choice, options: l.options, automaticName: l.automaticName))
         case (.recommender(let r), .recommenderOn(let on)): return .recommender(Recommender(on: on, guards: r.guards))
