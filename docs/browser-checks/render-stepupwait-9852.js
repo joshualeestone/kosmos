@@ -13,6 +13,12 @@
  *   S2  The dialog comes and goes INSIDE the limit, and the invite sent again answers after the limit would have run
  *       out: the sheet still shows the code (the limit starts again once a dialog has come and gone).
  *   S3  The same for Remove's helper (fedActPost): a code typed slowly is not a timeout.
+ *   S4  A limit that BEGINS while a code dialog is already open (Remove pressed while the invite's dialog is up, so
+ *       its refusal joins that dialog): the request sent again answers after the first limit, and still is no timeout.
+ *   S5  After a dialog, the limit still fires: a request sent again that answers after the restarted limit shows the
+ *       timed-out sentence (so S1 to S4 are not passing because a dialog switches the limit off).
+ *   S6  The request sent again ends at its own minute (a TimeoutError): the sheet says the timed-out sentence, a code
+ *       may have been made, never "could not reach".
  *   CONTROL  With no code asked, a board that answers after the limit is still given up on: the sheet says the
  *       timed-out sentence. So the limit is not simply switched off.
  *
@@ -54,6 +60,7 @@ function initStub(cfg) {
       if (u.includes('/api/federation/' + what)) {
         const n = ++window.__sent[what];
         if (cfg.ask && n === 1) return enc(403, cfg.here, '/api/federation/' + what);
+        if (cfg.timeoutAgain) throw new DOMException('The operation timed out.', 'TimeoutError');
         const ok = what === 'invite' ? { code: 'KOSMOS-ABCD-1234', expires_at: Math.floor(Date.now() / 1000) + 7 * 86400 } : { ok: true };
         return later(cfg.lateMs, enc(200, ok, '/api/federation/' + what));
       }
@@ -157,6 +164,50 @@ const sheet = (page) => page.evaluate(() => ({
       const r = await out;
       chk('S3 Remove with a code typed after the limit: it went through, no timeout', asked && r.status === 200 && r.body && r.body.ok === true, JSON.stringify(r));
       chk('S3 no page error', errs.length === 0, errs.join(' | '));
+      await ctx.close();
+    }
+    // S4: the limit begins while a dialog is already open.
+    {
+      const { ctx, page, errs } = await newPage(browser, { ask: true, lateMs: 300 });
+      await openSheet(page, 60000);
+      const up = await page.waitForSelector('#stepup-code-in:not([disabled])', { timeout: 5000 }).then(() => true).catch(() => false);
+      const out = page.evaluate(async () => {
+        FED_ACT_LIMIT_MS = 400;
+        try {
+          const { res, body } = await fedActPost((signal) => fetch('/api/federation/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: 'k', edge_id: 'e1' }), signal }));
+          return { status: res.status, body };
+        } catch (e) { return { threw: e.name }; }
+      });
+      await page.waitForTimeout(250);
+      await page.fill('#stepup-code-in', '123456');
+      await page.click('#stepup-code-go');
+      const r = await out;
+      const sent = await page.evaluate(() => window.__sent);
+      chk('S4 a limit begun while the dialog was open: the Remove sent again answers after the first limit, no timeout',
+        up && r.status === 200 && r.body && r.body.ok === true && sent.remove === 2, JSON.stringify({ r, sent }));
+      chk('S4 no page error', errs.length === 0, errs.join(' | '));
+      await ctx.close();
+    }
+    // S5: after a dialog, the limit still fires.
+    {
+      const { ctx, page } = await newPage(browser, { ask: true, lateMs: 1500 });
+      await openSheet(page, 400);
+      const asked = await typeCode(page, 50);
+      await page.waitForFunction(() => !document.getElementById('fedinv-done').hidden || /did not hear back/.test(document.getElementById('fedinv-msg').textContent), null, { timeout: 6000 }).catch(() => {});
+      const r = await sheet(page);
+      chk('S5 after a dialog, an answer later than the restarted limit is still given up on (the timed-out sentence)',
+        asked && !r.done && TIMED_OUT.test(r.msg) && r.sent.invite === 2, JSON.stringify(r));
+      await ctx.close();
+    }
+    // S6: the request sent again ends at its own minute.
+    {
+      const { ctx, page } = await newPage(browser, { ask: true, lateMs: 50, timeoutAgain: true });
+      await openSheet(page, 400);
+      const asked = await typeCode(page, 50);
+      await page.waitForFunction(() => document.getElementById('fedinv-msg').textContent && !/Making/.test(document.getElementById('fedinv-msg').textContent), null, { timeout: 5000 }).catch(() => {});
+      const r = await sheet(page);
+      chk('S6 the request sent again timed out on its own: the sheet says a code may have been made, not "could not reach"',
+        asked && TIMED_OUT.test(r.msg), JSON.stringify(r));
       await ctx.close();
     }
     // CONTROL: no code asked, and the board answers after the limit: still given up on.
