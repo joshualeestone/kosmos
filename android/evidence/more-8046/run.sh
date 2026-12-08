@@ -63,6 +63,7 @@ longText "Dana: Here are the two drafts for the December newsletter."; tapDesc "
 b=$(at tap "React with 🤗"); "${ADB[@]}" logcat -c; "${ADB[@]}" shell "input tap ${b% *} ${b#* }; input tap ${b% *} ${b#* }"; sleep 8
 # Every reaction sent counts: a second tap landing on another emoji as the sheet moves would show here too.
 echo "  reactions sent by a double tap: $("${ADB[@]}" logcat -d -s KosmosFixture | grep -c 'react emoji=') (expect 1)"
+echo "  after a double tap (expect no, YES):"; snap after-double-tap; has after-double-tap "Reactions"; has after-double-tap "Dana"
 # A pick then Back at once: the pick still goes, and the sheet closes.
 longText "Dana: Here are the two drafts for the December newsletter."; tapDesc "More reactions"; sleep 1.5; dump tap
 b=$(at tap "React with 😎"); "${ADB[@]}" logcat -c; "${ADB[@]}" shell "input tap ${b% *} ${b#* }; input keyevent 4"; sleep 1.5
