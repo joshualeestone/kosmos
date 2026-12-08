@@ -62,3 +62,15 @@ No web/, ios/, relay or package.json change.
 - NIT, accepted: docs/browser-checks/render-fedinvreturn-8938.js names "refused for a fresh sign-in"; that flow still
   happens (a sign-in with no second step), only the words are dated. Left for a browser-check change.
 The eleven files: 217/217.
+
+## Review 2 (Sonnet, 12-08): ready; 3 MINOR, 3 NIT
+- MINOR, fixed: the REMOTE_STEP_UP_EXACT comment still said "undone by removing"; now points at what each hands over.
+- MINOR, fixed: own-code is not a named party. It shows a code for the owner's own computers, which lets nobody in by
+  itself (own-allow, still bounded, does that); its one side effect, opening the room to the relay with a note, is said.
+- MINOR, accepted: "nobody in the room sees" own-allow was only partly checked; the reviewer found no note on the
+  allowing side. The reason stands as the weakest premise above.
+- NIT, accepted: no test pins GET or DELETE on the moved routes; neither was gated before this branch, nothing moved.
+- NIT, accepted: REMOTE_RECENT_PATTERNS exported mutable; the one test that changes it resets it in finally.
+- NIT, accepted: the >= 10 size check, as in review 1.
+Splinter, 09:34: the 12-03 rule is overridden for these four routes, with his 09:28 as the source; it stands for the
+not-loosened list; the sentence on join and webhooks reaching this computer's agents stays on this plan.

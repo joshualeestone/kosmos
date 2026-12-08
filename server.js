@@ -6676,8 +6676,9 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
    kosmos#9852 (Josh, 09:24 12-08, met this wall inviting someone from a window his laptop opened on his Mac; his
    ruling of 11-19 stands: no ten-minute step-ups; Splinter 12-08 09:28 accepted this, overriding the 12-03 rule at
    REMOTE_STEP_UP_OUTLIVES for these four): letting a NAMED party into ONE project is an owner's action, so it is off
-   the bound: joining or inviting another Kosmos or a person into a project, sharing a project's code, and making a
-   project webhook. They stay gated (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like making an agent: a full sign-in
+   the bound: joining or inviting another Kosmos or a person into a project, making a project webhook, and showing a
+   project's code for the owner's own computers (that code lets nobody in by itself: each still needs an Allow, which
+   stays bounded below; showing it first opens the room to the relay and posts a note in it). They stay gated (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like making an agent: a full sign-in
    of any age passes, and a window opened from another of the person's computers passes on the second step typed in it,
    held for its day. What they hand over, said plainly: the party sees the room (and its sealed key, if sealed), and
    what it posts there this computer's agents may act on, with their shells; removing it stops that from then on and
@@ -6756,7 +6757,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/register/hide',
   // Federation: joining another Kosmos's project opens a room here that outsiders post into and agents act on;
   // inviting one, or sharing this project's own code, lets another Kosmos in. Removing and withdrawing take away.
-  // Not time-bounded since kosmos#9852 (see REMOTE_RECENT_ONLY): one project, undone by removing.
+  // Not time-bounded since kosmos#9852 (see REMOTE_RECENT_ONLY for what each hands over; removing stops it from then on).
   'POST /api/federation/join', 'POST /api/federation/invite', 'POST /api/federation/own-code',
   // kosmos#4658: an Allow hands a sealed room's key to another computer of this account; a confirm decides whose key
   // this computer seals its posts to.
