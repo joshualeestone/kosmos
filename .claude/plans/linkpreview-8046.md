@@ -38,7 +38,8 @@ no parse, no card, no picture, no spoken words. Liu Kang assigned it (m9079): ow
    a room and a chat opened from it never hold two stores; the app going to the background is left to the memory signal),
    using UrlBoardNet.fetchBytes with a size cap, decoding off the main thread; both dropped on the phone's memory
    signal (LinkPreview.dropsOnTrim: from Android 14 only BACKGROUND and UI_HIDDEN are sent, and UI_HIDDEN alone keeps
-   them). The newest 12 are kept, never one whose card is on screen; a passing failure is retried at most 3 times,
+   them). At most 3 are fetched and decoded at once per store; a photo is turned upright by its EXIF orientation, as the
+   iPhone's decoder does. The newest 12 are kept, never one whose card is on screen; a passing failure is retried at most 3 times,
    3, 6 and 9 s apart, while the card stays on screen; a refusal, an oversize or undecodable picture settles.
 5. TalkBack: the card is its own stop, one button named in the iPhone's spoken words (as Android's file cards are their
    own stops); the bubble's words stay who, when and the text, so nothing is read twice. In a room the post stays one

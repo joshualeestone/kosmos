@@ -147,10 +147,10 @@ fun RoomsHost(
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
     // tab changes still lands.
     val scope = rememberCoroutineScope()
-    // kosmos#8046 (audit item 1): the rooms' link preview pictures, one store per Mac, dropped whenever the room on screen
-    // changes, closes or goes out of view (another tab, a chat opened from it, the app in the background; below), and on
-    // the phone's memory signal. The iPhone's room keeps its pictures behind another tab; here they go, so the rooms and
-    // an open chat never hold two full stores at once.
+    // kosmos#8046 (audit item 1): the rooms' link preview pictures, one store per Mac, dropped whenever the open room
+    // changes or closes, another tab is shown (a chat opened from the room included) or a board page covers it
+    // (roomPicturesKey, below), and on the phone's memory signal. Going to the background alone drops nothing. The
+    // iPhone's room keeps its pictures behind another tab; here they go, so a room and a chat never hold two stores.
     val previews = remember(mac) {
         mac?.let { m ->
             val net = UrlBoardNet()
