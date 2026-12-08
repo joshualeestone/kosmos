@@ -131,7 +131,7 @@ function scanText(text, calls) {
       if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
       const kos = calls.get(b.tool_use_id);
       calls.delete(b.tool_use_id);
-      if (!kos) continue;   // not a kosmos call, or its call was never seen
+      if (kos === null || kos === undefined) continue;   // not a kosmos call, or its call was never seen ('' is a kosmos call with no subcommand: kosmos --version)
       const t = Date.parse(row.timestamp);
       const at = Number.isFinite(t) ? t : null;
       if (typeof kos !== 'string') {   // a chained command with kosmos in it: it can only clear
