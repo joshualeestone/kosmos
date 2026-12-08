@@ -11,7 +11,8 @@
 # when the label put on is ui-ready: it finds ios.yml's run for the pull request's head and
 #   - it waits until that run's route job has answered (until then the UI build is listed as queued whether or not
 #     it will run);
-#   - if the UI build then failed, or is going or going to, it does nothing: that is a verdict, or one is coming;
+#   - if the UI build then failed, is running, or is queued to run, it does nothing: that is a verdict, or one is
+#     coming;
 #   - if the UI build is green and its UI test jobs ran or are going, it does nothing: the UI is tested, or being
 #     tested, on this head;
 #   - else, if the pull request's head is still this one, it stops that run if it is still going, waits for it to
@@ -119,7 +120,8 @@ jobs:
           #     listed ended green. How many are listed is not counted: the halves may change.
           #   unstarted: the run was stopped before the test jobs were made, so only "Re-run all jobs" is known to
           #     make them. GitHub lists such a job under its name as written in ios.yml, the matrix part not filled in
-          #     (a dollar sign and two braces; measured on a run stopped early, where it reads cancelled): a name
+          #     (a dollar sign and two braces; measured on runs stopped before their UI build ended, where it reads
+          #     cancelled; under a green UI build it has not been seen, so this is a net, not a measured case): a name
           #     like that is "unstarted" whatever its result. So is: none going, cancelled or red, and one skipped
           #     or none listed.
           #   odd: anything else (a conclusion this does not know). Never read as tested.
@@ -180,7 +182,7 @@ jobs:
                   say "nothing to start: the ios run for this head ($id) has its UI jobs already (UI build $ui, UI tests $tests). kosmos#9889"; exit 0 ;;
                 ran) say "nothing to start: the ios run for this head ($id) has its UI jobs already (UI build $ui, UI tests $tests). kosmos#9889"; exit 0 ;;
                 stopping) [ "$status" != completed ] || { echo "::error::$unread"; exit 1; }   # a finished run with a job still going is not a list to act on
-                  echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) is being stopped (a UI test job is still listed beside cancelled ones) and had not ended in time. Take the label off and put it on again in a few minutes. kosmos#9889"; exit 1 ;;
+                  echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) has a UI test job still going beside cancelled ones (the run is being stopped, or one job ran into its time limit while others run on), and that had not settled in time. Take the label off and put it on again when the run has ended. kosmos#9889"; exit 1 ;;
                 stopped|unstarted) [ "$status" = completed ] || { echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) has a green UI build and UI test jobs that are not running, and the run had not ended in time (or its status could not be read). Take the label off and put it on again in a few minutes. kosmos#9889"; exit 1; } ;;
                 odd) echo "::error::UI JOBS NOT STARTED: a UI test job of the ios run for this head ($id) ended in a way this job does not know, so it is read neither as tested nor as stopped. $byhand"; exit 1 ;;
                 *) echo "::error::$unread"; exit 1 ;;
