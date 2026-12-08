@@ -254,7 +254,12 @@ test('kosmos#9852: a laptop window is offered the code for an invite, and a code
   await stepup.start(ticket, { macRequest, now: elevenHoursAgo });
   const cookie = (await stepup.verify(ticket, '123456', { macRequest, now: elevenHoursAgo })).cookie.split(';')[0];
   for (const p of ONE_PROJECT) assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie }), p, now(), CAPS), null, p + ': a code typed 11 hours ago in this window did not open it');
-  // CONTROLS: the same raised window on a route that stays bounded; another window with that cookie.
+  // CONTROLS: the same raised window on a route that stays bounded; another window with no cookie of its own.
   assert.equal(remoteStepUpRefusal(req({ ...ticket, cookie }), '/api/remote/second-reset', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
-  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/federation/invite', now(), CAPS), REMOTE_STEP_UP_HERE);
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64) }), '/api/federation/invite', now(), CAPS), REMOTE_STEP_UP_HERE);
+  // kosmos#10505, on purpose: another window of the SAME browser (its cookie) is trusted for the invite routes.
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/federation/invite', now(), CAPS), null, 'the browser that typed the code was asked again in a new window');
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/remote/second-reset', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE, 'the trusted browser opened a bounded route in a new window');
+  // ... and never for a route that asks for a recent code: a code typed 11 hours ago is too old there, trusted or not.
+  assert.equal(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: 'd'.repeat(64), cookie }), '/api/personal-backup/on', now(), CAPS), REMOTE_STEP_UP_HERE, 'the browser\'s trust opened a route that asks for a recent code');
 });
