@@ -1,6 +1,6 @@
 # ownkeychain-10228: slice 2 of kosmos#10228, an own home and own keychain for a listed agy agent
 
-Stacked on geminislice-10228 (PR #10487). Rebase onto main once #10487 merges.
+Was stacked on geminislice-10228 (PR #10487, merged 12-08 09:30); rebased onto main 12-08, no line of the change moved (same patch id).
 
 ## Finished looks like
 
