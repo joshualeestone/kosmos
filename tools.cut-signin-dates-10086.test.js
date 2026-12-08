@@ -20,6 +20,8 @@ const REAL_HOME = os.userInfo().homedir;
 const LABEL = 'fake-account-label-10086';
 
 // A child env with none of the "not a real cut" markers, HOME set to this account's own home.
+const BASH = fs.existsSync('/bin/bash') ? '/bin/bash' : 'bash';   // macOS: 3.2, as a cut runs (review 3)
+
 function realEnv(extra) {
   const env = { ...process.env, HOME: REAL_HOME, ...extra };
   for (const k of ['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT', 'KOSMOS_TEST_RUN']) if (!(extra && k in extra)) delete env[k];
@@ -34,10 +36,10 @@ function stubReader(dir, body) {
 }
 
 function runLib(script, env) {
-  return spawnSync('bash', ['-c', `set -euo pipefail; . "${LIB}"; ${script}`], { encoding: 'utf8', env: env || realEnv(), timeout: 30000 });
+  return spawnSync(BASH, ['-c', `set -euo pipefail; . "${LIB}"; ${script}`], { encoding: 'utf8', env: env || realEnv(), timeout: 30000 });
 }
 
-for (const [rc, says] of [[0, 'every Claude sign-in here has more than a day left'], [3, 'ends within a day or has ended'], [2, 'could not be read'], [7, 'the reader exited 7']]) {
+for (const [rc, says] of [[0, 'every Claude sign-in here has more than two days left'], [3, 'ends within two days or has ended'], [2, 'could not be read'], [7, 'the reader exited 7']]) {
   test(`condition 2: a reader exiting ${rc} prints its lines and the meaning, and the step returns 0`, { skip: SKIP }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
     const reader = stubReader(dir, `echo "${LABEL}  ends 2026-12-09"; exit ${rc}`);
@@ -84,9 +86,13 @@ test('condition 2 (review 1): at the bound, what the reader started dies with it
 
 test('condition 2: a bad bound falls back to the default instead of failing', { skip: SKIP }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
-  const reader = stubReader(dir, 'exit 0');
+  // The reader takes 2 s: with the fallback (90) it finishes and its exit is reported; without it the bound would
+  // read as broken and the reader be stopped (review 3: the old arm passed with the fallback removed).
+  const reader = stubReader(dir, 'sleep 2; echo DONE-ROW; exit 0');
   const r = runLib(`cut_signin_dates x1 "${reader}"; echo "AFTER rc=$?"`);
   assert.match(r.stdout, /AFTER rc=0\n$/, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('DONE-ROW') && r.stdout.includes('more than two days left'), r.stdout);
+  assert.ok(!r.stdout.includes('so the reader was stopped'), r.stdout);
 });
 
 for (const [name, extra, why] of [
@@ -117,11 +123,11 @@ function runStep(env, { noLib = false, brokenLib = false } = {}) {
   assert.ok(start > 0 && end > start, 'release.sh has step 1h before step 2');
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-repo-'));
   fs.mkdirSync(path.join(repo, 'tools', 'lib'), { recursive: true });
-  if (brokenLib) fs.writeFileSync(path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'), 'cut_signin_dates() {\n');   // a parse error
+  if (brokenLib) fs.writeFileSync(path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'), brokenLib);
   else if (!noLib) fs.copyFileSync(LIB, path.join(repo, 'tools', 'lib', 'cut-signin-ends.sh'));
   fs.writeFileSync(path.join(repo, 'tools', 'signin-dates.js'), `console.log(${JSON.stringify(LABEL + '  ends 2026-12-09')}); console.log('AWH=' + (process.env.AGENT_WORKFORCE_HOME === undefined ? 'unset' : process.env.AGENT_WORKFORCE_HOME)); process.exit(3);\n`);
   const script = `set -euo pipefail; REPO=${JSON.stringify(repo)}; step() { echo "$1"; }\n${src.slice(start, end)}\necho STEP-DONE`;
-  return spawnSync('bash', ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
+  return spawnSync(BASH, ['-c', script], { encoding: 'utf8', env, timeout: 30000 });
 }
 
 test('condition 3, release.sh step 1h in a real cut: prints the dates and goes on', { skip: SKIP }, () => {
@@ -167,10 +173,10 @@ test('condition 4: step 1h writes nowhere but stdout (no file, card, room or man
   assert.ok(!/\|\|\s*(exit|return)|\bexit\b/.test(code), 'step 1h has no exit: it can never refuse the cut');
 });
 
-for (const [name, opt] of [['missing', { noLib: true }], ['broken (a parse error)', { brokenLib: true }]]) test(`review 2: a ${name} lib cannot end the cut (bash 3.2 ends a script on a failed . even inside an if); step 1h says so and goes on`, { skip: SKIP }, () => {
+for (const [name, opt] of [['missing', { noLib: true }], ['broken (a parse error)', { brokenLib: 'cut_signin_dates() {\n' }], ['failing when sourced', { brokenLib: 'false\n' }], ['reading an unset variable', { brokenLib: 'x=$UNSET_VAR_10086\n' }]]) test(`review 2 and 3: a ${name} lib cannot end the cut (bash 3.2 ends a script on a failed . even inside an if); step 1h says so and goes on`, { skip: SKIP }, () => {
   const r = runStep(realEnv(), opt);
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.ok(r.stdout.includes('could not be loaded). Informational only: the cut goes on.'), r.stdout);
+  assert.match(r.stdout, /not read \(step 1h could not finish, rc \d+\)\. Informational only: the cut goes on\./, r.stdout);
   assert.ok(!r.stdout.includes(LABEL), r.stdout);
   assert.match(r.stdout, /STEP-DONE\n$/);
 });
@@ -182,3 +188,20 @@ test('review 2: a killed reader leaves no "Terminated" line on the cut\'s stderr
   assert.ok(!/Terminated|Killed/.test(r.stderr), r.stderr);
   assert.ok(r.stdout.includes('so the reader was stopped'), r.stdout);
 });
+
+// Review 3: the privacy check must fail CLOSED. A lib whose skip check is missing or crashes must not open the read.
+for (const [name, body] of [
+  ['the skip check is missing', ''],
+  ['the skip check crashes', 'cut_signin_dates_skip_reason() { return 9; }\n'],
+  ['the skip check answers 1 but prints something', 'cut_signin_dates_skip_reason() { echo odd; return 1; }\n'],
+]) for (const [envName, extra] of [['a real cut', undefined], ['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }]]) {
+  test(`review 3: when ${name}, nothing is read (${envName})`, { skip: SKIP }, () => {
+    const lib = fs.readFileSync(LIB, 'utf8').replace(/^cut_signin_dates_skip_reason\(\) \{[\s\S]*?\n\}\n/m, '') + body;
+    assert.ok(!/^cut_signin_dates_skip_reason\(\) \{\n/m.test(lib) || body, 'the real skip check was removed for this arm');
+    const r = runStep(realEnv(extra), { brokenLib: lib });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(!r.stdout.includes(LABEL), r.stdout);
+    assert.match(r.stdout, /sign-in dates: not read/, r.stdout);
+    assert.match(r.stdout, /STEP-DONE\n$/);
+  });
+}

@@ -135,7 +135,7 @@ improvement it gained would have died with the session that wrote it.
    **Last in step 1, the cut prints when each Claude sign-in on this machine ends
    (`1h`, kosmos#10086).** The promote's agent gate runs here hours later and held
    on 0.8.48, 0.8.51 and 0.8.52 because a sign-in had ended. **It is information
-   only and never refuses or stalls the cut**: "ends within a day or has ended"
+   only and never refuses or stalls the cut**: "ends within two days or has ended"
    means sign in again before the promote, or plan the hand check. It reads only
    in a real cut (never under CI, a test run or a sandbox HOME, where it says why),
    and its lines are for this terminal and log only: cut them out before pasting a

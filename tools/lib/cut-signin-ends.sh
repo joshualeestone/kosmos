@@ -92,8 +92,8 @@ cut_signin_dates() {
   awk 'NR <= 40 { print "  " $0 }' "$out" 2>/dev/null || true   # at most 40 lines, read to the end (kosmos#8195)
   rm -f "$out" 2>/dev/null || true
   case "$rc" in
-    0) msg="every Claude sign-in here has more than a day left" ;;
-    3) msg="a Claude sign-in here ends within a day or has ended, so the promote's agent gate may hold on it: sign in again before the promote, or plan the hand check (#10086)" ;;
+    0) msg="every Claude sign-in here has more than two days left" ;;
+    3) msg="a Claude sign-in here ends within two days or has ended, so the promote's agent gate may hold on it: sign in again before the promote, or plan the hand check (#10086)" ;;
     2) msg="a sign-in here could not be read, so this cannot tell" ;;
     timeout) msg="not read within ${bound}s, so the reader was stopped" ;;
     *) msg="the reader exited $rc" ;;
