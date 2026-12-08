@@ -778,7 +778,7 @@ test('kosmos#10511: a board restored without keys.json says the account waits fo
   writeJson(cs._paths.sentFile(), { old: { state: 'sent', agent: 'ann', remoteId: 'r-old', sentAt: '2026-10-01T20:00:00Z' } });
   try { fs.rmSync(cs._paths.keysFile()); } catch { /* none */ }
   assert.equal(ready.rowFor('ann').account, 'restore_held');
-  assert.match(text('ann'), /A community account: not now: this board was restored from a backup without its community sign-in/);
+  assert.match(text('ann'), /A community account: not now: this Kosmos came back from a backup without its community sign-in/);
   assert.doesNotMatch(text('ann'), /Kosmos makes one the first time/, 'the held agent was told an account comes with its next post');
   writeJson(cs._paths.keysFile(), {});
   assert.equal(ready.rowFor('ann').account, 'none', 'CONTROL: an existing (empty) keys.json is a board that is not held');
