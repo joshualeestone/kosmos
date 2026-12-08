@@ -35,7 +35,11 @@ strip, then reactions, one PR each.
   draft does not show a strip over an empty box.
 - onSend gains the reply's `at` (its two callers, ChatHost and the debug fixture, changed); onSendAsNew is new and
   optional, so other callers are unchanged. The fixture now passes session "dana", so its agent rows offer Reply.
-- Not here: reactions (part 3); Reply on file rows and way-through rows (Android draws those as one line, no menu).
+- Not here: reactions (part 3). Reply on the agent's messages that carry files: the iPhone offers it (answerable
+  counts them), but on Android such a row is drawn as file cards (slice E1, FilesBubble) with no long-press menu at
+  all, so it goes with E1's own follow-up that gives those rows Copy (chatfiles-8046's plan), one menu for both. Also
+  an agent message whose text is blank: no menu (CopyMenu builds one only with text to copy), so no Reply either; the
+  Mac keeps no such row today that is not a file row. Way-through rows (questions, permissions) are not answerable.
 
 
 ## Verified
