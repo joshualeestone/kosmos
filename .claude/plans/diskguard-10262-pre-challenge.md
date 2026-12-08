@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: diskguard-10262
-diff_hash: d3307d282b420e90c15868f082f1fc861f8d37420ed567709c10499a732f38b2
+diff_hash: 4dfe8dc13ff1314128ce470ca8da8cb1c4cd41fc893ad8cef46549ed7b571394
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T10:29:47Z
-iterations: 11
+timestamp: 2026-12-08T14:18:14Z
+iterations: 13
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 11 (3 before the rebase of 12-08, 8 after it)
+**Iterations:** 13 (3 before the rebase of 12-08, 8 after it, 2 on the second rebase's hand resolution of package.json)
 **Converged:** Yes (iteration 3 returned no BLOCKER, WARNING or CONVENTION)
 **Total findings:** 7 actionable (0 BLOCKERs, 5 WARNINGs, 2 CONVENTIONs), plus NITs
 **Fixed:** 6 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -128,6 +128,18 @@ Eight blind rounds followed, Opus and Sonnet alternating. Every round's validati
 - [WARNING] run-tests.sh and pre-pr.sh overwrite the floor with 0 --> intended and commented
 - [WARNING] `npm run test:shell` outside run-tests.sh --> checked, no change: CI's shell part runs through run-tests.sh (KOSMOS_TEST_PART=shell); a hand run is checked and its refusal names the disk, as the plan says
 **Converged** - no new actionable findings.
+
+#### Iteration 12 (second rebase onto main, 12-08 07:4x CST: the hand resolution of package.json only)
+**Reviewer model:** opus
+**Scope:** main's test:shell line changed again; the resolution keeps main's line and inserts this branch's two entries. Every other file's diff is byte-identical to the reviewed c80105abed.
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 0 NITs
+- [WARNING] the resolution collapsed two of main's double spaces to single ones, so the line was not main's bytes --> FIXED: rebuilt from main's exact bytes with only the two inserts (b6608e1ff4)
+
+#### Iteration 13 (on the fixed resolution)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Checked:** valid JSON; with the two inserts removed, test:shell is byte-identical to main's (irregular spacing kept); both entries well formed and their files exist; placement inside the queued-heavy group; nothing else in the package.json diff.
+**Converged** - no new findings. Validation passed at b6608e1ff4 (queued-heavy turn ending 08:17 CST, subdir audit clean); the branch's own test 17 ok.
 
 Final validation (queued-heavy turn ending 04:29 CST, head 10a774fd2e): 699 pass, 0 fail, subdir audit clean; the
 branch's own test, run directly, 17 ok, rc 0; tools/test-queued-heavy-4977.sh and tools/test-light-side-4911.sh pass.
