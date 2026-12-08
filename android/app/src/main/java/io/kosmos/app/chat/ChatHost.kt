@@ -214,7 +214,7 @@ fun ChatHost(
     // kosmos#8046 (audit item 1): the link preview cards' pictures, in the same scope (they go when the chat closes, as
     // the iPhone's releasePreviewImages), dropped on a low-memory signal (its memory warning).
     val previews = remember(poller, mac) {
-        val net = io.kosmos.app.board.UrlBoardNet()
+        val net = UrlBoardNet()
         LinkPreviewPictures(
             mac,
             cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },

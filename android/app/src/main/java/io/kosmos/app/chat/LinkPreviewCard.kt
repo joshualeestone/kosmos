@@ -18,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -40,6 +43,7 @@ import androidx.compose.material3.Text
 import io.kosmos.app.board.BoardBytes
 import io.kosmos.app.board.BoardRequest
 import io.kosmos.app.board.LinkPreview
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,14 +95,19 @@ fun LinkPreviewCard(preview: LinkPreview.Preview, picture: ImageBitmap?, width: 
 @Composable
 fun LinkPreviewUnder(preview: LinkPreview.Preview, pictures: LinkPreviewPictures?, width: Dp, colors: LinkPreviewColors,
                      modifier: Modifier = Modifier) {
-    val store = pictures?.store?.collectAsState()?.value
     val path = preview.image
+    // Only this card's own picture and the drop count are read, so a change to another card's picture does not redraw
+    // this one. The 12 kept are the newest asked for: more than 12 picture cards composed at once would push each other
+    // out and fetch again (the iPhone's cap, kept; a phone's chat composes far fewer).
+    val store = pictures?.store?.collectAsState()
+    val picture by remember(store, path) { derivedStateOf { path?.let { store?.value?.kept?.get(it) } } }
+    val generation by remember(store) { derivedStateOf { store?.value?.generation ?: 0 } }
     if (pictures != null && path != null) {
-        val held = store?.kept?.containsKey(path) == true
-        LaunchedEffect(path, store?.generation, held) { if (!held) pictures.want(path) }
+        val held = picture != null
+        LaunchedEffect(path, generation, held) { if (!held) pictures.want(path) }
     }
     val uris = LocalUriHandler.current
-    LinkPreviewCard(preview, path?.let { store?.kept?.get(it) }, width, colors,
+    LinkPreviewCard(preview, picture, width, colors,
         open = { u -> try { uris.openUri(u) } catch (_: Exception) { } }, modifier = modifier)
 }
 
@@ -144,20 +153,25 @@ class LinkPreviewPictures(
         val since = now.generation
         _store.value = now.asking(path)
         scope.launch {
-            val pic = withContext(Dispatchers.IO) {
+            // TAKE with the picture, or what the answer came to (LinkPreview.pictureAnswer). Cancelled with the chat: the
+            // store is then not written at all.
+            val (answer, pic) = withContext(Dispatchers.IO) {
                 try {
-                    val request = LinkPreview.imageRequest(mac, path, cookie()) ?: return@withContext null
-                    val answer = fetch(request, LinkPreview.pictureMaxBytes)
-                    val bytes = answer.bytes
-                    if (answer.status !in 200..299 || bytes == null || answer.oversize ||
-                        !(answer.contentType ?: "").lowercase().startsWith("image/")) return@withContext null
-                    decode(bytes)
+                    val request = LinkPreview.imageRequest(mac, path, cookie()) ?: return@withContext LinkPreview.Answer.SETTLED to null
+                    val got = fetch(request, LinkPreview.pictureMaxBytes)
+                    when (val a = LinkPreview.pictureAnswer(got.status, got.contentType, got.bytes, got.oversize)) {
+                        LinkPreview.Answer.TAKE -> decode(got.bytes!!)?.let { LinkPreview.Answer.TAKE to it } ?: (LinkPreview.Answer.SETTLED to null)
+                        else -> a to null
+                    }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "a link preview picture could not be fetched", e)
-                    null
+                    LinkPreview.Answer.RETRY to null
                 }
             }
-            _store.value = if (pic != null) _store.value.keep(path, pic, since) else _store.value.failed(path, since)
+            _store.value = if (pic != null) _store.value.keep(path, pic, since)
+                else _store.value.failed(path, since, retry = answer == LinkPreview.Answer.RETRY)
         }
     }
 

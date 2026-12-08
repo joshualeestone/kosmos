@@ -495,38 +495,38 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
     // kosmos#8046 (audit item 1): the post is one TalkBack stop (Rooms.spoken); a link preview under it is its own stop,
     // in the iPhone's spoken words, so it sits outside the post's cleared part, and the lines after it stay unread as before.
     Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp)) {
-    Column(
-        horizontalAlignment = align,
-        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
-    ) {
-        if (first && !mine) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Text(name, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                // The iPhone's tag on a message from outside this Kosmos (RoomBubble).
-                if (row.kind == Rooms.Kind.EXTERNAL) Text(if (row.externalAgent) "  External agent" else "  External", color = p.secondary, fontSize = 11.sp)
+        Column(
+            horizontalAlignment = align,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
+        ) {
+            if (first && !mine) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Text(name, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    // The iPhone's tag on a message from outside this Kosmos (RoomBubble).
+                    if (row.kind == Rooms.Kind.EXTERNAL) Text(if (row.externalAgent) "  External agent" else "  External", color = p.secondary, fontSize = 11.sp)
+                }
+            }
+            // The bubble takes the width its words need, up to its share of the row, on the sender's side.
+            Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                Text(
+                    Rooms.shownText(row), color = if (mine) p.card else p.primary, fontSize = 15.sp,
+                    fontStyle = if (row.text.isBlank()) FontStyle.Italic else FontStyle.Normal,
+                    modifier = Modifier.background(if (mine) p.primary else p.card, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
-        // The bubble takes the width its words need, up to its share of the row, on the sender's side.
-        Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-            Text(
-                Rooms.shownText(row), color = if (mine) p.card else p.primary, fontSize = 15.sp,
-                fontStyle = if (row.text.isBlank()) FontStyle.Italic else FontStyle.Normal,
-                modifier = Modifier.background(if (mine) p.primary else p.card, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+        row.preview?.let { pv ->
+            BoxWithConstraints(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                    modifier = Modifier.padding(top = 2.dp))
+            }
         }
-    }
-    row.preview?.let { pv ->
-        BoxWithConstraints(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-            LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
-                modifier = Modifier.padding(top = 2.dp))
+        Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+            if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+            if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         }
-    }
-    Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }) {
-        if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
-        Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
-        if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-    }
     }
 }
 
