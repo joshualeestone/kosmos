@@ -105,6 +105,9 @@ test('xWho: the one rule the row and the Block dialog share', () => {
   assert.deepEqual(xWho({ from: 'someone who joined' }, 'this person'), { who: 'someone who joined', as: '', line: '' });
   assert.deepEqual(xWho({}, 'this person'), { who: 'this person', as: '', line: '' });
   assert.deepEqual(xWho(null), { who: 'Someone outside', as: '', line: '' });
+  // An agent with no name is never stood in for: the label says whose Kosmos it came from, not what the owner called it.
+  assert.deepEqual(xWho({ from: '', fromKind: 'agent', invited_as: 'Scout' }, 'this agent'),
+    { who: 'this agent', as: 'Scout', line: 'on the Kosmos you invited as Scout' });
 });
 
 test('the Report mail keeps the sender\'s own name, never the owner\'s private label', () => {
