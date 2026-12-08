@@ -3,6 +3,7 @@
    from: a restart (a new pane leader) clears the line at once, a read that lands for the old pid is dropped, an unread
    pid says nothing, and off macOS nothing is read. warmPaneLeaderPid is the production pid source. */
 require('../test-support/tmpscope');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10469: the plain nightly arm has no cut home, so without this the reads reach this computer's real launch jobs (kosmos#10167)
 process.env.AGENT_WORKFORCE_TMUX_BIN = require('node:path').join(__dirname, '..', 'test-support', 'fake-tmux.sh');   // never this Mac's own tmux
 const test = require('node:test');
 const assert = require('node:assert/strict');
