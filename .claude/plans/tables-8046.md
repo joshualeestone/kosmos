@@ -71,4 +71,10 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
   natural width (72.8 and 77.0 dp), not narrowed, so a cell laid out at exactly its intrinsic width wrapped its last
   letter. Fixed at 35610c22fd (one pixel over each cell, floors measured in the drawn style): 884/0, CHECKS_WRONG 0,
   no split word in any shot.
-- Rebased onto 92c49856f6 (Kano's #10443): to be measured.
+- Rebased onto 92c49856f6 (Kano's #10443), the fix now c46c32cfd9, at 7a8210a501: Gradle 885/0; device CHECKS_WRONG 0,
+  FATAL 0; the table bubble is one TalkBack stop, "Dana, 4:40 AM: The two drafts, side by side:\nTable: ...".
+- Review round 1's fixes (italic word characters written out ASCII, link actions on bubbles without CopyMenu, bold
+  floors measured SemiBold as drawn): measured in the next run.
+- A message still sending, or the words above a message's files, offers its table message's links as the bubble's own
+  actions (no CopyMenu there); unit-tested through the link list, not driven on the emulator (the fixture has no
+  pending table message).

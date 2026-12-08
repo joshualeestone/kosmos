@@ -1155,7 +1155,7 @@ private fun MessageRow(
                 val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }
                 CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions,
                     links = remember(r.text) { ChatMarkdown.tableMessageLinks(r.text) }) { actions ->
-                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions, spoken = spoken)
+                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = actions, spoken = spoken, linkActions = false)
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
@@ -1527,7 +1527,7 @@ private fun SentRow(
 
 @Composable
 private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean,
-                   actions: Modifier = Modifier, spoken: String? = null) {
+                   actions: Modifier = Modifier, spoken: String? = null, linkActions: Boolean = true) {
     val shape = RoundedCornerShape(
         topStart = 18.dp, topEnd = 18.dp,
         bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
@@ -1549,11 +1549,16 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     }
     val cellText = remember(p, open) { { s: String -> messageText(s, p, open) } }
     val said = spoken ?: remember(text) { ChatMarkdown.messageSpoken(text) }
+    // Its links as actions, here when the caller has no CopyMenu to offer them (a message still sending, the words above
+    // a message's files); a kept message's CopyMenu offers them with Copy text (linkActions = false).
+    val links = remember(text) { ChatMarkdown.tableMessageLinks(text) }
+    val linkActs = if (!linkActions) emptyList() else
+        ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { open(url); true } }
     // One TalkBack item, as the iPhone's bubble: the bubble's node says the message with each table read as its rows (the
     // caller's label when it gives one, Chat.bubbleSpoken's who and when), never pipe by pipe, and keeps its actions. The
     // pieces are cleared on a node of their own inside it, so the bubble's node carries one label and its actions
     // untouched. Its links are the bubble's actions (CopyMenu's links), since the pieces' link stops are cleared.
-    Column(frame.semantics { contentDescription = said }) {
+    Column(frame.semantics { contentDescription = said; if (linkActs.isNotEmpty()) customActions = linkActs }) {
         Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in blocks) when (b) {
                 is ChatMarkdown.Block.Text -> Text(messageText(b.text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)

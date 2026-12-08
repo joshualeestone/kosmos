@@ -1030,7 +1030,9 @@ object Chat {
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
     // would end at a no-break space on a device and not in the tests. Listed (the vertical tab too, which only the JVM's
     // `\s` has), both end it there.
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*\w])\*([^\n*]+?)\*(?!\w)|(?<![_\w])_([^\n_]+?)_(?![_\w])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
+    // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
+    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*([^\n*]+?)\*(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])_([^\n_]+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice

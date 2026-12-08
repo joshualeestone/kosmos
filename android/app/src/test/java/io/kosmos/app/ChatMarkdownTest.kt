@@ -177,6 +177,10 @@ class ChatMarkdownTest {
         assertEquals(listOf(Chat.Span.Text("see "), Chat.Span.Link("https://x.example/a_b_c", "https://x.example/a_b_c")),
             Chat.spans("see https://x.example/a_b_c"))
         assertEquals(listOf(Chat.Span.Text("it is "), Chat.Span.Text("very", italic = true), Chat.Span.Text(".")), Chat.spans("it is *very*."))
+        // Word characters are the board's (JavaScript's ASCII \w), the same on the phone as here: an accented letter or
+        // a CJK character before the mark is not a word character, so the italics hold.
+        assertEquals(listOf(Chat.Span.Text("caf\u00E9"), Chat.Span.Text("x", italic = true)), Chat.spans("caf\u00E9_x_"))
+        assertEquals(listOf(Chat.Span.Text("\u65E5\u672C"), Chat.Span.Text("x", italic = true)), Chat.spans("\u65E5\u672C*x*"))
         // Control: a single star or underscore with no partner stays as typed.
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }

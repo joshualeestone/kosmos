@@ -13,8 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -37,8 +35,9 @@ import kotlin.math.ceil
  * never the width a layout pass offers, so the table's size depends only on its cells. A table wider than the bubble
  * scrolls sideways inside it; a narrower one takes its own width.
  *
- * TalkBack reads it as one item: "Table: <headers>", then each row as "<header>: <cell>" (ChatMarkdown.tableSpoken),
- * never pipe by pipe. Its links are offered as the bubble's actions (CopyMenu's), as the iPhone's bubble names them.
+ * It says nothing to TalkBack itself: the bubble around it is one item that reads each table as its rows
+ * (ChatMarkdown.messageSpoken: "Table: <headers>", then each row as "<header>: <cell>"), never pipe by pipe, and offers
+ * its links as actions, as the iPhone's bubble does. Used anywhere else, it would need a label of its own.
  */
 @Composable
 internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cellText: (String) -> AnnotatedString) {
@@ -48,7 +47,6 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
     val head = remember(t, cellText) { t.header.map(cellText) }
     val rows = remember(t, cellText) { t.rows.map { r -> r.map(cellText) } }
     val drawn = remember(head, rows) { ChatMarkdown.Table(head.map { it.text }, t.aligns, rows.map { r -> r.map { it.text } }) }
-    val spoken = remember(drawn) { ChatMarkdown.tableSpoken(drawn) { it } }
     val measurer = rememberTextMeasurer()
     val capDp = 200.0 * scale
     // The words' floors, measured in the style the cells are drawn in: Text's own (LocalTextStyle, Material's body with
@@ -60,7 +58,8 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
         val styles = mapOf(
             ChatMarkdown.WordStyle.REGULAR to base,
             ChatMarkdown.WordStyle.SEMIBOLD to base.copy(fontWeight = FontWeight.SemiBold),
-            ChatMarkdown.WordStyle.STRONG to base.copy(fontWeight = FontWeight.Bold),
+            // Bold is drawn SemiBold here (messageText), so it is measured SemiBold too (the iPhone draws it bold).
+            ChatMarkdown.WordStyle.STRONG to base.copy(fontWeight = FontWeight.SemiBold),
             ChatMarkdown.WordStyle.CODE to base.copy(fontFamily = FontFamily.Monospace),
         )
         ChatMarkdown.columnFloors(drawn, t, measure = { word, st ->
@@ -85,7 +84,7 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
             head.forEachIndexed { k, c -> Cell(c, k, header = true) }
             rows.forEach { r -> r.forEachIndexed { k, c -> Cell(c, k, header = false) } }
         },
-        modifier = Modifier.horizontalScroll(rememberScrollState()).clearAndSetSemantics { contentDescription = spoken },
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
     ) { cells, _ ->
         // The offered width is never read: the size depends only on the cells, the text size and the budget.
         val px = density.density.toDouble()

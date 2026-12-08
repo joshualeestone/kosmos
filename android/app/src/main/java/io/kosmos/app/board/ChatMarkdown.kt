@@ -26,8 +26,8 @@ object ChatMarkdown {
     /** What JavaScript's trim() removes: its white space and line ends, and the byte-order mark, but not U+0085. Kotlin's
      *  own trim() differs both ways (it keeps U+00A0, U+2007 and U+202F, and removes U+001C to U+001F). */
     private fun jsSpace(c: Char): Boolean = when (c) {
-        '\t', '\n', '\u000B', '\u000C', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿' -> true
-        else -> c in ' '..' '
+        '\t', '\n', '\u000B', '\u000C', '\r', ' ', '\u00A0', '\u1680', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF' -> true
+        else -> c in '\u2000'..'\u200A'
     }
 
     private fun jsTrim(s: String): String = s.trim(::jsSpace)
