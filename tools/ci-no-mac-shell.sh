@@ -30,7 +30,8 @@
 # `ditto`) or through git's objects (`git show`, `git grep <rev>`) does not move an access time, and neither does
 # listing names; the tests were read for those, and as read none does it to the real tree.
 # What that leaves, and is cleared here:
-#   - .claude/plans/<plain name>.md : a plan or proof file (the same rule as tools/ci-plans-only-reuse.sh)
+#   - .claude/plans/<plain name>.md : a plan or proof file (the same name rule as tools/ci-plans-only-reuse.sh, which
+#     also refuses the goldencard-2519 plans a node test reads; the node jobs still run here, so that does not apply)
 #   - release/whats-new-pool.json, web/whats-new.json, tools/node-macos-only.txt : named data and list files
 #     (tools/test-release-detached.sh writes a pool of its own)
 #   - a node test file: <name>.test.js at the root or in engine/ (the node part runs them)

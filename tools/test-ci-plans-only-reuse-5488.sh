@@ -17,12 +17,18 @@ cat > "$T/bin/gh" <<'EOF'
 [ -n "${STUB_GH_FAIL:-}" ] && exit 1
 a=" $* "
 if [ "$1 $2" = "run view" ]; then
-  # Suite job conclusions for run $3: "skipped" for ids in STUB_REUSED_IDS (a run that itself reused a
-  # verdict), a failure for STUB_VIEW_FAIL, else three successes.
+  # "<conclusion> <name>" for run $3's suite jobs, as the script's --jq prints them: "skipped" for ids in
+  # STUB_REUSED_IDS (a run that itself reused a verdict), a failure for STUB_VIEW_FAIL, no macOS shell job for ids in
+  # STUB_NO_MAC_IDS (kosmos#9889), a failed one for ids in STUB_MAC_RED_IDS,
+  # another suite job cancelled (macOS shell green) for ids in STUB_OTHER_RED_IDS, else three successes.
   [ -n "${STUB_VIEW_FAIL:-}" ] && exit 1
-  case " ${STUB_REUSED_IDS:-} " in *" $3 "*) printf 'skipped\nskipped\nskipped\n'; exit 0 ;; esac
+  case " ${STUB_REUSED_IDS:-} " in *" $3 "*) printf 'skipped suite (node 1/3)\nskipped suite (shell 1/1)\nskipped suite (shell macOS)\n'; exit 0 ;; esac
   case "$a" in *" --json jobs "*) ;; *) echo "gh stub: run view without --json jobs: $*" >&2; exit 3 ;; esac
-  printf 'success\nsuccess\nsuccess\n'; exit 0
+  case "$a" in *'\(.conclusion) \(.name)'*) ;; *) echo "gh stub: run view did not ask for conclusion and name: $*" >&2; exit 3 ;; esac
+  case " ${STUB_NO_MAC_IDS:-} " in *" $3 "*) printf 'success suite (node 1/3)\nsuccess suite (shell 1/1)\n'; exit 0 ;; esac
+  case " ${STUB_MAC_RED_IDS:-} " in *" $3 "*) printf 'success suite (node 1/3)\nsuccess suite (shell 1/1)\nfailure suite (shell macOS)\n'; exit 0 ;; esac
+  case " ${STUB_OTHER_RED_IDS:-} " in *" $3 "*) printf 'cancelled suite (node 1/3)\nsuccess suite (shell 1/1)\nsuccess suite (shell macOS)\n'; exit 0 ;; esac
+  printf 'success suite (node 1/3)\nsuccess suite (shell 1/1)\nsuccess suite (shell macOS)\n'; exit 0
 fi
 for want in " run list " " --workflow test.yml " " --branch br " " --event pull_request " " --status success " "createdAt"; do
   case "$a" in *"$want"*) ;; *) echo "gh stub: missing '$want' in: $*" >&2; exit 3 ;; esac
@@ -93,6 +99,18 @@ out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60
 [ -z "$out" ] && pass "a fresh reuse in front of a real run past the cap: the suite runs (no chaining past six hours)" || fail "chain past the cap must run the suite, got '$out'"
 out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="77 $BASE 60" STUB_VIEW_FAIL=1 bash "$SUBJECT" "$H" br 2>/dev/null)"
 [ -z "$out" ] && pass "the run's jobs cannot be read: the suite runs" || fail "unreadable jobs must run the suite, got '$out'"
+
+# kosmos#9889: a green run that had no macOS shell job (a pull request that changed only files that job does not open)
+# is no source. The real run behind it is used; with none behind it, the suite runs.
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_NO_MAC_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ -z "$out" ] && pass "the only green run had no macOS shell job: the suite runs" || fail "a Mac-less run must not be reused, got '$out'"
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60
+77 $BASE 600" STUB_NO_MAC_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ "$out" = 77 ] && pass "a run with no macOS shell job is skipped; the whole run behind it (77) is used" || fail "Mac-less skip-over: must use 77, got '$out'"
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_MAC_RED_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ -z "$out" ] && pass "a run whose macOS shell job did not pass is no source: the suite runs" || fail "a red macOS shell job must not be reused, got '$out'"
+out="$(cd "$R" && PATH="$T/bin:$PATH" STUB_GH_OUT="88 $BASE 60" STUB_OTHER_RED_IDS=88 bash "$SUBJECT" "$H" br 2>/dev/null)"
+[ -z "$out" ] && pass "a run with a green macOS shell job and another suite job that did not pass is no source: the suite runs" || fail "a suite job that did not pass must not be reused, got '$out'"
 
 # A plan file whose MODE changes is not a plan change: a symlink, or an executable bit.
 g checkout -q -B lnk "$BASE"; ln -s ../../tools/x.sh "$R/.claude/plans/l.md"; g add -A; g commit -qm link

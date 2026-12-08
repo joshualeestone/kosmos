@@ -9,6 +9,11 @@
 #   - a successful `test.yml` pull_request run exists for this branch at another sha, whose suite jobs
 #     RAN and passed (not itself a reuse: that would chain past the age cap), created at most
 #     KOSMOS_REUSE_MAX_AGE_S seconds ago (default 21600, six hours);
+#   - one of those suite jobs was `suite (shell macOS)` (kosmos#9889: a pull request that changed only files that job
+#     does not open runs without it, by tools/ci-no-mac-shell.sh. Such a run is no source here: a pull request retargeted
+#     to another base starts no run and can carry code that job never ran on, and with the switch set to `off` in an
+#     incident an earlier Mac-less verdict would otherwise be reused for six hours. tools/ci-tree-reuse.sh refuses the
+#     same run for main);
 #   - that sha is still in this clone (a force-push can drop it: then there is nothing to diff);
 #   - every path changed since that sha, BOTH sides of a rename (--no-renames), is a plain Markdown
 #     file directly under .claude/plans/ with a name of letters, digits, '.', '_' and '-' only, and a
@@ -46,22 +51,23 @@ if [ -z "$runs" ]; then say "no earlier green run for this branch: run the suite
 
 # Only a run whose suite jobs RAN and passed is a source. A run that itself reused a verdict also
 # concludes success with a fresh createdAt, so accepting it would chain reuses past the age cap forever.
-suite_ran() { # <run id>: 0 only if it has suite jobs and every one concluded success
+suite_ran() { # <run id>: 0 only if it has suite jobs, every one concluded success, and one is the macOS shell job
   local c
-  c="$(gh run view "$1" --json jobs --jq '.jobs[] | select(.name | startswith("suite (")) | .conclusion' 2>/dev/null)" || return 1
+  c="$(gh run view "$1" --json jobs --jq '.jobs[] | select(.name | startswith("suite (")) | "\(.conclusion) \(.name)"' 2>/dev/null)" || return 1
   [ -n "$c" ] || return 1
-  ! printf '%s\n' "$c" | grep -qv '^success$'
+  if printf '%s\n' "$c" | grep -qv '^success suite ('; then return 1; fi
+  printf '%s\n' "$c" | grep -qxF 'success suite (shell macOS)'
 }
 prev_id=""; prev_sha=""; prev_age=""
 while read -r id sha age; do
   [ -n "$id" ] || continue
   [ "$sha" != "$HEAD_SHA" ] || continue
   if suite_ran "$id"; then prev_id="$id"; prev_sha="$sha"; prev_age="$age"; break; fi
-  say "green run $id did not run the suite itself (a reuse, or unreadable): looking further back"
+  say "green run $id did not run the whole suite itself (a reuse, no macOS shell job, or unreadable): looking further back"
 done <<EOF
 $runs
 EOF
-if [ -z "$prev_id" ]; then say "no green run at another sha whose suite ran: run the suite"; exit 0; fi
+if [ -z "$prev_id" ]; then say "no green run at another sha whose whole suite ran: run the suite"; exit 0; fi
 # Each field on its own: checked together, an EMPTY age passed and then `-gt` errored to false.
 case "$prev_id" in ''|*[!0-9]*) say "unexpected run id '$prev_id': run the suite"; exit 0 ;; esac
 case "$prev_age" in ''|*[!0-9]*) say "unexpected age '$prev_age' for run $prev_id: run the suite"; exit 0 ;; esac
