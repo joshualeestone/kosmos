@@ -203,7 +203,7 @@ test('a repeat closed with its parent is told too, and a swarm switched off in t
 test('the routes say who closed it, and the board runs the sweep on a timer', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(src, /tasks\.close\(id, taskAct\[2\], \{ replacedBy, withBuilt, wantLeft: true, notRun, closedBy: actor \}\)/);
-  assert.match(src, /tasks\.setPartClosed\(id, partAct\[2\], partAct\[3\], verb === 'close' \? new Date\(\)\.toISOString\(\) : null, \{ by: changedBy \}\)/);
+  assert.match(src, /tasks\.setPartClosed\(id, partAct\[2\], partAct\[3\], verb === 'close' \? new Date\(\)\.toISOString\(\) : null, \{ by: changedBy(, closedBy: closedByToken)? \}\)/);   // kosmos#10424 added the token-only closer
   const block = /const repeatEndTick = setInterval\(\(\) => \{([\s\S]*?)\}, 60000\);/.exec(src);
   assert.ok(block, 'the tick is in server.js');
   for (const want of [/repeatendtell\.owed\(projs\)/, /repeatendtell\.sweep\(\{/, /recentTyped: TELL_TYPED/, /sent: AGENT_NUDGE_SENT/,
