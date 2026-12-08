@@ -1654,6 +1654,8 @@ const SCREENS = [
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
     await page.waitForFunction(() => /None of your agents are on this project yet/.test((document.getElementById('pj-one-view') || {}).textContent || '')
       || /None of your agents are on this project yet/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
+    // The line sits in the Members card: bring it on screen, wherever this size draws the card.
+    await page.evaluate(() => { const e = [...document.querySelectorAll('#pj-one-agents, #alist .alist-emptymembers')].find((x) => x.offsetParent && /None of your agents/.test(x.textContent)); if (e) e.scrollIntoView({ block: 'center' }); });
   } },
   /* kosmos#6708: the done step for a code the coordinator bound to one address. The throwaway board has no coordinator,
      so the invite answer is stubbed in this screen's own context with the echo a binding coordinator gives. */
