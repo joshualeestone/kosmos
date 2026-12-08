@@ -712,13 +712,20 @@ test('respellEveryone: a file whose projects section alone teaches the bare word
   assert.deepStrictEqual(owed, [['projects', ['otto']], ['colleagues', []]]);
 });
 
-test('on the host itself, off a Mac the full path is taught and nothing is looked up (runs on Windows and Linux)', () => {
+test('off a Mac nothing is looked up and the bare word is never chosen, even where everything else would allow it (runs on every host)', () => {
+  // A setup that WOULD give the bare word past the platform gate: the CLI alone in the job PATH, the shell agreeing.
+  // On a Mac the gate is stood in as Linux; elsewhere the host itself is the subject.
+  const dir = tmp();
+  const cli = exe(path.join(dir, 'kosmos'));
   let asked = 0;
-  _bareForTest({ cli: process.execPath, plist: () => plistWith('/usr/bin'), lookup: () => { asked += 1; }, answersFile: null, tmuxDirs: [] });
+  _bareForTest({ cli, platform: process.platform === 'darwin' ? 'linux' : undefined, plist: () => plistWith(dir), lookup: (_p, done) => { asked += 1; done(null, said(cli, dir)); }, answersFile: null, tmuxDirs: [] });
   try {
+    kosmosCliShownFor('ada');
     const got = kosmosCliShownFor('ada');
-    if (process.platform === 'darwin') return;   // the Mac's arms are above
-    assert.strictEqual(got, kosmosCliShown());
-    assert.strictEqual(asked, 0);
+    assert.strictEqual(asked, 0, 'a shell was asked off a Mac');
+    // On Windows the machine-wide spelling is itself the bare word (a backslash path is never typed), so only the
+    // lookup count can speak there; elsewhere the answer must be the path.
+    if (kosmosCliShown() !== 'kosmos') assert.strictEqual(got, kosmosCliShown());
+    else assert.strictEqual(got, 'kosmos');
   } finally { _bareForTest(null); }
 });
