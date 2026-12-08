@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: barekosmos-10451
-diff_hash: ef541dacdf4de5f3469873b3694f94baf02d69b9ce21416b59a9d4280596e9a9
+diff_hash: 81f475ad5b875e87fe007ca9432ad1758b63f82eefff53e79ecbfeb136b08c8f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T06:48:55Z
+timestamp: 2026-12-08T07:09:27Z
 iterations: 8
 converged: false
 ---
@@ -100,3 +100,7 @@ Validation after every round: `node --test engine/clipath-bare-10451.test.js` (3
 - [NIT] per-call stats; the probe sees the board's environment --> environment FIXED as a comment (9b3fb05e2a); per-call memo DEFERRED (about 50 ms per 50 agents per tick, measured by iteration 7)
 
 Round 8's fixes are tested (38 tests, mutants 44 to 49 red) and were not put to a ninth reviewer, per the 8-round rule.
+
+### After the cap
+
+CI on PR #10463 (Windows shard 1) found 17 arms of the new test file failing on a Windows host: Mac fixtures (launchd job files, symlinked CLIs, /bin/sh stand-ins). Test-only fix: each Mac arm skips through skipOnWin32 with its reason (kosmos#8378), and a new arm runs on every host and checks that off a Mac the full path is taught and nothing is looked up. No product line changed. Checked: 39 of 39 on this Mac, engine/windows-tests-1777.test.js green.
