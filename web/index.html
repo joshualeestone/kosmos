@@ -75460,7 +75460,9 @@ function pjNeedsNotice(roster, redHere) {
   // #8215: a row under a "same thing" line has no words of its own (the line above says them once).
   const line = (m, why, act, reason) => '<div class="pnrow' + (why ? '' : ' pn-in') + '">' + (m === named ? '' : '<span class="pnwho">' + esc(nameOf(m)) + '</span>') + (why ? '<span class="pnwhy">' + esc(why) + '</span>' : '')
     + '<span class="pnacts"><button class="qopt" type="button" data-pn-open="' + esc(String(m.sessionName)) + '" aria-label="' + esc(act + ' ' + nameOf(m)) + '">' + act + '</button>'
-    + '<button class="qopt pn-dismiss" type="button" data-pn-dismiss="' + esc(String(m.sessionName)) + '" data-pn-reason="' + esc(reason) + '" aria-label="' + esc('Dismiss ' + nameOf(m)) + '">Dismiss</button></span></div>';
+    // kosmos#10009 rebase review 3: no Dismiss for a member only the board poll carries (a stopped agent): the engine never
+    // checks a dismissal again while the member is off its live roster, so a later, different red would stay hidden.
+    + (m.present === true ? '<button class="qopt pn-dismiss" type="button" data-pn-dismiss="' + esc(String(m.sessionName)) + '" data-pn-reason="' + esc(reason) + '" aria-label="' + esc('Dismiss ' + nameOf(m)) + '">Dismiss</button>' : '') + '</span></div>';
   // The engine's needsYouKey (a question carries its words, so the next question is shown); the reason if absent.
   // Review 9: built as the engine builds it when a member arrives without needsYouKey, so the board never refuses it.
   const named = (rows.length || also.length) === 1 ? (rows.length ? rows : also)[0] : null;
@@ -75612,7 +75614,7 @@ function memberWithOneState(m) {
   if (!one) return m;
   const over = { oneState: true };
   for (const k of ONE_STATE_FIELDS) if (k in one) over[k] = one[k];
-  over.restartFailed = !!(one.disruption && one.disruption.failed === true);
+  over.restartFailed = one.isNamedOurs !== false && !!(one.disruption && one.disruption.failed === true);   // the engine's tie gate (projects.js describe)
   if (one.isNamedOurs === false) {
     over.needsYouHere = null; over.needsYouQuiet = true; over.needsYouKey = null;
     /* Review 4: the engine words an untied window's reason itself and checks a project it names; neither is borrowed. */

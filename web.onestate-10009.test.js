@@ -180,7 +180,7 @@ test('kosmos#10009 (rebase review): EVERY counted reason the card still shows st
     own_bound: { ownBound: { raised: true, items: [{ cls: 'gaveup' }] } }, kos_refused: { ownBound: { raised: true, items: [{ cls: 'kosrefused' }] } },
     delivery_stall: { deliveryStall: { since: new Date().toISOString(), count: 2 } },
   };
-  /* Both ways (rebase review 2): every engine reason a card can show has a row here, so a reason added to the engine but
+  /* Both ways (rebase review 2): every reason listed in NEEDS_REASONS has a row here, so a reason added to that list but
      not to memberInStep fails this test, not only a row whose reason the engine dropped. */
   for (const r of reasons) if (!['question', 'other', 'elsewhere'].includes(r)) assert.ok(r in keeps, r + ' has no memberInStep case (add one, and a row here)');
   for (const why of Object.keys(keeps)) {

@@ -190,3 +190,18 @@ test('#6341: an uncounted red row is dismissed as "elsewhere"; a quiet member is
   html = pjNeedsNotice([{ ...m('demis', null, 'Demis'), needsYouQuiet: { reason: 'stuck_rate', because: 'usage' } }], red);
   assert.equal(html, '', 'an agent out of usage was listed on the project (Josh 19:47: on the agent only)');
 });
+
+test('kosmos#10009 rebase review 3: a stopped member shown only from its board card is listed with Open and NO Dismiss; a present one keeps Dismiss', () => {
+  /* memberPresent (the row's presence rule) counts a board card; the engine never checks a dismissal again while the member
+     is off its live roster, so a Dismiss there would hide a later, different red for as long as it stays stopped. */
+  // eslint-disable-next-line no-new-func
+  const withBoard = new Function('memberPresent', slice('function esc(') + '\n' + slice('const PJ_NEEDS_WHY = ') + '\n'
+    + slice('function pjAlsoWhy(') + '\n' + slice('function pjSaidWords(') + '\n' + slice('function pjNeedsNotice(') + '\nreturn pjNeedsNotice;')(() => true);
+  const red = () => true;
+  const stopped = { ...m('dario', null, 'Dario'), present: false, state: 'needs_trust' };
+  const html = withBoard([stopped], red);
+  assert.match(html, /data-pn-open="dario"/, 'the stopped member is not listed (memberPresent counts its board card)');
+  assert.doesNotMatch(html, /data-pn-dismiss="dario"/, 'a Dismiss was offered for a member off the live roster');
+  const here = withBoard([{ ...m('sam', null, 'Sam'), state: 'needs_trust' }], red);
+  assert.match(here, /data-pn-dismiss="sam"/, 'CONTROL: a present member keeps its Dismiss');
+});
