@@ -39,18 +39,21 @@ function commandPart(cmd) {
   const nl = cmd.indexOf('\n');
   if (nl < 0) return cmd;
   const first = cmd.slice(0, nl);
-  const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1\s*$/.exec(first);
+  /* The tag may be followed by redirections only (<<'E' >/dev/null, <<E 2>&1), measured on this Mac's own refusals. */
+  const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1((?:\s+[0-9]*(?:>>?|<|&>>?)&?\S+)*)\s*$/.exec(first);
   if (!m) return cmd;
   const lines = cmd.slice(nl + 1).replace(/\n+$/, '').split('\n');
   const last = lines[lines.length - 1].replace(/^\t+/, '');
   return last === m[2] ? first : cmd;
 }
 
-/* Whether a Bash command is one simple command whose program is kosmos. Quoting is honoured (a quoted ; or && is part
+/* The subcommand of a Bash command that is one simple command whose program is kosmos (its first word after the
+   program that is not an option, lowercased; '' for none or for anything that is not a plain word), or null when it
+   is not such a command. Quoting is honoured (a quoted ; or && is part
    of a word); a separator outside quotes (; | & && || a newline, a subshell's parentheses) makes it chained, and a
    command substitution or backtick makes it more than one command. Leading NAME=value assignments are skipped. */
-function isKosmosCall(cmd) {
-  if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return false;
+function kosmosCallOf(cmd) {
+  if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return null;
   const part = commandPart(cmd.replace(/^\s+|\s+$/g, ''));
   const words = [];
   let cur = '';
@@ -61,35 +64,37 @@ function isKosmosCall(cmd) {
     if (q) {
       if (ch === q) q = null;
       else if (ch === '\\' && q === '"' && i + 1 < part.length) cur += part[++i];
-      else if (q === '"' && (ch === '`' || (ch === '$' && part[i + 1] === '('))) return false;
+      else if (q === '"' && (ch === '`' || (ch === '$' && part[i + 1] === '('))) return null;
       else cur += ch;
     } else if (ch === "'" || ch === '"') { q = ch; any = true; }
     else if (ch === '\\' && part[i + 1] === '\n') i++;
     else if (ch === '\\' && i + 1 < part.length) { cur += part[++i]; any = true; }
-    else if (ch === '`' || (ch === '$' && part[i + 1] === '(')) return false;
+    else if (ch === '`' || (ch === '$' && part[i + 1] === '(')) return null;
     else if (/[;|&()\n]/.test(ch)) {
-      /* 2>&1 and >&2 are redirections, not a separator. */
-      if (ch === '&' && /[<>]$/.test(part.slice(0, i))) continue;
-      return false;
+      /* 2>&1, >&2 and &>/dev/null are redirections, not a separator. */
+      if (ch === '&' && (/[<>]$/.test(part.slice(0, i)) || part[i + 1] === '>')) continue;
+      return null;
     } else if (/\s/.test(ch)) { if (cur || any) words.push(cur); cur = ''; any = false; }
     else { cur += ch; any = true; }
   }
-  if (q) return false;   // an unclosed quote: not a command we can read
+  if (q) return null;   // an unclosed quote: not a command we can read
   if (cur || any) words.push(cur);
   let i = 0;
   while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
   const prog = words[i];
-  if (typeof prog !== 'string' || !prog) return false;
-  return prog === 'kosmos' || /\/kosmos$/.test(prog);
+  if (typeof prog !== 'string' || !prog || !(prog === 'kosmos' || /\/kosmos$/.test(prog))) return null;
+  const sub = words.slice(i + 1).find((w) => w && !w.startsWith('-'));
+  return typeof sub === 'string' && /^[a-z][a-z-]{0,30}$/i.test(sub) ? sub.toLowerCase() : '';
 }
+function isKosmosCall(cmd) { return kosmosCallOf(cmd) !== null; }
 
-/* What `text` (a transcript's new complete lines) says about this agent's kosmos calls: `refused`, one { at, toolUseId }
-   per refusal of a kosmos call, and `wentThrough`, the time of the last kosmos call that got a non-error result (a rule
-   that refuses never produces one). Not pure: `calls` keeps each Bash call's answer to isKosmosCall until its result
+/* What `text` (a transcript's new complete lines) says about this agent's kosmos calls: `refused`, one
+   { at, toolUseId, sub } per refusal of a kosmos call, and `through`, one { at, sub } per kosmos call that got a
+   non-error result (a rule that refuses never produces one). `sub` is the subcommand (kosmosCallOf). Not pure: `calls` keeps each Bash call's answer to isKosmosCall until its result
    arrives (a call and its result can fall in two reads). Nothing of the command or its output is kept. */
 function scanText(text, calls) {
   const refused = [];
-  let wentThrough = null;
+  const through = [];
   for (const line of String(text || '').split('\n')) {
     if (!line || (!line.includes('"tool_use"') && !line.includes('"tool_result"'))) continue;
     let row;
@@ -98,77 +103,92 @@ function scanText(text, calls) {
     for (const b of blocks) {
       if (!b || typeof b !== 'object') continue;
       if (b.type === 'tool_use' && typeof b.id === 'string') {
-        if (b.name === 'Bash') calls.set(b.id, isKosmosCall(b.input && b.input.command));
+        if (b.name === 'Bash') calls.set(b.id, kosmosCallOf(b.input && b.input.command));
         if (calls.size > 5000) calls.delete(calls.keys().next().value);   // a call never answered is not kept forever
         continue;
       }
       if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
       const kos = calls.get(b.tool_use_id);
       calls.delete(b.tool_use_id);
-      if (kos !== true) continue;
+      if (typeof kos !== 'string') continue;   // not a kosmos call, or its call was never seen
       const t = Date.parse(row.timestamp);
       const at = Number.isFinite(t) ? t : null;
-      if (b.is_error === true && deniedBash(resultText(b.content))) refused.push({ at, toolUseId: b.tool_use_id });
-      else if (b.is_error !== true) wentThrough = at === null ? wentThrough : Math.max(wentThrough || 0, at);
+      if (b.is_error === true && deniedBash(resultText(b.content))) refused.push({ at, toolUseId: b.tool_use_id, sub: kos });
+      else if (b.is_error !== true && at !== null) through.push({ at, sub: kos });
     }
   }
-  return { refused, wentThrough };
+  return { refused, through };
 }
 
 const READ_BUDGET = 8 * 1024 * 1024;   // bytes read across every transcript in one sweep (the read is sync)
 const RECENT_MS = 60 * 60 * 1000;      // a transcript not written in the last hour is not read this sweep
+const COLD_RECHECK_MS = 10 * 60 * 1000;   // a transcript found cold is not looked at again for this long (review 1)
 const FRESH_MS = 15 * 60 * 1000;       // a refusal older than this is not raised (a backlog read late is not news)
+const FORGET_MS = 2 * 60 * 60 * 1000;  // a refused subcommand not refused again for this long is forgotten (ownbounds STALE_MS)
+const KEEP_FILE_MS = 24 * 60 * 60 * 1000;   // a transcript no longer listed keeps its place this long (review 1)
 const EVIDENCE = 'a permission rule refused its kosmos command';
 
-/* Per transcript: where the next read starts, and its open calls. In memory: a board restart starts every transcript
-   it sees on its FIRST sweep at its end (no backlog, so a restart never re-tells an old refusal), and a transcript first
-   seen on a later sweep from its start (a session that began since). */
-const BOOK = { swept: false, files: new Map() };
+/* In memory. Per transcript: where the next read starts, its open calls, when it was last listed and when it may next
+   be looked at if cold. A board restart starts every transcript it sees on its FIRST sweep at its end (no backlog, so a
+   restart never re-tells an old refusal), and a transcript first seen on a later sweep from its start (a session that
+   began since). Per agent: which kosmos subcommands were refused, and when last. */
+const BOOK = { swept: false, files: new Map(), agents: new Map() };
 
 /* One sweep over the roster's own Claude Code agents. Writes only through `deps.note` / `deps.recovered` (ownbounds);
-   returns { refused: <agents noted>, cleared: <agents recovered> } for the log. Never throws. */
+   returns { refused: <agents noted>, cleared: <agents recovered> } for the log. Never throws.
+   An episode is a set of refused SUBCOMMANDS (review 1: a rule that refuses only `kosmos post` lets `kosmos task list`
+   through, and ending the episode on that would push again on the next post). A subcommand leaves the set only when a
+   call to the SAME subcommand went through AFTER its last refusal (review 1: an older success read late cannot clear a
+   newer refusal), or when it has not been refused for FORGET_MS. The episode ends when the set is empty. */
 async function sweep({ roster, now, deps = {} }) {
   const out = { refused: [], cleared: [] };
   if (!Array.isArray(roster) || (deps.platform || process.platform) === 'win32') return out;
   const at = Number.isFinite(now) ? now : Date.now();
-  const fs = deps.fs || require('node:fs');
+  const stat = deps.stat || ((f) => require('node:fs').promises.stat(f));
   const dirsOf = deps.transcriptDirsOf || ((name) => require('./receipt').transcriptDirs(require('./create').workerDir(name)));
   const filesIn = deps.transcriptsIn || ((d) => require('./receipt').transcriptsIn(d));
   const book = deps.book || BOOK;
+  if (!book.agents) book.agents = new Map();
   const first = !book.swept;
   let budget = READ_BUDGET;
-  const seen = new Set();
   for (const a of roster) {
     if (!a || !a.isNamedOurs || !a.sessionName || !a.name || (a.runner && a.runner !== 'claude')) continue;
     let files = [];
     try { for (const d of dirsOf(a.name)) files.push(...await filesIn(d)); } catch { continue; }
-    let lastRefused = null;
-    let lastThrough = null;
+    const refused = [];
+    const through = [];
     for (const f of [...new Set(files)]) {
-      seen.add(f);
-      let st;
-      try { st = fs.statSync(f); } catch { continue; }
       let e = book.files.get(f);
-      if (!e) { e = { offset: first ? st.size : 0, calls: new Map() }; book.files.set(f, e); }
-      if (at - st.mtimeMs > RECENT_MS || st.size === e.offset || budget <= 0) continue;
+      if (e) e.listed = at;
+      if (e && e.coldUntil > at) continue;   // looked at recently and cold: no stat this sweep
+      let st;
+      try { st = await stat(f); } catch { continue; }
+      if (!e) { e = { offset: first ? st.size : 0, calls: new Map(), listed: at, coldUntil: 0 }; book.files.set(f, e); }
+      if (at - st.mtimeMs > RECENT_MS) { e.coldUntil = at + COLD_RECHECK_MS; continue; }
+      if (st.size === e.offset || budget <= 0) continue;
       const r = readFrom(f, e.offset, budget);
       if (!r) continue;
       budget -= r.read;
       e.offset = r.next;
-      const s = scanText(r.text, e.calls);
-      for (const h of s.refused) if (h.at !== null && at - h.at < FRESH_MS) lastRefused = Math.max(lastRefused || 0, h.at);
-      if (s.wentThrough !== null) lastThrough = Math.max(lastThrough || 0, s.wentThrough);
+      const sc = scanText(r.text, e.calls);
+      for (const h of sc.refused) if (h.at !== null && at - h.at < FRESH_MS) refused.push(h);
+      through.push(...sc.through);
     }
-    /* The later of the two decides: a refusal after the last call that went through is standing; a call that went
-       through after the last refusal means the rule was changed (or the call reached Kosmos another way). */
+    let rec = book.agents.get(a.sessionName);
+    const had = !!(rec && rec.size);
+    if (!rec) { rec = new Map(); book.agents.set(a.sessionName, rec); }
+    for (const h of refused) rec.set(h.sub, Math.max(rec.get(h.sub) || 0, h.at));
+    for (const t of through) if (rec.has(t.sub) && t.at > rec.get(t.sub)) rec.delete(t.sub);
+    for (const [sub, last] of [...rec]) if (at - last >= FORGET_MS) rec.delete(sub);
     try {
-      if (lastRefused !== null && (lastThrough === null || lastRefused > lastThrough)) { deps.note(a.sessionName, 'kosrefused', EVIDENCE); out.refused.push(a.name); }
-      else if (lastThrough !== null) { deps.recovered(a.sessionName, 'kosrefused'); out.cleared.push(a.name); }
+      if (refused.some((h) => rec.has(h.sub))) { deps.note(a.sessionName, 'kosrefused', EVIDENCE); out.refused.push(a.name); }
+      else if (had && rec.size === 0) { deps.recovered(a.sessionName, 'kosrefused'); out.cleared.push(a.name); }
     } catch { /* best-effort */ }
+    if (rec.size === 0) book.agents.delete(a.sessionName);
   }
-  for (const f of [...book.files.keys()]) if (!seen.has(f)) book.files.delete(f);
+  for (const [f, e] of [...book.files]) if (at - e.listed > KEEP_FILE_MS) book.files.delete(f);
   book.swept = true;
   return out;
 }
 
-module.exports = { isKosmosCall, scanText, deniedBash, commandPart, sweep, EVIDENCE, FRESH_MS, RECENT_MS, _book: BOOK };
+module.exports = { isKosmosCall, kosmosCallOf, scanText, deniedBash, commandPart, sweep, EVIDENCE, FRESH_MS, RECENT_MS, FORGET_MS, COLD_RECHECK_MS, _book: BOOK };

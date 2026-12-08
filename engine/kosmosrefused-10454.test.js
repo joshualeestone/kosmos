@@ -21,7 +21,14 @@ test('#10454: one simple kosmos command counts, by its program word', () => {
     'X=1 kosmos accounts',
     'kosmos msg --status m1 2>&1',
     'kosmos post x "a; b && c | d"',
+    'kosmos post x hi &>/dev/null',                                             // review 1
+    "kosmos post --stdin x <<'KOSMOS_END' >/dev/null\nbody\nKOSMOS_END",       // measured on this Mac's refusals
+    "kosmos post --stdin x <<'E' 2>&1\nbody\nE",
   ]) assert.equal(kr.isKosmosCall(c), true, c);
+  assert.equal(kr.kosmosCallOf('kosmos task list x'), 'task');
+  assert.equal(kr.kosmosCallOf('kosmos --stdin post x'), 'post');
+  assert.equal(kr.kosmosCallOf('kosmos --help'), '');
+  assert.equal(kr.kosmosCallOf('cd x && kosmos post'), null);
 });
 
 test('#10454: a chained, substituted or other command does not count (which piece was refused is unknown)', () => {
@@ -53,7 +60,8 @@ test('#10454: a refusal of a kosmos call is found; its controls are not', () => 
   ].join('\n');
   const s = kr.scanText(lines, new Map());
   assert.deepEqual(s.refused.map((r) => r.toolUseId), ['a']);
-  assert.equal(s.wentThrough, null, 'nothing went through');
+  assert.deepEqual(s.through, [], 'nothing went through');
+  assert.equal(s.refused[0].sub, 'post');
 });
 
 test('#10454: a call and its result in two reads still pair; a kosmos call that went through is reported', () => {
@@ -63,7 +71,7 @@ test('#10454: a call and its result in two reads still pair; a kosmos call that 
   assert.equal(kr.scanText(use('a', 'kosmos accounts', t1), calls).refused.length, 0);
   assert.equal(kr.scanText(result('a', [{ type: 'text', text: DENIED('kosmos accounts') }], true, t1), calls).refused.length, 1);
   const ok = kr.scanText(use('b', 'kosmos accounts', t2) + '\n' + result('b', 'claude: signed in', false, t2), calls);
-  assert.equal(ok.wentThrough, Date.parse(t2));
+  assert.deepEqual(ok.through, [{ at: Date.parse(t2), sub: 'accounts' }]);
   assert.equal(calls.size, 0, 'answered calls are not kept');
 });
 
@@ -77,7 +85,7 @@ function setup() {
     platform: 'darwin',
     transcriptDirsOf: () => [dir],
     transcriptsIn: async () => [file],
-    book: { swept: false, files: new Map() },
+    book: { swept: false, files: new Map(), agents: new Map() },
     note: (k, c, e) => notes.push(['note', k, c, e]),
     recovered: (k, c) => notes.push(['recovered', k, c]),
   };
@@ -92,9 +100,31 @@ test('#10454: the sweep notes a fresh refusal once read, and a later call that w
   fs.appendFileSync(file, use('a', 'kosmos post x hi', '2026-12-08T05:09:00.000Z') + '\n' + result('a', DENIED('kosmos post x hi'), true, '2026-12-08T05:09:00.000Z') + '\n');
   await kr.sweep({ roster: ROSTER, now, deps });
   assert.deepEqual(notes, [['note', 'ada-s', 'kosrefused', kr.EVIDENCE]]);
-  fs.appendFileSync(file, use('b', 'kosmos accounts', '2026-12-08T05:11:00.000Z') + '\n' + result('b', 'ok', false, '2026-12-08T05:11:00.000Z') + '\n');
+  // Another subcommand going through does not end it (review 1: a rule on `kosmos post` alone).
+  fs.appendFileSync(file, use('b', 'kosmos task list x', '2026-12-08T05:11:00.000Z') + '\n' + result('b', 'ok', false, '2026-12-08T05:11:00.000Z') + '\n');
   await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  assert.equal(notes.length, 1, 'kosmos task went through, but post is still refused');
+  // An OLDER success of the same subcommand, read late, does not end it (review 1).
+  fs.appendFileSync(file, use('c', 'kosmos post x hi', '2026-12-08T05:00:00.000Z') + '\n' + result('c', 'ok', false, '2026-12-08T05:00:00.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now: now + 120000, deps });
+  assert.equal(notes.length, 1, 'an older post success does not clear a newer post refusal');
+  // A newer success of the same subcommand does.
+  fs.appendFileSync(file, use('d', 'kosmos post x hi', '2026-12-08T05:12:00.000Z') + '\n' + result('d', 'ok', false, '2026-12-08T05:12:00.000Z') + '\n');
+  await kr.sweep({ roster: ROSTER, now: now + 180000, deps });
   assert.deepEqual(notes[1], ['recovered', 'ada-s', 'kosrefused']);
+});
+
+test('#10454: a cold transcript is not looked at again for COLD_RECHECK_MS (review 1: no stat walk every minute)', async () => {
+  const { notes, deps } = setup();
+  let stats = 0;
+  deps.stat = async () => { stats++; return { size: 0, mtimeMs: 0 }; };
+  const now = Date.parse('2026-12-08T05:10:00.000Z');
+  await kr.sweep({ roster: ROSTER, now, deps });
+  await kr.sweep({ roster: ROSTER, now: now + 60000, deps });
+  assert.equal(stats, 1, 'stat once, then skipped while cold');
+  await kr.sweep({ roster: ROSTER, now: now + kr.COLD_RECHECK_MS + 1, deps });
+  assert.equal(stats, 2, 'looked at again after the recheck time');
+  assert.deepEqual(notes, []);
 });
 
 test('#10454: a board restart does not re-tell an old refusal; a stale one, another runner, Windows and a bad roster are skipped', async () => {
@@ -140,9 +170,17 @@ test('#10454: the board says it on the card and on the project, without calling 
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   const card = /if \(it\.cls === 'kosrefused'\) return '([^']+)'/.exec(html);
   assert.ok(card, 'the card sentence is there');
-  assert.match(card[1], /permission settings refuse its kosmos command/);
+  assert.match(card[1], /permission settings refused one of its kosmos commands/);
   assert.match(card[1], /never changes them/);
   assert.doesNotMatch(card[1], /stopped|gave up/);
-  assert.match(html, /kos_refused: \['Your permission settings refuse its kosmos command\./);
+  assert.match(html, /kos_refused: \['Your permission settings refused one of its kosmos commands\./);
   assert.match(html, /first\.cls === 'kosrefused'\) return \[PJ_NEEDS_WHY\.kos_refused\[0\]/);
+});
+
+test("#10454: the agent's own project and its tasks word it as a refusal, not a give-up (review 1 blocker)", () => {
+  const projects = require('./projects');
+  const raised = (cls) => ({ present: true, tied: true, state: 'working', ownBound: { raised: true, items: [{ cls, sinceAt: 1, evidence: 'x', forMs: 120000 }] } });
+  assert.equal(projects.needsYouReason(raised('kosrefused'), 'p'), 'kos_refused');
+  assert.equal(projects.needsYouReason(raised('quota'), 'p'), 'own_bound', 'control: a give-up keeps its reason');
+  assert.ok(require('./cardlabel').NEEDS_REASONS.includes('kos_refused'));
 });

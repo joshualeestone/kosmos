@@ -1018,7 +1018,11 @@ function needsYouReason(m, projectId) {
   if (m.state === 'connection_lost' && m.reconnect && m.reconnect.phase === 'gave_up') return 'gave_up';
   // #5154 slice B: a Kosmos give-up is the LOWEST-priority specific reason -- the agent's own question, trust,
   // crash loop, stuck error and connection-gave-up all win the wording first (aligned with pjAlsoWhy ordering).
-  if (m.ownBound && m.ownBound.raised === true) return 'own_bound';
+  if (m.ownBound && m.ownBound.raised === true) {
+    // kosmos#10454: a refused kosmos command is the person's own rule, not Kosmos giving up, so it has its own words.
+    const first = Array.isArray(m.ownBound.items) ? m.ownBound.items[0] : null;
+    return first && first.cls === 'kosrefused' ? 'kos_refused' : 'own_bound';
+  }
   return 'other';   // needsPerson learned a condition this list has not: still counted, worded generally
 }
 
@@ -3392,7 +3396,7 @@ function cleanParent(value, childId) {
 /* 'elsewhere' is a row the page lists after the counted ones (#5692: red here, but its need is not about this project);
    it is dismissed as a whole, and stands while the member has no counted reason here. */
 // stuck_rate is not here: out of usage is never a project's reason (Josh 19:47), so no page shows it to dismiss.
-const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth', 'own_bound', 'other', 'elsewhere'];
+const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth', 'own_bound', 'kos_refused' /* kosmos#10454 */, 'other', 'elsewhere'];
 function dismissNeeds(projectId, sessionName, reason) {
   if (typeof sessionName !== 'string' || !sessionName) throw new Error('say which agent to dismiss');
   // A question's key carries its words ('question:<words>', or #7931 'question-held:<words>' for a held one, under the
