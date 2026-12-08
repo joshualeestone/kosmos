@@ -9,7 +9,8 @@
 # INFORMATIONAL ONLY, NEVER A REFUSAL (Splinter, 12-07 21:37, condition 2): a sign-in ending is not a reason to stop a
 # cut, because the promote has a named hand-check route for exactly that. So cut_signin_dates returns 0 whatever the
 # reader does: exit 2 (cannot tell), exit 3 (one ends soon or has ended), any other exit, or a hang, which is stopped
-# at the bound. It never stalls the cut: the reader runs in the background and is killed at the bound.
+# at the bound. It never stalls the cut: the reader runs in the background and is killed at the bound, and the home
+# lookup before it is bounded at 5 s, so the step takes about 90 s at most (the bound, plus about 3 s to kill and reap).
 #
 # ONLY IN A REAL CUT (condition 3): kosmos is public and its Actions logs are public, so account labels and end dates
 # must never reach one. cut_signin_dates_skip_reason names why this run is not a real cut, and release.sh then prints
@@ -23,16 +24,24 @@
 # PRIVACY (Splinter 12-05, pinned by the reader's own test): only tools/release.sh may name the reader, so
 # this file never does. release.sh passes the command in.
 
+# Runs a command with a time limit of $1 seconds: perl's alarm survives the exec, so the command itself gets SIGALRM.
+# Without perl it runs unbounded (perl ships with macOS).
+cut_signin_bounded() {
+  local secs="$1"; shift
+  if command -v perl >/dev/null 2>&1; then perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or exit 127' "$secs" "$@"; else "$@"; fi
+}
+
 # The account's own home from the directory service, never from $HOME (which is what is being checked).
-# Empty when it cannot be read, which counts as "not a real cut".
+# Empty when it cannot be read, which counts as "not a real cut". Bounded at 5 s: a wedged directory service must not
+# stall the cut before the reader's own bound even starts (review 5).
 cut_signin_real_home() {
   local u o; u="$(id -un 2>/dev/null)" || return 0
   # Captured first, then read to the end: no reader here stops early (kosmos#8195).
   if [ "$(uname -s)" = Darwin ]; then
-    o="$(dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null)" || o=""
+    o="$(cut_signin_bounded 5 dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null)" || o=""
     printf '%s\n' "$o" | sed -n '1s/^NFSHomeDirectory: //p'
   else
-    o="$(getent passwd "$u" 2>/dev/null)" || o=""
+    o="$(cut_signin_bounded 5 getent passwd "$u" 2>/dev/null)" || o=""
     printf '%s\n' "$o" | awk -F: 'NR == 1 { print $6 }'
   fi
 }
@@ -60,9 +69,10 @@ cut_signin_dates() {
   out="$(mktemp "${TMPDIR:-/tmp}/cut-signin.XXXXXX" 2>/dev/null)" || { echo "sign-in dates: not read (no temp file). Informational only: the cut goes on."; return 0; }
   # The reader is started in a process group of its own (perl's setpgrp, then exec, so $! is the reader itself and
   # the group id is its pid). A kill at the bound then reaches what the reader started too (`security`, `tmux`), not
-  # only node: their own 5 s bounds live in node and die with it. Without perl it runs plainly and only it is killed.
+  # only node: their own 5 s bounds live in node and die with it. (release.sh runs node through `sh -c ... exec node`, so
+  # node keeps that pid too; drop the exec and the group still holds node, but $! is then the shell.) Without perl it runs plainly and only it is killed.
   if command -v perl >/dev/null 2>&1; then
-    perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' "$@" >"$out" 2>&1 </dev/null &
+    perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or exit 127' "$@" >"$out" 2>&1 </dev/null &
     grp=1
   else
     "$@" >"$out" 2>&1 </dev/null &

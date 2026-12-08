@@ -1097,9 +1097,11 @@ step "== 1h. when each Claude sign-in on this machine ends, for the promote's ag
 # prints only why. Its lines stay in this terminal and the local cut log (Splinter's ruling on #10086, 12-07 21:37).
 # This file is the one place outside the reader and its tests allowed to name the reader (tools.signin-dates-9977.test.js).
 # The CI and test markers are checked HERE, before the lib is consulted, so a broken lib can never open the read in a
-# public log (review 3). Everything else runs in a subshell: on bash 3.2 under set -euo pipefail a failed `.` (missing
-# file, parse error, a failing first line, an unbound variable) ends the script even inside an `if`, and in a subshell
-# it ends only the subshell, which the `||` turns into one line. release.sh sets no ERR trap and no errtrace.
+# public log (review 3; tested by the "review 3: when the skip check ..." arms, whose lib has no working check).
+# Everything else runs in a subshell, because at the top level a failed `.` (a missing file, a parse error) or an unset
+# variable ends the cut even inside an `if` (measured on bash 3.2). Inside `( ... ) ||`, set -e is off and whatever
+# fails ends at most the subshell, which the `||` turns into one line. What keeps it CLOSED is not set -e: it is that
+# the reader runs only on the check's exact answer (rc 1, nothing printed). release.sh sets no ERR trap or errtrace.
 _sd_why=""
 [ -z "${GITHUB_ACTIONS:-}" ] || _sd_why="GITHUB_ACTIONS is set"
 [ -n "$_sd_why" ] || [ -z "${CI:-}" ] || _sd_why="CI is set"

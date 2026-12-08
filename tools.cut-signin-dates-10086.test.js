@@ -213,3 +213,28 @@ for (const [name, body] of [
     assert.match(r.stdout, /STEP-DONE\n$/);
   });
 }
+
+// Review 5: release.sh's own CI and test checks hold even against a lib whose skip check always says "real cut".
+for (const [envName, extra] of [['CI', { CI: 'true' }], ['GITHUB_ACTIONS', { GITHUB_ACTIONS: 'true' }], ['a node --test run', { NODE_TEST_CONTEXT: 'child-v8' }], ['a run-tests.sh run', { KOSMOS_TEST_RUN: '/tmp/kt1' }]]) {
+  test(`review 5: under ${envName}, release.sh skips before the lib even when the lib's check says real cut`, { skip: SKIP }, () => {
+    const lib = fs.readFileSync(LIB, 'utf8').replace(/^cut_signin_dates_skip_reason\(\) \{[\s\S]*?\n\}\n/m, '') +
+      'cut_signin_dates_skip_reason() { return 1; }\n';
+    assert.ok(!lib.includes('GITHUB_ACTIONS is set'), 'the lib copy has no CI check of its own');
+    const r = runStep(realEnv(extra), { brokenLib: lib });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(!r.stdout.includes(LABEL), r.stdout);
+    assert.match(r.stdout, /sign-in dates: not read here \(/, r.stdout);
+  });
+}
+
+test('review 5: a directory lookup that hangs is stopped at 5 s and the home counts as unread', { skip: SKIP }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+  for (const name of ['dscl', 'getent']) {
+    fs.writeFileSync(path.join(dir, name), '#!/bin/sh\nexec sleep 300\n', { mode: 0o755 });
+  }
+  const t0 = Date.now();
+  const r = runLib('cut_signin_dates_skip_reason; echo "AFTER rc=$?"', realEnv({ PATH: `${dir}:${process.env.PATH}` }));
+  const took = Date.now() - t0;
+  assert.ok(took < 15000, `took ${took} ms`);
+  assert.match(r.stdout, /this account's home could not be read\nAFTER rc=0\n$/, r.stdout + r.stderr);
+});
