@@ -8,8 +8,11 @@
     },
     {
       "icon": "shield",
-      "title": "When a rule blocks an agent",
-      "line": "When a permission rule stops one of an agent's kosmos commands, you are told on its card and by a phone notice, at most once a day."
+      "title": "When your settings block an agent",
+      "line": "When your Claude Code settings stop an agent from using a kosmos command, you see a note on its card and get a phone notice, once a day.",
+      "platforms": [
+        "mac"
+      ]
     },
     {
       "icon": "chat",
