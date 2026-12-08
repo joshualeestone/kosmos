@@ -120,7 +120,7 @@ release_bundle_source_path() {
 #   the files the engine resolves      path.join(__dirname, '..', 'bin', X):
 #   under bin/ by path                 copied at every agent creation (#731:
 #                                      a day of installs could not make one)
-#                                      (kosmos-kc only once the build script names native-kc/, #10228)
+#                                      (kosmos-kc only once the build script names native-kc or kosmos-kc, #10228)
 #   everything under web/              the build copies the tree; a dropped
 #                                      cp -R drops the page
 #   the pinned relocations             bin/kosmos (the command) and
@@ -154,7 +154,8 @@ release_bundle_expected_files() {
   ( cd "$tree" && find engine -maxdepth 1 -name '*.js' ! -name '*.test.js' -exec grep -hoE "(join|resolve)\(__dirname, *'\.\.', *'bin', *'[^']*'\)" {} + 2>/dev/null | sed "s/.*'bin', *'\([^']*\)').*/app\/bin\/\1/" | grep -vx -e 'app/bin/kosmos-tunnel' -e 'app/bin/kosmos-app' -e 'app/bin/kosmos-kc' || true )
   # kosmos#10228: app/bin/kosmos-kc, the keychain lock check engine/keychainwall.js names, is compiled from
   # native-kc/main.swift by the BUILD, so it is demanded once any non-comment line of the tree's build script names
-  # native-kc/ (slice 2c, Fleet Builders task 31): a wrapped swiftc line, a variable or a glob all count, so a 2c build
+  # native-kc or kosmos-kc (slice 2c, Fleet Builders task 31): its source folder or its output, so a wrapped swiftc
+  # line, a folder in a variable or a glob all count, and a 2c build
   # cannot ship it unchecked; a stray mention demands it early, which is the loud side. Until then the engine stops a listed agent without it
   # (keychainwall.js decideHome), and 0.8.53's cut was refused here for a helper no build makes.
   # 2c must ALSO teach release_bundle_matches_tree's bundle walk about app/bin/kosmos-kc as it does kosmos-se (a
@@ -162,7 +163,7 @@ release_bundle_expected_files() {
   if [ -f "$tree/native-kc/main.swift" ] && [ ! -f "$tree/tools/build-kosmos-bundle.sh" ]; then
     echo "release_bundle_expected_files: $tree has native-kc/main.swift but no tools/build-kosmos-bundle.sh to say whether kosmos-kc is built" >&2; return 2
   fi
-  if grep -qE '^[^#]*native-kc/' "$tree/tools/build-kosmos-bundle.sh" 2>/dev/null; then printf 'app/bin/kosmos-kc\n'; fi
+  if grep -qE '^[^#]*(native-kc|kosmos-kc)' "$tree/tools/build-kosmos-bundle.sh" 2>/dev/null; then printf 'app/bin/kosmos-kc\n'; fi
   # The require walk needs node; without it the modules outside engine/ would
   # go unlisted and a bundle lacking one would pass, so no node is a refusal,
   # and a walk that throws is one too, with node's own words.
@@ -207,7 +208,7 @@ release_bundle_expected_files() {
 # tree comparison that works for a plain .js file cannot apply to it either;
 # this checksum (computed by the caller from the bundle it just built) is its
 # source of truth instead. Unlike the tunnel it is not derived-set-excluded
-# by name (:114's grep -vx), because nothing under engine/ ever resolves it
+# by name (:154's grep -vx), because nothing under engine/ ever resolves it
 # the way engine/remote.js resolves the tunnel, so it never appears as a
 # derivation candidate in the first place.
 # $5 (optional, #5896 slice 2): "sealed" when the build shipped the sealed app bundle (app/Kosmos.app). Its files are
