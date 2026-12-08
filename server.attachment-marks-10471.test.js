@@ -87,6 +87,9 @@ test('a marked copy of the same project\'s photo keeps the link; anything else i
   }
   const plain = await upload(project.id, 'plain.png', 'image/png', PNG);
   assert.strictEqual(plain.marks, undefined, 'no header: no link (control)');
+  // Review 2: only a picture is kept as a marked copy; text sent with the header is a plain file.
+  const notImage = await upload(project.id, 'note.txt', 'text/plain', Buffer.from('words'), { 'x-attachment-marks': orig.id });
+  assert.strictEqual(notImage.marks, undefined, 'a file that is not a picture: no link');
   // The page and the phone are not sent the link: the "(marked)" name says what the file is.
   assert.strictEqual('marks' in attachments.rowField(marked), false, 'the row carries no link');
 });
@@ -139,14 +142,21 @@ test('the note names the marked copy and the original in one bracket, the origin
     assert.ok(note.includes(doc.file), 'the other file is still named');
   }
 
+  // Review 2: a copy whose photo is no longer kept on this computer is still named as a marked copy, without the clause.
+  const lost = await upload(project.id, 'IMG_9.png', 'image/png', PNG);
+  const lostCopy = await upload(project.id, 'IMG_9 (marked).png', 'image/png', PNG, { 'x-attachment-marks': lost.id });
+  fs.rmSync(lost.dir, { recursive: true, force: true });
+  const lone = attachments.wireNote([lostCopy]);
+  assert.ok(lone.includes("the person's marked copy") && !lone.includes('it is a copy of'), lone);
+
   // The marked copy alone: the original is named by its name and said not to be here.
   const alone = attachments.wireNote([marked]);
   assert.ok(alone.includes("the person's marked copy"), alone);
   assert.ok(alone.includes('it is a copy of "IMG_2.png", not attached here'), alone);
   assert.ok(!alone.includes(orig.file), 'the original\'s path is not named when it is not attached');
 
-  // The original alone, and files with no marked copy: as before (the control).
-  assert.strictEqual(attachments.wireNote([orig]), ' [attached file: ' + orig.file + ' (' + attachments.wireNote([orig]).split(' (')[1].split(')')[0] + ')]');
+  // The original alone, and files with no marked copy: as before (the control, review 2: a literal, not derived from itself).
+  assert.match(attachments.wireNote([orig]), new RegExp('^ \\[attached file: ' + orig.file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\(image/png, 1x1, [^)]+\\)\\]$'));
   const plain = attachments.wireNote([orig, doc]);
   assert.strictEqual((plain.match(/\[attached file: /g) || []).length, 2);
   assert.ok(!plain.includes('marked copy'), plain);

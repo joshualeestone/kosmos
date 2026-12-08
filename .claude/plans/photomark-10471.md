@@ -57,3 +57,16 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
   room share it); `Board.markFit`; the chat's attach sending the header (a mutant dropping it is red).
 - Not tested here: the room's call site (RoomStore is compiled only into the sweep runner; it calls the same tested
   helper), the PencilKit coordinate mapping (needs a device or a UI test), the rotation scaling.
+
+## Decided in review 2 (Sonnet)
+- MAJOR fixed: the canvas is a scroll view, and a scroll moved the marks off the photo (and `bounds.origin` is the
+  scroll offset, so the export was shifted too). Scrolling and bounce are off; the marks render from origin zero.
+- `drawnAt` is set before the drawing, so a layout the setter starts cannot scale twice; a rescale drops the undo
+  steps (they were in the old size). A system undo or redo refreshes Done. Done works once.
+- The board keeps the link only when the upload is itself a picture.
+- The control is a literal (it was derived from the output under test). A copy whose photo is gone is still named as
+  a marked copy, without the "copy of" clause.
+- Its probe: 3000 generated plain lists, old and new wireNote byte-identical; 20000 mixed lists, nothing dropped,
+  doubled or thrown.
+- Not done: a holder for the canvas (a throwaway canvas per init is harmless); the preview's decode on each body pass
+  is as it was before this card.
