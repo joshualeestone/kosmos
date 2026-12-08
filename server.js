@@ -9634,8 +9634,9 @@ const server = http.createServer(async (req, res) => {
       exportRefuse('a download of this Kosmos is already under way; try again when it has finished', 429); return;
     }
     if (look) {
-      if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
-      EXPORT_SUMMARY.then((s) => {
+      // kosmos#10157 item 2 review 1: the click's own look needs only whether the zip can be made, not the repositories
+      // check (git, up to its budget), so it never waits on it.
+      require('./engine/dataexport').summary(input, { repos: false }).then((s) => {
         if (!s.ok) { exportRefuse(s.because, 409); return; }
         if (s.tooLarge) { exportRefuse('this Kosmos holds ' + s.tooLarge, 413); return; }
         if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
