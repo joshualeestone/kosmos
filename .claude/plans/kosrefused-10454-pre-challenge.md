@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: kosrefused-10454
-diff_hash: 6a584ea5b3c83d9fbc60ec4265ba198fe326e17a43ff1dd65637457592fe7200
+diff_hash: e1ae521ec9e37d6c61a2671ff1d024960e47bf308316d061515029fe29306094
 validation: passed (tools/pre-pr.sh PREPR-EXIT 0 on 9a40737636, 6548 pass 0 fail; engine/kosmosrefused-10454.test.js 22 of 22; server.kosrefused-10454.test.js 2 of 2; render-own-bounds-5154.js 4 of 4 with a red control on main; mutants for every fix went red; a real Claude Code 2.1.339 deny-rule refusal and an allowed run read by the final code)
 subdir_audit: passed
-timestamp: 2026-12-08T06:51:26Z
-iterations: 8
+timestamp: 2026-12-08T07:59:58Z
+iterations: 9
 converged: false
 ---
 
@@ -55,6 +55,15 @@ mutant-checked, and the leftovers below go to a follow-up card instead of a nint
 - [WARNING] a pipe into a filter followed by a redirect, and a heredoc piped onward, are not read. LEFT: a missed notice, never a false one; follow-up card.
 - [NIT] value-taking options before the subcommand. LEFT: kosmos has none today.
 - [NIT] stale comments. FIXED. [NIT] an empty first roster counted as the first sweep. FIXED.
+
+### Iteration 9 (a BLOCKER past the cap, allowed by the cap rule)
+- [BLOCKER] found by #10464's review 3: the heredoc line's redirection target was \S+, so ">>x" split two ways and a
+  failing line backtracked exponentially on the board's tick (435 ms at 24 redirections; 2000 did not finish in 120 s).
+  FIXED: the target holds no < > &; 2000 redirections under 200 ms, asserted; the mutant (old regex) hangs the test.
+- Reviewed blind (Sonnet): no blocker; 12 real shapes read the same as before; two hand-made shapes now read null
+  (fail safe). [NIT] add &> and >> controls: done.
+- Two other heredoc shapes that can give a false notice (a quote closing inside the redirection; a command after the
+  first closing tag) are NOT fixed here; they are fixed with tests on the stacked kosrefpipe-10464 (#10464).
 
 ### Final Ledger
 Stopped at the cap; no BLOCKER open; two shapes left to a follow-up card, both missed notices only.
