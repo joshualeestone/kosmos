@@ -1,0 +1,26 @@
+# invitedas-guest: the owner's room names a guest by the owner's own label
+
+Found on Splinter's guest walk (2026-12-08, the invited person's side, end to end), on two throwaway boards from the
+served 0.8.52 tarball signed in to two Kosmos+ test accounts.
+
+## What the walk showed
+The owner invited "Guest walk tester" (a person, bound to an email). The guest joined and posted. The owner's room said
+"Guest walk tester joined." and Members listed "Guest walk tester", but the post itself read
+"someone who joined" (EXTERNAL), with the disc "S". A guest who never set a name in Kosmos posts as the joining side's
+fallback, and a first-time guest usually has not.
+
+## Why
+#4649 slice 3 (#5266) made the room route add `invited_as` (the owner's own label for the account that posted, matched
+on this board from the relay's stamp) to an outside post. Nothing on the page reads it: pjRoomRow draws `m.from` only.
+
+## Change (web/index.html only)
+- pjRoomRow, external branch: the owner's label stands in for the fallback ('someone who joined', or no name), and sits
+  beside a name the sender gave ("Dana Ruiz  EXTERNAL  invited as Scout"). Escaped. Not repeated when equal to the name.
+  Absent, blank or non-string invited_as: the row is unchanged.
+- .msg-ext-as: small, secondary label colour.
+- web.invitedas-guestwalk.test.js: 4 tests on the page's own script (whole-script harness, as noticelines-7189).
+
+## Not changed
+- The server, which already sends invited_as. The guest's own board (it has no labels; it still shows the owner as the
+  owner's own name or "the project owner").
+- No ios/ change (the phone does not read invited_as either; a separate card if wanted).

@@ -7480,6 +7480,8 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .msg-ext-tx { white-space: normal; overflow-wrap: anywhere; }
 /* kosmos#7129: a row that arrived while this computer was waiting to be let in (a sealed room would have refused it). */
 .msg-ext-unv { font: .75rem var(--font-ui); color: var(--label-2); margin-top: 2px; }
+/* Guest walk 12-08: the owner's own label for the person who posted (invited_as), beside the name they gave. */
+.msg-ext-as { font: .75rem var(--font-ui); color: var(--label-2); }
 /* #8631: Report and Block under an outside message. Quiet (the secondary label colour, small), but 44px tall to press,
    since they are the only way to act on an outside sender from this computer. */
 .msg-ext-act { display: flex; align-items: center; gap: 14px; margin-top: 2px; }
@@ -88344,7 +88346,14 @@ function pjRoomRow(m, p, hideHeader) {
      is no local card), and the words as plain escaped text: no mentions, no
      quotes, no links drawn, nothing clickable that acts. */
   if (m.kind === 'external') {
-    const whoX = m.from || 'Someone outside';
+    /* Guest walk 12-08: invited_as is the OWNER's own label for the account that posted (#4649 slice 3, matched on
+       this board from the relay's stamp), so it is the one name here the sender did not choose. A guest who never set
+       a name posts as the joining side's fallback, which says nothing to the owner: the label stands in for it. A
+       real name keeps its place, with the label beside it, so the owner can tell who it is. */
+    const asX = typeof m.invited_as === 'string' ? m.invited_as.trim() : '';
+    const ownX = typeof m.from === 'string' ? m.from.trim() : '';
+    const whoX = asX && (!ownX || ownX === 'someone who joined') ? asX : (ownX || 'Someone outside');
+    const asLineX = asX && asX !== whoX ? ' <span class="msg-ext-as">invited as ' + esc(asX) + '</span>' : '';
     const tagX = m.fromKind === 'agent' ? 'External agent' : 'External';
     const whenX = pjWhen(m.at) || '';
     /* data-mid like every other room row (#3743): the unread edge finds its rows by it. */
@@ -88354,7 +88363,7 @@ function pjRoomRow(m, p, hideHeader) {
          neutral, dashed disc instead. */
       + '<div class="msg-av ext-av" aria-hidden="true">' + esc(initials(whoX)) + '</div>'
       + '<div class="msg-b"><div class="msg-bd">'
-      + '<b class="msg-nm">' + esc(whoX) + '</b> <span class="msg-ext-tag">' + tagX + '</span>'
+      + '<b class="msg-nm">' + esc(whoX) + '</b> <span class="msg-ext-tag">' + tagX + '</span>' + asLineX
       + '<div class="msg-ext-tx">' + esc(m.text || '').replace(/\n/g, '<br>') + '</div>'
       /* kosmos#7129: the row arrived while this computer was waiting to be let in (a sealed room would have refused it); it says so for good. */
       + (m.unverified === true ? '<div class="msg-ext-unv">Arrived while this computer was waiting to be let in, so it may not be from anyone in this project.</div>' : '')
