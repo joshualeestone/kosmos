@@ -967,13 +967,13 @@ async function main(io) {
       : 'Kosmos reporting is OFF for this session: ' + reason + '. The board is falling back to reading the screen.';
     // kosmos#9422: the systemMessage is shown to the person; additionalContext is what reaches the agent itself, labelled,
     // since it carries the board's or the CLI's own words (status, not instructions). install/kosmos-report-hook.sh says the same.
-    stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
-    /* kosmos#10422: the session was told OFF, so mark it, and the first later prompt whose report the board takes says it is
+    /* kosmos#10422: the session is told OFF just below, so mark it, and the first later prompt whose report the board takes says it is
        on again. Not for a cut-off answer: that said "could not confirm", not off. */
     if (event === 'SessionStart' && !verdict.cutOff) {
       try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(Date.now())); }
       catch { /* best effort */ }
     }
+    stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
   }
 
   /* kosmos#8548: at a real startup, once `started` was recorded, ask what could not reach this agent since the board last
@@ -1010,23 +1010,23 @@ async function main(io) {
      session. Only the board's hook JSON is printed, and only when there is a notice. */
   if (event === 'UserPromptSubmit') {
     /* kosmos#10422: this session was told at its start that reporting was off; the board took this prompt's report, so it
-       is on again. Said once, in the same one object as anything else this prompt says. */
+       is on again. The mark goes only where the sentence is printed (tellBackOn), so a branch that prints something else
+       and returns leaves it for the next prompt. */
+    const off = reportOffFile(ctx, throttleKey(env, ppid));
     let backOn = '';
     if (verdict.ok) {
-      const off = reportOffFile(ctx, throttleKey(env, ppid));
       let wasOff = false;
       try { wasOff = fs.existsSync(off); } catch { wasOff = false; }
-      if (wasOff) {
-        try { fs.unlinkSync(off); } catch { /* told anyway */ }
-        backOn = BACK_ON_SENTENCE;
-      }
+      if (wasOff) backOn = BACK_ON_SENTENCE;
     }
+    const tellBackOn = () => { try { fs.unlinkSync(off); } catch { /* told anyway */ } };
     // kosmos#9422: a lost turn-end report is told once, before the file-owner notices, which then wait a prompt (one object).
     const lost = lostMarkFile(ctx, throttleKey(env, ppid));
     let lostWhy = null;
     try { lostWhy = fs.readFileSync(lost, 'utf8'); } catch { lostWhy = null; }
     try { if (lostWhy !== null) fs.unlinkSync(lost); } catch { /* told anyway, as the Mac hook's rm -f */ }
     if (lostWhy !== null) {
+      if (backOn) tellBackOn();
       stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + (backOn ? backOn + ' ' : '') + lostSentence(lostWhy.trim()) } }) + '\n');
       return 0;
     }
@@ -1061,6 +1061,7 @@ async function main(io) {
     }
     // kosmos#10422: said alone; the file-owner notices wait a prompt, as they do after a lost report (one object).
     if (backOn) {
+      tellBackOn();
       stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + backOn } }) + '\n');
       return 0;
     }
