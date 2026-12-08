@@ -53,13 +53,14 @@ const FLEET = {
     { name: 'mortals', address: 'mortals.kosmosplus.com', this: false, online: true },
   ],
 };
-function render(data, win, ss) {
+const FAR = 'agent1s.kosmosplus.com';   // the page's own host: the fleet Mac's board, seen from Josh's window
+function render(data, win, ss, host = FAR, then = null) {
   const d = makeDom();
   d.add('worldsw-computers', 'div', { hidden: true });
   const list = d.add('worldsw-computers-list', 'div');
   // eslint-disable-next-line no-new-func
   const here = new Function('document', '_d', 'window', 'sessionStorage', 'location',
-    `${DECLS}${HELPERS}${RENDER}\ncomputersRender(_d);\nreturn computersHereWord();`)(d.document, data, win, ss, { hostname: '127.0.0.1' });
+    `${DECLS}${HELPERS}${RENDER}\ncomputersRender(_d);\nif (_d.then) computersRender(_d.then);\nreturn computersHereWord();`)(d.document, then ? { ...data, then } : data, win, ss, { hostname: host });
   const rows = {};
   for (const r of list.children) rows[r.children[1].textContent] = r.children[2].textContent;
   return { rows, list, here };
@@ -73,10 +74,23 @@ test('kosmos#10445: in the app, on another computer, the home row says "This com
   assert.equal(shown.getAttribute('aria-current'), 'true', 'the board on screen keeps its tick');
 });
 
-test('kosmos#10445 CONTROL: with no home kept, the menu reads as before (the board on screen is "This computer")', () => {
+test('kosmos#10445: with no home known (connect mode: the window started on Kosmos+), the far board still never says "This computer"', () => {
   const t = render(FLEET, APP, store());
+  assert.deepEqual(t.rows, { laptop: 'Not connected', agent1s: 'Showing', mortals: 'Online' });
+  assert.equal(t.here, 'Showing', 'and the top-left button says Showing');
+});
+
+test('kosmos#10445 CONTROL: the app on its own board (served here) reads as before, and a kept home never overrides it', () => {
+  const t = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }), '127.0.0.1');
   assert.deepEqual(t.rows, { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' });
-  assert.equal(t.here, 'This computer', 'and the top-left button says This computer');
+  assert.equal(t.here, 'This computer');
+});
+
+test('kosmos#10445: a failed read on a far window keeps "Showing" (only an answer changes the button)', () => {
+  const failed = render(FLEET, APP, store({ [HOME]: 'laptop.kosmosplus.com' }), FAR, { ok: false });
+  assert.equal(failed.here, 'Showing', 'a failed read turned the button back to "This computer: agent1s"');
+  const answered = render(FLEET, APP, store(), '127.0.0.1', { ok: true, domain: 'kosmosplus.com', computers: [] });
+  assert.equal(answered.here, 'This computer', 'CONTROL: an answer with one computer does');
 });
 
 test('kosmos#10445: an online home row is a link back and says only "This computer"; an updating one says so', () => {
@@ -90,12 +104,13 @@ test('kosmos#10445: an online home row is a link back and says only "This comput
   assert.equal(render(up, APP, store({ [HOME]: 'laptop.kosmosplus.com' })).rows.laptop, 'This computer, updating');
 });
 
-test('kosmos#10445: a browser tab, a home that is this board, or a home not in the list changes nothing', () => {
+test('kosmos#10445: a browser tab reads as before; a home that is this board, unlisted or misshapen names no row', () => {
   const before = { laptop: 'Not connected', agent1s: 'This computer', mortals: 'Online' };
   assert.deepEqual(render(FLEET, {}, store({ [HOME]: 'laptop.kosmosplus.com' })).rows, before, 'a browser');
-  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'agent1s.kosmosplus.com' })).rows, before, 'home is this board');
-  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'gone.kosmosplus.com' })).rows, before, 'home not listed');
-  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'Laptop.kosmosplus.com/<b>' })).rows, before, 'a kept value of the wrong shape');
+  const noHome = { laptop: 'Not connected', agent1s: 'Showing', mortals: 'Online' };
+  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'agent1s.kosmosplus.com' })).rows, noHome, 'home is this board');
+  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'gone.kosmosplus.com' })).rows, noHome, 'home not listed');
+  assert.deepEqual(render(FLEET, APP, store({ [HOME]: 'Laptop.kosmosplus.com/<b>' })).rows, noHome, 'a kept value of the wrong shape');
 });
 
 function strip(hash, win) {
@@ -140,8 +155,10 @@ test('kosmos#10445: a switch in the app carries the window\'s home after the tic
   const T = 'abcdefghijklmnopqrstuvwxyz_-0123';
   assert.deepEqual(await open({ win: APP, ss: store(), ticket: T, thisAddress: 'laptop.kosmosplus.com' }),
     ['https://mortals.kosmosplus.com/#kpt=' + T + '&kfrom=laptop.kosmosplus.com'], 'from the home board: its own address');
-  assert.deepEqual(await open({ win: APP, ss: store({ [HOME]: 'laptop.kosmosplus.com' }), ticket: T, thisAddress: 'agent1s.kosmosplus.com' }),
+  assert.deepEqual(await open({ win: APP, ss: store({ [HOME]: 'laptop.kosmosplus.com' }), ticket: T, thisAddress: 'agent1s.kosmosplus.com', host: 'agent1s.kosmosplus.com' }),
     ['https://mortals.kosmosplus.com/#kpt=' + T + '&kfrom=laptop.kosmosplus.com'], 'from a far board: the kept home, not the far board');
+  assert.deepEqual(await open({ win: APP, ss: store({ [HOME]: 'mortals.kosmosplus.com' }), ticket: T, thisAddress: 'laptop.kosmosplus.com' }),
+    ['https://mortals.kosmosplus.com/#kpt=' + T + '&kfrom=laptop.kosmosplus.com'], 'served here, a kept value (an unsigned link) never overrides this board');
   assert.deepEqual(await open({ win: APP, ss: store(), ticket: null, thisAddress: 'laptop.kosmosplus.com' }),
     ['https://mortals.kosmosplus.com/#kfrom=laptop.kosmosplus.com'], 'no ticket: the home still goes');
   assert.deepEqual(await open({ win: APP, ss: store(), ticket: T, thisAddress: '' }),
