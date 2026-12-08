@@ -1831,6 +1831,9 @@ if [ -z "$adopt" ]; then
       _own_list="$_own_list/agent-keychain-wall.json"
       if [ -f "$_own_list" ] && grep -qF "\"$(token_roster_name)\"" "$_own_list" 2>/dev/null; then
         _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check could not run, or ended without an answer), and the list names it; it does not start, so that it never runs with your own keychain"
+      elif [ -e "$_own_list" ] && { [ ! -f "$_own_list" ] || [ ! -r "$_own_list" ]; }; then
+        # There but unreadable (a folder, no permission): nothing says it does not name this agent, as the engine reads it.
+        _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check could not run, or ended without an answer), and the list ($_own_list) is there but cannot be read; it does not start, so that it never runs with your own keychain"
       fi
       unset _own_list
     fi

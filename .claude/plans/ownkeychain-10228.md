@@ -33,7 +33,8 @@ run (Ruling 3, 12-06 15:29).
    - The home path must have no line break, and the name must be a roster name (no `/`, no `..`).
    - Make `<home>/Library/Keychains` (mode 700).
    - Run `HOME=<home> /usr/bin/security create-keychain -p '' <home>/Library/Keychains/login.keychain` only if
-     the file is missing, with a 10 second timeout, then `set-keychain-settings` (no-timeout).
+     the file is missing, with a 10 second timeout (the order of the checks after it is under "Costs said plainly
+     (review 2)": default, then the lock check, then `set-keychain-settings`).
    - Then `HOME=<home> /usr/bin/security default-keychain` must print that path. Otherwise refuse.
 2. Lock check without a dialog. OPEN: bash and node cannot call SecKeychainGetStatus.
    - Candidates:
@@ -42,7 +43,7 @@ run (Ruling 3, 12-06 15:29).
        and shown never to prompt;
      - (c) skip the check, on the measured fact that the login-named keychain does not lock in this session.
    - Decide by measurement, (b) first.
-3. `bin/agent-supervisor.sh`, antigravity arm: ask the engine (same W/Y line protocol as the wall). If listed,
+3. `bin/agent-supervisor.sh`, antigravity arm: ask the engine (H/S/E/P/Y lines, beside the wall's W/Y). If listed,
    replace HOME in PANE_ENV with the own home. On a refusal, `say` the reason and exit without starting.
 4. Tests (`supervisor.keychainwall-10228.test.js` or a new file):
    - not listed: the built launch is unchanged;
