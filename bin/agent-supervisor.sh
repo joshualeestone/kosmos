@@ -1791,18 +1791,20 @@ if [ -z "$adopt" ]; then
             // The engine may be what failed to load, so the list is read here as well, by its own path beside the
             // store: a file that names this agent stops it even when keychainwall.js itself cannot be read.
             let listed = false;
-            try { listed = require(process.argv[1]).wallFor(process.argv[2]); } catch {
+            try { listed = require(process.argv[1]).wallFor(process.argv[2]); } catch { listed = false; }
+            // Not listed by what the engine read (or nothing read): the file itself, by its own path beside the store.
+            const why = String(e && e.message || e).split("\n")[0];
+            // A list that cannot be parsed is read by mention, as the engine and the shell fallback read it.
+            if (!listed) {
               try {
                 const fs = require("fs"), path = require("path");
                 const f = path.join(require(path.join(path.dirname(process.argv[1]), "store.js")).ROOT, "agent-keychain-wall.json");
                 const raw = fs.readFileSync(f, "utf8");
                 let a = null;
                 try { a = JSON.parse(raw).agents; } catch { a = null; }
-                // A list that cannot be parsed is read by mention, as the engine and the shell fallback read it.
                 listed = Array.isArray(a) ? a.includes(process.argv[2]) : raw.includes(JSON.stringify(process.argv[2]));
               } catch { listed = false; }
             }
-            const why = String(e && e.message || e).split("\n")[0];
             listed = listed && process.platform === "darwin";   // as the engine: off the Mac nobody has a home of their own
             process.stdout.write(listed
               ? "S\nY could not make or check the home of its own for this agent (" + why + "); it does not start, so that it never runs with your own keychain\n"
