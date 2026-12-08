@@ -186,12 +186,13 @@ function builtSinceWords(x) {
   const when = x && typeof x.builtAt === 'string' && x.builtAt ? whenWords(x.builtAt) : null;
   return when ? ' since ' + when : '';
 }
-/* kosmos#10425: after "No open tasks of yours in <id>.", how many of the caller's tasks are built and waiting, from the
-   board's builtMine (sent on the mine list of the open group). Nothing from an older board or when none is built. */
+/* kosmos#10425: after "No open tasks of yours in <id>." (or "in any project."), how many of the caller's tasks are built
+   and waiting, from the board's builtMine (sent on the mine list of the open group), and the command that lists them
+   (project '' for every project). Nothing from an older board or when none is built. */
 function builtMineWords(body, label, project) {
   const n = body && Number.isInteger(body.builtMine) ? body.builtMine : 0;
   if (label !== 'open' || n < 1) return '';
-  return ' ' + n + ' of yours ' + (n === 1 ? 'is' : 'are') + ' built and waiting: kosmos task list ' + one(project) + ' --mine --built';
+  return ' ' + n + ' of yours ' + (n === 1 ? 'is' : 'are') + ' built and waiting: kosmos task list ' + (project ? one(project) + ' ' : '') + '--mine --built';
 }
 /* kosmos#10425: the [built] tag of the plain `kosmos task list <id>` row, for both CLIs: what the mark waits on
    (kosmos#8934) and since when (kosmos#9347's words). With no readable time, the tag is the one both CLIs printed before. */
@@ -252,7 +253,7 @@ function acrossLines(body, flag, opts = {}) {
     const elsewhere = body.member === true && opts.every !== true ? ' Every project: kosmos task list --every-project' : '';
     const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
     lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + '.'
-      : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.')
+      : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.' + builtMineWords(body, label, ''))
         : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' + elsewhere : 'No ' + label + ' tasks in any project' + on + '.' + elsewhere));
     // Review 2: on an agent's own token alone the board reads no further, so the list never passes for every project.
     if (opts.every === true && body.member === true) lines.push('The projects you are not on are not listed: your token reads only your own.');

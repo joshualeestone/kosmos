@@ -75,7 +75,7 @@ const LIST_PHRASES = [phrase('not', 'run'), phrase('replaced', 'by'), phrase('pr
   // Review 2: the compact and across lists' other words in parentheses.
   phrase('no', 'activity', 'on', 'record'), phrase('next', 'run'), phrase('held', 'by', 'the', 'person'),
   phrase('only', 'the', 'person', 'can', 'lift'), phrase('condition', 'is', 'met'),
-  // Review 3: the built mark's words ("[built, waiting on a review]", "the person", "a release"), "(seen by the person",
+  // Review 3: the built mark's words ("[built, waiting on a review, since <time>]", "the person", "a release"), "(seen by the person",
   // and a hold's "until task N is closed".
   phrase('waiting', 'on', '(?:a|the)', '(?:review|person|release)'), phrase('seen', 'by', 'the', 'person'),
   phrase('until', 'task') + '\\s*#?\\s*\\d+',

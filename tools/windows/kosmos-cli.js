@@ -2379,7 +2379,7 @@ async function taskMessage(ctx, args) {
    when, from engine/tasklist.js builtTag, which install/kosmos prints too; this one only when that cannot be loaded. */
 let builtTagTl;   // engine/tasklist.js, loaded once (null when it cannot be)
 function builtTag(x) {
-  if (builtTagTl === undefined) { try { builtTagTl = require(path.join(engineDir(), 'tasklist.js')); } catch (_) { builtTagTl = null; } }
+  if (builtTagTl === undefined) { try { builtTagTl = require(path.join(engineDir(), 'tasklist.js')); } catch { builtTagTl = null; } }
   const tl = builtTagTl;
   if (tl && typeof tl.builtTag === 'function') return tl.builtTag(x);
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };

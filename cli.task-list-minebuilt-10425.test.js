@@ -79,6 +79,10 @@ test('engine: an empty --mine open list names the built ones waiting; none built
   assert.deepEqual(one(body({ builtMine: 0 })), ['No open tasks of yours in web.']);
   assert.deepEqual(one(body({})), ['No open tasks of yours in web.']);
   assert.deepEqual(one(body({ builtMine: 'two' })), ['No open tasks of yours in web.']);
+  // Every project's --mine list (the bare `kosmos task list --mine`) names it too, with the command for every project.
+  assert.deepEqual(tasklist.acrossLines({ ...body({ builtMine: 3 }), all: true }, 'open', { mine: true }).lines,
+    ['No open tasks of yours in any project. 3 of yours are built and waiting: kosmos task list --mine --built']);
+  assert.deepEqual(tasklist.acrossLines({ ...body({}), all: true }, 'open', { mine: true }).lines, ['No open tasks of yours in any project.']);
   // The built list itself never repeats it.
   assert.deepEqual(one({ mine: true, listState: 'built', count: 0, tasks: [], builtMine: 2 }, 'built'), ['No built tasks of yours in web.']);
 });
@@ -141,6 +145,13 @@ for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSI
     const mine = await run(['task', 'list', A, '--mine'], 'mara');
     assert.equal(mine.code, 0, mine.out + (mine.err || ''));
     assert.match(mine.out, new RegExp('No open tasks of yours in ' + A + '\\. 2 of yours are built and waiting: kosmos task list ' + A + ' --mine --built'), mine.out);
+    // The count is what the command it names lists: two rows of mara's.
+    const named = await run(['task', 'list', A, '--mine', '--built'], 'mara');
+    assert.equal(named.code, 0, named.out + (named.err || ''));
+    assert.equal((named.out.match(/^#\d+ {2}built /gm) || []).length, 2, named.out);
+    // And the bare --mine, every project: the same count and the command for every project.
+    const every = await run(['task', 'list', '--mine'], 'mara');
+    assert.match(every.out, /No open tasks of yours in any project\. 2 of yours are built and waiting: kosmos task list --mine --built/, every.out);
     // Control: otto has an open task, so its list is a list, with no empty line to add to.
     const otto = await run(['task', 'list', A, '--mine'], 'otto');
     assert.doesNotMatch(otto.out, /built and waiting:/, otto.out);
