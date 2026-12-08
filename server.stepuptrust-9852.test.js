@@ -209,3 +209,19 @@ test('kosmos#9852: an identity change in the engine forgets the trusted browsers
   const calls = src.split('forgetPendingSnapshot();').length - 1;
   assert.ok(calls >= 4, 'fewer identity changes call it than the four this relies on: ' + calls);
 });
+
+/* Splinter 12-08 09:59: the one hop NEW in this branch is that the trust is read only inside a gate session. Through the
+   server's own rule: a trusted cookie with no session, a malformed one, or a connector that does not vouch for session
+   ids is refused; the same cookie inside a gate session passes. (A session the gate refused never reaches the board;
+   these are what the board sees when there is none it can stand on.) */
+test('kosmos#9852: the trust is honoured only inside a gate session', async () => {
+  const { pair } = await typedIn(win('a'));
+  restart();
+  const route = '/api/agents';
+  assert.equal(remoteStepUpRefusal(req({ ...win('b'), cookie: pair }), route, now(), CAPS), null, 'CONTROL: inside a gate session it passes');
+  assert.notEqual(remoteStepUpRefusal(req({ cookie: pair }), route, now(), CAPS), null, 'honoured with no session');
+  for (const bad of ['', 'short', 'x'.repeat(200), 'has spaces in it and is long enough to pass a length check'])
+    assert.notEqual(remoteStepUpRefusal(req({ [stepup.SESSION_HEADER]: bad, cookie: pair }), route, now(), CAPS), null, 'honoured with a malformed session: ' + JSON.stringify(bad));
+  assert.notEqual(remoteStepUpRefusal(req({ ...win('b'), cookie: pair }), route, now(), new Set(['session-headers'])), null, 'honoured through a connector that does not vouch for session ids');
+  assert.equal(stepup.passes({ cookie: pair }, Date.now()), false, 'engine: honoured with no session');
+});
