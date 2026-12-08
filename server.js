@@ -16307,7 +16307,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const o = require('./engine/personalbackupoffer').offer();
         const pb = require('./engine/personalbackup');
-        out = { shown: true, price: o.price, state: pb.state(), job: pb.report() };
+        out = { shown: true, price: o.price, complimentary: o.complimentary === true, state: pb.state(), job: pb.report() };
       } catch { out = { shown: false }; }
       sendJson(res, 200, out);
       return;
@@ -16334,7 +16334,9 @@ const server = http.createServer(async (req, res) => {
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can change personal backup, from Settings' }); return; }
         /* Design review 1 (Mona Lisa): with no price there is nothing to agree to, so nothing is turned on; the page hides
            Turn on, and this keeps a page that did not (an older one, a stale tab) from accepting a charge it never showed. */
-        if ((kind === 'preview' || kind === 'on') && !require('./engine/personalbackupoffer').offer().price) {
+        // kosmos#7404 (Josh first): a no-charge offer is something to agree to as well; personalbackup.js binds it to Kosmos+.
+        const pbOffer = require('./engine/personalbackupoffer').offer();
+        if ((kind === 'preview' || kind === 'on') && !pbOffer.price && !pbOffer.complimentary) {
           sendJson(res, 200, { ok: false, code: 'no_price', because: 'Personal backup cannot be turned on yet. Nothing was turned on.' });
           return;
         }

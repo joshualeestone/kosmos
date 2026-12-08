@@ -1002,6 +1002,39 @@ test('#7681 price: the screen\'s price changed after the preview, so switchOn bi
   assert.equal((await pb.switchOn(p2.ticket, true, { root: root2, remote: c2, personalbackupkey: KEY_OK, shownPrice: null })).ok, true);
 });
 
+/* kosmos#7404 (Josh first): a no-charge screen is bound to Kosmos+ saying this account is complimentary, as a price is
+   bound to the price Kosmos+ bills; and a priced screen never goes on under a complimentary answer. */
+test('#7404 complimentary: a no-charge screen goes on only when Kosmos+ says complimentary with no plan; a priced one never', async (t) => {
+  const answer = (extra) => ({ ok: true, data: Object.assign({ org: ORG, role: 'member', consent: WORDS, consentHash: HASH, computerSalt: SALT }, extra) });
+  for (const [label, extra] of [['no word from Kosmos+', {}], ['false', { complimentary: false }], ['a plan on offer too', { complimentary: true, plans: [{ gb: 25, price: '$5/month' }] }]]) {
+    const r = await pb.preview({ root: fresh(t), remote: coordinator({ preview: answer(extra) }), shownPrice: null, shownComplimentary: true });
+    assert.deepEqual([r.ok, r.code], [false, 'price_unconfirmed'], label + ': ' + JSON.stringify(r));
+    assert.equal(r.ticket, undefined, label + ': a ticket was issued');
+  }
+  // A screen showing a price, and Kosmos+ saying complimentary: refused (what was shown is not what applies).
+  const priced = await pb.preview({ root: fresh(t), remote: coordinator({ preview: answer({ complimentary: true, price: '$5/month' }) }), shownPrice: '$5/month', shownComplimentary: false });
+  assert.deepEqual([priced.ok, priced.code], [false, 'price_unconfirmed'], JSON.stringify(priced));
+  // A screen with neither, and Kosmos+ saying complimentary: refused too (this board did not offer it).
+  const bare = await pb.preview({ root: fresh(t), remote: coordinator({ preview: answer({ complimentary: true }) }), shownPrice: null, shownComplimentary: false });
+  assert.deepEqual([bare.ok, bare.code], [false, 'price_unconfirmed'], JSON.stringify(bare));
+  // CONTROL: both say complimentary, no plan: the words are served and the screen is told it is complimentary.
+  const root = fresh(t);
+  const c = coordinator({ preview: answer({ complimentary: true, plans: [] }) });
+  const ok = await pb.preview({ root, remote: c, shownPrice: null, shownComplimentary: true });
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.equal(ok.complimentary, true);
+  // The board stopped offering it between the preview and the press: nothing is bound.
+  const changed = await pb.switchOn(ok.ticket, true, { root, remote: c, personalbackupkey: KEY_OK, shownPrice: null, shownComplimentary: false });
+  assert.deepEqual([changed.ok, changed.code], [false, 'price_unconfirmed'], JSON.stringify(changed));
+  assert.equal(c.sent.filter((x) => x.route === oe.ROUTES.enroll).length, 0, 'it enrolled this computer anyway');
+  // CONTROL: still offered at the press: it binds.
+  const root2 = fresh(t);
+  const c2 = coordinator({ preview: answer({ complimentary: true }) });
+  const p2 = await pb.preview({ root: root2, remote: c2, shownPrice: null, shownComplimentary: true });
+  const on = await pb.switchOn(p2.ticket, true, { root: root2, remote: c2, personalbackupkey: KEY_OK, shownPrice: null, shownComplimentary: true });
+  assert.equal(on.ok, true, JSON.stringify(on));
+});
+
 /* #7404 plan screen: a Kosmos+ that sells plans sends `plans: [{ gb, price }]` and no single price. The screen's "from"
    price must be the smallest plan's, or nothing goes past the preview; the plans go to the screen, smallest first. */
 test('#7404 plans: the smallest plan confirms the screen\'s price, and the plans reach the screen sorted', async (t) => {
