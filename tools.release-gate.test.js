@@ -1032,7 +1032,7 @@ for (const made of [false, true]) {
     const r = run_git(dir, '0.6.03', home, site);
     assert.match(r.said, /== 1g-ii\. every file the bundle must carry is made by a build line/, 'it never reached step 1g-ii:\n' + r.said.slice(-600));
     if (made) {
-      assert.match(r.said, /check-bundle-names: all \d+ files the bundle must carry are made/, r.said.slice(-600));
+      assert.match(r.said, /check-bundle-names: all \d+ files the bundle must carry are written by a command of the build script/, r.said.slice(-600));
       assert.match(r.said, /== 2\. the version, in one place ==/, 'it did not get past step 1g-ii');
     } else {
       assert.equal(r.status, 1, 'a bin file no build makes was not refused');
