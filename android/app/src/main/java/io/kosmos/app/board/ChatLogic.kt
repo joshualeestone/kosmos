@@ -18,6 +18,38 @@ object Chat {
      *  lines has no menu: there is nothing to copy. */
     fun copyText(r: Row): String? = r.text.takeIf { r.who != Who.KOSMOS && r.wayThrough == null && it.isNotBlank() }
 
+    /** kosmos#8046, E1's follow-up: what a message drawn as file cards copies, or null for none: the words shown above the
+     *  cards (ChatFiles.wordsShown), never the file names the Mac writes as its text for files alone. The iPhone's
+     *  FilesBubble sheet (`text: Board.wordsShown(row.text, files:)`, "the words shown, none for files alone"). As
+     *  [copyText], words of only spaces and new lines copy nothing, and a Kosmos line copies nothing. */
+    fun copyTextOfFiles(r: Row): String? =
+        ChatFiles.wordsShown(r.text, r.files).takeIf { r.who != Who.KOSMOS && it.isNotBlank() }
+
+    /** The items of a message's long-press menu. */
+    enum class MenuItem { REACT, REPLY, COPY }
+
+    /** What a message's long press offers, in the menu's order (the iPhone's sheet: the quick reactions, Reply, then Copy
+     *  text): each only where it applies, so a message of only files has no Copy text but still offers Reply and the
+     *  reactions on the agent's own (E1's follow-up). Empty means no menu, and no long press. */
+    fun menuItems(copy: String?, reply: Boolean, react: Boolean): List<MenuItem> =
+        listOfNotNull(MenuItem.REACT.takeIf { react }, MenuItem.REPLY.takeIf { reply }, MenuItem.COPY.takeIf { copy != null })
+
+    /** The same items in TalkBack's order: Reply, the reactions, Copy text (ChatView's replyActions, then the bubble's
+     *  copy). */
+    fun actionOrder(items: List<MenuItem>): List<MenuItem> =
+        listOf(MenuItem.REPLY, MenuItem.REACT, MenuItem.COPY).filter { it in items }
+
+    /** What each file card offers TalkBack, in the iPhone's order for a FilesBubble row (ChatView's replyActionList: the
+     *  reactions, then Reply). Copy text stays on the words above the cards, where its text is: on a card it would read
+     *  as copying the card (filemenu reviews 2 and 5). */
+    fun cardItems(items: List<MenuItem>): List<MenuItem> =
+        listOf(MenuItem.REACT, MenuItem.REPLY).filter { it in items }
+
+    /** What the words above file cards offer TalkBack: the cards' order, then Copy text, so one file message reads its
+     *  actions in one order from the words to each card (filemenu review 7). */
+    fun filesWordsOrder(items: List<MenuItem>): List<MenuItem> =
+        cardItems(items) + listOf(MenuItem.COPY).filter { it in items }
+
     // MARK: constants (the iPhone's, and the board's)
 
     /** The web chat's own cadence (ChatView's read loop). */

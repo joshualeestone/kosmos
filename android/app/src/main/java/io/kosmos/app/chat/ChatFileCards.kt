@@ -20,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
@@ -41,7 +43,13 @@ import io.kosmos.app.board.ChatFiles.CardState
  * A symbol stands in for the iPhone's picture of an image or a PDF (a follow-up).
  */
 @Composable
-internal fun FileCards(files: List<ChatFiles.Attachment>, opener: ChatFileOpener, mine: Boolean, p: ChatPalette, maxWidth: Dp) {
+internal fun FileCards(
+    files: List<ChatFiles.Attachment>, opener: ChatFileOpener, mine: Boolean, p: ChatPalette, maxWidth: Dp,
+    /** The message menu's actions for TalkBack on every card (the reactions and Reply, Chat.cardItems; Copy text stays on
+     *  the words bubble): each card stays its own button that opens its own file, so the menu is reached from whichever
+     *  card has focus. */
+    menuActions: List<CustomAccessibilityAction> = emptyList(),
+) {
     val states by opener.states.collectAsState()
     val notes by opener.notes.collectAsState()
     val busy = !ChatFiles.mayOpen(states)
@@ -52,7 +60,7 @@ internal fun FileCards(files: List<ChatFiles.Attachment>, opener: ChatFileOpener
             FileCard(
                 file = f, state = state, note = notes[f.id], here = opener.opensHere(f),
                 waiting = busy && state != CardState.LOADING, mine = mine, p = p, maxWidth = maxWidth,
-                open = { opener.open(f) },
+                open = { opener.open(f) }, menuActions = menuActions,
             )
         }
     }
@@ -73,7 +81,7 @@ internal fun cardBadge(a: ChatFiles.Attachment): String {
 @Composable
 private fun FileCard(
     file: ChatFiles.Attachment, state: CardState, note: String?, here: Boolean, waiting: Boolean, mine: Boolean,
-    p: ChatPalette, maxWidth: Dp, open: () -> Unit,
+    p: ChatPalette, maxWidth: Dp, open: () -> Unit, menuActions: List<CustomAccessibilityAction> = emptyList(),
 ) {
     val meta = ChatFiles.attachmentMeta(file)
     val under = when {
@@ -98,6 +106,8 @@ private fun FileCard(
                 if (tappable) { role = Role.Button; onClick(label = "Open") { open(); true } }
                 contentDescription = file.name + ", " + meta
                 under?.let { stateDescription = it }
+                // Set inside the cleared semantics, so clearing never drops them.
+                if (menuActions.isNotEmpty()) customActions = menuActions
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
