@@ -207,13 +207,14 @@ test('the restore checks every path again: a credential planted under board/ is 
   const restoreDir = path.join(world, 'restored'), dataDir = path.join(world, 'Kosmos'), projectsDir = path.join(world, 'projects');
   for (const d of [restoreDir, dataDir, projectsDir]) fs.mkdirSync(d, { recursive: true });
   const put = (rel, text) => { const p = path.join(restoreDir, 'board', ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+  put('projects.json', '[]');
   put('messages.jsonl', '{}\n');
   put('chats/direct..ann.json', '{}');
   put('board.token', 'planted');
   put('remote/keys.json', 'planted');
   put('attachments/secret.bin', 'planted');   // attachments/ itself is not on the list, only its two folders
   const got = restoreworld.finishBoard(restoreDir, dataDir, projectsDir);
-  assert.deepEqual(got, { restored: 2, left: 3 });
+  assert.deepEqual(got, { restored: 3, left: 3, roomsRepointed: 0, roomsMissingFolder: 0 });
   assert.equal(fs.readFileSync(path.join(dataDir, 'messages.jsonl'), 'utf8'), '{}\n');
   assert.ok(fs.existsSync(path.join(dataDir, 'chats', 'direct..ann.json')));
   for (const rel of ['board.token', 'remote/keys.json', 'attachments/secret.bin']) {
@@ -365,12 +366,12 @@ test('each room is pointed at its own restored folder, never another room\'s and
   const nw = fs.mkdtempSync(path.join(SANDBOX, 'rp-'));
   const projectsDir = path.join(nw, 'projects'), restoreDir = path.join(nw, 'restored');
   for (const d of ['website', 'Projects/site', 'site']) fs.mkdirSync(path.join(projectsDir, ...d.split('/')), { recursive: true });
-  fs.mkdirSync(path.join(restoreDir, 'elsewhere', 'far'), { recursive: true });
+  fs.mkdirSync(path.join(restoreDir, 'elsewhere', 'far'), { recursive: true });   // there, and still not used (review 3)
   const list = [
     { id: 'a', folder: '/Users/x/Kosmos/Projects/website' },
     { id: 'b', folder: '/Users/x/code/website' },                 // outside the projects folder, not kept: missing
     { id: 'c', folder: '/Users/x/Kosmos/Projects/site' },          // not the nested Projects/site
-    { id: 'far', folder: '/Volumes/disk/far' },                    // kept elsewhere/<its segment>
+    { id: 'far', folder: '/Volumes/disk/far' },                    // kept elsewhere: listed for the person, never live
     { id: 'd', folder: '/Users/x/Kosmos/Projects/gone' },          // not in the snapshot: missing
     { id: 'e', folder: '/Users/x/Kosmos/Projects/website' },       // the same folder as a: never handed to two rooms
   ];
@@ -378,12 +379,11 @@ test('each room is pointed at its own restored folder, never another room\'s and
   const f = Object.fromEntries(JSON.parse(got.text).map((p) => [p.id, p.folder]));
   assert.equal(f.a, path.join(projectsDir, 'website'));
   assert.equal(f.c, path.join(projectsDir, 'site'));
-  assert.equal(f.far, path.join(restoreDir, 'elsewhere', 'far'));
-  for (const id of ['b', 'd', 'e']) {
+  for (const id of ['b', 'd', 'e', 'far']) {
     assert.ok(f[id].startsWith(path.join(projectsDir, board.NOT_RESTORED) + path.sep), `${id}: ${f[id]}`);
     assert.equal(fs.existsSync(f[id]), false);
   }
-  assert.deepEqual([got.moved, got.missing], [3, 3]);
+  assert.deepEqual([got.moved, got.missing], [2, 4]);
   // No origin (a backup taken before it was recorded): nothing is guessed from names.
   const blind = board.repointProjects(JSON.stringify(list.slice(0, 1)), { projectsDir, restoreDir, origin: null, segment: (id) => tick.rootSegment(id) });
   assert.ok(JSON.parse(blind.text)[0].folder.includes(board.NOT_RESTORED));
@@ -488,4 +488,65 @@ test('only the room logs are scanned in line blocks: a large .jsonl a person pos
   assert.equal(why['board/messages.jsonl'], undefined, 'the room log was skipped');
   assert.match(why['board/attachments/project/p/a1/export.jsonl'] || '', /too large to scan/);
   assert.equal(r.files, 2);
+});
+
+test('a backup with no list of rooms brings back only the direct messages, and says so', () => {
+  const w = restored();
+  fs.unlinkSync(path.join(w.restoreDir, 'board', 'projects.json'));
+  fs.mkdirSync(path.join(w.restoreDir, 'board', 'attachments', 'project', 'p'), { recursive: true });
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'attachments', 'project', 'p', 'a.txt'), 'room file');
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'chats', 'r1.ann.json'), '{}');   // a room's own thread
+  const got = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.match(got.because || '', /no list of rooms/);
+  assert.ok(fs.existsSync(path.join(w.dataDir, 'chats', 'direct..ann.json')), 'the direct messages did not come back');
+  for (const rel of ['messages.jsonl', 'chats/r1.ann.json', 'attachments/project/p/a.txt']) {
+    assert.equal(fs.existsSync(path.join(w.dataDir, ...rel.split('/'))), false, `${rel} came back with no room to show it in`);
+    assert.ok(fs.existsSync(path.join(w.restoreDir, 'board', ...rel.split('/'))), `${rel} should stay, shown as kept`);
+  }
+  // CONTROL: the same restore with its list brings them all.
+  const c = restored();
+  restoreworld.finishBoard(c.restoreDir, c.dataDir, c.projectsDir, () => {}, c.world);
+  assert.ok(fs.existsSync(path.join(c.dataDir, 'messages.jsonl')));
+});
+
+test('a finish that returned leaves no mark: asking again later meets a Kosmos in use and is refused', () => {
+  const w = restored();
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'chats', 'direct..bo.json'), '{}');
+  const first = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.equal(first.because, undefined, JSON.stringify(first));
+  assert.equal(fs.existsSync(path.join(w.world, 'restore-board-begun')), false, 'the mark outlived the finish');
+  fs.mkdirSync(path.join(w.restoreDir, 'board', 'chats'), { recursive: true });
+  fs.writeFileSync(path.join(w.restoreDir, 'board', 'chats', 'direct..cy.json'), '{}');   // a leftover
+  const again = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
+  assert.match(again.because || '', /already has rooms/);
+  assert.equal(fs.existsSync(path.join(w.dataDir, 'chats', 'direct..cy.json')), false);
+});
+
+test('a room log written to during the snapshot keeps the log as it stood; any other grown file is still skipped', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(SANDBOX, 'gr-')));
+  fs.writeFileSync(path.join(root, 'messages.jsonl'), '{"seq":1}\n{"seq":2}\n');
+  fs.writeFileSync(path.join(root, 'room-seen.json'), '{"a":1}');
+  const work = fs.mkdtempSync(path.join(SANDBOX, 'gw-'));
+  fs.writeFileSync(path.join(work, 'a.md'), 'a');
+  // The board posting as the snapshot reads: each board file gains bytes the moment it is opened.
+  const growing = Object.assign(Object.create(fs), {
+    openSync(p, ...rest) {
+      if (String(p).endsWith('messages.jsonl')) fs.appendFileSync(p, '{"seq":3}\n');
+      if (String(p).endsWith('room-seen.json')) fs.writeFileSync(p, '{"a":1,"b":2}');
+      return fs.openSync(p, ...rest);
+    },
+  });
+  const member = backupkeys.newMemberKey(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
+  let keyN = 0;
+  const r = await snap.takeSnapshot({ roots: [{ name: 'workers', path: work },
+    { name: 'board', path: root, optional: true, only: ['messages.jsonl', 'room-seen.json'], lineBlocks: [...board.LINE_BLOCKS] }],
+  memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx: { org: 'o', member: 'm', epoch: '1', period: PERIOD, snapshot: SNAP_ID } }, {
+    fs: growing, now: () => NOW,
+    uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((x) => [x.name, `o/m/1/${PERIOD}/${String(++keyN).padStart(64, '0')}`])), lockedUntil: new Map(batch.map((x) => [x.name, NOW + 40 * 86400000])), bucket: 'b/' }),
+    uploadManifest: async () => ({ ok: true, key: `o/m/1/${PERIOD}/${'f'.repeat(64)}`, lockedUntilMs: NOW + 40 * 86400000 }),
+  });
+  assert.equal(r.ok, true, r.because);
+  const why = Object.fromEntries((r.skippedList || []).map((x) => [x.path, x.why]));
+  assert.equal(why['board/messages.jsonl'], undefined, 'the room log was dropped for growing');
+  assert.match(why['board/room-seen.json'] || '', /grew while the snapshot was taken/, 'CONTROL: a file that is not a room log is still skipped');
 });

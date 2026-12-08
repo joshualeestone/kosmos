@@ -456,9 +456,9 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
     }
   };
   walk(src, '', 0);
-  // Where the projects folder was on the computer backed up (backupboard.writeOrigin). Read, then removed: it describes
-  // that computer, and the new Kosmos's next backup writes its own.
-  // The origin stays where it is until every file has moved (review 2): a finish that stops part way reads it again.
+  // Where the projects folder was on the computer backed up (backupboard.writeOrigin): it describes that computer, and
+  // the new Kosmos's next backup writes its own, so it is never moved. It is removed after the moves (review 2), so a
+  // finish that stops before then reads it again.
   let origin = null;
   if (files.includes(bb.ORIGIN)) {
     try { const o = JSON.parse(fs.readFileSync(path.join(src, bb.ORIGIN), 'utf8')); if (o && typeof o === 'object') origin = o; } catch { /* none */ }
@@ -467,12 +467,13 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
   // The rooms' list first, and straight into the data folder with its folders pointed home: the copy in the restore
   // folder is never rewritten, so a rerun points it home again from the same text (review 2). A list that cannot be
   // read stops the rooms here, before any post moves: posts with no room to show them in are not a restore (review 2).
-  let roomsRepointed, roomsMissingFolder;
+  let roomsRepointed, roomsMissingFolder, because;
+  const ended = (r) => { if (begun) { try { fs.unlinkSync(begun); } catch { /* gone */ } } return r; };
   if (files.includes('projects.json')) {
     files.splice(files.indexOf('projects.json'), 1);
     let got = null;
-    try { got = bb.repointProjects(fs.readFileSync(path.join(src, 'projects.json'), 'utf8'), { projectsDir, restoreDir, origin, segment: (id) => require('./backuptick').rootSegment(id) }); } catch { got = null; }
-    if (!got) return { restored: 0, left: files.length + 1, because: 'the list of rooms in this backup could not be read, so no room was restored' };
+    try { got = bb.repointProjects(fs.readFileSync(path.join(src, 'projects.json'), 'utf8'), { projectsDir, origin }); } catch { got = null; }
+    if (!got) return ended({ restored: 0, left: files.length + 1, because: 'the list of rooms in this backup could not be read, so no room was restored' });
     roomsRepointed = got.moved; roomsMissingFolder = got.missing;
     const to = path.join(dataDir, 'projects.json');
     let there = true;
@@ -482,9 +483,20 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       try {
         store.saveFlushed(to, got.text);   // flushed temp, then rename, as projects.writeAll saves it
         restored++;
-      } catch { return { restored, left: files.length + 1, because: 'the list of rooms could not be written into the new Kosmos, so no room was restored' }; }
+      } catch { return ended({ restored, left: files.length + 1, because: 'the list of rooms could not be written into the new Kosmos, so no room was restored' }); }
     }
     try { fs.unlinkSync(path.join(src, 'projects.json')); } catch { /* shown as kept */ }
+  } else {
+    let landed = false;
+    try { landed = fs.lstatSync(path.join(dataDir, 'projects.json')).isFile(); } catch { landed = false; }
+    if (!landed) {
+      // No list of rooms in this backup (a snapshot can skip one being rewritten, review 3): the rooms' posts, chats and
+      // files stay in the restore folder, shown as kept, and only the direct messages come back.
+      const held = files.filter((rel) => !bb.directOnly(rel));
+      left += held.length;
+      files.splice(0, files.length, ...files.filter((rel) => bb.directOnly(rel)));
+      if (held.length) because = 'this backup holds no list of rooms, so only the direct messages were restored';
+    }
   }
   for (const rel of files) {
     beat();
@@ -502,6 +514,8 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
     } catch { left++; }
   }
   try { fs.unlinkSync(path.join(src, bb.ORIGIN)); } catch { /* none */ }   // last: it describes the old computer
+  // Ended (review 3): only a finish that stopped part way (a crash) carries on. A finish asked again after this one
+  // returned meets a Kosmos with rooms of its own, which may by then be in use, and is refused.
   // What is left (refused names, a file that could not move) stays in the restore folder, shown as kept; the empty
   // folders the moves left behind go.
   const prune = (d) => {
@@ -511,7 +525,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
     try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* kept */ }
   };
   prune(src);
-  return Object.assign({ restored, left }, roomsRepointed !== undefined ? { roomsRepointed, roomsMissingFolder } : {});
+  return ended(Object.assign({ restored, left }, roomsRepointed !== undefined ? { roomsRepointed, roomsMissingFolder } : {}, because ? { because } : {}));
 }
 
 /* One finish at a time per world: a lock folder holding the owner's pid, made whole in a temporary folder and renamed

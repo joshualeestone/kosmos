@@ -959,7 +959,13 @@ async function snapshotInner(input, deps, added, state, fail) {
     const got = readListed(fs, f.rootReal, f, maxFile);
     if (!got.buf) { skip({ path: f.path, why: got.why }); continue; }
     // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
-    if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
+    if (got.buf.length > f.size) {
+      // kosmos#10517 (review 3): a room log only ever grows, so on a busy board it nearly always has. Its lines are
+      // appended whole, so the first f.size bytes up to the last newline are a log as it stood: keep that.
+      const cut = f.lineBlocks ? got.buf.lastIndexOf(0x0a, f.size - 1) + 1 : 0;
+      if (cut <= 0) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
+      got.buf = got.buf.subarray(0, cut);
+    }
     let d;
     if (got.buf.length > maxText && looksLikeText(got.buf)) {
       // kosmos#10517: a room log (a .jsonl its root names in lineBlocks) is never rotated, so it outgrows the cap; it is
