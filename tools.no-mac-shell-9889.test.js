@@ -207,7 +207,7 @@ test('test.yml: the scope step leaves the job out only for a pull request the ba
   }
   // Never on a push or any other event, and never with the kill switch off: the decider is not even read.
   // The switch fails safe: any value but `on` keeps the job, so a mistyped `OFF`, `false` or `0` in an incident still turns it off.
-  for (const env of [{ EVENT_NAME: 'push' }, { EVENT_NAME: 'push', NODE_SPLIT: 'on' }, { EVENT_NAME: 'workflow_dispatch' }, ...['off', 'OFF', 'Off', 'false', '0', ' on', 'no'].map((v) => ({ ...PR, NO_MAC_SHELL: v }))]) {
+  for (const env of [{ EVENT_NAME: 'push' }, { EVENT_NAME: 'push', NODE_SPLIT: 'on' }, { EVENT_NAME: 'workflow_dispatch' }, { EVENT_NAME: 'push', NO_MAC_SHELL: 'on' }, { EVENT_NAME: 'workflow_dispatch', NO_MAC_SHELL: 'on' }, { EVENT_NAME: 'push', NO_MAC_SHELL: '' }, ...['off', 'OFF', 'Off', 'false', '0', ' on', 'no'].map((v) => ({ ...PR, NO_MAC_SHELL: v }))]) {
     const x = decide(env);
     assert.equal(x.written, '', JSON.stringify(env)); assert.equal(x.asked, '', JSON.stringify(env) + ' read the decider');
   }

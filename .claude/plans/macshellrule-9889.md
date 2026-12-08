@@ -95,3 +95,25 @@ merged tree, and never reuses a verdict without it.
 
 A red `suite (shell macOS)` on main for a pull request that skipped it. Then: take that folder out of the list, in one
 line, and measure again.
+
+## Replayed onto main, 2026-12-08, with the follow-up owed from #10312
+
+Fix 2 (#10312) merged, so this branch was reset to main and its one fix 3 commit replayed. It applied with no
+conflict. The four review rounds above were of the stack as it was; the replay and the lines below get their own.
+
+Added, from #10312's review record:
+- `tools/ci-plans-only-reuse.sh` no longer reuses a run that had no `suite (shell macOS)` job, or one where that job
+  did not pass. Before, only main's reuse refused such a run. The case it closes: a pull request stacked on a feature
+  branch changes only a cleared file, runs green with no macOS shell job, is retargeted to main (no run starts), and
+  a plan-only push then reused the Mac-less verdict. Also: with the switch `off`, an earlier Mac-less verdict was
+  reused for up to six hours.
+- The step test now has push and manual-run cases with the switch `on` and empty.
+- The decider's comment no longer calls its plan rule "the same rule" as the plans-only reuse.
+
+The query's shape was read against a real green run (47993304493): seven suite jobs, one named exactly
+`suite (shell macOS)`. Four mutants of the new check, each red.
+
+Is the 12-06 measurement still true of main? Read, not measured again: since 6ba7b85465 the macOS-only list gained
+no test; one test in it changed (test-supervisor-agentbrowser-3633.sh, 12 lines, none naming a cleared place); the
+syntax-check list changed, and the test that no syntax-checked file is cleared passes. Weakest premise, as before:
+a require chain grown since then inside a file those tests already open.
