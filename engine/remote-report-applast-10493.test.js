@@ -122,8 +122,44 @@ test('a folder at the path is not read', () => {
   assert.equal('appLast' in built({ appLastRoot: home }), false);
 });
 
-test('a FIFO at the path is opened without blocking and sends nothing (opened plainly, this test never returns)', { skip: skipOnWin32('mkfifo makes a POSIX named pipe, which Windows has no such file for') }, () => {
+test('a FIFO at the path is opened without blocking and sends nothing', { skip: skipOnWin32('mkfifo makes a POSIX named pipe, which Windows has no such file for') }, () => {
+  const cp = require('node:child_process');
   const home = dir();
-  require('node:child_process').execFileSync('mkfifo', [path.join(home, 'app-last.json')]);
+  cp.execFileSync('mkfifo', [path.join(home, 'app-last.json')]);
+  // In a child with a timeout: a plain open of a FIFO blocks the whole process, so only a child can fail by name.
+  const code = 'const r = require(' + JSON.stringify(path.join(__dirname, 'remote-report.js')) + ').build({ remote: '
+    + '{ supervisorState: () => "alive", read: () => ({ ok: true, on: true }), status: () => ({ state: "up" }), '
+    + 'stateDir: () => "/nonexistent", restartCount: () => 0 }, appLastRoot: ' + JSON.stringify(home) + ' });'
+    + 'process.stdout.write(JSON.stringify({ built: !!r, has: !!(r && "appLast" in r) }));';
+  const out = cp.spawnSync(process.execPath, ['-e', code], { timeout: 10000, encoding: 'utf8' });
+  assert.equal(out.error, undefined, 'the read did not hang');
+  assert.deepEqual(JSON.parse(out.stdout), { built: true, has: false });
+});
+
+test('a symlink at the path is not followed', { skip: skipOnWin32('a symlink needs a privilege Windows runners do not grant') }, () => {
+  const home = dir();
+  const real = path.join(dir(), 'elsewhere.json');
+  fs.writeFileSync(real, JSON.stringify(FULL));
+  fs.symlinkSync(real, path.join(home, 'app-last.json'));
   assert.equal('appLast' in built({ appLastRoot: home }), false);
+  fs.unlinkSync(path.join(home, 'app-last.json'));
+  fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
+  assert.deepEqual(built({ appLastRoot: home }).appLast, FULL, 'control: a regular file is read');
+});
+
+test('with no seams, build() reads through installroot.installRoot(), as the real callers do', () => {
+  const ir = require('./installroot');
+  const home = dir();
+  fs.writeFileSync(path.join(home, 'app-last.json'), JSON.stringify(FULL));
+  const real = ir.installRoot;
+  ir.installRoot = () => home;
+  try {
+    assert.deepEqual(built({ platform: 'darwin' }).appLast, FULL);
+  } finally { ir.installRoot = real; }
+});
+
+test('the value lists cannot be widened by a caller', () => {
+  assert.throws(() => { report.APP_LAST_VALUES.exit.push('crashed'); }, TypeError);
+  assert.throws(() => { report.APP_LAST_VALUES.extra = ['x']; }, TypeError);
+  assert.equal('appLast' in built({ appLastText: JSON.stringify({ ...FULL, exit: 'crashed' }) }), false);
 });

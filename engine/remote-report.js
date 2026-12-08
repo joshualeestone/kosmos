@@ -30,12 +30,12 @@
  *             also covers the tunnel's own in-process reconnects; the supervisor is remote.js's
  *             ensure()/scheduleRestart, which already relaunches a dead tunnel
  *   appLast   kosmos#10493: how the Mac app's LAST run ended, from the record it keeps in the Kosmos
- *             home (app-last.json, written by native-app at its launch from the run before). Only
+ *             home (app-last.json, which native-app is to write at launch from the run before,
+ *             kosmos#10493 slice 3). Only
  *             fixed values: exit clean | unclean; main ok | stalled-5s | stalled-30s | stalled-120s;
  *             page ok | stalled; window own | other; sinceWake under-1m | under-10m | later | none;
- *             at, a whole minute, or null when it is missing or out of bounds. A field off its
- *             list reads `unknown`; no file, or no valid exit,
- *             sends no appLast at all.
+ *             at, a whole minute, or null when it is missing or out of bounds. A field off
+ *             its list reads `unknown`; no file, or no valid exit, sends no appLast at all.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -235,13 +235,13 @@ const STUCK_DIALLING_MS = 5 * 60 * 1000;
    platform and installRoot. */
 const APP_LAST_FILE = 'app-last.json';
 const APP_LAST_MAX_BYTES = 4096;
-const APP_LAST_VALUES = {
-  exit: ['clean', 'unclean'],
-  main: ['ok', 'stalled-5s', 'stalled-30s', 'stalled-120s'],
-  page: ['ok', 'stalled'],
-  window: ['own', 'other'],
-  sinceWake: ['under-1m', 'under-10m', 'later', 'none'],
-};
+const APP_LAST_VALUES = Object.freeze({
+  exit: Object.freeze(['clean', 'unclean']),
+  main: Object.freeze(['ok', 'stalled-5s', 'stalled-30s', 'stalled-120s']),
+  page: Object.freeze(['ok', 'stalled']),
+  window: Object.freeze(['own', 'other']),
+  sinceWake: Object.freeze(['under-1m', 'under-10m', 'later', 'none']),
+});
 /* `at` is seconds since 1970 on a whole minute, from 2026 (this field's year) to an hour past now. */
 const APP_LAST_AT_FLOOR = Date.UTC(2026, 0, 1) / 1000;
 const APP_LAST_AT_STEP_S = 60;           // whole minutes: no finer time leaves the Mac
@@ -267,7 +267,7 @@ function appLast(deps) {
       : (((deps && deps.platform) || process.platform) === 'darwin'
         ? ((deps && deps.installRoot) || require('./installroot').installRoot)() : null);
     if (!root) return null;
-    const fd = fs.openSync(path.join(root, APP_LAST_FILE), fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    const fd = fs.openSync(path.join(root, APP_LAST_FILE), fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0) | (fs.constants.O_NOFOLLOW || 0));
     try {
       const buf = Buffer.alloc(APP_LAST_MAX_BYTES + 1);
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
