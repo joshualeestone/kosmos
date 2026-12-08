@@ -329,3 +329,11 @@ test('#10454 review 8: a command group is keyed by its verb, so a rule on one ve
   assert.ok(!notes.some((n) => n[0] === 'recovered'), 'task list going through does not clear a refused task add');
   assert.ok(deps.book.agents.get('ada-s').has('task add'));
 });
+
+test('#10454: a heredoc line with many redirections and a failing tail is read in linear time (no backtracking)', () => {
+  const c = 'kosmos post <<E' + ' >>x'.repeat(2000) + ' (\nx\nE';
+  const t = Date.now();
+  assert.equal(kr.kosmosCallOf(c), null);
+  assert.ok(Date.now() - t < 200, 'took ' + (Date.now() - t) + ' ms');
+  assert.equal(kr.kosmosCallOf("kosmos post --stdin r <<'E' >/dev/null 2>&1\nhi\nE"), 'post', 'the measured shape still reads');
+});
