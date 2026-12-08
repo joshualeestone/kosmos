@@ -1,40 +1,39 @@
-# guestmembers-10536: a guest's Members card names the owner, and its empty line speaks of their own agents
+# guestmembers-10536: a guest's empty Members line speaks of their own agents
 
 Card: joshualeestone/kosmos#10536 (Mona Lisa). Found on the outside-guest walk, 2026-12-08.
 
 ## Problem
 
-A person who joined someone else's project from outside (federation guest) opens the project and the Members
-card says "No agents on this project yet." with nothing above it. The project has an owner and the owner's
-agents; the guest simply cannot see them (the owner's roster is not shared to a guest). The line reads as if the
-room is empty, and nothing on the card says whose project it is.
+A person who joined someone else's project from another account opens it and the Members card says "No agents on
+this project yet." The owner's agents are on the project; the guest simply is not shown them. The line reads as if
+the room is empty.
 
-## Change (web/index.html only, plus tests and a shot screen)
+## Change (web/index.html, plus tests and a shot screen)
 
-1. `fedIsGuestOf(body)`: true for the members answer a guest receives (`owner === false`, not ended, a real
-   `owner_name` that is not the placeholder "your other computer").
-2. `fedSharedByHtml(body)`: a "Shared by" heading and one row, `<owner_name>.kosmosplus.com`, "Owner · invited
-   you". The non-owner branch of `fedOutsideHtml` prepends it.
-3. `pjNoAgentsLine(p)`: for a guest the empty line becomes "None of your agents are on it yet."; everyone else
-   keeps "No agents on this project yet." Used by the three places that write that line: `paintSettingsMembers`,
-   `paintOneProject`, and the rail's empty-members line (guarded with typeof, since the rail can paint before the
-   helper's script region in an isolation lift).
-4. `server.test.js` lifts `pjNoAgentsLine` into the `paintSettingsMembers` prelude (a control proved the lift
-   failed without it).
-5. `docs/browser-checks/mobile-shots.js` gains `fed-guest-members` for design review.
+1. `pjNoAgentsLine(p)`: "None of your agents are on it yet." when `p.shared` is set, else "No agents on this
+   project yet.". server.js sets `shared` on a project only for a member link (role 'member'), never for this
+   account's own other computer (role 'self'), so no text match and no wait for the async members answer.
+2. The three places that write the empty line call it: `paintSettingsMembers`, `paintOneProject`, and the rail's
+   empty-members line (typeof-guarded for isolation lifts). `server.test.js` lifts it into the
+   `paintSettingsMembers` prelude.
+3. `docs/browser-checks/mobile-shots.js` gains `fed-guest-members`, which edits the projects answer in its own
+   context.
 
 ## Decisions
 
-- Name the owner by their Kosmos+ address, never a display name: the guest's members answer carries only
-  `owner_name`, and inventing a name would be a claim the data does not support.
+- The owner is already named in the project's header ("Shared by <owner>.kosmosplus.com.", pjPaintShared). A first
+  version also added a "Shared by" row to the Members card; review iteration 1 found it repeated the header and
+  could disagree with it, so it was dropped.
 - Rejected: showing the owner's agents to the guest (a privacy change to federation, not a copy change).
-- Weakest premise: that `owner_name` is always the owner's address label for a guest. The placeholder
-  "your other computer" is excluded explicitly.
+- Weakest premise: that a guest's project always arrives with `shared` set. If a future link role also means
+  "joined from another account", it needs adding to server.js's member check, and the server.js pin in the test
+  will point there.
 
 ## Tests
 
-`web.guestmembers-10536.test.js` (6 tests, real helpers lifted); goes red when the owner row is removed.
-Design shots: ~/work/design-shots/kosmos-10536/.
+`web.guestmembers-10536.test.js` (4 tests): the line for a guest, controls for own project, own-computer share and
+no project, a pin on server.js's member-only `shared`, and that all three painters call the helper. A mutation
+(keying on sharedRoom) turns 2 red. Design shots: ~/work/design-shots/kosmos-10536/.
 
 ## Phone
 
