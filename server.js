@@ -15645,6 +15645,7 @@ const server = http.createServer(async (req, res) => {
         const got = await remote.setupComplete(code, name);
         // kosmos#6596 step 8: a refusal that named a changed key carries it, for the page to offer Accept.
         if (!got.ok) { sendJson(res, 400, { error: got.because, ...(got.keyChanged ? { keyChanged: got.keyChanged } : {}) }); return; }
+        stepup.forgetTrusted();   // kosmos#9852: a new account here: no browser trusted before
         try { remote.ensure(); } catch { /* status says what happened */ }
         phoneDefaultAfterConnect();
         sendJson(res, 200, { ok: true, status: remote.status() });
@@ -15910,6 +15911,7 @@ const server = http.createServer(async (req, res) => {
         const got = await remote.signinRegister(name);
         // kosmos#6596 step 8: a refusal that named a changed key carries it, for the page to offer Accept.
         if (!got.ok) { sendJson(res, 400, { error: got.because, ...(got.keyChanged ? { keyChanged: got.keyChanged } : {}) }); return; }
+        stepup.forgetTrusted();   // kosmos#9852: signed in to an account (perhaps another): no browser trusted before
         try { remote.ensure(); } catch { /* status says what happened */ }
         phoneDefaultAfterConnect();
         sendJson(res, 200, {
@@ -15989,6 +15991,7 @@ const server = http.createServer(async (req, res) => {
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return null; }
         return remote.forget({ anyway: body.anyway === true }).then((got) => {
           if (got.kept) { sendJson(res, 200, { ok: false, kept: true, retired: false, address: got.address, because: got.because, status: remote.status() }); return; }
+          stepup.forgetTrusted();   // kosmos#9852: a computer forgotten by its account trusts no browser it trusted before
           sendJson(res, 200, { ok: true, retired: got.retired === true, address: got.address, because: got.because, status: remote.status() });
         }).catch((err) => sendJson(res, 500, { error: 'we could not forget this computer: ' + (err && err.message) }));
       }, () => sendJson(res, 400, { error: 'we could not read that request' }));
@@ -16684,7 +16687,7 @@ const server = http.createServer(async (req, res) => {
           : verb === 'deny' ? await remote.deviceDeny(id)
             : await remote.deviceRemove(id, { everywhere, keepKey: removeKeepKey(req, everywhere) });   // kosmos#9731: Remove everywhere; kosmos#9767: the asker's key
         if (!got.ok) { sendJson(res, 400, { error: got.because }); return; }
-        /* kosmos#9852: removing a device forgets every browser trusted to skip the second step here (engine/stepup.js),
+        /* kosmos#9852: the Remove button forgets every browser trusted to skip the second step here (engine/stepup.js),
            so the next window from any of them asks for the code again. All of them, not only the one removed: the board
            cannot tell which browser a trusted cookie belongs to, and asking once more is the cheap side. */
         if (verb === 'remove') stepup.forgetTrusted();

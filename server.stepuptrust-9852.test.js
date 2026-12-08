@@ -116,3 +116,59 @@ test('kosmos#9852: removing a device forgets every trusted browser, on disk too'
   const at = src.indexOf("if (verb === 'remove') stepup.forgetTrusted();");
   assert.ok(at > src.indexOf('await remote.deviceRemove(id,') && at < src.indexOf('if (allowedFrom) {', at), 'the forget is not after the removal answer');
 });
+
+/* Review 1 (M1): a code typed again in a trusted browser gives it a new cookie, and the old one's trust ends with it. */
+test('kosmos#9852: a new code in a trusted browser ends the trust of the cookie it replaced', async () => {
+  const x = await typedIn(win('a'));
+  // The browser, holding X, opens a new window and types a code there (an Allow asks for a recent one).
+  const w2 = { ...win('b'), cookie: x.pair };
+  await stepup.start(w2, { macRequest });
+  const y = (await stepup.verify(w2, '123456', { macRequest })).cookie.split(';')[0];
+  restart();
+  assert.equal(stepup.passes({ ...win('c'), cookie: y }, Date.now()), true, 'CONTROL: the new cookie is trusted');
+  assert.equal(stepup.passes({ ...win('c'), cookie: x.pair }, Date.now()), false, 'the replaced cookie is still trusted');
+});
+
+/* Review 1 (M4): the strictest callers (letting in a device, personal backup) never pass in window B on a code typed in
+   window A, however recent. Before this branch the cross-window refusal pinned it; now the trust must not reach it. */
+test('kosmos#9852: a code typed just now in one window opens nothing strict in another', async () => {
+  const { pair } = await typedIn(win('a'));
+  assert.equal(stepup.passes({ ...win('a'), cookie: pair }, Date.now(), stepup.FRESH_MS), true, 'CONTROL: window A itself passes');
+  assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now(), stepup.FRESH_MS), false, 'window B passed a strict caller');
+  assert.equal(stepup.passes({ ...win('b'), cookie: pair }, Date.now()), true, 'CONTROL: window B passes the day-long hold');
+});
+
+/* Review 1 (M3): forgetting this computer, or signing it in to an account, also forgets every trusted browser. Read
+   from the source: each call sits after its route's refusal and before its success answer. */
+test('kosmos#9852: forget, sign-in and set-up each forget the trusted browsers after they succeed', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const between = (route, refusal, success) => {
+    const at = src.indexOf("pathname === '" + route + "'");
+    assert.ok(at > 0, route + ' not found');
+    const r = src.indexOf(refusal, at);
+    const f = src.indexOf('stepup.forgetTrusted();', at);
+    const ok = src.indexOf(success, at);
+    assert.ok(r > 0 && f > r && ok > f, route + ': the forget is not between its refusal and its success answer');
+  };
+  between('/api/remote/forget', 'if (got.kept)', "sendJson(res, 200, { ok: true, retired:");
+  between('/api/remote/signin-register', 'if (!got.ok)', 'sendJson(res, 200, {');
+  between('/api/remote/setup-complete', 'if (!got.ok)', 'sendJson(res, 200, { ok: true, status:');
+});
+
+/* Review 1 (N2): a hand-edited or damaged file with many entries is read only up to the limit. */
+test('kosmos#9852: the trusted file is read only up to its limit', () => {
+  const many = {};
+  const t = Date.now();
+  for (let i = 0; i < 1000; i++) many[require('node:crypto').createHash('sha256').update('k' + i).digest('hex')] = { at: t, last: t };
+  const known = 'z'.repeat(43);
+  many[require('node:crypto').createHash('sha256').update(known).digest('hex')] = { at: t, last: t };   // the last entry
+  fs.mkdirSync(path.dirname(stepup.trustedFile()), { recursive: true });
+  fs.writeFileSync(stepup.trustedFile(), JSON.stringify(many), { mode: 0o600 });
+  restart();
+  assert.equal(stepup.passes({ ...win('b'), cookie: stepup.COOKIE + '=' + known }, Date.now()), false, 'an entry past the limit was read');
+  // CONTROL: the same entry first in the file is read and trusted.
+  const kh = require('node:crypto').createHash('sha256').update(known).digest('hex');
+  fs.writeFileSync(stepup.trustedFile(), JSON.stringify({ [kh]: { at: t, last: t }, ...many }), { mode: 0o600 });
+  restart();
+  assert.equal(stepup.passes({ ...win('b'), cookie: stepup.COOKIE + '=' + known }, Date.now()), true, 'CONTROL: an entry within the limit was not read');
+});
