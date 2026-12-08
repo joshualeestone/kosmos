@@ -1761,8 +1761,8 @@ if [ -z "$adopt" ]; then
     # everyone else: H is empty and nothing below changes. S means the engine refused (the own keychain
     # could not be made, or is locked, or cannot be checked): the agent does not start at all, so it never
     # runs with the person's keychain. An engine that throws for a listed agent stops it too, even one that cannot
-    # load, as long as its store and the list can still be read. No node or no engine at all: nobody can be known
-    # to be listed, so it is off. A node that dies without a word: the list is read by its default path below.
+    # load, as long as its store and the list can still be read. No node or no engine at all, or a node that dies
+    # without a word: the list is read by its default path below, and an agent it names does not start.
     _OWN_HOME=""; _OWN_AGY_HOME=""; _own_stop=""; _own_why=""; _own_pins=(); _own_done=""
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       while IFS= read -r _own_line; do
@@ -1806,7 +1806,9 @@ if [ -z "$adopt" ]; then
             process.stdout.write("E\n");
           }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" 2>/dev/null || true)
-      # E is the engine's last line. Without it node died before answering (killed, out of memory), so nothing
+    fi
+      # E is the engine's last line. Without it node died before answering (killed, out of memory), or there was no
+      # node or no engine to ask at all, so nothing
       # said who is listed. The list is then read here, at the store's default place (engine/store.js dataRootFor:
       # AGENT_WORKFORCE_DATA/Kosmos, else <home>/Library/Application Support/Kosmos; Kosmos is store.APP, and a test
       # asserts this path is the engine's wallFile() in both layouts), and any mention of this
@@ -1816,7 +1818,7 @@ if [ -z "$adopt" ]; then
         [ -n "$_own_list" ] || _own_list="${AGENT_WORKFORCE_HOME:-$HOME}/Library/Application Support/Kosmos"
         _own_list="$_own_list/agent-keychain-wall.json"
         if [ -f "$_own_list" ] && grep -qF "\"$(token_roster_name)\"" "$_own_list" 2>/dev/null; then
-          _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check ended without an answer), and the list names it; it does not start, so that it never runs with your own keychain"
+          _own_stop=1; _own_why="could not ask Kosmos whether this agent has a home of its own (the check could not run, or ended without an answer), and the list names it; it does not start, so that it never runs with your own keychain"
         fi
         unset _own_list
       fi
@@ -1851,7 +1853,6 @@ if [ -z "$adopt" ]; then
         _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
         unset _own_env _i
       fi
-    fi
     unset _own_stop _own_why _own_line _own_pins _p _own_done
     # agy asks "trust this folder?" on every new folder and has no flag to skip it (measured
     # 2026-09-25), so pre-answer it here, before every launch. Best-effort, like

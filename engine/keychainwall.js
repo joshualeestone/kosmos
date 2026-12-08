@@ -278,9 +278,9 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    can open it by its path. Anything else the pane found under the person's home is not there either: git's own
    settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's stored sign-in (a GH_TOKEN the supervisor hands every pane still reaches it). Kosmos's own paths are pinned
    back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
-   when told to and cannot be unlocked with a password, so it is made with an empty one and checked before every
+   when told to and cannot be unlocked with a password, so it is made with an empty one and read as unlocked at every
    start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
-   cannot check, stops the agent from starting (its log says why). It never falls back to the person's home.
+   cannot check, stops the agent from starting (its log says why). On a Mac it never falls back to the person's home.
    Off for everyone not listed: then `home` is '' and the launch is exactly today's. */
 const OWN_HOME_RUNNERS = ['antigravity'];
 const SECURITY = '/usr/bin/security';
@@ -339,7 +339,7 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   /* Before anything is made: with no lock check, a keychain made now would sit on macOS's default settings (lock after
      5 minutes and on sleep), and a login-named keychain cannot be unlocked with its password (measured, rc 51). */
   if (!helperOk(helper)) return stop('the check that its keychain is unlocked is not in this Kosmos build yet');
-  try { mkdir(kcDir); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
+  try { mkdir(kcDir); tighten(path.dirname(home)); tighten(home); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
     // A failed create with the file now there is a second start that made it first; the checks below still decide.
