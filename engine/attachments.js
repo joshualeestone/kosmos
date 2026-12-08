@@ -199,7 +199,8 @@ function finish(s, scope, owner, { type, size, by, from, marks }) {
     // kosmos#9242: on a room post the owner is the project, so which agent sent it is kept too (its daily total reads it).
     ...(by === 'agent' && typeof from === 'string' && from ? { from } : {}),
     ...(incomplete ? { incomplete: true } : {}),   // kosmos#9016
-    ...(marksOk(marks) ? { marks } : {}),   // kosmos#10471: this is the person's marked copy of that attachment
+    // kosmos#10471: this is the person's marked copy of that attachment (review 2: only when it is itself a picture).
+    ...(marksOk(marks) && kindOf(type, s.name) === 'image' ? { marks } : {}),
   };
   fs.writeFileSync(path.join(s.dir, 'record.json'), JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });   // review 12: as the file
   return { ...record, dir: s.dir, file: s.file };

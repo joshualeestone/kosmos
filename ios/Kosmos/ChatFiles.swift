@@ -308,6 +308,7 @@ struct MarkSheet: View {
     @State private var canvas = MarkCanvasView()
     @State private var hasMarks = false
     @State private var failed = false
+    @State private var sent = false   // review 2: Done once, however fast it is tapped twice
     // A fixed red, the same in both themes (PencilKit would otherwise lighten a mark drawn in the dark theme).
     static let ink = UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 1)
 
@@ -340,25 +341,31 @@ struct MarkSheet: View {
             .padding(.horizontal, 12)
             .background(Palette.ground.ignoresSafeArea())
             .onDisappear { canvas.undoManager?.removeAllActions(withTarget: canvas) }   // review 1: none left on the window
+            // Review 2: an undo or redo from the system (a shake) sets the drawing without telling the canvas's delegate.
+            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { _ in hasMarks = !canvas.drawing.strokes.isEmpty }
+            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in hasMarks = !canvas.drawing.strokes.isEmpty }
             .navigationTitle("Mark the photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.accessibilityIdentifier("mark-cancel") }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { finish() }.disabled(!hasMarks).accessibilityIdentifier("mark-done")
+                    Button("Done") { finish() }.disabled(!hasMarks || sent).accessibilityIdentifier("mark-done")
                 }
             }
         }
     }
 
     private func finish() {
-        let bounds = canvas.bounds
+        guard !sent else { return }
+        // Review 2: from the canvas's own origin, not its bounds' (a scroll view's bounds start at its scroll offset).
+        let bounds = CGRect(origin: .zero, size: canvas.bounds.size)
         guard bounds.width > 0, let upright = Self.upright(photo) else { failed = true; return }
         var marks: CGImage?
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
             marks = canvas.drawing.image(from: bounds, scale: CGFloat(upright.width) / bounds.width).cgImage
         }
         guard let data = Board.markedJPEG(photo: upright, marks: marks) else { failed = true; return }
+        sent = true
         done(data)
         dismiss()
     }
@@ -379,10 +386,14 @@ final class MarkCanvasView: PKCanvasView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let now = bounds.size
-        if drawnAt.width > 0, now.width > 0, now != drawnAt, !drawing.strokes.isEmpty {
-            drawing = drawing.transformed(using: CGAffineTransform(scaleX: now.width / drawnAt.width, y: now.width / drawnAt.width))
+        guard now.width > 0, now != drawnAt else { return }
+        let was = drawnAt
+        drawnAt = now   // review 2: before the drawing is set, so a layout that setting starts does not scale it twice
+        if was.width > 0, !drawing.strokes.isEmpty {
+            drawing = drawing.transformed(using: CGAffineTransform(scaleX: now.width / was.width, y: now.width / was.width))
+            // Review 2: the steps Undo would take are in the old size; they go rather than put marks back in the wrong place.
+            undoManager?.removeAllActions(withTarget: self)
         }
-        if now.width > 0 { drawnAt = now }
     }
     /// Clear, as one step Undo can take back.
     func clearMarks() {
@@ -406,6 +417,9 @@ struct MarkCanvas: UIViewRepresentable {
         canvas.isOpaque = false
         canvas.overrideUserInterfaceStyle = .light   // the ink stays the red chosen, in either theme
         canvas.drawingPolicy = .anyInput             // a finger draws, not only a Pencil
+        canvas.isScrollEnabled = false               // review 2: the marks never move off the photo under them
+        canvas.bounces = false
+        canvas.contentOffset = .zero
         canvas.tool = PKInkingTool(.pen, color: MarkSheet.ink, width: 8)
         canvas.delegate = context.coordinator
         return canvas
