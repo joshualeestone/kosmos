@@ -468,6 +468,13 @@ function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.away
 /* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
    the board takes can say it is on again. */
 function reportOffFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportoff'); }
+/* kosmos#10422 slice 2: the throttle folder a hook run uses when none is given, and the reporting-off mark a run holding
+   this agent token keeps there. The board reads it to show the fallback on a Windows card (engine/status.js
+   reportsOffFields), which runs on the same computer as its agents' hooks. */
+function defaultThrottlePath() { return path.join(os.tmpdir(), 'kosmos-report-throttle'); }
+function reportOffMarkFor(agentTokenValue, throttleDir) {
+  return reportOffFile({ throttleDir: throttleDir || defaultThrottlePath() }, throttleKey({ KOSMOS_AGENT_TOKEN: agentTokenValue }));
+}
 /* kosmos#10422: the sentence that prompt carries, after REPORT_OFF_NOTICE. */
 const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board recorded this prompt\'s report. The notice at the '
   + 'start of this session that reporting was off no longer applies.';
@@ -731,7 +738,7 @@ async function main(io) {
   // A folder of ours only (engine/privatedir.js); otherwise a path under this file, where every write, read and folder
   // creation fails on every system, so each step that keeps state there does without it, as it already does when a
   // write fails. install/kosmos-report-hook.sh: the same rule.
-  const throttleDir = o.throttleDir || require('./privatedir').ownedDir(path.join(os.tmpdir(), 'kosmos-report-throttle'))
+  const throttleDir = o.throttleDir || require('./privatedir').ownedDir(defaultThrottlePath())
     || path.join(__filename, 'kosmos-report-throttle');
   // ppid isolates the throttle per agent-session when there is no pane/token
   // (win32 mint-failure case); injectable for tests.
@@ -1111,6 +1118,7 @@ module.exports = {
   REPORT_OFF_NOTICE,   // kosmos#9422
   lostSentence,   // kosmos#9422 slice 2
   BACK_ON_SENTENCE,   // kosmos#10422
+  reportOffMarkFor, defaultThrottlePath,   // kosmos#10422 slice 2
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
   attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, keepHookLine, readBounded, KEEP_BODY_MS, failureRequestFor, toolFailed,

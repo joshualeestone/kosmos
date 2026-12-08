@@ -1,52 +1,54 @@
 # kosmos#10422 slice 2: the card shows the fallback while it lasts
 
 Slice 1 (PR #10441, branch reportback-10422) tells a Windows session when reporting comes back on. This slice is the
-card half of the card's "Done when": the agent's card showed the fallback in the meantime.
+card half of the card's "Done when": the agent's card showed the fallback in the meantime. **It is stacked on slice 1**
+(it reads slice 1's mark), so its PR opens after #10441 merges, rebased onto main.
 
 ## The call
 
-- **Engine** (`engine/status.js` `reportsOffFields`): a Windows Claude card of ours carries `reportsOff: true` while no
-  report from the agent's CURRENT run has been recorded.
-  - The current run is the newest token minted for the agent (`sendertoken.newestMint`, new, read only). Windows mints
-    one token per run (`win32create.mintForRun`) and retires it when the run ends.
-  - A report counts when it was recorded no earlier than 5 s before that mint (two clocks on one machine) and names no
-    other run's instance (a report with no instance counts by its time).
-  - A run younger than 60 s is not marked: its startup report is still on its way, and every launch would otherwise
-    flash the mark.
-  - Only for `isWin32Pane && cardRunnerOf === 'claude'`: the report hook that says OFF is the Claude Code hook. Absent
-    (not false) everywhere else, so every other card is byte-identical.
+- **The signal is the hook's own state, not a guess.** Slice 1's hook writes a `.reportoff` mark in its throttle folder
+  when it tells a session at its start that reporting is off, and removes it when it tells that session reporting is on
+  again. On Windows the board runs on the same computer as its agents' hooks, and the mark is named from the run's agent
+  token (the hook's throttle key, `'a' + sha256(token)[0..16]`), which the board holds. So:
+  - `engine/kosmos-report-hook.js`: `defaultThrottlePath()` (the one place the default folder is named, used by main)
+    and `reportOffMarkFor(token, dir)`, exported.
+  - `engine/sendertoken.js`: `heldTokensOf(name)`, the agent's live token values (one per run; each run retires its own).
+  - `engine/status.js` `reportsOffFields`: `{ reportsOff: true }` while any held token's mark exists. Only for
+    `isWin32Pane && cardRunnerOf === 'claude'` (the Claude Code hook is the one that says OFF). Absent (not false)
+    everywhere else, so every other card is byte-identical.
 - **Page** (`web/index.html`), in the page's own words (#3729: no engine sentences on cards):
-  - `stateReadAttrs`: a `data-reports="off"` mark and a hover sentence on the state pill, joined into the pill's one
-    title with its other sentences.
+  - `stateReadAttrs`: a `data-reports="off"` mark and a hover sentence on the state pill, joined into the pill's title.
   - `stateCopyOf`: an idle card reads "Not reporting", the word kosmos#9422 already uses for an idle agent whose turns'
     reports are not arriving. Calm, like that word. A working card keeps "Working" and the hover says why.
 
 ## Rejected
 
+- **Round 1's version: the newest minted token as "the current run", marked until a report from it was recorded.** A
+  resumed run (crash restart, board restart) gets a fresh token and sends no startup report, so every resumed agent was
+  marked falsely after the grace; server-written rows (an operator's clear) cleared it falsely; a late report from an
+  older run marked it falsely. Reading the hook's mark has none of these: the card shows exactly what the session was
+  told.
 - The hook telling the board it is off: it cannot reach the board, which is the whole case.
-- `win32sessions.at` as the run's start: it also moves on /clear (#2669).
-- Reusing kosmos#9422's `reportsMissing`: it needs a launch row in the record and a turn the board saw, and this case
-  has neither (the startup report is the one that failed).
-- A new pill word or colour: a new word needs a design review; "Not reporting" already means this.
-- Adding the new test to `tools/windows-tests.js` ALSO: slice 1 edits the same lines. The file is named
-  `*.win32-*` so the job's name rule selects it.
+- Reusing kosmos#9422's `reportsMissing`: it needs a launch row and an observed turn; this case has neither.
+- A new pill word or colour: "Not reporting" already means this, and a new word needs a design review.
+- Adding the new test to `tools/windows-tests.js` ALSO: slice 1 edits those lines. The file is named `*.win32-*`.
 
 ## Weakest premises
 
-- That the newest minted token is the current run. A mint that failed (`tokenBecause`) leaves the previous run's token
-  newest, so a report from the new run (no token, so refused anyway on Windows) never arrives and the card is marked:
-  correct, since that run cannot report.
-- That a launch's mint lands within 5 s of its first report's time. Both are written by this machine's clock.
-- The 60 s grace: a startup that reached the board but whose report took longer than 60 s to record shows the mark
-  briefly.
+- **That the board and the hook resolve the same temp folder.** Both use `os.tmpdir()` for the same Windows user (the
+  board starts its agents). A board started with a different TEMP than its agents would never see a mark: the card
+  would show nothing, the old behaviour, never a false mark.
+- A run whose mint failed has no token, so its hook keys the mark by ppid and the board cannot find it: not marked.
+- A run resumed by the supervisor gets a new token, so slice 1's mark under the old token is not seen (that run's
+  token is retired) and that session is neither told ON nor marked. Recorded on the card as a slice 1 follow-up.
 
 ## Tests
 
-- `engine/reportsoff.win32-10422.test.js`: no report, grace, a report from this run clears it (CONTROL), a report from
-  before the run or naming another run does not count, the slack, no token, the newest token wins, a source pin, and an
-  END TO END through `snapshot()` with the #5949 Windows roster (a Gemini card is not marked; a recorded report clears
-  the mark).
-- `web.reportsoff-10422.test.js`: the hover and mark, one title with the pill's other sentences, CONTROL (absent, false,
-  a non-boolean), the idle word (source pin), no em dash.
-- Mutants, each red: grace removed, instance check removed, slack removed, time check removed, hover removed, data mark
-  removed, card wiring removed, Claude-only guard removed.
+- `engine/reportsoff.win32-10422.test.js`: a held token's mark marks the card (CONTROL: none, no field); another
+  agent's mark and a retired run's do not; no token; the board's mark path is the hook's; a source pin; and an END TO
+  END: the real hook run as a Windows agent says OFF (board down), the real `snapshot()` shows reportsOff, a Gemini
+  agent with the same mark is not marked, the hook says ON (board up) and the card clears.
+- `web.reportsoff-10422.test.js`: the hover and mark, one title with the pill's other sentences, CONTROL (absent,
+  false, a non-boolean), the idle word (source pin), no em dash.
+- Mutants, each red: the mark check removed, the Claude-only guard removed, the card wiring removed, the hook writing
+  to another folder, the wrong agent's tokens, the hover removed, the data mark removed.
