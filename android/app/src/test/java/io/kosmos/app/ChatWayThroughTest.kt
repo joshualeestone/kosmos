@@ -140,14 +140,17 @@ class ChatWayThroughTest {
         // cleared (before it, the click's role and action would be cleared too).
         assertTrue("the name is set after the click, on the same element", name > click &&
             !b.substring(click, name).contains("Box(") && !b.substring(click, name).contains("Text("))
-        // The tap area is at least 48dp on that same element; the pill is drawn inside it at its own height.
+        // IconButton order on that same element: the minimum size first (a 48dp tap area, the pill centred in it), then
+        // the pill's own fill, edge and click, so the press highlight and focus box are the pill's size.
         val size = b.indexOf(".minimumInteractiveComponentSize()")
-        assertTrue("the tap area is at least the minimum, on the clickable element", size > name &&
-            !b.substring(name, size).contains("Box("))
+        val fill = b.indexOf(".clip(shape).background(p.card)")
+        assertTrue("the minimum size comes first, then the pill, then the click, on one element",
+            size in 0 until fill && fill < click && !b.substring(size, name).contains("Box("))
         assertTrue("the arrow is drawn after the words", b.contains("append(\" \" + Chat.opensElsewhereMark)"))
     }
 
     @Test fun theEdgeIsTheIphonesLightOnlyHairline() {
+        assertTrue("drawn 0.5dp, as the iPhone's 0.5pt and the file cards", wayBranch(chatScreen()).contains("Modifier.border(0.5.dp, edge, shape)"))
         // ChatView.swift's Palette.pillStroke: 0xe3e1dc in light, none in dark.
         assertEquals(androidx.compose.ui.graphics.Color(0xFFE3E1DC), io.kosmos.app.chat.ChatPalette(dark = false).pillStroke)
         assertNull(io.kosmos.app.chat.ChatPalette(dark = true).pillStroke)
@@ -155,7 +158,8 @@ class ChatWayThroughTest {
 
     @Test fun onOpenBoardReachesTheRow() {
         val src = chatScreen()
-        // ChatScreen -> Conversation -> MessageRow: both calls pass it on, so the row is never left with the null default.
+        // ChatScreen -> Conversation -> MessageRow: both calls pass it on (the compiler requires it; this pins that it is
+        // the screen's own onOpenBoard that is passed, not a stand-in such as {}).
         val call = Regex("""Conversation\(name, thread,[\s\S]*?onOpenBoard = onOpenBoard\) \}""")
         assertTrue("ChatScreen passes onOpenBoard to Conversation", call.containsMatchIn(src))
         val row = Regex("""else MessageRow\(it, name,[\s\S]*?files = files, onOpenBoard = onOpenBoard\)""")

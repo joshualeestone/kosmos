@@ -1161,29 +1161,28 @@ private fun MessageRow(
             if (spoken != null) {
                 // The iPhone's pill: the card fill with its hairline edge (light only), the words, then an arrow for "opens
                 // elsewhere" (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not
-                // read. The tap area is at least 48dp (the outer box); the pill drawn inside keeps its own height.
+                // read. One element in Material's IconButton order: the minimum size first reserves a 48dp tap area and
+                // centres the pill in it, so the pill, its press highlight and TalkBack's focus box all keep its own size.
                 val shape = RoundedCornerShape(12.dp)
+                val edge = p.pillStroke
                 Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.clip(shape).clickable(role = Role.Button, onClick = onOpenBoard)
+                    Box(Modifier.minimumInteractiveComponentSize()
+                        .clip(shape).background(p.card)
+                        .then(if (edge != null) Modifier.border(0.5.dp, edge, shape) else Modifier)
+                        .clickable(role = Role.Button, onClick = onOpenBoard)
                         // The tap is set inside as well (as ChatFileCards), so clearing the semantics never drops it for TalkBack.
                         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { onOpenBoard(); true } }
-                        .minimumInteractiveComponentSize(),
-                        contentAlignment = Alignment.Center) {
-                        val edge = p.pillStroke
-                        Box(Modifier.clip(shape).background(p.card)
-                            .then(if (edge != null) Modifier.border(Dp.Hairline, edge, shape) else Modifier)
-                            .padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            val at = Chat.wayThroughNameAt(way, line, name)
-                            val drawn = buildAnnotatedString {
-                                if (at == null) append(line) else {
-                                    append(line.substring(0, at.first))
-                                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)) { append(line.substring(at)) }
-                                    append(line.substring(at.last + 1))
-                                }
-                                append(" " + Chat.opensElsewhereMark)
+                        .padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        val at = Chat.wayThroughNameAt(way, line, name)
+                        val drawn = buildAnnotatedString {
+                            if (at == null) append(line) else {
+                                append(line.substring(0, at.first))
+                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)) { append(line.substring(at)) }
+                                append(line.substring(at.last + 1))
                             }
-                            Text(drawn, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
+                            append(" " + Chat.opensElsewhereMark)
                         }
+                        Text(drawn, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
                     }
                 }
             } else {
