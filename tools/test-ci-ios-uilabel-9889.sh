@@ -63,7 +63,7 @@ cat > "$T/bin/gh" <<'STUB'
 printf '%s\n' "$*" >> "$STUB/calls"
 [ "$1" = api ] && [ "$2" = -X ] || exit 2
 addr="$4"
-if [ "$3" = POST ]; then printf '%s\n' "$addr" >> "$STUB/posted"; [ -e "$STUB/${addr##*/}-fails" ] && exit 1; [ "${addr##*/}" = rerun ] && : > "$STUB/again"; exit 0; fi
+if [ "$3" = POST ]; then printf '%s\n' "$addr" >> "$STUB/posted"; [ -e "$STUB/${addr##*/}-fails" ] && exit 1; case "${addr##*/}" in rerun|rerun-failed-jobs) : > "$STUB/again" ;; esac; exit 0; fi
 case "$addr" in
   repos/owner/kosmos/check-runs/900/annotations) f=ann ;;
   repos/owner/kosmos/actions/workflows/ios.yml/runs) f=runs ;;
@@ -122,6 +122,12 @@ start() { # [head] -> exit code; log in $T/log
 }
 posted() { [ -f "$S/posted" ] || return 0; tr '\n' ' ' < "$S/posted" | sed 's/ $//'; }
 CANCEL=repos/owner/kosmos/actions/runs/501/cancel; RERUN=repos/owner/kosmos/actions/runs/501/rerun
+RERUNFAILED=repos/owner/kosmos/actions/runs/501/rerun-failed-jobs
+tests_are() { # <four words, one per UI test job, or "none"> [file suffix]: adds the UI test jobs to the listed jobs
+  local f="$S/jobs.json${2:+.$2}" names='["ui tests (sample board) 1/2","ui tests (sample board) 2/2","uikit list (sample board) 1/2","uikit list (sample board) 2/2"]'
+  [ "$1" != none ] || return 0
+  jq -c --argjson names "$names" --arg words "$1" '($words | split(" ")) as $w | .jobs += [range(0; $w | length) as $i | {name: $names[$i]} + (if ($w[$i] == "queued" or $w[$i] == "in_progress") then {status: $w[$i], conclusion: null} else {status: "completed", conclusion: $w[$i]} end)]' "$f" > "$f.new" && mv "$f.new" "$f"
+}
 is() { # <label> <want exit> <want posted> [words the log must hold]
   local got; got="$(start)"
   if [ "$got" = "$2" ] && [ "$(posted)" = "$3" ] && { [ -z "${4:-}" ] || grep -q -- "$4" "$T/log"; }; then pass "$1"
@@ -143,10 +149,49 @@ is "a run asked to stop that does not end in time: NOT started again, red, and i
 world; run_is in_progress; uibuild skipped; status_then completed; : > "$S/cancel-fails"
 is "the stop is refused because the run just ended: the wait decides, and it is started again" 0 "$CANCEL $RERUN" "^started: "
 
-for w in success failure queued in_progress; do
+for w in failure queued in_progress; do
   world; run_is "$([ "$w" = queued ] || [ "$w" = in_progress ] && echo in_progress || echo completed)"; uibuild "$w"
   is "the head's run has its UI build already ($w): nothing is stopped or started, and the job is green" 0 "" "^nothing to start: .*($w)"
 done
+
+# A green UI build says only that the tests could start: the four UI test jobs are read (kosmos#9889, 2026-12-08: three
+# runs stopped after a green build, and this job said "nothing to start" for each).
+world; run_is completed; uibuild success; tests_are "success success success success"
+is "a green UI build whose four test jobs ran green: nothing is started, and the job is green" 0 "" "^nothing to start: .*(UI build success, UI tests ran)"
+world; run_is completed; uibuild success; tests_are "success failure success success"
+is "a green UI build with a test job that ran RED: a real verdict, nothing is started" 0 "" "^nothing to start: .*UI tests ran)"
+world; run_is in_progress; uibuild success; tests_are "queued in_progress success queued"
+is "a green UI build whose test jobs are queued or running: nothing is started" 0 "" "^nothing to start: .*UI tests going)"
+world; run_is in_progress; uibuild success; tests_are "cancelled queued cancelled cancelled"
+is "a test job still queued beside cancelled ones (attempt being re-run): going, nothing is started" 0 "" "^nothing to start: .*UI tests going)"
+
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; again 2 success
+is "THE CASE SEEN: a green UI build, all four test jobs cancelled: the stopped jobs are run again, not the whole run" 0 "$RERUNFAILED" "^started: the UI test jobs of the ios run for this head (501) were stopped before they tested anything, and run again (attempt 2)"
+grep -q '^started: ' "$T/summary" 2>/dev/null && pass "and that is in the run's summary" || fail "nothing in the summary"
+world; run_is completed; uibuild success; tests_are "success cancelled success success"; again 2 success
+is "one test job cancelled beside three green: the stopped one is run again" 0 "$RERUNFAILED" "^started: the UI test jobs"
+world; run_is completed; uibuild success; tests_are "skipped skipped skipped skipped"; again 2 success
+is "four test jobs skipped under a green UI build (the run was stopped before they began): run again" 0 "$RERUNFAILED" "^started: the UI test jobs"
+world; run_is completed; uibuild success; tests_are "failure cancelled skipped success"; again 2 success
+is "a red, a cancelled, a skipped and a green test job: run again (the red one with them)" 0 "$RERUNFAILED" "^started: the UI test jobs"
+world; run_is completed; uibuild success; again 2 success
+is "a finished run with a green UI build that lists NO test job: never green on that; the stopped jobs are asked for" 0 "$RERUNFAILED" "^started: the UI test jobs"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; : > "$S/rerun-failed-jobs-fails"
+is "the start of the stopped test jobs is refused: red, and it says what to press by hand" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* could not be started again. By hand: .*Re-run failed jobs"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; head_is "$OTHER"
+is "stopped test jobs, but the pull request's head has moved on: nothing is started" 0 "" "^nothing to start: the pull request's head has moved on"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; printf '{"id":501,"status":"completed","run_attempt":1}\n' > "$S/run-again.json"
+is "the stopped jobs were asked for but no new attempt is seen in time: said so, with a warning, never 'run again (attempt'" 0 "$RERUNFAILED" "^::warning::the stopped UI test jobs .* a new attempt was not seen in time"
+world; run_is in_progress; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; status_then in_progress completed; again 2 success
+is "a run still being stopped (tests already cancelled): waited for, then the stopped jobs are run again, with no second stop" 0 "$RERUNFAILED" "^started: the UI test jobs"
+world; run_is in_progress; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; status_then in_progress in_progress in_progress in_progress in_progress in_progress in_progress
+is "a run being stopped that does not end in time: red, nothing started" 1 "" "^::error::UI JOBS NOT STARTED: .* is being stopped and had not ended in time"
+# CONTROL: the step as it was (it never read the test jobs) says "nothing to start" for the case seen, so the case above can fail.
+sed -e 's/^\( *\)tests=\$(teststate) || tests=.*$/\1tests=ran/' "$T/start.sh" > "$T/start-old.sh"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; again 2 success
+old="$( (cd "$T/cwd" && STUB="$S" HEAD_SHA="$HEAD" PR_NUMBER=41 WAIT_TRIES=5 SETTLE_TRIES=2 NONE_TRIES=2 WAIT_SLEEP=0 GITHUB_REPOSITORY=owner/kosmos GH_TOKEN=x GITHUB_STEP_SUMMARY="$T/summary" PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -eo pipefail "$T/start-old.sh" 2>&1); echo "rc=$?")"
+case "$old" in *"nothing to start"*"rc=0") [ -z "$(posted)" ] && pass "CONTROL: with the test jobs not read, the case seen ends green having started nothing, so that case can fail" || fail "CONTROL: the unread step posted: $(posted)" ;; *) fail "CONTROL: the step without the read did not say nothing to start: $old" ;; esac
+[ "$(grep -c '^ *tests=ran$' "$T/start-old.sh")" = 2 ] && ! grep -q 'tests=\$(teststate)' "$T/start-old.sh" && pass "CONTROL premise: the read was taken out of the copy" || fail "CONTROL premise: the sed changed nothing, so the control ran the real step"
 
 world; run_is completed; uibuild cancelled
 is "a UI build that was cancelled tested nothing: started again" 0 "$RERUN" "^started: "
