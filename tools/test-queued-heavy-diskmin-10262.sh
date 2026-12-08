@@ -44,6 +44,7 @@ ok "on a GitHub-hosted runner an impossible floor is skipped (rc=$rc, want 3)" '
 # 3b. A run inside a held turn (it inherits the turn's claim cookie) is not checked: its parent was, when it began.
 KOSMOS_MACHINE_CLAIM_COOKIE="diskmin-10262-parent" run "" 9999
 ok "a run inside a held turn skips the check (rc=$rc, want 3; arm 1 is the same run without the cookie)" '[ "$rc" = 3 ] && ! grep -q "REFUSED" "$S/out"'
+ok "and says it skipped the check, and why" 'grep -q "no disk check: diskmin-10262 test was started with a claim cookie" "$S/out"'
 
 # 4. A floor that is not a whole number is refused as a usage error, not read as 0.
 run "" "abc"
@@ -72,4 +73,4 @@ OLDPATH="$PATH"; PATH="$S/bin:$PATH"; run "" 9999; PATH="$OLDPATH"
 ok "an unreadable df goes on with a warning, not a refusal (rc=$rc, want 3)" '[ "$rc" = 3 ] && grep -q "could not read free disk space" "$S/out"'
 
 echo "diskmin-10262: $oks ok, $bads bad"
-[ "$bads" -eq 0 ] && [ "$oks" -eq 17 ]
+[ "$bads" -eq 0 ] && [ "$oks" -eq 18 ]
