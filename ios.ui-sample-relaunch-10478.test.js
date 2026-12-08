@@ -125,6 +125,12 @@ test('#10478: a real red is never run again: any other failure line, in that tes
     // Review 1: a "Failed to launch" with no launch timeout can be the app crashing at launch, the app's own fault.
     ['a launch failure that is not a timeout', red(A, 'Failed to launch <XCUIApplicationImpl: 0x1 io.kosmos.app> via Xcode: The application crashed on launch.')],
     ['only a background assertion, no launch timeout', red(A, ASSERTION)],
+    // Review 2: a launch timeout, then a crash at launch on the retry (the bare "Failed to launch" prefix is not enough).
+    ['a launch timeout, then a crash at launch', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.7'), tc(A, 'started'), err(A, 'Failed to launch <XCUIApplicationImpl: 0x1 io.kosmos.app> via Xcode: The application crashed on launch.'), tc(A, 'failed', '1')].join('\n') + '\n'],
+    // Review 2: a try that failed with no failure line at all (a crash) beside a launch timeout.
+    ['a launch timeout, then a try with no failure line', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.7'), tc(A, 'started'), tc(A, 'failed', '1')].join('\n') + '\n'],
+    // Review 2: a try stopped at its time allowance.
+    ['a launch timeout and a try stopped at its allowance', neverLaunched(A) + "Test Case '-[KosmosUITests." + A.replace('.', ' ') + "]' exceeded execution time allowance of 7 minutes.\n"],
     ['a failed check only', red(B, CHECK)],
     ['a red test with no failure line at all', tc(A, 'started') + '\n' + tc(A, 'failed', '1.0') + '\n'],
   ]) {

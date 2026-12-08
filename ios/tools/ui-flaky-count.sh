@@ -1,6 +1,6 @@
 #!/bin/bash
 # kosmos#7609: the count ui-sample's retry promises. Over main's last N ios.yml runs (default 10): how many ran, went red, and how many
-# times each test was FLAKY or still failed. A test FLAKY on 3 of 10 is looked at, not left. Usage: ui-flaky-count.sh [N] [job]
+# times each test was FLAKY, still failed, or was RELAUNCHED (kosmos#10478: the app did not launch, then passed on a new simulator). A test FLAKY on 3 of 10 is looked at, not left. Usage: ui-flaky-count.sh [N] [job]
 # job: the ios.yml job's exact name, "ui tests (sample board) 1/2" by default, or "... 2/2" (in two halves since kosmos#9582, so count each);
 # "uikit list (sample board) 1/2" or "... 2/2" for the UIKit list (#8221; in two halves since #8453). Runs from before a split have no job of that name.
 set -u
@@ -21,6 +21,8 @@ for id in $(gh run list --repo "$R" --workflow ios.yml --branch main --limit "$N
   printf '%s\n' "$out" | grep -q -E '^[^ ]+ FAIL  ui-sample:' && red=$((red + 1))
   printf '%s\n' "$out" | sed -n -E 's/^[^ ]+ FLAKY ([A-Za-z0-9_.]+):.*/FLAKY \1/p' >> "$T"
   printf '%s\n' "$out" | sed -n -E 's/^[^ ]+ STILLRED ([A-Za-z0-9_.]+)$/STILLRED \1/p' >> "$T"
+  # kosmos#10478: a test that passed only after the app was given a new simulator (a launch timeout, not a flaky check).
+  printf '%s\n' "$out" | sed -n -E 's/^[^ ]+ RELAUNCHED ([A-Za-z0-9_.]+):.*/RELAUNCHED \1/p' >> "$T"
   printf '%s\n' "$out" | sed -n -E 's/^.*UI-NOTE (kosmos#[0-9]+).*/NOTE \1/p' >> "$T"
 done
 echo "main: asked $N, read $asked: $ran with a verdict, $red red; $none with no verdict (cancelled or timed out); the rest had no log yet"
