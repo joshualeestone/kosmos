@@ -62283,7 +62283,11 @@ function pbMaybe() {
 }
 function pbPrice(st, from) {
   // kosmos#7404 (Josh first): a board Kosmos+ backs up at no charge says so, and never "billed".
-  if (st && !st.price && st.complimentary === true) return 'Personal backup is at no charge on this account while Kosmos tries it out.';
+  // Review 1: before Kosmos+ has answered, the board only knows its own switch, and an account off the trial list is refused at
+  // Turn on; so the off view says "may be", and only the words view (what Kosmos+ confirmed for this ticket) says it is.
+  if (st && !st.price && st.complimentary === true) return st.confirmed === true
+    ? 'Kosmos+ confirmed that personal backup is at no charge on this account during a trial.'
+    : 'Personal backup may be at no charge on your account during a trial. Kosmos+ confirms it before anything is turned on.';
   const said = typeof plusSiAddPrice === 'function' && st && st.price ? plusSiAddPrice(st.price) : '';
   // kosmos#7404: the price shown is the smallest plan's, so the off view and the words say "from" (Mona Lisa m2544).
   return said ? 'Personal backup is ' + (from ? 'from ' : '') + said + ', billed to your Kosmos+ account.' : '';   // review 1: never a "to be set" line
@@ -62312,7 +62316,7 @@ function pbPaint() {
   document.getElementById('pb-price').textContent = pbPrice(st, true); document.getElementById('pb-price').hidden = !price;
   document.getElementById('pb-on-row').hidden = !price;   // no price, nothing to agree to (the server refuses preview too)
   document.getElementById('pb-restore-hint').hidden = !price;   // Mona Lisa 1: the hint points at Turn on, so it goes with it
-  document.getElementById('pb-words-price').textContent = PB.view === 'words' ? pbPrice({ price: PB.wordsPrice, complimentary: PB.wordsComplimentary }, true) : pbPrice(st, true);
+  document.getElementById('pb-words-price').textContent = PB.view === 'words' ? pbPrice({ price: PB.wordsPrice, complimentary: PB.wordsComplimentary, confirmed: true }, true) : pbPrice(st, true);
   const say = document.getElementById('pb-on-say');
   const lines = pbJobLines(v === 'on' ? st.job : null);
   say.textContent = v === 'pending' ? 'Kosmos is checking with Kosmos+ whether personal backup is on for this computer. This takes a few minutes.'

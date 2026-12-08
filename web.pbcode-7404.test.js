@@ -209,6 +209,11 @@ test('kosmos#7404: a no-charge board shows Turn on with a no-charge line, never 
   assert.equal(el('pb-on-row').hidden, false, 'Turn on is hidden on a no-charge board');
   assert.match(el('pb-price').textContent, /no charge/);
   assert.doesNotMatch(el('pb-price').textContent, /billed/);
+  // Review 1: before Kosmos+ answers, the off view never says it IS free (an account off the trial list is refused at Turn on).
+  assert.match(el('pb-price').textContent, /may be at no charge/);
+  assert.doesNotMatch(el('pb-price').textContent, /confirmed that/);
+  // The words view, after Kosmos+ confirmed this ticket, says so.
+  assert.match(ctx.pbPrice({ price: null, complimentary: true, confirmed: true }, true), /^Kosmos\+ confirmed that personal backup is at no charge/);
   // CONTROL: no price and no word: nothing to agree to, so no Turn on and no line.
   ctx.PB.st = { shown: true, price: null, complimentary: false, state: 'off' };
   ctx.pbPaint();

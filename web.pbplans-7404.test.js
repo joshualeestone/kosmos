@@ -233,7 +233,7 @@ test('the off view and the words say "from" the smallest plan\'s price', () => {
   const f = new Function(page.liftAll(SCRIPT, ['plusSiAddPrice', 'pbPrice']) + '\nreturn pbPrice;')();
   assert.equal(f({ price: '$5/month' }, true), 'Personal backup is from $5 a month, billed to your Kosmos+ account.');
   assert.equal(f({ price: '$5/month' }), 'Personal backup is $5 a month, billed to your Kosmos+ account.', 'CONTROL: without from');
-  assert.match(SCRIPT, /'pb-words-price'\)\.textContent = PB\.view === 'words' \? pbPrice\(\{ price: PB\.wordsPrice, complimentary: PB\.wordsComplimentary \}, true\) : pbPrice\(st, true\)/, 'the words, where the person agrees, said one flat price');
+  assert.match(SCRIPT, /'pb-words-price'\)\.textContent = PB\.view === 'words' \? pbPrice\(\{ price: PB\.wordsPrice, complimentary: PB\.wordsComplimentary, confirmed: true \}, true\) : pbPrice\(st, true\)/, 'the words, where the person agrees, said one flat price');
   assert.equal(f({ price: null }, true), '', 'a line with no price');
 });
 
