@@ -1788,14 +1788,14 @@ if [ -z "$adopt" ]; then
             process.stdout.write(out.join("\n") + "\n");
           } catch (e) {
             // A listed agent never falls back to your home: if the list still says it is listed, it does not start.
-            // The engine may be what failed to load, so the list is read here as well, by its own path beside the
+            // The engine may be what failed to load, so this also opens the list itself, at its file beside the
             // store: a file that names this agent stops it even when keychainwall.js itself cannot be read.
             let listed = false;
             // known: the list was read by one of the two readings below. Without it, E is not printed, so the shell reads
             // the list at its default path itself (below), and errs toward not starting.
             let known = false;
             try { listed = require(process.argv[1]).wallFor(process.argv[2]); known = true; } catch { listed = false; }
-            // Not listed by what the engine read (or nothing read): the file itself, by its own path beside the store.
+            // Not listed by what the engine found (or nothing found): open the file itself, beside the store.
             const why = String(e && e.message || e).split("\n")[0];
             // A list that cannot be parsed is read by mention, as the engine and the shell fallback read it.
             if (!listed) {

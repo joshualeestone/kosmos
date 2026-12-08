@@ -264,7 +264,11 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
   const list = ask('require(process.argv[1]).wallFile()', env);
   setList(null, list);
   const personTrust = nodePath.join(SANDBOX, '.gemini', 'antigravity-cli', 'settings.json');
-  const control = launch(name, SUP, env);
+  /* The control runs from an unchanged copy of the app in the sandbox, not from this checkout: with no store folder
+     set, the supervisor puts launch-secrets beside its own app, which would leave a folder in the checkout. */
+  const ctl = controlApp();
+  const control = launch(name, nodePath.join(ctl, 'bin', 'agent-supervisor.sh'), env);
+  control.words = control.words.map((w) => w.split(ctl).join(__dirname));
   const controlTrust = fs.existsSync(personTrust) ? fs.readFileSync(personTrust, 'utf8') : null;
   setList([name], list);
   try {
@@ -288,6 +292,16 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
     assert.equal(fs.existsSync(personTrust) ? fs.readFileSync(personTrust, 'utf8') : null, controlTrust, 'the person\'s agy settings are as the control left them');
   } finally { setList(null, list); }
 });
+}
+
+/* An unchanged copy of the app, for the control launches (see the test above). */
+let CONTROL_APP = null;
+function controlApp() {
+  if (CONTROL_APP) return CONTROL_APP;
+  const app = nodePath.join(SANDBOX, 'app-control');
+  fs.cpSync(nodePath.join(__dirname, 'bin'), nodePath.join(app, 'bin'), { recursive: true });
+  fs.cpSync(nodePath.join(__dirname, 'engine'), nodePath.join(app, 'engine'), { recursive: true, filter: (f) => !f.endsWith('.test.js') });
+  return (CONTROL_APP = app);
 }
 
 /* A copy of the app whose keychainwall.js is replaced by `body`. */
