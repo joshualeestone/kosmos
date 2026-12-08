@@ -2377,7 +2377,7 @@ async function taskMessage(ctx, args) {
 
 /* kosmos#8934, as install/kosmos's list: the [built] tag names what the mark says it waits on. kosmos#10425: and since
    when, from engine/tasklist.js builtTag, which install/kosmos prints too; this one only when that cannot be loaded. */
-let builtTagTl;   // engine/tasklist.js, loaded once (null when it cannot be)
+let builtTagTl;   // engine/tasklist.js, tried once per process: the module, or null for the rest of it when it cannot load
 function builtTag(x) {
   if (builtTagTl === undefined) { try { builtTagTl = require(path.join(engineDir(), 'tasklist.js')); } catch { builtTagTl = null; } }
   const tl = builtTagTl;
