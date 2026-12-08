@@ -242,7 +242,10 @@ test('review 5: a checkout naming any other place is refused before git opens it
   const run = async () => { ran++; return { out: '' }; };
   const got = await rh.notOnARemote(skippedFor(...cases), 0, ROOTS, { run });
   assert.deepEqual(got.repos.map((r) => r.stored), cases.map((c) => 'work/' + c), 'a checkout naming another place was opened');
-  assert.ok(got.repos.every((r) => / so it was not opened$/.test(r.error)));
+  // Each refused for its own rule (review 12: a suffix alone would pass a case refused for an unrelated reason).
+  const S = 'its git settings point at other folders', A = 'it borrows objects from another folder', L = 'its .git holds a link', U = 'its .git file names an unusual place';
+  const want = { 'o-continued': S, 'o-sameline': S, 'o-include': S, 'o-localinclude': S, 'o-includeif': S, 'o-octal': A, 'o-localalt': A, 'o-twohop': L, 'o-deeplink': L, 'o-mixed': U, 'o-relnet': U };
+  assert.deepEqual(Object.fromEntries(got.repos.map((r) => [r.stored.slice(5), r.error])), Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v + ', so it was not opened'])));
   assert.equal(ran, 0, 'git was run on one of them');
   // CONTROLS: a plain checkout, one with worktreeConfig on (the word is part of a longer key), and a linked worktree.
   const plainRepo = repo('o-plain', 1);
@@ -330,7 +333,7 @@ test('review 7: an include after a byte-order mark or after another header, and 
   const away = path.join(BASE, 'away'); fs.renameSync(outside, away);
   fs.unlinkSync(path.join(via, 'lnk'));
   fs.symlinkSync(away, path.join(via, 'lnk'));
-  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), fs, () => 1, [path.join(BASE, 'root')]), 'its .git file names an unusual place', 'a .git outside the exported folders was opened');
+  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), fs, () => 1, [path.join(BASE, 'root')]), 'its history is kept outside the folders in this download', 'a .git outside the exported folders was opened');
   const cd = repo('o7-commondir', 1);
   fs.writeFileSync(path.join(cd, '.git', 'commondir'), '../o7-via/lnk/.git\n');
   fs.unlinkSync(path.join(via, 'lnk'));
@@ -380,7 +383,7 @@ test('review 8: a ".." after a link goes up from where the link really leads, as
   const touched = [];
   const spy = Object.assign({}, fs, { lstatSync: (q, ...o) => { touched.push(String(q)); return fs.lstatSync(q, ...o); } });
   const roots = [path.join(BASE, 'root')];
-  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'its .git file names an unusual place');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'its history is kept outside the folders in this download');
   assert.ok(!touched.some((q) => q.startsWith(path.join(BASE, 'r8-outside', 'gitX'))), 'the outside place was touched');
   // CONTROL: ".." through a link that stays inside resolves to the real place, and is opened.
   const inner = path.join(BASE, 'root', 'r8-in', 'deep'); fs.mkdirSync(inner, { recursive: true });
