@@ -1009,14 +1009,19 @@ function fakeTerminal() {
   return f;
 }
 
+// Each driver test starts from this; rearmAttempts below repeats it between its attempts.
+function driverSetup() {
+  connect.resetForTests();
+  clearClaudeConfig();
+  subscription.resetCache();
+  connect.setTickInterval(15);
+  connect.setUnknownGrace(300);
+  connect.setAbandonedSigninMs(15 * 60 * 1000);
+}
+
 function driverTest(name, fn) {
   test(name, async (t) => {
-    connect.resetForTests();
-    clearClaudeConfig();
-    subscription.resetCache();
-    connect.setTickInterval(15);
-    connect.setUnknownGrace(300);
-    connect.setAbandonedSigninMs(15 * 60 * 1000);
+    driverSetup();
     // The node binary exists and is executable, which is all "already
     // installed" means to `start` -- no download in these tests.
     process.env.AGENT_WORKFORCE_CLAUDE_BIN = process.execPath;
@@ -1715,13 +1720,8 @@ async function rearmAttempts(t, firstSleep) {
   const tries = [];
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (attempt > 1) {
-      // The same setup driverTest gives each test.
       await connect.cancel().catch(() => {});
-      connect.resetForTests();
-      clearClaudeConfig();
-      subscription.resetCache();
-      connect.setTickInterval(15);
-      connect.setUnknownGrace(300);
+      driverSetup();
     }
     connect.setAbandonedSigninMs(WINDOW);
     const term = fakeTerminal();
@@ -1735,10 +1735,17 @@ async function rearmAttempts(t, firstSleep) {
       await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
     } catch (e) {
       // A stalled runner gets there late; a flow that never gets there is a real failure. Wait longer to tell them
-      // apart: arriving (or already past it, STUCK) means a stall, so this attempt says nothing and runs again.
-      const late = await until(() => [connect.PHASE.SIGNIN_AWAITING_CODE, connect.PHASE.STUCK].includes(connect.state().phase), 10000)
+      // apart: arriving at the paste prompt, or having already sat there past the window (STUCK by the abandoned
+      // sign-in expiry, on the paste screen), means a stall, so this attempt says nothing and runs again. Any other
+      // outcome, STUCK for another reason included, is the real failure.
+      const expiredAtPrompt = () => connect.state().phase === connect.PHASE.STUCK && term.screen === SCREEN_PASTE
+        && /so it expired/.test(String(connect.state().because || ''));
+      const late = await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE || expiredAtPrompt(), 10000)
         .then(() => true, () => false);
-      if (!late) throw e;
+      if (!late) {
+        const st = connect.state();
+        throw new Error(`start() never reached the paste prompt: phase ${st.phase}, because ${JSON.stringify(st.because)} (${e.message})`);
+      }
       tries.push({ attempt, reachedPrompt: false, after: Date.now() - tStart });
       continue;
     }

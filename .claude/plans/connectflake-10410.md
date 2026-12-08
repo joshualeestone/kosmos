@@ -12,9 +12,11 @@ only when its timing can tell a reset from none: the code went in inside the ori
 the reset window (measured from the submission, which is no later than the re-arm), and the read came after the
 original window ended. An attempt that misses any of these, or whose start() could not reach the paste prompt before
 until()'s 3000 ms deadline, is run again; three in a row skip with the timings. A second test makes the first attempt
-land late on purpose (submitting at 2700 ms, so the code is refused) and asserts the second attempt is the judged one.
-A start() that misses until()'s 3000 ms deadline is given 10 s more: if it then reaches the paste prompt (or STUCK)
-it was a stall and the attempt runs again; if it never does, the original error is thrown (a real failure, red). A
+land late on purpose (submitting 2700 ms after the paste prompt, so the code is refused) and asserts the second attempt is the judged one.
+A start() that misses until()'s 3000 ms deadline is given 10 s more: if it then reaches the paste prompt, or went
+STUCK there by the abandoned sign-in expiry (the paste screen, "so it expired"), it was a stall and the attempt runs
+again; anything else, STUCK for another reason included, is thrown with the phase and reason (a real failure, red).
+The retry test covers only the late-submit arm; the start-stall arm is reasoned, not exercised. A
 broken reset reads red on any attempt that is judged.
 
 **Rejected:** widening the margins again (the run stalled by about 4 s; any fixed margin loses to a larger stall);
