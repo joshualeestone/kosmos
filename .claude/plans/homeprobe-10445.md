@@ -78,3 +78,8 @@ NITs, none taken (a line changed after the last round would need another round):
 - About 24 s with no sign of progress on a silent board (already named above).
 - The first python arm of the compile test is stricter than on main; if it was failing unseen, CI's macOS shell job
   goes red on this branch for an old reason. The job's result settles it.
+
+## Review round 3 (Opus, whole branch): converged, no blocker or warning
+
+It read the one commit made after round 2 (no offer on a computer that became a connect one; the test file's
+tmpscope line). NITs left: a restart the person pressed that hangs past 300 s ends in a log line; the 24 s wait.
