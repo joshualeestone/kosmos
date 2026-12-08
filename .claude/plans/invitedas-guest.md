@@ -70,3 +70,9 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
 - N FIXED: the toast's dead `|| out.name`; the name is sentence-cased ("This person is blocked.").
 - N KEPT: pjReplyWho/quote do not reach outside rows; comment on xWho left as is.
 - Phone shows "someone who joined" (no invited_as on the phone): out of scope (no ios/ change), card to file.
+### Round 8 (sonnet, blind): the round cap (Splinter's rule: 8 rounds unless a BLOCKER is open); no BLOCKER
+- W FIXED: the toast capitalised a typed name ("iPhone Guy"); only the page's own lower-case stand-ins are sentence-cased now.
+- W FIXED: search skipped pjNameOf when a typed name equalled the label; only a real stand-in (no name, or the fallback) now skips it.
+- W FIXED: an agent with no name was "stood in" for by the label with "the name you gave them"; agents are never stood in for (xWho arm + mutant).
+- N KEPT: the two assertion messages are failure messages, this file's convention.
+- N FOLLOW-UP: a DOM-level Copy test; X_JOINED_FALLBACK coupling now commented beside the constant.
