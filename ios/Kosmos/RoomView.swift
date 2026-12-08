@@ -2029,8 +2029,9 @@ struct RoomView: View {
 
     private func displayName(_ row: Board.RoomRow) -> String {
         if row.byPerson { return "You" }
-        // An outside sender's own words, never mapped to a local agent's name (the board's pjRoomRow, #3851).
-        if row.kind == .external { return Board.externalWho(row).who }   // kosmos#10515: the owner's label, as xWho
+        // An outside sender is never mapped to a local agent's name (the board's pjRoomRow, #3851); kosmos#10515: its name
+        // is externalWho's, as the board's xWho.
+        if row.kind == .external { return Board.externalWho(row).who }
         return row.from.map { store.names[$0] ?? $0 } ?? "Kosmos"
     }
 

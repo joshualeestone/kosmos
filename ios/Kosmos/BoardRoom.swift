@@ -1341,9 +1341,9 @@ extension Board {
 
 // kosmos#7096: the room's search, as the board's pjRoomFilterRows (web/index.html). It filters the rows already loaded,
 // before refusals fold (roomItems), as the board filters before its own fold. A row stays when the words, trimmed and in
-// any case, are in who wrote it or in what it says. Who: the person's post is "you"; an agent's post, an outside
-// message and a refusal are their writer's name as the board's pjNameOf gives it, else the id (an outside sender
-// is shown by its id, and rarely has a name); any other Kosmos line (a note, a valve band) has none. What it says:
+// any case, are in who wrote it or in what it says. Who: the person's post is "you"; an agent's post and a refusal are
+// their writer's name as the board's pjNameOf gives it, else the id; an outside message is externalWriter's (below);
+// any other Kosmos line (a note, a valve band) has none. What it says:
 // a refusal is what it tried and why, not the sentence drawn for it; any other row its text (a valve band's text is
 // already its reason).
 extension Board {
