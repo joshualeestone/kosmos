@@ -105,6 +105,7 @@ const BACKOFF_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000];
 // is a profile that no longer answers, and the bare word is withdrawn.
 const KEEP_MS = 2 * REFRESH_MS;
 const withdrawnListeners = [];
+const lastShown = new Map();   // session name -> the spelling last returned for it
 const EXIT_GRACE_MS = 200;                // after the shell exits, its output is read this long before it is used
 const MARK = '@@kosmos-cli-10451@@';
 const TMUX_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
@@ -136,7 +137,9 @@ function loadAnswers() {
         const at = Number.isFinite(a.at) && a.at <= Date.now() ? a.at : 0;
         const okAt = Number.isFinite(a.okAt) && a.okAt <= at ? a.okAt : at;
         const fails = Number.isInteger(a.fails) && a.fails > 0 ? a.fails : 0;
-        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at, okAt, fails });
+        const profile = typeof a.profile === 'string' ? a.profile : '';
+        const okProfile = typeof a.okProfile === 'string' ? a.okProfile : '';
+        shellAnswers.set(jobPath, { real: a.real, same: a.same, entries: a.entries, at, okAt, fails, profile, okProfile });
       }
     }
   } catch { /* none yet, or unreadable: start from nothing */ }
@@ -146,7 +149,7 @@ function saveAnswers() {
   const file = answersPath();
   if (!file) return;
   const out = {};
-  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [], at: a.at, okAt: a.okAt, fails: a.fails || 0 };
+  for (const [jobPath, a] of shellAnswers) out[jobPath] = { real: a.real, same: a.same, entries: a.entries || [], at: a.at, okAt: a.okAt, fails: a.fails || 0, profile: a.profile || '', okProfile: a.okProfile || '' };
   const tmp = file + '.' + process.pid + '.tmp';
   try { fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* not made */ } }
 }
@@ -163,7 +166,13 @@ function loginShell() {
 function agentJobPath(sessionName) {
   let text = null;
   try {
-    text = seams.plist ? seams.plist(sessionName) : fs.readFileSync(require('./create').plistPath(sessionName), 'utf8');
+    if (seams.plist) text = seams.plist(sessionName);
+    else {
+      const create = require('./create');
+      const file = create.plistPath(sessionName);
+      create.refuseRealLaunchReadUnderTest(file);   // kosmos#10167: a test never reads this Mac's real job files
+      text = fs.readFileSync(file, 'utf8');
+    }
   } catch { text = null; }
   if (typeof text !== 'string') return null;
   const m = /<key>PATH<\/key>\s*<string>([^<]*)<\/string>/.exec(text);
@@ -255,11 +264,22 @@ function dueAfter(had) {
   return had.fails && had.fails <= BACKOFF_MS.length ? BACKOFF_MS[had.fails - 1] : REFRESH_MS;
 }
 
+/* The files zsh reads at an interactive login, by size and time: an answer holds only for the profile it was asked
+   under, so an alias added to .zshrc is seen at the next line built, not hours later. A few stats per call. */
+function profileStamp() {
+  if (seams.profileStamp) return String(seams.profileStamp());
+  const home = process.env.ZDOTDIR || require('node:os').homedir();
+  const files = ['.zshenv', '.zprofile', '.zshrc', '.zlogin'].map((n) => path.join(home, n))
+    .concat(['/etc/zshenv', '/etc/zprofile', '/etc/zshrc', '/etc/zlogin']);
+  return files.map((f) => { try { const st = fs.statSync(f); return st.size + '@' + st.mtimeMs; } catch { return '-'; } }).join('|');
+}
+
 function shellSays(jobPath, real) {
   loadAnswers();
   const now = Date.now();
   const had = shellAnswers.get(jobPath);
-  if ((!had || now - had.at >= dueAfter(had) || had.real !== real) && !asking.has(jobPath)) {
+  const profile = profileStamp();
+  if ((!had || now - had.at >= dueAfter(had) || had.real !== real || had.profile !== profile) && !asking.has(jobPath)) {
     asking.add(jobPath);
     try {
       askShell(jobPath, (err, stdout) => {
@@ -270,13 +290,15 @@ function shellSays(jobPath, real) {
         const kept = Boolean(prev && prev.real === real);
         let next;
         if (answer) {
-          next = { real, same: shellSaysSame(answer, real), entries: shellEntries(answer), at, okAt: at, fails: 0 };
+          next = { real, same: shellSaysSame(answer, real), entries: shellEntries(answer), at, okAt: at, fails: 0, profile, okProfile: profile };
         } else {
           // No answer: keep what was known (a slow profile must not flip the spelling back and forth), but a safe answer
           // nobody has confirmed for KEEP_MS is not kept: a profile that stopped answering no longer vouches for it.
           const okAt = kept ? prev.okAt || prev.at : 0;
           const same = kept && prev.same && at - okAt < KEEP_MS;
-          next = { real, same, entries: (kept && prev.entries) || [], at, okAt, fails: ((kept && prev.fails) || 0) + 1 };
+          // profile: asked under this one (the backoff holds); okProfile: the one the kept answer was given under, so a
+          // failed ask under a changed profile vouches for nothing.
+          next = { real, same, entries: (kept && prev.entries) || [], at, okAt, fails: ((kept && prev.fails) || 0) + 1, profile, okProfile: (kept && prev.okProfile) || '' };
         }
         shellAnswers.set(jobPath, next);
         saveAnswers();
@@ -290,6 +312,8 @@ function shellSays(jobPath, real) {
   if (!got || got.real !== real || !got.same) return false;
   // Read time too: a kept safe answer past KEEP_MS (a board that was off for days) is not used while it is asked again.
   if (!(Date.now() - (got.okAt || got.at || 0) < KEEP_MS)) return false;
+  // And only under the profile it was answered for: an edited .zshrc keeps the path until it is asked again.
+  if (got.okProfile !== profile) return false;
   // The folders the shell's PATH named, walked again now: a kosmos put in one since the answer keeps the full path.
   return kosmosesIn(got.entries || []).every((f) => f === real);
 }
@@ -297,6 +321,18 @@ function shellSays(jobPath, real) {
 /** The kosmos command as one agent should be taught it: `kosmos` where everything that agent can run under that name
     is this same file, otherwise kosmosCliShown(). */
 function kosmosCliShownFor(sessionName) {
+  const said = shownFor(sessionName);
+  // Every way the bare word stops being safe ends here (a kosmos in a folder, a changed job file, an expired or
+  // profile-changed answer), not only a finished lookup: the board is told the first time an agent's line goes back.
+  if (sessionName) {
+    const key = String(sessionName);
+    if (lastShown.get(key) === 'kosmos' && said !== 'kosmos') tellWithdrawn(key);
+    lastShown.set(key, said);
+  }
+  return said;
+}
+
+function shownFor(sessionName) {
   const shown = kosmosCliShown();
   if (!sessionName || (seams.platform || process.platform) !== 'darwin') return shown;
   const cli = seams.cli || (seams.installed !== undefined ? seams.installed : installedKosmosCli());
@@ -327,7 +363,7 @@ function onBareWithdrawn(fn) {
 }
 
 /** Tests only: stand in parts of the machine, and forget every answer. */
-function _bareForTest(s) { seams = s || {}; shellAnswers.clear(); asking.clear(); answersLoaded = false; }
+function _bareForTest(s) { seams = s || {}; lastShown.clear(); shellAnswers.clear(); asking.clear(); answersLoaded = false; }
 
 /**
  * The INSTALLED kosmos CLI path, or null. Unlike kosmosCli() this NEVER falls

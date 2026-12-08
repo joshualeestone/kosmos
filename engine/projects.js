@@ -4033,8 +4033,8 @@ function blockBody(projects, sessionName) {
   // its open tasks, in that spelling, in the file it boots from. Without
   // this the join would be a convention nobody was told about.
   let any = false;
-  // One resolution per block build, not one per project line (two to
-  // three existsSync probes each).
+  // One resolution per block build, not one per project line (kosmos#10451:
+  // a job-file read, folder walks and the kept shell answer).
   const cliShown = kosmosCliShownFor(sessionName);   // kosmos#10451: the bare word where this agent runs the same file
   const lines = projects.map((p) => {
     // The room command rides each project line (View D): this block
@@ -4539,14 +4539,26 @@ function spellingOnly(a, b) {
 /* kosmos#10451: the colleagues block of one agent's file, healed and written (quiet when only respelled toward the bare
    word). For respellEveryone; the writers that heal it on their own way (tellAgent, you, policy) keep doing so. */
 /* True when b differs from a only by the command respelled BACK to its full path (spellingOnly's other direction). */
-function respelledBack(a, b) {
-  const before = String(a == null ? '' : a);
-  const after = String(b == null ? '' : b);
-  const full = kosmosCliShown();
-  if (before === after || full === 'kosmos') return false;
-  const fulls = (t) => t.split(full + ' ').length - 1;
-  if (fulls(after) <= fulls(before)) return false;
-  return before.split(full + ' ').join('kosmos ') === after.split(full + ' ').join('kosmos ');
+/* True when an agent's file still teaches the bare word in a Kosmos-written block (projects or colleagues) while the
+   bare word is no longer this agent's spelling: only such an agent is rewritten by respellEveryone, so its timer is a
+   respelling and never a general refresh. */
+const BARE_TAUGHT = /(^|[^\/\w.-])kosmos (post|task|project|msg|room|reply|agent|connections|accounts|community)\b/mg;
+const bareCount = (t) => (String(t).match(BARE_TAUGHT) || []).length;
+function holdsBareWhereUnsafe(sessionName) {
+  if (kosmosCliShown() === 'kosmos' || kosmosCliShownFor(sessionName) === 'kosmos') return false;
+  let text = '';
+  try { const cur = instructions.read(sessionName); text = cur.exists ? String(cur.text || '') : ''; } catch { return false; }
+  const mm = messagesBlock();
+  // Counted over what the same block holds in its full-path rendering: the colleagues block quotes the arrival
+  // header, whose own words are "run: kosmos msg --in-reply-to", and that is not a taught command.
+  let baseline = 0;
+  try { baseline = bareCount(mm.blockBody(sessionName)); } catch { baseline = 0; }
+  return [[BLOCK_START, BLOCK_END, 0], [mm.START, mm.END, baseline]].some(([a, b, base]) => {
+    const at = findBlock(text, a, b);
+    if (!at || at.ambiguous) return false;
+    const i = text.indexOf(a); const j = text.indexOf(b, i);
+    return i >= 0 && j > i && bareCount(text.slice(i, j)) > base;
+  });
 }
 
 function healColleaguesFile(sessionName, roster) {
@@ -4570,11 +4582,15 @@ function healColleaguesFile(sessionName, roster) {
    throws. */
 function respellEveryone(roster, owe) {
   let projectsDone = [];
-  try { projectsDone = refreshBlocks(roster); } catch { projectsDone = []; }
+  const holding = new Set();
+  if (Array.isArray(roster)) {
+    for (const a of roster) if (a && a.sessionName && a.isNamedOurs === true && holdsBareWhereUnsafe(a.sessionName)) holding.add(a.sessionName);
+  }
+  try { projectsDone = holding.size ? refreshBlocks(roster, holding) : []; } catch { projectsDone = []; }
   const colleagues = [];
   if (Array.isArray(roster)) {
     for (const a of roster) {
-      if (!a || !a.sessionName || a.isNamedOurs !== true) continue;
+      if (!a || !a.sessionName || a.isNamedOurs !== true || !holding.has(a.sessionName)) continue;
       colleagues.push({ agent: a.sessionName, ...healColleaguesFile(a.sessionName, roster) });
     }
   }
@@ -4593,7 +4609,10 @@ function healColleagues(text, sessionName, opts) {
   const at = findBlock(String(text == null ? '' : text), mm.START, mm.END);
   if (!at || at.ambiguous) return text;
   const healed = spliceBlock(text, mm.blockBody(sessionName), mm.START, mm.END);
-  if (opts && opts.towardBareOnly && respelledBack(text, healed)) return text;
+  // Any heal that puts the full path back (alone, or with other changes) is left to respellEveryone, which owes the
+  // colleagues re-read; these writers would owe their own section, and the agent would keep the bare word.
+  // Told by its bare count dropping: an old block that never taught the bare word heals as before, whatever it adds.
+  if (opts && opts.towardBareOnly && bareCount(healed) < bareCount(text)) return text;
   return healed;
 }
 
@@ -4716,12 +4735,13 @@ function syncAgent(sessionName, roster, { byOther = false } = {}) {
    `told` record: that says whether the agent was told it is ON a project, and a refresh that failed must not turn a true
    one into "could not". Answers one verdict per agent of ours on a project; `changed` here means "owed a re-read", which
    only a changed standing rule is (syncAgent's rule). Throws only what readAll throws. */
-function refreshBlocks(roster) {
+function refreshBlocks(roster, only) {
   if (!Array.isArray(roster)) return [];
   const all = readAll();
   const out = [];
   for (const a of roster) {
     if (!a || !a.sessionName || a.isNamedOurs !== true) continue;
+    if (only && !only.has(a.sessionName)) continue;   // kosmos#10451: respellEveryone names whom
     const mine = all.filter((p) => p && (p.agents || []).includes(a.sessionName));
     if (!mine.length) continue;   // a projects file that reads empty must not strip an agent's section
     const v = tellAgent(a.sessionName, mine, roster, { refresh: true });
