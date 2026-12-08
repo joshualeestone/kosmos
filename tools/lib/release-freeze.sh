@@ -150,7 +150,12 @@ release_bundle_expected_files() {
   # engine file ever did reference it this way, demanding it from the TREE
   # as well as verifying it by checksum would be an unresolvable
   # contradiction, the same one this line already prevents for the tunnel.
-  ( cd "$tree" && find engine -maxdepth 1 -name '*.js' ! -name '*.test.js' -exec grep -hoE "(join|resolve)\(__dirname, *'\.\.', *'bin', *'[^']*'\)" {} + 2>/dev/null | sed "s/.*'bin', *'\([^']*\)').*/app\/bin\/\1/" | grep -vx -e 'app/bin/kosmos-tunnel' -e 'app/bin/kosmos-app' || true )
+  ( cd "$tree" && find engine -maxdepth 1 -name '*.js' ! -name '*.test.js' -exec grep -hoE "(join|resolve)\(__dirname, *'\.\.', *'bin', *'[^']*'\)" {} + 2>/dev/null | sed "s/.*'bin', *'\([^']*\)').*/app\/bin\/\1/" | grep -vx -e 'app/bin/kosmos-tunnel' -e 'app/bin/kosmos-app' -e 'app/bin/kosmos-kc' || true )
+  # kosmos#10228: app/bin/kosmos-kc, the keychain lock check engine/keychainwall.js names, is compiled from
+  # native-kc/main.swift by the BUILD, so it is demanded exactly when the tree's build script compiles it (slice 2c,
+  # Fleet Builders task 31). Until then the engine stops a listed agent without it (keychainwall.js decideHome), and
+  # 0.8.53's cut was refused here for a helper no build makes. The demand comes back by itself when 2c lands.
+  grep -q 'native-kc/main.swift' "$tree/tools/build-kosmos-bundle.sh" 2>/dev/null && printf 'app/bin/kosmos-kc\n'
   # The require walk needs node; without it the modules outside engine/ would
   # go unlisted and a bundle lacking one would pass, so no node is a refusal,
   # and a walk that throws is one too, with node's own words.
