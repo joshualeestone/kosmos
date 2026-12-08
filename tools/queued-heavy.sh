@@ -15,7 +15,7 @@
 # the box for ever; the claim then lapses one claim length later and the END line still prints when it exits.
 # The guards come from tools/lib/cut-guard.sh (with #4609) in the checkout named by QUEUED_HEAVY_LIB (default below).
 # Prints QUEUED-HEAVY lines for the start, the turn, and the end with the command's rc.
-# Exit 7 (#10262): refused before joining, because the disk TMPDIR is on has less than KOSMOS_DISK_MIN_GB (default 20) GB free.
+# Exit 7 (#10262): refused before joining, because the disk TMPDIR is on (or /tmp, for a removed TMPDIR) has less than KOSMOS_DISK_MIN_GB (default 20) GB free.
 # #4977: this file in the repo (tools/queued-heavy.sh) is the reviewed source; tools/test-queued-heavy-4977.sh pins it
 # in CI. The copy agents run, ~/.cache/claude-handoffs/queued-heavy.sh, is installed separately, and nothing checks
 # that the two match. heavy-gate.sh's BUSY hint names that installed copy when it AND its lib exist, and a repo copy
