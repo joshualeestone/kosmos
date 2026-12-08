@@ -26,7 +26,7 @@ test('#10454: one simple kosmos command counts, by its program word', () => {
     "kosmos post --stdin x <<'KOSMOS_END' >/dev/null\nbody\nKOSMOS_END",       // measured on this Mac's refusals
     "kosmos post --stdin x <<'E' 2>&1\nbody\nE",
   ]) assert.notEqual(kr.kosmosCallOf(c), null, c);
-  assert.equal(kr.kosmosCallOf('kosmos task list x'), 'task');
+  assert.equal(kr.kosmosCallOf('kosmos task list x'), 'task list');
   assert.equal(kr.kosmosCallOf('kosmos --stdin post x'), 'post');
   assert.equal(kr.kosmosCallOf('kosmos --help'), '');
   assert.equal(kr.kosmosCallOf('cd x && kosmos post'), null);
@@ -276,8 +276,8 @@ test('#10454: a refused kosmos call with no subcommand counts (measured: Claude 
 });
 
 test('#10454 review 4: a kosmos call piped into read-only filters is still one kosmos call; anything else is not', () => {
-  assert.equal(kr.kosmosCallOf('kosmos task list fleetbuilders | head -20'), 'task');
-  assert.equal(kr.kosmosCallOf('/Users/u/.local/share/kosmos/bin/kosmos task list p --mine | tail -5 | wc -l'), 'task');
+  assert.equal(kr.kosmosCallOf('kosmos task list fleetbuilders | head -20'), 'task list');
+  assert.equal(kr.kosmosCallOf('/Users/u/.local/share/kosmos/bin/kosmos task list p --mine | tail -5 | wc -l'), 'task list');
   // Review 6: a filter a rule may deny (cat, jq, grep) is not read, so its refusal is never pinned on kosmos.
   for (const c of ['kosmos task list p | cat', "kosmos task list p --json | jq '.[]'", 'kosmos task list p | grep open']) assert.equal(kr.kosmosCallOf(c), null, c);
   for (const c of ['kosmos task list p | sh', 'kosmos task list p | head; rm -f x', 'kosmos task list p | tee out.txt', 'kosmos post r hi || echo no',
@@ -312,4 +312,20 @@ test('#10454 review 7: text that only mentions a kosmos command is not a call, a
   const t = process.hrtime.bigint();
   kr.kosmosSubsAnywhere(big); kr.kosmosSubsAnywhere('a(b);c|d&e'.repeat(10000));
   assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 200, 'two 100k-character commands took under 200 ms');
+});
+
+test('#10454 review 8: a command group is keyed by its verb, so a rule on one verb is not cleared by another', async () => {
+  assert.equal(kr.kosmosCallOf('kosmos task add fleetbuilders "x"'), 'task add');
+  assert.equal(kr.kosmosCallOf('kosmos task list p | head'), 'task list');
+  assert.equal(kr.kosmosCallOf('kosmos post --stdin r <<\'E\'\nhi\nE'), 'post');
+  const { file, notes, deps } = setup();
+  const now = Date.parse('2026-12-08T05:10:00.000Z');
+  await kr.sweep({ agents: ROSTER, now, deps });
+  const t1 = '2026-12-08T05:08:00.000Z', t2 = '2026-12-08T05:09:00.000Z';
+  fs.appendFileSync(file, use('a', 'kosmos task add p x', t1) + '\n' + result('a', DENIED('kosmos task add p x'), true, t1) + '\n'
+    + use('b', 'kosmos task list p', t2) + '\n' + result('b', 'ok', false, t2) + '\n');
+  await kr.sweep({ agents: ROSTER, now, deps });
+  await kr.sweep({ agents: ROSTER, now: now + 60000, deps });
+  assert.ok(!notes.some((n) => n[0] === 'recovered'), 'task list going through does not clear a refused task add');
+  assert.ok(deps.book.agents.get('ada-s').has('task add'));
 });

@@ -53,6 +53,18 @@ function commandPart(cmd) {
 
 /* The command with every heredoc body taken out (the line that opens one is kept; its body, up to the line that is
    only its tag, is dropped). An unclosed heredoc drops everything after its opening line. */
+/* The key an episode is kept by: the subcommand, and for a command group its verb too ("task add", "task list"), so a
+   rule on one verb is not cleared by another going through (review 8: a deny on `kosmos task add` was cleared by the
+   next `kosmos task list`). '' for none, or for anything that is not a plain word. */
+const GROUPS = new Set(['task', 'project', 'records', 'community', 'agent', 'heavy', 'feedback', 'connections']);
+function subOf(rest) {
+  const plain = rest.filter((w) => w && !w.startsWith('-'));
+  const word = (w) => typeof w === 'string' && /^[a-z][a-z-]{0,30}$/i.test(w);
+  if (!word(plain[0])) return '';
+  const sub = plain[0].toLowerCase();
+  return GROUPS.has(sub) && word(plain[1]) ? sub + ' ' + plain[1].toLowerCase() : sub;
+}
+
 function withoutHeredocBodies(cmd) {
   const lines = cmd.split('\n');
   const out = [];
@@ -115,8 +127,7 @@ function kosmosCallOf(cmd) {
   while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
   const prog = words[i];
   if (typeof prog !== 'string' || !prog || !(prog === 'kosmos' || /\/kosmos$/.test(prog))) return null;
-  const sub = words.slice(i + 1).find((w) => w && !w.startsWith('-'));
-  return typeof sub === 'string' && /^[a-z][a-z-]{0,30}$/i.test(sub) ? sub.toLowerCase() : '';
+  return subOf(words.slice(i + 1));
 }
 
 /* The subcommands of every kosmos program word anywhere in a command, chained or not (review 2). Used ONLY to clear: a
@@ -136,8 +147,7 @@ function kosmosSubsAnywhere(cmd) {
     while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
     const prog = words[i];
     if (!prog || !(prog === 'kosmos' || /\/kosmos$/.test(prog))) return;
-    const sub = words.slice(i + 1).find((w) => w && !w.startsWith('-'));
-    out.add(typeof sub === 'string' && /^[a-z][a-z-]{0,30}$/i.test(sub) ? sub.toLowerCase() : '');
+    out.add(subOf(words.slice(i + 1)));
   };
   let seg = '';
   let q = null;
@@ -253,9 +263,9 @@ function pushUntold(key, at, file, book = BOOK) {
 const EVIDENCE = 'a permission rule refused its kosmos command';
 
 /* In memory. Per transcript: where the next read starts, its open calls, when it was last listed and when it may next
-   be looked at if cold. A board restart starts every transcript it sees on its FIRST sweep at its end (no backlog, so a
-   restart never re-tells an old refusal), and a transcript first seen on a later sweep from its start (a session that
-   began since). Per agent: which kosmos subcommands were refused, and when last. */
+   be looked at if cold. Every transcript is first read from at most LATE_TAIL before its end. On the board's FIRST sweep
+   a refusal up to FORGET_MS old is raised again (a restart cleared every record, review 7; the push file holds the
+   phone); on later sweeps only a fresh one is. Per agent: which kosmos subcommands were refused, and when last. */
 const BOOK = { swept: false, files: new Map(), agents: new Map() };
 
 /* One sweep over the roster's own Claude Code agents. Writes only through `deps.note` / `deps.recovered` (ownbounds);
@@ -305,11 +315,10 @@ async function sweep({ agents, now, deps = {} }) {
       if (e && e.coldUntil > at) continue;   // looked at recently and cold: no stat this sweep
       let st;
       try { st = await stat(f); } catch { continue; }
-      /* First seen on the board's first sweep: from its end (no backlog). First seen later (a session that began since):
-         from its start, but never more than LATE_TAIL from its end (review 2: a long resumed session read whole in one
+      /* First seen: from at most LATE_TAIL before its end (review 2: a long resumed session is never read whole in one
          tick), so a cut first line is skipped as unparseable and its call, if any, is simply not seen. */
       if (!e) { e = { offset: Math.max(0, st.size - LATE_TAIL), calls: new Map(), listed: at, coldUntil: 0 }; book.files.set(f, e); }
-      if (at - st.mtimeMs > RECENT_MS) { e.coldUntil = at + COLD_RECHECK_MS; continue; }
+      if (at - st.mtimeMs > (first ? FORGET_MS : RECENT_MS)) { e.coldUntil = at + COLD_RECHECK_MS; continue; }   // review 8: the first sweep looks back as far as it raises
       if (st.size === e.offset || budget <= 0) continue;
       const r = readFrom(f, e.offset, budget);
       if (!r) continue;
@@ -335,7 +344,7 @@ async function sweep({ agents, now, deps = {} }) {
     if (rec.size === 0) book.agents.delete(a.key);
   }
   for (const [f, e] of [...book.files]) if (at - e.listed > KEEP_FILE_MS) book.files.delete(f);
-  book.swept = true;
+  if (agents.length) book.swept = true;   // review 8: an empty first roster is not the first sweep
   /* Review 5: an agent no longer on the roster leaves both maps (its record, if any, is ownbounds' to drop). */
   const here = new Set(agents.filter((a) => a && a.key).map((a) => a.key));
   for (const k of [...book.agents.keys()]) if (!here.has(k)) book.agents.delete(k);
