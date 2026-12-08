@@ -19,8 +19,8 @@
  * behind the wall, and a pane started by the supervisor. With the Gemini CLI's own sandbox-exec sandbox on, the tool
  * does not start behind the wall at all (measured, exit code 71); its docker sandbox is unmeasured either way. With
  * either on, the wall is not used (geminiSandboxOn). A tool that
- * needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall; it needs a keychain of its own
- * first, which is slice 2b. Listing such an agent does nothing.
+ * needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall, so a listed Antigravity agent
+ * is not put behind it: it gets a home and keychain of its own instead (ownHomeFor, slice 2).
  * Read from the Gemini CLI 0.72.0 bundle, not measured: the key it saves itself and its Google sign-in are kept in
  * the keychain (services "gemini-cli-api-key" and "gemini-cli-oauth"), and a GEMINI_API_KEY in its environment is
  * used before the saved key. Connector (MCP) sign-ins are a file in its home unless
@@ -270,7 +270,12 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    which keeps its sign-in in the keychain. Measured 12-08 with stand-ins (no signed-in run, Ruling 3 on the card):
    under HOME=<a home>, the keychain the system uses follows HOME. A Library/Keychains/login.keychain-db there is the
    default and the only keychain searched; a secret saved with no keychain named lands in it; the person's own
-   entries are not visible; the person's own search list and default do not change. That keychain does not lock
+   entries are not in its search list; the person's own search list and default do not change.
+   WHAT IT DOES NOT STOP. The agent still runs as the person and is not behind the wall above, so it can still open
+   the person's keychain or any file in their home by its full path. What changes is only what it uses by default:
+   its sign-in is saved in its own keychain, not the person's. The own keychain has an empty password and sits
+   under the store, which the wall does not cover, so any program running as the person (another agent included)
+   can open it by its path. That keychain does not lock
    when told to and cannot be unlocked with a password, so it is made with an empty one and checked before every
    start. A locked keychain does not refuse a write: macOS asks a person in a dialog. So a locked one, or one this
    cannot check, stops the agent from starting (its log says why). It never falls back to the person's home.
@@ -283,6 +288,10 @@ const HOME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 function ownHomeDir(name) { return path.join(store.ROOT, 'agent-homes', name); }
 /* The no-dialog lock check (native-kc/main.swift), shipped in the app's own bin beside this engine's folder. */
 function kcHelper() { return path.join(__dirname, '..', 'bin', 'kosmos-kc'); }
+/* The bundle's own binary or nothing: a link or a folder is refused (the rule enrolsign.helperPath uses). */
+function helperRunnable(p) {
+  try { return fs.lstatSync(p).isFile() && require('./runners').isRunnable(p); } catch { return false; }
+}
 function runTool(cmd, args, env) {
   const r = spawnSync(cmd, args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
   if (r.error) return { status: -1, out: '', err: r.error.code === 'ETIMEDOUT' ? 'no answer in 10 seconds' : String(r.error.code || r.error.message) };
@@ -292,10 +301,13 @@ function ownHomeFor(name, runner, seams) {
   const r = decideHome(name, runner, seams);
   return { home: r.home, stop: Boolean(r.stop), why: String(r.why).replace(/[\r\n]+/g, ' ') };
 }
-function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), helper = kcHelper(), dirFor = ownHomeDir } = {}) {
+function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
   if (!OWN_HOME_RUNNERS.includes(runner)) return { home: '', why: '' };
   const wall = readWall();
-  if (wall.damaged || !listed(wall.agents, name)) return { home: '', why: '' };
+  if (wall.damaged) {
+    return { home: '', why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, so nobody has a home of their own; this agent starts with your home' };
+  }
+  if (!listed(wall.agents, name)) return { home: '', why: '' };
   const stop = (why) => ({ home: '', stop: true, why: 'this agent is listed for a home and keychain of its own, and ' + why + '; it does not start, so that it never runs with your own keychain' });
   if (platform !== 'darwin') return { home: '', why: 'a home and keychain of its own are built for the Mac only; this agent starts with your home' };
   if (!HOME_NAME_RE.test(name)) return stop('its name cannot be used as a folder');
@@ -308,16 +320,18 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
     if (made.status !== 0 || !exists(kc)) return stop('its keychain could not be made (' + (made.err || 'exit code ' + made.status) + ')');
-    const set = run(SECURITY, ['set-keychain-settings', kc], env);
-    if (set.status !== 0) return stop('its keychain could not be set to stay unlocked (' + (set.err || 'exit code ' + set.status) + ')');
   }
+  /* Every start, not only the first: a start that made the keychain and then failed here would otherwise leave it
+     with macOS's default (lock after 5 minutes and on sleep) for good. */
+  const set = run(SECURITY, ['set-keychain-settings', kc], env);
+  if (set.status !== 0) return stop('its keychain could not be set to stay unlocked (' + (set.err || 'exit code ' + set.status) + ')');
   const def = run(SECURITY, ['default-keychain'], env);
-  if (def.status !== 0 || def.out.trim().replace(/^"|"$/g, '') !== kc) return stop('its own keychain is not the one the system would use under its home');
-  if (!exists(helper)) return stop('the check that its keychain is unlocked (' + helper + ') is not on this computer');
+  if (def.status !== 0 || real(def.out.trim().replace(/^"|"$/g, '')) !== real(kc)) return stop('its own keychain is not the one the system would use under its home');
+  if (!helperOk(helper)) return stop('the check that its keychain is unlocked (' + helper + ') is not on this computer');
   const st = run(helper, ['status', kc], env);
   if (st.status !== 0) return stop('whether its keychain is unlocked could not be checked (' + (st.err || 'exit code ' + st.status) + ')');
   if (st.out.trim() !== 'unlocked') return stop('its keychain is locked, and a locked keychain would ask you for a password in a dialog');
-  return { home, why: 'starts with a home and keychain of its own (' + home + '), so it cannot read your keychain or your home' };
+  return { home, why: 'starts with a home and keychain of its own (' + home + '), so its sign-in is kept there and not in your keychain (it still runs as you, so it is not a wall)' };
 }
 
 module.exports = { wallFile, wallFor, wordsFor, launchPrefix, geminiSandboxOn, ownHomeFor, ownHomeDir, PROFILE, LOG_FOLDERS };
