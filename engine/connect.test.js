@@ -1753,7 +1753,7 @@ async function rearmAttempts(t, firstSleep) {
       // Only an expiry that came a whole window after the flow first read the paste screen: one sooner than that is
       // a broken clock, not a stall (timed when the flow killed the session, not when this looked).
       const expiredAtPrompt = () => connect.state().phase === connect.PHASE.STUCK && term.screen === SCREEN_PASTE
-        && /so it expired/.test(String(connect.state().because || '')) && firstPaste > 0 && killedAt - firstPaste >= WINDOW;
+        && /code was entered/.test(String(connect.state().because || '')) && firstPaste > 0 && killedAt - firstPaste >= WINDOW;
       const late = await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE || expiredAtPrompt(), 10000)
         .then(() => true, () => false);
       if (!late) {
@@ -1784,8 +1784,8 @@ async function rearmAttempts(t, firstSleep) {
     const phase = connect.state().phase;
 
     const timing = { attempt, submitAfter: tSubmit - tStart, readAfterSubmit: tRead - tSubmit, readAfterAwait: tRead - tAwait, phase };
-    tries.push(timing);
     timing.lastTickAfterAwait = lastCapture - tAwait;
+    tries.push(timing);
     // A not-STUCK read is judged only if a tick read the pane after the original window ended (else a stall over that
     // stretch could hide a missing reset). A STUCK read needs no such tick: STUCK stops the ticks, and is the answer.
     const lateTick = phase === connect.PHASE.STUCK || (lastCapture - tAwait) > WINDOW + MARGIN;
@@ -1812,14 +1812,15 @@ driverTest('#727 item 4: submitting a code re-arms the expiry, so an engaged ret
 
 driverTest('kosmos#10410: a re-arm attempt that lands too late is run again, not judged', async (t) => {
   // The first attempt waits 2700 ms before submitting, past the 2500 ms window: the flow is STUCK and the code is
-  // refused, which says nothing about the reset. The helper must run again and judge a later attempt. The CONTROL is
-  // the line that can fail (the late code was really refused); judgedOn >= 2 only records the outcome, since a late
-  // attempt that reached the judged path would already have thrown on the refused code.
+  // refused, which says nothing about the reset. The helper must run again and judge a later attempt. The CONTROL
+  // checks the late attempt really submitted a whole window after the paste screen (timed where the flow read it, so
+  // a stall cannot redden it); judgedOn >= 2 only records the outcome, since a late attempt that reached the judged
+  // path would already have thrown on its refused code.
   const r = await rearmAttempts(t, 2700);
   if (!r.judgedOn) return; // skipped: this runner stalled on every attempt
   if (r.tries[0].reachedPrompt === false) return; // the first attempt stalled before its late submit: nothing to check
   assert.ok(r.judgedOn >= 2, `the late first attempt was judged (${JSON.stringify(r.tries)})`);
-  assert.equal(r.tries[0].submitted, false, `CONTROL: the late first attempt's code was not refused, so it did not land late (${JSON.stringify(r.tries)})`);
+  assert.ok(r.tries[0].submitAfterPaste >= 2500, `CONTROL: the first attempt did not submit a whole window after the paste screen, so it did not land late (${JSON.stringify(r.tries)})`);
 });
 
 driverTest('#727 item 4: the expiry message is honest about a code that WAS tried and rejected', async () => {
