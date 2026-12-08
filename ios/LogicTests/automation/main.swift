@@ -150,6 +150,33 @@ check(Automation.notes(.messages(.init(on: true, perHour: 100, tiers: [100]))) =
 check(Automation.notes(.messages(.init(on: true, perHour: 40, tiers: [40]))).isEmpty, "otherwise nothing, so the caution is read when it shows")
 check(Automation.notes(.community(.init(on: true, stopped: "a policy keeps agents out"))) == ["A policy keeps agents out."], "a policy stop is said under the switch")
 check(Automation.notes(.community(.init(on: false, stopped: nil))) == [Automation.Words.communityOff], "Community off")
+
+// kosmos#10514: a board that came back from a backup without its community sign-in. The words are the engine's own
+// (engine/communitysend.js RESTORE_HOLD_WORDS and RESTORE_HOLD_WORDS_OFF), read from the repo so they cannot drift.
+let engineSend = repoText("engine/communitysend.js")
+func engineWords(_ name: String) -> String {
+    guard let r = engineSend.range(of: "const \(name) = '"), let e = engineSend[r.upperBound...].firstIndex(of: "'") else { return "" }
+    return String(engineSend[r.upperBound..<e])
+}
+let heldOn = engineWords("RESTORE_HOLD_WORDS"), heldOff = engineWords("RESTORE_HOLD_WORDS_OFF")
+check(heldOn.hasPrefix("This Kosmos came back from a backup") && heldOff.hasPrefix("This Kosmos came back from a backup") && heldOn != heldOff,
+      "the engine's two restore sentences were read")
+func communityJSON(on: Bool, stopped: String?, restore: String?) -> String {
+    let q = { (v: String?) in v.map { "\"\($0)\"" } ?? "null" }
+    return #"{"on":\#(on),"ok":true,"share":null,"stopped":\#(q(stopped)),"restore":\#(q(restore))}"#
+}
+check(state(.community, communityJSON(on: true, stopped: nil, restore: nil)) == .community(.init(on: true, stopped: nil)),
+      "restore:null is nothing held")
+check(state(.community, communityJSON(on: true, stopped: nil, restore: heldOn)) == .community(.init(on: true, stopped: nil, restore: heldOn)),
+      "a held board's restore sentence is read")
+check(Automation.notes(.community(.init(on: true, stopped: nil, restore: heldOn))) == [heldOn, Automation.Words.communityRestoreWhere],
+      "held and ON: the board's sentence, then where Start again is")
+check(Automation.notes(.community(.init(on: false, stopped: nil, restore: heldOff))) == [Automation.Words.communityOff, heldOff, Automation.Words.communityRestoreWhere],
+      "held and OFF: the off line, the board's OFF sentence, then where Start again is")
+check(Automation.notes(.community(.init(on: true, stopped: "a policy keeps agents out", restore: heldOn))) == ["A policy keeps agents out."],
+      "a policy sentence is said instead of the restore one, as the page")
+check(Automation.applying(.community(false), to: .community(.init(on: true, stopped: nil, restore: heldOn))) == .community(.init(on: false, stopped: nil, restore: heldOn)),
+      "a sample switch change keeps the hold (the switch never lifts it)")
 check(Automation.notes(.recommender(.init(on: false, guards: [:]))) == [Automation.Words.recommenderOff], "Recommender off")
 
 section("what a save's answer means")
