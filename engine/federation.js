@@ -301,6 +301,10 @@ function selfSharedRef(ref) {
 function ownRefHere(ref) {
   return Object.values(links()).some((l) => l && (l.role === 'self' || l.role === 'owner') && l.ref === ref);
 }
+/** kosmos#10502: whether a project on this computer is already the member end of edge `edgeId`. Throws on an unreadable links record. */
+function memberEdgeHere(edgeId) {
+  return Object.values(links()).some((l) => l && l.role === 'member' && l.edge_id === edgeId);
+}
 /** The {ref, name, from} an own-account code carries, or null for anything else. `from` is null for a
     code made before #4699, which named no computer; verify refuses those. The format number did not
     change when `from` was added: a Kosmos that predates it reads a newer code as it always read codes
@@ -510,6 +514,14 @@ async function verify(remote, body) {
   if (typeof d.edge_id !== 'string' || typeof d.project_name !== 'string') {
     return { status: 502, body: { error: 'the connection service answered in a shape we could not read' } };
   }
+  /* kosmos#10502: the coordinator gives a code back to the account that already spent it (its own edge), so a guest
+     whose verify was lost (30 minutes, a restart, another window) can still join. A project on this computer already on
+     that edge is the one they have: a second Join would make a second copy of the same room.
+     Open on an unreadable record: it says nothing either way, the code is already spent by now, and the join reads and
+     writes that record itself. */
+  let joinedHere = false;
+  try { joinedHere = memberEdgeHere(d.edge_id); } catch { joinedHere = false; }
+  if (joinedHere) return { status: 409, body: { reason: 'already_joined', error: 'This project is already on this computer.' } };
   // Bounded like everything else that arrives from outside: the name as a ref,
   // the description as a project's own (DESC_MAX), the handle as a name.
   // By code point, like every outside name and body (never half a character).
@@ -557,7 +569,8 @@ function sharedRoomOf(link) {
   return link.role === 'self' || link.role === 'member' || (link.role === 'owner' && link.selfShared === true);
 }
 
-module.exports = {
+module.exports = { memberEdgeHere, // kosmos#10502: the join's own check
+ 
   sharedRoomOf,
   ownCode, ownCodeRefusal, ownCodeSealed, ownRefHere, parseOwnCode, ownFromOf, OWN_PREFIX,
   FILE, MAC_INVITE, MAC_VERIFY,
