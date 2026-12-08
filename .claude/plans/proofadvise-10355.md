@@ -26,6 +26,7 @@ on a refusal it posts the checker's one line on the pull request and in the rele
 pass, #10224 refused, #10459 pass, the same head under a wrong branch name refused.
 
 ## Limit, measured
-Not every merge goes through the pool: 9 of the last 40 merged pull requests were made outside it (Baron, 00:45).
-Those are held only by this advisory run. Per Splinter's stated condition, allowing pull_request_target for this
-repository goes to Josh as a one-line ask (Splinter's to make).
+9 of the last 40 merged pull requests were made outside the pool (Baron, 00:45), but all nine had base
+android-shell-8046, not main: none reached main outside the pool. Splinter (00:45, 00:46): the repository setting is
+not changed; Liu Kang installs the same step before each Android slice merges into the shell branch. A re-count on
+2026-12-15 (Baron), split by base branch, measures merges to main outside the pool.
