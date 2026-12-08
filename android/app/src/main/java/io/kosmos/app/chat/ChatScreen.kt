@@ -271,6 +271,7 @@ fun ChatScreen(
         if (focusAsk == 0) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
+        // Throws when the box is not laid out (a Reply chosen as the chat leaves): then there is nothing to focus.
         try { field.requestFocus() } catch (e: IllegalStateException) { }
         keyboard?.show()
     }

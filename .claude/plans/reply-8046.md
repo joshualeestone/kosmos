@@ -40,12 +40,12 @@ strip, then reactions, one PR each.
 
 ## Verified
 
-- 4146a1dc54, through tools/queued-heavy.sh: Gradle testDebugUnitTest + assembleDebug, TALLY 775 tests, 0 failures
-  (ChatReplyTest 14, ChatReplyHeadTest 8, ChatPollerTest 43 passing).
+- c9b4dd5e11 (rebased onto android-shell-8046 669d401b90, then review round 1), through tools/queued-heavy.sh: Gradle
+  testDebugUnitTest + assembleDebug, TALLY 847 tests, 0 failures (ChatReplyTest 15, ChatReplyHeadTest 8,
+  ChatPollerTest 43 passing). Later commits change comments and docs only.
 - Same run, emulator (read-only port 5590, headless): every check in android/evidence/reply-8046/run.sh as expected,
-  FATAL 0; shots and dumps in android/evidence/reply-8046.
-- Rebased onto answers-8046 at 61ef5f813b (part 1 rebased onto #10373), the patch unchanged line for line; Gradle rerun
-  at 076c237e9d: TALLY 783 tests, 0 failures.
+  FATAL 0; shots and dumps in android/evidence/reply-8046. The run before (78f503296c, 846 tests, 0 failures) once
+  drew no strip after the first Reply; the README says what is and is not known about that.
 - Not run: TalkBack switched on; a send through a real Mac.
 
 Weakest part: the announce and the box's state description are not heard with TalkBack on, only read from the

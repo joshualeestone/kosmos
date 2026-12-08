@@ -1,9 +1,15 @@
 # Reply and the strip over the box (kosmos#8046 slice C2 part 2)
 
-Taken 2026-12-07 11:18 CST at 4146a1dc54 on a read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port
-5590), headless, through tools/queued-heavy.sh, from the debug-only `ChatFixtureActivity --es show replying`. The script
-that drove it is `run.sh`; layout dumps beside four of the shots (.xml). No crash in the log (FATAL 0). Gradle in the
-same run: 775 tests, 0 failures.
+Taken 2026-12-08 00:00 CST at c9b4dd5e11 (rebased onto android-shell-8046 669d401b90, after review round 1) on a
+read-only boot of the `moto-g-play-2024-api35` AVD (Android 15; port 5590), headless, through tools/queued-heavy.sh, from
+the debug-only `ChatFixtureActivity --es show replying`. The script that drove it is `run.sh`; layout dumps beside four of
+the shots (.xml). No crash in the log (FATAL 0). Gradle in the same run: 847 tests, 0 failures. The one later commit
+(a8de78508b) changes a comment only.
+
+Seen once, not since: in the run before this one (at 78f503296c, the same steps), the first Reply after the app's first
+launch drew no strip and no keyboard, while the dark and 1.5x Replies in that run did. This run, at the next commit,
+showed the strip each time. Whether that tap landed on the menu's Reply is not known (that run kept no device log;
+run.sh keeps one since).
 
 | Shot | What it shows |
 |---|---|
