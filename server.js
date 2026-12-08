@@ -14281,8 +14281,8 @@ const server = http.createServer(async (req, res) => {
   };
   /* kosmos#10511: `restore` is the sentence for a board restored without its community sign-in (communitysend
      restoreHold), else null: nothing registers until the person presses Start again (PUT { relink: true }). */
-  const communityRestore = () => { try { return communitysend.restoreHold(); } catch { return null; } };
-  const communityBody = () => { const r = communityswitch.read(); return { on: r.on, ok: r.ok, share: null, stopped: communityStopped(), restore: communityRestore() }; };
+  const communityRestore = (on) => { try { return communitysend.restoreHold({ on: on === true }); } catch { return null; } };
+  const communityBody = () => { const r = communityswitch.read(); return { on: r.on, ok: r.ok, share: null, stopped: communityStopped(), restore: communityRestore(r.on) }; };
   /* kosmos#10403 slice B: the marketplace switch (engine/marketplaceswitch.js). GET { on, ok }, read each time New Agent
      opens, so a change needs no restart. PUT { on }: the person's (also `kosmos marketplace on|off`), so an agent's token
      is refused, in the header or the body. */

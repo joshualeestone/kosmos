@@ -822,3 +822,27 @@ test('#4940 review 2: a registration that fails with no wait set (a server error
   assert.equal(r.ok, false);
   assert.match(r.because, /^the community could not register this agent just now, and Kosmos tries again on its next pass; run this again in a few minutes \(what it has queued is kept, not lost; kosmos community status says what will go\)$/);
 });
+
+/* kosmos#10511: a board restored without keys.json is held, and a comment its agent writes then is told "later", not
+   "no" (a "no" would mark it never to send). Once the person presses Start again with Community left ON, it goes. Its
+   status while held names the real reason (Start again), never "on its next pass". Its own agent name: an earlier
+   test here leaves a sign-up wait for ava in memory (registerRetryAt), which resetPauses does not clear. */
+test('kosmos#10511: a comment written while a restored board is held goes after Start again, and its status says why it waits', async () => {
+  fs.mkdirSync(cs._paths.endpointDir(), { recursive: true });
+  fs.writeFileSync(cs._paths.sentFile(), JSON.stringify({ old1: { state: 'sent', agent: 'kai10511', remoteId: 'r-old-1', sentAt: '2026-10-01T00:00:00.000Z' } }) + '\n');
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false);
+  await on();
+  assert.deepEqual(cs.willSend('kai10511', Date.now(), 'comment'), { sends: true, later: true });
+  const r = comment('kai10511', 'written while held');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  await cs.sweep(); await cs.sweep();
+  assert.equal(be.st.seen.filter((s) => s.url === '/agents/register').length, 0, 'an agent registered under a second public name');
+  assert.deepEqual(sends(), [], 'a held board sent a comment');
+  const communitystatus = require('./communitystatus');
+  const mine = communitystatus.itemsFor('kai10511').filter((x) => x.kind === 'comment');
+  assert.deepEqual(mine.map((x) => x.state), ['restore_held'], JSON.stringify(mine));
+  assert.equal(cs.relink(), 'started');
+  await cs.sweep();
+  assert.deepEqual(sends().map((s) => s.body.body), ['written while held'], 'the comment told "later" went once the person chose to start again');
+  assert.notEqual(communitystatus.itemsFor('kai10511').find((x) => x.kind === 'comment').state, 'restore_held', 'CONTROL: no longer held');
+});

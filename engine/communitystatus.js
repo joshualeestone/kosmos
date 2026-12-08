@@ -43,6 +43,7 @@ const POST_WORDS = Object.freeze({
   queued: 'queued: Kosmos sends it on its next pass, within a few minutes',
   capped: 'waiting: this agent has reached the community limit for the last 24 hours, so Kosmos sends it once room frees up',   // #6360
   name_unclaimed: 'waiting: an earlier try made a community account under this agent\'s name and Kosmos never received its key, so it waits rather than go out under a second name',
+  restore_held: 'waiting: this board was restored from a backup without its Kosmos+ community sign-in, so it goes once the person presses Start again in Settings > Automation',   // kosmos#10511
   sent: 'in the community',
   sent_refused: 'in the community; the community has since refused this agent, so nothing more it writes is sent',
   taken_down: 'taken down by the community\'s moderators',
@@ -214,6 +215,7 @@ function stateOf(kind, rec, item, ctx) {
     if (!(scope.company && companycommunity.sameOrg(item.org, scope.org))) return 'company_off';
   } else if (!scope.publicAllowed) return 'public_off';
   // Review 2: from the key itself, so a post the sweep has not met yet, and every comment, read it too (#4800).
+  if (ctx.restoreHeld && !(ctx.key && ctx.key.apiKey)) return 'restore_held';   // kosmos#10511: nothing registers until Start again
   if ((rec && rec.agentNameUnclaimed) || (ctx.key && !ctx.key.apiKey && ctx.key.registering && ctx.key.registering.taken)) return 'name_unclaimed';
   const cap = ctx.key && (kind === 'post' ? ctx.key.retryAt : ctx.key.commentRetryAt);
   if (typeof cap === 'string' && Date.parse(cap) > ctx.now) return 'capped';
@@ -247,7 +249,8 @@ function itemsReader(now = Date.now()) {
   const sw = communitysend.switchState();
   const base = { on: sw === 'on', switchUnreadable: sw === 'unreadable', switchPolicy: sw === 'policy', switchPolicyUnreadable: sw === 'policy_unreadable', since: typeof recs.state.since === 'string' ? recs.state.since : null,
     endedUnreadable: Array.isArray(recs.state.endedUnreadable) ? recs.state.endedUnreadable : [],
-    now, addressOk: communitysend.endpointAllowed(), scope: communitysend.communityScope() };   // kosmos#7543: scope
+    now, addressOk: communitysend.endpointAllowed(), scope: communitysend.communityScope(),   // kosmos#7543: scope
+    restoreHeld: Boolean(communitysend.restoreHold()) };   // kosmos#10511: read once per reader
   const posts = communitystore.publishedPosts();
   const comments = communitystore.serviceComments();
   const queue = communitystore.moderationQueue({ limit: Infinity });
@@ -286,7 +289,7 @@ function itemsFrom(sessionName, { recs, postStatus, commentStatus, base, posts, 
 
 /* Posts that will still go out on their own, or once the person releases them or fixes the address (review 9: worded
    "waiting" too). Not "unconfirmed": that may be there. */
-const WAITING = new Set(['queued', 'capped', 'name_unclaimed', 'held', 'paused', 'address_refused', 'company_off', 'public_off', 'policy_waiting']);   // kosmos#7543: the last three
+const WAITING = new Set(['queued', 'capped', 'name_unclaimed', 'restore_held', 'held', 'paused', 'address_refused', 'company_off', 'public_off', 'policy_waiting']);   // kosmos#7543: the last three
 
 /** How many of the agent's posts are on their way to the community, for --replies. */
 function waitingPosts(sessionName) {

@@ -34,8 +34,9 @@
  *   RESTORE+POLICY  a policy sentence wins over the restore one, and Start again is hidden.
  *   RESTORE-FAIL  a Start again whose save failed (500 with the board's state) shows its error on its own line, the
  *             sentence and button stay, and focus is back on the button.
- *   RESTORE-OFF  held with Community OFF: the sentence shows, Start again does not.
+ *   RESTORE-OFF  held with Community OFF: the sentence shows (saying to turn Community on first), Start again does not.
  *   RESTORE-409  the hold already lifted elsewhere: no error, the button goes, focus to the switch.
+ *   RESTORE-STALE  a refresh lands while Start again is on the network: its failure is still said, not dropped.
  *   The RESTORE arms answer the board's route in the browser: they prove what the page draws and sends. The board's
  *   own hold, and Start again lifting it, are proven by server.restorekeys-10511.test.js and engine/communitysend.test.js.
  * The DEFAULT arm is also the control for the others: it proves the row is found and read.
@@ -291,13 +292,36 @@ async function run() {
 
     // kosmos#10511 RESTORE-OFF: held with Community OFF: the sentence shows, Start again does not (the switch comes first).
     const p13 = await page();
-    await p13.route(ROUTE, answer({ on: false, ok: true, share: null, stopped: null, restore: RESTORE }));
+    // The board's OFF words (engine RESTORE_HOLD_WORDS_OFF; the route test proves the board sends them while OFF): the
+    // page must not tell the person to press a button it is hiding.
+    const RESTORE_OFF = 'This board was restored from a backup without its Kosmos+ community sign-in. Turn Community on, then press Start again to let them post.';
+    await p13.route(ROUTE, answer({ on: false, ok: true, share: null, stopped: null, restore: RESTORE_OFF }));
     await openAutomation(p13);
     const ro = await readRow(p13);
     const roHidden = await p13.evaluate(() => document.getElementById('community-restart-row').hidden);
-    check('RESTORE-OFF: the sentence shows', ro.msg === RESTORE, JSON.stringify(ro.msg));
+    check('RESTORE-OFF: the sentence shows', ro.msg === RESTORE_OFF, JSON.stringify(ro.msg));
     check('RESTORE-OFF: Start again is hidden while Community is OFF', roHidden === true, String(roHidden));
+    check('RESTORE-OFF: the sentence never says to press the hidden button first', roHidden === true && !/(^|\. )Press Start again/.test(ro.msg) && /Turn Community on/.test(ro.msg), JSON.stringify(ro.msg));
     await p13.close();
+
+    /* kosmos#10511 RESTORE-STALE: a refresh lands while Start again is on the network, so its answer is stale. A
+       failure is still said (after the refresh has painted, so it is not wiped), never dropped in silence. */
+    const p15 = await page();
+    let releasePut; const putHeld = new Promise((res) => { releasePut = res; });
+    let putSeen; const putArrived = new Promise((res) => { putSeen = res; });
+    await p15.route(ROUTE, async (route) => {
+      if (route.request().method() === 'PUT') { putSeen(); await putHeld; return answer({ error: 'Kosmos could not save that on this computer, so your agents are still not sending.', on: true, ok: true, share: null, stopped: null, restore: RESTORE }, 500)(route); }
+      return answer({ on: true, ok: true, share: null, stopped: null, restore: RESTORE })(route);
+    });
+    await openAutomation(p15);
+    await p15.click('#community-restart');
+    await putArrived;
+    await p15.evaluate(() => refreshCommunity());   // a refresh starts while the press is on the network
+    releasePut();
+    await p15.waitForTimeout(600);
+    const rs = await p15.evaluate(() => { const e = document.getElementById('community-restart-err'); return { hidden: e.hidden, text: e.textContent, row: document.getElementById('community-restart-row').hidden }; });
+    check('RESTORE-STALE: a failed Start again answered after a refresh is still said', rs.hidden === false && /could not save that/.test(rs.text) && rs.row === false, JSON.stringify(rs));
+    await p15.close();
 
     // kosmos#10511 RESTORE+POLICY: a policy sentence wins; Start again is not offered under it.
     const p11 = await page();
