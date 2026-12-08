@@ -20,5 +20,14 @@ A long renewal number read as zero renewals; fixed (4d08ce4a17), with arm 9e.
 
 #### Iteration 2 (Sonnet)
 Ready; one MINOR and one NIT, both taken. Three mutations red (arms 9c, 9d, 9e).
+What the round checked, each with its evidence:
+- The call site: one call to _cut_renew_restart_if_ours (tools/release.sh around 1484), before
+  kosmos_isolation_rerun_verdict, which runs the node reruns and both shell attempts; so the allowance covers them.
+- The scoping: the KOSMOS_CUT_RENEW_MAX prefix applies to that one _cut_renew_start call, and the renewer stays a
+  child of the cut's own shell, so step() and cut_record_done can still stop it.
+- The arithmetic: empty, non-digit and five-or-more-digit values fall back; 10# reads leading zeros as decimal; the
+  raise keeps it at or above a step's number. A step number of 0 gives 0, as a plain step does (no regression).
+- The figures: 600 s per renewal and a 30 min claim give 2 h 30 for 12 and 4 h 30 for 24, as the comment says.
+- Mutations, in a scratchpad copy: no raise reds 9d (1 fail), no long-number guard reds 9e (1), no prefix reds 9c (2).
 
 **Not measured:** a real cut whose rerun stretch outlives 2 h 30. The tests stand in a fake claim and a fake clock.
