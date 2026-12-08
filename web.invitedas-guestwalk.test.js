@@ -143,3 +143,17 @@ test('copying an outside message leaves out the owner\'s label, as it does the n
   for (const cls of ['.msg-nm', '.msg-ext-tag', '.msg-ext-as']) assert.ok(sel.split(/,\s*/).includes(cls), cls + ' is not removed when copying: ' + sel);
   assert.match(ext({ from: 'Dana Ruiz', invited_as: 'Scout' }), /class="msg-ext-as"/, 'the class the copy removes is not the one the row draws');
 });
+
+test('kosmos#10515: the fallback the row replaces is the one the joining side sends', () => {
+  // xWho stands the owner's label in only for X_JOINED_FALLBACK, so a change to the joining side's words (server.js)
+  // would silently put "someone who joined" back on labelled rows. Both are read from source: neither is exported.
+  const web = (PAGE.match(/const X_JOINED_FALLBACK = '([^']*)';/) || [])[1];
+  assert.ok(web, 'X_JOINED_FALLBACK was not found in web/index.html');
+  const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
+  const sent = (SERVER.match(/const fallback = link\.role === 'owner' \? '[^']*' : '([^']*)';/) || [])[1];
+  assert.ok(sent, 'the joining side\'s fallback was not found in server.js');
+  assert.equal(web, sent, 'the page and the server disagree on the joining side\'s fallback');
+  // CONTROL: the row really keys on it, so this equality is the coupling and not two unrelated strings.
+  assert.equal(PAGE_FNS.xWho({ from: sent, invited_as: 'Scout' }).who, 'Scout');
+  assert.equal(PAGE_FNS.xWho({ from: sent + '!', invited_as: 'Scout' }).who, sent + '!');
+});
