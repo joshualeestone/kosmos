@@ -98,3 +98,15 @@ labels that board's own row (`c.this`), so in any window showing another compute
   home).
 - The failed-read test now runs on Windows, where the kept flag decides, so it can fail (mutant red).
 - Mutants, each red: failed read resets; the far rule on Windows in the menu and in the button; the Mac rule dropped.
+
+## Round 5 (no code change)
+- **Connect mode on the Mac:** the person's own row there reads as an ordinary row, because nothing in that mode
+  carries a home. The page cannot name it; the native hand-off of the app's own address is kosmos#10448.
+- **The label is advisory.** A link that carries a `kfrom` chooses which LISTED row the window calls the person's
+  computer, for that window's life. It is never a link target and never matched outside the listed rows, so the worst
+  a stale or hostile link does is put the word on another of the person's own computers.
+- **The Mac offline-home link** is safe only where #6585 runs (run and both mode). A window that switched into connect
+  mode while keeping a home is the one gap, as round 4 says; a switch reloads the window onto Kosmos+, so it is not
+  handled here.
+- render-computers-4648 arm 1 (no app stub) still asserts "This computer" and holds; only arms with the Mac handler
+  stubbed render "Showing".
