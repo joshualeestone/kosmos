@@ -971,8 +971,10 @@ private fun Conversation(
         }
     }
     // Booleans that change only when they flip, so the frames of a drag compose nothing.
+    // A pull let go short of the threshold keeps its dots while the list eases back, fading with it, as the iPhone's
+    // follow the offset; after a read (settling) they are gone at once.
     val dotsShown by remember { derivedStateOf { pullPhase == ChatPull.Phase.Refreshing ||
-        ((pullPhase == ChatPull.Phase.Pulling || pullPhase == ChatPull.Phase.Armed) && pulled > 0f) } }
+        (pullPhase != ChatPull.Phase.Settling && pulled > 0f) } }
     val dotsSeen by remember { derivedStateOf { dotsShown &&
         ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing) >= ChatPull.seenAlpha } }
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pullConnection)) {

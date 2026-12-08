@@ -65,6 +65,10 @@ Liu m9040. Touches the list's container and the poller's caller, not MessageRow.
 ## Weakest part
 That the LazyColumn hands the drag past its end to a parent's onPostScroll before Android's stretch overscroll takes it,
 so the connection can consume it. Read from Compose foundation 1.7 (the overscroll effect wraps the whole scroll and
-gets what the nested parents leave), not yet seen on a device.
-Would change my mind: the stretch still drawing (or no post-scroll arriving), in which case the list's own
-overscrollEffect is set to null in the chat and the lift is the only feedback.
+gets what the nested parents leave), then SEEN on the AVD (android/evidence/pullrefresh-8046, mid-pull): the list is
+lifted, not stretched. RESOLVED.
+Known and accepted: while a pull's read is out, or with the search row open, the connection takes nothing, so a drag
+past the end shows the system's stretch there, as the iPhone's list still bounces then. Rejected: turning the chat's
+overscroll off (LocalOverscrollConfiguration), which would take the stretch from every other drag too.
+Not checked on a device: the haptic tick on arming (the AVD has no vibrator to observe); it is the same
+performHapticFeedback the chat's long press uses.
