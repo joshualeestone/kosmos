@@ -2,40 +2,35 @@
 #
 # WHY. The review requirement was enforced only on the computer that opens a pull request (the pre-PR gate hook,
 # before `gh pr create`). A check on GitHub's side sees every pull request however it was opened. What it protects
-# is a change MERGING unreviewed (Splinter's ruling, 2026-12-07): the merge pool merges only on all green, so a red
-# here holds a merge.
+# is a change MERGING unreviewed (Splinter's ruling, 2026-12-07). The merge pool's own run of this check is what holds
+# a merge (see ADVISORY ONLY below); this workflow only shows the verdict early.
 #
 # WHAT. tools/proof-check-10355.sh recomputes the gate's diff hash from the pull request's own commits (its head
 # against its merge-base with the DEFAULT branch, as the gate takes it) and compares it with
 # .claude/plans/<branch>-pre-challenge.md at the head. Measured before building (2026-12-07): the hash reproduces on
 # ubuntu-24.04 for full and blobless clones.
 #
-# 🛑 WHY pull_request_target, AND WHY IT IS SAFE HERE. With `pull_request` GitHub runs the workflow file and, after a
-# checkout, the script FROM THE PULL REQUEST, so a pull request could change the checker that judges it and turn
-# itself green (review round 1, kosmos#10355). `pull_request_target` runs this file as it is on the base branch, and
-# the job checks out the base branch, so the checker is always the reviewed one on main. The pull request's commits
-# are only FETCHED and read as git objects (git diff, git show); nothing from the pull request is ever run, built,
-# installed or sourced, and the job names no secret. Keep it that way: running anything from the pull request's
-# tree under pull_request_target would hand it this job's token.
-# Consequence: a change to the script takes effect only once it is on main; a pull request that changes it is judged
-# by main's copy. (This file itself is read from the pull request's BASE branch, which is main except for a pull
-# request into another branch; the script is always checked out from the default branch.)
+# ADVISORY ONLY, and why (Splinter, 2026-12-08 00:40). This first ran on pull_request_target, so that main's checker
+# judged every pull request. GitHub restricts that trigger on public repositories by default, so all 26 runs ended in
+# startup_failure and nothing was checked (kosmos#10355). The repository's Actions policy is NOT changed to allow it:
+# that default guards every workflow on this repository, not only this one.
+# So the ENFORCEMENT is in the merge pool, which already runs trusted code: before each merge it runs MAIN's copy of
+# tools/proof-check-10355.sh against the pull request and refuses on a failure. A pull request cannot edit that copy.
+# This workflow runs on pull_request and shows the same verdict on the pull request early. Under pull_request the
+# workflow file is the PULL REQUEST's own, so a pull request could change what this run says; its output says so, and
+# it names a pull request that touches the checker or this file. It never fails: the pool's run is the one that counts.
 #
-# KNOWN FALSE RED: the proof file is named after the branch on the author's computer and the check looks for it under
-# the pull request's branch name, so a branch pushed under another name (git push origin foo:bar) or renamed on
-# GitHub is red. The fix is to push it under its own name.
+# The script is still checked out from the DEFAULT branch and the pull request's commits are only fetched and read as
+# git objects; nothing from the pull request is run. The job names no secret and its token is read-only.
 #
-# THE SWITCH. The repository variable KOSMOS_CI_PROOF_CHECK:
-#   enforce   a missing or stale proof makes this job RED.
-#   anything else (unset included): the job runs and reports its verdict as a warning, and stays green. This is
-#             how it is read on real pull requests before it is switched on.
-# Making it a REQUIRED check in a ruleset is a separate step (#10308), not done here.
-#
-# Every value reaches the script through env, never pasted into it: a branch name can hold shell syntax.
-name: proof-check
+# KNOWN FALSE RESULT: the proof file is named after the branch on the author's computer and the check looks for it
+# under the pull request's branch name, so a branch pushed under another name (git push origin foo:bar) or renamed on
+# GitHub reads as having no proof. The fix is to push it under its own name.
+
+name: proof-check (advisory)
 
 on:
-  pull_request_target:
+  pull_request:
     # edited: a pull request moved to another base is judged again.
     types: [opened, synchronize, reopened, edited]
 
@@ -66,13 +61,12 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-      - name: The review proof matches this pull request's diff (kosmos#10355)
+      - name: The review proof matches this pull request's diff (kosmos#10355, advisory; the merge pool's run counts)
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          MODE: ${{ vars.KOSMOS_CI_PROOF_CHECK }}
         run: |
           set +e
           # The pull request's head commit itself, as objects only (it is reachable from refs/pull/N/head, forks
@@ -82,10 +76,20 @@ jobs:
           # One line, whatever the script printed: nothing from the pull request may start a workflow command.
           out=$(printf '%s' "$out" | tr '\r\n' '  ')
           printf '%s\n' "$out"
-          [ "$rc" -eq 0 ] && exit 0
-          if [ "$MODE" = enforce ]; then
-            printf '::error title=No matching review proof::%s\n' "$out"
-            exit 1
+          # Does the pull request change the judge? Named, so a reader knows this run's verdict is not the one that counts.
+          mb=$(git merge-base "origin/$DEFAULT_BRANCH" "$HEAD_SHA" 2>/dev/null)
+          touched=""
+          if [ -n "$mb" ]; then
+            touched=$(git diff --name-only "$mb" "$HEAD_SHA" -- tools/proof-check-10355.sh .github/workflows/proof-check.yml 2>/dev/null | tr '\n' ' ')
           fi
-          printf '::warning title=No matching review proof (reported only; KOSMOS_CI_PROOF_CHECK is not enforce)::%s\n' "$out"
+          note="Advisory: the merge pool runs main's copy of this check before merging, and that run is the one that counts."
+          if [ -n "$touched" ]; then
+            note="$note This pull request changes the check itself (${touched% }), so this run reads the pull request's own copy of the workflow."
+          fi
+          note=$(printf '%s' "$note" | tr '\r\n' '  ')
+          if [ "$rc" -eq 0 ]; then
+            printf '::notice title=Review proof matches (advisory)::%s %s\n' "$out" "$note"
+          else
+            printf '::warning title=No matching review proof (advisory)::%s %s\n' "$out" "$note"
+          fi
           exit 0
