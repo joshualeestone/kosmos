@@ -3,7 +3,9 @@
 # The arms build a small Kosmos tree in a temp folder, with this checkout's own tools/lib/release-freeze.sh (so the
 # demanded set is the real function's) and a short build script written in the real one's own line shapes.
 # The last arms run the check on this checkout itself and read its wiring in tools/release.sh.
-set -uo pipefail
+# No pipefail: the arms read the check's output with a plain string match, and a pipeline that ends in a reader which
+# can stop early fails on success under it (kosmos#8195).
+set -u
 cd "$(dirname "$0")/.." || exit 1
 REPO="$PWD"
 FAILS=0; ok(){ echo "PASS  $1"; }; bad(){ echo "FAIL  $1"; FAILS=$((FAILS+1)); }
@@ -34,6 +36,8 @@ BUILD_END
   printf '%s' "$d"
 }
 # Run the check on a tree; leaves its exit status in RC and its output in OUT.
+# Does the check's output hold this text? A string match, no pipeline.
+has() { case "$OUT" in *"$1"*) return 0 ;; esac; return 1; }
 run() { OUT="$(bash "$REPO/tools/check-bundle-names.sh" "$1" 2>&1)"; RC=$?; }
 # The engine names a file under bin/ by path, as engine/keychainwall.js named kosmos-kc.
 engine_names() { printf "const p = require('path').join(__dirname, '..', 'bin', '%s');\n" "$2" > "$1/engine/names-$2.js"; }
@@ -45,8 +49,8 @@ d="$(tree whole)"; run "$d"
 
 # The card's own case, and its control.
 d="$(tree named)"; engine_names "$d" newtool; run "$d"
-{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/bin/newtool'; } && ok "an engine file names bin/newtool and no build line makes it: refused, and it is named" || bad "a bin file no build makes was not refused by name (rc=$RC): $OUT"
-printf '%s' "$OUT" | grep -qF 'step 4b' && ok "the refusal says what it would have cost: a cut refused at step 4b" || bad "the refusal does not mention step 4b: $OUT"
+{ [ "$RC" = 1 ] && has 'app/bin/newtool'; } && ok "an engine file names bin/newtool and no build line makes it: refused, and it is named" || bad "a bin file no build makes was not refused by name (rc=$RC): $OUT"
+has 'step 4b' && ok "the refusal says what it would have cost: a cut refused at step 4b" || bad "the refusal does not mention step 4b: $OUT"
 echo 'cp "$REPO/bin/newtool" "$STAGE/app/bin/"' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
 [ "$RC" = 0 ] && ok "control: the same engine line plus a cp of that name into app/bin passes" || bad "a named and copied bin file was refused (rc=$RC): $OUT"
 
@@ -70,15 +74,15 @@ echo 'cp "$REPO/bin/newtool" "$STAGE/app/"' >> "$d/tools/build-kosmos-bundle.sh"
 
 # The other sources of the demanded set: each dropped build line is a refusal.
 d="$(tree noweb)"; drop_line "$d" 'cp -R "$REPO/web"'; run "$d"
-{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/web/index.html'; } && ok "the web copy line dropped: refused, naming a web file" || bad "a build with no web copy passed (rc=$RC): $OUT"
+{ [ "$RC" = 1 ] && has 'app/web/index.html'; } && ok "the web copy line dropped: refused, naming a web file" || bad "a build with no web copy passed (rc=$RC): $OUT"
 d="$(tree noloop)"; drop_line "$d" 'cp "$f" "$STAGE/app/engine/"'; run "$d"
-{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/engine/a.js'; } && ok "the engine copy loop dropped: refused, naming an engine file" || bad "a build with no engine loop passed (rc=$RC): $OUT"
+{ [ "$RC" = 1 ] && has 'app/engine/a.js'; } && ok "the engine copy loop dropped: refused, naming an engine file" || bad "a build with no engine loop passed (rc=$RC): $OUT"
 d="$(tree noserver)"; drop_line "$d" '"$REPO/server.js"'; run "$d"
-{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/server.js' && printf '%s' "$OUT" | grep -qF 'app/package.json'; } && ok "the server.js and package.json copy dropped: refused, naming both" || bad "a build that copies no server.js passed (rc=$RC): $OUT"
+{ [ "$RC" = 1 ] && has 'app/server.js' && has 'app/package.json'; } && ok "the server.js and package.json copy dropped: refused, naming both" || bad "a build that copies no server.js passed (rc=$RC): $OUT"
 d="$(tree nocmd)"; drop_line "$d" '"$STAGE/bin/kosmos"'; run "$d"
-{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qxF '   no build line makes it (the tree and the app need it): bin/kosmos'; } && ok "the command's copy dropped: refused, naming bin/kosmos" || bad "a build that makes no bin/kosmos passed (rc=$RC): $OUT"
+{ [ "$RC" = 1 ] && has '   no build line makes it (the tree and the app need it): bin/kosmos'; } && ok "the command's copy dropped: refused, naming bin/kosmos" || bad "a build that makes no bin/kosmos passed (rc=$RC): $OUT"
 d="$(tree keys)"; printf '{}\n' > "$d/engine/service-keys.json"; run "$d"
-{ [ "$RC" = 1 ] && printf '%s' "$OUT" | grep -qF 'app/engine/service-keys.json'; } && ok "a tree with a service key set and no staging call: refused" || bad "an unstaged service key set passed (rc=$RC): $OUT"
+{ [ "$RC" = 1 ] && has 'app/engine/service-keys.json'; } && ok "a tree with a service key set and no staging call: refused" || bad "an unstaged service key set passed (rc=$RC): $OUT"
 echo 'kosmos_stage_service_keys "$REPO" "$STAGE/app/engine" || exit 1' >> "$d/tools/build-kosmos-bundle.sh"; run "$d"
 [ "$RC" = 0 ] && ok "control: with the staging call it passes" || bad "a staged service key set was refused (rc=$RC): $OUT"
 
