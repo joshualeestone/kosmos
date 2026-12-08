@@ -93763,7 +93763,8 @@ function pjAddMenuClose(refocus) {
   if (refocus && opener && opener.getClientRects().length) opener.focus();
 }
 /* The opener says it opens a menu only while it does (the gate is "show"; for the rail "+", only
-   while it is the project's "+" rather than New agent). Called by fedGateStamp and setAgentsGrouped. */
+   while it is the project's "+" rather than New agent). Called by fedGateStamp, setAgentsGrouped, and (G1) by
+   fedMembersLoad and fedMembersReset, since whether this board may invite comes with the members answer. */
 // Reads PJ_CURRENT (declared far below): safe because every caller runs after load, and setAgentsGrouped's early
 // call short-circuits on fedShow() being false before the first stamp. Keep it that way if this moves.
 function pjAddMenuSync() {
@@ -93778,7 +93779,9 @@ function pjAddMenuSync() {
   // down; it is read only once the sheet is open (the !inv.hidden test short-circuits first), so never in its TDZ.
   const inv = document.getElementById('fedinv-modal');
   const ask = document.getElementById('fedinv-ask');
-  if (inv && !inv.hidden && ask && !ask.hidden && FEDINV_PROJECT !== PJ_CURRENT && typeof fedInviteClose === 'function') fedInviteClose();
+  // G1: so does an asking step opened before the members answer said this board may not invite (pressed while the
+  // answer was still on its way); a code already on screen stays, as above.
+  if (inv && !inv.hidden && ask && !ask.hidden && (FEDINV_PROJECT !== PJ_CURRENT || pjAddOutsideRefused()) && typeof fedInviteClose === 'function') fedInviteClose();
   // With no project open the + opens the add-agent dialog, not a menu; nor (G1) on a project this board may not invite
   // into, where pjAddPlus opens the agent picker directly.
   const on = fedShow() && !!PJ_CURRENT && !pjAddOutsideRefused();
@@ -93878,7 +93881,8 @@ const FEDINV_TITLE = 'Invite someone outside your Kosmos';
 /* kosmos#4649 slice B: `prefill` ({ label, kind }) is an expired row's "Make a new code" (Mona's Q-M2):
    the same label and kind filled in, and focus on "Make an invite code", so Enter makes the code. */
 function fedInviteOpen(opener, prefill) {
-  if (!fedShow() || !PJ_CURRENT) return;
+  // G1: never on a project this board may not invite into (the Make would only be refused), from any caller.
+  if (!fedShow() || !PJ_CURRENT || pjAddOutsideRefused()) return;
   FEDINV_INFLIGHT = false;   // a Make dropped by a forced close never cleared it (its seq no longer matched)
   document.getElementById('fedinv-cancel').disabled = false;
   FEDINV_SAY++;   // a sentence still pending from a closed sheet must not land on this one
@@ -94815,6 +94819,8 @@ function fedMembersReset() {
   FED_MEMBERS = null; FED_MSGS = {}; FED_GEN++;
   FED_MEMBERS_SEQ++; FED_MEMBERS_ASKING = null;
   fedOutsidePaint.rail = undefined;
+  // G1: no answer is "not known", so the "+" is a menu again at once rather than after this project's answer lands.
+  if (typeof pjAddMenuSync === 'function') pjAddMenuSync();
 }
 /* kosmos#4658: entering a project (openProject's fedEntering branch) starts the sealed-room key section over, and
    empties it now, so the last project's rows and buttons never show under this one while its own answer is asked for.

@@ -50,21 +50,26 @@ function pageFns(ids = []) {
   const document = {
     getElementById: (id) => rec[id] || el(), querySelector: () => el(), querySelectorAll: () => [],
     addEventListener: () => {}, createElement: () => el(),
-    documentElement: root, body: el(), readyState: 'complete',
+    // The tab layout (no "consolidated" class): there the rail repaint does not run the sync, so an arm about
+    // fedMembersLoad's own call is not passed by paintAgentList doing it instead.
+    documentElement: root, body: new Proxy(function () {}, { get: (t, k) => (k === 'classList'
+      ? { contains: () => false, add() {}, remove() {}, toggle() {} } : el()), set: () => true }),
+    readyState: 'complete',
   };
   const window = {
     addEventListener: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }),
     location: { hash: '', pathname: '/' },
     localStorage: { getItem: () => null, setItem: () => {} },
   };
+  let fetchImpl = () => new Promise(() => {});
   // eslint-disable-next-line no-new-func
   const fns = new Function(
     'document', 'window', 'navigator', 'fetch', 'setInterval', 'setTimeout',
     'clearInterval', 'EventSource', 'location', 'localStorage',
-    src[1] + '\nreturn { pjAddPlus, pjAddMenuSync, fedShow, setState(fm, pj) { FED_MEMBERS = fm; PJ_CURRENT = pj; } };',
-  )(document, window, {}, () => new Promise(() => {}), () => 0, () => 0, () => {},
+    src[1] + '\nreturn { pjAddPlus, pjAddMenuSync, fedInviteOpen, fedMembersLoad, fedMembersReset, fedShow, setState(fm, pj) { FED_MEMBERS = fm; PJ_CURRENT = pj; } };',
+  )(document, window, {}, (...a) => fetchImpl(...a), () => 0, () => 0, () => {},
     function EventSource() {}, window.location, window.localStorage);
-  return Object.assign(fns, { el, rec });
+  return Object.assign(fns, { el, rec, setFetch(fn) { fetchImpl = fn; } });
 }
 
 const F = pageFns();
@@ -129,8 +134,58 @@ test('a menu open when the answer says this board may not invite closes; an owne
   assert.equal(menu.hidden, true, 'the menu still offers "Invite someone outside" to a guest');
 });
 
-test('fedMembersLoad re-runs the sync when its answer lands (the answer does not come with a gate stamp)', () => {
-  const body = PAGE.match(/async function fedMembersLoad\(project\) \{[\s\S]*?\n\}/);
-  assert.ok(body, 'fedMembersLoad not found');
-  assert.match(body[0], /FED_MEMBERS = entry;[\s\S]*pjAddMenuSync\(\)/);
+test('an answer that lands while the menu is open closes it and drops the menu semantics; an owner answer does not (control)', async () => {
+  const L = pageFns(['pj-add-member', 'pj-addmenu']);
+  const p = L.rec['pj-add-member'];
+  const m = L.rec['pj-addmenu'];
+  const lands = async (body) => {
+    L.setFetch(async () => ({ status: 200, ok: true, json: async () => body }));
+    await L.fedMembersLoad('p1');
+  };
+  L.setState(null, 'p1');
+  L.pjAddPlus(p, () => { throw new Error('no answer yet, yet the picker opened'); });
+  assert.equal(m.hidden, false, 'setup: with no answer yet the menu opens');
+  await lands({ owner: true, shared: true, invites: [] });
+  assert.equal(m.hidden, false, 'control: an owner answer closed the menu');
+  assert.equal(p.getAttribute('aria-haspopup'), 'menu', 'control: an owner answer dropped the menu semantics');
+  await lands({ owner: false, invites: [] });
+  assert.equal(m.hidden, true, 'a refusing answer left the menu open, its outside item still pressable');
+  assert.equal(p.getAttribute('aria-haspopup'), null, 'a refusing answer left the "+" announced as a menu');
+});
+
+test('the invite sheet does not open on a refused project, from any caller; it does for the owner (control)', () => {
+  const S = pageFns(['fedinv-modal']);
+  const sheet = S.rec['fedinv-modal'];
+  S.setState(answer({ owner: false, invites: [] }), 'p1');
+  S.fedInviteOpen(null);
+  assert.equal(sheet.hidden, true, 'the invite sheet opened on a project this board only joined');
+  S.setState(answer({ owner: true, shared: true, invites: [] }), 'p1');
+  S.fedInviteOpen(null);
+  assert.equal(sheet.hidden, false, 'control: the owner could not open the invite sheet');
+});
+
+test('an asking step opened before the refusing answer closes when it lands; for the owner it stays (control)', () => {
+  const S = pageFns(['fedinv-modal', 'fedinv-ask']);
+  const sheet = S.rec['fedinv-modal'];
+  S.rec['fedinv-ask'].hidden = false;   // the asking step (label, kind) is what shows before a code is made
+  S.setState(null, 'p1');
+  S.fedInviteOpen(null);
+  assert.equal(sheet.hidden, false, 'setup: with no answer yet the sheet opens');
+  S.setState(answer({ owner: true, shared: true, invites: [] }), 'p1');
+  S.pjAddMenuSync();
+  assert.equal(sheet.hidden, false, 'control: an owner answer closed the sheet');
+  S.setState(answer({ owner: false, invites: [] }), 'p1');
+  S.pjAddMenuSync();
+  assert.equal(sheet.hidden, true, 'the sheet stayed open on a project this board only joined');
+});
+
+test('leaving a refused project makes the "+" a menu again at once (the reset), before the next answer lands', () => {
+  const S = pageFns(['pj-add-member']);
+  const p = S.rec['pj-add-member'];
+  S.setState(answer({ owner: false, invites: [] }), 'p1');
+  S.pjAddMenuSync();
+  assert.equal(p.getAttribute('aria-haspopup'), null, 'setup: the guest "+" is not a menu');
+  S.setState(answer({ owner: false, invites: [] }, { project: 'p1' }), 'p2');
+  S.fedMembersReset();
+  assert.equal(p.getAttribute('aria-haspopup'), 'menu', 'the next project waited for its answer to be a menu again');
 });
