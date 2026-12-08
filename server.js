@@ -6683,10 +6683,11 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
    sealed key, if sealed), and what it posts there this computer's agents may act on, with their shells. Removing an
    invitee, leaving a joined room or deleting a webhook stops that from then on and undoes nothing read or done.
    The own code reaches only computers signed in to the same Kosmos+ account, whose holder can make a fresh sign-in
-   anyway, so the bound protected nothing there. In a sealed room such a computer reads nothing until an Allow
-   (own-allow) sends it the key; in an unsealed room it reads the room as soon as it joins with the code, can post
-   into it, and there is no way yet to take it out again (fedseats ownRemove needs a key). Showing the code also opens
-   the room to the relay and posts a note in it.
+   anyway (signing a computer in to the account stays bounded above), so the bound protected nothing there. In a sealed
+   room such a computer reads nothing until an Allow (own-allow) sends it the key; in an unsealed room it reads the
+   room as soon as it joins with the code (Kosmos holds its posts until an Allow, a modified client need not), and
+   there is no way yet to take it out again (fedseats ownRemove needs a key; kosmos#10498). Showing the code the first
+   time also opens the room to the relay and posts a note in it.
    own-allow and own-confirm stay bounded: in a sealed room they decide which computer gets the room's key, unseen by
    anyone in the room, where an invitee is a named member everyone sees.
    Left out on purpose, though they also last: making agents, entering keys and tokens, updating, and personal backups.
