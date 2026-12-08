@@ -309,7 +309,7 @@ struct MarkSheet: View {
     @State private var hasMarks = false
     @State private var failed = false
     @State private var sent = false   // review 2: Done once, however fast it is tapped twice
-    @State private var canUndo = false   // review 3: from the canvas's own undo steps, so Undo can take back a Clear
+    @State private var canUndo = false   // review 5: from the canvas's own history (Board.MarkHistory)
     // A fixed red, the same in both themes (PencilKit would otherwise lighten a mark drawn in the dark theme).
     static let ink = UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 1)
 
@@ -329,12 +329,15 @@ struct MarkSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 // Review 3: always laid out (shown by opacity), so its appearing never resizes the canvas.
-                Text("We could not make the marked copy. Try again.").font(.footnote).foregroundColor(Palette.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.6)   // review 4: one line at any text size, so its height never changes
-                    .opacity(failed ? 1 : 0).accessibilityHidden(!failed)
+                // Review 5: a hidden copy keeps its room at any text size, so the canvas never resizes when it shows.
+                ZStack {
+                    Text(Self.failedLine).hidden()
+                    if failed { Text(Self.failedLine) }
+                }
+                .font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 24) {
                     Button { canvas.undoStep(); refresh() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                        .disabled(!canUndo && !hasMarks).accessibilityIdentifier("mark-undo")
+                        .disabled(!canUndo).accessibilityIdentifier("mark-undo")
                     Button { canvas.clearMarks(); refresh() } label: { Label("Clear", systemImage: "xmark.circle") }
                         .disabled(!hasMarks).accessibilityIdentifier("mark-clear")
                 }
@@ -342,10 +345,7 @@ struct MarkSheet: View {
             }
             .padding(.horizontal, 12)
             .background(Palette.ground.ignoresSafeArea())
-            .onDisappear { canvas.undos.removeAllActions() }   // review 3: the canvas's own steps, never the window's
-            // Review 2: an undo or redo from the system (a shake) sets the drawing without telling the canvas's delegate.
-            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange, object: canvas.undos)) { _ in refresh() }
-            .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange, object: canvas.undos)) { _ in refresh() }
+            .onChange(of: failed) { now in if now { UIAccessibility.post(notification: .announcement, argument: Self.failedLine) } }
             .navigationTitle("Mark the photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -357,11 +357,10 @@ struct MarkSheet: View {
         }
     }
 
+    static let failedLine = "We could not make the marked copy. Try again."
     private func refresh() {
         hasMarks = !canvas.drawing.strokes.isEmpty
-        canUndo = canvas.undos.canUndo
-        // Review 4: PencilKit may close its undo group after telling the delegate, so it is read once more next turn.
-        DispatchQueue.main.async { canUndo = canvas.undos.canUndo; hasMarks = !canvas.drawing.strokes.isEmpty }
+        canUndo = canvas.history.canUndo
     }
 
     private func finish() {
@@ -390,11 +389,14 @@ struct MarkSheet: View {
 
 // Review 1: the canvas is resized when the phone turns (or the line under it appears). Its marks are scaled with it, so
 // they stay on the part of the photo they were drawn on (the photo keeps its shape, so one scale fits both sides).
-// Review 3: its own undo steps. The window's manager also holds the composer's typing, so a step taken there from this
-// sheet could change the draft behind it.
+// Review 3: never the window's undo manager, which also holds the composer's typing. Review 5: Undo and Clear use the
+// canvas's own history (Board.MarkHistory), right whichever manager PencilKit records strokes in; PencilKit's own steps
+// go to a private manager nothing reads, so a shake cannot reach the draft or put a stale drawing back.
 final class MarkCanvasView: PKCanvasView {
-    let undos = UndoManager()
-    override var undoManager: UndoManager? { undos }
+    private let ignoredUndos = UndoManager()
+    override var undoManager: UndoManager? { ignoredUndos }
+    private(set) var history = Board.MarkHistory(PKDrawing())
+    private var applying = false
     private var drawnAt: CGSize = .zero
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -402,25 +404,35 @@ final class MarkCanvasView: PKCanvasView {
         guard now.width > 0, now != drawnAt else { return }
         let was = drawnAt
         drawnAt = now   // review 2: before the drawing is set, so a layout that setting starts does not scale it twice
-        if was.width > 0, !drawing.strokes.isEmpty {
-            drawing = drawing.transformed(using: CGAffineTransform(scaleX: now.width / was.width, y: now.width / was.width))
-            // Review 2: the steps Undo would take are in the old size; they go rather than put marks back in the wrong place.
-            undos.removeAllActions()
-        }
+        guard was.width > 0 else { return }
+        // Review 5: every kept drawing is rescaled, an empty one after Clear included, so Undo after a turn is in place.
+        let scale = CGAffineTransform(scaleX: now.width / was.width, y: now.width / was.width)
+        history.rescale { $0.transformed(using: scale) }
+        apply(history.now)
+        ignoredUndos.removeAllActions()
     }
-    /// Clear, as one step Undo can take back (and Redo put again).
-    func clearMarks() { replaceDrawing(with: PKDrawing()) }
-    private func replaceDrawing(with next: PKDrawing) {
-        let was = drawing
-        undos.registerUndo(withTarget: self) { $0.replaceDrawing(with: was) }
-        drawing = next
+    /// The delegate said the drawing changed. Only a stroke the person added is a step (the pen adds strokes; nothing
+    /// here erases), so a change this class made itself, told late or not at all, is never counted.
+    func drawingChanged() {
+        guard !applying, drawing.strokes.count > history.now.strokes.count else { return }
+        history.drew(drawing)
     }
-    /// Review 4: Undo takes the canvas's own last step; if PencilKit kept its strokes' steps anywhere else (to be seen on
-    /// a device), it takes back the last stroke instead, so Undo always does what it says.
-    func undoStep() {
-        if undos.canUndo { undos.undo(); return }
+    /// Clear, as one step Undo can take back.
+    func clearMarks() {
         guard !drawing.strokes.isEmpty else { return }
-        drawing = PKDrawing(strokes: Array(drawing.strokes.dropLast()))
+        history.replace(with: PKDrawing())
+        apply(history.now)
+    }
+    /// One step back: the last stroke, or a Clear.
+    func undoStep() {
+        guard let back = history.undo() else { return }
+        apply(back)
+    }
+    private func apply(_ next: PKDrawing) {
+        applying = true
+        drawing = next
+        applying = false
+        ignoredUndos.removeAllActions()
     }
 }
 
@@ -430,7 +442,10 @@ struct MarkCanvas: UIViewRepresentable {
     final class Coordinator: NSObject, PKCanvasViewDelegate {
         let changed: () -> Void
         init(_ changed: @escaping () -> Void) { self.changed = changed }
-        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { changed() }
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            (canvasView as? MarkCanvasView)?.drawingChanged()
+            changed()
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator(changed) }
     func makeUIView(context: Context) -> MarkCanvasView {

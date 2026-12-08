@@ -2127,6 +2127,22 @@ do {
           && Board.withMarks(room, nil)?.value(forHTTPHeaderField: "X-Attachment-Marks") == nil
           && Board.withMarks(nil as URLRequest?, "0123456789abcdef01234567") == nil,
           "marked: the room's upload names the photo too; no id, no header; no request, none")
+    // Review 5: the Mark sheet's history (Int stands for a drawing: its number of strokes, scaled by 10 on a resize).
+    do {
+        var h = Board.MarkHistory(0)
+        h.drew(1)                       // draw A
+        h.replace(with: 0)              // Clear
+        h.drew(1)                       // draw B (one stroke on the cleared canvas)
+        check(h.undo() == 0 && h.now == 0, "marked: draw A, Clear, draw B, Undo: B goes, the canvas is clear")
+        check(h.undo() == 1 && h.now == 1, "marked: a second Undo takes back the Clear: A returns")
+        check(h.undo() == 0 && !h.canUndo && h.undo() == nil, "marked: then A goes, and Undo has nothing more")
+        var r = Board.MarkHistory(0)
+        r.drew(1); r.replace(with: 0); r.rescale { $0 * 10 }
+        check(r.undo() == 10, "marked: draw, Clear, turn the phone, Undo: the marks come back at the new size")
+        var f = Board.MarkHistory(0)
+        f.drew(1); f.drew(2); f.forget()
+        check(!f.canUndo && f.now == 2, "marked: forget keeps what is drawn and drops the steps")
+    }
     check(Board.markFit(CGSize(width: 4000, height: 3000), in: CGSize(width: 390, height: 600)) == CGSize(width: 390, height: 292.5)
           && Board.markFit(CGSize(width: 3000, height: 4000), in: CGSize(width: 844, height: 300)) == CGSize(width: 225, height: 300)
           && Board.markFit(.zero, in: CGSize(width: 10, height: 10)) == .zero,

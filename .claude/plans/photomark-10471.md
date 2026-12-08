@@ -90,3 +90,14 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
   fixed.
 - On a device, still to be seen: a stroke then Undo removes it; Clear then Undo restores; turning the phone keeps the
   marks on the photo.
+
+## Decided in review 5 (Opus)
+- MAJOR fixed: the mixed Undo of review 4 lost a mark if PencilKit keeps stroke steps elsewhere (draw A, Clear, draw B,
+  Undo: B went and A came back). Undo and Clear now use the canvas's own history, `Board.MarkHistory` (tested in
+  LogicTests: that sequence, its second and third Undo, a resize after Clear, forget). A stroke counts when the
+  delegate shows one more stroke than the history holds; a change the canvas made itself is never counted. PencilKit's
+  own steps go to a private manager nothing reads (and it is emptied after every change the canvas makes), so a shake
+  reaches neither the draft nor a stale drawing. The undo of a Clear has no Redo button, as before.
+- A resize rescales every kept drawing, an empty one after Clear included.
+- The failure line keeps its room with a hidden copy, at its full size and wrapped; VoiceOver is told when it shows.
+- Remaining device checks: strokes are counted by the delegate one by one; Undo after each; turning the phone.

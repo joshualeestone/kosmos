@@ -2878,6 +2878,24 @@ enum Board {
         guard let original else { return request }
         return withMarks(request, original)
     }
+    /// kosmos#10471 review 5: the Mark sheet's own history of its drawing, one entry per step the person took (a stroke,
+    /// or Clear), so Undo is right whichever undo manager PencilKit uses for its strokes. `now` is what is drawn.
+    struct MarkHistory<Drawing> {
+        private(set) var now: Drawing
+        private var past: [Drawing] = []
+        init(_ start: Drawing) { now = start }
+        var canUndo: Bool { !past.isEmpty }
+        /// The person drew: `next` is the drawing after the stroke.
+        mutating func drew(_ next: Drawing) { past.append(now); now = next }
+        /// Clear (or any whole replacement): one step back takes it back.
+        mutating func replace(with next: Drawing) { past.append(now); now = next }
+        /// One step back; nil when there is none.
+        mutating func undo() -> Drawing? { guard let last = past.popLast() else { return nil }; now = last; return last }
+        /// The canvas changed size: every kept drawing is rescaled with it, so Undo never puts a mark back in the wrong place.
+        mutating func rescale(_ scale: (Drawing) -> Drawing) { now = scale(now); past = past.map(scale) }
+        mutating func forget() { past = [] }
+    }
+
     /// Where the photo is drawn in the Mark sheet: the largest size that fits `box` at the photo's own shape.
     static func markFit(_ image: CGSize, in box: CGSize) -> CGSize {
         guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return .zero }
