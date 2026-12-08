@@ -33504,7 +33504,7 @@ function start(port = PORT) {
         try {
           class1autohandle.sweepOnce({
             roster: rows,
-            fresh: () => safeRoster(),   // only when someone would be handled, at most once a sweep
+            fresh: () => safeRoster(),   // only when someone would be handled or a new escalation confirmed, at most once a sweep
             attempts: class1Attempts,
             now: Date.now(),
             trustAgentFolder: create.trustAgentFolder,

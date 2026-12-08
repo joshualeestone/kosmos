@@ -401,17 +401,75 @@ test('kosmos#9486 (#10056): still at the dialog on the fresh read, the escalatio
   } finally { b.restore(); }
 });
 
-test('kosmos#9486 (#10056): a fresh read that fails, or answers a promise, holds the escalation and says why', () => {
+test('kosmos#9486 (#10056) review 1: a fresh read that fails, or answers a promise, never hides an escalation: it is logged, marked not confirmed', () => {
   const b = installBoard([{ name: 'escfail', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
   try {
     const key = b.keyOf.escfail;
-    for (const [fresh, why] of [[() => { throw new Error('tmux'); }, /could not be read again/], [() => null, /could not be read again/], [async () => b.agents, /answered a promise/]]) {
+    for (const [fresh, why] of [[() => { throw new Error('tmux'); }, /not confirmed: the cards could not be read again/], [() => null, /not confirmed: the cards could not be read again/], [async () => b.agents, /not confirmed: fresh\(\) answered a promise/]]) {
       const logged = [];
       const { results } = class1.sweepOnce({ roster: b.agents, fresh, attempts: escalationBook(key), now: 3_000, ...fakeDeps(), log: (r) => logged.push(r) });
       const r = results.find((x) => x.session === key);
-      assert.equal(r.act, 'wait');
+      assert.equal(r.act, 'escalate', 'a broken fresh read hid the escalation');
       assert.match(r.because, why);
-      assert.deepEqual(logged, []);
+      assert.equal(logged.length, 1);
+      assert.match(logged[0].because, why);
     }
+  } finally { b.restore(); }
+});
+
+test('kosmos#9486 (#10056) review 1: an escalating agent missing from the fresh read waits (it left); a later restart in the same sweep reuses the one read', () => {
+  const stale = installBoard([
+    { name: 'escleft', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
+    { name: 'restartme', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN },
+  ]);
+  try {
+    const left = stale.keyOf.escleft;
+    const other = stale.keyOf.restartme;
+    const freshCards = stale.agents.filter((c) => c.sessionName !== left);
+    let reads = 0;
+    const d = fakeDeps();
+    const logged = [];
+    const { results } = class1.sweepOnce({ roster: stale.agents, fresh: () => { reads += 1; return freshCards; }, attempts: escalationBook(left), now: 3_000, ...d, log: (r) => logged.push(r) });
+    const r = results.find((x) => x.session === left);
+    assert.equal(r.act, 'wait');
+    assert.match(r.because, /fresh read no longer shows the dialog/);
+    assert.equal(logged.filter((x) => x.act === 'escalate').length, 0);
+    assert.deepEqual(d.calls.filter((c) => c[0] === 'restart').map((c) => c[1]), [other], 'the other agent was not restarted');
+    assert.equal(reads, 1, 'the escalation and the restart read the cards separately');
+  } finally { stale.restore(); }
+});
+
+test('kosmos#9486 (#10056) review 1: a confirmed escalation is not read again on later ticks; a new episode is', () => {
+  const b = installBoard([{ name: 'escrepeat', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const key = b.keyOf.escrepeat;
+    const book = escalationBook(key);
+    let reads = 0;
+    const fresh = () => { reads += 1; return b.agents; };
+    const logged = [];
+    for (const now of [3_000, 63_000, 123_000]) class1.sweepOnce({ roster: b.agents, fresh, attempts: book, now, ...fakeDeps(), log: (r) => logged.push(r) });
+    assert.equal(logged.filter((x) => x.act === 'escalate').length, 3, 'the escalation stopped being logged each tick');
+    assert.equal(reads, 1, 'a standing escalation took a blocking fresh read every tick');
+    // A new episode (a later attempt in the book) is confirmed afresh.
+    book.set(key, [100_000, 110_000]);
+    class1.sweepOnce({ roster: b.agents, fresh, attempts: book, now: 120_000, ...fakeDeps() });
+    assert.equal(reads, 2, 'a new escalation episode was not confirmed on a fresh read');
+    // CONTROL: a different book (a fresh board) confirms again.
+    class1.sweepOnce({ roster: b.agents, fresh, attempts: escalationBook(key), now: 3_000, ...fakeDeps() });
+    assert.equal(reads, 3);
+  } finally { b.restore(); }
+});
+
+test('kosmos#9486 (#10056) review 1: a restart log names the card that was acted on, as the escalation log does', () => {
+  const b = installBoard([{ name: 'rslog', paneState: 'needs_you', screen: TRUST_DIALOG_SCREEN }]);
+  try {
+    const key = b.keyOf.rslog;
+    const freshCards = b.agents.map((c) => (c.sessionName === key ? { ...c, stateEvidence: String(c.stateEvidence).replace('Quick safety check:', 'Quick safety check: [read] ') } : c));
+    assert.ok(status.isTrustDialogEvidence(freshCards.find((c) => c.sessionName === key).stateEvidence), 'precondition: still the trust dialog');
+    const logged = [];
+    class1.sweepOnce({ roster: b.agents, fresh: () => freshCards, attempts: new Map(), now: 1e6, ...fakeDeps(), log: (r) => logged.push(r) });
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0].act, 'trust-and-restart');
+    assert.match(logged[0].prompt, /\[read\]/, 'the restart log read the shared reading, not the card it acted on');
   } finally { b.restore(); }
 });
