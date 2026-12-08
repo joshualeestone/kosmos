@@ -75,7 +75,10 @@ function gitEnv() {
   // HOME and XDG_CONFIG_HOME too, for an older git (not on Windows, where git finds its home differently; unmeasured
   // there, stated).
   const away = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
-  if (process.platform !== 'win32') Object.assign(away, { HOME: '/dev/null', XDG_CONFIG_HOME: '/dev/null' });
+  // On Windows a folder that is never made stands in for /dev/null (review 10: an older git reads %USERPROFILE%'s).
+  const nowhere = process.platform === 'win32' ? path.join(require('os').tmpdir(), 'kosmos-repohistory-no-home') : '/dev/null';
+  Object.assign(away, { HOME: nowhere, XDG_CONFIG_HOME: nowhere });
+  if (process.platform === 'win32') Object.assign(away, { USERPROFILE: nowhere, HOMEDRIVE: '', HOMEPATH: nowhere });
   return Object.assign(env, away, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'kosmos-no-transport' });
 }
 
@@ -93,7 +96,8 @@ function defaultRun(gitDir, args, waitMs) {
     execFile('git', inv.argv, {
       timeout: Math.max(1, Math.min(GIT_WAIT_MS, waitMs)), maxBuffer: 1024 * 1024, windowsHide: true, env: inv.env,
     }, (err, stdout) => {
-      if (err && err.code === 'ENOENT') resolve({ missing: true });
+      // EINVAL: a Windows git.cmd shim Node will not start (review 10); for this check that is no usable git.
+      if (err && (err.code === 'ENOENT' || err.code === 'EINVAL')) resolve({ missing: true });
       else resolve(err ? { failed: true } : { out: String(stdout) });
     });
   });
@@ -361,6 +365,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now(), realRoots);
     if (odd === OUT_OF_TIME) { why.push('the check ran out of time'); break; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
+    // git is handed the real path the check judged, not the path as the list wrote it (review 10).
+    if (!deps.unsafeToOpen) r.gitDir = safeReal(r.gitDir, fs, path, null, realRoots) || r.gitDir;
     const got = await checkOne(r.gitDir, ask, commons);
     if (got.same) continue;
     if (got.aborted) { why.push('the download stopped before the check finished'); break; }
