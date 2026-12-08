@@ -17,11 +17,11 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - No copy for a GIF or WebP (can be animated; a JPEG would be one frame). The note says "a smaller JPEG copy".
 - A copy no smaller on disk than the original is dropped (covers HEIC, whose size is not read).
 - The upload waits at most 15 s for its copy, queue included; a copy that lands later is named in later messages.
-- A temporary copy a crash left in the folder is removed before the next try there.
+- (Superseded in round 4: the leftover sweep was removed; a crash leftover stays, its name reserved.)
 
 ## Review round 2 (fixed)
 - Only an image that wants a copy joins the queue; anything else is answered at once.
-- No copy for a header claiming over 100 MP (sips has no memory limit here).
+- No copy for a header claiming over 50 MP (100 MP until round 6) (sips has no memory limit here).
 - Off macOS with no test resizer, no work at all.
 - A copy is not written into a folder whose record was taken back (the person left).
 - `.smaller.jpg` and the temporary pattern are reserved names in storedAsIs.
@@ -52,6 +52,14 @@ and the same "never fails the upload" rule. wireNote (engine/attachments.js) nam
 - DEFERRED: EXIF orientation is not measured: the note's size is the copy's own frame header, so it is consistent with
   the copy, but whether sips keeps the orientation tag is not checked. Weakest premises below.
 - DEFERRED (NIT): the head is read up to three times per image; bounded at 256 KB each.
+
+## Review round 6
+- FIXED (BLOCKER): the test file is listed in tools/node-macos-only.txt (its real sips arms run only on a Mac).
+- FIXED: the pixel ceiling is 50 MP (a 48 MP phone photo fits; a 16-bit 100 MP PNG would decode to near 1 GB).
+- FIXED: the animated-PNG check walks the chunks, so "acTL" inside a text chunk is not the chunk.
+- FIXED: the header says an upload past the queue cap gets no copy and none later.
+- FIXED: the route skips the copy when the client has already left.
+- FIXED: the real-HEIC probe test skips, not fails, on a Mac that cannot write HEIC.
 
 ## How the copy is made
 macOS `sips` in a subprocess with a 20 s timeout, to a temporary dot name, then renamed into place only when it reads as
