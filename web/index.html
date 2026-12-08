@@ -24025,8 +24025,12 @@ function stateReadOf(a) {
    attribute rather than writing it twice. */
 function stateReadAttrs(a, also) {
   const r = stateReadOf(a);
-  const say = [typeof also === 'string' ? also : '', r ? STATE_READ_SAY[r] : ''].filter(Boolean).join(' ');
-  return (r ? ` data-read="${r}"` : '') + (say ? ` title="${esc(say)}"` : '');
+  /* kosmos#10422: a Windows agent whose session could not reach Kosmos when it started (engine/status.js reportsOffFields):
+     its card is read from the screen until a report arrives. Said on hover, in the page's own words. */
+  const REPORTS_OFF_SAY = 'This agent could not reach Kosmos when its session started, so Kosmos is reading its state from the screen until its reports arrive.';
+  const off = !!(a && typeof a === 'object' && 'reportsOff' in a && a.reportsOff === true);
+  const say = [typeof also === 'string' ? also : '', r ? STATE_READ_SAY[r] : '', off ? REPORTS_OFF_SAY : ''].filter(Boolean).join(' ');
+  return (r ? ` data-read="${r}"` : '') + (off ? ' data-reports="off"' : '') + (say ? ` title="${esc(say)}"` : '');
 }
 
 /**
@@ -24175,6 +24179,8 @@ function stateCopyOf(a) {
      Kosmos are not arriving (engine/status.js reportsMissingOf, idle cards only). Said where "Not started yet" would be,
      which it is not. Calm, like that word: the pill keeps its idle look, and the agent is told itself (#9439, #9446). */
   if (a && a.state === 'idle' && a.reportsMissing === true) return { label: 'Not reporting', attn: false };
+  // kosmos#10422: also a Windows agent whose session could not reach Kosmos at its start (reportsOff), the same word.
+  if (a && a.state === 'idle' && a.reportsOff === true) return { label: 'Not reporting', attn: false };
   /* #7786: an idle agent that launched and has never taken a turn (engine/status.js neverTurnedOf, Claude Code and Grok
      only). "Idle" there reads as resting after work, so "started and stuck" and "never started" looked the same. Calm,
      like Idle: a new agent waiting for its first message is not a problem by itself. */
