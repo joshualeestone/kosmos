@@ -345,6 +345,9 @@ async function writeExport(input, put, deps = {}) {
   /* Review 7: the route may send its head now. Before this the walk is all; after it, a run of skipped files writes
      nothing, and a head held back until the first stored file can outlast the tunnel's wait for one. */
   if (deps.started) deps.started();
+  // kosmos#10157 review 7: the repositories check runs while the files stream (it reads only .git folders and runs git),
+  // so the download does not sit finished-but-waiting for it at the end. historyOf never rejects.
+  const history = historyOf(c, Object.assign({}, deps, { repohistory: Object.assign({ aborted: deps.aborted, budgetMs: ZIP_REPO_BUDGET_MS }, deps.repohistory) }));
   const now = deps.now ? deps.now() : new Date();
   const hardBytes = deps.hardBytes || HARD_BYTES;
   const maxEntries = deps.maxEntries || MAX_ENTRIES;
@@ -394,7 +397,7 @@ async function writeExport(input, put, deps = {}) {
   }
   } finally { scanner.close(); }
   const files = count;
-  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await historyOf(c, Object.assign({}, deps, { repohistory: Object.assign({ aborted: deps.aborted, budgetMs: ZIP_REPO_BUDGET_MS }, deps.repohistory) }))));
+  const text = leftOutText(c.left, skipped, masked, c.skippedExtra, localDate(now), asIs, require('./repohistory').leftOutLines(await history));
   await add({ name: `${TOP}/${LEFT_OUT_NAME}`, isDir: false, size: text.length, crc: zlib.crc32(text), mtime: now }, text);
   const cd = Buffer.concat(central);
   await put(cd);

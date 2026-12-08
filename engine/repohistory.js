@@ -97,7 +97,7 @@ const stopped = (r) => r.missing || r.outOfTime || r.aborted;
 
 const OUT_OF_TIME = Symbol('out of time');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
-const MAX_GIT_ENTRIES = 50000;
+const MAX_GIT_ENTRIES = 200000;
 /* Why this checkout's .git is not opened, or null. Review 5 found seven ways around reading git's own syntax for paths
    to other computers (a key beside its section header, a continued value, quoted octal escapes, a two-hop link, a link
    deeper in .git, a mixed separator, a relative path into /net), so nothing here parses a path that git would follow:
@@ -122,8 +122,48 @@ function plainPath(from, v, pathImpl = path) {
 // section headers only, so a branch called worktree-fix is not a worktree (review 6).
 const WORKTREE_KEY = /(^|\])[ \t]*worktree[ \t]*(=|$)/im;
 const PLAIN_WORKTREE_LINE = /^[ \t]*worktree[ \t]*=[ \t]*([A-Za-z0-9._\/:-]+)[ \t]*$/i;
-const INCLUDE_SECTION = /^[ \t]*\[[ \t]*include/im;
-async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1) {
+// Any [include or [includeIf header anywhere in the text: git also reads one after another header on the same line, and
+// after a byte-order mark (review 7 reproduced both).
+const INCLUDE_SECTION = /\[[ \t]*include/i;
+
+/* The real path of p, found one part at a time without ever touching a path to another computer: each link is read as
+   text and refused if it names one, before anything follows it (review 7: a link in the checkout's working files on
+   the way to a .git file's gitdir was followed by lstat itself). null when any step names another computer, or after
+   40 links. A part that does not exist ends the walk with the rest joined on, as resolved. */
+function safeReal(p, fsImpl = fs, pathImpl = path) {
+  const far = (x) => FAR_RESOLVED.test(String(x).replace(/\\/g, '/'));
+  let target = pathImpl.resolve(p);
+  if (far(target)) return null;
+  let hops = 0;
+  for (;;) {
+    const root = pathImpl.parse(target).root;
+    const parts = target.slice(root.length).split(/[\\/]+/).filter(Boolean);
+    let cur = root;
+    let followed = false;
+    for (let i = 0; i < parts.length; i++) {
+      const next = pathImpl.join(cur, parts[i]);
+      if (far(next)) return null;
+      let st;
+      try { st = fsImpl.lstatSync(next); } catch { return pathImpl.join(next, ...parts.slice(i + 1)); }
+      if (st.isSymbolicLink()) {
+        if (++hops > 40) return null;
+        let link;
+        try { link = fsImpl.readlinkSync(next); } catch { return null; }
+        if (ODD_PATH.test(link) && !/^[a-z]:[\\/]/i.test(link) && !/^\//.test(link)) return null;
+        const to = pathImpl.resolve(cur, link);
+        if (far(link) || far(to)) return null;
+        target = pathImpl.join(to, ...parts.slice(i + 1));
+        followed = true;
+        break;
+      }
+      cur = next;
+    }
+    if (!followed) return cur;
+  }
+}
+const inside = (p, roots, pathImpl = path) => !roots || roots.some((r) => p === r || p.startsWith(r.endsWith(pathImpl.sep) ? r : r + pathImpl.sep));
+
+async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = null) {
   const lstat = (p) => { try { return fsImpl.lstatSync(p); } catch { return null; } };
   const read = (p, max = 1024 * 1024) => {
     const st = lstat(p);
@@ -133,7 +173,16 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1) {
     try { return fsImpl.readFileSync(p, 'utf8'); } catch { return null; }
   };
   const realFolder = (p) => { const st = lstat(p); return !!st && st.isDirectory() && !st.isSymbolicLink(); };
-  const plain = (from, v) => plainPath(from, v);
+  // A named place is taken only as a plain local path whose real path, found without following any link blindly, is
+  // inside the folders being exported (so nothing outside them is touched: no privacy prompt, no cloud download).
+  const plain = (from, v) => {
+    const p = plainPath(from, v);
+    const real = p && safeReal(p, fsImpl);
+    return real && inside(real, within) ? real : null;
+  };
+  const real = safeReal(gitDir, fsImpl);
+  if (!real || !inside(real, within)) return 'its .git is reached through a link to another place';
+  gitDir = real;
   const top = lstat(gitDir);
   if (!top || top.isSymbolicLink()) return 'its .git is a link';
   let dir = gitDir;
@@ -152,8 +201,9 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1) {
     if (!common || !realFolder(common)) return 'its commondir names an unusual place';
   }
   for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
-    const text = read(f);
-    if (text === null) return 'its git settings file is unusual';
+    const raw = read(f);
+    if (raw === null) return 'its git settings file is unusual';
+    const text = raw.replace(/^\uFEFF/, '');
     if (INCLUDE_SECTION.test(text)) return 'its git settings point at other folders';
     for (const line of text.split('\n')) {
       if (!WORKTREE_KEY.test(line)) continue;
@@ -173,7 +223,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1) {
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
       if (e.isSymbolicLink()) return 'its .git holds a link';
       if (e.isDirectory()) { const w = await walk(path.join(d, e.name)); if (w) return w; }
-      else if (!e.isFile()) return 'its .git holds something that is not a file';   // a pipe would hold git until its timeout
+      // A pipe or a device would hold git until its timeout; a socket (git's own file watcher keeps one) is never read.
+      else if (!e.isFile() && !e.isSocket()) return 'its .git holds something that is not a file';
     }
     return null;
   };
@@ -270,6 +321,7 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   const repos = [];
   const why = [];
   const commons = new Set();
+  const realRoots = (roots || []).map((x) => safeReal(x.path)).filter(Boolean);
   if (found.length && !(await gitHere(deps))) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
@@ -280,7 +332,7 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
       if (left <= 0) return { outOfTime: true };
       return run(r.gitDir, args, left);
     };
-    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now());
+    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now(), realRoots);
     if (odd === OUT_OF_TIME) { why.push('the check ran out of time'); break; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     const got = await checkOne(r.gitDir, ask, commons);
@@ -328,4 +380,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
