@@ -541,7 +541,10 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
   for (const bad of ['a <!-- b', 'a --> b']) assert.match(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', size: bad } }, guided(fixture())).because, /cannot hold/);
   assert.equal(teamseed.specs({ team: 'marketing', names: NAMES, setup: { ledger: 'Xero', size: 'a -- b <!- c' } }, guided(fixture())).ok, true, 'CONTROL: near misses pass');
   // A choice or default not in the form the page sends back (padded, two spaces) could never be picked: dropped.
-  for (const bad of [{ choices: [' Xero', 'Other'] }, { choices: ['Xero  One', 'Other'] }, { choices: ['Xero', 'Other'], default: 'Xero ' }]) {
+  for (const bad of [{ choices: [' Xero', 'Other'] }, { choices: ['Xero  One', 'Other'] }, { choices: ['Xero', 'Other'], default: 'Xero ' },
+    // Only normalLine refuses these (line passes a lone tab, carriage return or no-break space): the cases that
+    // keep this test from passing if normalLine were reduced to line.
+    { choices: ['Xero\tOne', 'Other'] }, { choices: ['Xero\u00a0One', 'Other'] }, { choices: ['Xero', 'Other\rTwo'] }]) {
     const f = withMarket(fixture(), (ts) => { ts[0].workflow = GUIDED(); Object.assign(ts[0].workflow.setup[0], bad); });
     assert.equal(teamseed.detail('marketing', f).team.workflow, null, JSON.stringify(bad));
   }
