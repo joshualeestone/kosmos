@@ -29,10 +29,10 @@ function liftConst(name) {
   return SCRIPT.slice(start, end + 2);
 }
 
-function open(kind, member) {
-  const els = {};
+function open(kind, member, reuse) {
+  const els = reuse || {};
   for (const id of ['plus-gate-modal', 'plus-gate-msg', 'plus-gate-note', 'plus-gate-go', 'plus-gate-close']) {
-    els[id] = { id, hidden: id === 'plus-gate-note' || id === 'plus-gate-modal', textContent: '', focus() {} };
+    if (!els[id]) els[id] = { id, hidden: id === 'plus-gate-note' || id === 'plus-gate-modal', textContent: '', focus() {} };
   }
   const document = {
     getElementById: (id) => els[id] || null,
@@ -49,7 +49,7 @@ test('Join: Josh\'s sentence unchanged, and the account line under it', () => {
   assert.equal(els['plus-gate-msg'].textContent, "It's a Kosmos+ feature and you must be logged in to access it.");
   assert.equal(els['plus-gate-note'].hidden, false);
   assert.equal(els['plus-gate-note'].textContent,
-    'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them before you sign up.');
+    'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them for a sign-up code before you sign up.');
   assert.ok(!/\$|\d/.test(els['plus-gate-note'].textContent), 'no price and no code in the words');
 });
 
@@ -64,4 +64,12 @@ test('CONTROL: the connect prompt and a member told "coming soon" show no accoun
 
 test('the dialog names the line for a screen reader', () => {
   assert.match(PAGE, /id="plus-gate-modal"[\s\S]{0,200}aria-describedby="plus-gate-msg plus-gate-note"/);
+});
+
+test('reopening the same modal for Connect after Join hides the line and clears it', () => {
+  const els = open('join', false);
+  assert.equal(els['plus-gate-note'].hidden, false);
+  open('connect', false, els);
+  assert.equal(els['plus-gate-note'].hidden, true);
+  assert.equal(els['plus-gate-note'].textContent, '');
 });

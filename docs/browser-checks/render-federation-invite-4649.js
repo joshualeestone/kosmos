@@ -1710,9 +1710,10 @@ const closeAll = (page) => page.evaluate(() => {
     const ADDR = 'maya.kosmosplus.com';
     const invitation = (who) => who + ' invited you to the project "Spring launch" on Kosmos.\n'
       + '\n'
-      + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com and sign in to Kosmos+.'
+      + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com.'
       // kosmos#10538: who to ask is the name alone, else the address, else "whoever sent you this".
-      + ' Joining needs a Kosmos+ account. If you do not have one, ask ' + (who === 'Someone' ? 'whoever sent you this' : who.replace(/ \(.*\)$/, '')) + ' for a code before you sign up. Signing up asks for an email code, then a phone number or an authenticator app, then that code on the payment page.\n'
+      + ' Joining needs a Kosmos+ account: sign in to Kosmos+, or, if you do not have one, ask ' + (who === 'Someone' ? 'whoever sent you this' : who.replace(/ \(.*\)$/, ''))
+      + ' whether they have a sign-up code for you before you sign up. Signing up asks for a code sent to your email, then a phone number or an authenticator app, then the sign-up code on the payment page.\n'
       + '2. Go to Projects, press + Add Project, then Join a project.\n'
       + '3. Paste this code and press Verify:\n'
       + '\n'

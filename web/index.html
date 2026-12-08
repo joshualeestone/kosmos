@@ -45620,7 +45620,7 @@ const PLUS_GATE_COPY = {
 };
 // kosmos#10538: the line under Josh's for Join only, so a person with no account learns it before the sign-up's
 // checkout and knows who to ask. No price and no code in product text (the code is the inviter's to hand out).
-const PLUS_GATE_JOIN_NOTE = 'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them before you sign up.';
+const PLUS_GATE_JOIN_NOTE = 'Joining a project needs a Kosmos+ account. If someone invited you and you do not have one, ask them for a sign-up code before you sign up.';
 /* The element that opened the gate, so closing returns the keyboard to it. The caller passes it
    EXPLICITLY: WebKit (the production WKWebView) does not focus a <button> on click, so
    document.activeElement is <body> for the grayed-button 'connect' case and cannot be trusted;
@@ -94256,8 +94256,9 @@ function fedInviteText(made) {
   return who + ' invited you to ' + (project ? 'the project "' + project + '"' : 'a project') + ' on Kosmos.\n'
     + '\n'
     // kosmos#10538: so a person with no account learns it here, not at the checkout. No price and no code.
-    + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com and sign in to Kosmos+.'
-    + ' Joining needs a Kosmos+ account. If you do not have one, ask ' + (name || addr || 'whoever sent you this') + ' for a code before you sign up. Signing up asks for an email code, then a phone number or an authenticator app, then that code on the payment page.\n'
+    + '1. Open Kosmos on your computer. If you do not have it yet, get it at installkosmos.com.'
+    + ' Joining needs a Kosmos+ account: sign in to Kosmos+, or, if you do not have one, ask ' + (name || addr || 'whoever sent you this')
+    + ' whether they have a sign-up code for you before you sign up. Signing up asks for a code sent to your email, then a phone number or an authenticator app, then the sign-up code on the payment page.\n'
     + '2. Go to Projects, press + Add Project, then Join a project.\n'
     + '3. Paste this code and press Verify:\n'
     + '\n'
