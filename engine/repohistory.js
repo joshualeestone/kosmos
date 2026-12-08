@@ -70,7 +70,13 @@ function reposIn(skipped, roots) {
 function gitEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
-  return Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'kosmos-no-transport' });
+  // Review 9: the person's own and the system's git settings live outside the exported folders (and agents can write
+  // ~/.gitconfig), so none is read: GIT_CONFIG_NOSYSTEM, and GIT_CONFIG_GLOBAL (git 2.32 and later) as an empty file;
+  // HOME and XDG_CONFIG_HOME too, for an older git (not on Windows, where git finds its home differently; unmeasured
+  // there, stated).
+  const away = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  if (process.platform !== 'win32') Object.assign(away, { HOME: '/dev/null', XDG_CONFIG_HOME: '/dev/null' });
+  return Object.assign(env, away, { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'kosmos-no-transport' });
 }
 
 /* The command line and environment every call uses, exported so a test can run the very same invocation. --git-dir names
@@ -122,7 +128,9 @@ function plainPath(from, v, pathImpl = path) {
 // review 6); anything else naming a worktree, and every include or includeIf, refuses the checkout. Matching keys and
 // section headers only, so a branch called worktree-fix is not a worktree (review 6).
 const WORKTREE_KEY = /(^|\])[ \t]*worktree[ \t]*(=|$)/im;
-const PLAIN_WORKTREE_LINE = /^[ \t]*worktree[ \t]*=[ \t]*([A-Za-z0-9._\/:-]+)[ \t]*$/i;
+// The value as git writes a submodule's (unquoted, spaces and any letters inside it allowed, review 9); a quote, an
+// escape, a comment mark or a control character refuses.
+const PLAIN_WORKTREE_LINE = /^[ \t]*worktree[ \t]*=[ \t]*([^"\\;#\x00-\x1f]*[^"\\;#\x00-\x1f \t])[ \t]*$/i;
 // Any [include or [includeIf header anywhere in the text: git also reads one after another header on the same line, and
 // after a byte-order mark (review 7 reproduced both).
 const INCLUDE_SECTION = /\[[ \t]*include/i;
@@ -181,7 +189,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   // A named place is taken only as a plain local path whose real path, found without following any link blindly, is
   // inside the folders being exported (so nothing outside them is touched: no privacy prompt, no cloud download).
   const plain = (from, v) => {
-    if (!plainPath(from, v)) return null;
+    if (/^\s|\s$|[\x00-\x1f]/.test(v) || !plainPath(from, v)) return null;
     const real = safeReal(v, fsImpl, path, from, within);
     return real && inside(real, within) ? real : null;
   };
@@ -194,7 +202,9 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   let dir = gitDir;
   if (top.isFile()) {
     const text = read(gitDir, 4096);
-    const m = text && /^gitdir:[ \t]*(.+?)[ \t]*\r?\n?$/.exec(text);
+    // Exactly as git reads it (review 9): "gitdir: " byte for byte, then the value up to trailing line ends only. A value
+    // that starts or ends with a space is refused (git would open the folder with the space, not the one judged).
+    const m = text && /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(text);
     dir = m && plain(path.dirname(gitDir), m[1]);
     if (!dir) return 'its .git file names an unusual place';
   }
@@ -202,8 +212,9 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   let common = dir;
   const commondir = read(path.join(dir, 'commondir'), 4096);
   if (commondir === null) return 'its commondir file is unusual';
-  if (commondir.trim()) {
-    common = plain(dir, commondir.trim());
+  const cd = commondir.replace(/[\r\n]+$/, '');   // as git reads it: trailing line ends only (review 9)
+  if (cd) {
+    common = plain(dir, cd);
     if (!common || !realFolder(common)) return 'its commondir names an unusual place';
   }
   for (const f of [path.join(common, 'config'), path.join(dir, 'config.worktree')]) {
@@ -221,11 +232,12 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   if (alt === null || alt.trim()) return 'it borrows objects from another folder';
   // Not on the board's event loop (review 6): one folder read at a time, the time budget asked before each.
   let seen = 0;
-  const walk = async (d) => {
+  const walk = async (d, top = false) => {
     if (timeLeft() <= 0) return OUT_OF_TIME;
     let list;
     try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); } catch { return null; }
     for (const e of list) {
+      if (top && e.name === 'hooks') continue;   // none of these commands runs a hook, and a linked hook is ordinary (review 9)
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
       if (e.isSymbolicLink()) return 'its .git holds a link';
       if (e.isDirectory()) { const w = await walk(path.join(d, e.name)); if (w) return w; }
@@ -234,7 +246,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     }
     return null;
   };
-  return (await walk(common)) || (common !== dir ? walk(dir) : null);
+  return (await walk(common, true)) || (common !== dir ? walk(dir, true) : null);
 }
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
@@ -252,7 +264,7 @@ function defaultWhichGit() {
   for (const d of String(process.env.PATH || '').split(path.delimiter)) {
     if (!d) continue;
     const p = path.join(d, 'git');
-    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch { /* next */ }
+    try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* next */ }
   }
   return null;
 }
@@ -279,7 +291,7 @@ async function checkOne(dir, ask, seen) {
   if (common.out === undefined) return stopped(common) ? common : { error: 'git could not read it' };
   // Relative to the .git it was asked about (git answers "." or a relative path for a plain checkout); the last line,
   // so nothing an older git prints before it is taken for the path.
-  const lines = common.out.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = common.out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
   let key = path.resolve(dir, lines.length ? lines[lines.length - 1] : '.');
   try { key = fs.realpathSync.native(key); } catch { /* as resolved */ }
   // A linked worktree shares every branch with its main checkout: checked once, before anything is counted (review 3).
@@ -327,11 +339,19 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
   const repos = [];
   const why = [];
   const commons = new Set();
-  const realRoots = (roots || []).map((x) => safeReal(path.resolve(x.path))).filter(Boolean);
+  const rootPairs = (roots || []).map((x) => [path.resolve(x.path), safeReal(path.resolve(x.path))]).filter((p) => p[1]);
+  const realRoots = rootPairs.map((p) => p[1]);
+  // A root reached through a link (backupsnapshot follows it) is judged from its real path, or every checkout in it
+  // would read as outside (review 9).
+  const onRealRoot = (g) => {
+    for (const [as, real] of rootPairs) if (g === as || g.startsWith(as + path.sep)) return real + g.slice(as.length);
+    return g;
+  };
   if (found.length && !(await gitHere(deps))) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
-  for (const r of found.slice(0, MAX_REPOS)) {
+  for (const r0 of found.slice(0, MAX_REPOS)) {
+    const r = Object.assign({}, r0, { gitDir: onRealRoot(r0.gitDir) });
     const ask = async (args) => {
       if (deps.aborted && deps.aborted()) return { aborted: true };
       const left = until - now();
