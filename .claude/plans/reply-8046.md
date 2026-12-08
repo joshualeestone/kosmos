@@ -38,8 +38,8 @@ strip, then reactions, one PR each.
 - Not here: reactions (part 3). Reply on the agent's messages that carry files: the iPhone offers it (answerable
   counts them), but on Android such a row is drawn as file cards (slice E1, FilesBubble) with no long-press menu at
   all, so it goes with E1's own follow-up that gives those rows Copy (chatfiles-8046's plan), one menu for both. Also
-  an agent message whose text is blank: no menu (CopyMenu builds one only with text to copy), so no Reply either; the
-  Mac keeps no such row today that is not a file row. Way-through rows (questions, permissions) are not answerable.
+  an agent message whose text is blank: no menu (CopyMenu builds one only with text to copy), so no Reply either (not
+  measured how often the Mac sends one). Way-through rows (questions, permissions) are not answerable.
 
 
 ## Verified
