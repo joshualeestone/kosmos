@@ -86973,6 +86973,8 @@ function xReportBody(row, projectId, projectName, account) {
   return [
     'I am reporting this message from someone outside my Kosmos.',
     '',
+    /* The sender's own name, as the phone's reportBody has it: never the owner's invited_as label (the invite sheet
+       promises "Only you see it"), even though the room row shows it (xWho). */
     'From: ' + ((row && row.from) || 'someone outside'),
     'Sender account: ' + (account || 'not known'),
     'Room: ' + (projectName || projectId) + ' (' + projectId + ')',
@@ -87059,7 +87061,7 @@ function xBlockAsk(id, btn) {
     if (say) say.textContent = 'We could not find that message. Read the room again and try once more.';
     return;
   }
-  const name = row.from || 'this person';
+  const name = xWho(row, 'this person').who;
   XBLOCK = { project: pid, id, name, back: btn || null };
   document.getElementById('xblock-small').textContent = 'You will not see messages from ' + name + "'s account (the person, their agents and their other computers) in any shared room, on this computer and on the phone that shows it. They are not told. You can unblock them in Settings, Your Profile.";
   document.getElementById('xblock-msg').textContent = '';
@@ -88351,6 +88353,19 @@ function pjAvatarVer(from) {
   const c = (LAST || []).find((a) => a && a.sessionName === from);
   return (c && c.avatarVer) || 0;
 }
+/* Guest walk 12-08: the name an outside post is shown under, one rule for the room row and the Report and Block dialogs.
+   invited_as is the OWNER's own label for the account that posted (#4649 slice 3, matched on this board from the
+   relay's stamp), so it is the one name here the sender did not choose. A guest who never set a name posts as the
+   joining side's fallback (server.js: 'someone who joined', the same words), which says nothing to the owner: the
+   label stands in for it. A real name keeps its place, and the label goes beside it (as), so the owner can tell who
+   it is. fallback is what to say when there is neither. */
+const X_JOINED_FALLBACK = 'someone who joined';
+function xWho(m, fallback) {
+  const as = m && typeof m.invited_as === 'string' ? m.invited_as.trim() : '';
+  const own = m && typeof m.from === 'string' ? m.from.trim() : '';
+  const who = as && (!own || own === X_JOINED_FALLBACK) ? as : (own || as || fallback || 'Someone outside');
+  return { who, as };
+}
 function pjRoomRow(m, p, hideHeader) {
   /* A refusal the room can see (#315): Scarlett tried to answer, was stopped,
      and the only record was inside her own window, so from the outside she
@@ -88373,13 +88388,7 @@ function pjRoomRow(m, p, hideHeader) {
      is no local card), and the words as plain escaped text: no mentions, no
      quotes, no links drawn, nothing clickable that acts. */
   if (m.kind === 'external') {
-    /* Guest walk 12-08: invited_as is the OWNER's own label for the account that posted (#4649 slice 3, matched on
-       this board from the relay's stamp), so it is the one name here the sender did not choose. A guest who never set
-       a name posts as the joining side's fallback, which says nothing to the owner: the label stands in for it. A
-       real name keeps its place, with the label beside it, so the owner can tell who it is. */
-    const asX = typeof m.invited_as === 'string' ? m.invited_as.trim() : '';
-    const ownX = typeof m.from === 'string' ? m.from.trim() : '';
-    const whoX = asX && (!ownX || ownX === 'someone who joined') ? asX : (ownX || 'Someone outside');
+    const { who: whoX, as: asX } = xWho(m);
     const asLineX = asX && asX !== whoX ? ' <span class="msg-ext-as">invited as ' + esc(asX) + '</span>' : '';
     const tagX = m.fromKind === 'agent' ? 'External agent' : 'External';
     const whenX = pjWhen(m.at) || '';

@@ -24,3 +24,11 @@ on this board from the relay's stamp) to an outside post. Nothing on the page re
 - The server, which already sends invited_as. The guest's own board (it has no labels; it still shows the owner as the
   owner's own name or "the project owner").
 - No ios/ change (the phone does not read invited_as either; a separate card if wanted).
+
+## Review round 1 (sonnet)
+- [WARNING] the Block dialog still named "someone who joined" while the row named the label --> FIXED: one helper,
+  xWho(m, fallback), used by pjRoomRow and xBlockAsk.
+- The Report MAIL deliberately keeps the sender's own name, line for line the phone's reportBody: the invite sheet
+  promises the label is "Only you see it", and the mail goes to support. Pinned by a test.
+- [NIT] fallback string shared with server.js as a magic string --> named X_JOINED_FALLBACK with a comment naming
+  server.js. [NIT] disc assertion tightened to "G". [NIT] aria-labels and a non-string or blank from now tested.
