@@ -245,6 +245,8 @@ const APP_LAST_VALUES = {
 };
 /* `at` is seconds since 1970 on a whole minute, from 2026 (this field's year) to an hour past now. */
 const APP_LAST_AT_FLOOR = Date.UTC(2026, 0, 1) / 1000;
+const APP_LAST_AT_STEP_S = 60;           // whole minutes: no finer time leaves the Mac
+const APP_LAST_AT_SKEW_S = 3600;         // an app clock up to an hour ahead of the board's still counts
 function appLastFrom(text, nowMs) {
   let o;
   try { o = JSON.parse(text); } catch { return null; }
@@ -254,8 +256,8 @@ function appLastFrom(text, nowMs) {
   for (const [k, allowed] of Object.entries(APP_LAST_VALUES)) {
     r[k] = typeof o[k] === 'string' && allowed.includes(o[k]) ? o[k] : 'unknown';
   }
-  const ceiling = Math.floor(nowMs / 1000) + 3600;
-  r.at = Number.isInteger(o.at) && o.at % 60 === 0 && o.at >= APP_LAST_AT_FLOOR && o.at <= ceiling ? o.at : null;
+  const ceiling = Math.floor(nowMs / 1000) + APP_LAST_AT_SKEW_S;
+  r.at = Number.isInteger(o.at) && o.at % APP_LAST_AT_STEP_S === 0 && o.at >= APP_LAST_AT_FLOOR && o.at <= ceiling ? o.at : null;
   return r;
 }
 /* The record, or null: not on a Mac, not the installed Kosmos (no home to read), no file, or no valid exit. */
