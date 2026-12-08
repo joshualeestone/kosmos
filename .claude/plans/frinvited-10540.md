@@ -29,3 +29,13 @@ reason to know).
 
 `web.frinvited-10540.test.js` (5 tests); a control (frFinish swapped for a plain close, Join not selected) turns 2
 red. 30 first-run and Projects test files pass (238). Design shots: ~/work/design-shots/kosmos-10540/.
+
+## Review iteration 1 (decisions)
+- The Join choice and the link share one function, pjEnterJoin, so the Kosmos+ check cannot drift between them; a test
+  asserts both call it and that the Join gate opens in one place.
+- Known gap, not fixed here: a guest without Kosmos+ lands on the Kosmos+ prompt; after signing in from Settings
+  nothing brings them back to Join a project. Rejected for this branch: a return path from Settings' Kosmos+ section,
+  which belongs with the sign-in flow (#10537 touches the same prompt). Proposed on the card as a follow-up.
+- The link also shows on a re-run from Settings and on a work Kosmos. Kept: on a re-run it ends a run the person
+  reopened, the same as Escape; on a work Kosmos a person invited to an outside project still needs this way in.
+- The words "I was invited to a project" are my proposed wording; the screen's header says so, for Josh to confirm.

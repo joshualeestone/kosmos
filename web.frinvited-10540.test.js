@@ -33,7 +33,7 @@ function run(plus) {
     showPlusGate: (kind, back) => calls.push('gate ' + kind + ' back ' + (back && back.id)),
     pjSetAddMode: (m) => calls.push('mode ' + m),
   };
-  new Function('document', ...Object.keys(stubs), lift('frInvitedJoin') + '\nfrInvitedJoin();')(document, ...Object.values(stubs));
+  new Function('document', ...Object.keys(stubs), lift('pjEnterJoin') + lift('frInvitedJoin') + '\nfrInvitedJoin();')(document, ...Object.values(stubs));
   return calls;
 }
 
@@ -57,4 +57,11 @@ test('#10540: without Kosmos+, the shared prompt for join shows and Create stays
 test('#10540: the link is 44px tall to tap', () => {
   const rule = PAGE.slice(PAGE.indexOf('\n#fr-invited {'), PAGE.indexOf('}', PAGE.indexOf('\n#fr-invited {')));
   assert.match(rule, /min-height: 44px/);
+});
+
+test('#10540: the Join choice and the invited link share one way into Join (pjEnterJoin), so they cannot drift', () => {
+  const handler = SCRIPT.slice(SCRIPT.indexOf("getElementById('pj-mode-join').addEventListener('change'"));
+  assert.match(handler.slice(0, handler.indexOf('\n});')), /\n  pjEnterJoin\(\);/);
+  assert.match(lift('frInvitedJoin'), /if \(!pjEnterJoin\(\)\) return;/);
+  assert.equal((SCRIPT.match(/showPlusGate\('join'/g) || []).length, 1, 'the Join gate is opened in one place');
 });
