@@ -18,10 +18,11 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { skipOnWin32 } = require('./test-support/skip-on-win32');
 
-// kosmos#9689: a release cut (tools/release.sh: notarize and sign) runs only on a Mac. These arms find one with
-// `ps -o command=` / `ps -o ppid=` and `kill -0` on a node pid, which Git Bash's ps and MSYS pids do not answer the
-// same way (read from pool-wait.sh, not measured on Windows).
-const CUT_IS_MAC_ONLY = 'a release cut runs only on a Mac, and these arms find it with ps -o command=/ppid= and kill -0 on a node pid, which Git Bash does not answer the same way (kosmos#9689)';
+// kosmos#9689: a release cut (tools/release.sh, which signs and notarizes) runs only on a Mac. The ancestor arm
+// finds one with `ps -o command=` / `ps -o ppid=`, which Git Bash's ps does not take; the KOSMOS_RELEASE_CUT_PID arm
+// also needs `kill -0` and `ps` on a pid node reports, which is a Windows pid there (read from pool-wait.sh, not
+// measured on Windows).
+const CUT_IS_MAC_ONLY = 'a release cut runs only on a Mac, and these arms find it with ps -o command=/ppid= (and kill -0 on a pid node reports), which Git Bash does not answer the same way (kosmos#9689)';
 
 const LIB = path.join(__dirname, 'tools', 'lib', 'pool-wait.sh');
 const CUT = path.join(__dirname, 'tools', 'lib', 'cut-guard.sh');

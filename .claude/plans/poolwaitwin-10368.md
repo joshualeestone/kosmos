@@ -10,15 +10,15 @@ Mona Lisa on #10368 and #9689.
 Skip those two tests on win32 with the repo's `skipOnWin32` helper (test-support/skip-on-win32.js), its reason naming
 the mechanism: `ps -o command=` / `ps -o ppid=` and `kill -0` on a node pid (pool-wait.sh), which Git Bash does not
 answer the same way. Read from the code, not measured on Windows. A release cut runs `tools/release.sh` in bash on a Mac
-(codesign and notarytool steps; windows-tests.js already says "tools/release.sh, bash on a Mac" for #10086), and
+(through its signing and notarize libs, tools/lib/cut-sign-preflight.sh and notarize-binaries.sh; windows-tests.js already says "tools/release.sh, bash on a Mac" for #10086), and
 both tests read POSIX process ancestry and pids, which Git Bash on Windows does not give the same way. No code
 change: the rule they test is a rule about a cut, and Windows never runs one.
 
 ## Side effect, decided: the file joins the per-PR Windows job
-Naming `process.platform === 'win32'` makes tools/windows-tests.js (`speaksWindows`, HOST_BRANCH) select the file
+Calling `skipOnWin32(` makes tools/windows-tests.js (`speaksWindows`, HOST_BRANCH) select the file
 into the Windows job every pull request runs, and windows-rest drops selected files, so the nightly run no longer
 runs it. Kept: that is the repo's rule for a file that knows about Windows, and its other 11 tests passed on
-Windows in both failing nightly runs. Cost: a Windows red in those 11 now fails every PR (no nightly retry), and
+Windows in the failing nightly run. Cost: a Windows red in those 11 now fails every PR (no nightly retry), and
 the file has no entry in tools/windows-test-times.json until the table is next rebuilt (no meta test needs one).
 Rejected: wording the skip so the selector misses it, which would keep the file nightly by hiding what it knows.
 
