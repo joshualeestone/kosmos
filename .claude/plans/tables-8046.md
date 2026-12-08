@@ -78,8 +78,11 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 - Review round 2's fixes (a link inside emphasis stays a link; a row CopyMenu has no text for offers its table links on
   the bubble) at 90463059c2: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0.
 - Review round 3's fixes (an italic around a bold run, as the board; the table bubble merges its node so TalkBack
-  stops on it by rule; the device script counts a missing dump as wrong and never reads an earlier run's): measured in
-  the next run.
+  stops on it by rule; the device script counts a missing dump as wrong and never reads an earlier run's) at
+  41da491fda: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0; shots in android/evidence/tables-8046. Review loop: 4
+  rounds, converged (round 4 NITs only).
+- To do at its turn: rebase onto Johnny's filemenu-8046 and Kano's pendread merges, then build and review again if the
+  code around it moved.
 - Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic); a column is one
   pixel wider than its widest cell (the measured wrap fix), so a table that fits to the pixel narrows a pixel early.
   `5 * 3 * 2` italicises " 3 " (the board's rule; the iPhone's CommonMark reader keeps it literal). The column cap grows

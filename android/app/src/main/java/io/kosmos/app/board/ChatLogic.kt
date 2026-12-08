@@ -1030,6 +1030,7 @@ object Chat {
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
     // would end at a no-break space on a device and not in the tests. Listed (the vertical tab too, which only the JVM's
     // `\s` has), both end it there.
+    // `__bold__` has no word boundaries, as the board's rule has none (a__b__c is bold there too).
     // An italic may hold a bold run (`*a **b** c*`, `***both***`), as on the board, which makes the bold first and the
     // italics around it; an italic star never closes against the start of a `**`.
     // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
