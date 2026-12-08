@@ -2,25 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: invitedas-guest
-diff_hash: 9f88a791a024a4a7e1b1536a204f5c5d78b037877bd1c5692bceb1398e0c3316
+diff_hash: 895b058b54b2ee9ea5f755bf3cad72569594cba09110ee811645096ab4fcd86c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T16:07:39Z
-iterations: 6
-converged: true
+timestamp: 2026-12-08T17:01:34Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
-**Converged:** Yes. Round 6 (opus) raised no BLOCKER, WARNING or CONVENTION; its two NITs are deferred below.
-**Total findings:** 0 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs, 14 NITs
-**Fixed:** 13 | **Deferred:** 8 | **Asked (awaiting user):** 0
+**Iterations:** 8
+**Converged:** No: stopped at round 8, Splinter's review-loop cap (8 rounds unless a BLOCKER is open). No BLOCKER was
+ever raised. Round 6 had converged; CI then went red on the phone's room check (a pinned selector order), and the fix
+reopened the loop for rounds 7 and 8, whose WARNINGs are all fixed. Their remaining NITs go to a follow-up card.
+**Total findings:** 0 BLOCKERs, 13 WARNINGs, 0 CONVENTIONs, 19 NITs
 
-Validation: tools/pre-pr.sh at c8b1ecdb29 (the tree this proof covers; f7e11564b2 after it is an empty commit carrying
-the browser-check trailers): 4520 tests, 4514 pass, 0 fail, 6 skipped; the guards green; the two browser-check gates red
-for want of trailers, then green on both with them (rerun by hand at f7e11564b2). Mutants: the old page fails all 4
-first tests; dropping the stand-in mark reds 3 of 9; dropping .msg-ext-as from the copy list reds 1.
+Validation: tools/pre-pr.sh at 7f43872d95: 4514 pass, 0 fail, both browser-check gates green; ios.board-parity-7084 25/25
+with the room check run (29 s); web.invitedas-guestwalk 9/9; mutants: the search prose back reds 1, the agent stand-in
+back reds 1.
 
 ### Per-Iteration Breakdown
 
@@ -75,3 +75,20 @@ first tests; dropping the stand-in mark reds 3 of 9; dropping .msg-ext-as from t
 ### Deferred
 - Settings' blocked list name (server.js) --> kosmos#10503, next on this owner's list.
 - The other deferrals are listed per iteration above, each with its reason.
+
+#### Iteration 7 (after the CI fix 37cf2fcbe4: ".msg-ext-tag, .msg-ext-unv," kept whole for the phone's pin)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [WARNING] web/index.html:88574 - search matched the explanation line ("you" found every labelled row) --> FIXED (d7b411a276, name and label only; control)
+- [WARNING] web/index.html:88574 - named senders skipped pjNameOf, which the phone mirrors --> FIXED (d7b411a276)
+- [WARNING] Blocked list stores the sender's claim while the toast names the label --> ROUTED (kosmos#10503, server side, in progress)
+- [NIT] dead out.name fallback in the toast --> FIXED; [NIT] pjReplyWho/quote do not reach outside rows --> no change
+
+#### Iteration 8 (the cap)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [WARNING] web/index.html:87092 - the toast capitalised typed names --> FIXED (3a4c428dff; stand-ins written out after the open-sentence guard)
+- [WARNING] web/index.html:88578 - search skipped pjNameOf when a typed name equalled the label --> FIXED (3a4c428dff)
+- [WARNING] web/index.html:88344 - an unnamed agent was stood in for as "the name you gave them" --> FIXED (3a4c428dff, xWho arm + mutant)
+- [NIT] assertion messages read inverted --> no change (failure messages, the file's convention)
+- [NIT] Copy tested by source pin --> FOLLOW-UP card; [NIT] X_JOINED_FALLBACK coupling --> FIXED (commented beside the constant)
