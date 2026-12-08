@@ -131,13 +131,16 @@ function rootsFor(input) {
   // kosmos#10517: the board's rooms and direct messages, named file by file from the data root (engine/backupboard.js).
   // The data root is protected as a FOLDER, so it is never a folder root; this root takes only the allowlisted files in
   // it, and like the transcript roots it is not put through the protection check. It is taken as backupboard built it,
-  // never from a caller's own list, so a test or another caller cannot widen it past the allowlist.
+  // never from a caller's own names, so a test or another caller cannot widen it past the allowlist. Its folder is the
+  // caller's: inputsHere gives the data root. lineBlocks: its logs are scanned a line block at a time (backupsnapshot),
+  // since a room log is never rotated and outgrows the whole-file scan's cap (review 1).
   if (input.board && typeof input.board === 'object') {
     try {
       const b = require('./backupboard');
       const only = Array.isArray(input.board.only) ? input.board.only.filter((x) => b.allowed(x)) : [];
       if (input.board.name === b.ROOT_NAME && typeof input.board.path === 'string' && path.isAbsolute(input.board.path) && only.length) {
-        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only });
+        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: true });
+        if (input.board.cut) left.push({ what: 'some of the rooms\' attachments', why: 'there were more files than one backup takes' });
       }
     } catch { left.push({ what: 'the rooms and direct messages', why: 'they could not be listed' }); }
   }
@@ -339,8 +342,17 @@ function inputsHere(deps = {}) {
   const winAppData = process.platform === 'win32' ? [path.join(process.env.USERPROFILE || require('os').homedir(), 'AppData')] : [];
   const protect = [store.ROOT, ...claudeRoots, geminiHome, codexHome, agentGeminiHome, agentCodexHome, ...accountDirs, ...hidden, ...winAppData]
     .filter((x) => typeof x === 'string' && x).map((x) => path.resolve(x));
+  // kosmos#10517: the rooms and direct messages, only for a backup whose accepted words name them (deps.withBoard, from
+  // startWorld). Never for the other callers of inputsHere (the data export, a handover's pack: review 1), which keep
+  // what they took before. The projects folder is recorded beside them first, so a restore can point each room home.
   let board = null;
-  try { board = (deps.boardRoot || require('./backupboard').rootFor)(store.ROOT); } catch { board = null; }   // kosmos#10517
+  if (deps.withBoard === true) {
+    try {
+      const bb = require('./backupboard');
+      if (projectsDir) bb.writeOrigin(store.ROOT, projectsDir);
+      board = (deps.boardRoot || bb.rootFor)(store.ROOT);
+    } catch { board = null; }
+  }
   return { workersDir: create.WORKERS_DIR, projectsDir, agents, projects, sessions, protect, protectIncomplete, board };
 }
 
@@ -370,7 +382,10 @@ function startHere() { return startWorld({ stage: 'agy', run: (input) => require
    the company's took never carries over, and its own stage folder, since each tick clears its folder. */
 function startPersonal() {
   const pb = () => require('./personalbackup');
-  return startWorld({ stage: 'agy-personal', label: 'personal backup', run: (input) => pb().runJob(input), enrolled: () => pb().mayBackUp() });
+  // kosmos#10517: the rooms go only under accepted words that name them (personalbackup.wordsNameRooms). A company's
+  // backup does not take them: no company restore puts them back yet, and its words do not name them.
+  return startWorld({ stage: 'agy-personal', label: 'personal backup', run: (input) => pb().runJob(input), enrolled: () => pb().mayBackUp(),
+    withBoard: () => pb().wordsNameRooms() });
 }
 function startWorld(mode) {
   // kosmos#5883 slice 3: Antigravity conversations are live SQLite files, copied whole into a staging folder under
@@ -391,7 +406,9 @@ function startWorld(mode) {
       } finally { agy.clearStage(stageDir()); }
     },
     roots: () => {
-      const input = inputsHere();
+      let withBoard = false;
+      try { withBoard = typeof mode.withBoard === 'function' && mode.withBoard() === true; } catch { withBoard = false; }
+      const input = inputsHere({ withBoard });
       lastAgents = (input.agents || []).map((a) => ({ dir: a.dir, seg: rootSegment(a.id) })).filter((a) => a.seg);
       return rootsFor(input);
     },

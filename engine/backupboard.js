@@ -9,11 +9,18 @@
  * the whole root minus a list of secrets, which takes any secret nobody remembered to list. Design: #10517 comment
  * 7526444008.)
  *
- *   rootFor(dataRoot)            the backup root `board`: { name, path, optional, only } naming each allowed file
- *                                that is a plain file (never a link), or null when there is none
+ *   rootFor(dataRoot)            the backup root `board`: { name, path, optional, only, cut? } naming each allowed
+ *                                file that is a plain file (never a link), or null when there is none; `cut` when
+ *                                more were there than one backup takes
  *   allowed(rel)                 whether a '/'-separated path inside the root is one of them; the restore asks it of
  *                                every file again, because a snapshot's paths are chosen by whoever made it
- *   repointProjects(text, dir)   projects.json with each room's folder pointed at its restored copy in `dir`
+ *   wordsName(backsUp)           whether accepted backup words name the rooms. The coordinator takes an upload only
+ *                                under the exact words the person accepted, and they name what is sent, so the rooms
+ *                                are sent only once the words say so (review 1)
+ *   writeOrigin(dataRoot, dir)   records where this computer's projects folder is, in ORIGIN, so a restore can point
+ *                                each room at its own restored folder exactly (review 1: matching by name alone could
+ *                                hand one room another's folder)
+ *   repointProjects(text, o)     projects.json with each room's folder pointed at its restored copy
  *
  * Not here yet (slice 2): settings, the person's own record, agent profiles. Never here: keys, sign-ins, pairing,
  * board.token, the backup's own state, shared rooms' links (bound to this account and computer).
@@ -30,7 +37,14 @@ const FILES = Object.freeze([
   'messages.ids.jsonl',   // the ids already used, so a restored board never reuses one
   'room-seen.json',       // which room posts the person has read
   'dm-seen.json',         // which direct messages the person has read
+  'roomarchive.json',     // which stretch of each room the person archived (engine/roomarchive.js)
+  'backup-origin.json',   // ORIGIN: where the projects folder was, written for the restore (writeOrigin)
 ]);
+const ORIGIN = 'backup-origin.json';
+/* Where a room whose folder did not come back is pointed: a folder in the new Kosmos's projects folder that a restore
+   never makes, so the board shows the room as missing its folder. Never its old path: a restore onto the SAME computer
+   would otherwise have the restored room work in the original Kosmos's live folder (review 1). */
+const NOT_RESTORED = '.not-restored';
 const FOLDERS = Object.freeze([
   'chats',                // the person's thread with each agent, and per-room ones (engine/chat.js DIR)
   'task-chats',           // each task's conversation
@@ -53,11 +67,12 @@ function allowed(rel) {
 /* Plain files only: a link is never followed (it could name anything on the computer), and a folder that is a link is
    not walked. */
 function walk(dir, rel, depth, out) {
-  if (depth > MAX_DEPTH || out.length >= MAX_FILES) return;
+  if (depth > MAX_DEPTH) return;
+  if (out.length >= MAX_FILES) { out.cut = true; return; }
   let names;
   try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
   for (const e of names) {
-    if (out.length >= MAX_FILES) return;
+    if (out.length >= MAX_FILES) { out.cut = true; return; }
     const r = `${rel}/${e.name}`;
     if (e.isDirectory()) walk(path.join(dir, e.name), r, depth + 1, out);
     else if (e.isFile() && allowed(r)) out.push(r);
@@ -82,33 +97,72 @@ function rootFor(dataRoot) {
     if (f.includes('/')) { try { parentOk = fs.lstatSync(path.dirname(p)).isDirectory(); } catch { parentOk = false; } }
     if (st.isDirectory() && parentOk) walk(p, f, 1, only);
   }
-  return only.length ? { name: ROOT_NAME, path: real, optional: true, only: only.sort() } : null;
+  if (!only.length) return null;
+  return Object.assign({ name: ROOT_NAME, path: real, optional: true, only: [...only].sort() }, only.cut ? { cut: true } : {});
 }
 
-/* projects.json as restored, with each room's folder pointed at its copy in the new Kosmos's projects folder. A room's
-   folder is matched by the longest ending of its old path that names a folder there ("Fleet Builders", or
-   "clients/Acme"), so a projects folder anywhere on the old computer is found without knowing where it was. A room
-   whose folder was not restored keeps its old path; the board shows it as missing its folder. Returns { text, moved }
-   or null when the text is not a projects file this can read (it is then restored as it was). */
-function repointProjects(text, projectsDir) {
+function wordsName(backsUp) {
+  return Array.isArray(backsUp) && backsUp.some((l) => typeof l === 'string' && /\brooms?\b/i.test(l));
+}
+
+/* ORIGIN, rewritten only when it changes (the hourly backup must not touch the data root for nothing). The projects
+   folder as Kosmos records it and as the disk spells it: a room's folder is recorded either way. Never throws. */
+function writeOrigin(dataRoot, projectsDir) {
+  try {
+    if (typeof projectsDir !== 'string' || !path.isAbsolute(projectsDir)) return;
+    let real = projectsDir;
+    try { real = fs.realpathSync.native(projectsDir); } catch { /* as given */ }
+    const text = JSON.stringify({ projectsDir, projectsReal: real });
+    const file = path.join(dataRoot, ORIGIN);
+    let was = null;
+    try { was = fs.readFileSync(file, 'utf8'); } catch { /* none yet */ }
+    if (was === text) return;
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch { /* the restore then points rooms at their restored copies only when they were kept elsewhere */ }
+}
+
+/* Inside, by path parts (a recorded folder may use either separator: it came from another computer). */
+function under(folder, root) {
+  if (typeof folder !== 'string' || typeof root !== 'string' || !root) return null;
+  const f = folder.split(/[\\/]+/).filter(Boolean), r = root.split(/[\\/]+/).filter(Boolean);
+  if (f.length <= r.length || r.some((x, i) => x !== f[i])) return null;
+  const rest = f.slice(r.length);
+  return rest.some((x) => x === '.' || x === '..') ? null : rest;
+}
+
+/* projects.json as restored, each room's folder pointed at its restored copy (review 1: exact, never by name alone):
+   - under the old projects folder (ORIGIN): the same place under the new projects folder;
+   - a room kept outside it: its own `elsewhere/<segment>` root, in the restore folder of the new Kosmos;
+   - anything else, and a folder two rooms would share: NOT_RESTORED, so the board shows it as missing its folder.
+   o: { projectsDir, restoreDir, origin ({ projectsDir, projectsReal } or null), segment(id) -> the root segment }.
+   Returns { text, moved, missing } or null when the text is not a projects list (it is then restored as it was). */
+function repointProjects(text, o) {
   let data;
   try { data = JSON.parse(text); } catch { return null; }
   if (!Array.isArray(data)) return null;   // projects.writeAll writes the list itself
-  const list = data;
-  let moved = 0;
-  for (const p of list) {
+  const isDir = (p) => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } };
+  const origin = o.origin && typeof o.origin === 'object' ? o.origin : {};
+  const taken = new Set();
+  let moved = 0, missing = 0;
+  for (const p of data) {
     if (!p || typeof p.folder !== 'string' || !p.folder) continue;
-    const parts = p.folder.split(/[\\/]+/).filter(Boolean);
-    let best = null;
-    for (let k = 1; k <= parts.length; k++) {
-      const tail = parts.slice(parts.length - k);
-      if (tail.some((x) => x === '.' || x === '..')) break;
-      const cand = path.join(projectsDir, ...tail);
-      try { if (fs.lstatSync(cand).isDirectory()) best = cand; } catch { /* not this one */ }
+    let to = null;
+    const rest = under(p.folder, origin.projectsDir) || under(p.folder, origin.projectsReal);
+    if (rest && o.projectsDir) to = path.join(o.projectsDir, ...rest);
+    else if (o.restoreDir && typeof p.id === 'string') {
+      let seg = null;
+      try { seg = o.segment(p.id); } catch { seg = null; }
+      if (seg) to = path.join(o.restoreDir, 'elsewhere', seg);
     }
-    if (best && best !== p.folder) { p.folder = best; moved++; }
+    if (!to || !isDir(to) || taken.has(to)) {
+      to = path.join(o.projectsDir || o.restoreDir || '', NOT_RESTORED, String(p.id || 'room').replace(/[^A-Za-z0-9._-]+/g, '-'));
+      missing++;
+    } else { taken.add(to); moved++; }
+    p.folder = to;
   }
-  return { text: JSON.stringify(data, null, 2), moved };   // as projects.writeAll writes it
+  return { text: JSON.stringify(data, null, 2), moved, missing };   // as projects.writeAll writes it
 }
 
-module.exports = { ROOT_NAME, FILES, FOLDERS, allowed, rootFor, repointProjects };
+module.exports = { ROOT_NAME, ORIGIN, NOT_RESTORED, FILES, FOLDERS, allowed, rootFor, wordsName, writeOrigin, repointProjects };

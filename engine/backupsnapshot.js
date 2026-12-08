@@ -351,6 +351,32 @@ const UNNAMED_ROOT = 'a session folder';   // how an optional root with an unusa
    A name restore refuses (a Windows device name such as con or aux) would store files that can never come back; a name
    the deny-list refuses as a folder (secrets) would have every file read and then dropped; every stored path starts
    with the name, and every other name in a manifest is masked when it is secret-shaped. */
+/* kosmos#10517: scanFile over a JSON-lines buffer one block of whole lines at a time, each block at most maxText bytes,
+   with a turn for the event loop between blocks (the cap exists because one scan is synchronous and its memory grows
+   with the text: review 39's measures above). A JSON line holds no raw newline, so nothing a scan looks for spans two
+   blocks, and a cut at a newline byte never splits a UTF-8 character. Any block that would not be stored as it is
+   decides for the whole file; a line longer than the cap is skipped, as the whole file was before. */
+async function scanLineBlocks(rel, buf, maxText, pause) {
+  const parts = [];
+  const kinds = new Map();   // kind -> count, summed over the blocks (scanFile's redacted: [{ kind, count }])
+  let at = 0;
+  while (at < buf.length) {
+    let end = Math.min(buf.length, at + maxText);
+    if (end < buf.length) {
+      const nl = buf.lastIndexOf(0x0a, end - 1);
+      if (nl < at) return { action: 'skip', why: `a line longer than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` };
+      end = nl + 1;
+    }
+    await pause();
+    const d = scanFile(rel, buf.subarray(at, end));
+    if (d.action !== 'store') return d;
+    parts.push(d.data);
+    for (const r of d.redacted || []) if (r && r.kind) kinds.set(r.kind, (kinds.get(r.kind) || 0) + (Number(r.count) || 0));
+    at = end;
+  }
+  return { action: 'store', data: Buffer.concat(parts), redacted: [...kinds].map(([kind, count]) => ({ kind, count })) };
+}
+
 /* Whether any of `only` (paths relative to an outer root) is the folder `rel` (relative to the same root) or inside it.
    Folded to lower case, so it errs toward a conflict on a case-sensitive volume, never toward a file stored twice. */
 function namesInside(only, rel) {
@@ -394,7 +420,7 @@ function rootsOf(input) {
     if (r.only !== undefined && new Set(r.only).size > MAX_FILES && !r.optional) return `the root ${r.name} names more than ${MAX_FILES} files, more than one snapshot can list`;
     return null;
   };
-  const take = (r) => { names.push(r.name); out.push({ name: r.name, path: r.path, exclude: r.exclude, optional: r.optional === true, refused: r.refused, only: r.only === undefined ? undefined : [...new Set(r.only)] }); };
+  const take = (r) => { names.push(r.name); out.push({ name: r.name, path: r.path, exclude: r.exclude, optional: r.optional === true, refused: r.refused, only: r.only === undefined ? undefined : [...new Set(r.only)], lineBlocks: r.lineBlocks === true }); };
   for (const r of required) {
     if (!r) return 'each root needs a name';
     const p = problem(r);
@@ -534,7 +560,7 @@ async function listRoots(roots, fs, budgets, opts) {
       const near = roots[i].name ? nearOf(reals[i]) : '';
       const d = near ? pathDecision(near + f.path, f.compressedOk ? { compressedOk: true } : undefined) : { include: true };
       if (!d.include) { mySkips.push({ path: stored, why: d.why }); continue; }
-      mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }));
+      mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }, roots[i].lineBlocks === true ? { lineBlocks: true } : {}));
     }
     for (const x of got.skipped) mySkips.push(Object.assign({}, x, { path: pre(roots[i].name, x.path) }));
     const c = budgets ? budgets.cost(mine, mySkips) : null;
@@ -929,8 +955,13 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (!got.buf) { skip({ path: f.path, why: got.why }); continue; }
     // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
     if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
-    if (got.buf.length > maxText && looksLikeText(got.buf)) { skip({ path: f.path, why: `text larger than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` }); continue; }
-    const d = scanFile(f.path, got.buf);
+    let d;
+    if (got.buf.length > maxText && looksLikeText(got.buf)) {
+      // kosmos#10517: a room log (.jsonl in a root marked lineBlocks) is never rotated, so it outgrows the cap; it is
+      // scanned a block of whole lines at a time instead, each under the cap, with a turn between blocks.
+      if (!(f.lineBlocks && /\.jsonl$/i.test(f.path))) { skip({ path: f.path, why: `text larger than ${Math.round(maxText / 1024 / 1024)} MB, too large to scan safely` }); continue; }
+      d = await scanLineBlocks(f.path, got.buf, maxText, pause);
+    } else d = scanFile(f.path, got.buf);
     if (d.action !== 'store') { skip({ path: f.path, why: d.why || 'not stored' }); continue; }
     const data = d.data;
     // The reserve assumed at most twice the file's size; a copy past that would break the bound, so it is not stored.
