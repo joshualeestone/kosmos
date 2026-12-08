@@ -29,6 +29,13 @@
  *             PROCESS is up (remote.supervisorState), not by status(), whose `restarting`
  *             also covers the tunnel's own in-process reconnects; the supervisor is remote.js's
  *             ensure()/scheduleRestart, which already relaunches a dead tunnel
+ *   appLast   kosmos#10493: how the Mac app's LAST run ended, from the record it keeps in the Kosmos
+ *             home (app-last.json, written by native-app at its launch from the run before). Only
+ *             fixed values: exit clean | unclean; main ok | stalled-5s | stalled-30s | stalled-120s;
+ *             page ok | stalled; window own | other; sinceWake under-1m | under-10m | later | none;
+ *             at, a whole minute. A field off its list reads `unknown`; no file, or no valid exit,
+ *             sends no appLast at all. It is what tells a stuck app from a window with no way home
+ *             (#10445), which neither the board's check-ins nor anything else we hold can
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -192,6 +199,8 @@ function build(deps) {
       app,
       heal,
     };
+    const last = appLast(deps);
+    if (last) r.appLast = last;
     // The heal baseline travels WITH this report (not serialised): commitHeal(report) adopts the
     // one that was actually sent, whatever else build() was called for in between.
     Object.defineProperty(r, 'healBaseline', { value: proposedRestarts, enumerable: false });
@@ -217,6 +226,51 @@ function errorCode(because, on, exists, keyHeld) {
    it writes no failure (a coordinator or relay that accepts and never answers), so only its age
    tells it apart. Ten-minute reports see it on the first one past the mark. */
 const STUCK_DIALLING_MS = 5 * 60 * 1000;
+
+/* kosmos#10493: the Mac app's record of how its last run ended. Its file and every value are pinned
+   here and in native-app/main.swift (APP_LAST_FILE and its writer); the coordinator keeps the same
+   lists (kosmos-relay coordinator/src/macremote.rs). Read at most APP_LAST_MAX_BYTES, so a
+   corrupt or hostile file can cost nothing. */
+const APP_LAST_FILE = 'app-last.json';
+const APP_LAST_MAX_BYTES = 4096;
+const APP_LAST_VALUES = {
+  exit: ['clean', 'unclean'],
+  main: ['ok', 'stalled-5s', 'stalled-30s', 'stalled-120s'],
+  page: ['ok', 'stalled'],
+  window: ['own', 'other'],
+  sinceWake: ['under-1m', 'under-10m', 'later', 'none'],
+};
+/* `at` is seconds since 1970 on a whole minute, from 2026 (this field's year) to an hour past now. */
+const APP_LAST_AT_FLOOR = Date.UTC(2026, 0, 1) / 1000;
+function appLastFrom(text, nowMs) {
+  let o;
+  try { o = JSON.parse(text); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  if (!APP_LAST_VALUES.exit.includes(o.exit)) return null;
+  const r = {};
+  for (const [k, allowed] of Object.entries(APP_LAST_VALUES)) {
+    r[k] = typeof o[k] === 'string' && allowed.includes(o[k]) ? o[k] : 'unknown';
+  }
+  const ceiling = Math.floor(nowMs / 1000) + 3600;
+  r.at = Number.isInteger(o.at) && o.at % 60 === 0 && o.at >= APP_LAST_AT_FLOOR && o.at <= ceiling ? o.at : null;
+  return r;
+}
+/* The record, or null: not on a Mac, not the installed Kosmos (no home to read), no file, or no valid exit. */
+function appLast(deps) {
+  try {
+    if (deps && 'appLastText' in deps) return deps.appLastText == null ? null : appLastFrom(deps.appLastText, (deps.now || Date.now)());
+    const root = deps && deps.appLastRoot ? deps.appLastRoot
+      : (process.platform === 'darwin' ? require('./installroot').installRoot() : null);
+    if (!root) return null;
+    const fd = fs.openSync(path.join(root, APP_LAST_FILE), 'r');
+    try {
+      const buf = Buffer.alloc(APP_LAST_MAX_BYTES + 1);
+      const n = fs.readSync(fd, buf, 0, buf.length, 0);
+      if (n > APP_LAST_MAX_BYTES) return null;
+      return appLastFrom(buf.subarray(0, n).toString('utf8'), ((deps && deps.now) || Date.now)());
+    } finally { fs.closeSync(fd); }
+  } catch { return null; }
+}
 function stuckOr(code, remote) {
   if (code !== 'starting' || typeof remote.dialingForMs !== 'function') return code;
   const ms = remote.dialingForMs();
@@ -229,4 +283,4 @@ function commitHeal(report) {
   if (report && typeof report.healBaseline === 'number') lastRestarts = Math.max(lastRestarts, report.healBaseline);
 }
 
-module.exports = { build, commitHeal, tunnelState, classify, CODES, ENROL_FILES, STUCK_DIALLING_MS, resetForTests: () => { lastRestarts = 0; } };
+module.exports = { build, commitHeal, tunnelState, classify, CODES, ENROL_FILES, STUCK_DIALLING_MS, appLastFrom, APP_LAST_FILE, APP_LAST_VALUES, resetForTests: () => { lastRestarts = 0; } };
