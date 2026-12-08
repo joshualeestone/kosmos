@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: barekosmos-10451
-diff_hash: 81f475ad5b875e87fe007ca9432ad1758b63f82eefff53e79ecbfeb136b08c8f
+diff_hash: f234d652559d9fec49040d2aa52bc75d136110b6f9fa4a1dea2d4d0cdb49351b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T07:09:27Z
+timestamp: 2026-12-08T07:10:59Z
 iterations: 8
 converged: false
 ---
@@ -104,3 +104,5 @@ Round 8's fixes are tested (38 tests, mutants 44 to 49 red) and were not put to 
 ### After the cap
 
 CI on PR #10463 (Windows shard 1) found 17 arms of the new test file failing on a Windows host: Mac fixtures (launchd job files, symlinked CLIs, /bin/sh stand-ins). Test-only fix: each Mac arm skips through skipOnWin32 with its reason (kosmos#8378), and a new arm runs on every host and checks that off a Mac the full path is taught and nothing is looked up. No product line changed. Checked: 39 of 39 on this Mac, engine/windows-tests-1777.test.js green.
+
+That fix was reviewed in one blind round (sonnet): no BLOCKER, one WARNING (the host arm could not fail on Windows) --> FIXED: a setup that would give the bare word past the platform gate, Linux stood in on a Mac; the gate-removed mutant turns it red. 39 of 39.
