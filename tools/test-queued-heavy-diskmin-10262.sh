@@ -4,8 +4,10 @@
 # lib load with exit 3 and never reaches the real queue. That makes 7 (refused here) and 3 (went past) the two answers.
 # The floor is moved instead of the disk: a floor no disk can meet refuses, 0 turns the check off.
 # RUNNER_ENVIRONMENT is cleared for the arms that expect the check, since a GitHub-hosted runner skips it. HOME and
-# KOSMOS_RUN_MARKER_DIR sit inside this test's folder (review 1): a run that gets past the check takes the lib lock in
-# the marker dir before the lib load fails, and the real one is shared by every agent on the Mac.
+# KOSMOS_RUN_MARKER_DIR sit inside this test's folder (review 1), so nothing a run does can reach the real marker dir,
+# which every agent on the Mac shares. (Measured 12-08: a run past the check writes nothing there before the lib load
+# fails, because every queue mark and claim is a lib function. That is also why the 7 in arm 1 against the 3 in arm 2
+# shows a refusal comes before any mark: the lib is loaded after the check.)
 S=$(mktemp -d "${TMPDIR:-/tmp}/qh-diskmin-10262.XXXXXX") || exit 1
 trap 'rm -rf "${S:?}"' EXIT
 QH="$(cd "$(dirname "$0")" && pwd)/queued-heavy.sh"
