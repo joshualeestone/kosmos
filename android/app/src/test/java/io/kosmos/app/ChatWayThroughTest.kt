@@ -50,17 +50,13 @@ class ChatWayThroughTest {
         assertNull(Chat.wayThroughSpoken(Chat.WayThrough.PERMISSION, "Dana"))
     }
 
-    @Test fun theSpokenWordsAreTheWordsShownWithoutTheArrow() {
-        // Heard as seen: TalkBack's name is the line on screen, less the arrow drawn after it (as the iPhone's spoken
-        // words leave out its board icon).
-        for (way in listOf(Chat.WayThrough.ATTACHMENT, Chat.WayThrough.DRAFT)) {
-            for (open in listOf(false, true)) {
-                val spoken = Chat.wayThroughSpoken(way, "Dana")
-                assertEquals(Chat.wayThroughLine(way, "Dana", open), spoken)
-                assertFalse("the arrow is never spoken", spoken!!.contains(Chat.opensElsewhereMark))
-            }
-        }
+    @Test fun theArrowIsDrawnButNeverSpoken() {
+        // As the iPhone's spoken words leave out its board icon. (That the spoken words are the iPhone's own is pinned
+        // above, word for word.)
         assertEquals("↗", Chat.opensElsewhereMark)
+        for (way in listOf(Chat.WayThrough.ATTACHMENT, Chat.WayThrough.DRAFT)) {
+            assertFalse(Chat.wayThroughSpoken(way, "Dana")!!.contains(Chat.opensElsewhereMark))
+        }
     }
 
     // MARK: the way a row is shown as (a question the agent waits on can be shown as a permission)
@@ -118,7 +114,17 @@ class ChatWayThroughTest {
         // cleared (before it, the click's role and action would be cleared too).
         assertTrue("the name is set after the click, on the same element", name > click &&
             !b.substring(click, name).contains("Box(") && !b.substring(click, name).contains("Text("))
+        // The tap area is at least 48dp on that same element; the pill is drawn inside it at its own height.
+        val size = b.indexOf(".minimumInteractiveComponentSize()")
+        assertTrue("the tap area is at least the minimum, on the clickable element", size > name &&
+            !b.substring(name, size).contains("Box("))
         assertTrue("the arrow is drawn after the words", b.contains("Text(line + \" \" + Chat.opensElsewhereMark"))
+    }
+
+    @Test fun theEdgeIsTheIphonesLightOnlyHairline() {
+        // ChatView.swift's Palette.pillStroke: 0xe3e1dc in light, none in dark.
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFE3E1DC), io.kosmos.app.chat.ChatPalette(dark = false).pillStroke)
+        assertNull(io.kosmos.app.chat.ChatPalette(dark = true).pillStroke)
     }
 
     @Test fun onOpenBoardReachesTheRow() {
