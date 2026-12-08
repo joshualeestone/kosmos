@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: kosrefpipe-10464
-diff_hash: PENDING
+diff_hash: 50d62a8fe5bd7139c0b51c61d404dbc5aeaf505b9489fed9181a1971aefe289c
 validation: pre-pr.sh PASSED on fa37f30275 (6561 pass, 0 fail, 02:20 CST)
 subdir_audit: engine/kosmosrefused.js, engine/kosmosrefused-10464.test.js, engine/kosmosrefused-10454.test.js, .claude/plans/
-timestamp: 2026-12-08T08:16:02Z
+timestamp: 2026-12-08T11:25:57Z
 iterations: 8
 converged: false
 ---
@@ -46,3 +46,4 @@ kosmos subcommand only when bash would run nothing but kosmos. A missed notice i
 - Mutants: every fix had a deliberately broken version run against the tests; each turned a test red except three, stated as equivalent or subsumed: $-quote check (covered by the quote checks), raw-vs-unquoted assignment test (the allowlist reads raw text), and a per-stage whitespace check (removed as redundant).
 - Changes the base's behaviour on purpose: '<<E >>log.txt' and 'X=1 kosmos accounts' now read as null.
 - Tests: 37 pass across kosmosrefused-10464, kosmosrefused-10454 and the server test.
+- Rebased onto main a4ac847306 after #10465 merged (a4ac847306): clean; per-file patch ids equal the reviewed ones; the three refusal test files pass on the new base.
