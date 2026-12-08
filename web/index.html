@@ -70274,6 +70274,7 @@ function teamStepScratchLayout(scratch) {
   const pickOpt = document.getElementById('team-seeded-pick').parentElement;
   const chartMsg = document.getElementById('team-orgchart-msg');
   const chartOpt = document.getElementById('team-orgchart-opt');
+  // Moved only as the step opens (cstep('team') has one caller, chooseCreatePath), so focus is never inside them.
   if (scratch) pickOpt.before(chartMsg, chartOpt); else pickOpt.after(chartMsg, chartOpt);
   if (scratch) document.getElementById('cstep-team').dataset.scratch = '1';
   else delete document.getElementById('cstep-team').dataset.scratch;
@@ -70702,10 +70703,10 @@ async function loadRoles(initialMode, opening) {
     CREATE_MODELS = [];
     ROLES_FAILED = true;
     paintTeamOrgchartNote();
-    if (typeof teamPickLabel === 'function') setTimeout(teamPickLabel, 0);   // after the chart is hidden below
     ['pick-pm', 'pick-list', 'pick-own', 'pick-import', 'rolepick', 'importpick', 'team-orgchart-opt'].forEach((id) => {
       document.getElementById(id).hidden = true;
     });
+    teamPickLabel();   // the chart is hidden now, so the list's label drops its "Or"
     // Not `esc()`: this goes into textContent, which does its own escaping, so
     // escaping first renders an `&` in the error as a literal `&amp;`.
     msg.textContent = 'We could not read the list of roles, so there is nothing safe to choose from. (' + err.message + ')';
@@ -70797,7 +70798,7 @@ function paintPathOptions() {
 function paintTeamOrgchartNote() {
   const m = document.getElementById('team-orgchart-msg');
   const say = ROLES_FAILED && !OWN_ROLE
-    ? 'We could not load what uploading an org chart needs just now. Go back and choose Team again to try again.' : '';
+    ? 'We could not load what uploading an org chart needs just now. Go back and try again.' : '';
   m.textContent = say; m.hidden = !say;
 }
 
