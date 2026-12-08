@@ -28,15 +28,15 @@
  *   - for a caller that takes the day's hold (never one that asks FRESH_MS: letting in a device, what outlives the window);
  *   - never on a time-bounded route (server.js asks for none of those here).
  * The cookie's own life is longer than the trust (COOKIE_MAX_AGE_S), so the server's record is what ends it. What ends it
- * early: thirty days unused; the Remove button on this computer's Devices list, forgetting this computer, or signing
+ * early: thirty days unused; resetting the second step; the Remove button on this computer's Devices list, forgetting this computer, or signing
  * it in to an account, each of which forgets every trusted browser (forgetTrusted; windows that already typed a code
  * keep their own day, as before); a new code typed in a trusted browser, which ends its previous cookie's trust;
  * and, at the gate, Sign out everywhere or removing the laptop, after which no window from it is let in until it signs in
  * again with its second step.
  *
  * Remembered beside two things, and both must match: the gate's own id for the session (SESSION_HEADER, which the gate
- * writes over any visitor's copy) and a random value only this browser holds (an HttpOnly cookie). In memory only: a
- * restart asks again. What a raised session may do is server.js's decision (never a time-bounded route).
+ * writes over any visitor's copy) and a random value only this browser holds (an HttpOnly cookie). The raised session
+ * itself is in memory only, so a restart drops it; the trusted browser below is kept on disk. What a raised session may do is server.js's decision (never a time-bounded route).
  */
 const crypto = require('node:crypto');
 const path = require('node:path');
@@ -58,6 +58,7 @@ const VERIFY = '/v1/mac/step-up/verify';
 
 const raised = new Map();    // session id -> { hash, at, until }
 let trusted = null;          // cookie hash (hex) -> { at: when trusted, last: last use, saved: last written }; read on first use
+let forgets = 0;             // bumped by forgetTrusted, so a code checked across a forget does not trust its browser
 const pending = new Map();   // session id -> { challenge, second, sentTo, until }
 const busy = new Set();      // session ids with a start or a verify out
 
@@ -127,6 +128,7 @@ function trustedNow(cookie, now) {
 }
 /* Forget every trusted browser: removing a device on this computer ends them all (server.js). */
 function forgetTrusted() {
+  forgets += 1;
   trusted = new Map();
   try { fs.rmSync(trustedFile(), { force: true }); } catch (e) { process.stderr.write('stepup: could not remove the trusted browsers file (' + String(e && e.message) + ')\n'); saveTrusted(); }
 }
@@ -205,6 +207,7 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
   if (!kept || !(kept.until > now())) { pending.delete(sid); return { ok: false, because: 'That code has expired. Ask for a new one.', over: true }; }
   if (busy.has(sid)) return { ok: false, because: WAIT, over: false };
   busy.add(sid);
+  const forgetsBefore = forgets;
   try {
     const r = await macRequest('POST', VERIFY, { challenge: kept.challenge, code: typed });
     if (!r || !r.ok) return { ok: false, because: refusedWords(r), over: false };
@@ -222,7 +225,9 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
     // replaced by the new one, so its trust ends here (a copy of the old cookie must not outlive the browser's own).
     const before = cookieOf(headers);
     if (before) untrust(hashOf(before).toString('hex'));
-    trust(hashOf(value).toString('hex'), now());
+    // A forget while the code was being checked (Remove, Forget, a new account, a second-step reset) wins: this window
+    // keeps its own day, and the browser is not trusted.
+    if (forgets === forgetsBefore) trust(hashOf(value).toString('hex'), now());
     return { ok: true, cookie: setCookie(value) };
   } catch { return { ok: false, because: UNREACHED, over: false }; } finally { busy.delete(sid); }
 }
