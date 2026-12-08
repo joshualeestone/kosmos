@@ -72,4 +72,8 @@ test('kosmos#10421: the guide gives a claim\'s exit statuses, 4 for someone else
   assert.match(text, /0 the post is yours, 4 it is someone else's/);
   assert.match(text, /`--release` and `--status` never exit 4/);
   assert.match(text, /`--status` exits 1 when Kosmos was too slow/);
+  assert.match(text, /3 Kosmos was too slow to answer \(the claim may or may not have landed/);
+  assert.match(text, /2 a mistake in the command, 1 any other failure/);
+  assert.match(text, /Under `--say`, 4 means what it does for a plain claim, and nothing was posted/);
+  assert.match(text, /a 3 included, can come from the claim or from the post after it/);
 });
