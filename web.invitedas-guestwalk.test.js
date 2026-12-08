@@ -43,12 +43,13 @@ function pjRoomRow() {
   return new Function(
     'document', 'window', 'navigator', 'fetch', 'setInterval', 'setTimeout',
     'clearInterval', 'EventSource', 'location', 'localStorage',
-    src[1] + '\nreturn pjRoomRow;',
+    src[1] + "\nreturn { pjRoomRow, xWho, xReportBody };",
   )(document, window, {}, () => new Promise(() => {}), () => 0, () => 0, () => {},
     function EventSource() {}, window.location, window.localStorage);
 }
 
-const row = pjRoomRow();
+const PAGE_FNS = pjRoomRow();
+const row = PAGE_FNS.pjRoomRow;
 const ext = (o) => row(Object.assign({ kind: 'external', id: 'x-abffd3b8-95a0-46d6-9f7c-5add8129fba7', fromKind: 'person',
   text: 'Hello from the guest walk', at: '2026-12-08T15:50:57.110Z', external: true, project: 'p1' }, o), { id: 'p1', agents: [] });
 const name = (html) => (html.match(/<b class="msg-nm">([^<]*)<\/b>/) || [])[1];
@@ -59,7 +60,7 @@ test('a guest with no name of their own shows under the owner\'s label, with no 
   assert.doesNotMatch(html, /someone who joined/, 'the fallback still shows');
   assert.doesNotMatch(html, /msg-ext-as/, 'the label is drawn twice');
   assert.match(html, /aria-label="Report this message from Guest walk tester"/, 'Report does not name the label');
-  assert.match(html, /<div class="msg-av ext-av" aria-hidden="true">G[A-Z]?<\/div>/, 'the disc is not the label\'s initials');
+  assert.match(html, /<div class="msg-av ext-av" aria-hidden="true">G<\/div>/, 'the disc is not the label\'s initials');
 });
 
 test('a guest who gave a name keeps it, with the owner\'s label beside it', () => {
@@ -83,4 +84,28 @@ test('with no invited_as (a guest\'s own board, an older board, an unmatched sta
   }
   assert.equal(name(ext({})), 'Someone outside');
   assert.equal(name(ext({ invited_as: 'Scout' })), 'Scout', 'no name at all: the label');
+});
+
+test('Report and Block on the row name the person the row names', () => {
+  const html = ext({ from: 'Dana Ruiz', invited_as: 'Scout' });
+  assert.match(html, /aria-label="Report this message from Dana Ruiz"/);
+  assert.match(html, /aria-label="Block Dana Ruiz"/);
+  assert.match(ext({ from: 'someone who joined', invited_as: 'Scout' }), /aria-label="Block Scout"/);
+});
+
+test('xWho: the one rule the row and the Block dialog share', () => {
+  const { xWho } = PAGE_FNS;
+  assert.deepEqual(xWho({ from: 'someone who joined', invited_as: 'Scout' }, 'this person'), { who: 'Scout', as: 'Scout' });
+  assert.deepEqual(xWho({ from: '  ', invited_as: 'Scout' }), { who: 'Scout', as: 'Scout' });
+  assert.deepEqual(xWho({ from: 42, invited_as: 'Scout' }), { who: 'Scout', as: 'Scout' });
+  assert.deepEqual(xWho({ from: 'Dana Ruiz', invited_as: 'Scout' }), { who: 'Dana Ruiz', as: 'Scout' });
+  assert.deepEqual(xWho({ from: 'someone who joined' }, 'this person'), { who: 'someone who joined', as: '' });
+  assert.deepEqual(xWho({}, 'this person'), { who: 'this person', as: '' });
+  assert.deepEqual(xWho(null), { who: 'Someone outside', as: '' });
+});
+
+test('the Report mail keeps the sender\'s own name, never the owner\'s private label', () => {
+  const body = PAGE_FNS.xReportBody({ id: 'x-1', from: 'someone who joined', invited_as: 'Scout', text: 'hi', at: 't' }, 'p1', 'P', '');
+  assert.match(body, /^From: someone who joined$/m);
+  assert.doesNotMatch(body, /Scout/);
 });
