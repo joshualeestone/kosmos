@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          WAIT_TRIES: 36      # asked every 5 seconds, 3 minutes in all: for route's answer, for a stopped run, and for the run started again
+          WAIT_TRIES: 36      # asked every 5 seconds, 3 minutes in all, each: route's answer, a run being stopped, the UI test jobs settling, and the look after a start
           WAIT_SLEEP: 5
           SETTLE_TRIES: 6     # after route ends, a UI build still listed queued is asked about this many times more
           NONE_TRIES: 6       # a label put on in the seconds after a push: the head's run may not be listed yet
@@ -108,17 +108,23 @@ jobs:
           # kosmos#9889: the UI TEST jobs of the run's latest attempt, as one word. A green UI build says only that the
           # tests could start: a run stopped after it has a green build and test jobs that tested nothing (seen
           # 2026-12-08 on three pull requests, where this job then said "nothing to start").
-          #   going: one is queued or running.
+          #   going: one is queued or running, and none was cancelled.
+          #   stopping: one is queued or running BESIDE a cancelled one: a run in the middle of being stopped. Waited
+          #     for; it is never read as "being tested". (An attempt started by "Re-run failed jobs" lists no
+          #     cancelled job beside the ones going: measured on two such attempts.)
           #   stopped: none is going and one was cancelled ("Re-run failed jobs" runs those again; measured). A job
           #     that ran into its time limit is listed as cancelled too, so the label runs that one again as well:
           #     the label is somebody asking for the UI on this head, and that job gave no verdict.
           #   ran: none is going or cancelled, and one ended RED (a verdict, whatever the others are), or every one
           #     listed ended green. How many are listed is not counted: the halves may change.
-          #   unstarted: none is going, cancelled or red, and one was skipped or none is listed (the run was stopped
-          #     before they were made): only "Re-run all jobs" is known to make them.
+          #   unstarted: the run was stopped before the test jobs were made, so only "Re-run all jobs" is known to
+          #     make them. GitHub lists such a job under its name as written in ios.yml, the matrix part not filled in
+          #     (a dollar sign and two braces; measured on a run stopped early, where it reads cancelled): a name
+          #     like that is "unstarted" whatever its result. So is: none going, cancelled or red, and one skipped
+          #     or none listed.
           #   odd: anything else (a conclusion this does not know). Never read as tested.
           teststate() { gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -F per_page=100 \
-                        --jq '[.jobs[] | (.name // "") as $n | select(($n | startswith("ui tests (sample board)")) or ($n | startswith("uikit list (sample board)"))) | (.conclusion // .status // "")] | if any(.[]; . == "queued" or . == "in_progress" or . == "waiting" or . == "pending" or . == "requested") then "going" elif any(.[]; . == "cancelled") then "stopped" elif any(.[]; . == "failure") then "ran" elif length == 0 or any(.[]; . == "skipped") then "unstarted" elif all(.[]; . == "success") then "ran" else "odd" end' 2>/dev/null; }
+                        --jq '[.jobs[] | (.name // "") as $n | select(($n | startswith("ui tests (sample board)")) or ($n | startswith("uikit list (sample board)"))) | {n: $n, c: (.conclusion // .status // "")}] as $t | [$t[].c] as $c | if any($c[]; . == "queued" or . == "in_progress" or . == "waiting" or . == "pending" or . == "requested") then (if any($c[]; . == "cancelled") then "stopping" else "going" end) elif any($t[]; .n | contains("$" + "{{")) then "unstarted" elif any($c[]; . == "cancelled") then "stopped" elif any($c[]; . == "failure") then "ran" elif ($c | length) == 0 or any($c[]; . == "skipped") then "unstarted" elif all($c[]; . == "success") then "ran" else "odd" end' 2>/dev/null; }
           w1() { echo "${1%% *}"; }; w2() { local r="${1#* }"; echo "${r%% *}"; }; w3() { echo "${1##* }"; }
           ended() { case "$1" in success|failure|cancelled|skipped|timed_out|neutral|action_required|stale) return 0 ;; esac; return 1; }
           # Did route SAY it skips the UI jobs? Its own notice, read from its job's annotations: the one answer that
@@ -164,7 +170,7 @@ jobs:
               # The UI build is green: did the tests it built for run? Stopped or never made, they are started below.
               tests=$(teststate) || tests=''
               n=0
-              while { [ "$tests" = stopped ] || [ "$tests" = unstarted ]; } && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do   # a run being stopped, or test jobs not made yet: wait
+              while { [ "$tests" = stopped ] || [ "$tests" = unstarted ] || [ "$tests" = stopping ]; } && [ "$status" != completed ] && [ "$n" -lt "$WAIT_TRIES" ]; do   # a run being stopped, or test jobs not made yet: wait
                 sleep "$WAIT_SLEEP"; n=$((n + 1))
                 status=$(runstatus) || status=''
                 tests=$(teststate) || tests=''
@@ -173,6 +179,8 @@ jobs:
                 going) [ "$status" != completed ] || { echo "::error::$unread"; exit 1; }   # a finished run with a job still going is not a list to act on
                   say "nothing to start: the ios run for this head ($id) has its UI jobs already (UI build $ui, UI tests $tests). kosmos#9889"; exit 0 ;;
                 ran) say "nothing to start: the ios run for this head ($id) has its UI jobs already (UI build $ui, UI tests $tests). kosmos#9889"; exit 0 ;;
+                stopping) [ "$status" != completed ] || { echo "::error::$unread"; exit 1; }   # a finished run with a job still going is not a list to act on
+                  echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) is being stopped (a UI test job is still listed beside cancelled ones) and had not ended in time. Take the label off and put it on again in a few minutes. kosmos#9889"; exit 1 ;;
                 stopped|unstarted) [ "$status" = completed ] || { echo "::error::UI JOBS NOT STARTED: the ios run for this head ($id) has a green UI build and UI test jobs that are not running, and the run had not ended in time (or its status could not be read). Take the label off and put it on again in a few minutes. kosmos#9889"; exit 1; } ;;
                 odd) echo "::error::UI JOBS NOT STARTED: a UI test job of the ios run for this head ($id) ended in a way this job does not know, so it is read neither as tested nor as stopped. $byhand"; exit 1 ;;
                 *) echo "::error::$unread"; exit 1 ;;
