@@ -21,6 +21,7 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  _bareForTest: 'test seam (kosmos#10451): engine/clipath.js asks a login shell in the background whether the bare kosmos runs the same file, and caches the answer; engine/clipath-bare-10451.test.js answers in its place and clears the cache, so no real shell starts',
   forgetForTests: 'test seam (kosmos#9838 slice 2a): engine/tunnelstate.js keeps, for the life of the process, that the Cloud state folder held an identity; engine/tunnelstate-9838.test.js clears it so each arm reads the disk again.',
   importsFromForTests: 'test seam (kosmos#10240): engine/importsfrom.js answers the agent page through fromHomeInstructions (engine/create.js importsFromHome); engine/importsfrom.test.js reads its counters, moves its clock and time budget, and asks homeImportTargets for the set of imported files directly.',
   _pasteForTest: 'test seam (kosmos#9486 slice 15): engine/chat.js pastes a line into a pane through pasteWire, pasteWireAsync and their steps; engine/chat.asyncpaste-9486.test.js drives them with a recording tmux to show the async paste keeps the same steps and order as the sync one. Production calls them inside the send path, never through this object.',
