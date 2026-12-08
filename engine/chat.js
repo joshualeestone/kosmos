@@ -5864,6 +5864,20 @@ function dmStandingQuestionNote(question, opts) {
   const chars = Array.from(words);
   const snippet = chars.length > DM_QUESTION_SNIPPET ? chars.slice(0, DM_QUESTION_SNIPPET).join('').trimEnd() + '…' : words;
   if (!snippet) return '';
+  /* kosmos#10453: the same note for the person's NEW POST in a project room the agent is in (messages.js
+     standingQuestionAsks). A room post may be about something else or meant for another member, so the words say
+     where it came from, and "does not" asks nothing more of the agent: a room is not a conversation with it. */
+  if (opts && opts.room === true) {
+    const q = snippet.replace(/"/g, '\'');
+    if (opts.held === true) {
+      return ' [kosmos] you held a question until this person was back, and they just posted in this room: "' + q + '".'
+        + ' If this post answers it, act on the answer and run: kosmos report clear.'
+        + ' Otherwise ask it now (run kosmos report needs_you again without --held), unless they said to keep holding.';
+    }
+    return ' [kosmos] your question to this person is still open on the board: "' + q + '".'
+      + ' If this post answers it, act on the answer and run: kosmos report clear.'
+      + ' If it does not, leave it open: nothing more is needed.';
+  }
   /* #7915: the agent held this question until the person was back (`kosmos report needs_you --held`). A message from them
      is the sign they are back, but only the agent can read whether they also said to keep holding. */
   if (opts && opts.held === true) {

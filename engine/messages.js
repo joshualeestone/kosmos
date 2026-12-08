@@ -3058,6 +3058,39 @@ function personNote(word, wokeNone) {
     : 'This post names ' + w + ', the person who runs this computer, who is not a member of this room; they see it when they read the room. ' + PERSON_REACH;
 }
 
+/* kosmos#10453: an agent's reported "needs you" question went stale when the person answered it with a new post in the
+   room, not in the direct conversation (where #5943 already asks). For each member the person's post is going to, an
+   open reported question becomes one sentence after the post: does this answer it? Kosmos never clears it: only the
+   agent can read whether the post was the answer.
+   - Only a question the agent REPORTED and that waits on a person: never a permission wait a hook filed (answered on
+     its screen), never one whose run start is not known (askedAt), and never one with no words.
+   - Only in the question's own room. A question that names ANOTHER project is asked nothing here. One that names no
+     project is asked in whichever room the person posts in: it has no room of its own, and missing it is the stale
+     marker this card is about.
+   - Not when the post is a reply to that member's own post: the person answered the agent directly, as before.
+   - ONCE per question, shared with the direct conversation's note (chat.dmQuestionTold: the agent and when it asked,
+     and again after six hours), so a busy room does not ask at every post, and a question already asked about in the
+     direct conversation is not asked about again here.
+   Returns { <member>: { askedAt, note } }. Never throws: a report that cannot be read asks nothing. */
+function standingQuestionAsks({ projectId, to, answered, nowMs }) {
+  const out = {};
+  let selfreport;
+  try { selfreport = require('./selfreport'); } catch { return out; }
+  for (const name of Array.isArray(to) ? to : []) {
+    try {
+      if (answered && answered.operator !== true && answered.from === name) continue;
+      const r = selfreport.read(name);
+      if (!r || r.found !== true || r.state !== 'needs_you' || selfreport.isAutoPermissionWait(r) || !r.askedAt) continue;
+      if (typeof r.project === 'string' && r.project && r.project !== projectId) continue;
+      if (chat.dmQuestionTold(name, r.askedAt, nowMs)) continue;
+      const words = r.because || (r.held === true ? (r.on || (r.owner ? 'a question for ' + r.owner : null)) : null);
+      const note = chat.dmStandingQuestionNote(words, { held: r.held === true, room: true });
+      if (note) out[name] = { askedAt: r.askedAt, note };
+    } catch { /* this member is asked nothing */ }
+  }
+  return out;
+}
+
 function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, check, holdUnreached }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
@@ -3800,8 +3833,13 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      was typed to. A post held for a member (roomhold) is told later from the post itself, without the trailer, so the
      clause never goes stale in a queue; that member's answer just stays open. */
   const holdAnswered = operator === true ? require('./holdtold').noteAnswered({ via: 'room', projectId, text: stored, to: recipients }) : [];
+  /* kosmos#10453: and whether it answers a member's open reported question (standingQuestionAsks), on the same trailer,
+     marked told once the post is recorded and only for a member it was typed to now. A post held for a member loses
+     the trailer, as above, so that member is asked at the person's next post instead. */
+  const questionAsks = operator === true ? standingQuestionAsks({ projectId, to: recipients, answered }) : {};
   const trailerFor = (name) => {
-    const extra = holdAnswered.length ? require('./holdtold').clauseFor(holdAnswered, name) : '';
+    const extra = (holdAnswered.length ? require('./holdtold').clauseFor(holdAnswered, name) : '')
+      + (Object.prototype.hasOwnProperty.call(questionAsks, name) ? questionAsks[name].note : '');
     return typeof trailer === 'string' ? trailer + extra : extra || undefined;
   };
 
@@ -4186,6 +4224,11 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       ...(attachment && typeof attachment === 'object' && typeof attachment.id === 'string' ? { attachment } : {}),
       ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) });
     PENDING_POSTS.delete(id);   // kosmos#8165: recorded now; an unrecorded one stays pending (it was delivered)
+    /* kosmos#10453: once per question, and only for a member the sentence was typed to now (placed), as the direct
+       conversation marks it: one it did not reach is asked at the person's next post. */
+    for (const n of Object.keys(questionAsks)) {
+      if (outcomes[n] === chat.DELIVERY.PLACED) { try { chat.markDmQuestionTold(n, questionAsks[n].askedAt); } catch { /* asked again next time */ } }
+    }
     /* kosmos#8259: an agent's post naming one of its for-you holds has told the person; the person's answered the holds
        it asked about (holdAnswered, above). Best-effort: holdtold never throws. */
     if (operator !== true && typeof from === 'string' && from) require('./holdtold').noteTold(from, { via: 'room', projectId, text: stored, id, at });
@@ -5707,6 +5750,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   _sendWithDelivery: sendWithDelivery,
   _nextIdForTests: nextIdForTests, // #4888
   _sendPostWithDelivery: sendPostWithDelivery,
+  _standingQuestionAsks: standingQuestionAsks,   // kosmos#10453
   _restoreHeld: restoreHeld,   // kosmos#7614 review 1
   roomCap,   // #6420: the room's budget, scaled to its size (the browser check fills it)
   roomRecipientsOf,   // #6420: the room route and the browser check size a room as the valve does
