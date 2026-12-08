@@ -165,10 +165,20 @@ world; run_is in_progress; uibuild success; tests_are "queued in_progress succes
 is "a green UI build whose test jobs are queued or running: nothing is started" 0 "" "^nothing to start: .*UI tests going)"
 world; run_is in_progress; uibuild success; tests_are "cancelled queued cancelled cancelled"
 is "a test job queued beside cancelled ones (an attempt being run again): going, nothing is started" 0 "" "^nothing to start: .*UI tests going)"
-world; run_is in_progress; uibuild success; uibuild success 2; tests_are "queued queued queued queued" 2; status_then in_progress
-is "the everyday window: the UI build just went green and no test job is listed yet, then they are: nothing is started" 0 "" "^nothing to start: .*UI tests going)"
+# The jobs address is read once for the UI build, then for the tests: call 2 is the first read of the tests.
+world; run_is in_progress; uibuild success; uibuild success 2; uibuild success 3; tests_are "queued queued queued queued" 3; status_then in_progress in_progress
+is "the everyday window: the UI build just went green and no test job is listed yet, then they are: waited for, nothing is started" 0 "" "^nothing to start: .*UI tests going)"
+[ "$(cat "$S/jobs.count")" = 3 ] && pass "and the tests were read twice (once with none listed), so the wait was taken" || fail "the jobs were read $(cat "$S/jobs.count") times, not 3: the wait was not taken"
+world; run_is in_progress; uibuild success; status_then in_progress in_progress in_progress in_progress in_progress in_progress in_progress
+is "no test job is ever listed and the run does not end in time: red, nothing started" 1 "" "^::error::UI JOBS NOT STARTED: .* the run had not ended in time"
 world; run_is completed; uibuild success; tests_are "success timed_out success success"
-is "a test job with a conclusion this does not know (timed_out): never read as tested; red, nothing started" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run .* could not be read"
+is "a test job with a conclusion this does not know (timed_out): never read as tested; red, nothing started" 1 "" "^::error::UI JOBS NOT STARTED: a UI test job .* ended in a way this job does not know"
+world; run_is completed; uibuild success; tests_are "success queued success success"
+is "a FINISHED run that lists a test job still queued is not a list to act on: red, never green" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run .* could not be read"
+world; run_is completed; uibuild success; tests_are "failure skipped skipped skipped"
+is "a test job that ran RED beside skipped ones (nothing cancelled): a verdict, nothing is started" 0 "" "^nothing to start: .*UI tests ran)"
+world; run_is completed; uibuild success; uibuild success 2; echo 'not json' > "$S/jobs.json.2"
+is "the test jobs cannot be read (the second read of the jobs fails): red, nothing started" 1 "" "^::error::UI JOBS NOT STARTED: the jobs of the ios run .* could not be read"
 
 # Stopped (cancelled) test jobs: only they are run again, and "started" needs one of them SEEN queued or running.
 world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; again 2 success; tests_are "queued queued queued queued" again
@@ -191,8 +201,8 @@ world; run_is completed; uibuild success; tests_are "cancelled cancelled cancell
 is "stopped test jobs on a pull request that is not open: nothing is started" 0 "" "^nothing to start: the pull request is not open"
 world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; printf '{"id":501,"status":"completed","run_attempt":1}\n' > "$S/run-again.json"
 is "the stopped jobs were asked for but no new attempt is seen in time: red, never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
-world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; echo '{"id":501}' > "$S/attempt.json"; echo '{"id":501,"status":"completed"}' > "$S/run-again.json"
-is "the attempt number cannot be read before the start: asked for, then red (nothing to compare with), never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
+world; run_is completed; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; rm -f "$S/attempt.json"; again 2 success; tests_are "queued queued queued queued" again
+is "the attempt number cannot be read before the start (the call fails): asked for, then red (nothing to compare with), never 'started'" 1 "$RERUNFAILED" "^::error::UI JOBS NOT STARTED: the stopped UI test jobs .* were not seen to start"
 world; run_is in_progress; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; status_then in_progress completed; again 2 success; tests_are "queued queued queued queued" again
 is "a run still being stopped (tests already cancelled): waited for, then the stopped jobs are run again, with no second stop" 0 "$RERUNFAILED" "^started: the stopped UI test jobs"
 world; run_is in_progress; uibuild success; tests_are "cancelled cancelled cancelled cancelled"; status_then in_progress in_progress in_progress in_progress in_progress in_progress in_progress
