@@ -151,7 +151,7 @@ test('kosmos#10515: the fallback the row replaces is the one the joining side se
   assert.ok(web, 'X_JOINED_FALLBACK was not found in web/index.html');
   const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   const sent = (SERVER.match(/const fallback = link\.role === 'owner' \? '[^']*' : '([^']*)';/) || [])[1];
-  assert.ok(sent, 'the joining side\'s fallback was not found in server.js');
+  assert.ok(sent, 'the joining side\'s fallback (the name a guest with none posts under) was not found in server.js: if that line was reshaped, point this match at its new shape');
   assert.equal(web, sent, 'the page and the server disagree on the joining side\'s fallback');
   // CONTROL: the row really keys on it, so this equality is the coupling and not two unrelated strings.
   assert.equal(PAGE_FNS.xWho({ from: sent, invited_as: 'Scout' }).who, 'Scout');
