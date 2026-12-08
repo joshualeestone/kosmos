@@ -467,6 +467,7 @@ enum Tasks {
         "stuck_rate": "Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.",
         "own_bound": "Kosmos could not get it going, and stopped trying. Open it to see what it shows.",
         "kos_refused": "A permission rule refused one of its kosmos commands. If the rule is yours, allow kosmos in its permission settings.",   // kosmos#10454
+        "delivery_stall": "Messages sent to it are not getting through. Open it to see what it shows.",   // kosmos#10057
         "other": "Kosmos needs you to look at it.",
     ]
 
