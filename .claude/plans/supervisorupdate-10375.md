@@ -1,0 +1,49 @@
+# kosmos#10375 slice 1: the board says which Windows agents still run the code they started with
+
+## Measured (the card's step 1), from source
+An update keeps every running Windows supervisor on its old code until something restarts it.
+- Each agent is a Scheduled Task whose command is fixed: anchored node plus `runtime/supervisor-boot.js`
+  (win32job.js taskExec, win32anchor.js). The shim reads `engine-path` once at start and loads that install's
+  win32supervisor.js.
+- The update helper (win32apply.js: staged, stopping, moving-out, moving-in, interpreter, pointer, starting) stops only
+  the board (`stopBoard`, `board.end()`, which ends the `Kosmos\board` task). Nothing in it ends an agent task.
+- `schtasks /End` on the board ends only the board's own process (win32board.js comment on BOOT); supervisors are
+  separate tasks, and their host-gone watch fires only when their own task is ended.
+- A supervisor never re-execs itself: its respawn loop restarts the agent child in the same process.
+So a supervisor picks up new code only on its own restart (the board's Restart, an account move, a reboot or logon).
+win32board.js said "ONE refresh moves the board and every agent onto a new install"; corrected.
+Not checked on a Windows box (none on this Mac); the source path above has no step that touches a supervisor.
+
+## The call (this slice): report it, do not restart
+- `engine/win32presence.js`: the presence record carries `app`, the version this supervisor loaded at its start.
+  `startedOnVersion(name)`: the string, null for a record with none (a supervisor from before this change, so older
+  by construction), undefined when there is no valid record.
+- `engine/status.js` `olderCodeFields`: `{ olderCode: true }` on a Windows card of ours whose live supervisor's version
+  differs from the board's, or is null. Absent everywhere else.
+- `web/index.html`: on the agent's page, one sentence and the shared Restart (the #5333 lost-link pattern), only
+  while the card says so and the agent is not stopped, signed out or restarting.
+
+## Rejected
+- Restarting supervisors automatically after an update (the card's other option). It ends a live agent's session;
+  "a safe moment" needs a reliable no-turn signal per runner, and the account move's safety is a handoff wait plus
+  time caps, not a turn check. That is slice 2, built on this slice's field (which says exactly whom to restart).
+- Comparing install folders: an update moves the new install into the same path, so the folder does not change.
+- A pill word or a grid-card mark: a new state word needs a design review, and the pill hover is being edited by
+  #10422 slice 2. The detail page has the established place for a one-remedy note.
+
+## Weakest premises
+- That a version string identifies the code. Two builds with the same version (a local build) read as the same.
+- That every supervisor from this version on writes `app`. A record without it is called older; true for every
+  supervisor running today (none writes it), and only false if a later change drops the field.
+- Not measured on a Windows box: an update that does restart supervisors by a path this reading missed would show
+  no marks after it, the safe direction.
+
+## Tests
+- `engine/oldercode.win32-10375.test.js`: the default version recorded; another version marks (CONTROL: the board's
+  own does not); a record without a version marks; no record, an ended supervisor and a rejected record do not; a
+  throwing reader; a source pin; END TO END through snapshot() with the Windows roster: marked, the board's version
+  not, and a restart onto the board's version clears it.
+- `web.oldercode-10375.test.js`: the block run against a stub document (shown, aimed, CONTROLs, state guard, `in`
+  read) and source pins for markup, empty-message rule, clear on open and the detail rail.
+- Mutants, each red: app not recorded, a record without app not counted, the live-record check removed, null
+  treated as current, the card wiring removed, the state guard removed, the Restart aim removed.
