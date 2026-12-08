@@ -1645,6 +1645,18 @@ const SCREENS = [
     await page.waitForSelector('#fedinv-ask', { state: 'visible', timeout: 8000 });
     await page.fill('#fedinv-label', 'Dana Ruiz');
   } },
+  /* kosmos#10536: a project this board JOINED from another account, with none of this board's agents on it. The
+     throwaway board joined nothing, so the projects answer is edited in this screen's own context. */
+  { name: 'fed-guest-members', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    await editProjects(page, data.projectId, (p) => Object.assign(p, { shared: { owner: 'dana-ruiz', description: 'Planning the spring catalogue together.' }, agents: [] }));
+    await openTab(page, 'projects');
+    await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+    await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    await page.waitForFunction(() => /None of your agents are on this project yet/.test((document.getElementById('pj-one-view') || {}).textContent || '')
+      || /None of your agents are on this project yet/.test((document.getElementById('alist') || {}).textContent || ''), null, { timeout: 8000 });
+    // The line sits in the Members card: bring it on screen, wherever this size draws the card.
+    await page.evaluate(() => { const e = [...document.querySelectorAll('#pj-one-agents, #alist .alist-emptymembers')].find((x) => x.offsetParent && /None of your agents/.test(x.textContent)); if (e) e.scrollIntoView({ block: 'center' }); });
+  } },
   /* kosmos#6708: the done step for a code the coordinator bound to one address. The throwaway board has no coordinator,
      so the invite answer is stubbed in this screen's own context with the echo a binding coordinator gives. */
   { name: 'fed-invite-bound', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {

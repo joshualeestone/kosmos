@@ -29216,7 +29216,8 @@ function paintAgentListNow() {
       // Josh hit) vs one with no members at all.
       : (inProj && inProj.size
         ? '<div class="alist-emptymembers">This project’s agents are not on this board right now. Use + above to add one.</div>'
-        : '<div class="alist-emptymembers">No agents on this project yet. Use + above to add one.</div>');
+        // kosmos#10536: on a board that joined from outside, the line is about this person's own agents (typeof: tests lift this alone).
+        : '<div class="alist-emptymembers">' + esc(typeof pjNoAgentsLine === 'function' ? pjNoAgentsLine(openProj) : 'No agents on this project yet.') + ' Use + above to add one.</div>');
     /* kosmos#4649 slice B: the owner's "From outside" rows sit under the project's own members here,
        as they do in the tab view's Members card (fedOutsideHtml; typeof-guarded, tests lift this alone).
        Only when there is something to say: an empty wrapper would shift the list's children, which
@@ -81656,7 +81657,7 @@ function paintSettingsMembers(p) {
   const rows = (p.agents || []);
   setIfChanged(box, rows.length
     ? rows.map((m) => pjMember(m, false, true)).join('')
-    : '<p class="fhint">No agents on this project yet.</p>');
+    : '<p class="fhint">' + esc(pjNoAgentsLine(p)) + '</p>');
   // No btn passed: unlike the tab view's persistent "Put it on this
   // project" Go button, "+ Add an agent" is a door (#750's pattern) and
   // stays clickable even with nobody free, so the select can say why.
@@ -82339,7 +82340,7 @@ function paintOneProject() {
     if (said && said.dataset.pj && said.dataset.pj !== String(p.id)) { said.textContent = ''; said.dataset.pj = ''; } }
   setIfChanged(document.getElementById('pj-one-agents'), roster.length
     ? roster.map((m) => pjMember(m, true, true, true)).join('')
-    : '<p class="fhint">No agents on this project yet.</p>');
+    : '<p class="fhint">' + esc(pjNoAgentsLine(p)) + '</p>');
 
   paintFreeAgentPicker(p, document.getElementById('pj-one-add'), document.getElementById('pj-one-add-go'));
   // kosmos#4649 slice B: the "From outside" section, from the last members answer (typeof: tests lift this alone).
@@ -94410,6 +94411,12 @@ function fedOutsideRowHtml(r, unchecked) {
     + '<span class="fedout-b"><b class="fedout-nm" title="' + esc(name) + '">' + esc(name) + '</b><span class="fedout-sub">' + esc(sub) + '</span></span>'
     + btn + '</div>'
     + (said ? '<p class="fmsg fedout-rowmsg">' + esc(said) + '</p>' : '');   // spoken once, by fedSay
+}
+/* kosmos#10536: the empty agent list's line. On a project this board joined from another account (p.shared, set only
+   for a member's link, never for this account's own other computer) it is about this person's own agents, since the
+   owner's agents are on the project but not shown here; anywhere else it is the line it always was. */
+function pjNoAgentsLine(p) {
+  return p && p.shared ? 'None of your agents are on this project yet.' : 'No agents on this project yet.';
 }
 function fedOutsideHtml() {
   const fm = FED_MEMBERS;

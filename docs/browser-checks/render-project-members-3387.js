@@ -331,7 +331,8 @@ function ok(name, cond, detail) { if (cond) pass += 1; else problems.push(name +
     // accuracy (copy must not assert a state the data contradicts).
     ok(t + ' #3387b the empty-members hint tells the truth for off-board members (not "no agents yet")',
       !!mismatch.emptyHintText && /not on this board/.test(mismatch.emptyHintText)
-        && !/no agents on this project yet/i.test(mismatch.emptyHintText), JSON.stringify(mismatch));
+        // #10536: either empty wording (a guest's "None of your agents are on this project yet." too).
+        && !/agents (are )?on this project yet/i.test(mismatch.emptyHintText), JSON.stringify(mismatch));
 
     // 10) #3437 (Josh, 2026-09-22): the "has it" status line ("We cannot tell whether it has this
     //     yet", from pjMemberHasIt on an unknown instructions state) drops from the project members
