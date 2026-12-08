@@ -10,18 +10,20 @@
 # at step 4b: "missing from the bundle (the tree and the app need it): app/bin/kosmos-kc". engine/keychainwall.js
 # named bin/kosmos-kc and no build line made it. That had been true on main since the pull request merged. This
 # asks the same question from the two files alone, in about a second, so it can run on every pull request and at
-# the start of a cut.
+# the start of a cut. (Run on main as it was that day, it was red for exactly that file.)
 #
 # The demanded set is release_bundle_expected_files (tools/lib/release-freeze.sh), the same function step 4b uses,
 # so the two cannot drift. "Made by the build" is read from the non-comment lines of tools/build-kosmos-bundle.sh:
 #   a file under app/web/            the line that copies the web folder whole
 #   app/engine/<name>.js             the loop that copies every engine file that is not a test
 #   the signed service key set       the call that stages it
-#   anything else                    a line that names "$STAGE/<that path>" exactly, or a cp into "$STAGE/<its folder>/"
-#                                    whose sources include a file of that name
+#   anything else                    a line that WRITES "$STAGE/<that path>": a cp, mv or install to it or by name
+#                                    into its folder, a compiler's -o, or a redirect (names_file below)
 #
-# What this cannot see, so nobody reads it as the whole of 4b: a line that names the file but never runs (inside a
-# branch that is not taken, or an echo), and a file the build makes wrongly. Step 4b still judges the real bundle.
+# What this cannot see, so nobody reads it as the whole of 4b: a line that writes the file but never runs (inside a
+# branch that is not taken), a file the build makes wrongly, and a file the demanded set leaves out on purpose
+# (the connector and the native app, which 4b checks by checksum; and app/bin/kosmos-kc, which since #10535 is
+# demanded only once the build script names it). Step 4b still judges the real bundle.
 # A line this does not recognise reads as "not made", which is the loud side: say how the file is made here.
 set -u
 
@@ -51,15 +53,24 @@ engine_looped=0
 if has_line 'for f in "$REPO"/engine/*.js' && has_line 'cp "$f" "$STAGE/app/engine/"'; then engine_looped=1; fi
 keys_staged=0; has_line 'kosmos_stage_service_keys "$REPO" "$STAGE/app/engine"' && keys_staged=1
 
-# Does a build line make this one file? $1 is its path in the bundle.
+# Does a build line make this one file? $1 is its path in the bundle. Naming the path is not making it: the build
+# also runs chmod, codesign, shasum and tests on these paths, so the path must be where a command WRITES.
+#   cp, mv or install whose LAST argument is "$STAGE/<path>"            (a copy to the exact path)
+#   cp, mv or install whose LAST argument is "$STAGE/<folder>/" and     (a copy by name into its folder)
+#     one of whose earlier arguments ends in /<name>"
+#   -o "$STAGE/<path>"                                                   (a compiler's output)
+#   > "$STAGE/<path>"                                                    (a file the build writes itself)
+# "Last argument" means nothing follows it in that command but the end of the line or ; & | ). A command wrapped over
+# two lines with a backslash is not read, and reads as not made.
 names_file() {
-  local rel="$1" dir base esc
-  # Named exactly: "$STAGE/<path>" followed by something that cannot continue a file name.
+  local rel="$1" dir base esc edir ebase cmd='(^|[;&|({[:space:]])(cp|mv|install)[[:space:]]' end='[[:space:]]*($|[;&|)])'
   esc="$(printf '%s' "$rel" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
-  printf '%s\n' "$code" | grep -qE "\\\$STAGE/${esc}([^A-Za-z0-9._/-]|\$)" && return 0
-  # Copied by name into its folder: cp ... "<anything>/<name>" ... "$STAGE/<folder>/"
+  printf '%s\n' "$code" | grep -qE "${cmd}([^;&|]*[[:space:]])?\"\\\$STAGE/${esc}\"${end}" && return 0
+  printf '%s\n' "$code" | grep -qE "(^|[[:space:]])-o[[:space:]]+\"\\\$STAGE/${esc}\"([[:space:]]|\$)" && return 0
+  printf '%s\n' "$code" | grep -qE "(^|[^>])>[[:space:]]*\"\\\$STAGE/${esc}\"([[:space:]]|\$)" && return 0
   dir="$(dirname "$rel")"; base="$(basename "$rel")"
-  printf '%s\n' "$code" | grep -F -e "\"\$STAGE/$dir/\"" | grep -E '(^|[;&|[:space:]])cp[[:space:]]' | grep -qF -e "/$base\"" && return 0
+  edir="$(printf '%s' "$dir" | sed 's/[][\.*^$+?(){}|]/\\&/g')"; ebase="$(printf '%s' "$base" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
+  printf '%s\n' "$code" | grep -qE "${cmd}([^;&|]*[[:space:]])?\"[^\"]*/${ebase}\"[[:space:]]([^;&|]*[[:space:]])?\"\\\$STAGE/${edir}/\"${end}" && return 0
   return 1
 }
 
