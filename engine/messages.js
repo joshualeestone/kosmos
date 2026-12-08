@@ -2768,7 +2768,7 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
 
 /* kosmos#8566: the sentence for a post that woke no member, whose own arrow header ("Leo -> Josh:") named someone no
    member is (kosmos#9871: or that @-named one, placed as an address, capitalised and not a code word), saying which name and the members' exact handles. It says only what is true whoever the name meant: the
-   person reads every post here (so it never says "did not reach them"). Silent for a name that may mean a member: one a
+   person reads every post here (so it never says the post did not reach the person). Silent for a name that may mean a member: one a
    member or the poster answers to, a word of one, or a run of three or more letters inside one ("Kitty" in
    icecreamkitty, "Mona" in MonaLisa, "Renet" in renet-tilley); for a name outsidersNote names; and for a part that is not name-shaped (letters,
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
