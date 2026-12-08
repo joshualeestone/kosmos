@@ -2824,7 +2824,7 @@ do {
           "kosmos#10515: the board's xWho still says what the phone mirrors")
     let server = (try? String(contentsOf: repo.appendingPathComponent("server.js"), encoding: .utf8)) ?? ""
     check(server.contains(": '" + Board.joinedFallback + "';"), "kosmos#10515: the joining side still sends the fallback the phone stands the label in for")
-    // The route's invited_as, read trimmed; blank or not a string is none (CONTROL: the same row without it).
+    // The route's invited_as, read trimmed; blank or not a string is none (CONTROL: the same row with a blank, then a numeric, label).
     let page = #"{"ok":true,"rows":[{"kind":"external","id":"x-3f2a9c1e-77aa-4b1d-9c2e-0a1b2c3d4e61","from":"someone who joined","fromKind":"person","invited_as":"  Scout ","text":"hi","at":"2026-12-08T15:50:57.110Z"},{"kind":"external","id":"x-3f2a9c1e-77aa-4b1d-9c2e-0a1b2c3d4e62","from":"someone who joined","fromKind":"person","invited_as":"   ","text":"hi","at":"2026-12-08T15:50:58.110Z"},{"kind":"external","id":"x-3f2a9c1e-77aa-4b1d-9c2e-0a1b2c3d4e63","from":"someone who joined","fromKind":"person","invited_as":7,"text":"hi","at":"2026-12-08T15:50:59.110Z"}]}"#
     let parsed = Board.parseRoom(Data(page.utf8))?.rows ?? []
     check(parsed.map(\.invitedAs) == ["Scout", nil, nil], "kosmos#10515: invited_as is read trimmed, and a blank or a number is none")
