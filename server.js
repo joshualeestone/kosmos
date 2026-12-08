@@ -6674,11 +6674,16 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
    Each lasts past Sign out everywhere. The bound keeps these rare acts behind a recent sign-in in the page and the
    apps; for the reason above it slows a thief who holds a full session, and does not stop one.
    kosmos#9852 (Josh, 09:24 12-08, met this wall inviting someone from a window his laptop opened on his Mac; his
-   ruling of 11-19 stands: no ten-minute step-ups): letting ONE person or ONE other Kosmos into ONE project is an
-   owner's action, undone by removing them, so it is off the bound: joining or inviting another Kosmos or a person into
-   a project, sharing a project's code, and making a project webhook (removed by deleting it). They stay gated
-   (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like making an agent: a full sign-in of any age passes, and a window
-   opened from another of the person's computers passes on the second step typed in it, held for its day.
+   ruling of 11-19 stands: no ten-minute step-ups; Splinter 12-08 09:28 accepted this, overriding the 12-03 rule at
+   REMOTE_STEP_UP_OUTLIVES for these four): letting a NAMED party into ONE project is an owner's action, so it is off
+   the bound: joining or inviting another Kosmos or a person into a project, sharing a project's code, and making a
+   project webhook. They stay gated (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like making an agent: a full sign-in
+   of any age passes, and a window opened from another of the person's computers passes on the second step typed in it,
+   held for its day. What they hand over, said plainly: the party sees the room (and its sealed key, if sealed), and
+   what it posts there this computer's agents may act on, with their shells; removing it stops that from then on and
+   does not undo what was read or done. That is the reach making an agent already has, which is off the bound too.
+   own-allow and own-confirm stay bounded though they are per project as well: they let a COMPUTER in that reads the room
+   as one of the owner's own, which nobody in the room sees, where an invitee is a named member everyone sees.
    Left out on purpose, though they also last: making agents, entering keys and tokens, updating, and personal backups.
    Those are the owner's own evening's work on their own computer, which is what the ruling is for. Allowing a device
    (POST /api/remote/devices/allow, kosmos#9667) lets another party in and is left out too, by Josh's ruling (12-01 20:02,
@@ -6789,7 +6794,10 @@ const REMOTE_STEP_UP_PATTERNS = [
 /* kosmos#9852 (Splinter's ruling, 2026-12-03): a typed code holds for the window's day for everything that ENDS with
    the window. What OUTLIVES it asks for a code from the last ten minutes: a route that hands the window something it
    can carry away, or lets another party in. Letting in a device is held to that in remoteAllowCheck; these are the
-   others. Turning personal backup on, or making its key again, answers the recovery code. */
+   others. Turning personal backup on, or making its key again, answers the recovery code.
+   Not here on purpose (Splinter 12-08 09:28, after Josh met the wall): inviting into a project, joining one, sharing its
+   code and making its webhook also let a party in, and take the window's day like making an agent (see
+   REMOTE_RECENT_ONLY); a ten-minute code there is the wall his ruling of 11-19 removes. */
 const REMOTE_STEP_UP_OUTLIVES = new Set(['/api/personal-backup/on', '/api/personal-backup/key']);
 function needsRemoteStepUp(pathname, method) {
   if (REMOTE_STEP_UP_EXACT.has(method + ' ' + pathname)) return true;
@@ -35506,7 +35514,7 @@ module.exports = { _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhy
   remoteAllowCheck, REMOTE_ALLOW_WORDS, // kosmos#9667
   removeKeepKey, // kosmos#9767
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_RECENT_READS /* kosmos#10088 */, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_RECENT_READS /* kosmos#10088 */, REMOTE_RECENT_PATTERNS /* kosmos#9852: its test */, REMOTE_STEP_UP_OUTLIVES /* kosmos#9852 */, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test
