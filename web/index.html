@@ -70309,7 +70309,8 @@ document.getElementById('mk-add').addEventListener('click', () => {
   const key = MARKET_KEY;
   const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
   if (!t) return;
-  if (t.workflow && typeof window.guidedSetupOpen === 'function') { window.guidedSetupOpen(key, () => openMarketTeam(key)); return; }
+  /* guidedSetupOpen opens New Agent afresh (CREATE_PATH null), so its Back puts the Team path back, as teamStepBack does. */
+  if (t.workflow && typeof window.guidedSetupOpen === 'function') { window.guidedSetupOpen(key, () => { CREATE_PATH = 'team'; openMarketTeam(key); }); return; }
   if (typeof window.openTeamCreate === 'function') { window.openTeamCreate(key); TEAM_BACK = { to: 'detail', key }; }
 });
 
