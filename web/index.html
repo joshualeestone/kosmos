@@ -36364,8 +36364,9 @@ function computersInApp() {
 const COMPUTERS_HOME_KEY = 'kosmos-home-computer';
 const COMPUTERS_HOST_SHAPE = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
 var COMPUTERS_THIS_ADDRESS = '';   // this board's own address, from its last list (computersRender, computersReopen)
-/* True while this window shows another computer than its home (computersRender): the top-left button then says
-   "Showing", not "This computer". A var, so the button's paint can read it before this line has run. */
+/* True while the list showed this window's home as another row (computersRender): the top-left button then says
+   "Showing", not "This computer". It is what decides the word on Windows (computersHereWord). A var, so the button's
+   paint can read it before this line has run. */
 var COMPUTERS_ON_FAR = false;
 /* A page the app loaded from this computer's own board (both apps load it at http://127.0.0.1:<port>): only then is this
    board the computer the person sits at, so only then may its address start a window's home. A window in connect mode
@@ -36373,18 +36374,21 @@ var COMPUTERS_ON_FAR = false;
 function computersServedHere() {
   try { return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(String(location.hostname || '')); } catch { return false; }
 }
-/* The words for the board on screen, in the top-left button and its menu row. The rule needs no list (a page in the
-   app not loaded from this computer is another computer's), so the button is right before the first list arrives and
-   after a failed read; the list adds only a home row. */
+/* The words for the board on screen, in the top-left button and its menu row. In the Mac app the rule needs no list (a
+   page it shows that it did not load from this computer is another computer's, because of #6585, below), so the button
+   is right before the first list and after a failed read. The Windows app has no #6585: a click on the person's own
+   row there opens their own board through Kosmos+, so only a known home (COMPUTERS_ON_FAR) says the board is another. */
 function computersHereWord() {
-  const far = COMPUTERS_ON_FAR || (typeof computersInApp === 'function' && typeof computersServedHere === 'function'
-    && computersInApp() && !computersServedHere());
+  const far = COMPUTERS_ON_FAR || (typeof computersMacGoesHome === 'function' && typeof computersServedHere === 'function'
+    && computersMacGoesHome() && !computersServedHere());
   return far ? 'Showing' : 'This computer';
 }
-/* The Mac app takes any navigation to this computer's own Kosmos+ address, from another computer's page, back to its own
-   board (#6585), whatever the far board measured about it. So there the home row is always a way home. The Windows app
-   has no such step: an offline home there would open an error page, so it is a link only while it is online. */
-function computersHomeAlwaysOpens() {
+/* The Mac app takes a navigation to this computer's own Kosmos+ address, from another computer's page, back to its own
+   board (#6585, run and both mode), whatever the far board measured about it. So there the home row is a way home, and
+   its own board is never seen at its Kosmos+ address. The Windows app has no such step: an offline home there would open
+   an error page, so it is a link only while it is online. (A Mac window that switched to connect mode keeping a home
+   would offer an offline one that does not go home; connect mode starts a window on Kosmos+, with no home.) */
+function computersMacGoesHome() {
   try { return !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosBadge); } catch { return false; }
 }
 function computersHomeHost() {
@@ -36649,26 +36653,27 @@ function computersRender(data) {
      one-Kosmos helpers do not exist; a lifted copy behaves as before. */
   const good = !!data && (data.ok === true || data.signedIn === false);
   // Only this computer (or nothing): there is nowhere else to go, so the section stays hidden.
-  if (rows.length < 2) { list.textContent = ''; box.hidden = true; /* a failed read keeps the last word */ if (good && typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
+  if (rows.length < 2) { list.textContent = ''; box.hidden = true; /* a failed read keeps the last word (Windows: a known home) */ if (good && typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = false; if (typeof worldswComputersSeen === 'function') worldswComputersSeen(rows, good, !!data && data.signedIn === false); if (typeof pnavRefresh === 'function') pnavRefresh(); return; }
   list.textContent = '';
   /* kosmos#10445: in the app, on another computer's board, the board on screen (still ticked) says "Showing", never
      "This computer", and the person's own computer, when known (the window's home row), says "This computer". A page
-     the app shows that it did not load from this computer's own board is another computer's: the app takes a trip to
-     its own Kosmos+ address back to its own board (#6585). So that holds with no home known too, as in connect mode,
-     where the window starts on Kosmos+ and no switch of ours carries one. A browser tab, as before. */
+     the Mac app shows that it did not load from this computer's own board is another computer's: the app takes a trip
+     to its own Kosmos+ address back to its own board (#6585). So there that holds with no home known too, as in
+     connect mode, where the window starts on Kosmos+ and no switch of ours carries one. On Windows only a known home
+     says so (computersHereWord). A browser tab, as before. */
   const me = rows.find((c) => c.this === true);
   if (me && typeof me.address === 'string' && typeof COMPUTERS_THIS_ADDRESS === 'string') COMPUTERS_THIS_ADDRESS = me.address;   // typeof: tests lift this function alone
   // Served here, this board is the home: a kept value never names another row (see computersFromPart).
   const servedHere = typeof computersServedHere === 'function' && computersServedHere();
   const homeHost = !servedHere && typeof computersHomeHost === 'function' ? computersHomeHost() : '';
   const home = homeHost ? rows.find((c) => c.this !== true && typeof c.address === 'string' && c.address.toLowerCase() === homeHost) : null;
-  const far = !!home || (typeof computersInApp === 'function' && typeof computersServedHere === 'function' && computersInApp() && !servedHere);
+  const far = !!home || (typeof computersMacGoesHome === 'function' && computersMacGoesHome() && !servedHere);   // see computersHereWord
   if (typeof COMPUTERS_ON_FAR === 'boolean') COMPUTERS_ON_FAR = far;   // typeof: tests lift this function alone
   for (const c of rows) {
     /* Only an ONLINE computer is a link. An offline one would open a browser error page (the
        relay closes a computer that is not connected at the TLS handshake, and HSTS keeps it https),
        and an updating one is restarting; each is a plain row that says so instead. */
-    const opens = computersOpens(c) || (c === home && typeof computersHomeAlwaysOpens === 'function' && computersHomeAlwaysOpens());
+    const opens = computersOpens(c) || (c === home && typeof computersMacGoesHome === 'function' && computersMacGoesHome());
     const row = document.createElement(opens ? 'a' : 'div');
     row.className = (opens || c.this === true) ? 'worldsw-row' : 'worldsw-row worldsw-row-off';
     const check = document.createElement('span');
