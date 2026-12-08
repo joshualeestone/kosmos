@@ -139,8 +139,10 @@ function pipedToFilters(rest) {
   });
 }
 /* Review 6 (#10464): an allowlist, not a list of the dangerous ones (which kept leaking: NODE_V8_COVERAGE writes files,
-   NODE_EXTRA_CA_CERTS reads one). Only kosmos's own settings and a few that change only how text looks are read. */
-const SAFE_ASSIGN = /^(?:KOSMOS_[A-Z0-9_]*|LANG|LC_[A-Z]+|TZ|NO_COLOR|FORCE_COLOR|COLUMNS|LINES)=/;
+   NODE_EXTRA_CA_CERTS reads one). Only a few that change only how text looks are read. */
+/* Review 7: no KOSMOS_* either: the launcher reads KOSMOS_HOME, KOSMOS_OPEN_BIN, KOSMOS_TMUX_* and others as the
+   program or file to run. */
+const SAFE_ASSIGN = /^(?:LANG|LC_[A-Z]+|TZ|NO_COLOR|FORCE_COLOR|COLUMNS|LINES)=/;
 function kosmosCallOf(cmd) {
   if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 100000) return null;
   /* Review 2 (#10464): with a carriage return a heredoc's tag is "E\r" to bash and "E" here, so the two would end the
@@ -165,16 +167,17 @@ function kosmosCallOf(cmd) {
     if (q) {
       if (ch === q) q = null;
       else if (ch === '\\' && q === '"' && i + 1 < part.length) cur += part[++i];
-      else if (q === '"' && (ch === '`' || (ch === '$' && part[i + 1] === '('))) return null;
+      /* Review 7: ${..} and $[..] can evaluate a subscript as arithmetic, which runs a substitution held in a variable. */
+      else if (q === '"' && (ch === '`' || (ch === '$' && /[({[]/.test(part[i + 1] || '')))) return null;
       else cur += ch;
     } else if (ch === "'" || ch === '"') { q = ch; any = true; }
     else if (ch === '\\' && part[i + 1] === '\n') i++;
     else if (ch === '\\' && i + 1 < part.length) { cur += part[++i]; any = true; }
-    else if (ch === '`' || (ch === '$' && part[i + 1] === '(')) return null;
+    else if (ch === '`' || (ch === '$' && /[({[]/.test(part[i + 1] || ''))) return null;
     else if (ch === '<' || ch === '>') return null;   // review 5: a redirection to or from a file
     else if (/[;|&()\n]/.test(ch)) {
-      /* 2>&1, >&2 and &>/dev/null are redirections, not a separator. */
-      if (ch === '&' && (/[<>]$/.test(part.slice(0, i)) || part[i + 1] === '>')) continue;
+      /* Review 7: the fd and /dev/null redirections were taken out before this loop and any other < or > refused, so a
+         & left here is always a separator (the old skip for 2>&1 also skipped an ESCAPED \>&, hiding a background &). */
       /* Review 4: `kosmos task list p | head` is a common shape. When every later stage is a read-only filter that no
          permission rule here refuses, the refused piece can only be kosmos, so it counts; anything else is not read. */
       if (ch === '|' && part[i + 1] !== '|' && pipedToFilters(part.slice(i + 1))) { end = i; break; }
