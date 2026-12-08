@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,11 +59,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -100,6 +103,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -137,6 +141,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import io.kosmos.app.board.ChatEmoji
@@ -1127,10 +1132,22 @@ private fun MessageRow(
                 // file cards have no one label (each card is its own stop).
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 val words = ChatFiles.wordsShown(r.text, r.files)
-                if (words.isNotEmpty()) { Bubble(words, mine, p, maxWidth, lastOfRun = false); Spacer(Modifier.height(6.dp)) }
-                FileCards(r.files, files, mine, p, maxWidth)
-                // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own). The
-                // quick reactions in a long-press menu wait for E1's file-row menu, which will carry Reply and Copy too.
+                // E1's follow-up: one long-press menu for the words and the cards together, as the iPhone's FilesBubble
+                // sheet: the quick reactions and Reply on the agent's own, then Copy text of the words shown (none for files
+                // alone). A long press on a card opens the menu, never the file (longPressFirst takes the rest of the
+                // press); a tap still opens it. For TalkBack the actions are on the words and on every card. The reply
+                // line above stays outside it, as on a text message.
+                CopyMenu(r.id, Chat.copyTextOfFiles(r), p, reply, react, r.reactions, atPress = true) { actions, cardActions ->
+                    Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                        if (words.isNotEmpty()) {
+                            Bubble(words, mine, p, maxWidth, lastOfRun = false, actions = Modifier.menuActions(actions))
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
+                        FileCards(r.files, files, mine, p, maxWidth, cardActions)
+                    }
+                }
+                // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own).
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 r.notSent?.let { w ->
@@ -1155,9 +1172,9 @@ private fun MessageRow(
                 // with a time says it, also inside a run where only the last one draws it (as the iPhone).
                 val saidAt = r.at?.let(time)
                 val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }
-                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions ->
+                CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions) { actions, _ ->
                     Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun,
-                        actions = actions.semantics { contentDescription = spoken })
+                        actions = Modifier.menuActions(actions).semantics { contentDescription = spoken })
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
@@ -1200,27 +1217,38 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
             .padding(start = 8.dp).clearAndSetSemantics { contentDescription = words })
 }
 
-/** kosmos#8046 slice C: a kept message's long press offers Copy text ([Chat.copyText]: the text as the Mac holds it), as
- *  the iPhone's sheet does for any message, and on the agent's own messages the quick reactions ([react], slice C2 part
- *  3) with More after them (the chat's sheet of the 80, audit item 8) and Reply ([reply], part 2); Delete is a later
- *  slice. Only a long press: a tap does nothing, so the bubble is not
- *  announced as a button. For TalkBack, all are actions on the bubble's own text element ([content] puts them there),
- *  which keeps each link's own entry; nothing is merged (MessageRow gives that element a label: who, when and the
- *  words). */
+/** kosmos#8046 slice C: a kept message's long press offers Copy text ([text]: for a bubble [Chat.copyText], the text as
+ *  the Mac holds it; for file cards [Chat.copyTextOfFiles], the words shown above them), as the iPhone's sheet does for
+ *  any message, and on the agent's own messages the quick reactions ([react], slice C2 part 3) with More after them (the
+ *  chat's sheet of the 80, audit item 8) and Reply ([reply], part 2); Delete is a later slice. Which items, and in what
+ *  order, is [Chat.menuItems] (tested). The menu takes only the long press: a tap belongs to the content (nothing on a
+ *  bubble, which is not announced as a button; a file card opens its file). For TalkBack the items are custom actions
+ *  wherever [content] puts them: on a bubble's own text element, which keeps each link's own entry (MessageRow gives
+ *  that element a label: who, when and the words), or inside each file card's cleared semantics. Nothing is merged. */
 @Composable
 private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,
     /** kosmos#8046 slice C2 part 3: the quick reactions at the menu's top, the person's own ([pills] marked) taken off by a tap. */
     react: ((String) -> Unit)? = null, pills: List<Chat.Reaction> = emptyList(),
-    content: @Composable (actions: Modifier) -> Unit,
+    /** Open the menu where the finger is, not under the whole of [content]: for a message as tall as several file cards,
+     *  where a press on the first card would otherwise open it below the last (filemenu review 2). Text bubbles keep
+     *  their menu under the bubble. */
+    atPress: Boolean = false,
+    /** The menu's actions for TalkBack: [actions] for the element that reads the message ([menuActions] on a bubble), in
+     *  [Chat.actionOrder]; [cardActions] for each file card, which sets them inside its own cleared semantics, in
+     *  [Chat.cardItems]. Both empty when no menu is offered. */
+    content: @Composable (actions: List<CustomAccessibilityAction>, cardActions: List<CustomAccessibilityAction>) -> Unit,
 ) {
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // More's sheet (the iPhone's sheet at full height): opened from the menu's quick row, or by TalkBack's action, and
     // held by the chat (LocalOpenMore). Not kept through a rotation, as the long-press menu is not either.
     val moreSheet = LocalOpenMore.current
-    // A row that loses its text closes its menu, so it does not come back by itself when the text does.
-    if (text == null) SideEffect { menu.close() }
+    // Offered when any item is: a message of only files has nothing to copy but takes Reply and the reactions (E1's
+    // follow-up). A row that loses all of them closes its menu, so it does not come back by itself.
+    val items = Chat.menuItems(text, reply = reply != null, react = react != null)
+    val offered = items.isNotEmpty()
+    if (!offered) SideEffect { menu.close() }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -1234,33 +1262,58 @@ private fun CopyMenu(
         }
     }
     val moving = LocalListMoving.current
+    // Where the long press was, for [atPress]: the menu is anchored to a point there (below).
+    var pressAt by remember(menu) { mutableStateOf<Offset?>(null) }
     // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
     val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
     // Keyed on the menu (its message), so a slot given another message never opens the old one's. [moving] is remembered
     // on the list's state, which lives as long as the chat, so the detector never holds a stale one.
-    Box(if (text == null) Modifier else Modifier.pointerInput(menu) {
+    Box(if (!offered) Modifier else Modifier.pointerInput(menu) {
         awaitEachGesture {
             // Opens while the finger is still down, as the iPhone's long press ends, with the system's long-press tick.
-            longPressFirst(moving) { menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            longPressFirst(moving) { where -> pressAt = where; menu.show(); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
     }) {
-        content(if (text == null) Modifier else Modifier.semantics {
-            // Reply, then each reaction and More, then Copy text (ChatView's replyActions, then the bubble's copy).
-            customActions = listOfNotNull(reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } }) +
-                (if (react == null) emptyList() else Chat.reactActions(pills).map { (label, e) -> CustomAccessibilityAction(label) { react(e); true } } +
-                    listOfNotNull(moreSheet?.let { CustomAccessibilityAction(ChatEmoji.moreLabel) { openMore(); true } })) +
-                CustomAccessibilityAction(Chat.copyTextAction) { copy(); true }
-        })
+        // Each item as TalkBack actions, in the order given (Chat.actionOrder for the message, Chat.cardItems for a card):
+        // the reactions with More after them, as the menu's quick row.
+        fun actionsOf(order: List<Chat.MenuItem>) = order.flatMap { item ->
+            when (item) {
+                Chat.MenuItem.REPLY -> listOfNotNull(reply?.let { r -> CustomAccessibilityAction(Chat.replyAction) { r(); true } })
+                Chat.MenuItem.REACT -> if (react == null) emptyList() else
+                    Chat.reactActions(pills).map { (label, e) -> CustomAccessibilityAction(label) { react(e); true } } +
+                        listOfNotNull(moreSheet?.let { CustomAccessibilityAction(ChatEmoji.moreLabel) { openMore(); true } })
+                Chat.MenuItem.COPY -> listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
+            }
+        }
+        content(actionsOf(Chat.actionOrder(items)), actionsOf(Chat.cardItems(items)))
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
-        if (text != null) MessageMenu(menu.shown, menu::close, p) {
-            // The quick reactions first, as the iPhone's sheet; a tap toggles one and closes the menu.
-            if (react != null) QuickReactions(pills, p, onMore = { menu.close(); openMore() }) { e -> menu.close(); react(e) }
-            // Reply next, as the iPhone's sheet puts it above Copy.
-            if (reply != null) DropdownMenuItem(text = { Text(Chat.replyAction, color = p.primary) }, onClick = { menu.close(); reply() })
-            DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu.close() })
+        if (offered) {
+            val shownMenu: @Composable () -> Unit = {
+                MessageMenu(menu.shown, menu::close, p) {
+                    // The quick reactions (More last among them), Reply, then Copy text, as the iPhone's sheet (Chat.menuItems).
+                    for (item in items) when (item) {
+                        // A tap on a reaction toggles it and closes the menu.
+                        Chat.MenuItem.REACT -> react?.let { r -> QuickReactions(pills, p, onMore = { menu.close(); openMore() }) { e -> menu.close(); r(e) } }
+                        Chat.MenuItem.REPLY -> reply?.let { r -> DropdownMenuItem(text = { Text(Chat.replyAction, color = p.primary) }, onClick = { menu.close(); r() }) }
+                        Chat.MenuItem.COPY -> DropdownMenuItem(text = { Text(Chat.copyTextAction, color = p.primary) }, onClick = { copy(); menu.close() })
+                    }
+                }
+            }
+            val at = pressAt
+            // [atPress]: a zero-size anchor at the finger, so the menu opens there and, with no room below, flips to end
+            // there (an offset from the whole message would flip it above the message). Absolute, as a press is measured
+            // from the left in either layout direction (filemenu reviews 2 and 3).
+            if (atPress && at != null) Box(Modifier.align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(0.dp)) { shownMenu() }
+            else shownMenu()
         }
     }
 }
+
+/** A message menu's actions on a bubble's own text element (the bubble keeps each link's entry; nothing is merged);
+ *  nothing when there are none. */
+private fun Modifier.menuActions(actions: List<CustomAccessibilityAction>): Modifier =
+    if (actions.isEmpty()) this else this.semantics { customActions = actions }
 
 /** kosmos#8046 audit item 8: More (the iPhone's sheet at full height): "Reactions" and Done over the board's 80, eight to a
  *  row, the person's own marked; a pick toggles that reaction at once and then closes the sheet, as the iPhone's pick
@@ -1422,7 +1475,9 @@ private fun MessageMenu(expanded: Boolean, close: () -> Unit, p: ChatPalette, it
  *  lands while the list is still moving ([moving], a finger catching a fling) is left to the list. Before the hold time
  *  only the first finger counts: the first one lifting is a tap. The down itself is left to the link, whose tap the
  *  taken rest of the press then cancels. */
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(moving: () -> Boolean, onLong: () -> Unit) {
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.longPressFirst(
+    moving: () -> Boolean, onLong: (at: Offset) -> Unit,
+) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     if (moving()) return
     var ended = false
@@ -1435,7 +1490,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.lon
         }
     }
     if (ended) return
-    onLong()
+    onLong(down.position)
     // Held: take the rest of the press, up included, before the link or the list see it.
     while (true) {
         val e = awaitPointerEvent(PointerEventPass.Initial)
