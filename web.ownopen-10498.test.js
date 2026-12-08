@@ -19,8 +19,8 @@ const BASE = { project: 'p1', waiting: [], allowed: [], code: null, pending: fal
 test('#10498: an unsealed room open to the account says who reads it and what keeps a computer out', () => {
   const { html } = render({ ...BASE, openToAccount: true });
   assert.match(html, /Your other computers in this room/);
-  assert.match(html, /every computer signed in to your Kosmos\+ account can read it/);
-  assert.match(html, /To keep a computer out, remove it from your Kosmos\+ account\./);
+  assert.match(html, /every computer on your Kosmos\+ account can read it\. Allowing a computer only lets it post here\./);
+  assert.match(html, /To keep a computer out, remove it on your account page: it stops reading within about ten minutes, and what it already read stays on it\./);
   assert.doesNotMatch(html, /\bMac\b/);
 });
 
@@ -31,9 +31,20 @@ test('#10498: the control, a room not open to the account, shows nothing there',
 test('#10498: a sealed room\'s list wins over the line (its rows carry Remove)', () => {
   const { html } = render({ ...BASE, openToAccount: true, allowed: [{ pub: 'k1', at: 1 }] });
   assert.match(html, /data-own-act="remove"/);
-  assert.doesNotMatch(html, /remove it from your Kosmos\+ account/);
+  assert.doesNotMatch(html, /remove it on your account page/);
 });
 
 test('#10498: the section\'s signature changes when the room stops being open, so a press\'s sentence is dropped', () => {
   assert.notEqual(render({ ...BASE, openToAccount: true }).sig, render({ ...BASE }).sig);
+});
+
+test('#10498: the open flag follows the list\'s miss rule (an answer replaces it, a miss keeps it, the third miss drops it)', () => {
+  const kept = new Function(page.lift(SCRIPT, 'fedOwnOpenKept') + '\nreturn fedOwnOpenKept;')();
+  const prev = { openToAccount: true };
+  assert.equal(kept({ computers: [], openToAccount: true }, null, 0), true, 'an answer that says open');
+  assert.equal(kept({ computers: [] }, prev, 0), false, 'an answer without it turns it off, even after open');
+  assert.equal(kept(null, prev, 1), true, 'first miss keeps it');
+  assert.equal(kept({ error: 'x' }, prev, 2), true, 'an answer with no list is a miss too');
+  assert.equal(kept(null, prev, 3), false, 'the third miss drops it');
+  assert.equal(kept(null, null, 1), false, 'nothing to keep');
 });
