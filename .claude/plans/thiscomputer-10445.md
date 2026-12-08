@@ -83,7 +83,7 @@ labels that board's own row (`c.this`), so in any window showing another compute
 - `COMPUTERS_THIS_ADDRESS` is a var like `COMPUTERS_ON_FAR`, so an early read cannot throw.
 - **Browser-check blind spot.** docs/browser-checks/render-computers-4648.js loads the page from file:// with the Mac
   app's handler stubbed, so its rows now render the far rule ("Showing"). Its assertions read links and landed URLs,
-  not the state words, so it still passes; a later assertion on the state text there must expect "Showing".
+  not the state words, so it still passes. (Superseded in round 6: its arm 3 now asserts "Showing".)
 - Mutants, each red: the home link dropped; the home link on Windows too; the button needing a list; the instant mark
   kept on the home row.
 
@@ -110,3 +110,11 @@ labels that board's own row (`c.this`), so in any window showing another compute
   handled here.
 - render-computers-4648 arm 1 (no app stub) still asserts "This computer" and holds; only arms with the Mac handler
   stubbed render "Showing".
+
+## Rounds 6 to 8
+- Round 6: on Windows the home row keeps the older-Kosmos mark (no #6585 step there); the launch reopen takes this
+  board's address only when it passes computerAddressOk; render-computers-4648 arm 3 asserts the in-app far board
+  says "Showing" (ran 2026-12-07 23:12, 144 passed).
+- Round 7: the loopback host list is pinned both ways in the test.
+- Round 8: NITs only. A Mac click on the home row still asks the far board for a ticket first; the far board answers
+  403 at once for a page it did not serve from loopback, so the plain navigation is immediate and #6585 takes it home.
