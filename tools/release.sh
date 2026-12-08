@@ -1095,22 +1095,35 @@ release_leftovers_clear "$SITE" "$V" "${HOST:-https://installkosmos.com}" $_lo_f
 step "== 1h. when each Claude sign-in on this machine ends, for the promote's agent gate (kosmos#10086), informational =="
 # The promote's agent-online gate runs on this machine hours from now, and it held on 0.8.48, 0.8.51 and 0.8.52 because
 # a Claude sign-in here had ended, a date readable days ahead. Printed here so the person cutting can act before then.
-# NEVER refuses or stalls the cut (bounded, every exit swallowed), and runs ONLY in a real cut: never under CI or
-# GITHUB_ACTIONS (kosmos's Actions logs are public), a node --test run, or a sandbox HOME, where it prints only why.
-# Its lines stay in this terminal and the local cut log (Splinter's ruling on #10086, 12-07 21:37). This file is the one
-# place outside the reader and its tests allowed to name the reader (tools.signin-dates-9977.test.js).
-# A missing or broken lib cannot end the cut either (review 2). Measured on bash 3.2 under set -euo pipefail: a `.` of a
-# missing file, or of one with a parse error, ends the script even inside an `if`. So it is read-checked and
-# syntax-checked (bash -n) first, and sourced only when both pass.
-_sd_lib="$REPO/tools/lib/cut-signin-ends.sh"
-if ! { [ -r "$_sd_lib" ] && bash -n "$_sd_lib" 2>/dev/null && . "$_sd_lib" && command -v cut_signin_dates >/dev/null 2>&1; }; then
-  echo "sign-in dates: not read (tools/lib/cut-signin-ends.sh could not be loaded). Informational only: the cut goes on."
-elif _sd_skip="$(cut_signin_dates_skip_reason)"; then
-  echo "sign-in dates: not read here ($_sd_skip). They are read only in a real cut, so they never reach a CI log."
+# NEVER refuses or stalls the cut (bounded, every exit swallowed), and reads ONLY in a real cut: never under CI or
+# GITHUB_ACTIONS (kosmos's Actions logs are public), a node --test or run-tests.sh run, or a sandbox HOME, where it
+# prints only why. Its lines stay in this terminal and the local cut log (Splinter's ruling on #10086, 12-07 21:37).
+# This file is the one place outside the reader and its tests allowed to name the reader (tools.signin-dates-9977.test.js).
+# The CI and test markers are checked HERE, before the lib is consulted, so a broken lib can never open the read in a
+# public log (review 3). Everything else runs in a subshell: on bash 3.2 under set -euo pipefail a failed `.` (missing
+# file, parse error, a failing first line, an unbound variable) ends the script even inside an `if`, and in a subshell
+# it ends only the subshell, which the `||` turns into one line. release.sh sets no ERR trap and no errtrace.
+_sd_why=""
+[ -z "${GITHUB_ACTIONS:-}" ] || _sd_why="GITHUB_ACTIONS is set"
+[ -n "$_sd_why" ] || [ -z "${CI:-}" ] || _sd_why="CI is set"
+[ -n "$_sd_why" ] || [ -z "${NODE_TEST_CONTEXT:-}" ] || _sd_why="this is a node --test run"
+[ -n "$_sd_why" ] || [ -z "${KOSMOS_TEST_RUN:-}" ] || _sd_why="this is a run-tests.sh run"
+if [ -n "$_sd_why" ]; then
+  echo "sign-in dates: not read here ($_sd_why). They are read only in a real cut, so they never reach a CI log."
 else
-  # Without the cut's own AGENT_WORKFORCE_HOME (an empty cut-only home, above), as step 3b's browser checks run: the
-  # reader lists the accounts AI Models knows from the person's real home, and the cut's home knows none.
-  cut_signin_dates 90 env -u AGENT_WORKFORCE_HOME node "$REPO/tools/signin-dates.js" --warn-days 1
+  (
+    . "$REPO/tools/lib/cut-signin-ends.sh"
+    # Read ONLY on the check's exact "real cut" answer (1, nothing printed); anything else, a crash included, skips.
+    _sd_rc=0; _sd_skip="$(cut_signin_dates_skip_reason)" || _sd_rc=$?
+    if [ "$_sd_rc" != 1 ] || [ -n "$_sd_skip" ]; then
+      echo "sign-in dates: not read here (${_sd_skip:-the check could not say this is a real cut}). They are read only in a real cut, so they never reach a CI log."
+    else
+      # Without the cut's own AGENT_WORKFORCE_HOME (an empty cut-only home, above), as step 3b's browser checks run:
+      # the reader lists the accounts AI Models knows from the person's real home, and the cut's home knows none.
+      # --warn-days 2: the promote can come more than a day after this step.
+      cut_signin_dates 90 sh -c 'unset AGENT_WORKFORCE_HOME; exec node "$@"' sh "$REPO/tools/signin-dates.js" --warn-days 2
+    fi
+  ) || echo "sign-in dates: not read (step 1h could not finish, rc $?). Informational only: the cut goes on."
 fi
 
 step "== 2. the version, in one place =="
