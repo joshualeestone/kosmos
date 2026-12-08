@@ -85,6 +85,8 @@ async function run(engine, setting, viewport) {
           return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }],
             own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: true } });
         }
+        // Settings (the plusLead arm opens it) reads the history count; answer as an unreadable store, which the page handles.
+        if (u.includes('/api/history')) return enc({ readable: false });
         return enc({});
       };
     }, [TEAMS, DETAIL, setting]);
@@ -285,6 +287,8 @@ const screen = (page) => page.evaluate(() => {
       await page.waitForTimeout(250);
     };
     const BECAUSE = 'Workflow teams come with Kosmos+.';
+    // plusLead and guidedSetupOpen are the page's own declared functions: keep them to put back (delete cannot remove one).
+    await page.evaluate(() => { window.__realPlusLead = window.plusLead; window.__realGs = window.guidedSetupOpen; });
     await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'no-plus', because: b }; window.__calls = [];
       window.guidedSetupOpen = (key) => { window.__calls.push(['guidedSetupOpen', key]); };
       window.plusLead = () => { window.__calls.push(['plusLead']); }; }, BECAUSE);
@@ -292,7 +296,7 @@ const screen = (page) => page.evaluate(() => {
     chk((await page.textContent('#mk-team-wf')).includes(BECAUSE), `${name}: without Kosmos+, the team's page says why`, await page.textContent('#mk-team-wf'));
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['plusLead']]), `${name}: without Kosmos+, Add leads to Kosmos+, never into setup`, JSON.stringify(await page.evaluate(() => window.__calls)));
-    await page.evaluate(() => { delete window.plusLead; window.__calls = []; });
+    await page.evaluate(() => { window.plusLead = undefined; window.__calls = []; });
     await page.click('#mk-add');
     const noLead = await page.evaluate(() => ({ calls: window.__calls, msg: document.getElementById('mk-team-msg').hidden ? '' : document.getElementById('mk-team-msg').textContent }));
     chk(noLead.calls.length === 0 && noLead.msg === BECAUSE, `${name}: without Kosmos+ on a page without plusLead, Add says why and starts nothing`, JSON.stringify(noLead));
@@ -302,7 +306,17 @@ const screen = (page) => page.evaluate(() => {
     chk(!(await page.textContent('#mk-team-wf')).includes(BECAUSE), `${name}: with Kosmos+, the team's page does not say it is missing`);
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'mkt']]), `${name}: with Kosmos+, Add opens guided setup (control)`, JSON.stringify(await page.evaluate(() => window.__calls)));
-    await page.evaluate(() => { delete window.__plusDetail; delete window.plusLead; delete window.guidedSetupOpen; window.__calls = []; });
+    // The page's own plusLead (#10414): without Kosmos+, Add opens Settings at its Kosmos+ section, Join Kosmos+ in view.
+    await page.evaluate((b) => { window.__plusDetail = { required: true, have: false, reason: 'no-plus', because: b };
+      window.plusLead = window.__realPlusLead; window.__calls = []; }, BECAUSE);
+    await openMkt();
+    await page.click('#mk-add');
+    await page.waitForTimeout(250);
+    const realLead = await page.evaluate(() => { const j = document.getElementById('plus-site-link');
+      return { sec: typeof SETTINGS_SEC === 'string' ? SETTINGS_SEC : null, join: Boolean(j && j.offsetParent), calls: window.__calls }; });
+    chk(realLead.sec === 'plus' && realLead.join && realLead.calls.length === 0, `${name}: without Kosmos+, the page's own plusLead opens Settings at Kosmos+, Join in view, and no setup`, JSON.stringify(realLead));
+    await page.evaluate(() => { delete window.__plusDetail; window.plusLead = window.__realPlusLead; window.guidedSetupOpen = window.__realGs; window.__calls = []; showTab('agents'); });
+    await page.waitForTimeout(150);
 
     // Back on the marketplace itself: the three-way choice, on the Team card.
     await page.evaluate(() => { openCreate(); });
