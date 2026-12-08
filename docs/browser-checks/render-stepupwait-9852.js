@@ -19,6 +19,7 @@
  *       timed-out sentence (so S1 to S4 are not passing because a dialog switches the limit off).
  *   S6  The request sent again ends at its own minute (a TimeoutError): the sheet says the timed-out sentence, a code
  *       may have been made, never "could not reach".
+ *   S7  The same for Remove's helper (fedActPost): a TimeoutError on the request sent again is the timed-out case.
  *   CONTROL  With no code asked, a board that answers after the limit is still given up on: the sheet says the
  *       timed-out sentence. So the limit is not simply switched off.
  *
@@ -208,6 +209,21 @@ const sheet = (page) => page.evaluate(() => ({
       const r = await sheet(page);
       chk('S6 the request sent again timed out on its own: the sheet says a code may have been made, not "could not reach"',
         asked && TIMED_OUT.test(r.msg), JSON.stringify(r));
+      await ctx.close();
+    }
+    // S7: fedActPost, the request sent again ends at its own minute.
+    {
+      const { ctx, page } = await newPage(browser, { ask: true, lateMs: 50, timeoutAgain: true });
+      await page.mouse.click(640, 40);
+      const out = page.evaluate(async () => {
+        try {
+          const { res } = await fedActPost((signal) => fetch('/api/federation/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: 'k', edge_id: 'e1' }), signal }));
+          return { status: res.status };
+        } catch (e) { return { threw: e.name }; }
+      });
+      const asked = await typeCode(page, 50);
+      const r = await out;
+      chk('S7 Remove whose request sent again timed out on its own is given up on as timed out (AbortError), not unreachable', asked && r.threw === 'AbortError', JSON.stringify(r));
       await ctx.close();
     }
     // CONTROL: no code asked, and the board answers after the limit: still given up on.
