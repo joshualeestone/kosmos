@@ -86,7 +86,7 @@ const CODES = [
   // An answer that is not what the coordinator sends (coordinator.rs: not JSON, no ticket field,
   // unreadable): a captive portal or a proxy in the way, on the ticket path itself.
   ['coordinator-bad-answer', /^(reading )?the Kosmos\+ answer/i],
-  // No switch-off, settings-unreadable or no-relay-address: nothing is sent while the switch is
+  // No switch-off, settings-unreadable or no-relay-address: no report is built while the switch is
   // off or the settings cannot be read, and RELAY() always has a default.
   // No state-dir-invalid or awaiting-sign-in either: the tunnel refuses a state dir
   // only without mac_id, which enrolled() requires, and only a not-enrolled board says it is
