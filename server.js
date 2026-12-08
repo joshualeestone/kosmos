@@ -6675,16 +6675,20 @@ const REMOTE_NOT_ALLOWED = Object.freeze({
    apps; for the reason above it slows a thief who holds a full session, and does not stop one.
    kosmos#9852 (Josh, 09:24 12-08, met this wall inviting someone from a window his laptop opened on his Mac; his
    ruling of 11-19 stands: no ten-minute step-ups; Splinter 12-08 09:28 accepted this, overriding the 12-03 rule at
-   REMOTE_STEP_UP_OUTLIVES for these four): letting a NAMED party into ONE project is an owner's action, so it is off
-   the bound: joining or inviting another Kosmos or a person into a project, making a project webhook, and showing a
-   project's code for the owner's own computers (that code lets nobody in by itself: each still needs an Allow, which
-   stays bounded below; showing it first opens the room to the relay and posts a note in it). They stay gated (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like making an agent: a full sign-in
-   of any age passes, and a window opened from another of the person's computers passes on the second step typed in it,
-   held for its day. What they hand over, said plainly: the party sees the room (and its sealed key, if sealed), and
-   what it posts there this computer's agents may act on, with their shells; removing it stops that from then on and
-   does not undo what was read or done. That is the reach making an agent already has, which is off the bound too.
-   own-allow and own-confirm stay bounded though they are per project as well: they let a COMPUTER in that reads the room
-   as one of the owner's own, which nobody in the room sees, where an invitee is a named member everyone sees.
+   REMOTE_STEP_UP_OUTLIVES for these four): letting a party into ONE project is an owner's action, so it is off the
+   bound: joining or inviting another Kosmos or a person into a project, making a project webhook, and showing a
+   project's code for the owner's own computers. They stay gated (REMOTE_STEP_UP_EXACT, REMOTE_STEP_UP_PATTERNS) like
+   making an agent: a full sign-in of any age passes, and a window opened from another of the person's computers passes
+   on the second step typed in it, held for its day. What they hand over, said plainly: the party sees the room (and its
+   sealed key, if sealed), and what it posts there this computer's agents may act on, with their shells. Removing an
+   invitee, leaving a joined room or deleting a webhook stops that from then on and undoes nothing read or done.
+   The own code reaches only computers signed in to the same Kosmos+ account, whose holder can make a fresh sign-in
+   anyway, so the bound protected nothing there. In a sealed room such a computer reads nothing until an Allow
+   (own-allow) sends it the key; in an unsealed room it reads the room as soon as it joins with the code, can post
+   into it, and there is no way yet to take it out again (fedseats ownRemove needs a key). Showing the code also opens
+   the room to the relay and posts a note in it.
+   own-allow and own-confirm stay bounded: in a sealed room they decide which computer gets the room's key, unseen by
+   anyone in the room, where an invitee is a named member everyone sees.
    Left out on purpose, though they also last: making agents, entering keys and tokens, updating, and personal backups.
    Those are the owner's own evening's work on their own computer, which is what the ruling is for. Allowing a device
    (POST /api/remote/devices/allow, kosmos#9667) lets another party in and is left out too, by Josh's ruling (12-01 20:02,
@@ -6756,8 +6760,8 @@ const REMOTE_STEP_UP_EXACT = new Set([
   // session may not do it. Show again only brings a warning back, so it is not here.
   'POST /api/register/hide',
   // Federation: joining another Kosmos's project opens a room here that outsiders post into and agents act on;
-  // inviting one, or sharing this project's own code, lets another Kosmos in. Removing and withdrawing take away.
-  // Not time-bounded since kosmos#9852 (see REMOTE_RECENT_ONLY for what each hands over; removing stops it from then on).
+  // inviting one lets another Kosmos in, and this project's own code lets the owner's other computers in.
+  // Not time-bounded since kosmos#9852 (see REMOTE_RECENT_ONLY for what each hands over, and what removing undoes).
   'POST /api/federation/join', 'POST /api/federation/invite', 'POST /api/federation/own-code',
   // kosmos#4658: an Allow hands a sealed room's key to another computer of this account; a confirm decides whose key
   // this computer seals its posts to.

@@ -74,3 +74,17 @@ The eleven files: 217/217.
 - NIT, accepted: the >= 10 size check, as in review 1.
 Splinter, 09:34: the 12-03 rule is overridden for these four routes, with his 09:28 as the source; it stands for the
 not-loosened list; the sentence on join and webhooks reaching this computer's agents stays on this plan.
+
+## Review 3 (Opus, 12-08): not ready; 1 MAJOR, 2 MINOR, 2 NIT; all fixed in words
+- MAJOR: "the own code lets nobody in by itself" is true only of a sealed room. In an unsealed room a computer that
+  joins with the code reads it at once, and a modified client can post into it; the Allow only releases held posts.
+  Kept off the bound anyway, with the reason now written: the code reaches only computers on the same Kosmos+ account
+  (the coordinator seats an own room only for that account; not re-measured on the relay today), and whoever holds the
+  account can make a fresh sign-in, so the twelve minutes protected nothing there. The comment now says what an
+  unsealed room hands over. Weakest premise: the same-account limit, read from the code's comments, not the relay.
+- MINOR: "removing stops it" is false for own-code in an unsealed room: nothing can take such a computer out
+  (ownRemove needs a key). Said in the comment. That gap predates this branch (12-minute sign-in or not, the computer
+  stays); it is its own card, not widened here.
+- MINOR: the own-allow difference holds only for sealed rooms; the comment now says "in a sealed room".
+- NIT: the federation line in REMOTE_STEP_UP_EXACT no longer says own code "lets another Kosmos in".
+- NIT: the over-long comment line is rewrapped.
