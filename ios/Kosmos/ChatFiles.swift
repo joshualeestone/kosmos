@@ -221,6 +221,7 @@ struct AttachedPreview: View {
     @State private var words = ""
     @State private var wordsRead = false
     @State private var marking = false
+    @State private var markedOne = false   // review 1: the preview closes after the Mark sheet has, not with it
     // The danger red of the light theme in both: white on it is about 6.6:1, where the dark theme's lighter red
     // (dangerWord, made for words on a dark ground) would put white under 3:1.
     static let removeFill = Color(red: 0xb3 / 255, green: 0x26 / 255, blue: 0x1e / 255)
@@ -265,10 +266,10 @@ struct AttachedPreview: View {
                 .accessibilityLabel("Mark \(name)")
                 .accessibilityHint("Draw on the photo to show what your question is about")
                 .accessibilityIdentifier("attached-preview-mark")
-                .fullScreenCover(isPresented: $marking) {
+                .fullScreenCover(isPresented: $marking, onDismiss: { if markedOne { dismiss() } }) {
                     MarkSheet(name: name, photo: image) { data in
+                        markedOne = true
                         mark?(data)
-                        dismiss()
                     }.appTextSize()
                 }
             }
@@ -304,7 +305,7 @@ struct MarkSheet: View {
     let photo: UIImage
     let done: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var canvas = PKCanvasView()
+    @State private var canvas = MarkCanvasView()
     @State private var hasMarks = false
     @State private var failed = false
     // A fixed red, the same in both themes (PencilKit would otherwise lighten a mark drawn in the dark theme).
@@ -314,13 +315,14 @@ struct MarkSheet: View {
         NavigationStack {
             VStack(spacing: 12) {
                 GeometryReader { geo in
-                    let fit = Self.fitted(photo.size, in: geo.size)
+                    let fit = Board.markFit(photo.size, in: geo.size)
                     ZStack {
                         Image(uiImage: photo).resizable().frame(width: fit.width, height: fit.height)
                             .accessibilityLabel("Picture")
                         MarkCanvas(canvas: canvas) { hasMarks = !canvas.drawing.strokes.isEmpty }
                             .frame(width: fit.width, height: fit.height)
                             .accessibilityLabel("Drawing area over the picture")
+                            .accessibilityAddTraits(.allowsDirectInteraction)   // review 1: VoiceOver can draw too
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -330,13 +332,14 @@ struct MarkSheet: View {
                 HStack(spacing: 24) {
                     Button { canvas.undoManager?.undo(); hasMarks = !canvas.drawing.strokes.isEmpty } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                         .disabled(!hasMarks).accessibilityIdentifier("mark-undo")
-                    Button { canvas.drawing = PKDrawing(); hasMarks = false } label: { Label("Clear", systemImage: "xmark.circle") }
+                    Button { canvas.clearMarks(); hasMarks = false } label: { Label("Clear", systemImage: "xmark.circle") }
                         .disabled(!hasMarks).accessibilityIdentifier("mark-clear")
                 }
                 .padding(.bottom, 8)
             }
             .padding(.horizontal, 12)
             .background(Palette.ground.ignoresSafeArea())
+            .onDisappear { canvas.undoManager?.removeAllActions(withTarget: canvas) }   // review 1: none left on the window
             .navigationTitle("Mark the photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -360,12 +363,6 @@ struct MarkSheet: View {
         dismiss()
     }
 
-    /// The largest size of `image` that fits in `box`, at its own shape.
-    static func fitted(_ image: CGSize, in box: CGSize) -> CGSize {
-        guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return .zero }
-        let s = min(box.width / image.width, box.height / image.height)
-        return CGSize(width: image.width * s, height: image.height * s)
-    }
     /// The photo's pixels the right way up (the composer's copy already is; a turned one is redrawn).
     static func upright(_ image: UIImage) -> CGImage? {
         if image.imageOrientation == .up, let cg = image.cgImage { return cg }
@@ -375,8 +372,28 @@ struct MarkSheet: View {
     }
 }
 
+// Review 1: the canvas is resized when the phone turns (or the line under it appears). Its marks are scaled with it, so
+// they stay on the part of the photo they were drawn on (the photo keeps its shape, so one scale fits both sides).
+final class MarkCanvasView: PKCanvasView {
+    private var drawnAt: CGSize = .zero
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let now = bounds.size
+        if drawnAt.width > 0, now.width > 0, now != drawnAt, !drawing.strokes.isEmpty {
+            drawing = drawing.transformed(using: CGAffineTransform(scaleX: now.width / drawnAt.width, y: now.width / drawnAt.width))
+        }
+        if now.width > 0 { drawnAt = now }
+    }
+    /// Clear, as one step Undo can take back.
+    func clearMarks() {
+        let was = drawing
+        undoManager?.registerUndo(withTarget: self) { $0.drawing = was }
+        drawing = PKDrawing()
+    }
+}
+
 struct MarkCanvas: UIViewRepresentable {
-    let canvas: PKCanvasView
+    let canvas: MarkCanvasView
     let changed: () -> Void
     final class Coordinator: NSObject, PKCanvasViewDelegate {
         let changed: () -> Void
@@ -384,7 +401,7 @@ struct MarkCanvas: UIViewRepresentable {
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) { changed() }
     }
     func makeCoordinator() -> Coordinator { Coordinator(changed) }
-    func makeUIView(context: Context) -> PKCanvasView {
+    func makeUIView(context: Context) -> MarkCanvasView {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.overrideUserInterfaceStyle = .light   // the ink stays the red chosen, in either theme
@@ -393,7 +410,7 @@ struct MarkCanvas: UIViewRepresentable {
         canvas.delegate = context.coordinator
         return canvas
     }
-    func updateUIView(_ uiView: PKCanvasView, context: Context) {}
+    func updateUIView(_ uiView: MarkCanvasView, context: Context) {}
 }
 
 struct FileCard: View {

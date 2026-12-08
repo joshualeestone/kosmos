@@ -442,7 +442,7 @@ final class RoomStore: ObservableObject {
         let sample = false
         #endif
         return await client.attach(pick, epoch: epoch, key: Board.roomAttachKey(project), sample: sample) { mac, name, type in
-            Board.roomUploadRequest(mac: mac, project: project, name: name, type: type).map { r in marks.map { Board.withMarks(r, $0) } ?? r }
+            Board.withMarks(Board.roomUploadRequest(mac: mac, project: project, name: name, type: type), marks)
         }
     }
 

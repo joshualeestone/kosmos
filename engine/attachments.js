@@ -672,14 +672,19 @@ function factsOf(r) {
     a copy; at most MAX_PER_MESSAGE files), on the send path. */
 function wireNote(recs) {
   const list = (Array.isArray(recs) ? recs : (recs ? [recs] : [])).filter(Boolean);
-  /* kosmos#10471: an original whose marked copy is in the same message is named inside the copy's bracket, not twice. */
-  const ids = new Set(list.map((r) => r.id));
-  const inPair = new Set(list.filter((r) => marksOk(r.marks) && r.marks !== r.id && ids.has(r.marks)).map((r) => r.marks));
+  /* kosmos#10471: an original whose marked copy is in the same message is named inside the first copy's bracket, not
+     on its own; a second copy of it points back to that one (review 1). marksFor always links to the unmarked photo, so
+     a copy is never another copy's original. */
+  const isCopy = (r) => marksOk(r.marks) && r.marks !== r.id;
+  const byId = new Map(list.map((r) => [r.id, r]));
+  const inPair = new Set(list.filter((r) => isCopy(r) && byId.has(r.marks) && !isCopy(byId.get(r.marks))).map((r) => r.marks));
+  const named = new Set();
   return list.filter((r) => !inPair.has(r.id)).map((r) => {
-    if (marksOk(r.marks) && r.marks !== r.id) {
-      const orig = list.find((o) => o.id === r.marks);
+    if (isCopy(r)) {
+      const orig = inPair.has(r.marks) ? byId.get(r.marks) : null;
       const own = r.file + ' (' + MARKED + '; ' + factsOf(r) + ')';
-      if (orig) return ' [attached file: ' + own + '; the original, unmarked: ' + namedFile(orig) + asText(orig) + notWhole(orig) + captionNote(orig) + notWhole(r) + captionNote(r) + ']';
+      if (orig && named.has(orig.id)) return ' [attached file: ' + own + '; another marked copy of the original named above' + notWhole(r) + captionNote(r) + ']';
+      if (orig) { named.add(orig.id); return ' [attached file: ' + own + '; the original, unmarked: ' + namedFile(orig) + asText(orig) + notWhole(orig) + captionNote(orig) + notWhole(r) + captionNote(r) + ']'; }
       const was = read(r.marks);   // the original was sent earlier, or not at all: named by its name when it is still here
       return ' [attached file: ' + own + (was ? '; it is a copy of ' + JSON.stringify(String(was.name)) + ', not attached here' : '') + notWhole(r) + captionNote(r) + ']';
     }
@@ -736,7 +741,9 @@ function marksFor(header, scope, owner) {
   const m = String(header || '').trim().toLowerCase();
   if (!marksOk(m)) return null;
   const orig = read(m);
-  return orig && orig.scope === scope && orig.owner === String(owner) && orig.kind === 'image' ? m : null;
+  if (!(orig && orig.scope === scope && orig.owner === String(owner) && orig.kind === 'image')) return null;
+  // Review 1: a copy of a marked copy is a copy of the photo itself (its link was checked when that copy was kept).
+  return marksOk(orig.marks) && orig.marks !== orig.id ? orig.marks : m;
 }
 /* kosmos#9016: an agent is told a file is not whole, so it asks for it again instead of working from part of it. */
 function notWhole(r) { return r && r.incomplete === true ? '; INCOMPLETE: its ending could not be found, so it may be cut short. Ask for it to be sent again before relying on it' : ''; }
@@ -784,4 +791,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#10471: marksFor   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#10471: marksFor. #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js

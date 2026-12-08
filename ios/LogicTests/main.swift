@@ -2122,6 +2122,15 @@ do {
     let bare = URLRequest(url: URL(string: "https://mac.example/api/agent/dana/attachment")!)
     check(Board.withMarks(bare, "0123456789abcdef01234567").value(forHTTPHeaderField: "X-Attachment-Marks") == "0123456789abcdef01234567",
           "marked: the upload names the photo it marks")
+    let room: URLRequest? = URLRequest(url: URL(string: "https://mac.example/api/project/p1/attachment")!)   // as the room's
+    check(Board.withMarks(room, "0123456789abcdef01234567")?.value(forHTTPHeaderField: "X-Attachment-Marks") == "0123456789abcdef01234567"
+          && Board.withMarks(room, nil)?.value(forHTTPHeaderField: "X-Attachment-Marks") == nil
+          && Board.withMarks(nil as URLRequest?, "0123456789abcdef01234567") == nil,
+          "marked: the room's upload names the photo too; no id, no header; no request, none")
+    check(Board.markFit(CGSize(width: 4000, height: 3000), in: CGSize(width: 390, height: 600)) == CGSize(width: 390, height: 292.5)
+          && Board.markFit(CGSize(width: 3000, height: 4000), in: CGSize(width: 844, height: 300)) == CGSize(width: 225, height: 300)
+          && Board.markFit(.zero, in: CGSize(width: 10, height: 10)) == .zero,
+          "marked: the photo is drawn as large as fits, at its own shape")
     check(Board.withMarks(bare, "../etc").value(forHTTPHeaderField: "X-Attachment-Marks") == nil
           && Board.withMarks(bare, "").value(forHTTPHeaderField: "X-Attachment-Marks") == nil,
           "marked: anything but an attachment id is never sent")
@@ -2521,6 +2530,7 @@ final class FakeBoardWorld {
     var uploadQueue: [(Int, String)?] = []
     var uploads: [(path: String, type: String, name: String, bytes: Data, file: String)] = []
     var uploadSizes: [String] = []   // kosmos#9016: each upload's X-Attachment-Size ("" when it had none)
+    var uploadMarks: [String] = []   // kosmos#10471: each upload's X-Attachment-Marks ("" when it had none)
     var uploadYields = 0
     var uploadsCancelled = 0   // kosmos#7682
     var uploadsStarted = 0     // kosmos#7682
@@ -2546,6 +2556,7 @@ final class FakeBoardWorld {
         uploads.append((url.path, r.value(forHTTPHeaderField: "Content-Type") ?? "", r.value(forHTTPHeaderField: "X-Attachment-Name") ?? "",
                         (try? Data(contentsOf: file)) ?? Data(), file.standardizedFileURL.path))
         uploadSizes.append(r.value(forHTTPHeaderField: "X-Attachment-Size") ?? "")
+        uploadMarks.append(r.value(forHTTPHeaderField: "X-Attachment-Marks") ?? "")
         let next: (Int, String)? = uploadQueue.isEmpty
             ? (200, #"{"attachment":{"id":"\#(String(format: "%024lx", uploads.count))","name":"\#(r.value(forHTTPHeaderField: "X-Attachment-Name")?.removingPercentEncoding ?? "")"}}"#)
             : uploadQueue.removeFirst()
@@ -3742,6 +3753,14 @@ section("native board loop: connecting")
         await c.attach(.photo(load: { ("Photo 2026-10-24 at 18.30.05.jpg", Data([0xFF, 0xD8, 0xFF, 0xE0])) }), epoch: c.chatEpoch, to: dana)
         check(w.uploads.last?.type == "image/jpeg" && w.uploads.last?.name == "Photo%202026-10-24%20at%2018.30.05.jpg" && w.uploads.last?.bytes == Data([0xFF, 0xD8, 0xFF, 0xE0]),
               "a photo goes up as a JPEG under its own name")
+        check(w.uploadMarks.last == "", "kosmos#10471: a plain photo names no photo it marks (control)")
+        // kosmos#10471: a marked copy names the waiting photo it was drawn on; the same count and path as any photo.
+        let markedOf = attached().last?.id ?? ""
+        let markedId = await c.attach(.photo(load: { (Board.markedName("Photo 2026-10-24 at 18.30.05.jpg"), Data([0xFF, 0xD8, 0xFF, 0xE0])) }),
+                                      epoch: c.chatEpoch, to: dana, marks: markedOf)
+        check(Board.isAttachmentId(markedOf) && w.uploadMarks.last == markedOf && w.uploads.last?.name == "Photo%202026-10-24%20at%2018.30.05%20(marked).jpg",
+              "kosmos#10471: the marked copy names the photo it marks, under the marked name")
+        if let markedId { c.unattach(markedId, for: "dana") }
         check(attached().count == 2 && c.attachLine["dana"] == "Report.pages is a folder, so it cannot go in a message. Add the files inside it, or a zip of it.",
               "a refusal stays while the next file goes up (the screen clears the line once per pick)")
         c.attachLine["dana"] = nil

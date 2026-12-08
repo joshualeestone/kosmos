@@ -87,6 +87,40 @@ test('a marked copy of the same project\'s photo keeps the link; anything else i
   }
   const plain = await upload(project.id, 'plain.png', 'image/png', PNG);
   assert.strictEqual(plain.marks, undefined, 'no header: no link (control)');
+  // The page and the phone are not sent the link: the "(marked)" name says what the file is.
+  assert.strictEqual('marks' in attachments.rowField(marked), false, 'the row carries no link');
+});
+
+test('an agent\'s chat keeps the link too; a photo of the same name in the other scope does not count', async () => {
+  // An agent and a project can share an id string: the scope is checked, not only the owner.
+  const agent = 'marksagent';
+  const twin = projects.create({ name: 'Marks Twin' });
+  // Stored directly: the route hands its scope to marksFor unchanged, and a test agent needs no roster entry here.
+  const orig = attachments.save('agent', agent, { name: 'a.png', type: 'image/png', bytes: PNG });
+  assert.strictEqual(attachments.marksFor(orig.id, 'agent', agent), orig.id, 'agent scope: the link is kept');
+  assert.strictEqual(attachments.marksFor(orig.id, 'project', agent), null, 'the same owner name in the project scope: no link');
+  assert.strictEqual(attachments.marksFor(orig.id, 'agent', twin.id), null, 'another agent: no link');
+});
+
+test('a copy of a marked copy is linked to the photo itself; two copies name the photo once', async () => {
+  const orig = await upload(project.id, 'IMG_3.png', 'image/png', PNG);
+  const c1 = await upload(project.id, 'IMG_3 (marked).png', 'image/png', PNG, { 'x-attachment-marks': orig.id });
+  const c2 = await upload(project.id, 'IMG_3 (marked) (marked).png', 'image/png', PNG, { 'x-attachment-marks': c1.id });
+  assert.strictEqual(c2.marks, orig.id, 'the chain resolves to the unmarked photo');
+
+  for (const order of [[orig, c1, c2], [c2, c1, orig], [c1, orig, c2]]) {
+    const note = attachments.wireNote(order);
+    assert.strictEqual((note.match(/\[attached file: /g) || []).length, 2, 'two copies, two brackets: ' + note);
+    assert.strictEqual(note.split(orig.file).length - 1, 1, 'the photo is named once: ' + note);
+    assert.strictEqual((note.match(/the original, unmarked: /g) || []).length, 1, note);
+    assert.ok(note.includes('another marked copy of the original named above'), note);
+    assert.ok(!/unmarked: [^\]]*\(marked\)/.test(note), 'a marked copy is never called unmarked: ' + note);
+  }
+  // A record that links copy to copy (an older build, or a hand-edited record) never hides the photo.
+  const legacy = { ...c2, marks: c1.id };
+  const note = attachments.wireNote([orig, c1, legacy]);
+  assert.strictEqual(note.split(orig.file).length - 1, 1, note);
+  assert.ok(note.includes(legacy.file) && note.includes(c1.file), note);
 });
 
 test('the note names the marked copy and the original in one bracket, the original once', async () => {

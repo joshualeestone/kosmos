@@ -2872,6 +2872,18 @@ enum Board {
         r.setValue(original, forHTTPHeaderField: "X-Attachment-Marks")
         return r
     }
+    /// The chat's and the room's upload alike (review 1: one place, so neither can drop the header alone).
+    static func withMarks(_ request: URLRequest?, _ original: String?) -> URLRequest? {
+        guard let request else { return nil }
+        guard let original else { return request }
+        return withMarks(request, original)
+    }
+    /// Where the photo is drawn in the Mark sheet: the largest size that fits `box` at the photo's own shape.
+    static func markFit(_ image: CGSize, in box: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return .zero }
+        let s = min(box.width / image.width, box.height / image.height)
+        return CGSize(width: image.width * s, height: image.height * s)
+    }
     /// The photo with the person's marks drawn over it, as a JPEG whose longest side is at most `maxPixels` (the
     /// composer's own copy is already that size, so the Mac makes no smaller copy of it). `marks` is drawn stretched over
     /// the whole photo, so it is drawn at the photo's own aspect. Nil when either cannot be drawn.
