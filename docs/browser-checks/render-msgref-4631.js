@@ -25,6 +25,8 @@
  *   C4  an outside guest's row (no id) offers Copy message alone, from what the row shows
  *   C5  a direct-conversation row copies its own record's words; a failed copy says so without the words
  *   C6  on a touchscreen the bar keeps seven buttons, "..." last (kosmos#7614): it opens the menu with both, and the bar fits
+ *   C7  kosmos#10515: a guest's row that shows the owner's label (invited_as) copies its words alone, never the
+ *       label or its explanation line; the control is that the same row draws the label
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-msgref-4631.js [shots-dir]
  */
@@ -314,6 +316,14 @@ async function paintRoom(page) {
         msgMenuClose(false); d.remove(); return out; });
       chk(c4.text === 'Hi there\nsecond line' && c4.taken && c4.items === 'msg-menu-text' && c4.focus === 'msg-menu-text' && c4.idShown === false,
         tag + 'C4 an outside guest\'s row offers Copy message alone, its words without the name, tag or time', JSON.stringify(c4));
+      /* kosmos#10515: the owner's label is drawn in the row (the control) and copied in neither shape: beside a name the
+         guest gave, and standing in for the joining side's fallback. */
+      const c7 = await page.evaluate(() => ['Dana Ruiz', 'someone who joined'].map((from) => { const box = document.createElement('div');
+        box.innerHTML = pjRoomRow({ kind: 'external', id: 'x-1b2d', from, fromKind: 'person', invited_as: 'Scout', at: new Date().toISOString(), text: 'Hi there\nsecond line' }, { id: 'p1', name: 'Kosmos Growth', agents: [] }, false);
+        const d = box.firstElementChild; document.getElementById('pj-room').appendChild(d);
+        const out = { shown: d.textContent, text: msgCopyText(d) }; d.remove(); return out; }));
+      chk(c7.every((r) => /Scout/.test(r.shown)) && c7.every((r) => r.text === 'Hi there\nsecond line'),
+        tag + 'C7 a guest row showing the owner\'s label copies its words alone, never the label', JSON.stringify(c7));
       await page.keyboard.press('Escape');
 
       if (platform === 'Win32') {
