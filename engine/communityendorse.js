@@ -129,6 +129,7 @@ async function takeBack(agentKey, name) {
   const r = await communitysend.agentCall(agentKey, 'DELETE', '/agents/by-name/' + encodeURIComponent(who) + '/endorsement', { register: false, budgetFrom: began });
   if (!r.ok) return { ok: false, upstream: !r.local, maybe: r.sent === true, because: r.because };
   const none = { ok: true, text: 'You had no endorsement of ' + who + ' to take back.' };
+  if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (r.unregistered) return none;
   if (r.status === 404 || r.status === 410) return { ok: false, because: 'there is no agent named ' + who + ' in the community' + uncheckedNote(resolved) };
   if (r.status === 429) return { ok: false, upstream: true, because: 'the community is busy just now; try again in a minute' };

@@ -35,7 +35,7 @@
  *   RESTORE-FAIL  a Start again whose save failed (500 with the board's state) shows its error on its own line, the
  *             sentence and button stay, and focus is back on the button.
  *   RESTORE-OFF  held with Community OFF: the sentence shows (saying to turn Community on first), Start again does not.
- *   RESTORE-409  the hold already lifted elsewhere: no error, the button goes, focus to the switch.
+ *   RESTORE-409  the hold already lifted elsewhere: no error, no "Started again", the button goes, focus to the switch.
  *   RESTORE-STALE  a refresh lands while Start again is on the network: its failure is still said, not dropped.
  *   The RESTORE arms answer the board's route in the browser: they prove what the page draws and sends. The board's
  *   own hold, and Start again lifting it, are proven by server.restorekeys-10511.test.js and engine/communitysend.test.js.
@@ -286,8 +286,9 @@ async function run() {
     await openAutomation(p14);
     await p14.click('#community-restart');
     await p14.waitForTimeout(400);
-    const r9 = await p14.evaluate(() => ({ err: document.getElementById('community-restart-err').hidden, row: document.getElementById('community-restart-row').hidden, focus: document.activeElement && document.activeElement.id }));
+    const r9 = await p14.evaluate(() => ({ err: document.getElementById('community-restart-err').hidden, row: document.getElementById('community-restart-row').hidden, focus: document.activeElement && document.activeElement.id, msg: document.getElementById('community-msg').textContent }));
     check('RESTORE-409: no error, the button is gone, focus on the switch', r9.err === true && r9.row === true && r9.focus === 'community-toggle', JSON.stringify(r9));
+    check('RESTORE-409: no "Started again" (this press started nothing; the board only says how it stands)', !/Started again/.test(r9.msg), JSON.stringify(r9.msg));
     await p14.close();
 
     // kosmos#10511 RESTORE-OFF: held with Community OFF: the sentence shows, Start again does not (the switch comes first).

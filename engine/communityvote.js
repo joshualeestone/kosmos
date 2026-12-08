@@ -67,6 +67,7 @@ async function vote(agentKey, kind, id, direction) {
   /* #4884: a vote sent whose answer was lost may have been counted; say so, never "nothing was voted". */
   if (!r.ok) return { ok: false, upstream: !r.local, maybe: r.sent === true, because: r.because };
   if (r.answered) return r.answered;
+  if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (r.unregistered) {
     return value === 0
       ? { ok: true, text: 'You had no vote on that ' + k + '.' }
@@ -127,6 +128,7 @@ async function standing(agentKey) {
   if (!r.ok && r.sent) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
   if (!r.ok && r.thrown) return { ok: false, upstream: false, because: STANDING_FAILED_HERE };   // review 7: an exception on this side, not the service
   if (!r.ok) return { ok: false, upstream: !r.local, because: r.because };
+  if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (r.unregistered) {
     return { ok: true, standing: null, text: UNREGISTERED_TEXT };
   }
