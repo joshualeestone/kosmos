@@ -119,7 +119,7 @@ test('a .git that is not a repository, inside one that is, is never answered for
   const parent = repo('outer', 4);   // no remote: if the check climbed here it would report 4 commits
   fs.mkdirSync(path.join(parent, 'inner', '.git'), { recursive: true });
   const got = await check(skippedFor('outer/inner'), 0, ROOTS);
-  assert.deepEqual(got.repos, [{ stored: 'work/outer/inner', error: 'git could not read it' }]);
+  assert.deepEqual(got.repos, [{ stored: 'work/outer/inner', error: 'git could not read it, perhaps because it belongs to another account on this computer' }]);
 });
 
 test('a linked worktree (its .git is a file) is checked as its repository, and is named once with its main checkout', async () => {
@@ -179,8 +179,8 @@ test('incomplete says why: a cut skipped list, the time running out (checked bef
 test('a folder git cannot read is said as could not be checked, never dropped', async () => {
   fs.mkdirSync(path.join(BASE, 'root', 'broken', '.git'), { recursive: true });   // not a repository
   const got = await check(skippedFor('broken'), 0, ROOTS);
-  assert.deepEqual(got.repos, [{ stored: 'work/broken', error: 'git could not read it' }]);
-  assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it); push it to be sure');
+  assert.deepEqual(got.repos, [{ stored: 'work/broken', error: 'git could not read it, perhaps because it belongs to another account on this computer' }]);
+  assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it, perhaps because it belongs to another account on this computer); push it to be sure');
 });
 
 test('through the export: the summary and the top of LEFT-OUT.txt name the lone checkout, not the pushed one; no .git goes in', async () => {

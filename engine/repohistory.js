@@ -136,6 +136,8 @@ function plainPath(from, v, pathImpl = path) {
 // A worktree key with a plain value on its own line is a submodule's (git writes one in every submodule's config,
 // review 6); anything else naming a worktree, and every include or includeIf, refuses the checkout. Matching keys and
 // section headers only, so a branch called worktree-fix is not a worktree (review 6).
+// The m flag is load-bearing: git takes a bare \r as a line end, and m makes ^ match after one, so "[core]\rworktree"
+// is caught (review 14 measured git honouring it). PLAIN_WORKTREE_LINE has no m, so such a line is always refused.
 const WORKTREE_KEY = /(^|\])[ \t]*worktree[ \t]*(=|$)/im;
 // The value as git writes a submodule's (unquoted, spaces and any letters inside it allowed, review 9); a quote, an
 // escape, a comment mark or a control character refuses.
@@ -332,7 +334,7 @@ function defaultDevTools() {
    with no remote, the commits on all branches together, each counted once. */
 async function checkOne(dir, ask, seen) {
   const common = await ask(['rev-parse', '--git-common-dir']);
-  if (common.out === undefined) return stopped(common) ? common : { error: 'git could not read it' };
+  if (common.out === undefined) return stopped(common) ? common : { error: 'git could not read it, perhaps because it belongs to another account on this computer' };
   // Relative to the .git it was asked about (git answers "." or a relative path for a plain checkout); the last line,
   // so nothing an older git prints before it is taken for the path.
   const lines = common.out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
@@ -342,10 +344,10 @@ async function checkOne(dir, ask, seen) {
   if (seen && seen.has(key)) return { same: true };
   if (seen) seen.add(key);
   const remotes = await ask(['remote']);
-  if (remotes.out === undefined) return stopped(remotes) ? remotes : { error: 'git could not read it' };
+  if (remotes.out === undefined) return stopped(remotes) ? remotes : { error: 'git could not read it, perhaps because it belongs to another account on this computer' };
   const hasRemote = remotes.out.split('\n').some((l) => l.trim());
   const refs = await ask(['for-each-ref', '--format=%(refname)', 'refs/heads/']);
-  if (refs.out === undefined) return stopped(refs) ? refs : { error: 'git could not read it' };
+  if (refs.out === undefined) return stopped(refs) ? refs : { error: 'git could not read it, perhaps because it belongs to another account on this computer' };
   const all = refs.out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('refs/heads/'));
   const names = all.slice(0, MAX_BRANCHES);
   const count = async (args) => {
@@ -411,7 +413,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now(), realRoots, walked, () => !!(deps.aborted && deps.aborted()));
     if (odd === OUT_OF_TIME) { why.push(deps.aborted && deps.aborted() ? 'the download stopped before the check finished' : 'the check ran out of time'); break; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
-    // git is handed the real path the check judged, not the path as the list wrote it (review 10).
+    // git is handed the .git at its real path (review 10); for a .git file, git reads that file again and resolves its
+    // gitdir the same way the check did (relative to the file, through the real folders), so both reach one place.
     if (!deps.unsafeToOpen) r.gitDir = safeReal(r.gitDir, fs, path, null, realRoots) || r.gitDir;
     const got = await checkOne(r.gitDir, ask, commons);
     if (got.same) continue;
