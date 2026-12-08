@@ -1098,6 +1098,9 @@ private fun MessageRow(
                 val words = ChatFiles.wordsShown(r.text, r.files)
                 if (words.isNotEmpty()) { Bubble(words, mine, p, maxWidth, lastOfRun = false); Spacer(Modifier.height(6.dp)) }
                 FileCards(r.files, files, mine, p, maxWidth)
+                // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own). The
+                // quick reactions in a long-press menu wait for E1's file-row menu, which will carry Reply and Copy too.
+                if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
                 r.notSent?.let { w ->
                     Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,

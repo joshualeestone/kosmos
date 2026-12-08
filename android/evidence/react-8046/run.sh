@@ -5,7 +5,7 @@ unset KOSMOS_AGENT_TOKEN
 echo "AT $(git rev-parse --short=10 HEAD) dirty=$(git status --porcelain | grep -v '^?? .kotlin' | wc -l | tr -d ' ')"
 SDK=/opt/homebrew/share/android-commandlinetools
 OUT=${1:?usage: run.sh <output folder for the shots and dumps>}
-mkdir -p "$OUT"
+mkdir -p "$OUT"; rm -f "$OUT/wrong"
 APK=app/build/outputs/apk/debug/app-debug.apk
 ADB=($SDK/platform-tools/adb -s emulator-5590)
 FIX=io.kosmos.app/io.kosmos.app.chat.ChatFixtureActivity
@@ -36,22 +36,26 @@ for n in re.findall(r'<node [^>]*>',x):
 else: print('NONE')
 PY2
 }
-has() { python3 - "$OUT/$1.xml" "$2" <<'PY2'
+# has <dump> <words> <YES|no>: whether the words are on screen, against the expected answer; a wrong one is counted in
+# $OUT/wrong and the run ends with CHECKS_WRONG=<n>, so the evidence checks itself.
+has() { python3 - "$OUT/$1.xml" "$2" "$3" "$OUT/wrong" <<'PY2'
 import sys,re
 import html; x=html.unescape(open(sys.argv[1]).read())  # the dump writes emoji past U+FFFF as &#NNN;
 hits=[n for n in re.findall(r'<node [^>]*>',x) if sys.argv[2] in (re.search(r' text="([^"]*)"',n).group(1)+'|'+re.search(r'content-desc="([^"]*)"',n).group(1)+'|'+(re.search(r'state-description="([^"]*)"',n).group(1) if 'state-description' in n else ''))]
-print("  %-50s %s" % (sys.argv[2][:50], "YES" if hits else "no"))
+got="YES" if hits else "no"
+print("  %-50s %-3s (expect %s)%s" % (sys.argv[2][:50], got, sys.argv[3], "" if got==sys.argv[3] else "  WRONG"))
+if got!=sys.argv[3]: open(sys.argv[4],'a').write(sys.argv[1]+": "+sys.argv[2]+"\n")
 PY2
 }
 tapText() { dump tap; b=$(at tap "$1"); echo "tap '$1' at $b"; [ "$b" = NONE ] && return 1; "${ADB[@]}" shell input tap ${=b}; sleep 1.5; }
 longText() { dump tap; b=$(at tap "$1"); echo "long press '$1' at $b"; [ "$b" = NONE ] && return 1; "${ADB[@]}" shell input swipe ${=b} ${=b} 900; sleep 1.5; }
 launch --es show reactions; sw() { for i in 1 2 3; do "${ADB[@]}" shell input swipe 360 500 360 1300 200; sleep 1; done; }
 sw; snap pills-top
-echo "pills:"; for w in "👍, 2, yours" "❤️" "👀"; do has pills-top "$w"; done
+echo "pills:"; for w in "👍, 2, yours" "❤️" "👀"; do has pills-top "$w" YES; done
 longText "Dana: Here are the two drafts for the December newsletter."; snap menu
-echo "menu:"; for w in "Remove your 👍" "React with ❤️" "React with 🔥" "React with 🎉" "Reply" "Copy text"; do has menu "$w"; done
+echo "menu:"; for w in "Remove your 👍" "React with ❤️" "React with 🔥" "React with 🎉" "Reply" "Copy text"; do has menu "$w" YES; done
 "${ADB[@]}" shell input keyevent 4; sleep 1
-longText "Thanks, I prefer the short one."; snap menu-mine; echo "menu on the person's:"; has menu-mine "React with ❤️"; has menu-mine "Copy text"
+longText "Thanks, I prefer the short one."; snap menu-mine; echo "menu on the person's:"; has menu-mine "React with ❤️" no; has menu-mine "Copy text" YES
 "${ADB[@]}" shell input keyevent 4; sleep 1
 "${ADB[@]}" shell cmd uimode night yes; sleep 2
 launch --es show reactions; sw; snap dark-pills-top
@@ -61,9 +65,14 @@ longText "Dana: Here are the two drafts for the December newsletter."; snap dark
 "${ADB[@]}" shell settings put system font_scale 1.5; sleep 2
 launch --es show reactions; sw; snap large-pills-top
 longText "Dana: Here are the two drafts for the December newsletter."; snap large-menu
-echo "large menu:"; has large-menu "React with 🎉"; has large-menu "Copy text"
+echo "large menu:"; has large-menu "React with 🎉" YES; has large-menu "Copy text" YES
 "${ADB[@]}" shell input keyevent 4; sleep 1
 "${ADB[@]}" shell settings put system font_scale 1.0
+# A message with files (slice E1's cards): its pill under the cards, tappable on Dana's.
+launch --es show reactfiles; snap files-pills
+echo "files:"; has files-pills "Newsletter December.pdf" YES; has files-pills "🚀, yours" YES
+"${ADB[@]}" logcat -d > $OUT/logcat.txt   # kept, to read a check that went wrong
 echo "FATAL=$("${ADB[@]}" logcat -d | grep -c 'FATAL EXCEPTION')"
 "${ADB[@]}" emu kill; sleep 3; kill $EPID 2>/dev/null
+echo "CHECKS_WRONG=$(cat $OUT/wrong 2>/dev/null | wc -l | tr -d ' ')"
 echo DONE
