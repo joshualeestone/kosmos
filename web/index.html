@@ -94533,9 +94533,10 @@ function fedOwnHtml() {
   } else if (o.openToAccount) {
     /* kosmos#10498: an unsealed room shared with the person's other computers keeps no list (any computer of the account
        can read it), so where the list would be the screen says who can read it and what keeps one out, rather than
-       showing nothing, which reads as "nobody". */
+       showing nothing, which reads as "nobody". "Within about ten minutes": a computer already seated keeps its room ticket
+       (FED_ROOM_TICKET, 300 s) plus up to one more lifetime of grace (kosmos-relay fedexp-6636) after it is removed. */
     h += '<h4 class="fedout-h">Your other computers in this room</h4>'
-      + '<p class="fhint">While nobody from outside your account is in this project, every computer signed in to your Kosmos+ account can read it. Allow only lets that computer post here. To keep a computer out, remove it from your Kosmos+ account.</p>';
+      + '<p class="fhint">While nobody from outside your account is in this project, every computer on your Kosmos+ account can read it. Allowing a computer only lets it post here. To keep a computer out, remove it on your account page: it stops reading within about ten minutes, and what it already read stays on it.</p>';
   }
   // A press's sentence stays while the section still shows what the press left (fedOwnLoad clears it on a change),
   // including when the press emptied the section (the last computer allowed, the key taken).
@@ -94626,6 +94627,12 @@ function fedOwnPaint() {
   }
 }
 /* What the section shows, as one string: a press's sentence is kept until this changes. */
+/* kosmos#10498: whether the room is open to every computer on the account, kept with the list it came with by the same
+   rule: an answer replaces it, a miss keeps the last, the third miss in a row drops it. */
+function fedOwnOpenKept(allowedAns, prev, allowedMissed) {
+  if (allowedAns && Array.isArray(allowedAns.computers)) return allowedAns.openToAccount === true;
+  return !!(prev && allowedMissed < 3 && prev.openToAccount);
+}
 function fedOwnSig(o) { return o ? JSON.stringify([o.code, o.pending === true, o.waiting.map((w) => w.pub + ' ' + w.code), (o.allowed || []).map((a) => a.pub), o.openToAccount === true]) : ''; }
 async function fedOwnLoad(project, fromPress) {
   if (!project || !fedShow()) return;
@@ -94669,9 +94676,7 @@ async function fedOwnLoad(project, fromPress) {
   const allowed = allowedAns && Array.isArray(allowedAns.computers)
     ? allowedAns.computers.filter((a) => a && typeof a.pub === 'string').map((a) => ({ pub: a.pub, at: a.at }))
     : (prev && allowedMissed < 3 ? (prev.allowed || []) : []);
-  // kosmos#10498: kept with the list it came with, by the same rule (an answer replaces it, a miss keeps the last).
-  const openToAccount = allowedAns && Array.isArray(allowedAns.computers) ? allowedAns.openToAccount === true
-    : !!(prev && allowedMissed < 3 && prev.openToAccount);
+  const openToAccount = fedOwnOpenKept(allowedAns, prev, allowedMissed);
   FED_OWN = { project, waiting: rows, allowed, openToAccount, code, pending, missed, rowsMissed, allowedMissed, at: Date.now() };
   // The third failed read drops the list from the section; an open Remove dialog stays (a failed read is not an
   // answer), so it says why its computer is no longer shown under it.

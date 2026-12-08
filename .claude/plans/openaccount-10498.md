@@ -17,15 +17,19 @@ and by the relay standing check (auth.rs retired_refusal, kosmos#6390). A signed
 - server.js: GET /api/federation/own-allowed adds openToAccount: true only when true, so every other answer keeps
   its exact shape (server.ownremove-7028 pins { computers: [] }).
 - web/index.html: FED_OWN carries openToAccount by the list's miss rule; fedOwnHtml, when the list is empty and the
-  room is open, says: "While nobody from outside your account is in this project, every computer signed in to your
-  Kosmos+ account can read it. Allow only lets that computer post here. To keep a computer out, remove it from your
-  Kosmos+ account." fedOwnSig includes the flag.
+  room is open, says: "While nobody from outside your account is in this project, every computer on your Kosmos+
+  account can read it. Allowing a computer only lets it post here. To keep a computer out, remove it on your account
+  page: it stops reading within about ten minutes, and what it already read stays on it." fedOwnSig includes the flag;
+  fedOwnOpenKept states the miss rule once.
+- Review 1 (Opus): copy (no "signed in", which reads as "sign out to keep it out"; "Allowing a computer" instead of a
+  dangling "that computer"; where removal happens) and the timing: an already-seated computer keeps its room ticket
+  (300 s) plus up to one more lifetime of grace, so up to about ten minutes; the standing check covers tunnels, not seats.
 
 ## Not done (slice 2, design on the card)
 A real Remove for unsealed own rooms. Lifting the refusal to seal such a room must first re-decide letIn
 (engine/federation.js, the note above selfSharedRef).
 
 ## Tests
-engine/fedseats.openaccount-10498 (5, mutation-checked: dropping selfShared reds one), server.ownremove-7028 (+1, with
-the old-shape control), web.ownopen-10498 (4, the real fedOwnHtml/fedOwnSig). Every test naming fedseats, fedOwn or
+engine/fedseats.openaccount-10498 (6, mutation-checked: dropping selfShared reds one), server.ownremove-7028 (+1, with
+the old-shape control), web.ownopen-10498 (5, the real fedOwnHtml/fedOwnSig/fedOwnOpenKept). Every test naming fedseats, fedOwn or
 own-allowed: 447/447 across 16 files.

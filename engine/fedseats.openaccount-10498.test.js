@@ -40,6 +40,11 @@ test('#10498: an owner room marked sealed before its key arrives is not', () => 
   assert.strictEqual(fedseats.ownOpenToAccount('oa-4'), false);
 });
 
+test('#10498: a room whose own computers all came in by a sealed code (sealedOwn) is not', () => {
+  federation.recordLink('oa-6', { role: 'owner', ref: 'ref-oa-6', selfShared: true, sealedOwn: true });
+  assert.strictEqual(fedseats.ownOpenToAccount('oa-6'), false);
+});
+
 test('#10498: a computer that joined someone\'s own room (self), and an unknown project, are not', () => {
   federation.recordLink('oa-5', { role: 'self', ref: 'ref-oa-5' });
   assert.strictEqual(fedseats.ownOpenToAccount('oa-5'), false);
