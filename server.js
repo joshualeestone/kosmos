@@ -1759,9 +1759,12 @@ function tellOwnBound(key, it, shown, deps = {}) {
     ownboundsSaid.add(mark);
     process.stdout.write(line);
   };
-  /* kosmos#10454 review 2: the card follows a refused-kosmos episode, which can end and start again as a rule changes or
-     one form of a subcommand is allowed and another refused; the phone is told at most once a day per agent. */
-  if (it.cls === 'kosrefused' && !require('./engine/kosmosrefused').pushDue(deps.kosrefusedBook || require('./engine/kosmosrefused')._book, key, at)) {
+  /* kosmos#10454: the card follows a refused-kosmos episode, which can end and start again; the phone is told at most
+     once a day per agent (review 3: kept on disk, and recorded only for a push that went). */
+  const krm = it.cls === 'kosrefused' ? require('./engine/kosmosrefused') : null;
+  const krFile = krm ? (deps.kosrefusedFile || path.join(store.ROOT, krm.PUSH_FILE)) : null;
+  const krBook = krm ? (deps.kosrefusedBook || krm._book) : null;
+  if (krm && !krm.pushDue(key, at, krFile, krBook)) {
     sayOnce('held', `own-bound: ${shown} (${key}) ${it.evidence}; already told today, so not pushed again\n`);
     return true;
   }
@@ -1769,8 +1772,9 @@ function tellOwnBound(key, it, shown, deps = {}) {
     sayOnce('held', `own-bound: ${shown} (${key}) ${it.cls} gave up; its stall was already told today, so it waits until the stall clears\n`);
     return false;
   }
-  const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); };
+  const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); if (krm) krm.pushUntold(key, at, krFile, krBook); };
   ownboundsPushed.set(pk, { at });
+  if (krm) krm.pushTold(key, at, krFile, krBook);
   for (const [k, v] of ownboundsPushed) if (at - v.at >= 2 * ds.PUSH_GAP_MS) ownboundsPushed.delete(k);   // pruned after two days
   let sent = false;
   try {
@@ -34525,7 +34529,8 @@ function start(port = PORT) {
              to the phone, over the SAME roster read. Read-only on the transcripts; it never touches the person's rules. */
           if (Array.isArray(roster)) {
             try {
-              const kr = await require('./engine/kosmosrefused').sweep({ roster, now: Date.now(),
+              const krm = require('./engine/kosmosrefused');
+              const kr = await krm.sweep({ agents: krm.agentsOf(roster), now: Date.now(),
                 deps: { note: (k, c, e) => ownbounds.note(k, c, e), recovered: (k, c) => ownbounds.recovered(k, c) } });
               for (const n of kr.refused) process.stdout.write(`kosmos-refused: ${n}: a permission rule refused its kosmos command\n`);
             } catch { /* never breaks the board */ }

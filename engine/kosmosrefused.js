@@ -90,7 +90,6 @@ function kosmosCallOf(cmd) {
   const sub = words.slice(i + 1).find((w) => w && !w.startsWith('-'));
   return typeof sub === 'string' && /^[a-z][a-z-]{0,30}$/i.test(sub) ? sub.toLowerCase() : '';
 }
-function isKosmosCall(cmd) { return kosmosCallOf(cmd) !== null; }
 
 /* The subcommands of every kosmos program word anywhere in a command, chained or not (review 2). Used ONLY to clear: a
    chained command that got a non-error result ran its kosmos piece without a refusal (Claude Code refuses a whole line
@@ -155,15 +154,56 @@ const LIST_EVERY_MS = 10 * 60 * 1000;   // an agent's transcript list is read ag
 const LATE_TAIL = 1024 * 1024;          // a transcript first seen after boot is read from at most this far from its end
 const PUSH_EVERY_MS = 24 * 60 * 60 * 1000;   // one phone push per agent per day for this (review 2: no push per flip)
 
-/* Whether a push for this agent's refusal may go now; records it when it may. The card line follows the episode (it
-   can end and start again as a rule is changed or a subcommand flips); the phone is told at most once a day. */
-function pushDue(book, key, now) {
-  if (!book.pushed) book.pushed = new Map();
-  const last = book.pushed.get(key);
-  if (Number.isFinite(last) && now - last < PUSH_EVERY_MS) return false;
-  book.pushed.set(key, now);
-  for (const [k, v] of book.pushed) if (now - v >= PUSH_EVERY_MS) book.pushed.delete(k);
-  return true;
+/* The phone is told about a refused-kosmos episode at most once a day per agent (the card follows the episode, which can
+   end and start again as a rule changes or one form of a subcommand flips). Review 3: the day is kept in a small file
+   under the data root as well as in memory, so a board restart does not re-arm it; and it is recorded only for a push
+   that went (pushTold before the send, pushUntold when the send did not go), so a failed send does not silence the
+   phone for a day. A file that cannot be read, or an entry from the future, reads as not told. Never throws. */
+const PUSH_FILE = 'kosrefused-pushes.json';
+function readPushes(file) {
+  const out = Object.create(null);
+  try {
+    const b = JSON.parse(require('node:fs').readFileSync(file, 'utf8'));
+    if (b && typeof b === 'object' && !Array.isArray(b)) for (const [k, t] of Object.entries(b)) if (Number.isFinite(t)) out[k] = t;
+  } catch { /* not told */ }
+  return out;
+}
+function writePushes(file, b) {
+  try {
+    const fs = require('node:fs');
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(b));
+    fs.renameSync(tmp, file);
+  } catch { /* the in-memory copy still holds it while the board runs */ }
+}
+function pushDue(key, now, file, book = BOOK) {
+  try {
+    if (typeof key !== 'string' || !key) return false;
+    const fresh = (t) => Number.isFinite(t) && t <= now && now - t < PUSH_EVERY_MS;
+    if (book.pushed && fresh(book.pushed.get(key))) return false;
+    return !(typeof file === 'string' && file && fresh(readPushes(file)[key]));
+  } catch { return false; }
+}
+function pushTold(key, now, file, book = BOOK) {
+  try {
+    if (typeof key !== 'string' || !key) return;
+    if (!book.pushed) book.pushed = new Map();
+    book.pushed.set(key, now);
+    for (const [k, v] of book.pushed) if (now - v >= PUSH_EVERY_MS) book.pushed.delete(k);
+    if (typeof file !== 'string' || !file) return;
+    const b = readPushes(file);
+    b[key] = now;
+    for (const k of Object.keys(b)) if (now - b[k] >= PUSH_EVERY_MS) delete b[k];   // an entry from the future is kept (another writer's clock); reads ignore it
+    writePushes(file, b);
+  } catch { /* never throws */ }
+}
+function pushUntold(key, at, file, book = BOOK) {
+  try {
+    if (book.pushed && book.pushed.get(key) === at) book.pushed.delete(key);
+    if (typeof file !== 'string' || !file) return;
+    const b = readPushes(file);
+    if (b[key] === at) { delete b[key]; writePushes(file, b); }
+  } catch { /* never throws */ }
 }   // a transcript no longer listed keeps its place this long (review 1)
 const EVIDENCE = 'a permission rule refused its kosmos command';
 
@@ -179,9 +219,15 @@ const BOOK = { swept: false, files: new Map(), agents: new Map() };
    through, and ending the episode on that would push again on the next post). A subcommand leaves the set only when a
    call to the SAME subcommand went through AFTER its last refusal (review 1: an older success read late cannot clear a
    newer refusal), or when it has not been refused for FORGET_MS. The episode ends when the set is empty. */
-async function sweep({ roster, now, deps = {} }) {
+/* The roster's own named agents as the sweep needs them: { key, name, runner } (the board's glue, kept apart so the
+   sweep's tests do not hand-build roster rows, which fixture-discipline.test.js forbids; same choice as ownbounds). */
+function agentsOf(roster) {
+  if (!Array.isArray(roster)) return null;
+  return roster.filter((a) => a && a.isNamedOurs === true && a.key && a.name).map((a) => ({ key: a.key, name: a.name, runner: a.runner || null }));
+}
+async function sweep({ agents, now, deps = {} }) {
   const out = { refused: [], cleared: [] };
-  if (!Array.isArray(roster) || (deps.platform || process.platform) === 'win32') return out;
+  if (!Array.isArray(agents) || (deps.platform || process.platform) === 'win32') return out;
   const at = Number.isFinite(now) ? now : Date.now();
   const stat = deps.stat || ((f) => require('node:fs').promises.stat(f));
   const dirsOf = deps.transcriptDirsOf || ((name) => require('./receipt').transcriptDirs(require('./create').workerDir(name)));
@@ -190,8 +236,8 @@ async function sweep({ roster, now, deps = {} }) {
   if (!book.agents) book.agents = new Map();
   const first = !book.swept;
   let budget = READ_BUDGET;
-  for (const a of roster) {
-    if (!a || !a.isNamedOurs || !a.sessionName || !a.name || (a.runner && a.runner !== 'claude')) continue;
+  for (const a of agents) {
+    if (!a || !a.key || !a.name || (a.runner && a.runner !== 'claude')) continue;
     /* The transcript list is cached per agent for LIST_EVERY_MS (review 2: a readdir of every session's subagents folder
        each minute grows with the agent's age). A session that starts meanwhile is found within that time, which is
        inside FRESH_MS, so its refusal is still raised. */
@@ -226,21 +272,21 @@ async function sweep({ roster, now, deps = {} }) {
       for (const h of sc.refused) if (h.at !== null && at - h.at < FRESH_MS) refused.push(h);
       through.push(...sc.through);
     }
-    let rec = book.agents.get(a.sessionName);
+    let rec = book.agents.get(a.key);
     const had = !!(rec && rec.size);
-    if (!rec) { rec = new Map(); book.agents.set(a.sessionName, rec); }
+    if (!rec) { rec = new Map(); book.agents.set(a.key, rec); }
     for (const h of refused) rec.set(h.sub, Math.max(rec.get(h.sub) || 0, h.at));
     for (const t of through) if (rec.has(t.sub) && t.at > rec.get(t.sub)) rec.delete(t.sub);
     for (const [sub, last] of [...rec]) if (at - last >= FORGET_MS) rec.delete(sub);
     try {
-      if (refused.some((h) => rec.has(h.sub))) { deps.note(a.sessionName, 'kosrefused', EVIDENCE); out.refused.push(a.name); }
-      else if (had && rec.size === 0) { deps.recovered(a.sessionName, 'kosrefused'); out.cleared.push(a.name); }
+      if (refused.some((h) => rec.has(h.sub))) { deps.note(a.key, 'kosrefused', EVIDENCE); out.refused.push(a.name); }
+      else if (had && rec.size === 0) { deps.recovered(a.key, 'kosrefused'); out.cleared.push(a.name); }
     } catch { /* best-effort */ }
-    if (rec.size === 0) book.agents.delete(a.sessionName);
+    if (rec.size === 0) book.agents.delete(a.key);
   }
   for (const [f, e] of [...book.files]) if (at - e.listed > KEEP_FILE_MS) book.files.delete(f);
   book.swept = true;
   return out;
 }
 
-module.exports = { isKosmosCall, kosmosCallOf, kosmosSubsAnywhere, pushDue, PUSH_EVERY_MS, LIST_EVERY_MS, scanText, deniedBash, commandPart, sweep, EVIDENCE, FRESH_MS, RECENT_MS, FORGET_MS, COLD_RECHECK_MS, _book: BOOK };
+module.exports = { kosmosCallOf, kosmosSubsAnywhere, agentsOf, pushDue, pushTold, pushUntold, PUSH_FILE, PUSH_EVERY_MS, LIST_EVERY_MS, scanText, deniedBash, commandPart, sweep, EVIDENCE, FRESH_MS, RECENT_MS, FORGET_MS, COLD_RECHECK_MS, _book: BOOK };
