@@ -355,7 +355,9 @@ test('safeReal never touches a path to another computer, through any number of l
   const a = path.join(BASE, 'sr-a'); const b = path.join(BASE, 'sr-b');
   fs.mkdirSync(path.join(BASE, 'sr-real'), { recursive: true });
   fs.symlinkSync(b, a); fs.symlinkSync(path.join(BASE, 'sr-real'), b);
+  fs.mkdirSync(path.join(BASE, 'sr-real', 'x'));
   assert.equal(rh.safeReal(path.join(a, 'x')), path.join(BASE, 'sr-real', 'x'));
+  assert.equal(rh.safeReal(path.join(a, 'nothere')), null, 'a part that does not exist resolved');
   fs.unlinkSync(b); fs.symlinkSync('../../../../../../../../net/host', b);
   const touched = [];
   const spy = Object.assign({}, fs, { lstatSync: (p, ...o) => { touched.push(String(p)); return fs.lstatSync(p, ...o); } });
@@ -363,4 +365,27 @@ test('safeReal never touches a path to another computer, through any number of l
   assert.ok(!touched.some((p) => p.startsWith('/net')), 'touched ' + touched.join(' '));
   fs.unlinkSync(b); fs.symlinkSync(a, b);
   assert.equal(rh.safeReal(path.join(a, 'x')), null, 'a loop of links did not end');
+});
+
+test('review 8: a ".." after a link goes up from where the link really leads, as git does; the place outside the export is refused, never touched', async () => {
+  const outside = path.join(BASE, 'r8-outside', 'a');
+  fs.mkdirSync(outside, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', path.join(BASE, 'r8-outside', 'gitX')]);
+  const co = path.join(BASE, 'root', 'r8-co'); fs.mkdirSync(co, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', path.join(co, 'gitX')]);   // the place a textual resolve would judge
+  fs.symlinkSync(outside, path.join(co, 'lnk'));
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir: lnk/../gitX\n');
+  // CONTROL: git itself opens the OUTSIDE one.
+  assert.equal(git(co, '--git-dir=' + path.join(co, '.git'), 'rev-parse', '--git-dir').trim(), path.join(BASE, 'r8-outside', 'gitX'), 'CONTROL: git did not follow the link before ".."');
+  const touched = [];
+  const spy = Object.assign({}, fs, { lstatSync: (q, ...o) => { touched.push(String(q)); return fs.lstatSync(q, ...o); } });
+  const roots = [path.join(BASE, 'root')];
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'its .git file names an unusual place');
+  assert.ok(!touched.some((q) => q.startsWith(path.join(BASE, 'r8-outside', 'gitX'))), 'the outside place was touched');
+  // CONTROL: ".." through a link that stays inside resolves to the real place, and is opened.
+  const inner = path.join(BASE, 'root', 'r8-in', 'deep'); fs.mkdirSync(inner, { recursive: true });
+  execFileSync('git', ['init', '-q', '--bare', path.join(BASE, 'root', 'r8-in', 'gitY')]);
+  fs.unlinkSync(path.join(co, 'lnk')); fs.symlinkSync(inner, path.join(co, 'lnk'));
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir: lnk/../gitY\n');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: an inside ".." through a link was refused');
 });
