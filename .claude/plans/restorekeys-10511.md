@@ -45,6 +45,14 @@ never lifts the hold. A new board, a board with keys, and a board that emptied i
 - Review 4: Start again needs the person's screen (isViaScreen), not only the absence of an agent token; focus is never
   dropped (back on Start again while it shows, else the switch); a 409 means it is already done; a stale answer re-reads
   the board; success is spoken in the status line.
+- Review 5: `kosmos community status` and Settings' per-agent rows say a held item waits for Start again (new
+  state `restore_held`, counted as waiting), never "on its next pass"; while Community is OFF the sentence says to turn
+  it on first (Start again is hidden then); a Start again answer that arrives stale still says its failure, or its
+  success, after the refresh; every paint clears the old error line; a held agent's read-only path gives the held
+  sentence too. Tests: a held comment goes after Start again; an agent token in the header is refused. A test that
+  deleted keys.json by hand now presses Start again first (that is this change's behaviour, see the weakest premise).
+- Not changed (review 5 W4): settling a TRIED post under the agent's new account. #5636 chose "send again, marked
+  unverified" for every re-registration; changing that for all of them is outside this card.
 - Residual, named: a post TRIED before the backup with no answer is now held too, but after Start again it is looked
   up under the agent's NEW account, not found, and sent again (the same as any re-registration today, #5636). Not
   made worse here; recorded on the card.

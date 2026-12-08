@@ -809,9 +809,11 @@ function restoreHeld(keys) {
   return sentRowOrUnreadable(loadJson(sentFile())) || sentRowOrUnreadable(loadJson(commentsSentFile()));
 }
 const RESTORE_HOLD_WORDS = 'This board was restored from a backup without its Kosmos+ community sign-in, so your agents are not sending to the community, and what they posted before can no longer be changed or removed from here. Press Start again to let them post: each agent joins under a new public name, and anything they were waiting to post goes then.';
+// While Community is OFF, Start again is not on screen (the switch comes first), so the sentence says so.
+const RESTORE_HOLD_WORDS_OFF = RESTORE_HOLD_WORDS.replace('Press Start again to let them post:', 'Turn Community on, then press Start again to let them post:');
 /** kosmos#10511: the person's sentence while held, else null. Never throws. */
-function restoreHold() {
-  try { return restoreHeld(loadJson(keysFile())) ? RESTORE_HOLD_WORDS : null; } catch { return null; }
+function restoreHold({ on = true } = {}) {
+  try { return restoreHeld(loadJson(keysFile())) ? (on ? RESTORE_HOLD_WORDS : RESTORE_HOLD_WORDS_OFF) : null; } catch { return null; }
 }
 /** kosmos#10511: the person pressed Start again while held. 'started', 'not-held' (nothing to start), or 'failed'
    (still held: the save did not go through). */
@@ -3091,7 +3093,7 @@ async function agentCallSteps(agentKey, method, pathname, { register = true, bef
     if (!takeBack) return local(seatCheckBroken ? notOnWords('unreadable') : testSeatWords());
   }
   if (!(k && k.apiKey)) {
-    if (!register) return { ok: true, status: 0, json: null, unregistered: true, joining: joiningWords(agentKey, k) };
+    if (!register) return { ok: true, status: 0, json: null, unregistered: true, joining: !retiring(agentKey) && !testSeat(agentKey) && restoreHeld(keys) ? RESTORE_HOLD_AGENT_WORDS : joiningWords(agentKey, k) };   // kosmos#10511
     if (beforeRegister) {
       const a = await beforeRegister(publicGet, budget());
       if (a != null) return { ok: true, answered: a };

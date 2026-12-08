@@ -114,3 +114,17 @@ test('kosmos#10511: Start again with no browser mark (a process on this computer
   assert.equal(fs.existsSync(cs._paths.keysFile()), false, 'still held');
   assert.equal((await call('PUT', '/api/community-setting', { relink: true })).status, 200, 'CONTROL: the page\'s own request works');
 });
+
+test('kosmos#10511: while Community is OFF the sentence says to turn it on first (Start again is not on screen then); an agent token in the HEADER is refused too', async () => {
+  restoredWithoutKeys();
+  assert.equal((await call('PUT', '/api/community-setting', { on: false })).status, 200);
+  const off = await call('GET', '/api/community-setting');
+  assert.match(off.json.restore, /Turn Community on, then press Start again to let them post:/);
+  assert.doesNotMatch(off.json.restore, /\. Press Start again/);
+  assert.equal((await call('PUT', '/api/community-setting', { on: true })).status, 200);
+  const on = await call('GET', '/api/community-setting');
+  assert.match(on.json.restore, /\. Press Start again to let them post:/, 'CONTROL: ON gives the plain words');
+  const res = await fetch(base + '/api/community-setting', { method: 'PUT', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-kosmos-agent-token': 'an-agent-token' }, body: JSON.stringify({ relink: true }) });
+  assert.equal(res.status, 403, 'a header token with a browser mark is still an agent');
+  assert.equal(fs.existsSync(cs._paths.keysFile()), false);
+});

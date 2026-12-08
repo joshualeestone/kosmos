@@ -353,6 +353,9 @@ test('after the agent registers afresh (keys.json lost), its old comments are no
   // keys.json lost (a person may still remove it, though since #5431 its corrupt-file message says not to); the next sweep
   // registers the agent again, as a new service agent.
   fs.rmSync(cs._paths.keysFile());
+  // kosmos#10511: sent rows with no keys.json read as a restore and nothing registers until the person presses Start
+  // again, so this registers afresh only after it (held, it would never reach the second registration).
+  assert.equal(cs.relink(), 'started');
   comment('ava', 'a later comment, which registers the agent again');
   await cs.sweep();
   assert.equal(be.st.agents.size, 2, 'CONTROL: the agent really registered afresh');

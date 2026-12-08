@@ -28,6 +28,9 @@ test.beforeEach(() => {
   switchOn = true;
   fs.rmSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true, force: true });
   writeJson(cs._paths.stateFile(), { since: '2000-01-01T00:00:00Z' });   // an ON period that began before every post
+  // kosmos#10511: a board that has sent anything has a keys.json; sent rows with NO keys.json are a board restored
+  // without its sign-in, which is held (its own arm below).
+  writeJson(cs._paths.keysFile(), {});
 });
 
 function post(agent, topic, { body } = {}) {
@@ -618,4 +621,16 @@ test('kosmos#8128: a limit shows only the newest N and counts the rest; no limit
   assert.doesNotMatch(status.statusText('lim', { limit: 3 }).text, /older/, 'a limit that covers everything leaves nothing out');
   for (const bad of [0, -1, 21, 1.5, '1', NaN, null]) assert.equal(lines({ limit: bad }).length, 3, 'a bad limit was not the default: ' + String(bad));
   assert.equal(status.LIMIT_MAX, 20, 'the CLIs refuse above 20 on this number');
+});
+
+test('kosmos#10511: a board restored without keys.json (sent rows, no keys.json) lists a waiting post as held for Start again, not queued', () => {
+  const a = post('ava', 'Held one');
+  writeJson(cs._paths.sentFile(), { old: { state: 'sent', agent: 'ava', remoteId: 'r-old', sentAt: '2026-10-01T20:00:00Z' } });
+  fs.rmSync(cs._paths.keysFile());
+  const it = status.itemsFor('ava').find((x) => x.id === a.id);
+  assert.equal(it.state, 'restore_held', JSON.stringify(it));
+  assert.match(status.wordsFor('post', 'restore_held'), /presses Start again/);
+  assert.equal(status.waitingPosts('ava'), 1, 'it is on its way, once the person starts again');
+  writeJson(cs._paths.keysFile(), {});
+  assert.equal(status.itemsFor('ava').find((x) => x.id === a.id).state, 'queued', 'CONTROL: with keys.json it is queued');
 });
