@@ -68,6 +68,8 @@ object Chat {
     const val loadingLine = "Loading the conversation…"
     const val openOnBoardLine = "Open this chat on your computer's board"
     const val newMessagesLine = "New messages ↓"
+    /** kosmos#8046 slice I: what TalkBack says for the dots while a pull's read is out (the iPhone's SweepDots label). */
+    const val refreshingLabel = "Refreshing"
     const val notUpdating = "Not updating."
     const val computerNotAnswering = "Your computer isn't answering"
     const val copyAction = "Copy"
