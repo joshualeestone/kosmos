@@ -1,0 +1,53 @@
+# reply-8046: Reply and the strip (kosmos#8046 slice C2 part 2, audit item 4)
+
+Stacked on answers-8046 (part 1, the line over a reply), which is not yet merged; this branch's PR targets
+android-shell-8046 once part 1 lands (rebased then). Order agreed with Liu Kang (m8731): header, then Reply with the
+strip, then reactions, one PR each.
+
+## Finished means
+
+1. Reply is offered (long press menu and a TalkBack action) on exactly the iPhone's rows (ChatRow.answerable), and
+   choosing it shows "Replying to <agent>: <gist>" over the box with an x, focusing the box; unit-tested
+   (ChatReplyTest) and seen on the emulator, light, dark, 1.5x, kept across a rotation.
+2. The send carries reply_to (and a retry the same), the pending bubble keeps it and draws its line (left out where the
+   kept row's would be, pendingRepliesUnderOriginal), and a send that does not go restores the words and the strip.
+3. A reply the Mac refuses for good (its two refusals, replyRefusedForGood) offers Send as a new message, which sends
+   the same words with no reply_to (the reply dropped only as it goes); the reason drops the board's "Press x".
+
+## Decisions
+
+- Ported from ios/Kosmos/ChatView.swift (replyStrip, replyingLine, startReply, send's answering, PendingBubble's head
+  and dropReply), BoardLogic.swift (answerable, sendRequest reply_to, replyRefusedForGood, withoutStripInstruction,
+  pendingRepliesUnderOriginal) and BoardClient.swift (retry dropReply, retryWithoutReply).
+- The reply being written is kept as the original's `at` in rememberSaveable (keyed on the session), not the row:
+  Android rebuilds the activity on a rotation, and a row is not saveable. Cost: the strip goes, and the reply is
+  forgotten, if that message is no longer shown (an earlier page closed); the iPhone keeps the row it holds. Rejected: holding the row in the poller
+  (it outlives the screen, so a reply would survive closing the chat, which the iPhone's does not).
+- TalkBack: choosing Reply announces the line (View.announceForAccessibility, as the iPhone posts an announcement;
+  deprecated from API 36 but working, and a live region on a node that has only just appeared is not announced in ui
+  1.7.3, read from its accessibility delegate), for a change to another message too (no live region as well, which
+  would say it twice); and the box carries it as its state description (the board's aria-describedby, the iPhone's hint).
+- The box is asked for focus two frames after Reply, not in the menu item's tap: the long-press menu's own window holds
+  focus until it closes, and a keyboard asked for then may not show.
+- The strip around a send is Chat.sendAnswering (tested), so its order against Chat.submit is pinned.
+- The reply being written is saved under a key naming the session and the opening (chatOpening, as #10334's saved
+  list place: inputs alone are not saved, so a restore would return the old value), so a restored process with no
+  draft does not show a strip over an empty box.
+- onSend gains the reply's `at` (its two callers, ChatHost and the debug fixture, changed); onSendAsNew is new and
+  optional, so other callers are unchanged. The fixture now passes session "dana", so its agent rows offer Reply.
+- Not here: reactions (part 3); Reply on file rows and way-through rows (Android draws those as one line, no menu).
+
+
+## Verified
+
+- 4146a1dc54, through tools/queued-heavy.sh: Gradle testDebugUnitTest + assembleDebug, TALLY 775 tests, 0 failures
+  (ChatReplyTest 14, ChatReplyHeadTest 8, ChatPollerTest 43 passing).
+- Same run, emulator (read-only port 5590, headless): every check in android/evidence/reply-8046/run.sh as expected,
+  FATAL 0; shots and dumps in android/evidence/reply-8046.
+- Rebased onto answers-8046 at 61ef5f813b (part 1 rebased onto #10373), the patch unchanged line for line; Gradle rerun
+  at 076c237e9d: TALLY 783 tests, 0 failures.
+- Not run: TalkBack switched on; a send through a real Mac.
+
+Weakest part: the announce and the box's state description are not heard with TalkBack on, only read from the
+layout dump. Would change my mind: TalkBack reading the state description over the typed words in a way that hides
+them, which would argue for a hint-like custom action instead.

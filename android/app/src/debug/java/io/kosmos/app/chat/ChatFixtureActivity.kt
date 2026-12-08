@@ -103,6 +103,23 @@ class ChatFixtureActivity : ComponentActivity() {
             "typing" -> base.copy(pending = listOf(Chat.Pending("s1", "Actually, wait", now, Chat.PendingState.Sending)))
             else -> base
         }
+        // kosmos#8046 slice C2: each kind of line over a reply ("replies", and "replying" with sends of its own). 12 older
+        // messages are left out, so an original older than the first row here reads "further back".
+        val replyRows = listOf(
+            mapOf("at" to "2026-12-05T14:00:00Z", "from" to "dana", "text" to "Dana: Here are the two drafts for the December newsletter."),
+            mapOf("at" to "2026-12-05T14:01:00Z", "text" to "Thanks, I prefer the short one.", "replyTo" to "2026-12-05T14:00:00Z"),
+            mapOf("at" to "2026-12-05T14:02:00Z", "text" to "And keep the photo.", "replyTo" to "2026-12-05T14:00:00Z"),
+            mapOf("at" to "2026-12-05T14:05:00Z", "from" to "dana", "text" to "Noted, the short one with the photo.",
+                "replyTo" to "2026-12-05T14:01:00Z"),
+            mapOf("at" to "2026-12-05T14:10:00Z", "from" to "dana", "text" to "The printer quote from last week still holds.",
+                "replyTo" to "2026-11-28T09:00:00Z"),
+            mapOf("at" to "2026-12-05T14:12:00Z", "text" to "Good.", "replyTo" to "2026-12-05T14:00:00Z"),
+            mapOf("at" to "2026-12-05T14:13:00Z", "text" to "Which one was that?", "replyTo" to "2026-12-05T14:03:00Z"),
+            mapOf("at" to "2026-12-05T14:20:00Z", "from" to "dana", "text" to "I went through every page of the draft and fixed the dates, the captions under each photo, and the two broken links in the footer."),
+            mapOf("at" to "2026-12-05T14:25:00Z", "text" to "Perfect, send it.", "replyTo" to "2026-12-05T14:20:00Z"),
+            mapOf("at" to "2026-12-05T14:26:00Z", "from" to "dana", "text" to "Sent to the printer."),
+            mapOf("at" to "2026-12-05T14:27:00Z", "text" to "Thank you!", "replyTo" to "2026-12-05T14:20:00Z"),
+        )
         val state = when (show) {
             "permission" -> choiceState(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + permRow), 0, permChoices)),
                 permChoices, armedN = 2, answeredN = 1)
@@ -125,23 +142,16 @@ class ChatFixtureActivity : ComponentActivity() {
             // follow to the newest message over the working line's room.
             "tall" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
                 "from" to "dana", "text" to (1..60).joinToString("\n") { "Line $it of the long answer." } + "\nThe last line.")), 0))
-            // kosmos#8046 slice C2: each kind of line over a reply. 12 older messages are left out, so an original older
-            // than the first row here reads "further back".
-            "replies" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
-                mapOf("at" to "2026-12-05T14:00:00Z", "from" to "dana", "text" to "Dana: Here are the two drafts for the December newsletter."),
-                mapOf("at" to "2026-12-05T14:01:00Z", "text" to "Thanks, I prefer the short one.", "replyTo" to "2026-12-05T14:00:00Z"),
-                mapOf("at" to "2026-12-05T14:02:00Z", "text" to "And keep the photo.", "replyTo" to "2026-12-05T14:00:00Z"),
-                mapOf("at" to "2026-12-05T14:05:00Z", "from" to "dana", "text" to "Noted, the short one with the photo.",
-                    "replyTo" to "2026-12-05T14:01:00Z"),
-                mapOf("at" to "2026-12-05T14:10:00Z", "from" to "dana", "text" to "The printer quote from last week still holds.",
-                    "replyTo" to "2026-11-28T09:00:00Z"),
-                mapOf("at" to "2026-12-05T14:12:00Z", "text" to "Good.", "replyTo" to "2026-12-05T14:00:00Z"),
-                mapOf("at" to "2026-12-05T14:13:00Z", "text" to "Which one was that?", "replyTo" to "2026-12-05T14:03:00Z"),
-                mapOf("at" to "2026-12-05T14:20:00Z", "from" to "dana", "text" to "I went through every page of the draft and fixed the dates, the captions under each photo, and the two broken links in the footer."),
-                mapOf("at" to "2026-12-05T14:25:00Z", "text" to "Perfect, send it.", "replyTo" to "2026-12-05T14:20:00Z"),
-                mapOf("at" to "2026-12-05T14:26:00Z", "from" to "dana", "text" to "Sent to the printer."),
-                mapOf("at" to "2026-12-05T14:27:00Z", "text" to "Thank you!", "replyTo" to "2026-12-05T14:20:00Z"),
-            )), 12))
+            "replies" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(replyRows), 12))
+            // kosmos#8046 slice C2 part 2: the same thread with two phone-sent replies: one to "Sent to the printer." (its
+            // line drawn over the bubble), one the Mac refused because its original is gone (Send as a new message, the
+            // board's "Press x" left out). Long press one of Dana's messages for Reply and the strip.
+            "replying" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(replyRows), 12), pending = listOf(
+                Chat.Pending("r1", "Yes, the printer has it.", now - 120_000, Chat.PendingState.Taken, replyTo = "2026-12-05T14:26:00Z"),
+                Chat.Pending("r2", "About that old quote", now - 60_000,
+                    Chat.PendingState.Failed("That message is no longer in this conversation. Press \u00D7 to send this as a new message."),
+                    replyTo = "2026-11-20T09:00:00Z"),
+            ))
             else -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), 0), pending = listOf(
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
@@ -169,8 +179,8 @@ class ChatFixtureActivity : ComponentActivity() {
                 val screen: @Composable () -> Unit = {
                     ChatScreen(
                         name = "Dana", state = shown, draft = draft, onDraft = { draft = it },
-                        onSend = { true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
-                        now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent,
+                        onSend = { _, _ -> true }, onRetryPending = {}, onRetryRow = {}, onDelete = {}, onOpenBoard = {}, onBack = { open = false }, currentDraft = { draft },
+                        now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent, session = "dana",
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
                         files = if (show == "files") fileOpener else null,

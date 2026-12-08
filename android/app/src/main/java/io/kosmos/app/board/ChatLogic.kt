@@ -44,6 +44,10 @@ object Chat {
     /** The long press's name for TalkBack on a phone-sent message (a kept one offers Copy text as its own action). */
     const val moreAction = "More"
     const val deleteAction = "Delete"
+    /** kosmos#8046 slice C2 (kosmos#7083): Reply on an agent's message, the x on the strip, and a refused reply's button. */
+    const val replyAction = "Reply"
+    const val stopReplyingAction = "Stop replying"
+    const val sendAsNewAction = "Send as a new message"
     /** Said after a copy on Android 12 and earlier, which show no clipboard preview. */
     const val copiedLine = "Copied"
     const val tryAgainAction = "Try again"
@@ -92,13 +96,16 @@ object Chat {
 
     const val sendTimeoutMs = 60_000
 
-    /** POST a message ({text}, trimmed). null for a name the app refuses or a message the board would not take. */
-    fun sendRequest(mac: String, session: String, cookie: String?, text: String): BoardRequest? {
+    /** POST a message ({text}, trimmed). null for a name the app refuses or a message the board would not take.
+     *  [replyTo] (kosmos#8046 slice C2): the `at` of the message it answers, sent as reply_to (the board's form); none
+     *  or empty sends no reply_to key. */
+    fun sendRequest(mac: String, session: String, cookie: String?, text: String, replyTo: String? = null): BoardRequest? {
         val said = text.trim()
         if (!Agents.isAgentSession(session) || !fitsBoard(said)) return null
         val headers = macHeaders(cookie, json = true) ?: return null
+        val body = if (replyTo.isNullOrEmpty()) mapOf("text" to said) else mapOf("text" to said, "reply_to" to replyTo)
         // 60 s, as the iPhone's URLSession default: a slow delivery through the tunnel is not shown as not sent.
-        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = mapOf("text" to said), headers = headers,
+        return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = body, headers = headers,
             timeoutMs = sendTimeoutMs)
     }
 
@@ -207,6 +214,12 @@ object Chat {
         val canSendAgain: Boolean
             get() = who == Who.PERSON && notSent == failedWords && resendable && retryable && replyTo == null &&
                 wayThrough != WayThrough.ATTACHMENT && !hasFiles && !atRaw.isNullOrEmpty()   // a draft with files too (iPhone)
+
+        /** kosmos#8046 slice C2: Reply is offered only on this agent's own kept messages, never a question or a
+         *  permission prompt, another sender's or the person's (ChatRow.answerable). */
+        fun answerable(session: String): Boolean =
+            who == Who.AGENT && from == session && atRaw != null &&
+                wayThrough != WayThrough.QUESTION && wayThrough != WayThrough.PERMISSION
     }
 
     /** [choices]: the question's buttons, when the Mac says they can be pressed now (kosmos#7016). */
@@ -855,6 +868,9 @@ object Chat {
         val state: PendingState = PendingState.Sending,
         /** The newest row time already shown when it was sent: a row that clears it must be newer. */
         val after: String? = null,
+        /** kosmos#8046 slice C2: the `at` of the message it answers, kept through a retry (dropped only by Send as a new
+         *  message). */
+        val replyTo: String? = null,
     ) {
         val failed: Boolean get() = state is PendingState.Failed
         val shownAsSent: Boolean get() = state is PendingState.Kept || state == PendingState.Taken
@@ -1164,5 +1180,58 @@ object Chat {
             prevHid = adjacent && target in ats
         }
         return hidden
+    }
+
+    /**
+     * dmReplyAdjacency's `next` (Board.pendingRepliesUnderOriginal): the phone-sent replies, in order after the shown
+     * [rows], whose line is left out (right under their original, or under another left-out reply to it).
+     */
+    fun pendingRepliesUnderOriginal(pending: List<Pending>, rows: List<Row>): Set<String> {
+        val hidden = mutableSetOf<String>()
+        val ats = rows.mapNotNull { it.atRaw }.toSet()
+        var prevAt = rows.lastOrNull()?.atRaw
+        var prevReplyTo = rows.lastOrNull()?.replyTo
+        var prevHid = rows.lastOrNull()?.let { it.id in repliesUnderOriginal(rows) } ?: false
+        for (p in pending) {
+            val target = p.replyTo
+            if (target == null) { prevAt = null; prevReplyTo = null; prevHid = false; continue }
+            val adjacent = prevAt == target || (prevReplyTo == target && prevHid)
+            if (adjacent) hidden += p.id
+            prevHid = adjacent && target in ats
+            prevAt = null
+            prevReplyTo = target
+        }
+        return hidden
+    }
+
+    /** The strip's words, and what TalkBack hears when Reply is chosen (ChatView.replyingLine): "Replying to <the
+     *  agent>: <gist>". */
+    fun replyingLine(row: Row, agentName: String, session: String = ""): String =
+        "Replying to $agentName: " + replyGist(row, agentName, session)
+
+    /** The Mac's two refusals that ask for the reply to go as a new message (server.js: its original gone, or a
+     *  conversation this computer does not keep); only these offer Send as a new message (Board.replyRefusedForGood). */
+    fun replyRefusedForGood(reason: String?): Boolean =
+        reason != null && (reason.startsWith("That message is no longer in this conversation") ||
+            reason.startsWith("This conversation is not kept on this computer, so there is no message to reply to"))
+
+    /** The board's "Press x" (its reply strip) taken out, for a bubble that offers its own Send as a new message. */
+    fun withoutStripInstruction(reason: String): String =
+        reason.replace(" Press \u00D7 to send this as a new message.", "").replace("Press \u00D7 to send this as a new message.", "")
+
+    /**
+     * A send from the box while a reply may be chosen (ChatView.send): the strip goes as the message goes, and a send
+     * that does not go puts it back with the words, unless another Reply was chosen meanwhile. [answering] is the
+     * original's `at` when the send started; [currentDraft] is read after the send, when Chat.submit has emptied the box
+     * and not yet put the words back, so an empty box means they are coming back.
+     */
+    suspend fun sendAnswering(
+        text: String, answering: String?, currentDraft: () -> String, replyingNow: () -> String?, setReplying: (String?) -> Unit,
+        send: suspend (String, String?) -> Boolean,
+    ): Boolean {
+        setReplying(null)
+        val sent = send(text, answering)
+        if (!sent && currentDraft().isEmpty() && replyingNow() == null) setReplying(answering)
+        return sent
     }
 }

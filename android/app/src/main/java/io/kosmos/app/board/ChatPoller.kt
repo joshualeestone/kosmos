@@ -376,24 +376,26 @@ class ChatPoller(
      * Sends [text]. false only for words the board would never take (blank, too long) or a name the app refuses: the words
      * go back into the box. Otherwise a bubble stands for it at once, whatever then happens: with no gate session to send
      * it with, it fails as no answer did on the iPhone (BoardClient.send with no admitted Mac), "Not sent. Tap to try again."
+     * [replyTo] (kosmos#8046 slice C2): the `at` of the agent's message it answers; the bubble keeps it.
      */
-    suspend fun send(text: String): Boolean {
+    suspend fun send(text: String, replyTo: String? = null): Boolean {
         if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return false
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
         if (holdForPress()) return false
-        val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) })
+        val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) },
+            replyTo = replyTo?.takeIf { it.isNotEmpty() })
         // The press line goes on the next send (ChatView.send: "The composer line goes on the next send or press").
         _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, pressLine = null, pressLineKey = null)
-        deliver(p.id, p.text)
+        deliver(p.id, p.text, p.replyTo)
         return true
     }
 
     /** Posts a pending message and settles it by the answer. Cancelled part way (the chat closed), it is left failed with
      *  no answer, never stuck sending: the read-first Try again finds it if it did arrive. */
-    private suspend fun deliver(id: String, text: String) {
+    private suspend fun deliver(id: String, text: String, replyTo: String?) {
         try {
             val c = readCookie()
-            val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text)
+            val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text, replyTo)
             val reply = request?.let { ask(it) }
             val result = if (reply == null) Chat.SendResult.NoAnswer else Chat.sendResult(reply)
             settleSend(id, Chat.pendingState(result))
@@ -419,9 +421,11 @@ class ChatPoller(
      * Tap to try again on a phone-sent message that failed. One that got no answer may have arrived: read first, and
      * send only if the conversation does not hold it. A read that gets no answer either settles nothing, and the message
      * is sent anyway, as the iPhone's BoardClient.retry does (so a flaky connection can still duplicate it). A second
-     * tap while this one runs does nothing.
+     * tap while this one runs does nothing. [dropReply] (kosmos#8046 slice C2, BoardClient.retryWithoutReply): Send as a
+     * new message, for a reply the Mac refused because its original is gone; the reply is dropped only as it goes, so a
+     * retry that sends nothing keeps it.
      */
-    suspend fun retryPending(id: String) {
+    suspend fun retryPending(id: String, dropReply: Boolean = false) {
         val s0 = _state.value
         val p = s0.pending.firstOrNull { it.id == id } ?: return
         if (!p.failed || id in s0.retrying) return
@@ -438,8 +442,10 @@ class ChatPoller(
                 // The read found the session ended: nothing is sent with it, the host hands back to sign in again.
                 if (_state.value.signedOut) return
             }
+            val replyTo = if (dropReply) null else _state.value.pending.firstOrNull { it.id == id }?.replyTo
+            _state.value = _state.value.let { s -> s.copy(pending = s.pending.map { if (it.id == id) it.copy(replyTo = replyTo) else it }) }
             settleSend(id, Chat.PendingState.Sending)
-            deliver(id, p.text)
+            deliver(id, p.text, replyTo)
         } finally {
             _state.value = _state.value.copy(retrying = _state.value.retrying - id)
         }
