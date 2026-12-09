@@ -1361,9 +1361,11 @@ private fun CopyMenu(
         }
         // A table message's links, last (after Copy text), on the element that reads its words (slice H): one action
         // that opens them all in the chat's sheet, however many there are (tablelinks-8046). Given here whatever the
-        // menu offers, so the bubble never sets actions of its own over the menu's.
+        // menu offers, so the bubble never sets actions of its own over the menu's. Card actions only for file cards
+        // ([atPress]); a text row has no cards and drops them (filemenu review NIT).
         val own = actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items))
-        content(own + linksAction(links, openLinks) { keyboard?.hide(); focusManager.clearFocus() }, actionsOf(Chat.cardItems(items)))
+        content(own + linksAction(links, openLinks) { keyboard?.hide(); focusManager.clearFocus() },
+            if (atPress) actionsOf(Chat.cardItems(items)) else emptyList())
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (offered) {
             val shownMenu: @Composable () -> Unit = {
