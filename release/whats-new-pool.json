@@ -5079,7 +5079,7 @@
     },
     {
       "title": "No empty project from a team that cannot start",
-      "line": "Adding a team on a computer that cannot run its lead, for example with no Claude account, now says so and leaves no empty project behind.",
+      "line": "If this computer has no account for a team's lead, such as no Claude account, adding the team no longer leaves an empty project behind.",
       "icon": "shield",
       "rank": 204,
       "since": "0.8.55",
