@@ -29397,7 +29397,7 @@ function macNoticeNew(seenIds, notices) {
     const target = n.kind === 'posted' ? 'project:' + part(n.projectId)
       : (part(n.session) ? (n.kind === 'ready' ? 'ready:' : 'needs:') + part(n.session)
         : (part(n.projectId) ? 'project:' + part(n.projectId) : null));
-    if (!target) continue;
+    if (!target || next.has(n.id)) continue;   // the same push twice in one list is one notice
     next.add(n.id);
     if (seenIds && !seenIds.has(n.id)) fresh.push({ kind: n.kind, target, agent: typeof n.agent === 'string' ? n.agent : '', projectId: part(n.projectId) });
   }
@@ -29505,8 +29505,8 @@ function macNoticeOnScreen(session) {
 function kosmosOpenFromNotice(session) {
   if (typeof session !== 'string' || !session) return false;
   /* kosmos#10611: a project post's notice opens that project's room. Before the first projects read has landed the
-     click is held (and that read asked for), as an agent's is before the first poll; an archived or unknown project is
-     dropped, since there is no room to open. */
+     click is held (and that read asked for), as an agent's is before the first poll. An archived project is dropped; one
+     this page does not know is read for once more, then dropped. */
   if (session.startsWith('project:')) {
     const id = session.slice(8);
     if (!id) return false;
@@ -29515,8 +29515,14 @@ function kosmosOpenFromNotice(session) {
       Promise.resolve().then(() => loadProjects()).catch(() => {});
       return false;
     }
-    MAC_NOTICE.pendingOpen = null;
     const proj = pjById(id);
+    // A project made since the last projects read: read them once more and try again on the next poll; then drop it.
+    if (!proj && !(MAC_NOTICE.pendingOpen && MAC_NOTICE.pendingOpen.session === session && MAC_NOTICE.pendingOpen.reread)) {
+      MAC_NOTICE.pendingOpen = { session, at: Date.now(), reread: true };
+      Promise.resolve().then(() => loadProjects()).catch(() => {});
+      return false;
+    }
+    MAC_NOTICE.pendingOpen = null;
     if (!proj || proj.archived) return false;
     showTab('projects');
     openProject(id);

@@ -136,9 +136,9 @@ test('#10611: the poll hands the board\'s list to macNoticeTell', () => {
 /* The click. A real card from the fleet (fixture discipline), whose session the agent target names. */
 // MIXED: a session the board's file key (store.safeKey) would spell differently (a stranger's pane keeps its own name).
 const [BO, MIXED] = fleet.install([fleet.agent('bo', { state: 'idle' }), fleet.agent('Bo.Smith', { state: 'idle', ours: false })]).agents;
-function clickWith(target, { loaded = true, projects = { 'p-spring': { id: 'p-spring' } }, last = [BO] } = {}) {
+function clickWith(target, { loaded = true, projects = { 'p-spring': { id: 'p-spring' } }, last = [BO], pendingOpen = null } = {}) {
   const did = [];
-  const MAC_NOTICE = { pendingOpen: null };
+  const MAC_NOTICE = { pendingOpen };
   let PJ_CURRENT = null;
   const fn = new Function('LAST', 'openDetail', 'MAC_NOTICE', 'PJ_LOADED_ONCE', 'loadProjects', 'pjById', 'showTab', 'openProject', 'getPj',
     page.lift(SCRIPT, 'macNoticeAgentOf') + '\n' + page.lift(SCRIPT, 'kosmosOpenFromNotice').replace(/PJ_CURRENT === id/g, 'getPj() === id') + '\nreturn kosmosOpenFromNotice;')(
@@ -163,9 +163,25 @@ test('#10611: before the projects have loaded the click is held, and the project
   assert.deepEqual(r.did, ['load']);
 });
 
-test('#10611: an archived or unknown project opens nothing', () => {
-  assert.deepEqual(clickWith('project:p-gone').did, []);
-  assert.deepEqual(clickWith('project:p-old', { projects: { 'p-old': { id: 'p-old', archived: true } } }).did, []);
+test('#10611: an archived project opens nothing; an unknown one is read for once more, then dropped', async () => {
+  const old = clickWith('project:p-old', { projects: { 'p-old': { id: 'p-old', archived: true } } });
+  assert.deepEqual(old.did, []);
+  assert.equal(old.pending, null);
+  const first = clickWith('project:p-gone');
+  assert.deepEqual(first.did, []);
+  assert.equal(first.pending && first.pending.reread, true, 'held for one more read');
+  await new Promise((res) => setImmediate(res));
+  assert.deepEqual(first.did, ['load']);
+  const again = clickWith('project:p-gone', { pendingOpen: first.pending });
+  assert.deepEqual(again.did, [], 'still unknown after the read: nothing opens');
+  assert.equal(again.pending, null, 'and nothing stays held');
+  // CONTROL: the read brought it, so the second try opens it.
+  assert.deepEqual(clickWith('project:p-new', { projects: { 'p-new': { id: 'p-new' } }, pendingOpen: { session: 'project:p-new', at: 1, reread: true } }).did,
+    ['tab:projects', 'project:p-new']);
+});
+
+test('#10611: the same push twice in one list is one notice', () => {
+  assert.equal(fresh(new Set(), [ASK, ASK]).fresh.length, 1);
 });
 
 test('#10611: an agent target opens that agent, as a direct message\'s does', () => {
