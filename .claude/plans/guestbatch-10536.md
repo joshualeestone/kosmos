@@ -1,0 +1,26 @@
+# guestbatch-10536: the four guest-path changes as one pull request (kosmos#10536, #10537, #10538, #10540)
+
+Splinter, 17:59 CST 12-08: all four edit web/index.html, so as four pull requests each merge could make the next rebase
+and run CI again (up to six extra hosted-Mac runs). They merge as ONE branch, one pull request addressing each card,
+with one review round over the combined diff and its own proof (as Kitty did with her deploy batch).
+
+## What it carries (one commit each, applied clean on main 07918c3fbb)
+- #10536 (branch guestmembers-10536, review converged in 6 rounds, validated): a guest's Members card says "None of
+  your agents are on this project yet." for a project shared by another account. Plan: guestmembers-10536.md.
+- #10540 (branch frinvited-10540, 6 rounds, validated): first run's Welcome offers "I was invited to a project", which
+  ends setup and opens Join a project (or the Kosmos+ prompt). Plan: frinvited-10540.md.
+- #10538 (branch invitepaid-10538, 8 rounds, validated): the copied invitation and the Join prompt say joining needs a
+  Kosmos+ account and who to ask for a sign-up code; no price, no code name. Plan: invitepaid-10538.md.
+- #10537 (branch signin-10537, built on #10538): "I already have Kosmos+, sign in" under Josh's button on the
+  Kosmos+ prompt. Plan: signin-10537.md.
+
+The per-branch proof files are left out; this branch's proof covers the combined diff.
+
+## Finished looks like
+One pull request, green, that merges with no rebase between the four; each card's own "done when" holds on the merged
+page, and each card gets one comment naming the PR.
+
+## Weakest premise
+That the four changes do not interact. They touch different regions except the Kosmos+ prompt (#10538 and #10537,
+already built one on the other) and the Join choice (#10540's pjEnterJoin, which opens that same prompt). The
+combined review is asked to look at exactly those joins.
