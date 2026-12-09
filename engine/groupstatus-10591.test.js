@@ -91,3 +91,26 @@ test('kosmos#10591: a group row with no names and no copies says so in one line'
   const s = status('m40', opts([groupRow({ to: [] })]));
   assert.equal(sentence(s), 'Message m40 was sent to several agents, but Kosmos has no copy of it recorded for any of them.');
 });
+
+test('kosmos#10591: a name written resolved on its copy (it resolved only when sent) is matched as the router resolves it', () => {
+  // 'Kay' is the name as typed (a display name), 'kai' the session its copy was sent to.
+  const rows = [groupRow({ to: ['mara', 'Kay'] }), copy('m41', 'mara'), copy('m42', 'kai')];
+  const s = status('m40', opts(rows, { sessionOf: (n) => (n === 'Kay' ? 'kai' : n) }));
+  assert.deepEqual(s.noCopy, []);
+  assert.doesNotMatch(sentence(s), /no copy of it is recorded/);
+  // Control: with no resolution the two spellings are different agents, and the line appears.
+  assert.deepEqual(status('m40', opts(rows, { sessionOf: (n) => n })).noCopy, ['Kay']);
+});
+
+test('kosmos#10591: before any copy is recorded the first line says so, and a name loses control characters', () => {
+  const s = status('m40', opts([groupRow({ to: ['mara', 'k\tai'] })]));
+  const lines = sentence(s).split('\n');
+  assert.equal(lines[0], 'Message m40 was sent to several agents, and no copy of it is recorded yet:');
+  assert.equal(lines[2], 'kai: no copy of it is recorded; it was refused when sent, or is still being sent.');
+});
+
+test('kosmos#10591: a log where a copy shares its group\'s id answers once, never recursing', () => {
+  const s = status('m40', opts([groupRow(), copy('m40', 'mara')]));
+  assert.equal(s.group, true);
+  assert.deepEqual(s.copies.map((c) => [c.id, c.group]), [['m40', undefined]]);
+});

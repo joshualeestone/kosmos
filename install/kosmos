@@ -2995,7 +2995,8 @@ EOF
 
 # kosmos#8961: kosmos msg --status <id>: what happened to a direct message you sent (or were sent). The board reads
 # the message record and the recipient's turn reports (engine/msgstatus.js) and answers in one sentence: answered by
-# command, read and its turn ended with no answer, still in its turn, or not read yet. A read: nothing is sent.
+# command, read and its turn ended with no answer, still in its turn, or not read yet. A message to several agents
+# (kosmos#10591) is answered in one line per agent. A read: nothing is sent.
 _msg_status() {
   local id="${1:-}" body rc=0 sentence because
   case "$id" in
@@ -3141,7 +3142,7 @@ cmd_msg() {
   fi
   if [ -z "$to" ] || [ -z "$text" ]; then
     say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
-    say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet)"   # kosmos#8961
+    say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)"   # kosmos#8961, #10591
     exit 2
   fi
   # kosmos#10591: names joined by commas (leo,raph,april) are one message to each; an answer goes to one agent.

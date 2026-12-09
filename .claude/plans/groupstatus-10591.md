@@ -26,6 +26,16 @@ refusal as for an id that does not exist. Tests pin the engine, the route and th
   sender needs; a summary can come later if asked for.
 
 ## Weakest premise
-That a group's copies are few (at most 20 by slice 1's cap), so computing each copy's status with a full scan of the
-log is cheap enough. Each copy's status scans the rows again; at 20 copies and a large log that is 20 scans, read once
-per request.
+That a group's copies are few enough (at most 20, slice 1's cap) for one request to read each recipient's report
+history. Each copy's status reads that agent's history, and falls back to the 4 MB read when the short tail is cut after
+the send, so a 20-copy group can read up to 20 histories synchronously in one request. That is the same work as asking
+each copy's id in turn, which the sender can already do; a per-agent cache would not help, since each copy goes to a
+different agent. If a board shows this route slow, bound the long reads per request.
+
+## Review iteration calls
+- A name with no copy row gets its own line ("refused when sent, or still being sent"), matched as the router resolves
+  names, since a copy whose name resolved only when it was sent is written resolved.
+- The header gives no count (one agent can hold two copies after a dropped held copy is sent again).
+- The CLI points at --status after a send only when a copy id was printed.
+- The group's send-id line is tested with a board that drops the connection (the CLI asks once more, then prints it);
+  the 15-second timeout path prints the same tail and is not timed in a test.

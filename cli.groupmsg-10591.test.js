@@ -224,3 +224,25 @@ test('kosmos#10591 slice 2: when no copy was recorded, the CLI does not point at
     assert.equal(out.code, 1, out.stdout + out.stderr);
     assert.doesNotMatch(out.stdout + out.stderr, /--status/);
   }));
+
+test('kosmos#10591 slice 2: a group the board never answered prints its send id, which --status takes', { skip: SKIP_POSIX_SHELL }, async () => {
+  let posts = 0;
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url.startsWith('/api/msg')) { posts += 1; req.on('data', () => {}); req.on('end', () => req.socket.destroy()); return; }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<title>Kosmos</title>Agent Workforce');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    // A send id is made only where the app is installed (install/kosmos _msg_send_id): a home with app/ in it.
+    const home = path.join(DATA, 'khome-10591');
+    fs.mkdirSync(path.join(home, 'app'), { recursive: true });
+    const out = await runCli(['msg', 'mara,raph', 'held'], { ...envFor(server.address().port), KOSMOS_HOME: home });
+    const said = out.stdout + out.stderr;
+    assert.equal(out.code, 3, said);
+    const m = said.match(/Its send id is ([0-9a-f]{32}): kosmos msg --status ([0-9a-f]{32}) says which agents it reached\./);
+    assert.ok(m, said);
+    assert.equal(m[1], m[2]);
+    assert.ok(posts >= 1);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});

@@ -23748,7 +23748,8 @@ const server = http.createServer(async (req, res) => {
     }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));
     return;
   }
-  /* kosmos#8961: `kosmos msg --status <id>`: what happened to a direct message (engine/msgstatus.js). The caller is
+  /* kosmos#8961: `kosmos msg --status <id>`: what happened to a direct message, or to each copy of a message to several
+     agents (kosmos#10591) (engine/msgstatus.js). The caller is
      named as on /api/msg (its agent token, else its pane), and only the message's sender is answered. On
      an enforcing board a request with neither an agent token nor the board token is refused, as /api/report is: a
      pane id is enumerable. A read: it writes nothing and types nothing. */
