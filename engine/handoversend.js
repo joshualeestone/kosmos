@@ -330,7 +330,9 @@ async function tick(state, deps) {
   try {
     const org = (d.org || (() => { const oe = require('./orgenroll'); const r = oe.mayReport() ? oe.readEnrollment() : null; return r && r.org ? r.org.id : null; }))();
     const now = (d.now || Date.now)();
-    if (typeof org !== 'string' || !PLAIN.test(org)) { state.open = []; return { ok: true, none: true }; }
+    // kosmos#8738: no company here (left, or removed): nothing is open, so a day after they were written the decision
+    // files and any kept manifest (up to 192 MiB) go too.
+    if (typeof org !== 'string' || !PLAIN.test(org)) { state.open = []; sweepSends(new Set(), now, d.root); return { ok: true, none: true }; }
     const mac = d.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b));
     const mine = await mac('POST', MINE_ROUTE, {});
     if (!mine || !mine.ok) { state.open = []; return { ok: false, because: (mine && mine.because) || 'Kosmos+ did not answer' }; }   // nothing known: say nothing rather than an old line
