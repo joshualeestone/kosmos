@@ -1701,6 +1701,21 @@ function stateReadFields(note, status, scraped) {
    row, first; then the record's tail, so a later server-written row does not bring it back). The mark is named from the run's agent token (the hook's throttle key),
    which the board holds. A WORD, never a sentence: the page says it in its own words (#3729). Absent on every other
    card, so those rows are byte-identical. */
+/* kosmos#10627: when this board's process started. A reporting-off mark written before it was written while no board was
+   up (sessions start before the board after a computer restart), so it says nothing about the board now. */
+const BOARD_STARTED_MS = Date.now() - process.uptime() * 1000;
+/* kosmos#10627: is this agent's current run up, read without a pane or a model turn: the supervisor's record of its run
+   (win32streamstate: the process it started, and when) names a process that is alive and that began since this computer
+   started (a record left by a run before a restart can name a process number now reused). False on anything unreadable. */
+function runUpSinceBoot(name) {
+  try {
+    const ss = require('./win32streamstate');
+    const id = ss.liveIdentity(name);
+    if (!id || !ss.processAlive(id.pid)) return false;
+    const began = ss.startedAt(name);
+    return began !== null && began >= Date.now() - os.uptime() * 1000;
+  } catch { return false; }
+}
 function reportsOffFields(name, report, throttleDir) {
   let hook;
   try { hook = require('./kosmos-report-hook'); } catch { return {}; }
@@ -1713,6 +1728,9 @@ function reportsOffFields(name, report, throttleDir) {
   /* Not the latest row: a later one with no instance (an operator's clear, a server row) must not bring it back. Only
      reached while a mark stands, so the extra tail read is rare. */
   try { if (require('./selfreport').reportedByRunSince(name, run.instance, markMs)) return {}; } catch { /* unreadable: marked */ }
+  /* kosmos#10627: a mark from before this board started, on a run that is up, is a restart's leftover: the run reports
+     to this board at its next turn, and until then it is idle, not silent. A mark written since keeps its reading. */
+  if (markMs < BOARD_STARTED_MS && runUpSinceBoot(name)) return {};
   return { reportsOff: true };
 }
 

@@ -167,3 +167,31 @@ test('kosmos#10422 END TO END: the card shows the fallback from the hook\'s OFF 
     status.setPaneCapture(null);
   }
 });
+
+/* kosmos#10627: after a computer restart the sessions start before the board, so each run's mark predates this board. */
+const ss = require('./win32streamstate');
+const { spawnSync } = require('node:child_process');
+const runRecord = (name, pid, startedAtMs) => {
+  fs.mkdirSync(path.dirname(ss.statePath(name)), { recursive: true });
+  fs.writeFileSync(ss.statePath(name), JSON.stringify({ v: 1, state: 'idle', pid, sessionId: 'sess-' + name, startedAt: new Date(startedAtMs).toISOString() }));
+};
+const beforeBoard = (dir, token) => { const t = (Date.now() - process.uptime() * 1000 - 60000) / 1000; fs.utimesSync(hook.reportOffMarkFor(token, dir), t, t); };
+const deadPid = () => { const r = spawnSync(process.execPath, ['-e', '0']); assert.ok(Number.isInteger(r.pid), 'premise: a child ran'); return r.pid; };
+
+test('kosmos#10627: a mark from before this board on a run that is up no longer reads Not reporting; CONTROLS keep it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const up = launched(); markIn(dir, up.token); beforeBoard(dir, up.token);
+  assert.deepEqual(status.reportsOffFields(up.name, NONE, dir), { reportsOff: true }, 'premise: no run record, still marked');
+  runRecord(up.name, process.pid, Date.now());
+  assert.deepEqual(status.reportsOffFields(up.name, NONE, dir), {}, 'a restart\'s leftover mark on a live run still reads Not reporting');
+  // CONTROL: the same run, its mark written since this board started (the board really could not be reached since).
+  const fresh = launched(); markIn(dir, fresh.token); runRecord(fresh.name, process.pid, Date.now());
+  assert.deepEqual(status.reportsOffFields(fresh.name, NONE, dir), { reportsOff: true }, 'a mark written since this board started was cleared');
+  // CONTROL: the run's process is gone.
+  const dead = launched(); markIn(dir, dead.token); beforeBoard(dir, dead.token); runRecord(dead.name, deadPid(), Date.now());
+  assert.deepEqual(status.reportsOffFields(dead.name, NONE, dir), { reportsOff: true }, 'a dead run was read as up');
+  // CONTROL: a record from before this computer started, whose process number is now someone else's.
+  const stale = launched(); markIn(dir, stale.token); beforeBoard(dir, stale.token);
+  runRecord(stale.name, process.pid, Date.now() - os.uptime() * 1000 - 3600000);
+  assert.deepEqual(status.reportsOffFields(stale.name, NONE, dir), { reportsOff: true }, 'a record from before the restart was read as up');
+});
