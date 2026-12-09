@@ -713,13 +713,12 @@ test('#1938: /api/scan-agents caches the disk walk, and a mutating route invalid
  * why it is cheap enough to run every time.
  */
 const UNREAD_ON_PURPOSE = {
-  boardMemory: 'kosmos#10380: the board\'s own memory (heap, external, array buffers, resident), read from /api/status '
-    + 'by whoever measures the board (no CLI verb prints it yet); engine/selfmemory.js writes the same figures to the board '
-    + 'log hourly. Nothing for a person to see',
-  /* Its fields, by bare name as the walk below flattens them, so a field of that name anywhere else in the answer passes
-     too. Its `rss` is not listed: the page holds those three letters inside a base64 image, so the substring check finds
-     it, and listing it would trip the positive control. A change to that image turns `rss` red here: list it then. */
-  heapUsed: 'as boardMemory', heapTotal: 'as boardMemory', arrayBuffers: 'as boardMemory',
+  /* kosmos#10380: boardMemory's fields, by bare name as the walk below flattens them, so a field of that name anywhere
+     else in the answer passes too. The page reads boardMemory, its rss and its footprint (the size line in Settings,
+     Computer, since the third slice); these three it does not: whoever measures the board reads them from /api/status,
+     and engine/selfmemory.js writes them to the board log hourly. */
+  heapUsed: 'kosmos#10380: boardMemory\'s JavaScript heap used, for whoever measures the board, and the hourly log line',
+  heapTotal: 'as heapUsed', arrayBuffers: 'as heapUsed',
   clientUpdates: 'kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart; '
     + '`kosmos agent list` reads it through /api/agents/list. The page and the phone are later slices of the card',
   heavyLine: 'kosmos#9543: the line of turns for a heavy job; agents read it through `kosmos heavy` (/api/heavy and the '

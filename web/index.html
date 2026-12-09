@@ -30763,14 +30763,17 @@ async function machineSwitchClick(sw, send, how) {
 /* Repaint the machine rows from the engine. When they cannot be read, a switch already on screen
    is taken away: its position is no longer something anybody checked. */
 /* kosmos#10380: the board's own memory, said in Settings when it is large. The threshold is the builder's call: a board
-   just started is about 110 to 140 MiB resident, the fleet's busiest board on 0.8.54 was 391 to 607 MiB over a day, and
-   the 0.8.51 board that macOS reported as out of application memory held 5.4 GiB. 1 GiB is past every healthy reading
-   measured, and well before that. Resident memory (rss), the number macOS's Activity Monitor is closest to. */
+   just started is about 110 to 140 MiB, the fleet's busiest board on 0.8.54 was 391 to 607 MiB over a day, and the 0.8.51
+   board that macOS reported as out of application memory had a 5.4 GiB footprint. 1 GiB is past every healthy reading
+   measured, and well before that. The size is the larger of the footprint (macOS: what Activity Monitor shows, compressed
+   pages counted) and resident memory (rss): on 12-07 rss read 0.4 GiB while the footprint was 5.4, so rss alone would
+   have said nothing (review 1). Elsewhere there is no footprint, and rss is the size. */
 const BOARD_MEM_LARGE_MIB = 1024;
 function boardMemoryWords(m) {
-  const rss = m && Number(m.rss);
-  if (!Number.isFinite(rss) || rss < BOARD_MEM_LARGE_MIB) return '';
-  return 'Kosmos itself is using ' + (rss / 1024).toFixed(1) + ' GB of this computer\'s memory, more than it usually needs.';
+  const sizes = m ? [m.rss, m.footprint].map(Number).filter(Number.isFinite) : [];
+  const size = sizes.length ? Math.max(...sizes) : NaN;
+  if (!Number.isFinite(size) || size < BOARD_MEM_LARGE_MIB) return '';
+  return 'Kosmos itself is using ' + (size / 1024).toFixed(1) + ' GB of this computer\'s memory, more than it usually needs.';
 }
 function paintBoardMemory(m) {
   const el = document.getElementById('set-boardmem');

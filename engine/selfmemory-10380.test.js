@@ -19,11 +19,13 @@ async function until(cond, ms = 10000) {
   }
 }
 
-test.afterEach(() => selfmemory.setUsageForTests(null));
+// The footprint is a macOS child process: every test but its own stands in "not macOS", so it reads null at once.
+test.beforeEach(() => selfmemory.setFootprintForTests({ platform: 'linux' }));
+test.afterEach(() => { selfmemory.setUsageForTests(null); selfmemory.setFootprintForTests(); });
 
 test('#10380: read() gives the five numbers in whole MiB', () => {
   selfmemory.setUsageForTests(() => ({ rss: 5500 * MIB + 10, heapTotal: 300 * MIB, heapUsed: 260.6 * MIB, external: 4800 * MIB, arrayBuffers: 4700 * MIB }));
-  assert.deepEqual(selfmemory.read(), { rss: 5500, heapUsed: 261, heapTotal: 300, external: 4800, arrayBuffers: 4700 });
+  assert.deepEqual(selfmemory.read(), { rss: 5500, heapUsed: 261, heapTotal: 300, external: 4800, arrayBuffers: 4700, footprint: null });
 });
 
 test('#10380: read() on this process is real and consistent', () => {
@@ -38,7 +40,7 @@ test('#10380: read() never throws, and says null when the runtime cannot answer'
   assert.equal(selfmemory.read(), null);
   assert.equal(selfmemory.line(), 'board memory: could not be read');
   selfmemory.setUsageForTests(() => ({ rss: -1, heapTotal: NaN, heapUsed: 1 * MIB, external: undefined, arrayBuffers: 2 * MIB }));
-  assert.deepEqual(selfmemory.read(), { rss: null, heapUsed: 1, heapTotal: null, external: null, arrayBuffers: 2 });
+  assert.deepEqual(selfmemory.read(), { rss: null, heapUsed: 1, heapTotal: null, external: null, arrayBuffers: 2, footprint: null });
   assert.match(selfmemory.line(), /^board memory: \? MiB resident \(compressed pages not counted\); JavaScript heap 1 of \? MiB; outside the heap \? MiB, of it buffers 2 MiB$/);
 });
 
@@ -46,6 +48,47 @@ test('#10380: the log line names where the memory sits', () => {
   const s = selfmemory.line({ rss: 5500, heapUsed: 261, heapTotal: 300, external: 4800, arrayBuffers: 4700 });
   assert.equal(s, 'board memory: 5500 MiB resident (compressed pages not counted); JavaScript heap 261 of 300 MiB; outside the heap 4800 MiB, of it buffers 4700 MiB');
   assert.ok(!s.includes(String.fromCharCode(0x2014)), 'no em dash in a line a person may read');
+});
+
+/* Review 1: on 12-07 rss read 0.4 GiB while macOS's footprint was 5.4 GiB (compressed pages), so the board reads its
+   footprint too. These stand in the footprint tool; the last one asks the real one, on a Mac only. */
+test('#10380 review 1: footprint is read in the background, kept, and asked again only after a minute', () => {
+  const asked = [];
+  selfmemory.setFootprintForTests({ platform: 'darwin', run: (done) => asked.push(done) });
+  selfmemory.setUsageForTests(() => ({ rss: 400 * MIB, heapTotal: 300 * MIB, heapUsed: 260 * MIB, external: 20 * MIB, arrayBuffers: 10 * MIB }));
+  assert.equal(selfmemory.read().footprint, null, 'nothing known before the first answer: read() does not wait');
+  assert.equal(asked.length, 1, 'one read started');
+  assert.equal(selfmemory.read().footprint, null);
+  assert.equal(asked.length, 1, 'no second read while one is out');
+  asked[0]('node [1]: 64-bit    Footprint: 5.4 GB (16384 bytes per page)\n    phys_footprint: 5.4 GB\n    phys_footprint_peak: 6 GB\n');
+  const m = selfmemory.read();
+  assert.equal(m.footprint, 5530, '5.4 GB as whole MiB');
+  assert.equal(m.rss, 400, 'rss still its own number');
+  assert.equal(asked.length, 1, 'kept for a minute: no new read');
+  assert.equal(selfmemory.FOOTPRINT_EVERY_MS, 60000);
+  assert.equal(selfmemory.line(m), 'board memory: 400 MiB resident (compressed pages not counted); JavaScript heap 260 of 300 MiB; outside the heap 20 MiB, of it buffers 10 MiB; footprint 5530 MiB (what Activity Monitor shows, compressed pages counted)');
+});
+
+test('#10380 review 1: a footprint that cannot be read is null, never a stale number', () => {
+  const asked = [];
+  selfmemory.setFootprintForTests({ platform: 'darwin', run: (done) => asked.push(done) });
+  selfmemory.read();
+  asked[0]('phys_footprint: 900 MB');
+  assert.equal(selfmemory.read().footprint, 900);
+  selfmemory.setFootprintForTests({ platform: 'darwin', run: (done) => done(null) });   // the tool failed
+  assert.equal(selfmemory.read().footprint, null);
+  selfmemory.setFootprintForTests({ platform: 'darwin', run: () => { throw new Error('no tool'); } });
+  assert.equal(selfmemory.read().footprint, null, 'a throw is caught');
+  assert.equal(selfmemory.parseFootprint('no such line'), null);
+  assert.equal(selfmemory.parseFootprint('phys_footprint: 900 KB'), 1);
+});
+
+test('#10380 review 1: the real footprint tool answers for this process (macOS only)', { skip: process.platform !== 'darwin' ? 'footprint is a macOS tool' : false }, async () => {
+  selfmemory.setFootprintForTests();   // the real one
+  selfmemory.read();
+  let m;
+  await until(() => { m = selfmemory.read(); return Number.isInteger(m.footprint); });
+  assert.ok(m.footprint > 0, 'a running process has a footprint: ' + m.footprint);
 });
 
 test('#10380: startHourly writes once at once, then on every tick, and stops', async () => {
