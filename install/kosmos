@@ -3332,6 +3332,7 @@ cmd_msg() {
 ${_grep//\\n/
 }
 KOSMOS_GROUP_LINES
+      say "kosmos msg --status takes each agent's own id, shown in brackets above."
       case "$_gout" in
         all) exit 0 ;;
         maybe) say "Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own."; _keep_piped maybe; exit 3 ;;

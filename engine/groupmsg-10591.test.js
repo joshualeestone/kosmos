@@ -337,3 +337,60 @@ test('kosmos#10591: the same send arriving twice at once is one group and one co
     assert.equal(tmux.pasted().length, 2, 'an agent was typed the message twice');
   });
 });
+
+test('kosmos#10591: the board\'s answer, serialized as the route sends it, reads with the CLI\'s own patterns', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'nobodyhere', 'raph'], text: 'held' }, agents);
+    const body = JSON.stringify({ group: g });   // server.js: sendJson(res, 200, { group })
+    // The same three reads install/kosmos makes: id from the start, outcome anywhere, report from the end.
+    assert.equal((body.match(/^{"group":{"id":"(m[0-9]*)"/) || [])[1], g.id, 'id is no longer the first key');
+    assert.equal((body.match(/"outcome":"([a-z]*)"/) || [])[1], 'some');
+    const report = (body.match(/"report":"(.*)"}}$/) || [])[1];
+    assert.ok(report, 'report is no longer the last key');
+    assert.equal(report.replace(/\\n/g, '\n').replace(/\\"/g, '"'), g.report);
+  });
+});
+
+test('kosmos#10591: a copy of a new group with the same words is that group\'s own message, not folded into an older group\'s', async () => {
+  await withFleet(['leo', 'mara', 'raph', 'april'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held' }, agents);
+    const b = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'april'], text: 'held' }, agents);
+    const toMara = b.results.find((r) => r.to === 'mara');
+    assert.ok(!toMara.duplicate, JSON.stringify(toMara));
+    assert.deepEqual(rows().filter((r) => r.kind === 'message' && r.group === b.id).map((r) => r.to), ['mara', 'april']);
+  });
+});
+
+test('kosmos#10591 control: a message to one agent with the same words as a group copy still folds into a repeat of itself', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    await messages.sendAsync({ fromPane: '%7', to: 'mara', text: 'held' }, agents);
+    const again = await messages.sendAsync({ fromPane: '%7', to: 'mara', text: 'held' }, agents);
+    assert.equal(again.duplicate, true);
+    assert.equal(tmux.pasted().length, 1);
+  });
+});
+
+test('kosmos#10591: the same send again matches on the names as typed, so a name that resolves only on the retry is the same group', async () => {
+  const input = { fromPane: '%7', to: ['mara', 'April'], text: 'held', sendId: SID };
+  let first;
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    first = await messages.sendGroupAsync(input, agents);
+    assert.equal(first.results.find((r) => r.to === 'April').state, chat.DELIVERY.COULD_NOT);
+  });
+  await withFleet(['leo', 'mara', 'raph', 'april'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const again = await messages.sendGroupAsync(input, agents);
+    assert.equal(again.id, first.id, 'the retry made a new group');
+    assert.ok(again.results.find((r) => r.to === 'mara').duplicate, 'mara was sent a second copy');
+    assert.ok(tmux.pasted().every((x) => !x.target.startsWith('=mara-discord:')));
+  });
+});
