@@ -2434,7 +2434,7 @@ async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
   const key = sendIdOk(input.sendId)
-    ? JSON.stringify([sender.card.sessionName, input.sendId, String(input.text),
+    ? JSON.stringify([sender.card.sessionName, input.sendId, String(input.text), input.replyExpected === false,
       Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)) : null])
     : null;
   if (key && GROUPS_IN_FLIGHT.has(key)) return GROUPS_IN_FLIGHT.get(key);
@@ -2451,7 +2451,7 @@ async function groupSendLogged(input, sender, roster) {
   /* Every attributed refusal is an event (sendWithDelivery's rule): a whole set refused is logged once, under the names
      as typed. */
   if (out.refused) {
-    const typed = Array.isArray(input.to) ? input.to.filter((n) => typeof n === 'string').map((n) => n.trim()).filter(Boolean).join(', ') : '';
+    const typed = groupNamesForLog(input.to);
     logRefusedSend(sender.card.sessionName, typed || '(nobody named)', out.refused);
   }
   return out;
@@ -2461,8 +2461,16 @@ function groupNameNow(typed, roster, from) {
   const card = chat.resolveCard(roster, typed);
   return card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
 }
+/* kosmos#10591: a refused set's names for its one refused event, capped as logRefusedSend caps one name. */
+function groupNamesForLog(to) {
+  if (!Array.isArray(to)) return '';
+  const names = to.slice(0, GROUP_MAX + 1).filter((n) => typeof n === 'string').map((n) => n.trim().slice(0, 64)).filter(Boolean);
+  return names.join(', ') + (to.length > GROUP_MAX + 1 ? ', ...' : '');
+}
 async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, roster) {
   if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
+  // A list far past the limit is refused before any name is looked up (each lookup reads the roster).
+  if (to.length > GROUP_MAX * 2) return { refused: 'that is ' + to.length + ' names, and one message reaches at most ' + GROUP_MAX + ' agents (for more, post in a project room)' };
   const from = sender.card.sessionName;
   if (!ENVELOPE_NAME.test(from)) return { refused: 'this agent\u2019s own name contains characters that would break the message envelope, so we will not send under it' };
   const names = [];
@@ -2507,11 +2515,11 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
   const askedKey = asked.join('\u0000');
   // A group row with no `asked` (written by hand, or by an older build) is never reused: the send makes a new group.
   const since = Date.now() - GROUP_REUSE_MS;
-  let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
-    && Date.parse(r.at) >= since && r.text === cleanedText && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
+  let row = sid ? rec.rows.findLast((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
+    && Date.parse(r.at) >= since && r.text === cleanedText && (r.replyExpected === false) === (replyExpected === false) && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
   let reached = named;
   if (!row) {
-    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
+    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(replyExpected === false ? { replyExpected: false } : {}), ...(sid ? { send_id: sid } : {}) };
     appendLog(row);
   } else {
     // A reused group sends to its own names (row.to), so "also to" names the agents those reach now, never this pass's.

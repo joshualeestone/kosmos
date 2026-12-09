@@ -3216,8 +3216,8 @@ cmd_msg() {
   local _sid="" _sid_file="" _sid_line
   # kosmos#9637 review 1: with no agent token the board names the sender by its pane, so the pane is in the key too:
   # two agents on the board token sending the same words to the same name keep two ids, not one.
-  local _sid_minutes=""; [ "$_group" = 1 ] && _sid_minutes=30
-  # kosmos#10591: a group's kept id is reused for 30 minutes (the board reuses a group as long), so the same words to
+  local _sid_minutes=""; [ "$_group" = 1 ] && _sid_minutes=25   # a little under the board's 30, so a kept id is never one the board has stopped reusing
+  # kosmos#10591: a group's kept id is reused for 25 minutes (the board reuses a group for 30), so the same words to
   # the same agents later are a new message.
   _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" "$_sid_minutes")"
   case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
