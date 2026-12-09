@@ -1963,6 +1963,8 @@ enum Board {
         if let card = preview, !links.contains(where: { hostKey($0) == hostKey(card) }) { out.append(LinkChoice(name: "Open link to " + linkHost(card), url: card)) }
         return out
     }
+    // Whether they are one list action rather than an action each (the preview card counts as one of them).
+    static func linkActionsAsList(_ count: Int) -> Bool { count > linkActionsMax }
     // The one action that stands for them all past linkActionsMax.
     static func linkListActionName(_ count: Int) -> String { "Links in this message, \(count)" }
 

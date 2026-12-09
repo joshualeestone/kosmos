@@ -213,6 +213,7 @@ struct ChatList: UIViewRepresentable {
                 VStack(alignment: .leading, spacing: 0) { cell(id) }
                     .environment(\.openMessageActions, open)
                     .environment(\.shownMessageActions, env.shownMessageActions)
+                    .environment(\.openMessageLinks, env.openMessageLinks)   // kosmos#10605: the chat's links list (MessageLinksHost)
                     .environment(\.paneWidth, env.paneWidth)   // kosmos#9002: a bubble's width is its pane's
                     .environment(\.dynamicTypeSize, env.dynamicTypeSize)   // kosmos#9832: the app's text size, which a hosted cell does not inherit
             }

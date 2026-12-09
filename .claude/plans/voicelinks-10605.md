@@ -10,10 +10,16 @@ link as its own stop. A message still sending, or failed, offers its links the s
 - The link list is a sheet (MessageLinksList) holding one button per link, named as its action would be, with the full
   address as its hint, and a Done button. A list, not more actions, because VoiceOver users reach a list's rows by
   swiping, each one a stop, which is the point of the card.
+- The list belongs to the chat (MessageLinksHost, beside messageActionsHost), not the row: a row can be rebuilt or leave
+  the lazy list while the list is open (a reply arriving scrolls the chat; a sending bubble becomes the sent one), and a
+  sheet held by the row would close under the person. Rows reach it through the environment value openMessageLinks,
+  carried into the UIKit list's hosted cells by hand as openMessageActions is. Its sheet hangs from a background view,
+  so it never shares a view with the actions sheet, and the picked link opens once the sheet has gone. Where no chat
+  hosts it (the text-size sample bubble), each link stays its own action.
 - The cap is 3 (Board.linkActionsMax): a message with one or two links keeps exactly the actions it has today, so the
   common case does not gain a step.
 - The choices (names, numbering, preview dedupe) moved from ChatBubble into Board.messageLinkChoices, so LogicTests
-  pin them on this Mac without a simulator; the view only decides actions versus list.
+  pin them on this Mac without a simulator; Board.linkActionsAsList decides actions versus list, so the boundary (3 and 4, the card counting) is tested too.
 - Reply and the reactions now come before the links in the actions, as the card asks.
 - A pending bubble's links come from the words shown (no preview: a pending send has none yet).
 

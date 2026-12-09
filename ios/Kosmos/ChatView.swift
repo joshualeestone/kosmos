@@ -389,6 +389,7 @@ struct ChatView: View {
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
         .hidesTabBarInOneColumn()
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
+        .messageLinksHost()   // kosmos#10605: the one VoiceOver links list of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
         .background(GeometryReader { g in
             Color.clear.onAppear { contentWidth = g.size.width }.onChange(of: g.size.width) { contentWidth = $0 }
@@ -3423,7 +3424,6 @@ struct ChatBubble: View {
     var delete: (() -> Void)? = nil   // kosmos#7614: the person's own sent message only
     // kosmos#7864: the picture of the row's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
-    @Environment(\.openURL) private var openURL
 
     private var mine: Bool { row.who == .person }
 
@@ -3503,33 +3503,61 @@ struct ChatBubble: View {
 }
 
 /* kosmos#10605: a message's links as VoiceOver actions on the one element its bubble is: each on its own up to
-   Board.linkActionsMax, past that one action that opens a list of them, each link its own stop there. */
+   Board.linkActionsMax, past that one action that opens a list of them, each link its own stop there. The list is the
+   chat's (MessageLinksHost), not the row's: a row can be rebuilt or leave the lazy list while it is open (a reply arriving
+   scrolls the chat down; a sending bubble becomes the sent one), and a sheet held by the row would close under the person. */
 struct MessageLinkActions: ViewModifier {
     let choices: [Board.LinkChoice]
-    @State private var listing = false
+    @Environment(\.openMessageLinks) private var openList
     @Environment(\.openURL) private var openURL
     func body(content: Content) -> some View {
-        content
-            .accessibilityActions {
-                if choices.count <= Board.linkActionsMax {
-                    ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { openURL(c.url) } }
-                } else {
-                    Button(Board.linkListActionName(choices.count)) { listing = true }
-                }
+        content.accessibilityActions {
+            // Where no chat hosts the list (a sample bubble), each link stays its own action rather than none.
+            if let openList, Board.linkActionsAsList(choices.count) {
+                Button(Board.linkListActionName(choices.count)) { openList(choices) }
+            } else {
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { openURL(c.url) } }
             }
-            .sheet(isPresented: $listing) { MessageLinksList(choices: choices) }
+        }
     }
 }
 
-// The list that action opens: one button per link, named as its action would be, with the full address as its hint.
+private struct MessageLinksOpenKey: EnvironmentKey { static let defaultValue: (([Board.LinkChoice]) -> Void)? = nil }
+extension EnvironmentValues {
+    var openMessageLinks: (([Board.LinkChoice]) -> Void)? {
+        get { self[MessageLinksOpenKey.self] }
+        set { self[MessageLinksOpenKey.self] = newValue }
+    }
+}
+
+// The chat's one links list. Its sheet hangs from a background view, so it never shares a view with another sheet; the
+// link picked opens once the sheet has gone.
+struct MessageLinksHost: ViewModifier {
+    private struct Open: Identifiable { let id = UUID(); let choices: [Board.LinkChoice] }
+    @State private var open: Open?
+    @State private var picked: URL?
+    @Environment(\.openURL) private var openURL
+    func body(content: Content) -> some View {
+        content
+            .environment(\.openMessageLinks) { open = Open(choices: $0) }
+            .background(Color.clear.sheet(item: $open, onDismiss: { if let u = picked { picked = nil; openURL(u) } }) { o in
+                MessageLinksList(choices: o.choices) { picked = $0; open = nil }.appTextSize()
+            })
+    }
+}
+extension View {
+    func messageLinksHost() -> some View { modifier(MessageLinksHost()) }
+}
+
+// The list: one button per link, named as its action would be, with the full address as its hint.
 struct MessageLinksList: View {
     let choices: [Board.LinkChoice]
-    @Environment(\.openURL) private var openURL
+    let pick: (URL) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             List(Array(choices.enumerated()), id: \.offset) { _, c in
-                Button(c.name) { dismiss(); openURL(c.url) }
+                Button(c.name) { pick(c.url) }
                     .accessibilityHint(c.url.absoluteString)
             }
             .accessibilityIdentifier("message-links-list")

@@ -1583,7 +1583,13 @@ do {
     let table = (1...60).map { "| row \($0) | [site](https://s\($0).example) |" }.joined(separator: "\n")
     let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)
     check(many.count == 60 && many.count > Board.linkActionsMax, "CONTROL: a 60-link table really is past the cap")
-    check(Board.linkActionsMax == 3, "up to three links are actions of their own; past that, one action opens the list")
+    check(!Board.linkActionsAsList(3) && Board.linkActionsAsList(4) && !Board.linkActionsAsList(0),
+          "three links are three actions; the fourth makes them one list action")
+    let three = "[a](https://a.example) [b](https://b.example) [c](https://c.example)"
+    check(!Board.linkActionsAsList(Board.messageLinkChoices(three, preview: nil).count)
+          && Board.linkActionsAsList(Board.messageLinkChoices(three, preview: URL(string: "https://d.example")).count),
+          "a preview card for another site counts toward the four")
+    check(Board.linkActionsAsList(many.count), "the 60-link table is one list action")
     check(Board.linkListActionName(60) == "Links in this message, 60", "the one action names how many links it opens")
 }
 
