@@ -121,7 +121,7 @@ jobs:
             $machine = Read-RawPath ([Microsoft.Win32.Registry]::LocalMachine) 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
             $user = Read-RawPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment'
             $entries = @(("$machine;$user" -split ';') | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) } | Where-Object { $_ -ne '' })
-            $mine = @($entries | Where-Object { $_.TrimEnd('\').Trim('"') -ieq $bin })
+            $mine = @($entries | Where-Object { $_.Trim('"').TrimEnd('\') -ieq $bin })
             if ($mine.Count -eq 0) { Start-Sleep -Seconds 5 }
           } while ($mine.Count -eq 0 -and (Get-Date) -lt $deadline)
           if ($mine.Count -eq 0) { "FAIL: the user Path has no entry for $bin after the install. User Path: $user"; exit 1 }
@@ -139,7 +139,7 @@ jobs:
           try {
             $got = Probe $entries
             # The control: the same probe with the Kosmos entry taken out must NOT find kosmos, or this step proves nothing.
-            $ctl = Probe @($entries | Where-Object { $_.TrimEnd('\').Trim('"') -ine $bin })
+            $ctl = Probe @($entries | Where-Object { $_.Trim('"').TrimEnd('\') -ine $bin })
           } finally { $env:Path = $saved }
           "cmd.exe: $($got[0])"
           "PowerShell: $($got[1])"
@@ -148,3 +148,5 @@ jobs:
           if ($got[1] -notmatch [regex]::Escape($bin) -or $got[1] -notmatch "(?m)^$want\b") { "FAIL: a new PowerShell did not find kosmos $($env:WANT_VERSION) in $bin"; exit 1 }
           if ($ctl[0] -match 'kosmos' -or $ctl[1] -match 'kosmos') { "FAIL (control): with the Kosmos entry taken out, kosmos was still found, so this step cannot tell. cmd: $($ctl[0]) PowerShell: $($ctl[1])"; exit 1 }
           "PASS ($($env:ROUTE)): a new cmd.exe and a new PowerShell find kosmos $($env:WANT_VERSION) in $bin; without that entry neither does"
+          # The runner ends this step with the last program's exit code; the control's probes fail by design (review 1).
+          exit 0
