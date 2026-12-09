@@ -74,6 +74,7 @@ function withProject(t) {
       { number: 5, sentence: 'delivered with checks', parts: both(), builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'],
         doneWhen: ['the file opens'] },
       { number: 6, sentence: 'unmarked', parts: both() },
+      { number: 7, sentence: 'held, delivered by other', parts: both(), onHold: true, builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
     ] },
   ];
   t.after(() => { projectsEngine.readAll = realAll; });
@@ -85,8 +86,18 @@ test('#10624: one project\'s list on an agent\'s token marks the rows whose mark
   withProject(t);
   const mine = await get('/api/tasks?project=projS', { 'x-kosmos-agent-token': readerToken });
   assert.equal(mine.code, 200, mine.text.slice(0, 300));
-  assert.equal((JSON.parse(mine.text).tasks || []).length, 6, 'fixture: the six tasks are listed');
-  assert.deepEqual(marked(mine.text), [1, 5], mine.text.slice(0, 400));
+  assert.equal((JSON.parse(mine.text).tasks || []).length, 7, 'fixture: the seven tasks are listed');
+  assert.deepEqual(marked(mine.text), [1, 5, 7], mine.text.slice(0, 400));
+  // What both CLIs send: the board token AND the agent's own token. The agent's token names the reader.
+  const pair = await get('/api/tasks?project=projS', { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': readerToken });
+  assert.equal(pair.code, 200, pair.text.slice(0, 300));
+  assert.deepEqual(marked(pair.text), [1, 5, 7]);
+  // The lists (order=state, and a state) are not marked: their rows read as before.
+  for (const q of ['&order=state', '&order=state&state=built', '&order=state&state=open']) {
+    const l = await get('/api/tasks?project=projS' + q, { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': readerToken });
+    assert.equal(l.code, 200, q + ': ' + l.text.slice(0, 300));
+    assert.deepEqual(marked(l.text), [], q);
+  }
   // The other holder sees the mirror image: its own mark covers it, the reader's does not.
   const other = await get('/api/tasks?project=projS', { 'x-kosmos-agent-token': otherToken });
   assert.equal(other.code, 200, other.text.slice(0, 300));
@@ -102,10 +113,12 @@ test('#10624: kosmos task show puts the reader\'s open part beside the state, wi
   const mine = await get('/api/tasks?project=projS', { 'x-kosmos-agent-token': readerToken });
   assert.equal(mine.code, 200, mine.text.slice(0, 300));
   const one = show(mine.text, 1);
-  assert.ok(one.includes('State: built (not for you: your part is still open)'), one.join('\n'));
+  assert.ok(one.includes('State: built; not for you: your part is still open'), one.join('\n'));
+  const seven = show(mine.text, 7);
+  assert.ok(seven.some((l) => l.startsWith('State: on hold') && l.endsWith('; built; not for you: your part is still open')), seven.join('\n'));
   assert.ok(one.includes("Your part: another holder's mark does not cover it. When your part is done, mark it yourself: kosmos task built projS 1 '<what you finished>'"), one.join('\n'));
   const five = show(mine.text, 5);
-  assert.ok(five.some((l) => l.startsWith('Your part: ') && l.includes("kosmos task check projS 5 <check-number> met|unmet '<how you checked it>', then kosmos task built projS 5")), five.join('\n'));
+  assert.ok(five.some((l) => l.startsWith('Your part: ') && l.includes("kosmos task check projS 5 <check-number> met|unmet '<how you checked it>', then kosmos task built projS 5, with a note saying what is left if a check is not met")), five.join('\n'));
   for (const n of [2, 3, 4, 6]) {
     const lines = show(mine.text, n);
     assert.ok(!lines.some((l) => l.startsWith('Your part:') || l.includes('not for you')), 'task ' + n + ':\n' + lines.join('\n'));
