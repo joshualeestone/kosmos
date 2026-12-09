@@ -777,6 +777,7 @@ async function verbMsg(ctx, args) {
     const tail = sid && names ? GROUP_SEND_ID_TAIL(sid.id) : sid ? SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE : '';
     // A list or correction with no send id that went unanswered is not asked again, so it says so, not "slow".
     if (noRetry && !r.timedOut) { keepPiped(true); return maybe(ctx.err, 'Kosmos did not answer, and it is not asked again: with no send id it could not tell a second ask from a new message. The message may have been delivered; ' + after); }
+    if (r.timedOut && once) keepPiped(true);   // never asked again, so a piped list or correction keeps a copy
     if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + tail
       : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.

@@ -119,6 +119,9 @@ test('kosmos#10591 slice 3: a timed-out list with no send id is still said to be
   const r = await run(['msg', 'mara,raph', 'held'], () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; });
   assert.equal(r.code, 3);
   assert.match(r.err, /Kosmos was slow to answer and we stopped waiting/);
+  const timeout = () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; };
+  const piped = await run(['msg', '--stdin', 'mara,raph'], timeout, ENV, async () => ({ text: 'held', ended: true }));
+  assert.match(piped.err, /may not have been sent; a copy is saved at/, 'a piped list that timed out kept no copy');
 });
 
 test('kosmos#10591 slice 3: a list or a correction with no send id is not asked again when the line drops; one name is', async () => {
