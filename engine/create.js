@@ -6291,7 +6291,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
  *
  * Not asked: what is about one member (its name, its folder, a Windows task), which the team step's name check
  * already asks, and whether an OpenAI account can run the chosen model (#2140, an async read at the agents route).
- * Answers ok true, or a refusal carrying accountConnectable's code or account_unusable, and the sentence (the
+ * Answers ok true, or a refusal with the sentence (and accountConnectable's code when it is the account's) (the
  * #9701 test reads the refusals in the text just above this function, so the shape is said in words here).
  * @returns {Promise<object>}
  */
@@ -6301,21 +6301,23 @@ async function teamCanStart({ provider, accountDir, model } = {}) {
   if (!live.ok) return live;
   let probe;
   try { probe = createAgentInner({ provider, account: accountDir, model, probe: PROBE }); } catch { probe = null; }
-  if (probe && probe.outcome === OUTCOME.REFUSED) return { ok: false, code: 'account_unusable', because: probe.because };
+  // The create's own refusal as it stands: no code of its own (policy, quiet hours and the cap are not the account),
+  // and the usage cap's flag kept, as the agents route passes it.
+  if (probe && probe.outcome === OUTCOME.REFUSED) return { ok: false, because: probe.because, ...(probe.capped ? { capped: true } : {}) };
   if (!probe || probe.probed !== true) return { ok: true };   // a provider create would refuse later on its own
   const { runner, runnerLabel, runnerBin, tmuxBin, codexBin, jobPlatform } = probe;
   const required = jobPlatform === 'win32' ? [[runnerLabel, runnerBin]] : [[runnerLabel, runnerBin], ['tmux', tmuxBin]];
   for (const [what, bin] of required) {
-    if (unusablePath(bin)) return { ok: false, code: 'account_unusable', because: `we cannot use that path for ${what}` };
+    if (unusablePath(bin)) return { ok: false, because: `we cannot use that path for ${what}` };
     if (runnerRunnable(bin)) continue;
     if (what === runnerLabel && runner === 'claude') {
       const codexConnected = runnerRunnable(codexBin) && fs.existsSync(path.join(codexHomeDir(), 'auth.json'));
-      return { ok: false, code: 'account_unusable',
+      return { ok: false,
         because: 'we could not find Claude Code on this computer, so an agent made now could not start. '
           + 'Connect a Claude account in Settings, AI Models. Kosmos will then set up Claude Code.'
           + (codexConnected ? ' Or create this agent on OpenAI instead.' : '') };
     }
-    return { ok: false, code: 'account_unusable', because: `we could not find ${what} on this computer, so an agent made now would never start` };
+    return { ok: false, because: `we could not find ${what} on this computer, so an agent made now would never start` };
   }
   return { ok: true };
 }
