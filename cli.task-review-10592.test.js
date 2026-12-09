@@ -118,7 +118,7 @@ test('kosmos#10592 Mac: wrong words are refused before sending; the board\'s ref
   assert.equal(reviews(id, n).length, 1);
 });
 
-test('a node that does not run is said as an incomplete install, and nothing is sent', async () => {
+test('kosmos#10592 Mac: a node that does not run is said as an incomplete install, and nothing is sent', { skip: SKIP_POSIX_SHELL }, async () => {
   const { id, n } = freshTask();
   const broken = path.join(SANDBOX, 'kosmos-home-broken');
   fs.mkdirSync(path.join(broken, 'runtime', 'bin'), { recursive: true });
