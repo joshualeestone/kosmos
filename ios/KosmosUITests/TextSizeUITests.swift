@@ -222,11 +222,11 @@ final class TextSizeUITests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        guard m.isHittable, let shot = try? m.snapshot() else {
+        guard m.isHittable else {
             print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
             return nil
         }
-        return shot.frame.height
+        return ((try? m.snapshot())?.frame ?? m.frame).height
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
