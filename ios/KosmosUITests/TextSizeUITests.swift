@@ -212,8 +212,8 @@ final class TextSizeUITests: XCTestCase {
         let m = message(app, n)
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
-        var seen: CGRect? = nil   // the last frame the row had; a row lost after it is looked for on the side it was on
-        for _ in 0..<25 where !m.isHittable {
+        var seen: CGRect? = nil   // the row's last frame, for the side to look on if it is lost again
+        for _ in 0..<15 where !m.isHittable {
             let f = (try? m.snapshot())?.frame ?? .zero
             if !f.isEmpty { seen = f }
             let lost: CGFloat = (seen.map { $0.midY > win.midY } ?? false) ? -step : step
@@ -226,7 +226,7 @@ final class TextSizeUITests: XCTestCase {
             print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
             return nil
         }
-        return ((try? m.snapshot())?.frame ?? m.frame).height
+        return (try? m.snapshot())?.frame.height
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
