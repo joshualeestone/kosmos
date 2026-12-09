@@ -75,12 +75,37 @@ test('kosmos#10493: a clean quit writes clean first, in every computer mode', ()
   assert.ok(q < quit.indexOf('guard computerMode == .run'), 'the record is written only in some computer modes');
 });
 
+test('kosmos#10493: an update\'s relaunch ends the record before the fresh copy starts, and resumes it if that fails', () => {
+  // The fresh copy starts BEFORE this one quits and rotates this run's record at its launch. Ended only in
+  // applicationWillTerminate, every update would read as unclean, and this run's late clean write would land on the
+  // fresh run's file.
+  const at = SRC.indexOf('private func relaunch(mine: String');
+  assert.notEqual(at, -1, 'relaunch() is gone');
+  const rel = SRC.slice(at, SRC.indexOf('\n    private func ', at + 10));
+  const quit = rel.indexOf('appRun?.quit()');
+  const open = rel.indexOf('NSWorkspace.shared.openApplication(at: target');
+  assert.ok(quit !== -1 && open !== -1 && quit < open, 'the record is not ended before the fresh copy is opened');
+  const failed = rel.indexOf('logLine("relaunch FAILED');
+  assert.ok(failed !== -1 && rel.indexOf('self.appRun?.resume()', failed) !== -1, 'a failed relaunch leaves the record ended while the app runs on');
+  const r = recorder();
+  assert.match(r, /func resume\(\) \{[\s\S]*?guard armed, ended else \{ return false \}\s+ended = false\s+write\(exit: "running"\)/,
+    'resume no longer writes running again after an ended record');
+});
+
+test('kosmos#10493: a launch never leaves an older record standing, and a missing home starts nothing', () => {
+  const r = recorder();
+  assert.match(r, /if !kept \{ unlink\(last\.path\) \}/, 'a failed or empty rotation can leave the run-before-last record in place');
+  assert.ok(!/removeItem/.test(r), 'the record is removed with removeItem, which also deletes a folder');
+  assert.match(r, /if started \{ startTimer\(\) \}/, 'the tick starts even when there is no home to write in');
+  assert.match(SRC, /if r\.start\(\) \{ appRun = r \}/, 'a recorder that did not start is kept');
+});
+
 test('kosmos#10493: one queue writes both files, atomically; the clean write waits and nothing writes after it', () => {
   const r = recorder();
   assert.equal((r.match(/options: \.atomic/g) || []).length, 2, 'a record file is written without the atomic option');
-  assert.match(r, /func quit\(\) \{\s+timer\?\.cancel\(\)\s+queue\.sync \{ write\(exit: "clean"\) \}/, 'the clean write no longer waits on the write queue');
+  assert.match(r, /func quit\(\) \{\s+timer\?\.cancel\(\)\s+timer = nil\s+queue\.sync \{ write\(exit: "clean"\) \}/, 'the clean write no longer waits on the write queue');
   assert.match(r, /guard armed, !ended else \{ return \}\s+if exit == "clean" \{ ended = true \}/, 'a write can still land after the clean one');
-  assert.equal((r.match(/write\(exit: "running"\)/g) || []).length, 2, 'running is written from somewhere other than start and the tick');
+  assert.equal((r.match(/write\(exit: "running"\)/g) || []).length, 3, 'running is written from somewhere other than start, the tick and resume');
   // The stall is timed from the record's own queue, so a stuck main thread is recorded while it is stuck.
   assert.match(r, /let stall = max\(worstMain, mainPendingSince\.map \{ now - \$0 \} \?\? 0\)/, 'a stall still in progress is no longer counted');
   assert.match(r, /let t = DispatchSource\.makeTimerSource\(queue: queue\)/, 'the tick no longer runs on the record\'s own queue');
