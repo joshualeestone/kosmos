@@ -143,3 +143,13 @@ old launcher had a bot folder but no --channels.
   card (the plugin writes access.json there, and whether its server runs inside the sandbox is unmeasured).
 - The fallback=write and fallback=name arms of the supervisor are now run by a test; the gone-at-launch line says the
   plugin is left as the account sets it.
+
+## Review iteration 12 decisions
+- DISCORD_STATE_DIR is now set for every claude launch, outside the chat block: an engine with no chat shim also gets
+  /var/empty, so the server's folder never reaches the pane. Test added.
+- A fallback log line on an agent with its own folder says --channels is still passed.
+- The agent-chat folder is created 0700 before no-chat-bot, so its mode does not depend on which launch came first.
+- Wording: the tests run the supervisor's own block, remove_launch_secret and launch line; the pane-entry secret
+  handoff (prepare_secret_entry) is stood in for, so "the door token never reaches the pane" is tested up to that
+  handoff.
+- The customer release note repeats iteration 1; it goes in the PR body.

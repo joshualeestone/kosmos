@@ -45,7 +45,10 @@ function launchFor(opts) {
   const perm = require('./agentpermission');
   const stateDir = ownStateDir(o.session, o.home);
   let paneState = stateDir;
-  if (!paneState) { paneState = noBotDir(); try { fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ } }
+  if (!paneState) {
+    paneState = noBotDir();
+    try { fs.mkdirSync(chatDir(), { recursive: true, mode: 0o700 }); fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ }
+  }
   // A name that is not plain (create.js never makes one) gets the shared permission file only.
   if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false, fallback: 'name' };
   let base = {};
