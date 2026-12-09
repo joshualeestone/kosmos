@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wintcs-10594
-diff_hash: a7b58bbdcbd65bf0fe2fe1f108679d9518c141eccac1eee64a6151c2e5551239
+diff_hash: 6a4fe0d4426d91cc274979210a4f382408b89b9bc2daad6f53493c8f14e3d77a
 validation: passed (engine/create.teamcanstart-10588.test.js 10/10 with none skipped and engine/windows-tests-1777.test.js 31/31 on macOS; the Windows runner proves the four arms on the PR)
 subdir_audit: passed
 timestamp: 2026-12-09T16:08:23Z
