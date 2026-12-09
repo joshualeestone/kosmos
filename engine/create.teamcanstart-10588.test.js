@@ -35,10 +35,13 @@ process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: tr
 
 require('../test-support/jobfixture').useJobStore();
 const create = require('./create');
-const { skipOnWin32 } = require('../test-support/skip-on-win32');   // kosmos#8378
-/* kosmos#10594: the real create these arms compare with runs fake-tmux.sh by its shebang line, which Windows cannot run,
-   so it refuses early there. What they check exists on Windows; its arms are owed on kosmos#10594. */
-const REAL_CREATE = skipOnWin32('what it checks exists on Windows, but the real create it compares with runs fake-tmux.sh by its shebang line; the Windows arm is owed on kosmos#10594');
+/* kosmos#10594: the real create these arms compare with asks who is already running (status.paneRoster) before it
+   makes anything. Here that listing is fake-tmux.sh, which Windows cannot run by its shebang line, so the create refused
+   early there ("we could not check which agents are already running") and four arms were skipped. On Windows the
+   listing is the pane-source seam instead, answering the same empty roster fake-tmux gives here (no agent running), the
+   way the other create tests drive their Windows arm (engine/create.apostrophe-8784.test.js). The job itself goes to
+   jobfixture's stand-in Task Scheduler (useJobStore above), so no real task is made. */
+if (process.platform === 'win32') require('./status').setPaneSource(() => '');
 create.setRunner(() => ({ ok: true, stdout: '' }));
 create.setDryRun(false);
 create.setClaudeProbe(async () => ({ exitCode: 0, out: 'ok' }));
@@ -77,7 +80,7 @@ test('no Claude account: refused, with the sentence the lead\'s create gives', a
   assert.equal(r.because, lead);
 });
 
-test('an account but no Claude Code: refused, with the sentence the lead\'s create gives', { skip: REAL_CREATE }, async () => {
+test('an account but no Claude Code: refused, with the sentence the lead\'s create gives', async () => {
   signIn();
   try {
     await withBin('AGENT_WORKFORCE_CLAUDE_BIN', MISSING, async () => {
@@ -127,7 +130,7 @@ test('a provider create does not offer: the same refusal as the create', async (
   } finally { signOut(); }
 });
 
-test('control: an account and Claude Code: yes, and the lead\'s create is not refused either', { skip: REAL_CREATE }, async () => {
+test('control: an account and Claude Code: yes, and the lead\'s create is not refused either', async () => {
   signIn();
   try {
     const { r, lead } = await same('anthropic');
@@ -166,7 +169,7 @@ test('the check writes nothing anywhere: the whole sandbox is the same after ref
   } finally { signOut(); }
 });
 
-test('control for the snapshot: a real create in the same sandbox does show as a difference', { skip: REAL_CREATE }, async () => {
+test('control for the snapshot: a real create in the same sandbox does show as a difference', async () => {
   signIn();
   try {
     const before = snapshot();
@@ -187,7 +190,7 @@ test('a refusal that is not the account carries no account code', async () => {
   } finally { signOut(); }
 });
 
-test('a request cannot ask for a probe: the marker is a symbol, which JSON cannot carry', { skip: REAL_CREATE }, () => {
+test('a request cannot ask for a probe: the marker is a symbol, which JSON cannot carry', () => {
   signIn();
   try {
     const out = create.createAgent({ name: 'jsonprobe', role: 'pm', provider: 'anthropic', probe: 'teamCanStart', tmuxBin: FAKE_TMUX });
