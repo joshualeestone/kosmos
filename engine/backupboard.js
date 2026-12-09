@@ -66,9 +66,9 @@ const FOLDERS = Object.freeze([
   'attachments/project',  // files posted in rooms
   'attachments/agent',    // files sent in direct messages
 ]);
-/* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none is stored there by Kosmos; you.json and
-   policy.json hold text the person typed, which the snapshot scans like any file). settings.json comes back with
-   SETTINGS_KEYS only, both when stored and when restored. Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
+/* kosmos#10517 slice 2: the person's settings. Each file was checked for secrets: Kosmos stores none in them, and
+   you.json and policy.json hold text the person typed, which the snapshot scans like any file. settings.json is
+   stored and restored with SETTINGS_KEYS only. Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
    with the brake off comes back off, the person's own choice; restored agents stay stopped until they are turned on.
    Left out (review 1): instruction-adds.json, which is not a setting: it holds proposals one agent wrote for another
    and an Undo copy of an agent's earlier instructions, keyed by agent name, so a new agent of the same name would
