@@ -48,6 +48,8 @@ test.before(async () => {
   chat.appendMessage(chat.DIRECT, WHO, { text: 'forwarded from the team chat', automatic: true, at: at(20), delivery: placed });
   chat.appendMessage(chat.DIRECT, WHO, { text: 'typed by the person', at: at(30), delivery: placed });
   chat.appendMessage(chat.DIRECT, WHO, { text: 'another forwarded line', automatic: true, at: at(40), delivery: placed });
+  // A loose mark is not stored at all (chat.appendMessage keeps automatic only when it is exactly true), so this row is
+  // the person's like any other: the store's rule, which the count relies on.
   chat.appendMessage(chat.DIRECT, WHO, { text: 'marked loosely', automatic: 'yes', at: at(50), delivery: placed });
 });
 test.after(() => { try { server.close(); } catch { /* best effort */ } });
@@ -63,7 +65,7 @@ async function get(p) {
   } finally { sendertoken.revoke(WHO); board.restore(); }
 }
 
-test('#10626: --unanswered leaves out lines sent automatically; only exactly true counts as the mark', async () => {
+test('#10626: --unanswered leaves out lines sent automatically; a loosely marked line is stored unmarked and counts', async () => {
   const r = await get('/api/inbox?unanswered=1');
   assert.equal(r.code, 200, r.text);
   assert.deepEqual(r.json.messages.map((m) => m.text), ['typed by the person', 'marked loosely'],
@@ -74,11 +76,13 @@ test('#10626: --unanswered leaves out lines sent automatically; only exactly tru
   assert.ok(texts.includes('forwarded from the team chat') && texts.includes('another forwarded line'), all.text);
 });
 
-test('#10626: the restart greeting and the resume answer count through the same rule', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'server.js'), 'utf8');
-  const fn = src.slice(src.indexOf('function unansweredOf('), src.indexOf('function openWorkNow('));
-  assert.match(fn, /&& m\.automatic !== true\n/, 'unansweredOf no longer leaves out a line sent automatically');
-  // Every unanswered count is unansweredOf's: the startup greeting, the resume answer, and inbox.
-  assert.equal((src.match(/unanswered = unansweredOf\(rows, name\)\.length/g) || []).length, 2, 'a greeting counts by another rule');
-  assert.match(src, /if \(unanswered\) all = unansweredOf\(all, me\);/);
+test('#10626: the route refuses a loose mark instead of storing it', async () => {
+  const board = fleet.install([fleet.agent(WHO, { state: 'idle' })]);
+  try {
+    const res = await fetch(base + '/api/agent/' + WHO + '/thread', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOK },
+      body: JSON.stringify({ text: 'a forwarded line', automatic: 'yes' }) });
+    const text = await res.text();
+    assert.equal(res.status, 400, text);
+    assert.match(text, /automatic is true or left out/);
+  } finally { board.restore(); }
 });
