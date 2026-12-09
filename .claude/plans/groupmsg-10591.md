@@ -83,3 +83,12 @@ room or a higher limit (Settings), not this card.
   the sender's report says what happened). The setup-guide mask logs once for the group and once per copy.
 - Not tested: the route's group branch itself (in_reply_to refusal, the starting wait). The engine test serializes
   the real answer and reads it with the CLI's own patterns, which pins the key order the CLI depends on.
+
+## Review iterations 6 and 7 calls
+- The in-flight key is the same send (sender, send id, words, names as typed); other words under one send id do not wait.
+- The CLI's "may be older" hint only follows the board's no-such-agent refusal.
+- A group is reused for 30 minutes (board GROUP_REUSE_MS; the CLI keeps a group's send id as long): the same short words
+  to the same agents later are a new message, delivered again.
+- A broken copy's line is a fixed sentence; the error goes to the board's log.
+- Only a resolved session name must keep to the envelope charset (it is the only name written into "also to"). A typed
+  name that is no agent, whatever its characters, gets its own "not delivered" line and never reaches an envelope.
