@@ -260,10 +260,11 @@ earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests Ea
 lazyopener="AIPoliciesUITests"
 # kosmos#10345: 2/2 jobs grew to 66 to 76 minutes (one, its checks still passing, was cancelled at 75.7) while 1/2 jobs
 # stayed near 41. Test time per class, one run on 12-07 (47763414104): 2/2 held 65.6 minutes of tests, 1/2 held 32.1.
-# KeyboardSlideUITests (7.5 min there) and TextSizeUITests (9.9 min) moved to 1/2: about 49.5 and 48.2 minutes each.
-# kosmos#10582: then 1/2 jobs ran 60 to 66 minutes and 2/2 jobs 45 to 53 (main, 12-08 and 12-09). Test time per
-# class, one run on 12-09 (48217982331): 1/2 held 52.3 minutes of tests, 2/2 held 39.2. KeyboardSlideUITests (6.4 min)
-# moved back to 2/2.
+# KeyboardSlideUITests (7.5 min there) and TextSizeUITests (9.9 min) moved to 1/2: about 49.5 and 48.2 minutes each
+# (superseded below).
+# kosmos#10582: then 1/2 jobs ran 60 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). Test
+# time per class, one run on 12-09 (48217982331): 1/2 held 52.3 minutes of tests, 2/2 held 39.2. KeyboardSlideUITests
+# (6.4 min) moved back to 2/2.
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi

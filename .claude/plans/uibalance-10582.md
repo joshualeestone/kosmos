@@ -5,18 +5,21 @@ Half 1/2 of the lazy-arm UI tests runs well inside its 75-minute job limit on ma
 three runs in a row on main), read from the job start and end times.
 
 ## The defect
-#10351 (kosmos#10345) moved KeyboardSlideUITests and TextSizeUITests into 1/2 to unload 2/2. Since then 2/2 runs 45 to
-53 minutes, but 1/2 runs 60 to 66 (main runs 48094331669, 48215590561, 48217982331). Per-class test time from run
-48217982331's logs (summed from each test case's own seconds): 1/2 held 52.3 minutes of tests, 2/2 held 39.2. The jobs
-add about 6 to 14 minutes of setup to their tests (job time minus test time, both halves).
+#10351 (kosmos#10345) moved KeyboardSlideUITests and TextSizeUITests into 1/2 to unload 2/2. Since then, on main, 1/2
+took 66.0, 61.0 and 60.4 minutes (runs 48094331669, 48215590561, 48217982331), and 2/2 took 47.5, 44.8 and 45.4 in
+those runs and 53 and 47 in 48072495026 and 48241280082. Per-class test time from run 48217982331's logs (summed from
+each test case's own seconds): 1/2 held 52.3 minutes of tests, 2/2 held 39.2. In that same run setup was 8.1 minutes
+(1/2) and 6.2 (2/2), job time minus test time.
 
 ## The call
-Move KeyboardSlideUITests (6.4 minutes in that run) back to 2/2. Test time becomes about 45.9 and 45.6 minutes, so each
-job should run about 52 to 60 minutes with setup.
+Move KeyboardSlideUITests (6.4 minutes in that run) back to 2/2. Test time becomes about 45.9 and 45.6 minutes, so with
+that run's setup each job should take about 52 to 54 minutes. The finish line above is 60, to leave room for slower
+runners than that one.
 
 ## Rejected
-- AttachMenuUITests (6.5 min): the script's own note says it must run right after the opener class, and it failed when
-  it met the simulator's cold start first. Moving it changes what runs after the opener in 2/2.
+- AttachMenuUITests (6.5 min): the script's note records it failing when it was a half's first class and met the
+  simulator's cold start. It is not first in either half today, but it has that history and KeyboardSlideUITests,
+  which ran in 2/2 until #10351, has none.
 - TaskPageActionsUITests (10.9 min): overshoots, 2/2 would hold about 50 and 1/2 about 41.
 - A third half: another hosted Mac on every run, which the UI line cannot spare.
 - Raising the limit: hides the growth rather than splitting it.
