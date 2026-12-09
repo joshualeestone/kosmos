@@ -41,6 +41,7 @@ function start(name) {
     hostAlive: () => true,
     agentBrowser: () => 'b.json',
     agentPermission: () => 'p.json',
+    agentChat: null,   // kosmos#10589: no chat step here
     presence: () => ({ stop() { stopped.push(name); } }),
     onProcess: (ev, fn) => { assert.ok(!listeners.has(ev), 'registered ' + ev + ' twice'); listeners.set(ev, fn); },
     offProcess: (ev, fn) => { if (listeners.get(ev) === fn) { listeners.delete(ev); removed.push(ev); } },
@@ -108,7 +109,7 @@ test('#9705: by default main() listens on the real process, and its stop takes o
   fs.mkdirSync(cwd, { recursive: true });
   const handle = sup.main(['real', cwd, '-', '-', 'claude'], {
     watchHost: () => ({ stop() {} }), exitLater: () => {}, hostAlive: () => true,
-    agentBrowser: () => 'b.json', agentPermission: () => 'p.json', presence: () => ({ stop() {} }),
+    agentBrowser: () => 'b.json', agentPermission: () => 'p.json', agentChat: null, presence: () => ({ stop() {} }),
   });
   try {
     assert.deepEqual(count(), before.map((n) => n + 1), 'main() did not add one listener per signal and one for exit');

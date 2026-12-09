@@ -83,20 +83,37 @@ test('kosmos#10589 the own-bot arm is never taken on Windows: a discord-<name> f
   const own = path.join(process.env.AGENT_WORKFORCE_HOME, '.claude', 'channels', 'discord-chatown');
   fs.mkdirSync(own, { recursive: true });
   fs.writeFileSync(path.join(own, '.env'), 'DISCORD_BOT_TOKEN=x\n');
-  const { handle, spawned } = start('chatown', 'claude');
+  /* The likeliest regression is copying the Mac call (agent-chat-config.js passes os.homedir()), whose folder this
+     sandbox cannot plant; so the options launchFor is given are read too: no home at all. */
+  const real = agentchat.launchFor;
+  const given = [];
+  agentchat.launchFor = (o) => { given.push(o); return real(o); };
+  let started;
+  try { started = start('chatown', 'claude'); } finally { agentchat.launchFor = real; }
+  const { handle, spawned } = started;
   try {
+    assert.equal(given.length, 1, 'main() asked launchFor once');
+    assert.ok(!('home' in given[0]), 'launchFor is given no home on Windows: ' + JSON.stringify(given[0]));
     const settings = JSON.parse(fs.readFileSync(settingsArg(spawned[0].argv), 'utf8'));
     assert.equal(settings.enabledPlugins[agentchat.PLUGIN], false);
     assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), agentchat.noBotDir());
   } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
 });
 
-test('kosmos#10589 control: a seam that injects only agentPermission keeps the old launch (shared file, folder untouched)', () => {
-  const { handle, spawned } = start('chatseam', 'claude', { agentPermission: () => 'perm.json' });
+test('kosmos#10589 control: agentChat null turns the step off, and only that does (shared file, folder untouched)', () => {
+  const { handle, spawned } = start('chatseam', 'claude', { agentPermission: () => 'perm.json', agentChat: null });
   try {
     assert.equal(settingsArg(spawned[0].argv), 'perm.json');
     assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), process.env.DISCORD_STATE_DIR,
       'without a chat step nothing sets the folder (this is the gap the default closes)');
+  } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
+});
+
+test('kosmos#10589 a seam that injects only agentPermission still gets the chat step', () => {
+  const { handle, spawned } = start('chatperm', 'claude', { agentPermission: () => 'perm.json' });
+  try {
+    assert.equal(settingsArg(spawned[0].argv), agentchat.agentSettingsPath('chatperm'));
+    assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), agentchat.noBotDir());
   } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
 });
 
