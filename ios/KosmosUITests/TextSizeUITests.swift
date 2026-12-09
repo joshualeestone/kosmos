@@ -206,9 +206,20 @@ final class TextSizeUITests: XCTestCase {
     private func message(_ app: XCUIApplication, _ n: Int) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Message \(n) of 260")).firstMatch
     }
+    /* kosmos#10404: slow drags of at most a third of the screen, never a fling. A fling (swipeDown) could carry the
+       list ten messages past the one asked for, and a search that only ever went toward older messages then never
+       came back to it. Once the message is in the list's tree its own place says which way to go, so an overshoot
+       is undone by the next drag; until then each drag goes toward older messages, a short enough step that the
+       lazy list builds the message before the list passes it. */
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
-        for _ in 0..<20 where !m.isHittable { app.swipeDown() }
+        let win = app.windows.firstMatch.frame
+        let step = win.height / 3
+        for _ in 0..<40 where !m.isHittable {
+            let dy = m.exists ? max(-step, min(step, win.midY - m.frame.midY)) : step
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
         return m.isHittable ? m.frame.height : nil
     }
     private func leaveChat(_ app: XCUIApplication) {
