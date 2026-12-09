@@ -1,0 +1,94 @@
+# tables-8046: Markdown tables and italics in the chat bubbles (kosmos#8046 audit, slice H)
+
+The audit (comment 7470672658) lists, under item 10, markdown tables (ChatView.swift 3430-3510) and, under Partial,
+"Markdown: no italics". Liu Kang (m9007): slice H, off android-shell-8046 at 818e29cd41; opened after replyfiles-8046.
+Measured against the iPhone's code (ChatView.swift MessageBody, MessageTableView, FitWidth, TableCellsLayout;
+BoardLogic.swift messageBlocks, tableCells, tableAligns, tableSpoken, tableRowLabel, messageSpoken), not memory.
+
+## What the iPhone does (read from its code at 818e29cd41)
+
+- A message with no table is the one Text it always was. One with a table is its pieces in order (text, table, text),
+  8 pt apart; empty lines at the ends of a text piece beside a table are dropped.
+- What counts as a table is the board's rule (pjRich), shared through test-support/mdtable-cases.json (32 cases, read
+  by the board's test and the iPhone's): a line holding `|` whose next line is a separator (`|` and `-`, every cell
+  dashes with an optional colon at either end) is a header; body rows run to a line with no `|`; nothing inside a code
+  fence is a table (an unclosed fence runs to the end of the message); rows are padded or cut to the header's width;
+  cells are trimmed as JavaScript's trim() trims.
+- Drawing: each column as wide as its widest cell, capped at 200 pt at the default text size and growing with it; cells
+  wrap inside that; each row as tall as its tallest cell. On main (kosmos#9696, newer than the shell branch's base) a
+  table wider than the bubble's budget (the pane x 0.78 less the bubble's inset) first narrows its wider columns to one
+  common level, none under its longest word (in the style it is drawn in) or 72 pt; past those floors it scrolls. This
+  branch ports main's version. Header cells semibold on a tinted ground; every cell a hairline
+  border; alignment from the separator. A table narrower than the bubble takes its own width; a wider one scrolls
+  sideways inside the bubble and never widens it. Cells read inline Markdown as a sentence does.
+- VoiceOver: the table is one element: "Table: <headers>", then each row as "<header>: <cell>, ..." (empty cells
+  skipped, a cell with no header read bare), joined by ". ". A chat bubble's label reads the message with each table
+  read that way (messageSpoken), never pipe by pipe.
+- Italics: the iPhone's text is the system's inline Markdown, so `*x*` and `_x_` are italic (and `__x__` bold). The
+  board's pjInline does the same with explicit rules (an asterisk or underscore not inside a word).
+
+## Finished means
+
+1. A chat message with a Markdown table draws it as a table in the bubble (kept and pending messages alike), with the
+   iPhone's sizing: columns capped at 200 dp times the text size, cells wrapping, a wide table scrolling sideways inside
+   the bubble without widening it. A message without one draws exactly as before.
+2. What counts as a table matches the board and the iPhone: a JVM test reads test-support/mdtable-cases.json and passes
+   every chat case (tables found, text kept).
+3. TalkBack reads a table as its rows ("Table: A, B. A: a1, B: b1"), never pipe by pipe; the bubble's Copy text and
+   other actions stay.
+4. `*italic*` and `_italic_` draw in italics, and `__bold__` bold, with the board's word rules (snake_case and 2*3*4
+   stay as typed); unit-tested.
+5. Seen on the emulator: a narrow table, a wide one scrolled, light, dark and 1.5x; the checks count their own wrong
+   answers.
+
+## Decisions
+
+- The parsing is a port of the iPhone's (BoardLogic.swift), in a new board/ChatMarkdown.kt, chat rules only (`room`
+  is the iPhone's room-post reading; Android has no room bubbles drawing Markdown).
+- Kotlin strings are UTF-16 and `|`, `-`, `:` and the backtick are single units, so splitting by Char is splitting by
+  code point (the iPhone's #9639 Character trap does not arise). JavaScript's trim set is listed by hand (Kotlin's
+  trim() differs: it keeps U+00A0, U+2007, U+202F and drops U+001C-U+001F).
+- The table is a custom Layout whose size depends only on its cells (the iPhone's TableCellsLayout and Angel's #9619
+  call), inside horizontalScroll, which gives a narrow table its own width and a wide one the bubble's.
+- A bubble with a table is one TalkBack stop that says the message with tables read as rows (ChatMarkdown.messageSpoken)
+  and carries the bubble's actions; its links are offered as "Open link to <host>" actions there, as the iPhone's bubble
+  does, because the pieces' own link stops are cleared with the pipes. A message without a table is unchanged.
+- Kano's #10443 (merged, 92c49856f6) gives the bubble a label saying who and when. Its words now come from
+  ChatMarkdown.messageSpoken (the same words as before for a message with no table), so a table is read as rows there.
+  The bubble sets that one label on its own node, beside its actions, and clears its pieces on a node inside it, so the
+  label and the actions are never on a node that also clears (which would leave which label wins to modifier order).
+- Italics follow the board's regexes (pjInline), which agree with the iPhone's system reader on ordinary text; the
+  edge cases where Apple's CommonMark reader differs (nested or intraword emphasis) are named, not chased.
+
+Weakest part: TalkBack is read from the layout dump, not heard on a device, and the links in a table message become
+actions rather than stops (a deliberate difference from the rest of Android's bubbles, matching the iPhone). Column
+widths are the iPhone's rule, but measured with Android's fonts, so a table wraps at slightly different words.
+
+## Verified
+
+- At 24f1d1d386 (before the rebase): Gradle 884/0; device CHECKS_WRONG 0, FATAL 0, but the shots showed words split
+  inside narrowed columns ("Sectio n", "Tuesda y"). A diagnostic run logged the widths: those columns were at their own
+  natural width (72.8 and 77.0 dp), not narrowed, so a cell laid out at exactly its intrinsic width wrapped its last
+  letter. Fixed at 35610c22fd (one pixel over each cell, floors measured in the drawn style): 884/0, CHECKS_WRONG 0,
+  no split word in any shot.
+- Rebased onto 92c49856f6 (Kano's #10443), the fix now c46c32cfd9, at 7a8210a501: Gradle 885/0; device CHECKS_WRONG 0,
+  FATAL 0; the table bubble is one TalkBack stop, "Dana, 4:40 AM: The two drafts, side by side:\nTable: ...".
+- Review round 1's fixes (italic word characters written out ASCII, link actions on bubbles without CopyMenu, bold
+  floors measured SemiBold as drawn) at 36b814930f: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0.
+- Review round 2's fixes (a link inside emphasis stays a link; a row CopyMenu has no text for offers its table links on
+  the bubble) at 90463059c2: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0.
+- Review round 3's fixes (an italic around a bold run, as the board; the table bubble merges its node so TalkBack
+  stops on it by rule; the device script counts a missing dump as wrong and never reads an earlier run's) at
+  41da491fda: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0; shots in android/evidence/tables-8046. Review loop: 4
+  rounds, converged (round 4 NITs only).
+- Held local on 2026-12-08 at a35f68a33b by Liu Kang's order (m9043: Johnny's filemenu-8046, then Kano's pendread,
+  then this); the PR opens only after both merge into android-shell-8046 and this is rebased onto them. A run recorded
+  above is valid only for a sha still in this branch after that rebase.
+- Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic); a column is one
+  pixel wider than its widest cell (the measured wrap fix), so a table that fits to the pixel narrows a pixel early.
+  `5 * 3 * 2` italicises " 3 " (the board's rule; the iPhone's CommonMark reader keeps it literal). The column cap grows
+  with the font scale linearly, while Android 14's text grows less past 1.3x, so at the largest sizes a column holds a
+  few more words a line than on the iPhone.
+- A message still sending, or the words above a message's files, offers its table message's links as the bubble's own
+  actions (no CopyMenu there); unit-tested through the link list, not driven on the emulator (the fixture has no
+  pending table message).
