@@ -3533,6 +3533,8 @@ struct MessageLinksSheet: View {
                 .accessibilityLabel(c.name)
                 // Review 1: sixty links to one site would otherwise all sound alike; the address tells them apart.
                 .accessibilityValue(c.url.absoluteString)
+                // Review 5: Voice Control matches what is on screen, the host, as well as the spoken name.
+                .accessibilityInputLabels([Text(c.name), Text(Board.linkHost(c.url))])
                 .listRowBackground(Palette.ground)
             }
             .scrollContentBackground(.hidden)

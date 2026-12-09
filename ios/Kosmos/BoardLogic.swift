@@ -2156,8 +2156,8 @@ enum Board {
     // kosmos#10605: the links VoiceOver can open from one message, in order, each with the name its button says: the
     // message's own links, then the preview card's address unless one of the message's links already opens that site.
     // Numbered when there is more than one, named by the address's host and port (linkHost, as the sheet shows it).
-    // Built here so the names are tested, and so a sent bubble, a sending or failed one and a room's table offer the
-    // same list.
+    // Built here so the names are tested, and so every place that offers them names them alike: a sent bubble, a sending
+    // or failed one, a files message's cards, a whole room post, and a table where no Links sheet is above.
     struct LinkChoice: Equatable {
         let name: String
         let url: URL

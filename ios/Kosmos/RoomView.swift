@@ -2520,7 +2520,7 @@ struct RoomBubble: View {
                 // kosmos#7864 slice 2: the link's preview under the post, as in a chat (LinkPreviewCard).
                 if let preview = row.preview {
                     // The post is one VoiceOver element: the card is read in it as the chat says it (never the page's own
-                    // site name first), and opened by the post's one "Open link" action. Wrapped in a container first, as
+                    // site name first), and opened from the post's "Links in this message" action (kosmos#10605). Wrapped in a container first, as
                     // the file cards are: `.ignore` on the Button itself would keep its button trait and its action.
                     VStack(spacing: 0) {
                         LinkPreviewCard(preview: preview, image: previewImage, width: paneWidth * CGFloat(Board.bubbleShare))
@@ -2948,7 +2948,7 @@ private struct ReplyJumpDefault: ViewModifier {
     let jump: () -> Void
     // kosmos#7864 slice 2: a post with a preview card gets a do-nothing default, as the chat's bubble has (#7014): without
     // one a double-tap falls through as a tap at the element's centre, which the card's picture now fills, and would open
-    // the site. The link stays the post's "Open link" action. Other posts keep exactly what they had.
+    // the site. The link is opened from the post's "Links in this message" action (kosmos#10605). Other posts keep exactly what they had.
     var hasPreview = false
     func body(content: Content) -> some View {
         if on { content.accessibilityAction(.default, jump) }

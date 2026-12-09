@@ -37,6 +37,14 @@ says so; match the Android final shape and wording.
 - A task's detail keeps main's action per link: it is not a message, and two tables there would be two same-named
   Links actions; not in this card's scope.
 
+- One link now takes two steps (the action, then the link in the sheet), where it was one action: the Android rule,
+  one shape everywhere.
+- In views that keep a table as its own element (a question's bubble, a room post still sending) the table's action is
+  named "Links in this message" but lists that table's links; the text's links stay reachable as the text's own.
+- Not tested by a UI test: that a hosted cell gets the Links action and not the per-link fallback. Mortals has no iOS
+  simulator to write and run one against; the A11yActionsUITests sample (ChatList.sampleA11yActions) could carry it
+  with a sample action name, as a follow-up once a simulator run is possible.
+
 ## Rejected
 
 - Keeping one action per link and only moving Reply first: a 60-link message still has 60 actions to swipe past.
