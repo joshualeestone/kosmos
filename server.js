@@ -31487,17 +31487,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  /* #768: record a free-text message on a task's conversation, then DELIVER it to the
-     agents assigned to the task. Body { text, from_pane? }. tasks.say validates
-     (empty -> 400, missing project/task -> 404) and records it via engine/taskchat.js
-     (the read side is the /activity route above). Delivery goes to the assignees only
-     (Josh, 2026-09-12), through chat.deliver, and the sender (when it is a known agent: its token, else its pane)
-     is excluded so it is not notified about its own message -- the same exclusion the room does
-     (engine/messages.js sendPost filters `from`). #4491 slice 3: an identified agent that is not on the project
-     is refused (403) before anything is recorded, valved or delivered. */
   /* kosmos#10592: `kosmos task review`, a review recorded on a task as its own event (engine/tasks.js review): one
-     `reviewed` row naming its reviewer, and nothing else changes. The reviewer is found as `task message` finds its
-     sender (the agent token, else the pane); the screen and a caller nobody can identify are refused, because a review
+     `reviewed` row naming its reviewer, and nothing else changes. The reviewer is found as `task check` finds its
+     caller (processCaller: the agent token, else the pane); the screen and a caller nobody can identify are refused, because a review
      with no reviewer is no record, and an agent not on the project is refused before anything is recorded. Valved as a
      task message, so a looping agent cannot flood a task's history. Tells nobody: the answer says how to. */
   const taskReview = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/review$/);
@@ -31540,19 +31532,32 @@ const server = http.createServer(async (req, res) => {
           scope: typeof body.scope === 'string' ? guideMasked(reviewer, body.scope) : body.scope,
           version: typeof body.version === 'string' ? guideMasked(reviewer, body.version) : body.version,
           fingerprint: body.fingerprint ?? null,
+          // The builder is compared as membership compares it (by store key for a caller its token names by key).
+          sameAgent: (a, b) => sameAgentName(a, b, caller.byKey),
         });
       } catch (e) {
         const msg = (e && e.message) || 'we could not record that review';
-        sendJson(res, /there is no (project|task)/.test(msg) ? 404 : /could not record/.test(msg) ? 500 : /marked it built/.test(msg) ? 409 : 400, { error: msg + ', so that review was not recorded' });
+        const builder = /marked it built/.test(msg);
+        sendJson(res, /there is no (project|task)/.test(msg) ? 404 : /could not record/.test(msg) ? 500 : builder ? 409 : 400,
+          { error: msg + (builder ? '. That review was not recorded' : ', so that review was not recorded') });
         return;
       }
       taskMessageValveRecord(1, reviewer);
       sendJson(res, 200, { ok: true, task: t.number, outcome: body.outcome, state: tasks.taskState(t) });
     }).catch((e) => {
-      if (!res.headersSent) sendJson(res, (e && e.status) || 500, { error: (e && e.message) || 'we could not record that review' });
+      // readBody's own failure (too large, aborted) carries its status; anything else is a request we could not read.
+      if (!res.headersSent) sendJson(res, (e && e.status) || 400, { error: (e && e.status && e.message) || 'we could not read that request, so that review was not recorded' });
     });
     return;
   }
+  /* #768: record a free-text message on a task's conversation, then DELIVER it to the
+     agents assigned to the task. Body { text, from_pane? }. tasks.say validates
+     (empty -> 400, missing project/task -> 404) and records it via engine/taskchat.js
+     (the read side is the /activity route above). Delivery goes to the assignees only
+     (Josh, 2026-09-12), through chat.deliver, and the sender (when it is a known agent: its token, else its pane)
+     is excluded so it is not notified about its own message -- the same exclusion the room does
+     (engine/messages.js sendPost filters `from`). #4491 slice 3: an identified agent that is not on the project
+     is refused (403) before anything is recorded, valved or delivered. */
   const taskSay = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/message$/);
   if (taskSay && req.method === 'POST') {
     const id = decodeSegment(taskSay[1]);

@@ -60,7 +60,7 @@ taskactphrase parity test; CLI shell test for the verb's usage and refusals; Win
 
 ## Tests
 
-server.task-review-10592.test.js (7: recorded, built mark kept, refusals, bad bodies, day view, valve, new input since built), cli.task-review-10592.test.js (2, Mac end to end against the real board; in
+server.task-review-10592.test.js (9: recorded, built mark kept, refusals, bad bodies, day view, valve, new input since built, the builder refused, the pane path), cli.task-review-10592.test.js (2, Mac end to end against the real board; in
 ALL_SKIP_OK, as every Mac-CLI file), tools.windows-kosmos-cli-570.test.js (+2, and the unknown-verb list is twenty),
 engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-10592.js (R1-R4).
 
@@ -83,3 +83,9 @@ engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-
   as a review, which would be a new outcome word, not this one.
 - Membership is notOnProjectRefusal (task check's rule, including a process's empty project), and a review at the
   message limit is told "reviews count with task messages" without the screen tail (the screen records no review).
+- A closed task takes a review (unlike a check result, which is refused there): a review of finished work is still a
+  record of who looked at it, and it changes nothing on the task.
+- The builder is compared as membership compares names (by store key for a caller its token names by key). A pane
+  claim is advisory, as on every route that reads one, so a process claiming another agent's pane is that agent here
+  too; a token is the only proof of who called.
+- A note, scope or version that is only the guide's `<...>` placeholder is refused (as setBuilt, kosmos#8067).
