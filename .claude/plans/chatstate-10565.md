@@ -144,7 +144,7 @@ old launcher had a bot folder but no --channels.
 - Deferred, with the reasoning corrected: an agent that can write ~/.claude/channels/discord-<other>/ could put its own
   bot and allowlist into that other agent's session. Before this change the default folder was just as writable and fed
   every Kosmos agent, so the class is not new or wider. Covering ~/.claude/channels in the token-only guard is its own
-  card (the plugin writes access.json there, and whether its server runs inside the sandbox is unmeasured).
+  card, kosmos#10590 (the plugin writes access.json there, and whether its server runs inside the sandbox is unmeasured).
 - The fallback=write and fallback=name arms of the supervisor are now run by a test; the gone-at-launch line says the
   plugin is left as the account sets it.
 
@@ -165,3 +165,10 @@ old launcher had a bot folder but no --channels.
   moves Splinter to a Kosmos job sees that this rule gives it no --channels.
 - agentchat.js joins the #5434 owner-only writer inventory; /var/empty is described as a folder the agent cannot write
   or create (it does not exist on most Linux).
+
+## Review iteration 16 decisions
+- The agent-chat and no-chat-bot folders are tightened to 0700 at every launch, not only when first made (mkdirSync
+  leaves an existing folder's mode alone); a test loosens both and fails on the previous code.
+- The ~/.claude/channels residual from iteration 11 is now filed: kosmos#10590.
+- Before calling this served: measure whether Claude Code warns when enabledPlugins names a plugin that is not
+  installed (premise listed above), on the fleet Mac after the release, with one agent's launch.

@@ -202,6 +202,15 @@ test('an agent with its own bot on a vendor account: the -u joins the vendor arm
   assert.equal(r.said, '', 'a launch that worked logged a fallback');
 });
 
+test('a chat folder left looser by an earlier engine is tightened to 0700 at the next launch', { skip: process.platform === 'win32' }, () => {
+  fs.mkdirSync(chat.noBotDir(), { recursive: true });
+  fs.chmodSync(path.dirname(chat.noBotDir()), 0o755);
+  fs.chmodSync(chat.noBotDir(), 0o755);
+  chat.launchFor({ session: 'loose', home: homeWith(null) });
+  assert.equal(fs.statSync(path.dirname(chat.noBotDir())).mode & 0o777, 0o700, 'the agent-chat folder stayed open');
+  assert.equal(fs.statSync(chat.noBotDir()).mode & 0o777, 0o700, 'the no-chat-bot folder stayed open');
+});
+
 test('its own settings file cannot be written: the shared file stands in, and the shim says so for the log', () => {
   // A folder under a plain file cannot be made on any system (/dev/null is an ordinary folder name on Windows).
   const plain = path.join(SB, 'a-plain-file');
