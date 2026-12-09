@@ -2413,6 +2413,10 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
    repeat lookup and the group row's write run in one synchronous step, so a second send already finds the row; this
    keeps that true if an await ever lands between them (the concurrent-send test fails with such a gap and no map).
    A send id that comes with other words or names is a different send, and waits for nothing. */
+const GROUPS_IN_FLIGHT = new Map();
+/* How long the same send again reuses its group (the CLI keeps a group's send id as long): the same short words to the
+   same agents an hour later are a new message, never folded into the old one. */
+const GROUP_REUSE_MS = 30 * 60 * 1000;
 /**
  * kosmos#10591: one message to a named set of agents. Each agent gets an ordinary direct message (sendAsync: the same
  * checks, envelope, held queue and hourly limit per pair as a message to one agent), tagged with the group's id and
@@ -2426,10 +2430,6 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
  * The copies start one per turn of the event loop and are delivered at once, as a room post's members are (#4765).
  * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
-const GROUPS_IN_FLIGHT = new Map();
-/* How long the same send again reuses its group (the CLI keeps a group's send id as long): the same short words to the
-   same agents an hour later are a new message, never folded into the old one. */
-const GROUP_REUSE_MS = 30 * 60 * 1000;
 async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
