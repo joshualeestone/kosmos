@@ -169,11 +169,16 @@ class ChatMarkdownTest {
         assertEquals(listOf(118.0), floors(nel, nel))
     }
 
-    @Test fun linksFitAndroidsActionLimit() {
-        // Compose crashes once one element has 32 custom actions: links fill only the room left under that.
-        assertEquals(31, ChatMarkdown.linkRoom(0))
-        assertEquals(25, ChatMarkdown.linkRoom(6))
-        assertEquals(0, ChatMarkdown.linkRoom(40))
+    @Test fun aLinkIsNamedByItsSite() {
+        // The links sheet names each link by the site it opens, the address itself when it has none (tablelinks-8046).
+        assertEquals("x.example", ChatMarkdown.linkHost("https://x.example/a/b"))
+        assertEquals("mailto:a@b.example", ChatMarkdown.linkHost("mailto:a@b.example"))
+        assertEquals("not a url", ChatMarkdown.linkHost("not a url"))
+        // Sixty links are sixty labels, numbered in order: none is dropped to fit an action limit.
+        val many = (0 until 60).map { "https://x.example/$it" }
+        val labels = ChatMarkdown.linkActionLabels(many)
+        assertEquals(60, labels.size)
+        assertEquals("Open link 60 to x.example", labels.last())
     }
 
     @Test fun aMessageIsReadOnceAndKeptByText() {

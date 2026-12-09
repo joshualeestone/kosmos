@@ -102,6 +102,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -344,6 +345,14 @@ fun ChatScreen(
             // new message (a false "New messages" capsule, or a jump). ChatView settles at the end on start and end too.
             val shown = remember(state, name, query, searchMode) { ChatSearch.view(state, name, query, searchMode) }
             val thread = shown.state.thread
+            // tablelinks-8046: the chat's one sheet of a table message's links, held here, over the conversation and the
+            // phone-sent bubbles drawn before one has loaded alike, so a table still sending has its links either way,
+            // and a message leaving the screen, or a read replacing its row, cannot take the sheet away. Kept per chat, so
+            // another agent's chat opening in this screen never shows the last one's links. Where it sits in the Box does
+            // not matter: the sheet is a window of its own.
+            val linksSheet = remember(name) { mutableStateOf<List<String>?>(null) }
+            linksSheet.value?.let { urls -> key(urls) { TableLinks(urls, p, close = { linksSheet.value = null }) } }
+            CompositionLocalProvider(LocalOpenLinks provides linksSheet) {
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
@@ -367,6 +376,7 @@ fun ChatScreen(
                         }
                     }
                 }
+            }
             }
             val read = state.thread
             if (read != null && read.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
@@ -1266,8 +1276,8 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
  *  bubble, which is not announced as a button; a file card opens its file). For TalkBack the items are custom actions
  *  wherever [content] puts them: on a bubble's own text element, which keeps each link's own entry (MessageRow gives
  *  that element a label: who, when and the words), or inside each file card's cleared semantics. A bubble holding a
- *  table is the exception (slice H): it merges into one item with its pieces cleared, so its links come as [links]
- *  actions here instead of their own entries. */
+ *  table is the exception (slice H): it merges into one item with its pieces cleared, so its links come here as [links],
+ *  offered as one action that opens them all in a sheet (tablelinks-8046), instead of their own entries. */
 @Composable
 private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,
@@ -1280,7 +1290,9 @@ private fun CopyMenu(
      *  menu under the bubble. */
     atPress: Boolean = false,
     /** kosmos#8046 slice H: the links of a message whose bubble is one TalkBack item (one with a table, whose own link
-     *  stops are cleared with its pipes), offered as "Open link to <host>" after Copy text, as the iPhone's bubble does. */
+     *  stops are cleared with its pipes), offered after Copy text as one action, "Links in this message", that opens
+     *  them in a sheet, each link its own stop (tablelinks-8046: an action each would pass Android's limit of custom
+     *  actions on one element, and links past it could not be reached at all). */
     links: List<String> = emptyList(),
     /** The menu's actions for TalkBack: [actions] for the element that reads the message ([menuActions] on a bubble), in
      *  [Chat.actionOrder] ([Chat.filesWordsOrder] above file cards); [cardActions] for each file card, which sets them inside its own cleared semantics, in
@@ -1312,8 +1324,7 @@ private fun CopyMenu(
     val moving = LocalListMoving.current
     // Where the long press was, for [atPress]: the menu is anchored to a point there (below).
     var pressAt by remember(menu) { mutableStateOf<Offset?>(null) }
-    val uris = LocalUriHandler.current
-    val openLink = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
+    val openLinks = LocalOpenLinks.current
     // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
     val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
     // Keyed on the menu (its message), so a slot given another message never opens the old one's. [moving] is remembered
@@ -1338,14 +1349,11 @@ private fun CopyMenu(
                 Chat.MenuItem.COPY -> listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
             }
         }
-        // A table message's links, last (after Copy text), on the element that reads its words (slice H). Given here
-        // whatever the menu offers, so the bubble never sets actions of its own over the menu's.
-        // Within Android's limit of custom actions on one element (more crash the app when anything reads the screen):
-        // the menu's own first, then as many links as there is room for (ChatMarkdown.linkRoom).
+        // A table message's links, last (after Copy text), on the element that reads its words (slice H): one action
+        // that opens them all in the chat's sheet, however many there are (tablelinks-8046). Given here whatever the
+        // menu offers, so the bubble never sets actions of its own over the menu's.
         val own = actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items))
-        val linkActs = ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { openLink(url); true } }
-            .take(ChatMarkdown.linkRoom(own.size))
-        content(own + linkActs, actionsOf(Chat.cardItems(items)))
+        content(own + linksAction(links, openLinks) { keyboard?.hide(); focusManager.clearFocus() }, actionsOf(Chat.cardItems(items)))
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (offered) {
             val shownMenu: @Composable () -> Unit = {
@@ -1493,6 +1501,69 @@ private class MoreTarget(val mine: Set<String>, val react: (String) -> Unit)
  *  screen, as the iPhone's sheet does. */
 private val LocalOpenMore = compositionLocalOf<MutableState<MoreTarget?>?> { null }
 
+/** tablelinks-8046: the chat's one sheet of a table message's links; unlike a message's menu, it stays when its message
+ *  leaves the screen, as More's sheet does. */
+private val LocalOpenLinks = compositionLocalOf<MutableState<List<String>?>?> { null }
+
+/** The one TalkBack action that opens a table message's [links] in the chat's sheet ([TableLinks]), after [before] (the
+ *  keyboard put down); none for a message with no links, or outside
+ *  ChatScreen, which holds the sheet (over a loaded conversation and the bubbles sent before one has loaded). One action however many links there are:
+ *  an action each passed Android's limit of custom actions on one element (ChatMarkdown.maxCustomActions) at about
+ *  thirty, and the links past it could not be reached with TalkBack at all. */
+private fun linksAction(links: List<String>, open: MutableState<List<String>?>?, before: () -> Unit): List<CustomAccessibilityAction> =
+    if (links.isEmpty() || open == null) emptyList()
+    else listOf(CustomAccessibilityAction(ChatMarkdown.linksAction) { before(); open.value = links; true })
+
+/** tablelinks-8046: a table message's links, each its own TalkBack stop ("Open link 3 to x.example", a button), under a
+ *  "Links" heading and Done, as More's sheet is laid out. A tap opens the link and closes the sheet; Done only closes. A
+ *  sheet, not more actions on the bubble, so a table of any size has every link in reach. Internal for the fixture. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TableLinks(urls: List<String>, p: ChatPalette, close: () -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val uris = LocalUriHandler.current
+    val labels = remember(urls) { ChatMarkdown.linkActionLabels(urls) }
+    // Only the first tap acts, as More's sheet: a second one would open a second link while the first slides away.
+    var leaving by remember { mutableStateOf(false) }
+    val act: (() -> Unit) -> Unit = { now ->
+        if (!leaving) {
+            leaving = true; now()
+            scope.launch { sheet.hide() }.invokeOnCompletion { close() }
+        }
+    }
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet, containerColor = p.ground) {
+        // The sheet is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
+        AppTextSizeScope {
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ChatMarkdown.linksTitle, color = p.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).semantics { heading() })
+                    Box(Modifier.sizeIn(minWidth = 64.dp, minHeight = 44.dp).clickable(role = Role.Button) { act {} },
+                        contentAlignment = Alignment.Center) {
+                        Text(ChatEmoji.done, color = p.link, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                LazyColumn(Modifier.fillMaxWidth()) {
+                    // Keyed by place, not address: a message can link the same address twice.
+                    items(urls.size) { i ->
+                        val url = urls[i]
+                        Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { act { try { uris.openUri(url) } catch (e: Exception) { } } }
+                            // Its words are the action's, as the bubble's link actions were named; the address is shown.
+                            // After clickable, so the click survives the clearing; the role set again since it is cleared.
+                            .clearAndSetSemantics { contentDescription = labels[i]; role = Role.Button }
+                            .padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                            Text(ChatMarkdown.linkHost(url), color = p.link, fontSize = 16.sp)
+                            Text(url, color = p.secondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Whether the chat's list is moving (a fling, a drag): a press that lands on a moving list is the reader catching it. */
 private val LocalListMoving = compositionLocalOf<() -> Boolean> { { false } }
 
@@ -1592,15 +1663,15 @@ private fun SentRow(
     // TalkBack reads it as its kept row will be read (kosmos#8046): "You", the time once it shows as sent, then the
     // words (a table by its rows). The Box below is its one element, with its own click labels.
     val spoken = remember(pending.text, pending.shownAsSent, pending.at, time) { Chat.pendingSpoken(pending, time) }
-    // A table message still sending: the Box carries that label itself and offers the table's links, within Android's
-    // limit (slice H; the bubble inside says nothing).
+    // A table message still sending: the Box carries that label itself and offers the table's links, as one action that
+    // opens them in the chat's sheet (slice H, tablelinks-8046; the bubble inside says nothing).
     val isTable = remember(pending.text) { ChatMarkdown.blocks(pending.text).any { it is ChatMarkdown.Block.TableBlock } }
-    val uris = LocalUriHandler.current
-    val tableLinks = remember(pending.text, uris) {
-        val links = ChatMarkdown.tableMessageLinks(pending.text)
-        ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { try { uris.openUri(url) } catch (e: Exception) { }; true } }
-            // The Box's click and long press are standard actions, not custom ones: the links have all the room.
-            .take(ChatMarkdown.linkRoom(0))
+    val openLinks = LocalOpenLinks.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // The keyboard put down first, as CopyMenu and More do.
+    val tableLinks = remember(pending.text, openLinks, keyboard, focusManager) {
+        linksAction(ChatMarkdown.tableMessageLinks(pending.text), openLinks) { keyboard?.hide(); focusManager.clearFocus() }
     }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current

@@ -154,7 +154,9 @@ class ChatFixtureActivity : ComponentActivity() {
             // Maximum-size tables (a whole message's 10,000 characters each), several in one thread, to time drawing and
             // scrolling them (the iPhone measured 470 ms to speak and 260 ms to draw one before keeping its readings).
             // The long unclosed line comes before the tables, so the screen opens on a table.
-            "bigtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + mapOf("at" to "2026-12-05T10:39:00Z",
+            // tablelinks-8046: the same, with the last table's links sheet open over it (as TalkBack's "Links in this
+            // message" opens it), for its shot and its layout dump.
+            "linkssheet", "bigtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + mapOf("at" to "2026-12-05T10:39:00Z",
                 "from" to "dana", "text" to "* " + "an unclosed star, ".repeat(550)) + bigTableRows), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
@@ -231,6 +233,10 @@ class ChatFixtureActivity : ComponentActivity() {
                     update = { it.visibility = if (open) android.view.View.INVISIBLE else android.view.View.VISIBLE },
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (show == "linkssheet") {
+                    var links by remember { mutableStateOf<List<String>?>(io.kosmos.app.board.ChatMarkdown.tableMessageLinks(bigTableRows.last()["text"] as String)) }
+                    links?.let { TableLinks(it, chatPalette(), close = { links = null }) }
+                }
                 if (!open) Text("Chat closed") else if (!tabs) screen() else Scaffold(bottomBar = { if (bar) BoardTabBar(selected = AppTabs.Tab.AGENTS, tasksTab = false) {} }) { ip ->
                     // As MainActivity's BoardHost lays out its content: a padded Column, the screen in a weighted Box.
                     val inner = Modifier.fillMaxSize().padding(ip)

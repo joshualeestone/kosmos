@@ -174,4 +174,11 @@ dependencies {
     // API-35 pin was removed in #5700 -- so they cover the forced edge-to-edge / predictive-back
     // behaviour. API-36 Robolectric needs JDK 17+ (this box + CI use 21) and the --add-exports in testOptions.
     testImplementation 'org.robolectric:robolectric:4.17'
+    // tablelinks-8046: Compose's test rule over Robolectric, for the chat's semantics tree (what TalkBack is given: its
+    // stops, labels and custom actions, which a device layout dump does not list). The manifest piece registers the
+    // empty activity the rule hosts its content in. That activity (exported, empty) is merged into every debug APK,
+    // the sideloaded debug builds included, never into a release (the unit tests run testDebugUnitTest).
+    testImplementation platform('androidx.compose:compose-bom:2024.09.03')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }
