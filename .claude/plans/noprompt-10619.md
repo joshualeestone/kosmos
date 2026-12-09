@@ -1,8 +1,8 @@
 # kosmos#10619: Mac notifications reach "not allowed" with no question ever shown
 
 ## Finished when
-A message notice never asks macOS while Kosmos is behind other windows (the question then appears only where the
-person is looking), and macOS's answer to the question is kept in macOS's own log on a person's Mac, in fixed words.
+A message notice never asks macOS while Kosmos's window is not on screen in front (the question is owed and asked
+when it is), and macOS's answer to the question is kept in macOS's own log on a person's Mac, in fixed words.
 
 ## Measured before building (12-09, card #10619)
 - Josh's laptop has reported "denied" on every board report since 12-08 04:42Z, never "ask"; his System Settings shows
@@ -11,8 +11,10 @@ person is looking), and macOS's answer to the question is kept in macOS's own lo
   kept it.
 
 ## Design
-1. `pageSaidNotice`, `.notDetermined` arm: `guard NSApp.isActive` before `askNoticePermissionOnce(from: "a message")`.
-   Behind other windows the notice is dropped and the Settings state repainted; the next notice asks.
+1. `pageSaidNotice`, `.notDetermined` arm: `guard self.noticeQuestionSeen` (active, window key, not minimised) before
+   `askNoticePermissionOnce(from: "a message")`. Otherwise the notice is dropped and the question is owed
+   (`noticeAskOwed`), asked by `askOwedNoticePermission` when Kosmos becomes active, its window becomes key, or the
+   switch is turned on.
 2. `askNoticePermissionOnce`: keep the error, and write the answer through `logToSystem` (the #5481 route): fixed
    words, the asker from a fixed pair, and an error's filtered domain and number only.
 3. Not changed: the Settings button already brings Kosmos forward before asking, and the "denied" line with its
@@ -45,3 +47,10 @@ native-app.applog-5481.test.js caller count 11 -> 12 with the new line pinned.
 - applicationDidBecomeActive is marked @objc: it sits in an extension, and the runtime must find it.
 - Not measured, and owed to a person on a real Mac: that the owed question appears once Kosmos comes forward. The fleet
   Mac cannot test it (a macOS question on Josh's own screen there).
+
+## Review round 3 decisions
+- native-app.connectrestart-10116.test.js pinned windowDidBecomeKey's one-statement body; it now accepts the owed ask
+  after the reset (swept with /usr/bin/grep: dock-badge-3996 and macnotice-9827 pin askNoticePermissionOnce and still
+  match).
+- Switching the Mac notices on asks a question owed while they were off (the person is in Settings, so in front).
+- Design item 1 and "Finished when" now describe the owed question, not round 0's first approach.

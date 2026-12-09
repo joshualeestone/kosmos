@@ -2640,7 +2640,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     func pageSaidNotice(_ body: Any, from origin: String) {
         // The page asks for the switch's state, or sets it (Settings, "Notifications on this computer").
         if let d = body as? [String: Any] {
-            if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() { macNoticesOn = on.boolValue }
+            if let on = d["setting"] as? NSNumber, CFGetTypeID(on) == CFBooleanGetTypeID() {
+                macNoticesOn = on.boolValue
+                if on.boolValue { askOwedNoticePermission() }   // kosmos#10619: a question owed while it was off
+            }
             // kosmos#9827: the box's three buttons. Only these exact words act; the settings pane is a fixed URL.
             if (d["ask"] as? String) == "permission" { askNoticePermission(); return }
             if (d["open"] as? String) == "settings" {
@@ -2770,7 +2773,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// a message notice could not ask while Kosmos's window was not in front.
     @objc func applicationDidBecomeActive(_ notification: Notification) { askOwedNoticePermission() }
 
-    /// Main thread. With the switch off the question stays owed, asked once the switch is on again.
+    /// Main thread. With the switch off the question stays owed; switching it on asks it (pageSaidNotice), as does the
+    /// next return to the front.
     func askOwedNoticePermission() {
         guard noticeAskOwed, macNoticesOn, Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().getNotificationSettings { st in

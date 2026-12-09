@@ -119,7 +119,8 @@ test('#10116 review 4: a window put away restarts put away, and only an unattend
   assert.ok(state.indexOf('isMiniaturized') < state.indexOf('NSApp.isHidden'), 'a window in the Dock is read before Cmd-H');
   // review 6: a window closed before Cmd-H stays closed after the restart; showing it again clears the record.
   assert.match(body('func windowShouldClose(_ sender: NSWindow) -> Bool'), /logLine\("windowShouldClose: hiding \(stay-running mode\)"\)\n\s+windowClosedByPerson = true/);
-  assert.match(SRC, /func windowDidBecomeKey\(_ notification: Notification\) \{ windowClosedByPerson = false \}/);
+  // kosmos#10619 adds the owed notification question after it; the reset stays the first statement.
+  assert.match(SRC, /func windowDidBecomeKey\(_ notification: Notification\) \{ windowClosedByPerson = false(; askOwedNoticePermission\(\))? \}/);
 });
 
 test('#10116 review 5: the microphone check is input only, and the wait log names one reason', () => {
