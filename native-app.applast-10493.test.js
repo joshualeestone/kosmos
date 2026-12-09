@@ -64,7 +64,7 @@ test('kosmos#10493: the record starts after the duplicate check, so a duplicate 
   const start = launch.indexOf('startAppRunRecord()');
   assert.ok(dedup !== -1 && start !== -1, 'launch lost the duplicate check or the record start');
   assert.ok(start > launch.indexOf('NSApp.terminate(nil)', dedup), 'the record starts before a deferring duplicate quits');
-  assert.ok(start < launch.indexOf('readLaunchComputerMode()'), 'the record starts after the computer mode, so a connect computer may skip it');
+  assert.ok(start < launch.indexOf('readLaunchComputerMode()'), 'the record must start before the computer mode is read, or a connect computer skips it');
   assert.equal((SRC.match(/startAppRunRecord\(\)/g) || []).length, 2, 'the record is started from more than one place');
 });
 
@@ -88,8 +88,25 @@ test('kosmos#10493: an update\'s relaunch ends the record before the fresh copy 
   const failed = rel.indexOf('logLine("relaunch FAILED');
   assert.ok(failed !== -1 && rel.indexOf('self.appRun?.resume()', failed) !== -1, 'a failed relaunch leaves the record ended while the app runs on');
   const r = recorder();
-  assert.match(r, /func resume\(\) \{[\s\S]*?guard armed, ended else \{ return false \}\s+ended = false\s+write\(exit: "running"\)/,
+  assert.match(r, /func resume\(\) \{[\s\S]*?guard armed, ended else \{ return false \}\s+lock\.lock\(\); abandoned = false; lock\.unlock\(\)\s+ended = false\s+write\(exit: "running"\)/,
     'resume no longer writes running again after an ended record');
+});
+
+test('kosmos#10493: a wake is seen off main, a hidden page is not pinged, and a late clean write never lands', () => {
+  const r = recorder();
+  // The wake: the wall clock ran past uptime between two ticks, read on the recorder's queue, so a main thread stuck
+  // after the wake cannot keep the old value.
+  assert.match(r, /let slept = lastTick\.map \{ \(wall - \$0\.wall\) - \(sent - \$0\.up\) >= APP_RUN_SLEPT \}/, 'the wake is no longer seen on the queue');
+  assert.match(r, /if slept \{ wakeUptime = max\(wakeUptime \?\? 0, sent\) \}/, 'a wake seen on the queue is not recorded');
+  // The page: only pinged while the window is on screen, where WebKit does not throttle it.
+  assert.match(SRC, /let onScreen = self\.window\?\.isVisible == true && self\.window\?\.occlusionState\.contains\(\.visible\) == true/,
+    'a hidden window\'s page is pinged, so a throttled page reads stalled');
+  assert.match(r, /if state\.web == nil \{ pagePendingSince = nil \}/, 'a ping from before the window hid stays pending');
+  // A quit that stopped waiting: the queued clean write must not land later (on an update, over the fresh run's file).
+  assert.match(r, /if done\.wait\(timeout: \.now\(\) \+ APP_RUN_QUIT_WAIT\) == \.timedOut \{\s+lock\.lock\(\); abandoned = true; lock\.unlock\(\)/,
+    'a timed-out quit no longer stops the late write');
+  assert.match(r, /if abandoned \{ lock\.unlock\(\); return \}/, 'write() no longer checks for an abandoned quit');
+  assert.match(r, /qos: \.userInitiated/, 'main waits on a lower-priority queue at quit');
 });
 
 test('kosmos#10493: a launch never leaves an older record standing, and a missing home starts nothing', () => {

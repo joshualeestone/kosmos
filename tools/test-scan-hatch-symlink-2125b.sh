@@ -109,8 +109,9 @@ printf '%s\n' "$_home_all" | grep -q '^busy: .*View > Back to This Computer (Cmd
 echo "home-probe: PASS (an answer goes home, a down board is started, only two silences offer a restart)"
 
 # kosmos#10493: the Mac app's run record. The buckets and what launch makes of the run before, every arm, from this
-# compile. Then each record the app makes is read back by the board's own reader (engine/remote-report.js appLastFrom),
-# so the two sides cannot drift apart: a record the board would drop fails here, by name.
+# compile. Then the four app-last records that launch makes from the table's fixed runs go through the board's own
+# reader (engine/remote-report.js appLastFrom), so the two sides cannot drift apart: a record the board would drop fails
+# here, by name. The recorder's own writes are checked by their exit only (their `at` is the clock's).
 _applast_expected='main stalledFor=0.0 -> ok
 main stalledFor=4.9 -> ok
 main stalledFor=5.0 -> stalled-5s

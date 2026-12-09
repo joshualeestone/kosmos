@@ -24,7 +24,15 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
   applicationWillTerminate, in every computer mode.
 - Both files are written atomically (`.atomic`: a temp file, then a rename). The run before's file is read with
   O_NOFOLLOW | O_NONBLOCK, a regular file only, at most 4096 + 1 bytes (the board's cap).
-- The home is `resolveInstall(...).kosmosHome`. A missing home folder starts no record (nothing is created).
+- The home is `resolveInstall(...).kosmosHome`. A missing home folder starts no record (nothing is created). On an install with a
+  custom `KOSMOS_HOME` the board reads only the default root, so there the record is written and not sent (harmless).
+- sinceWake: a sleep is seen on the recorder's queue (the wall clock ran 30 s or more past uptime between two ticks),
+  so a main thread stuck after the wake cannot hide it; the main thread's own wake note counts too, whichever is later.
+- page: the page is pinged only while the window is on screen. The app hides its window rather than quitting, and
+  WebKit can throttle a hidden page, so a ping there would read stalled with nothing wrong; a hidden page reads ok.
+- A quit that stops waiting marks the record abandoned, so its late clean write never lands (on an update, it would
+  land on the fresh run's file). The queue is user-initiated, since main waits on it.
+- A write that fails is logged once until a write works again, not every 10 s.
 - An update's relaunch starts the fresh copy BEFORE this one quits, and the fresh copy rotates the record at its
   launch, so `relaunch()` ends the record (clean) before `openApplication`, and resumes it (running) if the fresh copy
   does not start. Ending it only in applicationWillTerminate would read every update as unclean, and this run's late
