@@ -66,6 +66,26 @@ test('the digest arrives as one readable body: tool, signature, the first error 
   assert.equal(seen[0].token, 'ab12cd');
 }));
 
+// kosmos#10554: the error arriving in two pieces. The first line reaches the reader, a pause, then the rest: a reader
+// that keeps only the first line by closing a pipe early leaves the next write with SIGPIPE, and under pipefail the
+// verb exited 141 (CI run 48213156550). The pause makes that race certain rather than rare.
+test('an error that arrives in pieces still exits 0 with its first line', { skip: SKIP_POSIX_SHELL }, () => withStub(async (port, seen) => {
+  const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(port), TMPDIR: os.tmpdir(),
+    AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: 'ab12cd', TMUX_PANE: '%5' };
+  const r = await new Promise((resolve) => {
+    const child = cp.spawn(CLI, ['tool-failed', 'Bash', SIG], { env });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => resolve({ code, out }));
+    child.stdin.write('Exit code 2\n');
+    setTimeout(() => child.stdin.end('second line\nthird line\n'), 400);
+  });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].body.error, 'Exit code 2');
+}));
+
 test('quotes, backslashes and control characters stay readable JSON, even cut at the length limit', { skip: SKIP_POSIX_SHELL }, () => withStub(async (port, seen) => {
   /* 299 characters then a quote: escaped first and cut after, the cut would fall between \ and " and leave a lone
      backslash escaping the closing quote. */
