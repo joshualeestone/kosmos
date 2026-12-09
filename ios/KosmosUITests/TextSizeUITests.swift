@@ -226,7 +226,11 @@ final class TextSizeUITests: XCTestCase {
             print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
             return nil
         }
-        return (try? m.snapshot())?.frame.height
+        guard let shot = try? m.snapshot() else {
+            print("TEXTSIZE message \(n) was hittable but could not be read a moment later")
+            return nil
+        }
+        return shot.frame.height
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
