@@ -910,8 +910,10 @@ _kosmos_suite_waiters_ahead() {
     case "$mine_ts" in *[!0-9]*) mine_ts="" ;; esac   # review: a corrupt own queue time is no queue time (behind every waiter)
   fi
   if [ -n "$mine_ts" ]; then
-    cls="$(sed -n '5p' "$(_kosmos_suite_waiter_file "$$")" 2>/dev/null)" || cls=""; [ -n "$cls" ] || cls="$(_kosmos_queue_class)"
-    [ "$cls" = canary ] && ! _kosmos_canary_genuine "$(_kosmos_suite_waiter_file "$$")" && cls=heavy   # #5272
+    # kosmos#10628: the class is read from the marker of the run asked about (mine_pid; for every caller that reads its
+    # own marker that is $$), so `queued-heavy.sh --where` can ask about another waiter's place.
+    cls="$(sed -n '5p' "$(_kosmos_suite_waiter_file "${mine_pid:-$$}")" 2>/dev/null)" || cls=""; [ -n "$cls" ] || cls="$(_kosmos_queue_class)"
+    [ "$cls" = canary ] && ! _kosmos_canary_genuine "$(_kosmos_suite_waiter_file "${mine_pid:-$$}")" && cls=heavy   # #5272
     mine_cls="$cls"
   fi
   # Pass 1: the live waiters, with their class and whether an OLDER lib wrote the marker (fewer than 6 lines).
@@ -1450,6 +1452,36 @@ kosmos_refuse_if_prepush_build_live() {
   return 1
 }
 
+# kosmos#10628: an announced cut or promote holds the queue. `queued-heavy.sh --announce "<label>"` writes
+# <marker dir>/release-announce: line 1 the label, line 2 the epoch it was made, line 3 the epoch it expires, line 4 the
+# announcer's process start. While it is live (line 3 is a number later than now), every ordinary run reads the box as
+# not clear and keeps its place in the queue; it starts once the announcement is ended (--announce-end) or expires. The
+# announced run's own processes are not held: they carry KOSMOS_ANNOUNCED_RUN set to the same label (inherited, so the
+# promote's own queued gate goes). An older lib has no such check and does not hold.
+_kosmos_release_announce_file() { printf '%s/release-announce' "$(_kosmos_marker_dir)"; }
+# _kosmos_release_announce_live: prints "<expiry epoch> <label>" when a live announcement exists; returns 1 otherwise
+# (none, unreadable, malformed, or expired).
+_kosmos_release_announce_live() {
+  local f label made exp now
+  f="$(_kosmos_release_announce_file)"
+  [ -f "$f" ] || return 1
+  { IFS= read -r label && IFS= read -r made && IFS= read -r exp; } < "$f" 2>/dev/null || return 1
+  [ -n "$label" ] || return 1
+  case "$exp" in ''|*[!0-9]*) return 1 ;; esac
+  now="$(_kosmos_now_epoch)"
+  [ "$exp" -gt "$now" ] || return 1
+  printf '%s %s\n' "$exp" "$label"
+}
+kosmos_refuse_if_release_announced() {
+  local what="${1:-this run}" live exp label now left
+  live="$(_kosmos_release_announce_live)" || return 0
+  exp="${live%% *}"; label="${live#* }"
+  [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$label" ] && return 0
+  now="$(_kosmos_now_epoch)"; left=$(( (exp - now + 59) / 60 ))
+  echo "\"$label\" is announced on this machine (kosmos#10628), so $what waits behind it and keeps its place; it starts when that is ended (queued-heavy.sh --announce-end \"$label\") or in ${left} min at most, when the announcement expires." >&2
+  return 1
+}
+
 # #4410: true only when THIS run holds the live machine claim (a cut, or a gate run the cut
 # started, which inherits KOSMOS_MACHINE_CLAIM_COOKIE). The suite and harness checks stand down for
 # a cut's own runs, which never overlap (step 3's suite ends before step 4b's install gate);
@@ -1661,6 +1693,7 @@ kosmos_light_side_clear() {
   [ "${KOSMOS_SIDE_LANE:-1}" != 0 ] || { echo "the side turn is off (KOSMOS_SIDE_LANE=0)." >&2; return 1; }
   [ "$(_kosmos_queue_class)" = light ] || { echo "$what is not a light run; only a light run takes a side turn." >&2; return 1; }
   kosmos_refuse_if_light_side_live "$what" || return 1
+  kosmos_refuse_if_release_announced "$what" || return 1   # kosmos#10628: no side turn while a cut or promote is announced
   now="$(_kosmos_now_epoch)"
   active="$(_kosmos_machine_claim_active)"
   if [ -n "$active" ]; then

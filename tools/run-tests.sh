@@ -1009,6 +1009,10 @@ _rt_suite_check=1
 _rt_harness_check=1
 _rt_box_clear() {
   kosmos_refuse_if_machine_claimed "this test run" || return 1
+  # kosmos#10628: nor while a cut or promote is announced (unless this run is it, by KOSMOS_ANNOUNCED_RUN).
+  if command -v kosmos_refuse_if_release_announced >/dev/null 2>&1; then
+    kosmos_refuse_if_release_announced "this test run" || return 1
+  fi
   if [ "$_rt_suite_check" = 1 ]; then
     kosmos_refuse_if_suite_live "this test run" "KOSMOS_TESTS_IGNORE_SUITE=1 runs anyway" "$(($(_rt_suite_max_now) - 1))" || return 1
   fi
