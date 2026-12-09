@@ -2036,16 +2036,33 @@ if [ -z "$adopt" ]; then
     # settings file with one PermissionRequest hook that answers allow (engine/agentpermission.js), passed with
     # --settings and merged with the person's own settings, which are never written. Only a path to an existing file
     # is passed on (a missing --settings file stops claude); none means the agent launches as before.
+    # kosmos#10565: the same file, plus this agent's chat bot, decided from its own chat folder at every launch (never
+    # from this job's plist, so no writer of the plist can drop it; engine/agentchat.js). Its own folder: the pane gets
+    # DISCORD_STATE_DIR for it and the launch gets --channels. None: the settings file turns the chat plugin off, and
+    # the pane's DISCORD_STATE_DIR is emptied, so neither another bot's folder nor one left in the tmux server's own
+    # environment reaches it.
     PERM_ARGS=()
-    if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
+    CHAT_ARGS=()
+    if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-chat-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
+      _chat_state=""
+      while IFS= read -r _line; do
+        case "$_line" in
+          settings=/*) _perm="${_line#settings=}"; if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;;
+          state=/*) _chat_state="${_line#state=}" ;;
+          channels=?*) CHAT_ARGS=(--channels "${_line#channels=}") ;;
+        esac
+      done < <("$NODE_BIN" "$_eng/agent-chat-config.js" "$SESSION" 2>/dev/null || true)
+      PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_state")
+      unset _line _perm _chat_state
+    elif [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _perm="$("$NODE_BIN" "$_eng/agent-permission-config.js" 2>/dev/null || true)"
       case "$_perm" in /*) if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;; esac
       unset _perm
     fi
     if [ -n "$MODEL" ]; then
-      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
+      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
     else
-      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} --dangerously-skip-permissions || exit 1
+      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions || exit 1
     fi
   fi
 fi
