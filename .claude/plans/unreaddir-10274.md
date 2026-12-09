@@ -1,0 +1,30 @@
+# unreaddir-10274: say which subfolders Kosmos could not open (kosmos#10274)
+
+Branch: unreaddir-10274, from origin/main 74e41ec4bb. Owner: Ice Cream Kitty.
+
+## Why
+Seen on the served 0.8.54 (throwaway board, 2026-12-09 05:13 CST): a file inside a subfolder of mode 000 is on disk,
+is not on the project's Files list, and nothing says why. The card's done-when: "a file in a project folder ... that is
+on disk either shows, or is listed with a plain reason it cannot be shown".
+
+## Change
+1. engine/projects.js listFiles: a subfolder whose opendir fails with anything but ENOENT or ENOTDIR is recorded
+   (relative path, walk order). The answer carries unreadFolders (at most UNREAD_FOLDERS_SENT = 20) and
+   unreadFolderCount when there is any; the stamp includes the list, so a page that polls repaints when a folder opens.
+2. web/index.html: pjDocsUnreadSays(body) gives the sentence. View All (PJ_DOCS_VIEW_UNREAD) and the rail
+   (PJ_DOCS_RAIL_UNREAD) set it from the answer beside the partial flag. Every paint and open path that wrote the
+   partial note writes the pair, partial first. Every failed read that clears the partial flag clears the note.
+3. Tests: server.unreaddir-10274.test.js (mode 000 arms with readable controls, ENOENT/ENOTDIR vs EACCES/EPERM, the
+   20 cap) and web.unreaddir-10274.test.js (sentences, paint and reset pins, the open handlers keep the note). The
+   handler tests web.files-linux-download-5881 and web.win32-board-copy pass the two new free variables.
+
+## Not in scope
+The iPhone Files screen (native); an agent's own Files (flat, maxDepth 0, never walks a subfolder); folders too deep
+to walk (a limit, said by the partial-list note's family, not a refusal); a read error partway through a subfolder
+(the walk keeps what it read; unchanged).
+
+## Controls run
+- Engine line removed: all 4 server arms fail. ENOENT exception removed: only its own arm fails.
+- Rail open handler without the note: only the open-handler arm fails, naming pj-docs.
+
+## Review log
