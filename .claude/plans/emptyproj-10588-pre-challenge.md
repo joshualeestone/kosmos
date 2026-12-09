@@ -17,3 +17,29 @@ converged: true
 - Iteration 2 (Sonnet): a whole-sandbox write check; no account code on other refusals.
 - Iteration 3 (Opus, whole branch): two team browser checks needed a stand-in; a #10588 browser arm added.
 - Iteration 4 (Sonnet, whole branch): CLEAN.
+
+## Findings by iteration
+
+#### Iteration 1 (Opus)
+- [BLOCKER] teamCanStart was a partial copy of create's refusals: it passed Meta without Muse Code, Qwen on Windows,
+  Antigravity not named agy, a vendor switched off, tmux missing, company policy, quiet hours and the usage cap.
+  Fixed: createAgentInner's provider stretch runs as a probe; tmux is asked with the required loop's words.
+- [NIT] Qwen's runner sentence differed from create's: gone (the probe gives create's own).
+- [NIT] The docstring's "anything else is about one member" was false: rewritten with the two exceptions named.
+- [NIT] The no-account engine arm compared the check with accountConnectable only: now the agents route's order.
+
+#### Iteration 2 (Sonnet)
+- [IMPORTANT] The "writes nothing" test could not see a write (no before-snapshot, jobs and events never read):
+  replaced by a whole-sandbox snapshot, with a control showing a real create registers.
+- [NIT] Policy, quiet-hours and cap refusals carried code account_unusable and dropped `capped`: fixed.
+
+#### Iteration 3 (Opus, whole branch)
+- [BLOCKER] render-guidedsetup-10405 and render-teamcreate-4557 let the name check reach a sandbox with no account,
+  so every Create there was now refused (measured: 10 arms red without a stand-in). Both stand in for the check.
+- Added: a #10588 arm in render-teamcreate-4557, green in chromium and webkit.
+
+#### Iteration 4 (Sonnet, whole branch)
+- CLEAN. Note (not changed): a throw inside the probe fails open, as decided; the lead's create asks again.
+
+#### After convergence
+- The #4474 option guard flagged `probe` as unsorted: listed as never from an agent.
