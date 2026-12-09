@@ -21,9 +21,13 @@ const PLUGIN = 'discord@claude-plugins-official';
 const CHANNELS = 'plugin:' + PLUGIN;
 const NAME_OK = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
+// The chat plugin's folder of every bot's state (each agent's discord-<name> and the shared default), which the
+// token-only guard covers whole (setup-assistant.js, kosmos#10590).
+function channelsDir(home) { return path.join(home, '.claude', 'channels'); }
+
 function ownStateDir(session, home) {
   if (!NAME_OK.test(String(session || '')) || !home) return null;
-  const dir = path.join(home, '.claude', 'channels', 'discord-' + session);
+  const dir = path.join(channelsDir(home), 'discord-' + session);
   try { return fs.statSync(path.join(dir, '.env')).isFile() ? dir : null; } catch { return null; }
 }
 
@@ -74,4 +78,4 @@ function launchFor(opts) {
   }
 }
 
-module.exports = { PLUGIN, CHANNELS, ownStateDir, chatDir, agentSettingsPath, noBotDir, launchFor };
+module.exports = { PLUGIN, CHANNELS, channelsDir, ownStateDir, chatDir, agentSettingsPath, noBotDir, launchFor };
