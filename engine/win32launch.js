@@ -327,10 +327,14 @@ function argvFor(prepared, opts) {
 /* kosmos#10589: this agent's chat settings for one launch (engine/agentchat.js launchFor, asked through the spec's
    agentChat), Claude only; never throws. Its settings file is the permission file with the chat plugin set for this
    agent, so it stands in for permissionSettings, and its paneState is the folder the plugin is given. Null when the spec
-   carries none, or it gave no folder: the launch is then exactly what it was before. */
+   carries none (the launch is then exactly what it was before). A step that ran but threw, or gave no folder, still
+   points the plugin at Kosmos's empty chat folder: falling back to no folder would be the bug this exists for. */
 function chatFor(s) {
   if (String(s.runner || 'claude') !== 'claude' || typeof s.agentChat !== 'function') return null;
-  try { const c = s.agentChat(); return c && c.paneState ? c : null; } catch { return null; }
+  let c = null;
+  try { c = s.agentChat(); } catch { c = null; }
+  if (c && c.paneState) return c;
+  try { return { settings: (c && c.settings) || null, paneState: require('./agentchat').noBotDir() }; } catch { return null; }
 }
 
 /* #5406: the permission settings path for one launch (a path or a function asked per launch); never throws. */
