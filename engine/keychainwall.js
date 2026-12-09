@@ -19,8 +19,11 @@
  * behind the wall, and a pane started by the supervisor. With the Gemini CLI's own sandbox-exec sandbox on, the tool
  * does not start behind the wall at all (measured, exit code 71); its docker sandbox is unmeasured either way. With
  * either on, the wall is not used (geminiSandboxOn). A tool that
- * needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall, so a listed Antigravity agent
- * is not put behind it: it gets a home and keychain of its own instead (ownHomeFor, slice 2).
+ * needs the keychain to sign in (Antigravity) would lose its sign-in behind this wall alone, so a listed Antigravity
+ * agent first gets a home and keychain of its own (ownHomeFor, slice 2), and then (slice 2c) is put behind the wall
+ * with that one home given back: measured 2026-12-09 with stand-ins, behind it the own keychain is the default, reads
+ * unlocked, and a secret saved to it is found again, while the person's Keychains folder and every other agent's home
+ * are refused. Every walled agent is refused the agents' own homes (the AGENT_HOMES rule).
  * Read from the Gemini CLI 0.72.0 bundle, not measured: the key it saves itself and its Google sign-in are kept in
  * the keychain (services "gemini-cli-api-key" and "gemini-cli-oauth"), and a GEMINI_API_KEY in its environment is
  * used before the saved key. Connector (MCP) sign-ins are a file in its home unless
@@ -98,6 +101,10 @@ const LOG_FOLDERS = ['/private/var/db/diagnostics', '/private/var/db/powerlog'];
    job lists, and the log folders above. The Keychains folder is a parameter, never spliced into the text, as
    engine/pdfpages.js does: a path with a quote or a parenthesis in it cannot change the profile. */
 const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath (param "KEYCHAINS")))'
+  /* kosmos#10228 slice 2c: the agents' own homes (ownHomeDir), each with an empty-password keychain an agy agent's
+     sign-in is kept in. Refused to every walled agent, so a walled tool cannot open another agent's keychain by its
+     path. An agy agent's own wall gives its own home back after this rule (OWN_HOME_RULE): a later rule wins. */
+  + '(deny file-read* file-write* (subpath (param "AGENT_HOMES")))'
   /* Other processes' environments: this sysctl rule, in the PREFIX form with its trailing dot (the plain name does
      nothing; Mona Lisa's closed launcher, review round 7). On the shipped profile (measured 2026-12-07) it is the rule
      that refuses the read; the untargeted process-information rule below holds the refusal in the reader's own
@@ -125,7 +132,10 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
      which of these files any tool opens (this system's log records no sandbox refusal, so that cannot be watched
      without root). */
   + `(deny file-read* file-write* ${LOG_FOLDERS.map((f) => `(subpath "${f}")`).join(' ')})`;
-const RUNNERS = ['codex', 'grok', 'gemini'];
+/* Last, so it wins over the AGENT_HOMES rule above for this one folder (measured 2026-12-09: the own home reads and
+   writes, another agent's home and the Keychains folder are still refused). Only in an agy agent's wall. */
+const OWN_HOME_RULE = '(allow file-read* file-write* (subpath (param "OWN_HOME")))';
+const RUNNERS = ['codex', 'grok', 'gemini', 'antigravity'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
 /* `{ agents, damaged }`: `damaged` is true when something is at the list's path and it is not a list of names this
@@ -155,10 +165,14 @@ function realHome() {
   try { return os.userInfo().homedir || os.homedir(); } catch { return os.homedir(); }
 }
 
-/* The words to put in front of a tool so that it runs behind the wall around THIS folder. Exported so a test can
-   aim the same profile at a folder of its own. */
-function wordsFor(keychainsDir) {
-  return [SANDBOX_EXEC, '-p', PROFILE, '-D', 'KEYCHAINS=' + keychainsDir];
+/* The words to put in front of a tool so that it runs behind the wall around THIS Keychains folder and THIS
+   agent-homes folder, and, for an agy agent, with THIS home of its own given back. KEYCHAINS is always the last word.
+   Exported so a test can aim the same profile at folders of its own. */
+function wordsFor(keychainsDir, agentHomesDir, ownHome) {
+  if (ownHome) {
+    return [SANDBOX_EXEC, '-p', PROFILE + OWN_HOME_RULE, '-D', 'OWN_HOME=' + ownHome, '-D', 'AGENT_HOMES=' + agentHomesDir, '-D', 'KEYCHAINS=' + keychainsDir];
+  }
+  return [SANDBOX_EXEC, '-p', PROFILE, '-D', 'AGENT_HOMES=' + agentHomesDir, '-D', 'KEYCHAINS=' + keychainsDir];
 }
 
 /* Is the Gemini CLI's own sandbox on for the agent about to start? Then the tool would apply a sandbox of its own,
@@ -241,7 +255,7 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
   }
   if (!listed(wall.agents, name)) return { words: [], why: '' };
   if (!RUNNERS.includes(runner)) {
-    return { words: [], why: 'the keychain wall covers Codex, Grok and the Gemini CLI only; this agent runs ' + runner + ', so it starts without it' };
+    return { words: [], why: 'the keychain wall covers Codex, Grok, the Gemini CLI and Antigravity only; this agent runs ' + runner + ', so it starts without it' };
   }
   if (platform !== 'darwin') return { words: [], why: 'the keychain wall is built for the Mac only; this agent starts without it' };
   if (runner === 'gemini') {
@@ -253,7 +267,25 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
   try { dir = realpath(path.join(realHome(), 'Library', 'Keychains')); } catch {
     return { words: [], why: 'the keychain wall could not find this account\'s Keychains folder; this agent starts without it' };
   }
-  const words = wordsFor(dir);
+  /* The store root resolved, then agent-homes under it: the sandbox matches resolved paths, and agent-homes is made
+     only when the first agy agent is, so it may not be there yet. The list was just read from this root. */
+  let homes;
+  try { homes = path.join(realpath(store.ROOT), 'agent-homes'); } catch {
+    return { words: [], why: 'the keychain wall could not find Kosmos\'s own folder (' + store.ROOT + '); this agent starts without it' };
+  }
+  /* agy: the wall stands only around an agent that has a home of its own (slice 2 made it before this is asked), and
+     that home is given back inside the wall. It must be the one under agent-homes and must not sit inside the
+     Keychains folder, which giving it back would reopen. */
+  let own = '';
+  if (runner === 'antigravity') {
+    try { own = realpath(ownHomeDir(name)); } catch {
+      return { words: [], why: 'the keychain wall stands only around an Antigravity agent with a home of its own, and this one has none yet; it starts without it' };
+    }
+    if (own !== path.join(homes, name) || own === dir || own.startsWith(dir + path.sep)) {
+      return { words: [], why: 'the keychain wall could not be used: this agent\'s own home (' + own + ') is not where Kosmos keeps it; it starts without the wall' };
+    }
+  }
+  const words = wordsFor(dir, homes, own);
   /* The supervisor reads one word per line, so a line break inside a word would cut the folder's path short and
      the wall would stand around the wrong folder. */
   if (typeof dir !== 'string' || words.some((w) => /[\r\n]/.test(w))) {
@@ -264,7 +296,8 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
     return { words: [], why: 'the keychain wall did not start here (' + failed + '; exit code 71 is what a sandbox inside another sandbox gives); this agent starts without it' };
   }
   const also = runner === 'gemini' ? '; a key or sign-in the Gemini CLI keeps in the keychain cannot be read behind it either' : '';
-  return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir + also };
+  if (own) return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir + ' or another agent\'s home under ' + homes + '; its own home (' + own + ') and its keychain stay its own' };
+  return { words, why: 'the keychain wall is on: this agent\'s tool cannot read ' + dir + ' or the agents\' own homes under ' + homes + also };
 }
 
 /* kosmos#10228 slice 2: a home of its own, with a keychain of its own, for a listed agent that runs Antigravity (agy),
@@ -272,11 +305,12 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
    under HOME=<a home>, the keychain the system uses follows HOME. A Library/Keychains/login.keychain-db there is the
    default and the only keychain searched; a secret saved with no keychain named lands in it; the person's own
    entries are not in its search list; the person's own search list and default do not change.
-   WHAT IT DOES NOT STOP. The agent still runs as the person and is not behind the wall above, so it can still open
-   the person's keychain or any file in their home by its full path. What changes is only what it uses by default:
-   its sign-in is saved in its own keychain, not the person's. The own keychain has an empty password and sits
-   under the store, which the wall does not cover, so any program running as the person (another agent included)
-   can open it by its path. Anything else the pane found under the person's home is not there either: git's own
+   WHAT IT DOES NOT STOP. The agent still runs as the person. Since slice 2c it is also behind the wall above
+   (launchPrefix with runner 'antigravity'), so its tool cannot open the person's Keychains folder or another agent's
+   home by path; where the wall cannot be built it starts with its own home and no wall, and its log says so, and then
+   it can open them. Either way it can open any other file in the person's home by its full path. The own keychain has
+   an empty password and sits under the store: every WALLED agent is refused it, but any program running as the person
+   outside a wall (an unlisted agent included) can open it by its path. Anything else the pane found under the person's home is not there either: git's own
    settings (~/.gitconfig, so its name and email), ssh keys and the GitHub CLI's stored sign-in (a GH_TOKEN the supervisor hands every pane still reaches it). On a
    person's Mac its own home's path has a space in it (under Application Support), which a tool that expands $HOME
    without quotes does not survive (unmeasured). Kosmos's own paths are pinned back to the person's (ownHomePins), so the kosmos CLI in the pane still finds the board. That keychain does not lock
@@ -375,7 +409,7 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
      it with macOS's default (lock after 5 minutes and on sleep) for good. */
   const set = run(SECURITY, ['set-keychain-settings', kc], env);
   if (set.status !== 0) return stop('its keychain could not be set to stay unlocked (' + (set.err || 'exit code ' + set.status) + ')');
-  return { home, why: 'starts with a home and keychain of its own (' + home + '), so its sign-in is kept there and not in your keychain (it still runs as you, so it is not a wall)' };
+  return { home, why: 'starts with a home and keychain of its own (' + home + '), so its sign-in is kept there and not in your keychain (it still runs as you; the next line says whether the keychain wall stands around it)' };
 }
 
-module.exports = { wallFile, wallFor, wordsFor, launchPrefix, geminiSandboxOn, ownHomeFor, ownHomeDir, ownHomePins, PROFILE, LOG_FOLDERS };
+module.exports = { wallFile, wallFor, wordsFor, launchPrefix, geminiSandboxOn, ownHomeFor, ownHomeDir, ownHomePins, PROFILE, OWN_HOME_RULE, LOG_FOLDERS };

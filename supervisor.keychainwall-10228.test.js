@@ -80,6 +80,10 @@ const wallWords = (words) => words.filter((w) => w === '/usr/bin/sandbox-exec' |
    can start in this run; inside another sandbox they are skipped with the reason shown. Off the Mac they run. */
 function onArmSkip() { return SKIP_POSIX_SUPERVISOR || (MAC ? sandboxUsable() : false); }
 function accountKeychains() { return fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')); }
+/* kosmos#10228 slice 2c: the agents' own homes folder the wall refuses, as the engine resolves it (the store root
+   resolved, then agent-homes). The sandbox arms below aim the profile at a folder of this test's own instead. */
+function storeHomes() { return nodePath.join(fs.realpathSync(nodePath.dirname(LIST)), 'agent-homes'); }
+const HOMES = nodePath.join(SANDBOX, 'agent-homes-arm');
 
 test('the list lives in the store root the supervisor uses', { skip: SKIP_POSIX_SUPERVISOR }, () => {
   assert.ok(LIST.startsWith(DATA + nodePath.sep) && LIST.endsWith('agent-keychain-wall.json'), LIST);
@@ -116,12 +120,14 @@ for (const runner of ['codex', 'grok', 'gemini']) {
     }
     const at = on.words.indexOf('/usr/bin/sandbox-exec');
     assert.ok(at > 0, `the wall is in the launch: ${on.words.join(' | ')}`);
-    const wall = on.words.slice(at, at + 5);
+    const wall = on.words.slice(at, at + 7);
     const { PROFILE } = require('./engine/keychainwall');
     assert.deepEqual(wall.slice(0, 4), ['/usr/bin/sandbox-exec', '-p', PROFILE, '-D']);
-    assert.equal(wall[4], 'KEYCHAINS=' + accountKeychains(), 'the folder is the ACCOUNT\'s, not the sandbox HOME\'s');
-    const without = on.words.slice(0, at).concat(on.words.slice(at + 5));
-    assert.deepEqual(without, off.words, 'take the five wall words out and the launch is today\'s, word for word');
+    assert.equal(wall[4], 'AGENT_HOMES=' + storeHomes(), 'the agents\' own homes, under the store this agent\'s world uses');
+    assert.equal(wall[5], '-D');
+    assert.equal(wall[6], 'KEYCHAINS=' + accountKeychains(), 'the folder is the ACCOUNT\'s, not the sandbox HOME\'s');
+    const without = on.words.slice(0, at).concat(on.words.slice(at + 7));
+    assert.deepEqual(without, off.words, 'take the seven wall words out and the launch is today\'s, word for word');
     const tool = TOOL[runner];
     assert.ok(on.words.indexOf(tool) > at, 'the wall comes before the tool, so the tool runs inside it');
     assert.match(on.out, /keychain wall is on/, 'the agent\'s log says so');
@@ -154,7 +160,7 @@ test('Codex with no model: the third Codex launch line carries the wall too', { 
   if (!MAC) { assert.deepEqual(on.words, off.words); return; }
   const at = on.words.indexOf('/usr/bin/sandbox-exec');
   assert.ok(at > 0, on.out);
-  assert.deepEqual(on.words.slice(0, at).concat(on.words.slice(at + 5)), off.words);
+  assert.deepEqual(on.words.slice(0, at).concat(on.words.slice(at + 7)), off.words);
 });
 
 test('the name is the roster\'s: a session ending in -discord is listed without that ending', { skip: onArmSkip() }, () => {
@@ -170,8 +176,8 @@ test('the name is the roster\'s: a session ending in -discord is listed without 
   assert.equal(wallWords(on.words).length, MAC ? 3 : 0, on.out);
 });
 
-test('the engine refuses every runner but Codex, Grok and the Gemini CLI, and says so for a listed agent', () => {
-  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["antigravity","claude","muse"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
+test('the engine refuses every runner but Codex, Grok, the Gemini CLI and Antigravity, and says so for a listed agent', () => {
+  const ask = () => JSON.parse(spawnSync(process.execPath, ['-e', 'const k=require(process.argv[1]); process.stdout.write(JSON.stringify(["claude","muse","antigravity"].map((x)=>k.launchPrefix("listed",x))))', WALL], { env: { ...process.env, ...ENV }, encoding: 'utf8' }).stdout);
   setList(null);
   const unlisted = ask();
   setList(['listed']);
@@ -179,10 +185,13 @@ test('the engine refuses every runner but Codex, Grok and the Gemini CLI, and sa
   setList(null);
   assert.deepEqual(unlisted, [0, 1, 2].map(() => ({ words: [], why: '' })), 'not listed: nothing, and nothing to say');
   assert.equal(listed.length, 3);
-  for (const x of listed) {
+  for (const x of listed.slice(0, 2)) {
     assert.deepEqual(x.words, []);
-    assert.match(x.why, /covers Codex, Grok and the Gemini CLI only/);
+    assert.match(x.why, /covers Codex, Grok, the Gemini CLI and Antigravity only/);
   }
+  // A listed agy agent with no home of its own yet (slice 2 makes it before the supervisor asks) is not walled.
+  assert.deepEqual(listed[2].words, []);
+  assert.match(listed[2].why, MAC ? /only around an Antigravity agent with a home of its own, and this one has none yet/ : /Mac only/);
 });
 
 test('a listed agent whose wall cannot be built starts without it and says why', () => {
@@ -205,23 +214,43 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       geminiSandboxed: k.launchPrefix('a', 'gemini', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => 'tools.sandbox in /h/.gemini/settings.json' }),
       geminiPlain: k.launchPrefix('a', 'gemini', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => '' }),
       grokIgnoresIt: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => 'GEMINI_SANDBOX=true' }),
+      noStore: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => { if (p.endsWith('Keychains')) return '/k'; throw new Error('gone'); }, starts: () => '' }),
+      agyReady: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }),
+      agyNoHome: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => { if (p.includes('agent-homes')) throw new Error('gone'); return '/real' + p; }, starts: () => '' }),
+      agyElsewhere: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.includes('agent-homes') ? '/elsewhere/a' : '/real' + p, starts: () => '' }),
+      agyInKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/x' : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
+      agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
+      storeRoot: require(path.join(path.dirname(${JSON.stringify(WALL)}), 'store.js')).ROOT,
     };
     process.stdout.write(JSON.stringify(out));`;
   const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
   assert.deepEqual(out.linux.words, []); assert.match(out.linux.why, /Mac only/);
   assert.deepEqual(out.noTool.words, []); assert.match(out.noTool.why, /sandbox-exec/);
   assert.deepEqual(out.noFolder.words, []); assert.match(out.noFolder.why, /could not find/);
-  assert.equal(out.built.words.length, 5);
+  assert.equal(out.built.words.length, 7);
   // path.join is the platform's own, so the expectation is built the same way (this test runs on Windows too).
-  assert.ok(out.built.words[4].startsWith('KEYCHAINS=/real') && out.built.words[4].endsWith(nodePath.join('Library', 'Keychains')), out.built.words[4]);
+  assert.ok(out.built.words[6].startsWith('KEYCHAINS=/real') && out.built.words[6].endsWith(nodePath.join('Library', 'Keychains')), out.built.words[6]);
+  assert.equal(out.built.words[4], 'AGENT_HOMES=' + nodePath.join('/real' + out.storeRoot, 'agent-homes'), 'the store root resolved, then agent-homes');
+  assert.deepEqual(out.noStore.words, [], 'no store folder to resolve: no wall'); assert.match(out.noStore.why, /could not find Kosmos's own folder/);
   assert.deepEqual(out.nested.words, [], 'a wall that does not start is not used'); assert.match(out.nested.why, /did not start here \(exit code 71;/);
   assert.deepEqual(out.lineBreak.words, [], 'a path with a line break would be cut short by the supervisor\'s reader'); assert.match(out.lineBreak.why, /line break/);
-  assert.deepEqual(out.tried, [out.built.words.slice(0, 4).concat('KEYCHAINS=/k')], 'the words that are tried are the words that are used');
+  assert.deepEqual(out.tried, [out.built.words.slice(0, 4).concat('AGENT_HOMES=' + nodePath.join('/k', 'agent-homes'), '-D', 'KEYCHAINS=/k')], 'the words that are tried are the words that are used');
   assert.deepEqual(out.unlisted, { words: [], why: '' });
   assert.deepEqual(out.geminiSandboxed.words, [], 'Gemini with its own sandbox on is not walled');
   assert.match(out.geminiSandboxed.why, /Gemini CLI's own sandbox is on \(tools\.sandbox in \/h\/\.gemini\/settings\.json\)/);
-  assert.equal(out.geminiPlain.words.length, 5, 'Gemini with its sandbox off is walled');
-  assert.equal(out.grokIgnoresIt.words.length, 5, 'the Gemini sandbox is asked about for Gemini only');
+  assert.equal(out.geminiPlain.words.length, 7, 'Gemini with its sandbox off is walled');
+  assert.equal(out.grokIgnoresIt.words.length, 7, 'the Gemini sandbox is asked about for Gemini only');
+  // kosmos#10228 slice 2c: an agy agent with a home of its own is walled with that home given back, as the last rule.
+  const { PROFILE, OWN_HOME_RULE } = require('./engine/keychainwall');
+  const homes = nodePath.join('/real' + out.storeRoot, 'agent-homes');
+  assert.deepEqual(out.agyReady.words.slice(0, 8), ['/usr/bin/sandbox-exec', '-p', PROFILE + OWN_HOME_RULE, '-D', 'OWN_HOME=' + nodePath.join(homes, 'a'), '-D', 'AGENT_HOMES=' + homes, '-D']);
+  assert.ok(out.agyReady.words[8].startsWith('KEYCHAINS=/real'), out.agyReady.words[8]);
+  assert.match(out.agyReady.why, /its own home \(.*\) and its keychain stay its own/);
+  assert.deepEqual(out.agyNoHome.words, []); assert.match(out.agyNoHome.why, /has none yet/);
+  assert.deepEqual(out.agyElsewhere.words, [], 'an own home that resolves elsewhere is not given back'); assert.match(out.agyElsewhere.why, /not where Kosmos keeps it/);
+  assert.deepEqual(out.agyInKeychains.words, [], 'giving back a home inside the Keychains folder would reopen it'); assert.match(out.agyInKeychains.why, /not where Kosmos keeps it/);
+  assert.deepEqual(out.agyNotStarting.words, []); assert.match(out.agyNotStarting.why, /did not start here/);
+  assert.ok(!PROFILE.includes(OWN_HOME_RULE), 'only an agy wall gives a home back');
 });
 
 test('where the Gemini CLI\'s own sandbox is on, by the tool\'s own rule', () => {
@@ -316,7 +345,7 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
   const beside = nodePath.join(SANDBOX, 'beside.txt');
   fs.writeFileSync(secret, 'thirteen-byte');
   fs.writeFileSync(beside, 'ordinary');
-  const [exe, ...args] = wordsFor(walled);
+  const [exe, ...args] = wordsFor(walled, HOMES);
   const inside = spawnSync(exe, [...args, '/bin/cat', secret], { encoding: 'utf8' });
   assert.equal(inside.stdout.length, 0, 'ON: the read named by its path returns 0 bytes');
   assert.notEqual(inside.status, 0);
@@ -329,6 +358,36 @@ test('behind the wall a file in the walled folder cannot be read by its path; ou
   const outside = spawnSync('/bin/cat', [secret], { encoding: 'utf8' });
   assert.equal(outside.stdout.length, 13, 'CONTROL, same run: outside the wall the same read returns its 13 bytes');
   assert.equal(fs.readFileSync(secret, 'utf8'), 'thirteen-byte', 'and the refused write changed nothing');
+});
+
+/* kosmos#10228 slice 2c, by behaviour: every walled agent is refused the agents' own homes; an agy agent's wall gives
+   its own home back (read and write) and still refuses another agent's home and the Keychains folder. */
+test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own home can, and nothing else is given back', { skip: sandboxUsable() }, () => {
+  const { wordsFor } = require('./engine/keychainwall');
+  const keychains = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-homes-'));
+  const homes = fs.realpathSync(fs.mkdtempSync(nodePath.join(SANDBOX, 'agent homes-')));
+  const mine = nodePath.join(homes, 'agyone');
+  const theirs = nodePath.join(homes, 'agytwo');
+  for (const h of [mine, theirs]) fs.mkdirSync(nodePath.join(h, 'Library', 'Keychains'), { recursive: true });
+  fs.writeFileSync(nodePath.join(mine, 'Library', 'Keychains', 'f'), 'mine');
+  fs.writeFileSync(nodePath.join(theirs, 'Library', 'Keychains', 'f'), 'theirs');
+  fs.writeFileSync(nodePath.join(keychains, 'f'), 'person');
+  const run = (words, cmd) => spawnSync(words[0], [...words.slice(1), '/bin/sh', '-c', cmd], { encoding: 'utf8' });
+  const cat = (words, f) => run(words, `/bin/cat '${f}'`).stdout;
+  const codex = wordsFor(keychains, homes);
+  const agy = wordsFor(keychains, homes, mine);
+  // CONTROL, same run: a sandbox that refuses nothing reads every one of them.
+  const open = ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)'];
+  assert.equal(cat(open, nodePath.join(theirs, 'Library', 'Keychains', 'f')), 'theirs', 'CONTROL: outside the wall another agent\'s home reads');
+  assert.equal(cat(open, nodePath.join(keychains, 'f')), 'person', 'CONTROL: and the Keychains stand-in reads');
+  assert.equal(cat(codex, nodePath.join(mine, 'Library', 'Keychains', 'f')), '', 'a walled Codex cannot read an agy agent\'s keychain folder');
+  assert.notEqual(run(codex, `/bin/ls '${homes}'`).status, 0, 'nor list the agents\' homes');
+  assert.equal(cat(agy, nodePath.join(mine, 'Library', 'Keychains', 'f')), 'mine', 'the agy agent reads its own home');
+  assert.equal(run(agy, `echo x > '${nodePath.join(mine, 'Library', 'w')}' && /bin/cat '${nodePath.join(mine, 'Library', 'w')}'`).stdout, 'x\n', 'and writes there');
+  assert.equal(cat(agy, nodePath.join(theirs, 'Library', 'Keychains', 'f')), '', 'it cannot read another agent\'s home');
+  assert.notEqual(run(agy, `echo x > '${nodePath.join(theirs, 'w')}'`).status, 0, 'nor write there');
+  assert.equal(cat(agy, nodePath.join(keychains, 'f')), '', 'and the Keychains folder is still refused to it');
+  assert.equal(fs.existsSync(nodePath.join(theirs, 'w')), false, 'the refused write left nothing');
 });
 
 /* kosmos#10260. The folders are the system's own, so each check uses a real file in one of them, takes ONE byte and
@@ -379,7 +438,7 @@ test('#10260: each log folder is a folder on this computer, and the folder above
   }
   // And the wall is no wider than it says: the folder above the log store still lists.
   const { wordsFor } = require('./engine/keychainwall');
-  const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')));
+  const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')), HOMES);
   const beside = spawnSync(exe, [...args, '/bin/ls', '/private/var/db'], { encoding: 'utf8' });
   assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
 });
@@ -388,7 +447,7 @@ for (const folder of require('./engine/keychainwall').LOG_FOLDERS) {
   const skip = LOG_SANDBOX_SKIP || (file ? false : `no file under ${folder} can be opened outside the wall here, so a refusal inside would prove nothing`);
   test(`#10260: behind the wall a file under ${folder} cannot be opened and the folder cannot be listed; outside the wall, in the same run, the file opens`, { skip }, () => {
     const { wordsFor } = require('./engine/keychainwall');
-    const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')));
+    const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')), HOMES);
     // CONTROL first: the same read, in a sandbox that refuses nothing, takes its one byte.
     const control = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
     assert.equal(control.status, 0, `CONTROL: outside the wall a file under ${folder} opens`);
@@ -432,7 +491,7 @@ test('behind the wall another process\'s environment cannot be read by the raw c
       c.stderr.on('data', (d) => { out += d; });
       c.on('close', () => { clearTimeout(timer); resolve(out.trim()); });
     });
-    const wall = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-env-')));
+    const wall = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-env-')), HOMES);
     assert.equal(await read([], MARK), 'FOUND', 'CONTROL, same run: outside the wall the call returns the marker variable');
     assert.equal(await read([], 'NO_SUCH_VARIABLE=zzz'), 'READ', 'CONTROL: the reader can say a variable is not there');
     assert.match(await read(wall, MARK), /^DENIED /, 'ON: behind the wall the call is refused');
@@ -441,7 +500,7 @@ test('behind the wall another process\'s environment cannot be read by the raw c
     const SYS = '(deny sysctl-read (sysctl-name-prefix "kern.procargs2."))';
     const UNT = '(deny process-info*)(allow process-info-listpids)';
     assert.ok(PROFILE.includes(SYS) && PROFILE.includes(UNT), 'the profile no longer holds the rules these controls take out, so they would test nothing');
-    const without = (rule) => ['/usr/bin/sandbox-exec', '-p', PROFILE.replace(rule, ''), '-D', wall[wall.length - 1]];
+    const without = (rule) => [...wall.slice(0, 2), PROFILE.replace(rule, ''), ...wall.slice(3)];
     assert.equal(await read(without(SYS), MARK), 'FOUND', 'CONTROL: without the procargs2 rule the read succeeds, so the refusal is that rule\'s');
     assert.equal(await read(without(SYS), MARK, false), 'FOUND', 'CONTROL: and in the same group too');
     assert.equal(await read(without(UNT), MARK, false), 'FOUND', 'CONTROL: without the untargeted rule a same-group reader succeeds, so that rule holds the same-group refusal');
@@ -477,10 +536,10 @@ test('behind the wall launchd refuses its job list; outside the wall, in the sam
   if (spawnSync('/usr/bin/xcode-select', ['-p'], { stdio: 'ignore' }).status !== 0) { t.skip('the system Python needs the developer tools, which are not installed'); return; }
   const folder = fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-launchd-'));
   assert.equal(ask([]), 'ANSWERED', 'CONTROL, same run: outside the wall launchd lists its jobs to any process');
-  assert.equal(ask(wordsFor(folder)), 'REFUSED', 'ON: behind the wall launchd refuses');
+  assert.equal(ask(wordsFor(folder, HOMES)), 'REFUSED', 'ON: behind the wall launchd refuses');
   const FIRST = '(deny process-info*)(allow process-info-listpids)';
   assert.ok(PROFILE.includes(FIRST), 'the profile no longer holds the two rules this control takes out, so the control would test nothing');
-  assert.equal(ask(['/usr/bin/sandbox-exec', '-p', PROFILE.replace(FIRST, ''), '-D', `KEYCHAINS=${folder}`]), 'ANSWERED',
+  assert.equal(ask(['/usr/bin/sandbox-exec', '-p', PROFILE.replace(FIRST, ''), '-D', `AGENT_HOMES=${HOMES}`, '-D', `KEYCHAINS=${folder}`]), 'ANSWERED',
     'CONTROL: the same profile without its first process-information rule is answered, so the refusal is that rule\'s');
 });
 

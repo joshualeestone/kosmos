@@ -1399,8 +1399,10 @@ if [ -z "$adopt" ]; then
   # The engine answers one launch word per line (W) and its reason (Y); no node, no engine or any
   # failure leaves the wall off and never fails the launch. With no node or no engine there is
   # nobody to ask whether this agent is listed, so that case is silent in the log.
+  # A function, because the agy arm asks it too (slice 2c), after its own home is made: $1 is the runner.
   _KC_WALL=()
-  case "$RUNNER" in codex|grok|gemini)
+  ask_keychain_wall() {
+    _KC_WALL=()
     if [ -n "${_eng:-}" ] && [ -n "${NODE_BIN:-}" ] && [ -f "$_eng/keychainwall.js" ]; then
       _kc_why=""
       while IFS= read -r _kc_line; do
@@ -1415,11 +1417,13 @@ if [ -z "$adopt" ]; then
             if (r.why) out.push("Y " + r.why);
             if (out.length) process.stdout.write(out.join("\n") + "\n");
           } catch (e) { process.stdout.write("Y could not check whether this agent is behind the keychain wall (" + String(e && e.message || e).split("\n")[0] + "); it starts without it\n"); }
-        ' "$_eng/keychainwall.js" "$(token_roster_name)" "$RUNNER" 2>/dev/null || true)
+        ' "$_eng/keychainwall.js" "$(token_roster_name)" "$1" 2>/dev/null || true)
       [ -n "$_kc_why" ] && say "$_kc_why"
       unset _kc_why _kc_line
-    fi ;;
-  esac
+    fi
+    return 0
+  }
+  case "$RUNNER" in codex|grok|gemini) ask_keychain_wall "$RUNNER" ;; esac
   if [ "$RUNNER" = codex ]; then
     # Self-reporting (#245 on #526): codex's notify hook runs the bridge
     # with one JSON argument per event, from INSIDE the agent's pane, so
@@ -1867,6 +1871,9 @@ if [ -z "$adopt" ]; then
       # trust step only, not exported: nothing else in this supervisor should read another agy folder.
       _OWN_AGY_HOME="$_OWN_HOME/.gemini/antigravity-cli"
       unset _own_env _i
+      # kosmos#10228 slice 2c: and behind the keychain wall, with this home given back (engine launchPrefix). A wall
+      # that cannot be built leaves it starting with its own home, and the log says why.
+      ask_keychain_wall antigravity
     fi
     unset _own_stop _own_why _own_line _own_pins _p _own_done
     # agy asks "trust this folder?" on every new folder and has no flag to skip it (measured
@@ -1904,7 +1911,7 @@ if [ -z "$adopt" ]; then
     # $(...), which runs in a subshell.
     RUN_STARTED=1
     _AGY_PANE="$(tmux_new_session -d -s "$SESSION" -P -F '#{pane_id}' -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} ${SECRET_ENTRY[@]+"${SECRET_ENTRY[@]}"} \
-      "$CLAUDE" "${_AGY_ARGS[@]}")" || { RUN_STARTED=0; exit 1; }
+      ${_KC_WALL[@]+"${_KC_WALL[@]}"} "$CLAUDE" "${_AGY_ARGS[@]}")" || { RUN_STARTED=0; exit 1; }
     unset _AGY_ARGS
   elif [ "$RUNNER" = muse ]; then
     # #3939 slice 3c-3a: Meta Muse. Muse Code's own screen cannot be read from outside, and Meta's
