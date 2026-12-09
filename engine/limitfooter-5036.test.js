@@ -156,3 +156,9 @@ test('#5036 review 2: a "Waiting for background agents" row under a capped auto-
   ].join('\n'));
   assert.equal(r.state, 'rate_limited');
 });
+
+test('#5036 review 3: the ● message dot (Claude Code off macOS) draws the same row and counts', () => {
+  const r = status.classify(pane, screen("  ⎿  You've hit your weekly limit · resets 3am (America/Chicago)",
+    '● Usage limit reached · continuing automatically at 3am · esc to cancel', '3am'));
+  assert.equal(r.state, 'rate_limited');
+});

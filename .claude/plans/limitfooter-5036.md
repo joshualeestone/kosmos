@@ -51,3 +51,18 @@ the same path but have no reset and were not in the card; left out rather than g
 Perturbations: anchor off -> the constructed anchor test red (the resumed rule covers every observed prose screen,
 so the anchor is a second layer); resumed rule off -> 2 red; limitReported field off -> 4 #8877 tests red; rescue
 state off -> 3 #8877 tests red.
+
+## Review round 2 (sonnet, whole branch): no blocker or warning
+- Taken: the resumed rule counted "✻ Waiting for N background agents" as a finished turn; now only "✻ <Verb> for <t>"
+  (excluding Waiting) or a live spinner ends an auto-continue limit. Test added; my first regex let "Waiting for 1"
+  through and that test caught it.
+- Not taken: wrap of the row on a narrow pane (Kosmos captures with -J, which joins wrapped rows).
+
+## Review round 3 (opus, whole branch): 1 warning, 5 nits
+- WARNING taken: ● accepted beside ⏺ ∷ (the message dot off macOS; the file pairs them elsewhere). Test added.
+- NITs taken: false comment about "/usage-credits" wrapping (the marker is unanchored); 6:02 -> 6:04 in a comment;
+  reset widened to {1,48}.
+- Not taken: committing the four real 11-30 captures from another agent's notes as fixtures (another agent's screens;
+  the reviewer ran them: all four read rate_limited on HEAD, with and without their /usage-credits rows, and idle on
+  main without them). noteLimitRows' same-clock redraw stays the named limitation.
+- Validation: 84 limit-related test files, 2178 tests, 0 fail, EXIT=0 (on 9003174, before the round-2 regex).
