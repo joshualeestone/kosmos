@@ -124,3 +124,10 @@ old launcher had a bot folder but no --channels.
 - The customer-scope point repeats iteration 1's decision; it goes in the PR body.
 - Validation note: the run for iteration 7's commit finished after iteration 8's commit and recorded a pass under that
   tree's hash (the commit-during-a-run false green). It was not trusted; this commit's run is a full one.
+
+## Review iteration 10 decisions
+- Every path that leaves the plugin as the account sets it now logs why: the own file could not be written
+  (fallback=write), the name is not plain (fallback=name), or the settings file was gone between the shim and the
+  launch. The door token is not dropped on these paths: they are rare, and an agent with no bot of its own may use the
+  door for other work. Weakest premise: an account with the plugin on and a door token runs the door's bot on these
+  paths, visible only in the supervisor log.

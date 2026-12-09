@@ -2049,10 +2049,12 @@ if [ -z "$adopt" ]; then
       _chat_note=""
       while IFS= read -r _line; do
         case "$_line" in
-          settings=/*) _perm="${_line#settings=}"; if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;;
+          settings=/*) _perm="${_line#settings=}"
+            if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); else _chat_note="its chat settings file was gone at launch"; fi ;;
           state=/*) _chat_state="${_line#state=}" ;;
           channels=?*) CHAT_ARGS=(--channels "${_line#channels=}") ;;
-          fallback=1) _chat_note="its own chat settings could not be written; launching with the shared permission file" ;;
+          fallback=write) _chat_note="its own chat settings could not be written; the chat plugin is left as its account sets it" ;;
+          fallback=name) _chat_note="its name is not plain; the chat plugin is left as its account sets it" ;;
         esac
       done < <("$NODE_BIN" "$_eng/agent-chat-config.js" "$SESSION" 2>/dev/null || true)
       [ -n "$_chat_state" ] || _chat_note="its chat settings could not be worked out; launching without them"

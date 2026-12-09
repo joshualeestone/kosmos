@@ -157,6 +157,7 @@ test('the same answer on every launch, from the folder alone: a second launch, a
 test('a name that is not a plain agent name gets no folder and no file of its own', () => {
   assert.equal(chat.ownStateDir('../leo', SB), null);
   const r = chat.launchFor({ session: '../x', home: SB, node: process.execPath });
+  assert.equal(r.fallback, 'name', 'a name that is not plain did not say so for the log');
   assert.equal(r.settings, perm.settingsPath());
   assert.equal(r.channels, false);
 });
@@ -203,7 +204,7 @@ test('an agent with its own bot on a vendor account: the -u joins the vendor arm
 test('its own settings file cannot be written: the shared file stands in, and the shim says so for the log', () => {
   const r = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: '/dev/null/cannot/leo.settings.json' });
   assert.equal(r.settings, perm.settingsPath());
-  assert.equal(r.fallback, true);
+  assert.equal(r.fallback, 'write');
   const ok = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: path.join(SB, 'ok.settings.json') });
   assert.equal(ok.fallback, undefined, 'CONTROL: a file that was written reported a fallback');
 });
