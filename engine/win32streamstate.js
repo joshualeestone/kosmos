@@ -699,6 +699,15 @@ function stateFor(name, live, nowMs, opts) {
   return base;
 }
 
+/* kosmos#10627: { pid, sessionId, startedAt (ms) } from the agent's state file in one read, or null when any is missing. */
+function runRecord(name) {
+  let rec;
+  try { rec = JSON.parse(fs.readFileSync(statePath(name), 'utf8')); } catch { return null; }
+  if (!rec || typeof rec !== 'object' || rec.v !== STATE_FILE_VERSION) return null;
+  const startedAtMs = Date.parse(rec.startedAt);
+  if (!Number.isInteger(rec.pid) || typeof rec.sessionId !== 'string' || !rec.sessionId || !Number.isFinite(startedAtMs)) return null;
+  return { pid: rec.pid, sessionId: rec.sessionId, startedAt: startedAtMs };
+}
 /**
  * The pid and session id `name`'s state file was last stamped with, or null. Never
  * throws.
@@ -712,15 +721,6 @@ function stateFor(name, live, nowMs, opts) {
  * a session appearing in `agents --json`. Only the pid and id are exposed; the
  * busy/idle token stays `stateFor`'s to interpret.
  */
-/* kosmos#10627: { pid, sessionId, startedAt (ms) } from the agent's state file in one read, or null when any is missing. */
-function runRecord(name) {
-  let rec;
-  try { rec = JSON.parse(fs.readFileSync(statePath(name), 'utf8')); } catch { return null; }
-  if (!rec || typeof rec !== 'object' || rec.v !== STATE_FILE_VERSION) return null;
-  const startedAtMs = Date.parse(rec.startedAt);
-  if (!Number.isInteger(rec.pid) || typeof rec.sessionId !== 'string' || !rec.sessionId || !Number.isFinite(startedAtMs)) return null;
-  return { pid: rec.pid, sessionId: rec.sessionId, startedAt: startedAtMs };
-}
 function liveIdentity(name) {
   let rec;
   try { rec = JSON.parse(fs.readFileSync(statePath(name), 'utf8')); } catch { return null; }
