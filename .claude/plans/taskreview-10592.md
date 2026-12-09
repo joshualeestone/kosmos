@@ -63,3 +63,16 @@ taskactphrase parity test; CLI shell test for the verb's usage and refusals; Win
 server.task-review-10592.test.js (5), cli.task-review-10592.test.js (2, Mac end to end against the real board; in
 ALL_SKIP_OK, as every Mac-CLI file), tools.windows-kosmos-cli-570.test.js (+2, and the unknown-verb list is twenty),
 engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-10592.js (R1-R4).
+
+## Decided in review
+
+- A review does NOT end a task's `--waiting review` mark. One review is not the review: the report this card answers
+  was a reviewer whose part was done while another agent's check was still running, so ending the wait on the first
+  review would tell the person the work is theirs to look at while a check is still out. The wait ends as it does
+  today, when another agent marks the task built (or the person marks it). The guide says so to the reviewer. Weakest
+  premise: the person sees "waiting on a review" beside a review in the history. What would change my mind: a report
+  of exactly that confusion, which would make "a review ends the wait unless another review is pending" a follow-up.
+- A "changes" or "finding" review by another agent is new input since built (tasks.builtInputSinceOf), so the
+  builder's row lights as it does for a message; an approval is not (it asks the builder for nothing).
+- The route names its caller with processCaller (task check's: token first, else the pane; never throws), so the
+  pane path is the shared, tested one.

@@ -31461,13 +31461,10 @@ const server = http.createServer(async (req, res) => {
       if (isViaScreen(req, body)) { sendJson(res, 403, { error: 'a review is recorded by an agent, with kosmos task review, so that review was not recorded' }); return; }
       const roster = safeRoster();
       if (roster === null) { sendJson(res, 503, { error: 'we could not check which agents are running, so that review was not recorded' }); return; }
-      const tokenSender = senderFromAgentToken(req, body, roster);
-      if (tokenSender && !tokenSender.ok) { sendJson(res, 403, { error: tokenSender.because }); return; }
-      const fromPane = typeof body.from_pane === 'string' ? body.from_pane : '';
-      const targetCard = !tokenSender && fromPane ? roster.find((c) => c && c.target === fromPane && c.isNamedOurs === true) || null : null;
-      const byPane = !tokenSender && fromPane && !targetCard ? messages.resolveSender(fromPane, roster) : null;
-      const senderCard = tokenSender ? tokenSender.card : (targetCard || (byPane && byPane.ok ? byPane.card : null));
-      const reviewer = senderCard && typeof senderCard.sessionName === 'string' ? senderCard.sessionName : '';
+      // The caller as task check names it (processCaller: the token first, else the pane; it never throws).
+      const caller = processCaller(req, body, roster, false, 'that review was not recorded');
+      if (caller.refusal) { sendJson(res, caller.refusal[0], { error: caller.refusal[1] }); return; }
+      const reviewer = caller.card && typeof caller.card.sessionName === 'string' ? caller.card.sessionName : '';
       if (!reviewer) { sendJson(res, 403, { error: 'Kosmos could not tell which agent you are, and a review names its reviewer, so that review was not recorded. Run it from your own session' }); return; }
       let stored = null;
       try { stored = projects.readAll().find((x) => x && x.id === id) || null; } catch {
@@ -31475,8 +31472,8 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (!stored) { sendJson(res, 404, { error: 'there is no project by that name, so that review was not recorded' }); return; }
-      if (!projectHasAgent(stored, reviewer, panelessCaller(tokenSender))) {
-        logNotOnProject(reviewer, id, 'that agent is not on this project, so it cannot review its tasks', 'review a task', !!(tokenSender && tokenSender.ok));
+      if (!projectHasAgent(stored, reviewer, caller.byKey)) {
+        logNotOnProject(reviewer, id, 'that agent is not on this project, so it cannot review its tasks', 'review a task', caller.byToken === true);
         sendJson(res, 403, { error: 'that agent is not on this project, so it cannot review its tasks' + NOT_ON_PROJECT_FIX });
         return;
       }
@@ -31495,7 +31492,7 @@ const server = http.createServer(async (req, res) => {
         t = tasks.review(id, taskReview[2], {
           by: reviewer, outcome: body.outcome,
           note: typeof body.note === 'string' ? guideMasked(reviewer, body.note) : body.note,
-          scope: body.scope, version: body.version, fingerprint: body.fingerprint == null ? null : body.fingerprint,
+          scope: body.scope, version: body.version, fingerprint: body.fingerprint ?? null,
         });
       } catch (e) {
         const msg = (e && e.message) || 'we could not record that review';
