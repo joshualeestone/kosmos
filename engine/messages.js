@@ -2418,7 +2418,9 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
  * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
 /* kosmos#10591: a group send in flight, by sender and send id, so the same send arriving again before the first has
-   finished waits for it and gets its answer, never a second group (whose copies would not fold into the first's). */
+   finished gets the first one's answer, never a second group (whose copies would not fold into the first's). Today the
+   repeat lookup and the group row's write run in one synchronous step, so a second send already finds the row; this
+   keeps that true if an await ever lands between them (the concurrent-send test fails with such a gap and no map). */
 const GROUPS_IN_FLIGHT = new Map();
 async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
