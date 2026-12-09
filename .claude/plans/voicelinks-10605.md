@@ -1,7 +1,7 @@
 # voicelinks-10605 (kosmos#10605): VoiceOver and a message's links in the iPhone chat
 
 ## Finished looks like
-With VoiceOver, a chat bubble offers Reply and the reactions first, then its links: each link its own action up to
+With VoiceOver, a chat bubble offers its links first, then Reply and the reactions: each link its own action up to
 three (named by its site, numbered when there is more than one, plus the preview card's address when no link already
 opens that site, as before), and past three a single "Links in this message, N" action that opens a list with each
 link as its own stop. A message still sending, or failed, offers its links the same way.
@@ -46,10 +46,11 @@ different surface: said on the card, not built here.
 
 ## Not measured by a test, and why
 XCUITest has no public way to list or perform an element's custom accessibility actions (no UI test in this repo does),
-so two things are reasoned, not measured: that SwiftUI lists the actions in modifier order (Reply and the reactions,
-then the links: the same rule that put the links first before), and that the chat's list opens from a hosted cell
+so three things are reasoned, not measured: that SwiftUI lists the actions in modifier order (the links, then Reply
+and the reactions: the same rule that put the links first before), where VoiceOver's focus lands after the list
+closes (a picked link leaves the app; Done or a swipe returns to the chat), and that the chat's list opens from a hosted cell
 (the environment line in ChatList.swift). If that line were dropped, a bubble falls back to one action per link, the
-old behaviour, not to none. Both are for a VoiceOver check on a device once this is in a build (ready-to-test).
+old behaviour, not to none. All three are for a VoiceOver check on a device once this is in a build (ready-to-test).
 
 ## Weakest premise
 Not seen on a device: Mortals has no iOS simulator, and this branch's iPhone UI run waits for its turn in the UI line.
