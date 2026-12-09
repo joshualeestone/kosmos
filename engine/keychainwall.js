@@ -24,7 +24,9 @@
  * agent first gets a home and keychain of its own (ownHomeFor, slice 2), and then (slice 2c) is put behind the wall
  * with that one home given back: measured 2026-12-09 with stand-ins, behind it the own keychain is the default, reads
  * unlocked, and a secret saved to it is found again, while the person's Keychains folder and every other agent's home
- * are refused. Every walled agent is refused the agents' own homes (the AGENT_HOMES rule).
+ * are refused. Every walled agent is refused the agents' own homes (the AGENT_HOMES rule). NOT measured: a signed-in
+ * Antigravity turn behind the wall (no real sign-in is used, Ruling 3 on the card), nor whether it keeps that sign-in
+ * in the file keychain this redirects rather than one the system keeps for the account.
  * Read from the Gemini CLI 0.72.0 bundle, not measured: the key it saves itself and its Google sign-in are kept in
  * the keychain (services "gemini-cli-api-key" and "gemini-cli-oauth"), and a GEMINI_API_KEY in its environment is
  * used before the saved key. Connector (MCP) sign-ins are a file in its home unless
@@ -251,7 +253,9 @@ function launchPrefix(name, runner, seams) {
      list's own path is quoted in one reason) would otherwise be read as a second line, even as a launch word. */
   return { words: r.words, why: String(r.why).replace(/[\r\n]+/g, ' ') };
 }
-function decide(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync, starts = wallStarts, geminiSandbox = geminiSandboxOn } = {}) {
+/* realpath is the native one: it gives a folder's name as the disk spells it, so on a Mac's case-insensitive disk an agent
+   named FOO does not pass as the owner of foo's home (the own-home check below compares names). */
+function decide(name, runner, { platform = process.platform, exists = fs.existsSync, realpath = fs.realpathSync.native, starts = wallStarts, geminiSandbox = geminiSandboxOn } = {}) {
   const wall = readWall();
   if (wall.damaged) {
     return { words: [], why: 'the keychain wall\'s list (' + wallFile() + ') could not be read as a list of names, so nobody is behind the wall; this agent starts without it' };

@@ -224,6 +224,8 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       agyHoldsKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? path.join('/x/store', 'agent-homes', 'a', 'Library', 'Keychains') : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
       agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
       storeRoot: require(path.join(path.dirname(${JSON.stringify(WALL)}), 'store.js')).ROOT,
+      // A home on disk as "foo" and an agent listed as "FOO": with the real (native) realpath the names differ.
+      agyOtherCase: (() => { fs.mkdirSync(path.join(k.ownHomeDir('foo'), 'Library'), { recursive: true }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['FOO'] })); const r = k.launchPrefix('FOO', 'antigravity', { platform: 'darwin', starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
     };
     process.stdout.write(JSON.stringify(out));`;
   const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
@@ -252,6 +254,9 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.agyNoHome.words, []); assert.match(out.agyNoHome.why, /has none yet/);
   assert.deepEqual(out.agyElsewhere.words, [], 'an own home that resolves elsewhere is not given back'); assert.match(out.agyElsewhere.why, /not where Kosmos keeps it/);
   assert.deepEqual(out.agyInKeychains.words, [], 'giving back a home inside the Keychains folder would reopen it'); assert.match(out.agyInKeychains.why, /sits inside, or holds, a folder the wall refuses/);
+  assert.deepEqual(out.agyOtherCase.words, [], 'an agent whose name differs only in case from the home on disk is not given that home');
+  // On a case-insensitive disk (a Mac's default) FOO resolves to foo's folder, spelled foo; elsewhere it is not there at all.
+  assert.match(out.agyOtherCase.why, /not where Kosmos keeps it|has none yet/);
   assert.deepEqual(out.agyBadName.words, [], 'a name that cannot be a folder gets no wall'); assert.match(out.agyBadName.why, /name cannot be a folder/);
   assert.equal(out.noHomesFolder, 'TypeError', 'wordsFor refuses to build a wall without the agents\' homes folder');
   assert.deepEqual(out.agyHoldsKeychains.words, [], 'nor a home that holds the Keychains folder'); assert.match(out.agyHoldsKeychains.why, /sits inside, or holds, a folder the wall refuses/);
