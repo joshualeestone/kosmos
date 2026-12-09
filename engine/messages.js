@@ -2421,8 +2421,9 @@ const GROUP_REUSE_MS = 30 * 60 * 1000;
  * kosmos#10591: one message to a named set of agents. Each agent gets an ordinary direct message (sendAsync: the same
  * checks, envelope, held queue and hourly limit per pair as a message to one agent), tagged with the group's id and
  * naming the other agents it reached. The group itself is one `kind:'group'` row {id, from, to:[names], text, at,
- * asked, send_id?}, written once every check that would refuse all of them has passed, so a refused set leaves no group
- * row (only one refused event).
+ * asked, send_id?}, written once every check that would refuse the whole set has passed (names, words, marker, size), so a
+ * refused set leaves no group row (only one refused event). A copy refused on its own (its pair's hourly limit, say)
+ * is that copy's line; the row records the group either way.
  * Names are resolved as the router resolves one (case, then a display name) and kept once per agent; a name that is
  * no agent stays as typed and its own copy is refused, while the others still go.
  * The same send again (the same sender, send id, words and names as typed) reuses that group and its id, and each copy's derived
@@ -2437,11 +2438,13 @@ async function sendGroupAsync(input, roster) {
     ? JSON.stringify([sender.card.sessionName, input.sendId, String(input.text), input.replyExpected === false,
       Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)) : null])
     : null;
-  if (key && GROUPS_IN_FLIGHT.has(key)) return GROUPS_IN_FLIGHT.get(key);
+  // Within the same window as one message's in-flight twin (inFlightTwin), so a copy that never settles holds nothing past it.
+  const held = key ? GROUPS_IN_FLIGHT.get(key) : null;
+  if (held && Date.now() - held.startedAt < SEND_DEDUP_WINDOW_MS) return held.pending;
   const pending = groupSendLogged(input, sender, roster);
   if (key) {
-    GROUPS_IN_FLIGHT.set(key, pending);
-    const clear = () => { if (GROUPS_IN_FLIGHT.get(key) === pending) GROUPS_IN_FLIGHT.delete(key); };
+    GROUPS_IN_FLIGHT.set(key, { pending, startedAt: Date.now() });
+    const clear = () => { if ((GROUPS_IN_FLIGHT.get(key) || {}).pending === pending) GROUPS_IN_FLIGHT.delete(key); };
     pending.then(clear, clear);
   }
   return pending;
