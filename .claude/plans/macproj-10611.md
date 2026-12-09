@@ -24,7 +24,8 @@ must not break the coordinator's deferred needs-you email (#7794).
    recorded at the point the phone send is committed (after every gate and the cooldown), each `{ id, kind, agent,
    session, projectId, at }`, never words. Kept 10 minutes, at most 50.
 2. Board: the status poll the page already reads carries that list (`macNotices`), only to a request from the Mac app?
-   Decide in build: the list holds names and ids only, the same as the poll's agents, so it can go to every poll.
+   Decided in build: only the Mac app's own poll gets the list (?macnotice= and the page's own fetch), added to the
+   status body's text after the sibling filter. Names and ids only.
 3. Page: `macNoticeTell` also walks `macNotices`: the first reading after a load only records ids; each later new id
    posts {kind, session: target, agent, open, ring}. Target: posted -> "project:<projectId>"; needs_you and ready ->
    the agent's session. `open` true when that room / conversation is the one on screen.
@@ -38,3 +39,17 @@ off) gets no Mac notice for projects. Acceptable for slice 1 (Josh has a phone);
 Board: the list records exactly the pushes sent (a muted project's post is absent, a cooled-down room post is absent),
 expires, carries no words. Page: first poll records only; a new id posts once with the right kind and target; a
 project target opens the room. Each guard perturbed.
+
+## Review round 1 decisions (2026-12-09)
+- Targets are one prefix per kind: project:<id>, needs:<session>, ready:<session>. A shared agent: prefix let an agent's
+  ready notice replace its needs-you notice (the app names a notice by its target).
+- Sound: needs-you and ready ring under the Sounds switch and Do Not Disturb (nothing in the page rings for them). A post
+  rings only where the page's own pop does not: the open room, or a room below "all".
+- The board names some needs-you pushes by its file key (store.safeKey); the page matches a roster name by that key too.
+- Each target part is cut to 190 characters, inside the app's 200.
+- Browser-check: a commit trailer, not a new check. Everything added runs only through the Mac app's notice bridge
+  (window.webkit.messageHandlers.kosmosNotify), which the test browser does not have. The node tests lift the page's
+  own functions. Weakest premise: they stand in for openProject and showTab, so a broken room opener would not show
+  there; it would show in the existing project-room browser checks, which call openProject the same way.
+- Accepted: the first list after a page load can come one poll late (the app's state answer), so a push in those
+  seconds is recorded without a notice.

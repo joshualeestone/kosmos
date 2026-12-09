@@ -6,12 +6,15 @@
  *
  * Guarded here, from the page's own code:
  *   - the first reading after a load only records; each id new since is one notice, once;
- *   - the target a click hands back: "project:<id>" for a project post, "agent:<session>" for needs-you and ready,
- *     never the bare session a direct message's notice uses (the app names its notice and its "shown" by that string);
+ *   - the target a click hands back: "project:<id>" for a project post, "needs:<session>" or "ready:<session>",
+ *     never the bare session a direct message's notice uses (the app names its notice and its "shown" by that string),
+ *     and one prefix per kind, so an agent's ready notice does not replace its needs-you one;
  *   - a poll with no list (an older board) keeps the ids, so nothing is told twice when the list returns;
  *   - what the page tells the app: the phone's kind, the target, the name, whether it is on screen, never words;
+ *   - which ring: needs-you and ready under the Sounds switch and Do Not Disturb; a post only where the page's own pop
+ *     does not (the open room, or a room below "all"), so one post rings once;
  *   - the click: a project target opens that project's room (held until the projects have loaded), an archived or
- *     unknown project opens nothing, an agent target opens the agent;
+ *     unknown project opens nothing, an agent target opens the agent (also when the board named it by its file key);
  *   - the app side accepts these kinds and words them as the phone does (main.swift macNoticeVerbs).
  *
  *   node --test native-app.macproj-10611.test.js
@@ -40,20 +43,30 @@ test('#10611: the first reading after a load only records; a new id is one notic
   const first = fresh(null, [POST]);
   assert.deepEqual(first.fresh, [], 'what the board listed before this page loaded is not told');
   const second = fresh(first.next, [POST, ASK]);
-  assert.deepEqual(second.fresh, [{ kind: 'needs_you', target: 'agent:bo', agent: 'Bo' }]);
+  assert.deepEqual(second.fresh, [{ kind: 'needs_you', target: 'needs:bo', agent: 'Bo', projectId: '' }]);
   // CONTROL: the same list again tells nothing.
   assert.deepEqual(fresh(second.next, [POST, ASK]).fresh, []);
 });
 
-test('#10611: the click target: the project for a post, "agent:" for needs-you and ready, never a bare session', () => {
+test('#10611: the click target: the project for a post, one prefix per agent kind, never a bare session', () => {
   const r = fresh(new Set(), [POST, ASK, READY, row('asked:2', 'needs_you', { session: null, projectId: 'p-x' })]);
-  assert.deepEqual(r.fresh.map((f) => f.target), ['project:p-spring', 'agent:bo', 'agent:gil', 'project:p-x']);
-  for (const f of r.fresh) assert.ok(f.target.startsWith('project:') || f.target.startsWith('agent:'), f.target);
+  assert.deepEqual(r.fresh.map((f) => f.target), ['project:p-spring', 'needs:bo', 'ready:gil', 'project:p-x']);
+  // An agent's needs-you and ready differ, so one notice cannot replace the other (the app names a notice by its target).
+  const both = fresh(new Set(), [row('asked:9', 'needs_you'), row('built:9', 'ready')]).fresh.map((f) => f.target);
+  assert.notEqual(both[0], both[1]);
 });
 
 test('#10611: a direct message, an unknown kind or a row with nowhere to go is not a notice here', () => {
   const r = fresh(new Set(), [row('reply:1', 'replied'), row('x:1', 'other'), row('asked:3', 'needs_you', { session: null }), { kind: 'posted' }, null]);
   assert.deepEqual(r.fresh, []);
+});
+
+test('#10611: every target stays within the 200 characters the app accepts', () => {
+  const long = 'x'.repeat(200);
+  const r = fresh(new Set(), [row('a:1', 'needs_you', { session: long }), row('p:1', 'posted', { projectId: long })]);
+  for (const f of r.fresh) assert.ok(f.target.length <= 200, f.target.length);
+  const swiftCap = SWIFT.match(/static func macNoticeSessionOK\(_ s: String\) -> Bool \{\s*!s\.isEmpty && s\.count <= (\d+)/);
+  assert.ok(swiftCap && Number(swiftCap[1]) === 200, 'the app\'s limit is still 200 (main.swift macNoticeSessionOK)');
 });
 
 test('#10611: a poll with no list keeps the ids, so nothing is told twice when it comes back', () => {
@@ -65,23 +78,44 @@ test('#10611: a poll with no list keeps the ids, so nothing is told twice when i
 });
 
 /* macNoticeTell with a stand-in for the app's handler. */
-const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNoticeRings', 'macNoticeNew', 'macNoticeTargetOnScreen'];
-const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd', 'PJ_CURRENT', 'PJ_VIEW'];
-function tellWith(ids, notices, { tab = 'projects', pj = null, view = 'one' } = {}) {
+const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNoticeRings', 'macNoticeNew', 'macNoticeTargetOnScreen',
+  'macNoticeAgentOf', 'macNoticeListRings'];
+const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd', 'PJ_CURRENT', 'PJ_VIEW',
+  'LAST', 'pjById', 'projectSoundOn', 'pjNotifyLevel'];
+function tellWith(ids, notices, { tab = 'projects', pj = null, view = 'one', sound = true, dnd = false, level = 'all', roomSound = true,
+  projects = { 'p-spring': { id: 'p-spring' } } } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
   const doc = { getElementById: (id) => (id === 'panel-projects' ? { hidden: false } : null) };
   const state = { seen: null, ids };
-  new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;')(window, null, state, tab, doc, () => true, () => false, pj, view)([], notices);
+  new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;')(window, null, state, tab, doc, () => sound, () => dnd,
+    pj, view, [], (id) => projects[id] || null, () => roomSound, () => level)([], notices);
   return { sent, state };
 }
 
-test('#10611: the page tells the app the kind, the target, the name and whether it is on screen; never words, never a ring', () => {
+test('#10611: the page tells the app the kind, the target, the name, whether it is on screen and whether it rings; never words', () => {
   const { sent } = tellWith(new Set(), [POST, ASK]);
   assert.deepEqual(sent, [
     { kind: 'posted', session: 'project:p-spring', agent: 'Mara', open: false, ring: false },
-    { kind: 'needs_you', session: 'agent:bo', agent: 'Bo', open: false, ring: false },
+    { kind: 'needs_you', session: 'needs:bo', agent: 'Bo', open: false, ring: true },
   ]);
+});
+
+test('#10611: needs-you and ready ring (nothing in the page does), under the Sounds switch and Do Not Disturb', () => {
+  const ringOf = (opts) => tellWith(new Set(), [ASK, READY], opts).sent.map((m) => m.ring);
+  assert.deepEqual(ringOf({}), [true, true]);
+  assert.deepEqual(ringOf({ sound: false }), [false, false], 'Sounds off');
+  assert.deepEqual(ringOf({ dnd: true }), [false, false], 'Do Not Disturb');
+});
+
+test('#10611: a post rings only where the page\'s own pop does not, so one post rings once', () => {
+  const ringOf = (opts) => tellWith(new Set(), [POST], opts).sent[0].ring;
+  assert.equal(ringOf({}), false, 'a room at "all", not open: the page rings for it');
+  assert.equal(ringOf({ pj: 'p-spring' }), true, 'the open room, which the page leaves out');
+  assert.equal(ringOf({ level: 'mentions' }), true, 'a room below "all", whose posts the page does not ring for');
+  assert.equal(ringOf({ level: 'mentions', roomSound: false }), false, 'the room\'s sound switched off');
+  assert.equal(ringOf({ pj: 'p-spring', sound: false }), false, 'Sounds off');
+  assert.equal(ringOf({ level: 'mentions', projects: {} }), false, 'a project this page does not know');
 });
 
 test('#10611: a project post is "open" only while that project\'s room is the one on screen', () => {
@@ -103,7 +137,7 @@ function clickWith(target, { loaded = true, projects = { 'p-spring': { id: 'p-sp
   const MAC_NOTICE = { pendingOpen: null };
   let PJ_CURRENT = null;
   const fn = new Function('LAST', 'openDetail', 'MAC_NOTICE', 'PJ_LOADED_ONCE', 'loadProjects', 'pjById', 'showTab', 'openProject', 'getPj',
-    page.lift(SCRIPT, 'kosmosOpenFromNotice').replace(/PJ_CURRENT === id/g, 'getPj() === id') + '\nreturn kosmosOpenFromNotice;')(
+    page.lift(SCRIPT, 'macNoticeAgentOf') + '\n' + page.lift(SCRIPT, 'kosmosOpenFromNotice').replace(/PJ_CURRENT === id/g, 'getPj() === id') + '\nreturn kosmosOpenFromNotice;')(
     last, (s) => did.push('detail:' + s), MAC_NOTICE, loaded, () => { did.push('load'); return Promise.resolve(); },
     (id) => projects[id] || null, (t) => did.push('tab:' + t), (id) => { did.push('project:' + id); PJ_CURRENT = id; }, () => PJ_CURRENT);
   const ok = fn(target);
@@ -131,8 +165,18 @@ test('#10611: an archived or unknown project opens nothing', () => {
 });
 
 test('#10611: an agent target opens that agent, as a direct message\'s does', () => {
-  assert.deepEqual(clickWith('agent:' + BO.sessionName).did, ['detail:' + BO.sessionName]);
+  assert.deepEqual(clickWith('needs:' + BO.sessionName).did, ['detail:' + BO.sessionName]);
+  assert.deepEqual(clickWith('ready:' + BO.sessionName).did, ['detail:' + BO.sessionName]);
   assert.deepEqual(clickWith(BO.sessionName).did, ['detail:' + BO.sessionName], 'CONTROL: the direct message\'s bare session is unchanged');
+});
+
+test('#10611: an agent the board named by its file key (lower case, a-z 0-9 _ - only) still opens', () => {
+  const MIXED = { ...BO, sessionName: 'Bo.Smith' };
+  assert.deepEqual(clickWith('needs:bosmith', { last: [MIXED] }).did, ['detail:Bo.Smith']);
+  // CONTROL: a key that is no agent's is held, not opened.
+  const r = clickWith('needs:nobody', { last: [MIXED] });
+  assert.deepEqual(r.did, []);
+  assert.equal(r.pending.session, 'needs:nobody');
 });
 
 test('#10611: the app accepts these kinds and words them as the phone does', () => {
