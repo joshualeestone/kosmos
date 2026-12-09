@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomfiles-9843
-diff_hash: d4fbdae54778a819ea06d920bc4ee7aea3bbcff15c3e96b015f15df22d7a8a07
+diff_hash: 4ea11bf17ef9365cc5e11924e9027fe38ca5ccd0d1d9acb4fbe42e5efc70455b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T01:05:46Z
-iterations: 8
+timestamp: 2026-12-09T18:17:29Z
+iterations: 9
 converged: true
 ---
 
@@ -155,3 +155,23 @@ No review round covers this; it is said in the pull request.
 - On the rebased tree: page checks 0 red, iPhone files 142 of 142, parity 24, the full validation green (the first
   run was red only on the surface gate, because the squash dropped the per-check trailers; they are restated on the top
   commit).
+
+#### Iteration 9 (2026-12-09, after a rebase onto main with conflicts; Splinter: a line changed after a proof needs a round)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (2 WARNINGs raised, both duplicates of deliberate limits)
+**Self-generated:** 0 of the above
+- The rebase onto main (1,769 commits) conflicted twice, both additive: server.js's export line (the branch adds
+  projectAgentFiles and withAgentFileFacts to main's line, checked item by item) and engine/windows-coupling-audit-1732.test.js
+  (main's two remote-report.js entries and this branch's two fileline.js entries, all kept). Backup branch:
+  roomfiles-9843-pre-rebase.
+- [WARNING] engine/fileline.js:196 - a secret with no recognisable shape still shows as a file's line --> DEFERRED:
+  the same limit the plan records ("Not caught: a secret with no shape", plan line 123) and round 8 left.
+- [WARNING] server.js withAgentFileFacts / projectAgentFiles - synchronous reads on the board thread --> DEFERRED:
+  bounded by design (at most 60 rows per documents answer, 12 in the overview, first 4 KB each, plan line 167), and
+  main's own listing in engine/projectview.js already walks the same folder synchronously.
+- [NIT] lookBefore runs lstat before the inside-a-project check (bounded by the 4096-character cap).
+- [NIT] the proof file is part of the branch diff (it is, by this repo's convention).
+- [NIT] a heading after more than 4 KB of front matter is not found (the 4 KB read is in the plan; the case is not named).
+- The reviewer ran six affected test files on the rebased tree: 67 of 67 pass.
+- Final validation on this tree (through the queue): PASSED, 608 test files and the gates.
+**Converged** - no new actionable findings.
