@@ -1419,9 +1419,14 @@ if [ -z "$adopt" ]; then
           } catch (e) { process.stdout.write("Y could not check whether this agent is behind the keychain wall (" + String(e && e.message || e).split("\n")[0] + "); it starts without it\n"); }
         ' "$_eng/keychainwall.js" "$(token_roster_name)" "$1" 2>/dev/null || true)
       [ -n "$_kc_why" ] && say "$_kc_why"
+      # The engine ends every answer that has words with its reason, so words with no reason are an answer cut
+      # short (node ended part-way): half a wall could fence the wrong folder or fail to start, so none is used.
       # The agy arm's own-home line has just said the next line is about the wall: with no answer at all (node
       # ended without a word, or the list changed in between), say so rather than nothing.
-      if [ "$1" = antigravity ] && [ -z "$_kc_why" ] && [ ${#_KC_WALL[@]} -eq 0 ]; then
+      if [ -z "$_kc_why" ] && [ ${#_KC_WALL[@]} -gt 0 ]; then
+        _KC_WALL=()
+        say "the answer about the keychain wall for this agent was cut short; it starts without it"
+      elif [ "$1" = antigravity ] && [ -z "$_kc_why" ]; then
         say "no answer came about the keychain wall for this agent (or the list no longer names it); it starts with its home of its own and no wall"
       fi
       unset _kc_why _kc_line
