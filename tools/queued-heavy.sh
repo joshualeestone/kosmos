@@ -221,6 +221,75 @@ if [ "${1:-}" = --withdraw ]; then
   [ "$_qn" -gt 0 ] && echo "QUEUED-HEAVY $(date '+%H:%M:%S') withdrew $_qn run(s) labelled \"$_qw\""   # review 6: never "withdrew 0"
   [ "$_qbad" -gt 0 ] && exit 5; [ "$_qfg" -gt 0 ] && exit 4; exit 0
 fi
+# kosmos#10628: announce a cut or promote, so ordinary runs hold behind it (the lib's kosmos_refuse_if_release_announced
+# reads the file; its header says the format). Exit 0 written or removed; 1 (--announce-end) no live announcement with
+# that label; 2 usage; 5 could not write; 6 (--announce) another label is live (named), so nothing is written.
+# --announce for an already-live SAME label extends it. --for is minutes, default 180, at most 720.
+if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
+  _qa_verb="$1"; _qa_label="${2:-}"; _qa_min=180
+  if [ "$_qa_verb" = --announce ] && [ "${3:-}" = --for ]; then _qa_min="${4:-}"; _qa_n=4; else _qa_n=2; fi
+  case "$_qa_min" in ''|*[!0-9]*|?????*) _qa_min="" ;; esac   # five digits or more is a typo, not a long hold
+  { [ -n "$_qa_label" ] && [ "$_qa_label" = "$(printf '%s' "$_qa_label" | head -1)" ] && [ "$#" = "$_qa_n" ] && [ -n "$_qa_min" ]; } \
+    || { echo "usage: queued-heavy.sh --announce \"<label>\" [--for <minutes, at most 720>] | --announce-end \"<label>\"" >&2; exit 2; }
+  _qa_min=$((10#$_qa_min)); [ "$_qa_min" -ge 1 ] || _qa_min=1; [ "$_qa_min" -le 720 ] || _qa_min=720
+  _qa_d="$(_qh_marker_dir_raw)"; _qa_f="$_qa_d/release-announce"; _qa_now="$(date +%s)"
+  _qa_cur=""; _qa_exp=""
+  if [ -f "$_qa_f" ]; then
+    { IFS= read -r _qa_cur; IFS= read -r _; IFS= read -r _qa_exp; } < "$_qa_f" 2>/dev/null || true
+    case "$_qa_exp" in ''|*[!0-9]*) _qa_cur="" ;; *) [ "$_qa_exp" -gt "$_qa_now" ] || _qa_cur="" ;; esac
+  fi
+  if [ "$_qa_verb" = --announce-end ]; then
+    if [ -z "$_qa_cur" ] || [ "$_qa_cur" != "$_qa_label" ]; then
+      echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT ended: no live announcement labelled \"$_qa_label\"${_qa_cur:+ (\"$_qa_cur\" is live)}"; exit 1
+    fi
+    rm -f "$_qa_f" || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT ended: could not remove $_qa_f"; exit 5; }
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') announcement \"$_qa_label\" ended; held runs start in their queue order"; exit 0
+  fi
+  if [ -n "$_qa_cur" ] && [ "$_qa_cur" != "$_qa_label" ]; then
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT announced: \"$_qa_cur\" is announced until $(date -r "$_qa_exp" '+%H:%M' 2>/dev/null || date -d "@$_qa_exp" '+%H:%M' 2>/dev/null); end it first (--announce-end \"$_qa_cur\")"; exit 6
+  fi
+  mkdir -p "$_qa_d" 2>/dev/null
+  _qa_until=$((_qa_now + _qa_min * 60))
+  { printf '%s\n%s\n%s\n%s\n' "$_qa_label" "$_qa_now" "$_qa_until" "$(_qh_pid_start $$)" > "$_qa_f.tmp.$$" && mv -f "$_qa_f.tmp.$$" "$_qa_f"; } 2>/dev/null \
+    || { rm -f "$_qa_f.tmp.$$" 2>/dev/null; echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT announced: could not write $_qa_f"; exit 5; }
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') announced \"$_qa_label\" for $_qa_min min${_qa_cur:+ (extended)}: ordinary runs hold behind it until --announce-end \"$_qa_label\". Run it with KOSMOS_ANNOUNCED_RUN=\"$_qa_label\" so its own queued steps are not held."
+  exit 0
+fi
+# kosmos#10628: `queued-heavy.sh --where "<label>"`: one line per live run with that label, waiting (with how many are
+# ahead of it) or running, plus a line naming a live announcement. Read only. Exit 0 one or more found, 1 none, 2 usage.
+if [ "${1:-}" = --where ]; then
+  _qw="${2:-}"; { [ -n "$_qw" ] && [ "$#" = 2 ]; } || { echo "usage: queued-heavy.sh --where \"<label>\"" >&2; exit 2; }
+  _qwd="$(_qh_marker_dir_raw)"; _qwn=0; _qwlib=""
+  for _qwl in "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh" "$(dirname "$0")/lib/cut-guard.sh"; do
+    [ -f "$_qwl" ] && . "$_qwl" 2>/dev/null && command -v _kosmos_suite_waiters_ahead >/dev/null 2>&1 && { _qwlib=1; break; }
+  done
+  _qwnow="$(date +%s)"
+  for _qwf in "$_qwd"/qh-label.*; do
+    [ -e "$_qwf" ] || continue
+    _qwp="${_qwf##*.}"; case "$_qwp" in ''|*[!0-9]*) continue ;; esac
+    [ "$(sed -n 1p "$_qwf" 2>/dev/null)" = "$_qw" ] || continue
+    [ "$(sed -n 3p "$_qwf" 2>/dev/null)" = "$(_qh_pid_start "$_qwp")" ] || continue   # gone, or the pid was reused
+    _qws="$(sed -n 2p "$_qwf" 2>/dev/null)"; _qwn=$((_qwn + 1))
+    _qwmt="$(perl -e 'my @s = stat shift; print $s[9] // ""' "$_qwf" 2>/dev/null)"; case "$_qwmt" in ''|*[!0-9]*) _qwmt="$_qwnow" ;; esac
+    _qwage=$(( (_qwnow - _qwmt) / 60 ))
+    if [ "$_qws" = waiting ]; then
+      _qwpos="its place could not be read"
+      _qwm="$_qwd/suitewait.$_qwp"
+      if [ -n "$_qwlib" ] && [ -f "$_qwm" ] && read -r _qwts _qwmp 2>/dev/null < "$_qwm"; then
+        _qwa="$(_kosmos_suite_waiters_ahead "$_qwts" "$_qwmp" | grep -c .)" || true
+        _qwpos="${_qwa:-0} ahead of it"
+      fi
+      echo "\"$_qw\": waiting, $_qwpos (pid $_qwp, label written ${_qwage} min ago)"
+    else
+      echo "\"$_qw\": running ($_qws, pid $_qwp, since ${_qwage} min ago)"
+    fi
+  done
+  if [ -n "$_qwlib" ] && _qwal="$(_kosmos_release_announce_live 2>/dev/null)"; then
+    echo "  announced: \"${_qwal#* }\" until $(date -r "${_qwal%% *}" '+%H:%M' 2>/dev/null || date -d "@${_qwal%% *}" '+%H:%M' 2>/dev/null); ordinary runs hold behind it"
+  fi
+  [ "$_qwn" -gt 0 ] || { echo "\"$_qw\": no live run with that label here"; exit 1; }
+  exit 0
+fi
 if [ "${1:-}" = --light ]; then export KOSMOS_QUEUE_CLASS=light; shift; fi
 WHAT="${1:?what}"; shift
 # 2026-09-30 10:44: a batch waited 97 minutes for its turn and then died "Permission denied" (rc 126): the script it
@@ -591,6 +660,10 @@ _qh_glim=$(( 10#$CLAIM_MIN * 60 - 10#$RENEW_SEC )); [ "$_qh_glim" -ge 1 ] || _qh
 [ "$STOP_GRACE_S" -le "$_qh_glim" ] || STOP_GRACE_S=$_qh_glim
 _qh_clear() {
   kosmos_refuse_if_machine_claimed "$WHAT" || return 1
+  # kosmos#10628: nor while a cut or promote is announced (unless this run is it, by KOSMOS_ANNOUNCED_RUN).
+  if command -v kosmos_refuse_if_release_announced >/dev/null 2>&1; then
+    kosmos_refuse_if_release_announced "$WHAT" || return 1
+  fi
   # #4911: no main turn starts beside a light run's side turn, whatever its class: a light one would make two light
   # runs, and a heavy one never passed the side turn's gate (two Playwright runs, say). A side turn ends in minutes.
   if command -v kosmos_refuse_if_light_side_live >/dev/null; then
