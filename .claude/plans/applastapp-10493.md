@@ -30,10 +30,13 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
   so a main thread stuck after the wake cannot hide it. The wake is dated at the tick before the sleep, the earliest
   uptime it can have had (at most 10 s early, so a force quit reads at most 10 s further from the wake, never nearer).
   The main thread's own wake note is not used: after a stall it is taken late, which reads the wake as more recent.
-  A sleep before the first tick (10 s after launch) is not seen. page stalled with main stalled is ambiguous (the
+  start() records the first reference point, so a sleep before the first timer tick is seen too. At a wake
+  (NSWorkspace.didWakeNotification) the app queues one tick at once, so a force quit in the first seconds awake
+  already reads the wake; the notice is only a trigger, the wake is still found and dated on the queue. page stalled with main stalled is ambiguous (the
   page's answer needs main); page stalled with main ok is the page.
 - The selftest also runs the live measurements, ticks every 0.2 s: main held 6 s reads stalled-5s, and the wall
-  clock stepped 100 s past uptime reads under-1m.
+  clock stepped 100 s past uptime reads under-1m; a woke() with no timer tick reads none with no step (the control)
+  and under-1m after a step taken before the first tick.
 - A write failure is logged with logLine, which writes only the test harness's log; on a person's Mac it is not
   recorded (the record itself is what reports, and free text stays out of the unified log). A first launch before
   the Kosmos home exists records nothing for that run.

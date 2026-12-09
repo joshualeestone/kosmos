@@ -1352,6 +1352,7 @@ final class AppRunRecorder {
             }
             if !kept { unlink(last.path) }   // a file only (unlink never removes a folder); a stale record never stays
             armed = true
+            lastTick = (wallClock(), uptime())
             write(exit: "running")
             return true
         }
@@ -1394,8 +1395,17 @@ final class AppRunRecorder {
         if timer == nil { startTimer() }
     }
 
+    /// At a wake: one tick now, queued, rather than at the timer's next one.
+    func woke() { queue.async { [weak self] in self?.tick() } }
+
     /// The selftest only: waits for every queued write, so it reads what landed.
     func drainForSelftest() { queue.sync {} }
+    /// The selftest only: a force quit. The timer stops and nothing more is written, not even a clean record.
+    func stopForSelftest() {
+        timer?.cancel()
+        timer = nil
+        queue.sync { ended = true }
+    }
 
     private func tick() {   // on queue
         guard armed, !ended else { return }   // a tick already queued when quit() cancelled the timer
@@ -4839,6 +4849,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var lastWakeUptime: TimeInterval?
     /// kosmos#10493: keeps app-run.json and app-last.json in the Kosmos home (nil when there is no home folder to keep them in).
     private var appRun: AppRunRecorder?
+    private var appRunWakeObserver: NSObjectProtocol?
     private func startAppRunRecord() {
         guard appRun == nil, let home = try? resolveInstall(config: KosmosInstallConfig.load()).kosmosHome else { return }
         let r = AppRunRecorder(home: home)
@@ -4847,7 +4858,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             let onScreen = self.window?.isVisible == true && self.window?.occlusionState.contains(.visible) == true
             return (self.isOnAnotherComputer(), onScreen ? self.webView : nil)
         }
-        if r.start() { appRun = r }
+        guard r.start() else { return }
+        appRun = r
+        appRunWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in r.woke() }
     }
     private var connectWakeObserver: NSObjectProtocol?
     /// review 4: why the loop last waited, so the log says it once per reason.
@@ -8873,6 +8887,7 @@ if CommandLine.arguments.contains("--kosmos-app-applast-selftest") {
     print("recorder next launch: started=\(second.start()) \(files())")
     let third = AppRunRecorder(home: tmp.path)   // second never quit: a force quit
     print("recorder launch after a force quit: started=\(third.start()) \(files())")
+    second.stopForSelftest()   // its 10 s timer would otherwise rewrite the run file under the checks below
     third.quit()
     try? Data("not json".utf8).write(to: tmp.appendingPathComponent(APP_RUN_FILE))
     let fourth = AppRunRecorder(home: tmp.path)
@@ -8899,6 +8914,19 @@ if CommandLine.arguments.contains("--kosmos-app-applast-selftest") {
     Thread.sleep(forTimeInterval: 0.6)
     print("live wall clock stepped 100 s: sinceWake=\(field("sinceWake"))")
     live.quit()
+    // A wake seen at once, before any timer tick: the timer here never fires, so only woke() ticks. The control has
+    // no clock step behind its woke(); the other steps the clock after start, as a sleep straight after launch does.
+    let still = AppRunRecorder(home: tmp.path, every: 3600, wallClock: clock.now)
+    _ = still.start()
+    still.woke(); still.drainForSelftest()
+    print("woke, no sleep before it: sinceWake=\(field("sinceWake"))")
+    still.quit()
+    let waking = AppRunRecorder(home: tmp.path, every: 3600, wallClock: clock.now)
+    _ = waking.start()
+    clock.lock.lock(); clock.skew += 100; clock.lock.unlock()
+    waking.woke(); waking.drainForSelftest()
+    print("woke after a sleep before the first tick: sinceWake=\(field("sinceWake"))")
+    waking.quit()
     // The read of the run before: a regular file only, never through a link, never blocking on a FIFO.
     let real = tmp.appendingPathComponent("real.json"), link = tmp.appendingPathComponent("link.json")
     let fifo = tmp.appendingPathComponent("fifo.json"), folder = tmp.appendingPathComponent("folder.json")

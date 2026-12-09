@@ -99,6 +99,10 @@ test('kosmos#10493: a wake is seen off main, a hidden page is not pinged, and a 
   assert.match(r, /let slept = before\.map \{ \(wall - \$0\.wall\) - \(sent - \$0\.up\) >= APP_RUN_SLEPT \}/, 'the wake is no longer seen on the queue');
   assert.match(r, /if slept, let before \{ wakeUptime = before\.up \}/, 'a wake seen on the queue is not dated at the tick before the sleep');
   assert.ok(!/state\.wakeUptime/.test(r), 'the main thread\'s late wake note is used again, which reads the wake as more recent');
+  // A wake ticks at once rather than at the timer's next tick, and a sleep before the first tick is still seen.
+  assert.match(r, /func woke\(\) \{ queue\.async \{ \[weak self\] in self\?\.tick\(\) \} \}/, 'a wake no longer ticks on the record\'s queue at once');
+  assert.match(SRC, /forName: NSWorkspace\.didWakeNotification, object: nil, queue: nil\) \{ _ in r\.woke\(\) \}/, 'the app no longer ticks the record at a wake');
+  assert.match(r, /armed = true\s+lastTick = \(wallClock\(\), uptime\(\)\)/, 'a sleep before the first tick is not seen');
   // The page: only pinged while the window is on screen, where WebKit does not throttle it.
   assert.match(SRC, /let onScreen = self\.window\?\.isVisible == true && self\.window\?\.occlusionState\.contains\(\.visible\) == true/,
     'a hidden window\'s page is pinged, so a throttled page reads stalled');
@@ -115,7 +119,7 @@ test('kosmos#10493: a launch never leaves an older record standing, and a missin
   assert.match(r, /if !kept \{ unlink\(last\.path\) \}/, 'a failed or empty rotation can leave the run-before-last record in place');
   assert.ok(!/removeItem/.test(r), 'the record is removed with removeItem, which also deletes a folder');
   assert.match(r, /if started \{ startTimer\(\) \}/, 'the tick starts even when there is no home to write in');
-  assert.match(SRC, /if r\.start\(\) \{ appRun = r \}/, 'a recorder that did not start is kept');
+  assert.match(SRC, /guard r\.start\(\) else \{ return \}\s+appRun = r/, 'a recorder that did not start is kept');
 });
 
 test('kosmos#10493: one queue writes both files, atomically; the clean write waits and nothing writes after it', () => {
