@@ -51541,8 +51541,9 @@ function centreSettingsPill() {
    because a project's name is the person's own words. */
 const NS_LEVEL_WORDS = { all: 'Every post', mentions: 'Only posts that name you', muted: 'Nothing' };
 async function notifyProjectsKick() {
+  /* loadProjects says a failed read in PJ_READ_FAILED, not in what it returns (false means a newer read took over). */
   let ok = true;
-  try { ok = (await loadProjects()) !== false; } catch { ok = false; }
+  try { await loadProjects(); ok = !PJ_READ_FAILED; } catch { ok = false; }
   notifyProjectsPaint(ok);
 }
 function notifyProjectsPaint(readOk) {
