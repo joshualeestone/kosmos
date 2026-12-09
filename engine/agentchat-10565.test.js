@@ -211,6 +211,15 @@ test('a chat folder left looser by an earlier engine is tightened to 0700 at the
   assert.equal(fs.statSync(chat.noBotDir()).mode & 0o777, 0o700, 'the no-chat-bot folder stayed open');
 });
 
+test('an agent with its own bot whose settings file is already current: the agent-chat folder is still tightened', { skip: process.platform === 'win32' }, () => {
+  const home = homeWith('tight', true);
+  chat.launchFor({ session: 'tight', home });
+  fs.chmodSync(path.dirname(chat.noBotDir()), 0o755);
+  const r = chat.launchFor({ session: 'tight', home });
+  assert.ok(r.channels, 'CONTROL: the own-bot arm was not taken');
+  assert.equal(fs.statSync(path.dirname(chat.noBotDir())).mode & 0o777, 0o700, 'the agent-chat folder stayed open on the own-bot arm');
+});
+
 test('its own settings file cannot be written: the shared file stands in, and the shim says so for the log', () => {
   // A folder under a plain file cannot be made on any system (/dev/null is an ordinary folder name on Windows).
   const plain = path.join(SB, 'a-plain-file');

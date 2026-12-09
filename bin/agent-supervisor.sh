@@ -2059,8 +2059,8 @@ if [ -z "$adopt" ]; then
       fi
       unset _line _perm _chat_state _chat_note
     fi
-    # The permission file alone when the chat shim gave no settings file (it could not run, or an older engine has
-    # none).
+    # The permission file alone when the chat shim gave no usable settings file (it could not run, an older engine has
+    # none, or the file it named was gone at launch).
     if [ "${#PERM_ARGS[@]}" -eq 0 ] && [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _perm="$("$NODE_BIN" "$_eng/agent-permission-config.js" 2>/dev/null || true)"
       case "$_perm" in /*) if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;; esac
