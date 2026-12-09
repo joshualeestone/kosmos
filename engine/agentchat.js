@@ -35,8 +35,8 @@ function agentSettingsPath(session) { return path.join(chatDir(), session + '.se
 function noBotDir() { return path.join(chatDir(), 'no-chat-bot'); }
 
 // The launch's settings for this agent: { settings: <path or null>, stateDir: <its own folder or null>, paneState:
-// <the folder its pane is given>, channels: <bool> }. For a
-// plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
+// <the folder its pane is given>, channels: <bool>, fallback: true when its own file could not be written and the
+// shared one stands in }. For a plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
 // does not depend on what the account's own settings say (an account move changes those); with no permission hook to
 // copy, that file holds the plugin key alone. Any other name, or a file that cannot be written, gets the shared file.
 function launchFor(opts) {
@@ -47,7 +47,7 @@ function launchFor(opts) {
   if (!paneState) { paneState = noBotDir(); try { fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ } }
   // A name that is not plain (create.js never makes one) gets the shared permission file only: the plugin is left as
   // the account sets it.
-  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false, fallback: true };
+  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false };
   let base = {};
   try { const t = perm.settingsText({ node: o.node }); if (t) base = JSON.parse(t); } catch { base = {}; }
   const text = JSON.stringify(Object.assign({}, base, { enabledPlugins: Object.assign({}, base.enabledPlugins, { [PLUGIN]: !!stateDir }) }), null, 2) + '\n';
