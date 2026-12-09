@@ -6,6 +6,7 @@
  *   settings=<path>   pass with --settings (the permission hook, and the chat plugin on or off for this agent)
  *   state=<path>      the chat state folder for DISCORD_STATE_DIR: the agent's own, or Kosmos's empty one
  *   channels=<value>  pass with --channels
+ *   fallback=1        its own settings file could not be written; the shared permission file stands in (logged)
  * Always exits 0 and prints nothing on any failure, as agent-permission-config.js does.
  */
 try {
@@ -14,6 +15,7 @@ try {
   if (r.settings) out += 'settings=' + r.settings + '\n';
   if (r.paneState) out += 'state=' + r.paneState + '\n';
   if (r.channels) out += 'channels=' + require('./agentchat').CHANNELS + '\n';
+  if (r.fallback) out += 'fallback=1\n';
   process.stdout.write(out);
 } catch { /* this launch goes without it */ }
 process.exitCode = 0;

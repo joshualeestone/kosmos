@@ -106,3 +106,13 @@ old launcher had a bot folder but no --channels.
   environment (the job's), so no plist writer can enter the decision. Weakest premise: a future writer could still put
   a Discord variable into the pane some other way than the forwarded list.
 - The agent-chat folder is created 0700.
+
+## Review iteration 8 decisions
+- The two fallbacks are now logged in the supervisor log: the chat shim gave nothing ("its chat settings could not be
+  worked out"), and the agent's own file could not be written (the shim prints fallback=1). On the second, an agent
+  with no bot keeps the account's plugin setting and the door token for that launch, as named in iteration 2; the log
+  line is what makes it visible. Rejected: passing inline JSON to --settings as the stand-in (unmeasured form).
+- Test added for an agent with its own bot on a vendor account (the vendor arm's COMPAT_PREFIX already set).
+- The empty DISCORD_STATE_DIR on a failed shim is kept: unset would let a folder in the server's environment through.
+- Customers: the release-note line (agents without a bot folder of their own no longer load the Discord plugin) goes in
+  the PR body.

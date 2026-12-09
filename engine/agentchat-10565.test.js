@@ -67,11 +67,11 @@ fs.writeFileSync(FAKE, '#!/bin/sh\nout="$KOSMOS_TEST_OUT"\n{ printf "%s\\n" "${D
 // Runs the supervisor's block for <session> under <home> (node: the node it runs the shim with), then its launch line.
 // Returns { state, argv, settings, chatArgs }.
 let n = 0;
-function launch(session, home, node, eng) {
+function launch(session, home, node, eng, compat) {
   const name = `c${++n}`;
   const out = path.join(SB, `${name}.out`);
   const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(-e ${JSON.stringify('KOSMOS_TEST_OUT=' + out)})\nSESSION=${JSON.stringify(session)}\n`
-    + `${REMOVE_SECRET}\n_eng=${JSON.stringify(eng || __dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=()\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\nSECRET_ENV=(DISCORD_BOT_TOKEN=door-token OTHER_KEY=k)\n`
+    + `say() { printf '%s\\n' "$*" >> ${JSON.stringify(out + '.said')}; }\n${REMOVE_SECRET}\n_eng=${JSON.stringify(eng || __dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=(${compat || ''})\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\nSECRET_ENV=(DISCORD_BOT_TOKEN=door-token OTHER_KEY=k)\n`
     + `launch_pane() { printf '%s\\n' "\${SECRET_ENV[@]%%=*}" > ${JSON.stringify(out + '.secrets')}; tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} "$@"; }\n${BLOCK}\n${LAUNCH}\n`;
   execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, AGENT_WORKFORCE_DATA: DATA } });
   const until = Date.now() + 5000;
@@ -81,7 +81,8 @@ function launch(session, home, node, eng) {
       const argv = lines.slice(2);
       const i = argv.indexOf('--settings'); const c = argv.indexOf('--channels');
       const secrets = fs.readFileSync(out + '.secrets', 'utf8').split('\n').filter(Boolean);
-      return { state: lines[0], token: lines[1], argv, secrets, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
+      let said = ''; try { said = fs.readFileSync(out + '.said', 'utf8'); } catch { said = ''; }
+      return { state: lines[0], token: lines[1], argv, secrets, said, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
     }
     spawnSync('/bin/sleep', ['0.1']);
   }
@@ -165,6 +166,7 @@ test('the shim cannot run (its node fails): no --settings and no --channels, and
   assert.equal(r.settings, '');
   assert.equal(r.chatArgs, '');
   assert.equal(r.state, '', 'the server\'s folder reached the pane');
+  assert.match(r.said, /leo: its chat settings could not be worked out/, 'the failed shim was not logged');
 });
 
 test('with no permission hook to copy (a node path the hook cannot be run from), the agent\'s file holds the plugin key alone', () => {
@@ -189,4 +191,19 @@ test('no Discord setting rides in the launch job: the supervisor forwards none f
   const fwd = (SUP.match(/\n  for _var in ([^;]+); do\n/) || [])[1];
   assert.ok(fwd && fwd.includes('CLAUDE_CONFIG_DIR'), 'the forwarded-variable list moved; this guard reads nothing');
   assert.ok(!/DISCORD/.test(fwd), 'a Discord variable is forwarded from the job, so a plist writer decides the chat bot again');
+});
+
+test('an agent with its own bot on a vendor account: the -u joins the vendor arm\'s own removals', { skip: SKIP }, () => {
+  const r = launch('leo', homeWith('leo', true), process.execPath, undefined, '/usr/bin/env -u ANTHROPIC_BASE_URL');
+  assert.equal(r.token, 'UNSET', 'the server\'s token reached an agent with its own bot on a vendor account');
+  assert.equal(r.chatArgs, '--channels plugin:' + chat.PLUGIN);
+  assert.equal(r.said, '', 'a launch that worked logged a fallback');
+});
+
+test('its own settings file cannot be written: the shared file stands in, and the shim says so for the log', () => {
+  const r = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: '/dev/null/cannot/leo.settings.json' });
+  assert.equal(r.settings, perm.settingsPath());
+  assert.equal(r.fallback, true);
+  const ok = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: path.join(SB, 'ok.settings.json') });
+  assert.equal(ok.fallback, undefined, 'CONTROL: a file that was written reported a fallback');
 });
