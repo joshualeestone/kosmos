@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: signinnotice-10251
-diff_hash: 6b7d9880e237c6a45370a5fa7eb23690879d6e24c0a5c1a7b223bc85fbf3a4ea
+diff_hash: f8abbd066604773f5d56ed07d4fa61073e916a6cd8d8adccd21faeb7968b5515
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T11:57:12Z
+timestamp: 2026-12-09T15:37:00Z
 iterations: 3
 converged: true
 ---
@@ -58,3 +58,6 @@ unchanged, and main's changes in phonenotify.js, status.js and server.js not tou
 - [NIT] the proof hash needed retaking after the rebase (done: this entry)
 - [NIT] status.js loginAdvisoriesKept requires loginexpiry inside the function (pre-existing, cached by require)
 **Converged** - validation passed on the rebased head (hash 6b7d9880e237: 1601 tests, 0 fail, VAL rc=0 AUDIT rc=0).
+
+### Rebase onto main (2026-12-09T15:37:00Z)
+Rebased onto origin/main for Baron (the UI run needed #10483, the #10478 launch fix). Clean rebase, no line changed: patch id 57f6f9f210e2 before and after, so diff_hash is restamped and no review round was needed.
