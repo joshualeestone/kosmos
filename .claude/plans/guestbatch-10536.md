@@ -50,3 +50,6 @@ combined review is asked to look at exactly those joins.
   header beside the copy it qualifies, because the header otherwise calls the screen's copy his verbatim. Repeats:
   PLUS_ENROLLED unknown before Settings is opened (round 2; the status poll carries standing, not enrolment), and the
   relay steps line (Splinter 16:32).
+- Final validation: only the browser-check surface gate (#2518) was red, on render-membertold-8938 and
+  render-pjadd-back-2850; both ran and passed on this branch (the 11-check run at 57d49ac8a8, 497 PASS, 0 FAIL), and
+  later commits do not touch fr-work-org or openAddProject. Trailers on this commit say so.
