@@ -40,13 +40,12 @@ const ROOTS = [{ name: 'work', path: path.join(BASE, 'root') }];
 const check = (s, extra, roots, deps = {}) => rh.notOnARemote(s, extra, roots, Object.assign({ budgetMs: 60000 }, deps));
 const skippedFor = (...rels) => rels.map((r) => ({ path: `work/${r}/.git`, why: 'git internals' }));
 // A path under /net names another computer on a Mac (the automounter). On Windows the same path is a folder on this
-// computer's own drive, outside the folders being exported, so a .git file's gitdir through it is refused by that rule
-// instead (still refused): measured in Windows CI run 48208383194. A commondir through the same link keeps its own
-// sentence on Windows too: measured in run 48213237970.
+// computer's own drive, outside the folders being exported, so it is refused by that rule instead (still refused).
+// Measured in Windows CI run 48208383194 for the gitdir; the commondir goes through the same link resolution.
 const WIN = process.platform === 'win32';
 const OUTSIDE = 'its history is kept outside the folders in this download';
 const NET_GITDIR = WIN ? OUTSIDE : 'its .git file names an unusual place';
-const NET_COMMONDIR = 'its commondir names an unusual place';
+const NET_COMMONDIR = WIN ? OUTSIDE : 'its commondir names an unusual place';
 
 test('a checkout with no remote is named with its whole history, each commit once; a pushed one beside it is not (CONTROL)', async () => {
   const alone = repo('alone', 3);
@@ -349,11 +348,18 @@ test('review 7: an include after a byte-order mark or after another header, and 
   fs.unlinkSync(path.join(via, 'lnk'));
   fs.symlinkSync(away, path.join(via, 'lnk'));
   assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), fs, () => 1, [path.join(BASE, 'root')]), 'its history is kept outside the folders in this download', 'a .git outside the exported folders was opened');
+  // A commondir is read from the .git folder, so it climbs two levels to reach o7-via (review 22: one level named a
+  // folder that does not exist, and the case was refused without ever reaching the link).
   const cd = repo('o7-commondir', 1);
-  fs.writeFileSync(path.join(cd, '.git', 'commondir'), '../o7-via/lnk/.git\n');
+  fs.writeFileSync(path.join(cd, '.git', 'commondir'), '../../o7-via/lnk/.git\n');
+  fs.unlinkSync(path.join(via, 'lnk'));
+  fs.symlinkSync(target, path.join(via, 'lnk'));
+  assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), fs, () => 1, [path.join(BASE, 'root')]), null, 'CONTROL: a commondir through a link that stays inside was refused, so the path never reached the link');
   fs.unlinkSync(path.join(via, 'lnk'));
   fs.symlinkSync('/net/fileserver', path.join(via, 'lnk'));
-  assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), fs, () => 1, [path.join(BASE, 'root')]), NET_COMMONDIR);
+  touched.length = 0;
+  assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), spy, () => 1, [path.join(BASE, 'root')]), NET_COMMONDIR);
+  assert.ok(!touched.some((p) => p.startsWith('/net/')), 'a path to another computer was touched: ' + touched.filter((p) => p.startsWith('/net/')).join(' '));
   // git's own file watcher keeps a socket in .git: an ordinary checkout, not refused.
   if (process.platform !== 'win32') {
     const sock = repo('o7-sock', 1);
