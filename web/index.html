@@ -79474,8 +79474,8 @@ function tkActPhrase(ev, p) {
       const who = nameOf(ev.by) || 'An agent';
       const out = ev.outcome === 'approved' ? 'approved' : ev.outcome === 'changes' ? 'changes asked' : ev.outcome === 'finding' ? 'a finding' : '';
       const fp = typeof ev.fingerprint === 'string' && ev.fingerprint.indexOf(':') > 0 ? 'file ' + ev.fingerprint.slice(0, ev.fingerprint.indexOf(':') + 9) : '';
-      const of = [ev.scope ? (ev.scope) : '', ev.version ? (ev.version) : '', fp].filter(Boolean);
-      return who + ' reviewed it' + (out ? ': ' + out : '') + (of.length ? ' (' + of.join(', ') + ')' : '') + (ev.note ? ': ' + (ev.note) : '');
+      const of = [ev.scope ? ev.scope : '', ev.version ? ev.version : '', fp].filter(Boolean);
+      return who + ' reviewed it' + (out ? ': ' + out : '') + (of.length ? ' (' + of.join(', ') + ')' : '') + (ev.note ? ': ' + ev.note : '');
     }
     // kosmos#7180: a hold that waits for something says what (ev.until: "task #12" or a time).
     case 'hold-set': return (ev.via === 'agent' ? 'Put on hold by an agent' : 'Put on hold')
