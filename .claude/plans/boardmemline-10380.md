@@ -42,3 +42,15 @@ Josh asking for it on the main view, or a second report of macOS's memory warnin
   server.test.js: boardMemory left UNREAD_ON_PURPOSE (the page reads it now). engine.reachable lists the new seam.
 - Checked and fine: MiB units and the 1023/1024 edge; bad values hide the line; no other board's size reaches it; the
   cost is one element per poll, textContent compared; sameBox is meaningful.
+
+#### Iteration 2 (Sonnet, blind, whole branch)
+- CLEAN. Checked: execFile is async, so read() never waits; one read in flight (busy cleared on every path, a sync throw
+  caught); a hung tool is killed at 5 s and reads null; darwin only; at most one spawn a minute; pid is the board's own.
+- parseFootprint matched the real tool's output (`phys_footprint: 483 MB`, not the `_peak` line); decimals and KB/MB/GB.
+- [NIT, accepted] A comma-grouped number ("1,896 MB") reads null, so the page falls back to rss alone, which is how it
+  behaved before this branch: it fails safe. The tool printed no commas here. Change it if a board's log ever shows a
+  footprint missing where rss is large.
+- [NIT, accepted] A failed footprint read is not logged; the hourly line simply leaves the footprint off, which says the
+  same thing.
+- Follow-on checks run: server.status-boardmemory-10380 and server.boardmemory-boot-10380 pass (the boot regex is
+  unanchored at its end, so the new suffix keeps it green).
