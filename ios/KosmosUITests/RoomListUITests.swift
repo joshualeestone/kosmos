@@ -260,13 +260,18 @@ final class RoomListUITests: XCTestCase {
         XCTAssertFalse(Self.post(list, 100).exists, "post 100 is in the room before any earlier page was asked for")
         let firstOfPage = Self.post(list, 101)
         var swipes = 0
-        /* SLOW swipes, each of which stops within a screen, so post 101 cannot be flown past. #9983's CI (run 47555199800,
-           12-05) failed with fast ones on both tries: its screen recording shows the earlier page arriving and the list
-           scrolling through it to post 41, past 101, which was only looked for between flicks. */
-        while !Self.read(firstOfPage, list, box).0 && swipes < 30 { list.swipeDown(velocity: .slow); swipes += 1 }
-        XCTAssertTrue(Self.onScreenWithin(3, firstOfPage, list, box).0, "\(swipes) slow swipes did not reach the first page's oldest post")
+        /* Held drags of a third of the list, so post 101 cannot be flown past. Fast flicks (run 47555199800, 12-05) and then
+           slow swipes (run 48356467006, 12-09) both did: the slow ones still carried about 7 rows (more than the list shows)
+           and the second try's recording shows 101 passing between two looks, on to post 1. A held drag stops where it ends. */
+        while !Self.read(firstOfPage, list, box).0 && swipes < 60 { Self.nudge(list, by: 0.33); swipes += 1 }
+        XCTAssertTrue(Self.onScreenWithin(3, firstOfPage, list, box).0, "\(swipes) short drags did not reach the first page's oldest post")
+        /* Post 101 is read the moment it clears the top edge, so a page landing in place puts post 100 just above the list,
+           where it is not drawn (run 48356467006's first try: about 1,160 pt of rows above 101 and no post 100 in the tree).
+           So post 100 is looked for, and after 3 s one short drag brings the row above 101 into view, keeping 101 on screen. */
         let earlier = Self.post(list, 100)
-        XCTAssertTrue(earlier.waitForExistence(timeout: 10), "the earlier page (posts 51 to 100) never arrived")
+        var arrived = earlier.waitForExistence(timeout: 3)
+        if !arrived { Self.nudge(list, by: 0.2); arrived = earlier.waitForExistence(timeout: 7) }
+        XCTAssertTrue(arrived, "the earlier page (posts 51 to 100) never arrived")
         let kept = Self.onScreenWithin(3, firstOfPage, list, box)
         XCTAssertTrue(kept.0, "once the earlier page landed, the post being read left the screen: \(kept.1)")
         Thread.sleep(forTimeInterval: 2)
@@ -401,6 +406,13 @@ final class RoomListUITests: XCTestCase {
         let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no message box")
         return (app, list, box)
+    }
+
+    /// Toward older posts by `fraction` of the list's height, held at the end so it carries no further (no fling).
+    private static func nudge(_ list: XCUIElement, by fraction: CGFloat) {
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3 + fraction)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     private static func post(_ list: XCUIElement, _ n: Int, of total: Int = 150) -> XCUIElement {
