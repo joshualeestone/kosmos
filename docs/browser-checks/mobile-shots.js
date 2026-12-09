@@ -3981,15 +3981,15 @@ const SCREENS = [
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
     await page.click('#pj-docs-all');
     await page.waitForSelector('#pj-docs-view', { state: 'visible', timeout: 8000 });
-    await page.waitForFunction(() => /could not open the folder/.test((document.getElementById('docs-msg') || {}).textContent || ''), null, { timeout: 8000 });
+    await page.waitForFunction(() => /not allowed to open the folder/.test((document.getElementById('docs-msg') || {}).textContent || ''), null, { timeout: 8000 });
   } },
   { name: 'project-files-unread-10274', owner: 'Ice Cream Kitty', go: async (page, data) => {
     await page.route((u) => new URL(u).pathname === '/api/project/' + data.projectId + '/documents', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNREAD_DOCS_10274) }));
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
-    await page.waitForFunction(() => /could not open the folder/.test((document.getElementById('pj-docs-msg') || {}).textContent || ''), null, { timeout: 8000 });
-    await page.evaluate(() => { const m = document.getElementById('pj-docs-msg'); if (m) m.scrollIntoView({ block: 'center' }); });
+    await page.waitForFunction(() => /not allowed to open the folder/.test((document.getElementById('pj-docs-unread') || {}).textContent || ''), null, { timeout: 8000 });
+    await page.evaluate(() => { const m = document.getElementById('pj-docs-unread'); if (m) m.scrollIntoView({ block: 'center' }); });
   } },
   { name: 'nl-project-docs', owner: 'Mona Lisa', go: async (page, data) => {
     await newLook(page);

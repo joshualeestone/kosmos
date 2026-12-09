@@ -6859,7 +6859,8 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
   /* #6994: the records sit under the list, in a row of their own. The card is a fixed half of the column with
      overflow hidden, so the records scroll inside a capped height rather than squeezing the file list to nothing
      and then being clipped. */
-  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-records { grid-column: 1 / -1; grid-row: 4; max-height: 30vh; overflow-y: auto; min-height: 0; }
+  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread { grid-column: 1 / -1; grid-row: 4; }   /* kosmos#10274 */
+  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-records { grid-column: 1 / -1; grid-row: 5; max-height: 30vh; overflow-y: auto; min-height: 0; }
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-docs::-webkit-scrollbar { display: none; }
   html[data-layout="consolidated"] body.consolidated #pj-remove-member { display: none; }
   html[data-layout="consolidated"] body.consolidated .pj-minus { display: grid; place-items: center; margin-left: auto; width: 24px; height: 24px; flex: none; border: 1px solid var(--k-rule); border-radius: 6px; background: var(--k-surface); color: var(--k-ink-2); font: 600 14px/1 var(--font-ui); padding: 0; cursor: pointer; opacity: 0; }
@@ -6920,6 +6921,7 @@ body:not(.consolidated) .pj3 .pjcard-files > .dlab { grid-column: 1; grid-row: 1
 body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-msg { grid-row: 2; }
 body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-msg:empty { min-height: 0; margin: 0; }
 body:not(.consolidated) .pj3 .pjcard-files > .pj-docs { grid-row: 3; }
+body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-unread { grid-row: 4; }   /* kosmos#10274: under the list */
 /* Josh, 2026-09-10 (#2711 item 6): the dialog area is white in the tab view,
    not the super-light gray. The .pjmid column is already --k-surface, so the
    thread joins it as one flat white area. Consolidated keeps its own thread
@@ -18454,6 +18456,10 @@ window.kosmosMeasureScrollbarWidth();
              grid since #3756 (message row 2, list row 3). -->
         <p class="fmsg" id="pj-docs-msg" aria-live="polite"></p>
         <div id="pj-docs" class="pj-docs"></div>
+        <!-- kosmos#10274 (Mona's review): the folders Kosmos could not open are said UNDER the list, as View All says them.
+             Its own element, so the message above keeps the empty, failed and partial notes where they were. Hidden when
+             there is nothing to say; an empty list says it in the message above instead (there is no list to sit under). -->
+        <p class="fmsg" id="pj-docs-unread" aria-live="polite" hidden></p>
         <!-- #6994: the project's records (engine/records.js), the shared list agents keep with kosmos records. It takes a tab stop
              (and a region role) only while it scrolls (pjLoadRecords), in the consolidated view. Inside the Files card, under its
              list, so neither view's grid gains a cell; shown only when the
@@ -77457,25 +77463,31 @@ function sameDocNames(a, b) {   // #6761 iteration 7: two PJ_DOC_NAMES values na
 let PJ_DOCS_VIEW_PARTIAL = false; // #2245: the open View All list was cut short
 let PJ_DOCS_RAIL_PARTIAL = false; // #2245: the rail's last list was cut short
 let PJ_DOCS_VIEW_UNREAD = '';     // kosmos#10274: the open View All list's sentence about folders Kosmos could not open
-let PJ_DOCS_RAIL_UNREAD = '';     // kosmos#10274: the same for the rail's last list
 const PJ_DOCS_PARTIAL = 'This folder holds a lot, so Kosmos stopped looking partway through its subfolders. Some files may not be listed here. Open the folder to see everything.';
 /* #5165: over Kosmos+ the folder cannot open on this device, so the cut-short sentence does not point at it there. */
 function pjDocsPartialHere() {
   return kplusRemote() ? 'This folder holds a lot, so Kosmos stopped looking partway through its subfolders. Some files may not be listed here.' : PJ_DOCS_PARTIAL;
 }
-/* kosmos#10274: a subfolder Kosmos could not open (its permissions refuse Kosmos) holds files that are on disk and not
+/* kosmos#10274: a subfolder Kosmos is refused (EACCES or EPERM: its permissions, or on a Mac the privacy controls) holds files that are on disk and not
    listed, so the list says which folders and why, instead of leaving them out silently. body.unreadFolders is at most
    20 names (paths relative to the project folder), body.unreadFolderCount the whole count. '' when there is none. */
 function pjDocsUnreadSays(body) {
   const names = Array.isArray(body && body.unreadFolders) ? body.unreadFolders.filter((x) => typeof x === 'string' && x) : [];
   if (!names.length) return '';
   const n = Math.max(Number(body.unreadFolderCount) || 0, names.length);
-  if (n === 1) return 'Kosmos could not open the folder ' + names[0] + ' (its permissions do not let Kosmos read it), so the files in it are not listed.';
+  if (n === 1) return 'Kosmos is not allowed to open the folder ' + names[0] + ', so the files in it are not listed.';
   const shown = names.slice(0, 3);
   const more = n - shown.length;
   const list = more > 0 ? shown.join(', ') + ' and ' + more + ' more'
     : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
-  return 'Kosmos could not open ' + n + ' folders (' + list + '; their permissions do not let Kosmos read them), so the files in them are not listed.';
+  return 'Kosmos is not allowed to open ' + n + ' folders (' + list + '), so the files in them are not listed.';
+}
+/* kosmos#10274: the project page's line under its Files list; hidden when there is nothing to say. */
+function pjDocsRailUnread(text) {
+  const el = document.getElementById('pj-docs-unread');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
 }
 let TK_OPEN = null;        // the task number the task page is showing
 
@@ -83169,7 +83181,7 @@ async function pjLoadDocs(id) {
     /* ⚠️ Only if this project is still the open one. Same capture-and-recheck
        every other async painter here carries: an answer that arrives after a
        switch would paint one project's failure under another's name. */
-    if (PJ_CURRENT === id) { msg.textContent = 'We could not read this project\u2019s folder just now.'; PJ_DOCS_OK = false; PJ_DOCS_RAIL_PARTIAL = false; PJ_DOCS_RAIL_UNREAD = ''; }
+    if (PJ_CURRENT === id) { msg.textContent = 'We could not read this project\u2019s folder just now.'; PJ_DOCS_OK = false; PJ_DOCS_RAIL_PARTIAL = false; pjDocsRailUnread(''); }
     return;
   }
   if (epoch !== PJ_DOCS_EPOCH) return;
@@ -83190,7 +83202,7 @@ async function pjLoadDocs(id) {
   box.textContent = '';
   if (!body || body.ok !== true) {
     PJ_DOCS_RAIL_PARTIAL = false; // #2245: a failed read carries no list to be partial about
-    PJ_DOCS_RAIL_UNREAD = '';     // kosmos#10274: nor folders to name
+    pjDocsRailUnread('');         // kosmos#10274: nor folders to name
     msg.textContent = (body && body.because) || 'We could not read this project\u2019s folder just now.';
     all.hidden = true;
     return;
@@ -83206,14 +83218,16 @@ async function pjLoadDocs(id) {
   if (roomBox && !sameDocNames(namesBefore, PJ_DOC_NAMES)) { roomBox.__lastRoom = undefined; if (roomBox.__lastBody) paintRoom(roomBox.__lastBody); }
   const files = Array.isArray(body.files) ? body.files : [];
   PJ_DOCS_RAIL_PARTIAL = body.truncated === true;
-  PJ_DOCS_RAIL_UNREAD = pjDocsUnreadSays(body);   // kosmos#10274
+  const unread = pjDocsUnreadSays(body);   // kosmos#10274
   if (!files.length) {
-    msg.textContent = [body.truncated === true ? pjDocsPartialHere() : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' ') || 'Nothing here yet. Files you or your agents put in this project\u2019s folder show up here.';
+    pjDocsRailUnread('');   // kosmos#10274: no list to sit under, so the message above says it
+    msg.textContent = [body.truncated === true ? pjDocsPartialHere() : '', unread].filter(Boolean).join(' ') || 'Nothing here yet. Files you or your agents put in this project\u2019s folder show up here.';
     all.hidden = true;
     return;
   }
   /* #2245: the walk has a budget; a list it cut short says so rather than passing as complete. */
-  msg.textContent = [body.truncated === true ? pjDocsPartialHere() : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' ');   // kosmos#10274: and its unread folders
+  msg.textContent = body.truncated === true ? pjDocsPartialHere() : '';
+  pjDocsRailUnread(unread);   // kosmos#10274 (Mona's review): under the list, as in View All
   for (const f of files) {
     /* A BUTTON, not a div with a handler: this opens a file, and an action
        that cannot be reached from the keyboard is not an action for everyone. */
@@ -84811,7 +84825,7 @@ document.getElementById('pj-docs').addEventListener('click', async (e) => {
   const forProject = PJ_CURRENT;
   if (kplusRemote() || onLinux()) {   // #5165: download it to this device; #5881: on a Linux board too, which may have no desktop to open it on
     kplusDownload('project', forProject, row.dataset.doc, kplusSayer(msg, () => PJ_CURRENT === forProject),
-      [PJ_DOCS_RAIL_PARTIAL ? pjDocsPartialHere() : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' '));   // kosmos#10274
+      PJ_DOCS_RAIL_PARTIAL ? pjDocsPartialHere() : '');
     return;
   }
   try {
@@ -84822,7 +84836,7 @@ document.getElementById('pj-docs').addEventListener('click', async (e) => {
     if (res.ok) {
       /* win32-board-copy: a file shown rather than opened (Windows, a type that can run a program) is said. */
       const b = await res.json().catch(() => null);
-      msg.textContent = (b && b.revealedInstead && b.say) || [PJ_DOCS_RAIL_PARTIAL ? PJ_DOCS_PARTIAL : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' ');   // kosmos#10274
+      msg.textContent = (b && b.revealedInstead && b.say) || (PJ_DOCS_RAIL_PARTIAL ? PJ_DOCS_PARTIAL : '');
       return;
     }
     /* The refusal is the ENGINE's sentence, shown verbatim. It already says
@@ -85794,6 +85808,7 @@ function openProject(id) {
        misattribution the room's own reset above exists to prevent. */
     document.getElementById('pj-docs').textContent = '';
     document.getElementById('pj-docs-msg').textContent = '';
+    pjDocsRailUnread('');   // kosmos#10274: the previous project's folders are not this one's
     document.getElementById('pj-docs-all').hidden = true;
     PJ_DOC_NAMES = null;
     // #761: a stale stamp from the project just left would read as
