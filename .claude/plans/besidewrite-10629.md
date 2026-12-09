@@ -41,3 +41,12 @@ All new tests fail on main by construction (recentBeside does not exist; the rou
   harmless (the agent was already told).
 - Follow-on: filewriters-beside-10629 5/5, server.samefile-9950 8/8, filewriters-recentother-9950 11/11,
   engine.reachable 8/8.
+
+#### Iteration 2 (Sonnet, blind, whole branch)
+- CLEAN. Every per-entry check runs newest first, so round 1's fix is real and its test covers both cases; the writer
+  lookup is lazy, a throwing who() or rootOf answers null; the throttle is set only on a real hit; future-dated entries
+  are excluded; names go through path.posix, so Windows-style paths behave the same.
+- The text and hook JSON are one line, true, no em dash; every agent-chosen name goes through quotedName.
+- server.js: recentBeside only when recentOther said nothing; writerOnce and the empty-answer catch unchanged.
+- [NIT, accepted] the throttle is spent even when the hook line is never delivered (harmless: recorded above).
+- [NIT, accepted] a new file in a folder not yet made counts as new (resolved handles missing parents); untested.
