@@ -166,7 +166,7 @@ test('the shim cannot run (its node fails): no --settings and no --channels, and
   const r = launch('leo', homeWith('leo', true), '/usr/bin/false');
   assert.equal(r.settings, '');
   assert.equal(r.chatArgs, '');
-  assert.equal(r.state, '', 'the server\'s folder reached the pane');
+  assert.equal(r.state, '/var/empty', 'the server\'s folder (or an empty value) reached the pane');
   assert.match(r.said, /leo: its chat settings could not be worked out/, 'the failed shim was not logged');
 });
 
@@ -185,7 +185,7 @@ test('the chat shim fails but the permission shim runs: the launch still gets th
   const r = launch('leo', homeWith('leo', true), process.execPath, eng);
   assert.equal(r.settings, perm.settingsPath(), 'the permission hook was lost when the chat shim gave nothing');
   assert.equal(r.chatArgs, '');
-  assert.equal(r.state, '');
+  assert.equal(r.state, '/var/empty');
 });
 
 test('no Discord setting rides in the launch job: the supervisor forwards none from its own environment', () => {
@@ -208,3 +208,14 @@ test('its own settings file cannot be written: the shared file stands in, and th
   const ok = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: path.join(SB, 'ok.settings.json') });
   assert.equal(ok.fallback, undefined, 'CONTROL: a file that was written reported a fallback');
 });
+
+for (const [why, said] of [['write', /could not be written/], ['name', /name is not plain/]]) {
+  test(`the shim reports fallback=${why}: the supervisor logs it, with the shared permission file`, { skip: SKIP }, () => {
+    const eng = fs.mkdtempSync(path.join(SB, 'eng-'));
+    fs.writeFileSync(path.join(eng, 'agent-chat-config.js'), `process.stdout.write(${JSON.stringify(`settings=${perm.ensureSettings()}\nstate=${chat.noBotDir()}\nfallback=${why}\n`)});\n`);
+    const r = launch('leo', homeWith(null), process.execPath, eng);
+    assert.match(r.said, said);
+    assert.match(r.said, /left as its account sets it/);
+    assert.equal(r.settings, perm.settingsPath());
+  });
+}
