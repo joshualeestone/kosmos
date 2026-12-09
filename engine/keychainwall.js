@@ -285,9 +285,13 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
     try { own = path.normalize(realpath(ownHomeDir(name))); } catch {
       return { words: [], why: 'the keychain wall stands only around an Antigravity agent with a home of its own, and this one has none yet; it starts without it' };
     }
-    const overlaps = (a, b) => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
-    if (own !== path.join(homes, name) || [dir, ...LOG_FOLDERS].some((f) => overlaps(own, path.normalize(f)))) {
+    if (own !== path.join(homes, name)) {
       return { words: [], why: 'the keychain wall could not be used: this agent\'s own home (' + own + ') is not where Kosmos keeps it; it starts without the wall' };
+    }
+    const overlaps = (a, b) => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
+    const refused = [dir, ...LOG_FOLDERS].find((f) => overlaps(own, path.normalize(f)));
+    if (refused) {
+      return { words: [], why: 'the keychain wall could not be used: this agent\'s own home (' + own + ') sits inside, or holds, a folder the wall refuses (' + refused + '); it starts without the wall' };
     }
   }
   const words = wordsFor(dir, homes, own);

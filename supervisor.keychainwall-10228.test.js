@@ -251,10 +251,10 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.match(out.agyReady.why, /its own home \(.*\) and its keychain stay its own/);
   assert.deepEqual(out.agyNoHome.words, []); assert.match(out.agyNoHome.why, /has none yet/);
   assert.deepEqual(out.agyElsewhere.words, [], 'an own home that resolves elsewhere is not given back'); assert.match(out.agyElsewhere.why, /not where Kosmos keeps it/);
-  assert.deepEqual(out.agyInKeychains.words, [], 'giving back a home inside the Keychains folder would reopen it'); assert.match(out.agyInKeychains.why, /not where Kosmos keeps it/);
+  assert.deepEqual(out.agyInKeychains.words, [], 'giving back a home inside the Keychains folder would reopen it'); assert.match(out.agyInKeychains.why, /sits inside, or holds, a folder the wall refuses/);
   assert.deepEqual(out.agyBadName.words, [], 'a name that cannot be a folder gets no wall'); assert.match(out.agyBadName.why, /name cannot be a folder/);
   assert.equal(out.noHomesFolder, 'TypeError', 'wordsFor refuses to build a wall without the agents\' homes folder');
-  assert.deepEqual(out.agyHoldsKeychains.words, [], 'nor a home that holds the Keychains folder'); assert.match(out.agyHoldsKeychains.why, /not where Kosmos keeps it/);
+  assert.deepEqual(out.agyHoldsKeychains.words, [], 'nor a home that holds the Keychains folder'); assert.match(out.agyHoldsKeychains.why, /sits inside, or holds, a folder the wall refuses/);
   assert.deepEqual(out.agyNotStarting.words, []); assert.match(out.agyNotStarting.why, /did not start here/);
   assert.ok(!PROFILE.includes(OWN_HOME_RULE), 'only an agy wall gives a home back');
 });
