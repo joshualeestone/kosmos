@@ -34,3 +34,7 @@ to walk (a limit, said by the partial-list note's family, not a refusal); a read
   the stamp part turns exactly that arm red. N1 the rail's download line was not pinned: the pin now counts 6, and
   dropping the note from that line turns it red. N2 clears were counted, not paired: each reset must have the note's
   clear within 160 characters (declarations skipped).
+- Round 2 (Sonnet, blind, whole branch): no blocker, no warning. N1 a folder that lists but cannot be entered
+  (mode 444) dropped its files silently: now named once (stat EACCES/EPERM under a subfolder), arm with control;
+  removing the rule turns exactly that arm red. N2 the many-folders arm left a temp folder: removed in its finally.
+  Left as is and named: a read error partway through a folder keeps what it read and says nothing (unchanged).
