@@ -61,3 +61,10 @@ scripts. Weakest premise: the card may expect one PR; reversible, the second PR 
 - Review 3: the probe strings are tied to native-kc/main.swift by a test arm. Follow-up, not this PR: the check does
   not refuse a link named app/bin/kosmos-se in an unsealed bundle or a tree without native-se (pre-existing; the
   kosmos-kc check now refuses a link by its name).
+- Review 5 (deferred, by design): with kosmos-kc shipped, a LISTED agy agent starts (today it is stopped for want of
+  the helper), with its own home and keychain but not behind the wall, and its keychain is openable by path by any
+  program running as the person. Both are stated as "WHAT IT DOES NOT STOP" in engine/keychainwall.js (slice 2, merged
+  and reviewed); this PR completes slice 2 as reviewed. The list is empty by default, and an agent is on it only when
+  the person puts it there. The wall follow-up closes both; the PR asks Baron to land it in the same cut as this one.
+  Weakest premise: that a person who lists agy reads the per-agent note; if the follow-up slips a cut, a listed agy
+  runs as slice 2 describes.
