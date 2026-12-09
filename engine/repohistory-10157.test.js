@@ -41,6 +41,8 @@ const check = (s, extra, roots, deps = {}) => rh.notOnARemote(s, extra, roots, O
 const skippedFor = (...rels) => rels.map((r) => ({ path: `work/${r}/.git`, why: 'git internals' }));
 // A path under /net names another computer on a Mac (the automounter). On Windows the same path is a folder on this
 // computer's own drive, outside the folders being exported, so it is refused by that rule instead (still refused).
+// Measured in Windows CI run 48208383194 (Node there resolved the /net link and the ../net gitdir onto the C: drive):
+// both came back with the OUTSIDE sentence.
 const WIN = process.platform === 'win32';
 const OUTSIDE = 'its history is kept outside the folders in this download';
 const NET_GITDIR = WIN ? OUTSIDE : 'its .git file names an unusual place';
@@ -383,7 +385,10 @@ test('safeReal never touches a path to another computer, through any number of l
   assert.equal(rh.safeReal(path.join(a, 'x')), null, 'a loop of links did not end');
 });
 
-test('review 8: a ".." after a link goes up from where the link really leads, as git does; the place outside the export is refused, never touched', { skip: WIN && 'git for Windows reads ".." after a link as text, so the control that git follows the link first does not hold there (the check is then stricter than git, never looser)' }, async () => {
+test('review 8 and cl-20: a ".." after a link is refused on every platform (git on a Mac and git for Windows open different folders for it); the place it names is never touched; a ".." before any link is followed (CONTROL)', async () => {
+  const roots = [path.join(BASE, 'root')];
+  const U = 'its .git file names an unusual place';
+  // The outside case: lnk leads outside the export, and git on a Mac opens lnk's real parent's gitX.
   const outside = path.join(BASE, 'r8-outside', 'a');
   fs.mkdirSync(outside, { recursive: true });
   execFileSync('git', ['init', '-q', '--bare', path.join(BASE, 'r8-outside', 'gitX')]);
@@ -391,19 +396,26 @@ test('review 8: a ".." after a link goes up from where the link really leads, as
   execFileSync('git', ['init', '-q', '--bare', path.join(co, 'gitX')]);   // the place a textual resolve would judge
   fs.symlinkSync(outside, path.join(co, 'lnk'));
   fs.writeFileSync(path.join(co, '.git'), 'gitdir: lnk/../gitX\n');
-  // CONTROL: git itself opens the OUTSIDE one.
-  assert.equal(git(co, '--git-dir=' + path.join(co, '.git'), 'rev-parse', '--git-dir').trim(), path.join(BASE, 'r8-outside', 'gitX'), 'CONTROL: git did not follow the link before ".."');
+  // CONTROL, Mac and Linux only: git itself opens the OUTSIDE one there (git for Windows opens the text one instead).
+  if (!WIN) assert.equal(git(co, '--git-dir=' + path.join(co, '.git'), 'rev-parse', '--git-dir').trim(), path.join(BASE, 'r8-outside', 'gitX'), 'CONTROL: git did not follow the link before ".."');
   const touched = [];
   const spy = Object.assign({}, fs, { lstatSync: (q, ...o) => { touched.push(String(q)); return fs.lstatSync(q, ...o); } });
-  const roots = [path.join(BASE, 'root')];
-  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'its history is kept outside the folders in this download');
+  // Refused at the link itself, which leads outside the export, before the ".." is reached.
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), OUTSIDE);
   assert.ok(!touched.some((q) => q.startsWith(path.join(BASE, 'r8-outside', 'gitX'))), 'the outside place was touched');
-  // CONTROL: ".." through a link that stays inside resolves to the real place, and is opened.
+  // cl-20, the case that was looser on Windows: lnk stays inside the export, and the folder the text names (the one
+  // git for Windows opens) holds an include of another computer's file. Refused, never judged as lnk's parent's.
   const inner = path.join(BASE, 'root', 'r8-in', 'deep'); fs.mkdirSync(inner, { recursive: true });
   execFileSync('git', ['init', '-q', '--bare', path.join(BASE, 'root', 'r8-in', 'gitY')]);
+  execFileSync('git', ['init', '-q', '--bare', path.join(co, 'gitY')]);
+  fs.appendFileSync(path.join(co, 'gitY', 'config'), '[include]\n\tpath = //fileserver/share/x\n');
   fs.unlinkSync(path.join(co, 'lnk')); fs.symlinkSync(inner, path.join(co, 'lnk'));
   fs.writeFileSync(path.join(co, '.git'), 'gitdir: lnk/../gitY\n');
-  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: an inside ".." through a link was refused');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), U, 'a ".." after a link that stays inside was followed');
+  // CONTROL: the same ".." with no link before it goes up from the text, and a plain checkout there is opened.
+  fs.mkdirSync(path.join(co, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(co, '.git'), 'gitdir: sub/../gitX\n');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: a ".." with no link before it was refused');
 });
 
 test('review 9: a gitdir or commondir with a space at its edge is refused (git opens the folder WITH the space); ordinary ones are not (CONTROL)', { skip: WIN && 'Windows cannot make a folder whose name ends in a space' }, async () => {
