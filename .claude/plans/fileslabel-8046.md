@@ -99,6 +99,12 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
   so that is the menu's rule, not a loss. Deferred NITs: full-width stops (。！？) not counted as a stop (Latin only, as
   the iPhone); tag constants in the board package (one place beside wordsShown is easier to find than a test-only copy).
 
+- **Post-rebase review, round 4 (no BLOCKER or WARNING; converged):** its one CONVENTION (tag constants in the board
+  package) is round 3's, deferred above. NITs deferred: a colon inside closing quotes, or a reason ending in a colon,
+  gets a comma or stop after it (rare; TalkBack reads it as one pause); the reason is said as the Mac sends it, not
+  sentence-cased (decided earlier, Android's line draws it so); the iPhone's join still says "Done., 1 file", which is a
+  follow-up for the iPhone, not this card.
+
 ## Weakest part
 
 That TalkBack reads a Compose Text node with a contentDescription once and does not also read its text. The bubble read
