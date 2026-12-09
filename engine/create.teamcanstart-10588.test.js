@@ -35,6 +35,10 @@ process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: tr
 
 require('../test-support/jobfixture').useJobStore();
 const create = require('./create');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');   // kosmos#8378
+/* kosmos#10594: the real create these arms compare with runs fake-tmux.sh by its shebang line, which Windows cannot run,
+   so it refuses early there. What they check exists on Windows; its arms are owed on kosmos#10594. */
+const REAL_CREATE = skipOnWin32('what it checks exists on Windows, but the real create it compares with runs fake-tmux.sh by its shebang line; the Windows arm is owed on kosmos#10594');
 create.setRunner(() => ({ ok: true, stdout: '' }));
 create.setDryRun(false);
 create.setClaudeProbe(async () => ({ exitCode: 0, out: 'ok' }));
@@ -73,7 +77,7 @@ test('no Claude account: refused, with the sentence the lead\'s create gives', a
   assert.equal(r.because, lead);
 });
 
-test('an account but no Claude Code: refused, with the sentence the lead\'s create gives', async () => {
+test('an account but no Claude Code: refused, with the sentence the lead\'s create gives', { skip: REAL_CREATE }, async () => {
   signIn();
   try {
     await withBin('AGENT_WORKFORCE_CLAUDE_BIN', MISSING, async () => {
@@ -91,7 +95,11 @@ test('Meta without Muse Code: refused by the create\'s own provider stretch, sam
     await withBin('AGENT_WORKFORCE_MUSE_BIN', MISSING, async () => {
       const { r, lead } = await same('meta');
       assert.equal(r.ok, false, 'the review found this passed when the check was a copy');
-      assert.match(r.because, /Muse Code is not on this computer/);
+      /* Meta is offered only where musestatus enables it (a Mac, or Windows with its switch); elsewhere the create's
+         provider stretch refuses it as a provider this computer does not offer. Either way the check says what the
+         create says (CI's Linux and Windows runners, PR #10593). */
+      if (require('./musestatus').enabled(process.platform)) assert.match(r.because, /Muse Code is not on this computer/);
+      else assert.equal(r.because, 'pick a provider from the list');
       assert.equal(r.because, lead);
     });
   } finally { signOut(); }
@@ -119,7 +127,7 @@ test('a provider create does not offer: the same refusal as the create', async (
   } finally { signOut(); }
 });
 
-test('control: an account and Claude Code: yes, and the lead\'s create is not refused either', async () => {
+test('control: an account and Claude Code: yes, and the lead\'s create is not refused either', { skip: REAL_CREATE }, async () => {
   signIn();
   try {
     const { r, lead } = await same('anthropic');
@@ -158,7 +166,7 @@ test('the check writes nothing anywhere: the whole sandbox is the same after ref
   } finally { signOut(); }
 });
 
-test('control for the snapshot: a real create in the same sandbox does show as a difference', async () => {
+test('control for the snapshot: a real create in the same sandbox does show as a difference', { skip: REAL_CREATE }, async () => {
   signIn();
   try {
     const before = snapshot();
@@ -179,7 +187,7 @@ test('a refusal that is not the account carries no account code', async () => {
   } finally { signOut(); }
 });
 
-test('a request cannot ask for a probe: the marker is a symbol, which JSON cannot carry', () => {
+test('a request cannot ask for a probe: the marker is a symbol, which JSON cannot carry', { skip: REAL_CREATE }, () => {
   signIn();
   try {
     const out = create.createAgent({ name: 'jsonprobe', role: 'pm', provider: 'anthropic', probe: 'teamCanStart', tmuxBin: FAKE_TMUX });
