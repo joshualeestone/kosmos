@@ -391,9 +391,10 @@ function heldGit() {
   let release;
   const gate = new Promise((r) => { release = r; });
   const asked = [];
-  const deps = { platform: 'linux', whichGit: () => '/stand-in/git', unsafeToOpen: () => null,
+  const opened = [];
+  const deps = { platform: 'linux', whichGit: () => '/stand-in/git', unsafeToOpen: (gitDir) => { opened.push(path.basename(path.dirname(gitDir))); return null; },
     run: async (gitDir) => { asked.push(path.basename(path.dirname(gitDir))); await gate; return { out: undefined, failed: true }; } };
-  return { deps, asked, release };
+  return { deps, asked, opened, release };
 }
 function twoCheckouts(w) {
   for (const n of ['one', 'two']) fs.mkdirSync(path.join(w.input.projectsDir, 'garden', n, '.git'), { recursive: true });
@@ -422,7 +423,11 @@ test('#10157 cl-3: a download that fails stops the repositories check it started
     const g = heldGit();
     await assert.rejects(dataexport.writeExport(w.input, async () => { throw new Error('the client went away'); }, { repohistory: g.deps }), /went away/);
     g.release();
-    await new Promise((r) => setTimeout(r, 50));
+    // Wait for the check to reach the second checkout (cl-8: not a fixed sleep), then let its next steps run: from
+    // there to git is promise steps only, which all finish before a timer fires.
+    for (let i = 0; i < 400 && !g.opened.includes('two'); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(g.opened.includes('two'), 'CONTROL: the check reached the second checkout');
+    await new Promise((r) => setImmediate(r));
     assert.deepStrictEqual(g.asked, ['one'], 'the check went on to the next checkout after the download failed');
     const c = heldGit();
     c.release();

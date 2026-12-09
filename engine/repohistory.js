@@ -277,7 +277,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   // Every folder walked is on the checkout's own drive (review 13: a volume mounted inside .git looks like a folder; the
   // export's lister does not cross volumes either).
   const home = lstat(path.dirname(gitDir));
-  const walk = async (d, top = false) => {
+  const walk = async (d, isTop = false) => {
     if (timeLeft() <= 0 || stopped()) return OUT_OF_TIME;
     const here = lstat(d);
     if (!here || !home || here.dev !== home.dev) return 'its .git reaches onto another drive';
@@ -287,7 +287,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); }
     catch (e) { return e && e.code === 'ENOENT' ? null : 'its .git holds a folder that could not be read'; }
     for (const e of list) {
-      if (top && e.name === 'hooks') continue;   // none of these commands runs a hook, and a linked hook is ordinary (review 9)
+      if (isTop && e.name === 'hooks') continue;   // none of these commands runs a hook, and a linked hook is ordinary (review 9)
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
       if (e.isSymbolicLink()) return 'its .git holds a link';
       if (e.isDirectory()) { const w = await walk(path.join(d, e.name)); if (w) return w; }
