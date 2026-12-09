@@ -1,0 +1,36 @@
+# kosmos#10404: TextSizeUITests reaches an older message without flinging past it
+
+## Finished looks like
+`testAChatOpenedAgainAfterASizeChangeDrawsAtTheNewSize` reaches messages 252 and 230 whatever distance one move
+carries the list, so it never fails "an older message could not be reached" because a fling overshot the message.
+
+## The defect (from the card's frame reads)
+`height(app, n)` called `app.swipeDown()` until message n was hittable. A swipe is a fling, whose distance depends on
+the runner's speed. On a slow runner the first fling carried the list about ten messages past 252, and the loop only
+ever went further toward older messages, so 252 (and then 230) was never hittable at a check.
+
+## Call made
+`height` moves the list with slow drags of at most a third of the screen (the press-then-drag the same file already
+uses in testTheRowSettlesAtTheNearestPlaceAndThenHolds), never a fling. Once the message exists in the list's tree,
+the drag is aimed by its own frame, toward the screen's middle, so an overshoot is undone by the next drag. Until it
+exists, each drag goes toward older messages. 40 drags at most (230 is about 23 messages above the opening place).
+
+## Rejected
+- Swiping back up after an overshoot while keeping flings: the fling distance is still unbounded, so the search can
+  oscillate past the message.
+- Reading every visible message's number to pick a direction: a query per row on each step, on a runner already
+  near the 75-minute job limit.
+- Raising the swipe count: the card shows the extra swipes only go further from the message.
+
+## Weakest premise
+That a third of the screen is a short enough step that the lazy SwiftUI list builds message n (so `exists` turns
+true) before the list moves past it. The lazy list builds rows near the screen, which covers a third of a screen, but
+this is reasoned, not measured on a slow runner. If it fails, the test fails with the same message as before, not
+a wrong pass.
+
+## What would change my mind
+A CI run where the test still fails "an older message could not be reached" with the new helper.
+
+## Verification
+Local: the test alone three times on a fresh simulator (ios/tools-style xcodebuild, direct simctl). CI: the ios
+workflow's "ui tests (sample board) 2/2" job on the hosted Macs, in the UI line.
