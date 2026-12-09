@@ -4,17 +4,17 @@
     {
       "icon": "shield",
       "title": "A window you confirmed stays trusted",
-      "line": "After you type a code in a window opened from another of your computers, that browser stays trusted for 30 days after its last use."
+      "line": "After you type a code in a window opened from another of your computers, that computer trusts the browser for 30 days after its last use."
     },
     {
       "icon": "chat",
       "title": "Joining a shared project is clearer",
-      "line": "Setup now has an I was invited to a project choice, and an invitation says that joining needs a Kosmos+ account."
+      "line": "A new Kosmos now offers I was invited to a project on its first screen, and an invitation says joining needs a Kosmos+ account."
     },
     {
       "icon": "spark",
       "title": "See which code history stays behind",
-      "line": "Download your Kosmos in Settings now lists code folders whose history is only on this computer, or may have changes not sent yet."
+      "line": "Settings, Advanced, Download your Kosmos now lists code folders whose history is only on this computer or may have changes not sent yet."
     }
   ]
 }
