@@ -38,11 +38,12 @@ test('#10619: a message notice asks macOS only while Kosmos is in front', () => 
   const askAt = arm.indexOf('self.askNoticePermissionOnce(from: "a message")');
   assert.ok(askAt >= 0, 'CONTROL: the message notice no longer asks at all');
   assert.ok(guardAt >= 0 && guardAt < askAt, 'the message notice asks macOS while Kosmos may be behind other windows, or drops it without owing the question');
-  assert.ok(mainAt >= 0 && mainAt < guardAt, 'the in-front check runs off the main thread (NSApp.isActive and noticeAskOwed belong to it)');
+  assert.ok(mainAt >= 0 && mainAt < guardAt, 'the in-front check is not on the main thread (NSApp.isActive and noticeAskOwed belong to it)');
 });
 
 test('#10619: a question owed from behind other windows is asked when Kosmos next comes to the front', () => {
   assert.match(code, /var noticeAskOwed = false/, 'no record that a question is owed');
+  assert.match(code, /macNoticesOn = on\.boolValue\n\s*if on\.boolValue \{ askOwedNoticePermission\(\) \}/, 'switching the Mac notices on does not ask a question owed while they were off');
   assert.match(code, /@objc func applicationDidBecomeActive\(_ notification: Notification\) \{ askOwedNoticePermission\(\) \}/, 'coming to the front does not ask the owed question (or the delegate method is not visible to the runtime)');
   assert.match(code, /func windowDidBecomeKey\(_ notification: Notification\) \{ windowClosedByPerson = false; askOwedNoticePermission\(\) \}/, 'restoring a minimised window does not ask the owed question');
   // Round 2: an active app with its window minimised or behind shows nothing, so "seen" is the notice path's own `front`.
@@ -55,7 +56,7 @@ test('#10619: a question owed from behind other windows is asked when Kosmos nex
   const front = owed.indexOf('guard self.noticeAskOwed, self.noticeQuestionSeen else { return }');
   const clear = owed.indexOf('self.noticeAskOwed = false\n');
   const ask = owed.indexOf('self.askNoticePermissionOnce(from: "a message")');
-  assert.ok(main >= 0 && main < nd, 'the owed ask reads its state off the main thread');
+  assert.ok(main >= 0 && main < nd, 'the owed ask does not read its state on the main thread');
   assert.ok(nd >= 0 && nd < ask, 'asks again after macOS already has an answer');
   assert.ok(front > nd && front < ask, 'asks while Kosmos has gone behind other windows again');
   assert.ok(clear > front && clear < ask, 'the owed question is not cleared before it is asked, so it could be asked twice');
