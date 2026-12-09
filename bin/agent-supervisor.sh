@@ -1422,7 +1422,7 @@ if [ -z "$adopt" ]; then
       # The agy arm's own-home line has just said the next line is about the wall: with no answer at all (node
       # ended without a word, or the list changed in between), say so rather than nothing.
       if [ "$1" = antigravity ] && [ -z "$_kc_why" ] && [ ${#_KC_WALL[@]} -eq 0 ]; then
-        say "no answer came about the keychain wall for this agent; it starts with its home of its own and no wall"
+        say "no answer came about the keychain wall for this agent (or the list no longer names it); it starts with its home of its own and no wall"
       fi
       unset _kc_why _kc_line
     fi

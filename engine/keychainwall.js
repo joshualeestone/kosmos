@@ -170,6 +170,8 @@ function realHome() {
    agent-homes folder, and, for an agy agent, with THIS home of its own given back. KEYCHAINS is always the last word.
    Exported so a test can aim the same profile at folders of its own. */
 function wordsFor(keychainsDir, agentHomesDir, ownHome) {
+  // Without it the profile would refuse a folder named "undefined" and leave the agents' homes open.
+  if (typeof agentHomesDir !== 'string' || !agentHomesDir) throw new TypeError('wordsFor needs the agents\' homes folder');
   if (ownHome) {
     return [SANDBOX_EXEC, '-p', PROFILE + OWN_HOME_RULE, '-D', 'OWN_HOME=' + ownHome, '-D', 'AGENT_HOMES=' + agentHomesDir, '-D', 'KEYCHAINS=' + keychainsDir];
   }
@@ -279,6 +281,7 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
      contain a folder the wall refuses (the Keychains folder, the log folders), which giving it back would reopen. */
   let own = '';
   if (runner === 'antigravity') {
+    if (!HOME_NAME_RE.test(name)) return { words: [], why: 'the keychain wall could not be used: this agent\'s name cannot be a folder; it starts without the wall' };
     try { own = path.normalize(realpath(ownHomeDir(name))); } catch {
       return { words: [], why: 'the keychain wall stands only around an Antigravity agent with a home of its own, and this one has none yet; it starts without it' };
     }

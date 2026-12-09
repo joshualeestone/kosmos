@@ -355,7 +355,7 @@ test('the supervisor: a listed agy agent whose wall check gives no answer starts
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(homes(r.words), ['HOME=' + ask(`require(process.argv[1]).ownHomeDir(${JSON.stringify(name)})`)], 'its own home still');
     assert.equal(r.words.indexOf('/usr/bin/sandbox-exec'), -1, 'no wall words');
-    assert.match(r.out, /no answer came about the keychain wall for this agent; it starts with its home of its own and no wall/);
+    assert.match(r.out, /no answer came about the keychain wall for this agent \(or the list no longer names it\); it starts with its home of its own and no wall/);
   } finally { setList(null, list); }
 });
 
