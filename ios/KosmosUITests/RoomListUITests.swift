@@ -267,7 +267,10 @@ final class RoomListUITests: XCTestCase {
         XCTAssertTrue(Self.onScreenWithin(3, firstOfPage, list, box).0, "\(swipes) short drags did not reach the first page's oldest post")
         /* Post 101 is read the moment it clears the top edge, so a page landing in place puts post 100 just above the list,
            where it is not drawn (run 48356467006's first try: about 1,160 pt of rows above 101 and no post 100 in the tree).
-           So post 100 is looked for, and after 3 s one short drag brings the row above 101 into view, keeping 101 on screen. */
+           So post 100 is looked for, and after 3 s one short drag brings the row above 101 into view, keeping 101 on screen.
+           That drag cannot be what asks for the page: ChatList tells the room "at the top" only when that changes, and a drag
+           at the very top stretches and springs back without leaving it. It can change it only if rows were already above
+           101, that is, if the page had landed. */
         let earlier = Self.post(list, 100)
         var arrived = earlier.waitForExistence(timeout: 3)
         if !arrived { Self.nudge(list, by: 0.2); arrived = earlier.waitForExistence(timeout: 7) }
