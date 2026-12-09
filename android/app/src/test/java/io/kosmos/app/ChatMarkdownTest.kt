@@ -222,6 +222,13 @@ class ChatMarkdownTest {
             Chat.spans("*see https://x.example/a*"))
         assertEquals(listOf(Chat.Span.Link("the docs", "https://x.example/d"), Chat.Span.Text(" now", bold = true)),
             Chat.spans("__[the docs](https://x.example/d) now__"))
+        // A star or underscore inside code never closes an italic opened before it: the code stays code (round 9).
+        assertEquals(listOf(Chat.Span.Text("* run "), Chat.Span.Text("rm *.tmp", code = true), Chat.Span.Text(" now")),
+            Chat.spans("* run `rm *.tmp` now"))
+        assertEquals(listOf(Chat.Span.Text("_x "), Chat.Span.Text("a_b_c", code = true)), Chat.spans("_x `a_b_c`"))
+        // Control: an italic around a code span is italic, the code inside it code.
+        assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b", code = true, italic = true), Chat.Span.Text(" c", italic = true)),
+            Chat.spans("*a `b` c*"))
         // Control: a single star or underscore with no partner stays as typed.
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }
