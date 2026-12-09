@@ -2751,6 +2751,51 @@ function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
   return null;
 }
 
+/* kosmos#10592: a review recorded on a task as its own event, apart from its state. A second agent that checked the
+   work said so only by marking the task built (`task built --check`), or in a message the day view leaves out, so a
+   day of review read as empty and a finished review read as finished work. One `reviewed` row, and nothing else
+   changes: no built mark, no state, no checks. It names its reviewer, an agent's session name: a review with no
+   reviewer is no record, so the caller must say who (the route refuses the screen and anyone it cannot identify).
+   The note, scope and version are refused when too long or the wrong shape, never cut. */
+const REVIEW_OUTCOMES = ['approved', 'changes', 'finding'];
+const REVIEW_SCOPE_MAX = 200;
+const REVIEW_VERSION_MAX = 120;
+function review(projectId, n, { by = null, outcome = '', note = '', scope = '', version = '', fingerprint = null, sameAgent = null } = {}) {
+  const who = doneWhenSetter(by);
+  if (!who || !who.trim()) throw new Error('a review names its reviewer');
+  if (!REVIEW_OUTCOMES.includes(outcome)) throw new Error('the outcome is one of ' + REVIEW_OUTCOMES.join(', '));
+  if (note != null && typeof note !== 'string') throw new Error('the note is text');
+  if (scope != null && typeof scope !== 'string') throw new Error('the scope is text');
+  if (version != null && typeof version !== 'string') throw new Error('the version is text');
+  const words = (x) => (typeof x === 'string' ? x.trim() : '');
+  const said = words(note);
+  const what = words(scope);
+  const ref = words(version);
+  if (said.length > MESSAGE_MAX) throw new Error(`keep the note to ${MESSAGE_MAX} characters or fewer` + wasLong(said.length));
+  if (what.length > REVIEW_SCOPE_MAX) throw new Error(`keep the scope to ${REVIEW_SCOPE_MAX} characters or fewer` + wasLong(what.length));
+  if (ref.length > REVIEW_VERSION_MAX) throw new Error(`keep the version to ${REVIEW_VERSION_MAX} characters or fewer` + wasLong(ref.length));
+  if (/[\r\n]/.test(what) || /[\r\n]/.test(ref)) throw new Error('the scope and the version are one line each');
+  // As setBuilt (kosmos#8067): the guide's command copied with a placeholder unfilled is no review.
+  if ([said, what, ref].some((x) => /^<[^<>]*>$/.test(x))) throw new Error('that is still the placeholder; say in your own words what you reviewed and found');
+  if (fingerprint != null && !(typeof fingerprint === 'string' && FINGERPRINT_RE.test(fingerprint))) {
+    throw new Error('a fingerprint is "sha256:" or "pdf-normalized:" followed by 64 lowercase hex characters');
+  }
+  // Read-only, as say(): the row goes to the transcript and the project file is not written.
+  const p = projects.get(projectId);
+  if (!p) throw new Error('there is no project by that name');
+  const task = byNumber(p, n);
+  if (!task) throw new Error('there is no task by that number on this project');
+  // The agent whose built mark the task carries is not a second look at that work (the latest marker, by name).
+  const same = typeof sameAgent === 'function' ? sameAgent : (a, b) => a === b;
+  if (task.builtByPerson !== true && typeof task.builtBy === 'string' && same(task.builtBy, who)) {
+    throw new Error('you marked it built, so a review by you is not a second look; say what you found with kosmos task message');
+  }
+  const row = { kind: 'reviewed', by: who, outcome, ...(what ? { scope: what } : {}), ...(ref ? { version: ref } : {}),
+    ...(fingerprint ? { fingerprint } : {}), ...(said ? { note: said } : {}) };
+  if (!taskchat.record(projectId, task.number, row)) throw new Error('we could not record that review');
+  return task;
+}
+
 /**
  * A task's PARTS: the assignable things it is made of.
  *
@@ -3139,6 +3184,8 @@ const AGENT_ROW = {
   // kosmos#8664: an agent renaming its own task keeps the task its own; an unnamed edit (the person's terminal can be
   // one) or the person's does not.
   edited: (e) => typeof e.by === 'string' && e.by.trim() !== '' && e.person !== true,
+  // kosmos#10592: a review names its reviewer (review() refuses one that does not).
+  reviewed: (e) => typeof e.by === 'string' && e.by.trim() !== '' && e.person !== true,
   // Not hold-set / hold-cleared (review 3): their `via: 'agent'` means "not the screen", which includes the person's
   // own terminal, and the row names nobody.
 };
@@ -3457,8 +3504,10 @@ function lastActivityOf(projectId, task, readAlready) {
  * check, taken as it is (engine/chat.js acknowledgementOnly: a few agreement words and nothing else; a digit, a question
  * or any other word makes it content, so "Thanks, looks good" is new input). A task that is not marked built, or is
  * closed, has none.
+ *
+ * kosmos#10592: another agent's review asking for changes, or with a finding, is new input for the builder too.
  */
-const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared']);
+const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared', 'reviewed']);
 function builtInputSinceOf(task, events) {
   if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
   const markMs = Date.parse(task.builtAt);
@@ -3474,6 +3523,7 @@ function builtInputSinceOf(task, events) {
   let newestMs = markMs;
   for (const e of Array.isArray(events) ? events : []) {
     if (!e || !BUILT_INPUT_KINDS.has(e.kind)) continue;
+    if (e.kind === 'reviewed' && e.outcome === 'approved') continue;   // kosmos#10592: an approval asks the builder for nothing
     const byPerson = e.person === true;
     const byAgent = !byPerson && typeof e.by === 'string' && e.by ? e.by : null;
     if (!byPerson && !byAgent) continue;                                   // unknown writer
@@ -3760,7 +3810,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { review, REVIEW_OUTCOMES, REVIEW_SCOPE_MAX, REVIEW_VERSION_MAX /* kosmos#10592 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,

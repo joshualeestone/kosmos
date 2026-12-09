@@ -137,7 +137,7 @@ const USAGE = {
   room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]]   (read a room, the last 40 rows or the last N, up to 200; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold)',
   notice: 'Usage: kosmos notice --from "<source>" --stdin <project-id>   (a job on this computer writes a line into a room in Kosmos\'s own voice, the text on stdin, its line breaks kept (agents reading the room see it on one line), at most 4000 characters; <source> names the job, such as "builder alarm")',
   task: [
-    'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
+    'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
     '  kosmos task list <project-id> [--state open|built|held|done]  list this project\'s tasks, open first',
     '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each',
     '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)',
@@ -170,6 +170,10 @@ const USAGE = {
     '      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file, and withdraws any you sent yourself',
     '      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)',
     '      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes',
+    '  kosmos task review <project-id> <task-number> approved|changes|finding ["<what you found>"]  record your review of another agent\'s work; it marks nothing built and changes no check',
+    '      --scope "<what you reviewed>"                            which part you reviewed',
+    '      --version "<commit or version>"                          which version you reviewed',
+    '      --file <path>                                            the file you reviewed: its fingerprint is recorded, as task built --file sends it',
     '  kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]  fix a task\'s title or detail',
     '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one',
     '      --clear                                                  take its checks off',
@@ -2841,6 +2845,70 @@ async function taskCheck(ctx, args) {
   return 1;
 }
 
+/* kosmos#10592, as install/kosmos cmd_task review: one `reviewed` row on the task, naming this agent (its token); the
+   task's state, built mark and checks are left as they are. Each option once, `--` ends them, the other words are the
+   note. The board checks the lengths and refuses a caller it cannot name. */
+const REVIEW_USAGE = 'Usage: kosmos task review <project-id> <task-number> approved|changes|finding ["<what you found>"] [--scope "<what you reviewed>"] [--version "<commit or version>"] [--file <path>]   (records your review on the task and changes nothing else; the note up to 2000 characters, the scope 200, the version 120)';
+async function taskReview(ctx, args) {
+  if (!args[0] || !args[1] || !args[2]) { ctx.err(REVIEW_USAGE); return 2; }
+  const [project, num, outcome] = args;
+  if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
+  if (!['approved', 'changes', 'finding'].includes(outcome)) { ctx.err('Say approved, changes or finding for the review. ' + REVIEW_USAGE); return 2; }
+  const got = { '--scope': null, '--version': null, '--file': null };
+  const note = [];
+  let past = false;
+  for (let i = 3; i < args.length; i++) {
+    const a = args[i];
+    if (!past && a === '--') { past = true; continue; }
+    if (!past && Object.prototype.hasOwnProperty.call(got, a)) {
+      if (got[a] !== null) { ctx.err('Say ' + a + ' once' + (a === '--file' ? ': a review is of one version' : '') + '. ' + REVIEW_USAGE); return 2; }
+      if (i + 1 >= args.length) {
+        ctx.err((a === '--scope' ? '--scope needs what you reviewed after it. ' : a === '--version' ? '--version needs the commit or version after it. ' : '--file needs the file you reviewed after it. ') + REVIEW_USAGE);
+        return 2;
+      }
+      if (optValueRefused(ctx, a, args[i + 1], REVIEW_USAGE)) return 2;
+      got[a] = args[++i];
+      continue;
+    }
+    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task review', REVIEW_USAGE, a, 'target'); return 2; }
+    note.push(a);
+  }
+  const blank = (v) => !String(v).replace(/[ \u0000-\u001f\u007f]/g, '');   // ASCII only, as the Mac's tr
+  if (got['--scope'] !== null && blank(got['--scope'])) { ctx.err('--scope needs some words. ' + REVIEW_USAGE); return 2; }
+  if (got['--version'] !== null && blank(got['--version'])) { ctx.err('--version needs the commit or version. ' + REVIEW_USAGE); return 2; }
+  const body = { outcome, from_pane: '' };
+  if (note.length) body.note = note.join(' ');
+  if (got['--scope'] !== null) body.scope = got['--scope'];
+  if (got['--version'] !== null) body.version = got['--version'];
+  if (got['--file'] !== null) {
+    const file = got['--file'];
+    let whole = file;   // resolved against the CLI's folder, as task built --file is
+    try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), file); } catch (_) { whole = null; }
+    if (typeof whole !== 'string') whole = file;   // as taskBuilt: an unresolvable path is read as typed, and refused below
+    let st = null;
+    try { st = fs.statSync(whole); } catch { st = null; }
+    if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.'); return 2; }
+    let fileprint;
+    try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
+    const fp = fileprint.fingerprint(whole);
+    if (!fileprint.isPrint(fp)) { ctx.err('Kosmos cannot read that file: ' + file + '. Nothing was recorded.'); return 1; }
+    body.fingerprint = fp;
+  }
+  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/review', body);
+  if (!r.reached) {
+    return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been recorded: see kosmos task activity ' + project + ' ' + num + ' before you run it again.')
+      : ctx.unreachable('record that review');
+  }
+  if (r.json && r.json.ok === true) {
+    ctx.out('Recorded your review of task ' + num + ' on ' + project + ': ' + (outcome === 'changes' ? 'changes asked' : outcome) + '. The task is as it was: your review did not mark it built or change its checks.');
+    ctx.out('Kosmos told nobody. To tell whoever holds it, run: kosmos task message ' + project + ' ' + num + ' "<what to say>"');
+    return 0;
+  }
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos did not record that review: ' + String(ctx.refusedBy(r)).replace(/\.$/, '') + '.'); return 1; }
+  ctx.err('Kosmos gave an answer we could not read when recording that review. Nothing is known to be recorded: see kosmos task activity ' + project + ' ' + num + ' before you run it again.');
+  return 1;
+}
+
 /* kosmos#4787, as install/kosmos cmd_task repeat / ran: a repeating task's rule, and a run of its job. The agent token
    names who ran it (no pane on Windows); the board checks the rule whole and refuses a caller it cannot name. */
 const REPEAT_USAGE = 'Usage: kosmos task repeat <project-id> <task-number> <hourly|daily|weekly|30m|2h> [--at HH:MM[,HH:MM...]] [--on mon] [--reviewer <agent|none>]   (or --clear)';
@@ -5275,7 +5343,7 @@ const SUBCOMMAND_HANDLERS = {
   room: { reopen: roomReopen },
   heavy: { start: heavySend('start'), end: heavySend('end'), take: heavySend('take'), release: heavySend('release') },   // kosmos#9217
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
-  task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
+  task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, review: taskReview /* kosmos#10592 */, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
   agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },

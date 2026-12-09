@@ -7691,6 +7691,39 @@ _task_stale_days() {
   [ "${#1}" -le 4 ] && [ "$((10#$1))" -ge 1 ] && [ "$((10#$1))" -le 3650 ] || { say "--stale takes a whole number of days, 1 to 3650 (or none, for 7)."; exit 2; }
 }
 _task_check_json() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   '; }
+# kosmos#10592: `kosmos task review <project-id> <task-number> approved|changes|finding ["<what you found>"] [--scope ...]
+# [--version ...] [--file <path>]`, read once by both passes (the checks before the board and the send). Sets _rv_outcome,
+# _rv_scope, _rv_version, _rv_file and _rv_note; each option once, `--` ends them, and the other words are the note.
+_TASK_REVIEW_USAGE="Usage: kosmos task review <project-id> <task-number> approved|changes|finding [\"<what you found>\"] [--scope \"<what you reviewed>\"] [--version \"<commit or version>\"] [--file <path>]   (records your review on the task and changes nothing else; the note up to 2000 characters, the scope 200, the version 120)"
+_task_review_parse() {
+  _rv_outcome="" _rv_scope="" _rv_version="" _rv_file="" _rv_note=""
+  local _rs=0 _rver=0 _rf=0 _rpast=0 _rw _rnext=""
+  { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "$_TASK_REVIEW_USAGE"; exit 2; }
+  case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
+  case "${3:-}" in approved|changes|finding) _rv_outcome="$3" ;; *) say "Say approved, changes or finding for the review. $_TASK_REVIEW_USAGE"; exit 2 ;; esac
+  for _rw in "${@:4}"; do
+    case "$_rnext" in
+      scope) _opt_value "task review" --scope "$_rw" "$_TASK_REVIEW_USAGE"; _rv_scope="$_rw"; _rnext=""; continue ;;
+      version) _opt_value "task review" --version "$_rw" "$_TASK_REVIEW_USAGE"; _rv_version="$_rw"; _rnext=""; continue ;;
+      file) _opt_value "task review" --file "$_rw" "$_TASK_REVIEW_USAGE"; _rv_file="$_rw"; _rnext=""; continue ;;
+    esac
+    if [ "$_rpast" = 0 ]; then
+      case "$_rw" in
+        --) _rpast=1; continue ;;
+        --scope) [ "$_rs" = 0 ] || { say "Say --scope once. $_TASK_REVIEW_USAGE"; exit 2; }; _rs=1; _rnext=scope; continue ;;
+        --version) [ "$_rver" = 0 ] || { say "Say --version once. $_TASK_REVIEW_USAGE"; exit 2; }; _rver=1; _rnext=version; continue ;;
+        --file) [ "$_rf" = 0 ] || { say "Say --file once: a review is of one version. $_TASK_REVIEW_USAGE"; exit 2; }; _rf=1; _rnext=file; continue ;;
+        --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task review" "$_TASK_REVIEW_USAGE" "$_rw" target ;;
+      esac
+    fi
+    _rv_note="${_rv_note:+$_rv_note }$_rw"
+  done
+  case "$_rnext" in scope) say "--scope needs what you reviewed after it. $_TASK_REVIEW_USAGE"; exit 2 ;; version) say "--version needs the commit or version after it. $_TASK_REVIEW_USAGE"; exit 2 ;; file) say "--file needs the file you reviewed after it. $_TASK_REVIEW_USAGE"; exit 2 ;; esac
+  if [ "$_rs" = 1 ]; then [ -n "$(printf '%s' "$_rv_scope" | LC_ALL=C tr -d '[:space:]\001-\037\177')" ] || { say "--scope needs some words. $_TASK_REVIEW_USAGE"; exit 2; }; fi
+  if [ "$_rver" = 1 ]; then [ -n "$(printf '%s' "$_rv_version" | LC_ALL=C tr -d '[:space:]\001-\037\177')" ] || { say "--version needs the commit or version. $_TASK_REVIEW_USAGE"; exit 2; }; fi
+  if [ "$_rf" = 1 ]; then [ -f "$_rv_file" ] || { say "Kosmos cannot find that file: $_rv_file. Name the file you reviewed."; exit 2; }; fi
+  return 0
+}
 
 # ---- kosmos task <add|list|close> - the per-project tasks feature, surfaced (#2662) --------
 # The board already exposes GET /api/tasks?project=<id>, POST /api/project/<id>/tasks, and
@@ -7717,7 +7750,7 @@ cmd_task() {
   local _tmproj="" _tform="--all"   # kosmos#8867: `task list <project-id> --mine`: that one project, kept the same way
   case "$sub" in
     ''|help|-h|--help)
-      say "Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|done-when|check|hold|unhold|repeat|ran|told|wake|edit>"
+      say "Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>"
       say "  kosmos task list <project-id> [--state open|built|held|done]  list this project's tasks, open first"
       say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each"
       say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)"
@@ -7750,6 +7783,10 @@ cmd_task() {
       say "      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file, and withdraws any you sent yourself"
       say "      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)"
       say "      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes"
+      say "  kosmos task review <project-id> <task-number> approved|changes|finding [\"<what you found>\"]  record your review of another agent's work; it marks nothing built and changes no check"
+      say "      --scope \"<what you reviewed>\"                            which part you reviewed"
+      say "      --version \"<commit or version>\"                          which version you reviewed"
+      say "      --file <path>                                            the file you reviewed: its fingerprint is recorded, as task built --file sends it"
       say "  kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]  fix a task's title or detail"
       say "  kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]  say what finished means for it, or --check <number> \"<wording>\" to change one"
       say "      --clear                                                  take its checks off"
@@ -7972,6 +8009,8 @@ cmd_task() {
       fi
       [ -n "$(printf '%s' "${5:-}" | tr -d '[:space:]\001-\037\177')" ] || { say "Say in a few words how you checked it. $_kusage"; exit 2; }
       case "${5:-}" in --|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "That looks like an option, not how you checked it. $_kusage"; exit 2 ;; esac ;;
+    review)
+      _task_review_parse "$@" ;;   # kosmos#10592
     close)
       local _cusage="Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --replaced-by <task-number>]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --with-built also closes each one's built subtasks; --replaced-by takes one task)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_cusage"; exit 2; }
@@ -8202,7 +8241,7 @@ cmd_task() {
         esac
       fi ;;
     *)
-      _unknown_sub task "$sub" " | " list add assign close reopen message activity show files built done-when check hold unhold repeat ran told wake edit
+      _unknown_sub task "$sub" " | " list add assign close reopen message activity show files built review done-when check hold unhold repeat ran told wake edit
       exit 2 ;;
   esac
   if ! healthy; then
@@ -9016,6 +9055,50 @@ KOSMOS_PIECES
           because="${because%.}"
           say "Kosmos did not report check $_kn on task $num: ${because:-it did not say why}. Nothing was recorded for check $_kn; a check Kosmos already accepted is unchanged."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when reporting that check."; exit 1 ;;
+      esac
+      ;;
+    review)
+      # kosmos#10592: one `reviewed` row on the task, naming this agent (the agent token, else the pane, as check); the
+      # task's state, built mark and checks are left as they are. The body goes on stdin (kosmos_curl @-), built by node
+      # from the environment, so the review's words never reach argv or hand-rolled escaping.
+      _task_review_parse "$@"
+      local project num _rfp=""
+      project="${1:-}"; num="${2:-}"
+      if [ -n "$_rv_file" ]; then
+        local _fnode _fmod
+        _fnode="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to fingerprint that file."; exit 1; }
+        _fmod="$(kosmos_engine_module fileprint).js"
+        [ -f "$_fmod" ] || { say "Kosmos could not find its own fingerprint reader; this install looks incomplete."; exit 1; }
+        _rfp=$("$_fnode" "$_fmod" "$_rv_file" 2>/dev/null) || _rfp=""
+        case "$_rfp" in sha256:????????????????????????????????????????????????????????????????|pdf-normalized:????????????????????????????????????????????????????????????????) ;; *) say "Kosmos cannot read that file: $_rv_file. Nothing was recorded."; exit 1 ;; esac
+      fi
+      local _tok=""
+      case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
+      local rc=0 body _rbody
+      # The body is built first, so a node that does not run is said as an incomplete install, never sent as an empty body.
+      _rbody=$(KOSMOS_RV_OUTCOME="$_rv_outcome" KOSMOS_RV_NOTE="$_rv_note" KOSMOS_RV_SCOPE="$_rv_scope" KOSMOS_RV_VERSION="$_rv_version" \
+        KOSMOS_RV_FP="$_rfp" KOSMOS_RV_PANE="${TMUX_PANE:-}" "$NODE" -e '
+          // outcome is the first key: the check after this reads the body by its opening {"outcome":
+          const e = process.env, b = { outcome: e.KOSMOS_RV_OUTCOME, from_pane: e.KOSMOS_RV_PANE || "" };
+          if (e.KOSMOS_RV_NOTE) b.note = e.KOSMOS_RV_NOTE;
+          if (e.KOSMOS_RV_SCOPE) b.scope = e.KOSMOS_RV_SCOPE;
+          if (e.KOSMOS_RV_VERSION) b.version = e.KOSMOS_RV_VERSION;
+          if (e.KOSMOS_RV_FP) b.fingerprint = e.KOSMOS_RV_FP;
+          process.stdout.write(JSON.stringify(b));' 2>/dev/null) || _rbody=""
+      case "$_rbody" in '{"outcome":'*) ;; *) say "Kosmos could not put that review together (its node did not run); this install looks incomplete. Nothing was sent."; exit 1 ;; esac
+      body=$(printf '%s' "$_rbody" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/review" \
+          -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+      [ "$rc" -eq 0 ] || { say_unreached "record that review" "$rc" write; exit 1; }
+      case "$body" in
+        '{"ok":true'*)
+          local _rword="$_rv_outcome"; [ "$_rv_outcome" != changes ] || _rword="changes asked"
+          say "Recorded your review of task $num on ${project:-the project}: $_rword. The task is as it was: your review did not mark it built or change its checks."
+          say "Kosmos told nobody. To tell whoever holds it, run: kosmos task message ${project:-<project-id>} $num \"<what to say>\"" ;;
+        '{"error":'*)
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          because="${because%.}"
+          say "Kosmos did not record that review: ${because:-it did not say why}."; exit 1 ;;
+        *) say "Kosmos gave an answer we could not read when recording that review. Nothing is known to be recorded: see kosmos task activity ${project:-<project-id>} $num before you run it again."; exit 1 ;;
       esac
       ;;
     repeat|ran|told)
