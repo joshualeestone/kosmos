@@ -1117,6 +1117,10 @@ function rowShaped(m) {
   if (m.kind === 'message') {
     return str(m.id) && str(m.from) && str(m.to) && typeof m.text === 'string';
   }
+  /* kosmos#10591: one message to several agents; its copies are ordinary message rows that carry its id. */
+  if (m.kind === 'group') {
+    return str(m.id) && str(m.from) && Array.isArray(m.to) && m.to.length > 0 && m.to.every(str) && typeof m.text === 'string';
+  }
   if (m.kind === 'valve' || m.kind === 'refused') {
     return str(m.from) && str(m.to) && str(m.because);
   }
@@ -2392,10 +2396,11 @@ function groupOthers(group, toName) {
   const others = group.named.filter((n) => n !== toName);
   return others.length ? others.join(', ') : 'nobody else';
 }
-/* kosmos#10591: a copy's own send id, made from the group's (the board keeps one copy per sender and send id, so copies
-   sharing the group's would keep only the first). */
-function copySendId(sid, name) {
-  return require('crypto').createHash('sha256').update(sid + '\u0000' + name).digest('hex').slice(0, 32);
+/* kosmos#10591: a copy's own send id, made from the group's send id, the group's own id and the agent (the board keeps
+   one copy per sender and send id, so copies sharing one would keep only the first; and the group's id in it means a
+   new group never folds a copy into an older group's message to the same agent). */
+function copySendId(sid, groupId, name) {
+  return require('crypto').createHash('sha256').update(sid + '\u0000' + groupId + '\u0000' + name).digest('hex').slice(0, 32);
 }
 /* The envelope's own charset (sendWithDelivery's rule for the sender's name): a name outside it could close the
    envelope's bracket inside "also to" and forge a marker in every other copy. */
@@ -2412,10 +2417,20 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
  * The copies start one per turn of the event loop and are delivered at once, as a room post's members are (#4765).
  * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
-async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, replyExpected, sendId }, roster) {
-  if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
-  const sender = resolvedSender || resolveSender(fromPane, roster);
+async function sendGroupAsync(input, roster) {
+  const sender = input.sender || resolveSender(input.fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
+  const out = await groupSend({ ...input, sender }, roster);
+  /* Every attributed refusal is an event (sendWithDelivery's rule): a whole set refused is logged once, under the names
+     as typed. */
+  if (out.refused) {
+    const typed = Array.isArray(input.to) ? input.to.filter((n) => typeof n === 'string').map((n) => n.trim()).filter(Boolean).join(', ') : '';
+    logRefusedSend(sender.card.sessionName, typed || '(nobody named)', out.refused);
+  }
+  return out;
+}
+async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, roster) {
+  if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
   const from = sender.card.sessionName;
   if (!ENVELOPE_NAME.test(from)) return { refused: 'this agent\u2019s own name contains characters that would break the message envelope, so we will not send under it' };
   const names = [];
@@ -2424,7 +2439,7 @@ async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, repl
     if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
     const typed = raw.trim();
     if (!typed) continue;
-    if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name ' + typed.replace(/[^A-Za-z0-9._ -]/g, '?') + ' has characters no agent name has, so nothing was sent' };
+    if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name ' + typed.slice(0, 64).replace(/[^A-Za-z0-9._ -]/g, '?') + ' has characters no agent name has, so nothing was sent' };
     const card = chat.resolveCard(roster, typed);
     const resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
     const key = resolved || typed;
@@ -2435,6 +2450,7 @@ async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, repl
   }
   if (names.length < 2) return { refused: 'name at least two agents for one message to several (for one, kosmos msg <agent>)' };
   if (names.length > GROUP_MAX) return { refused: 'that is ' + names.length + ' agents, and one message reaches at most ' + GROUP_MAX + ' (for more, post in a project room)' };
+  if (!named.length) return { refused: 'none of those names is one of your agents, so nothing was sent' };
   /* The words are checked here as each copy checks them again, so words every copy would refuse leave no group behind. */
   if (typeof text !== 'string') return { refused: 'that message is not text' };
   text = filteredText(from, text);
@@ -2460,7 +2476,7 @@ async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, repl
   for (const name of row.to) {
     // One copy per turn of the event loop, so the board answers other requests between them (#4765 review 1).
     await new Promise((r) => setImmediate(r));
-    pending.push(sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, name) : undefined, group }, roster)
+    pending.push(sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group }, roster)
       .catch((e) => ({ state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway (' + String((e && e.message) || e) + '), so it may have been typed', id: null, at: new Date().toISOString() })));
   }
   const settled = await Promise.all(pending);

@@ -106,7 +106,7 @@ test('kosmos#10591: the exit code follows the outcome: some 1 (safe to send agai
   await withStubBoard(groupReply('maybe', ['mara: not confirmed, y (m41)', 'raph: placed (m42)']), async (port) => {
     const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
     assert.equal(out.code, 3);
-    assert.match(out.stdout + out.stderr, /Do not send it again/);
+    assert.match(out.stdout + out.stderr, /Do not send the same command again: .* An agent whose line says not delivered can be sent it on its own/);
   });
   await withStubBoard(groupReply('none', ['mara: not delivered, x', 'raph: not delivered, x']), async (port) => {
     const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
