@@ -20,6 +20,11 @@ Profile: the shipped rules plus `(deny file-read* file-write* (subpath AGENT_HOM
   another agent's home refused for read and write; the person's Keychains stand-in refused; listing agent-homes
   itself refused; a `..` path into the own home still reads. Control: no wall, the other home reads ("theirs").
 - Codex-style profile (no OWN_HOME allow): the agy home's file is refused.
+- Review round 7 found, and this measured: with only the subpath allow, a walled agy could not `cd` into its own
+  home, nor resolve its path (JS and native realpath, `pwd -P`: "Operation not permitted"), because the agent-homes
+  folder itself could not be looked at. Adding `(allow file-read-metadata (literal AGENT_HOMES))` fixes all four;
+  listing agent-homes and looking at another agent's home stay refused. A test arm pins both, with the rule taken
+  out as its control.
 - A keychain made by decideHome's own steps under HOME=<own home>: behind the agy wall, kosmos-kc status reads
   "unlocked", `security default-keychain` names it, the search list is it plus System.keychain, and a stand-in
   generic password written to it by path is found again by a default search. The person's search list and default
