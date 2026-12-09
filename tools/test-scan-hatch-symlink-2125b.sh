@@ -148,6 +148,8 @@ recorder no home folder: started=false
 live main held 0.5 s: main=ok sinceWake=none
 live main held 6 s: main=stalled-5s
 live wall clock stepped 100 s: sinceWake=under-1m
+woke, no sleep before it: sinceWake=none
+woke after a sleep before the first tick: sinceWake=under-1m
 read regular file -> 2 bytes
 read symlink -> nil
 read fifo -> nil
