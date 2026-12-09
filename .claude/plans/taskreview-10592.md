@@ -89,3 +89,5 @@ engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-
   claim is advisory, as on every route that reads one, so a process claiming another agent's pane is that agent here
   too; a token is the only proof of who called.
 - A note, scope or version that is only the guide's `<...>` placeholder is refused (as setBuilt, kosmos#8067).
+- A token caller named only by its store key (paneless) is the reviewer by that key: its card's sessionName IS the key
+  (server.js senderFromAgentToken), so it is recorded, never refused as unnamed.
