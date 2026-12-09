@@ -18,10 +18,14 @@
  *     variable replaces every config rule).
  *   - core.fsmonitor: read only by commands that read the index, which none of these do; turned off anyway.
  *   - hooks: none of these commands runs one.
- *   - a path to another computer (reviews 3 to 5): a .git file, commondir, alternates, a worktree or include in the
- *     config, or a link in .git can point git elsewhere, and a Windows \\host\share or a macOS /net/<host> path opens a
- *     network connection (on Windows one that can send the person's login hash). unsafeToOpen() refuses any checkout
- *     that names another place at all, without parsing git's syntax, said as could not be checked.
+ *   - a path to another computer (reviews 3 to 5): a Windows \\host\share or a macOS /net/<host> path opens a network
+ *     connection (on Windows one that can send the person's login hash). unsafeToOpen() refuses any checkout that names
+ *     another place at all, without parsing git's syntax, said as could not be checked.
+ *   The files git reads as a path for these four commands, as known (checked against git 2.53), and what each gets:
+ *     .git as a file (gitdir:) and commondir: resolved like git, must stay inside the export; objects/info/alternates:
+ *     refused; config include/includeIf, core.worktree: refused or must be plain; reftable/tables.list (cl-14:
+ *     reproduced, its lines may climb out of .git): a reftable repository is refused; a link anywhere in .git: refused.
+ *     packed-refs, shallow and info/grafts name commits, not paths. A file a later git adds is a gap until listed here.
  * Residual, stated: the check and git's own reads are separate steps, so an agent writing in a checkout at that very
  * moment could change what git opens after the check; git is handed the real path the check judged, which narrows it.
  * The board's own GIT_* variables are not passed on (they could point git at other objects or config).
@@ -114,6 +118,7 @@ function defaultRun(gitDir, args, waitMs, bin = 'git') {
 const halted = (r) => r.missing || r.outOfTime || r.aborted;
 
 const OUT_OF_TIME = Symbol('out of time');
+const REFTABLE = 'it keeps its branches in a reftable, whose list can name files elsewhere';
 const PARTIAL = 'it is a partial clone (part of its history is fetched when needed)';
 const SAID_ALREADY = Symbol('already said for its main checkout (refused or out of time)');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
@@ -265,6 +270,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
       // The key names only (remote.<name>.promisor, extensions.partialClone), on a line of their own or after a header,
       // as WORKTREE_KEY reads keys, so a branch or remote named with the word is not refused (cl-5).
       if (/(^|\])[ \t]*(promisor|partialclone|partialclonefilter)[ \t]*(=|$)/im.test(text)) return PARTIAL;
+      // extensions.refStorage (reftable): its tables.list names files git opens, and a line may climb out of .git (cl-14).
+      if (/(^|\])[ \t]*refstorage[ \t]*(=|$)/im.test(text)) return REFTABLE;
       for (const line of text.split('\n')) {
         if (!WORKTREE_KEY.test(line)) continue;
         const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
@@ -293,6 +300,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
       if (isTop && e.name === 'hooks') continue;   // none of these commands runs a hook, and a linked hook is ordinary (review 9)
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
       if (e.isSymbolicLink()) return 'its .git holds a link';
+      if (isTop && e.name === 'reftable') return REFTABLE;   // a reftable store, whatever the settings say (cl-14)
       // A promisor pack marks a partial clone even when no setting says so (cl-11).
       if (/\.promisor$/i.test(e.name)) return PARTIAL;
       if (e.isDirectory()) { const w = await walk(path.join(d, e.name)); if (w) return w; }

@@ -30,6 +30,11 @@ their code checkouts first, and today nothing tells them which ones need it. Whe
   .git named with --git-dir), shown as "could not be checked (it belongs to another account on this computer)".
 - The whole .git is walked for links (git reads loose objects), at the cost of refusing a .git over 200000 entries.
 - Residual, stated in the code: an agent writing in a checkout between the check and git's reads.
+- The safety argument rests on a list: every file git reads as a path for rev-parse, remote, for-each-ref and
+  rev-list. As known, checked against git 2.53: a .git file (gitdir:), commondir, objects/info/alternates, config
+  include/includeIf and core.worktree, reftable/tables.list, and links anywhere in .git. Each is resolved inside the
+  export or refused; reftable repositories are refused outright (cl-14, reproduced). Weakest premise: the list is
+  what we know, not what git guarantees; a file a later git adds is a gap until it is listed in the header too.
 
 ## Verified by
 
