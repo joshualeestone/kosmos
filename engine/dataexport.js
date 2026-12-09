@@ -281,8 +281,11 @@ async function summary(input, deps) {
   // a gzip or a PDF with compressed streams, text over MAX_TEXT, anything still shaped like a credential). LEFT-OUT.txt names them.
   const notCounted = 'Compressed files (zip archives, many PDFs) outside Files and project folders, text files over ' + Math.round(parts(deps).snap.MAX_TEXT / 2 ** 20) + ' MB, and anything that still looks like a password or key are left out while the download is made; the list inside it names each one.';
   // kosmos#10157 item 2: checkouts whose history is only here (.git is never in the zip), so the page can say push first.
-  const repos = deps && deps.repos === false ? null : await historyOf(c, deps);
-  return { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge, repos };
+  const base = { ok: true, notCounted, roots, files, bytes, left: c.left, skipped: c.skipped.length + c.skippedExtra, tooBigFiles, tooLarge, repos: null };
+  if (deps && deps.repos === false) return base;
+  // The walk's answer, before the repositories check: a click's look needs only this (cl-3), so it does not wait for git.
+  if (deps && deps.onWalked) deps.onWalked(base);
+  return Object.assign({}, base, { repos: await historyOf(c, deps) });
 }
 
 /* The date as this computer's clock reads it (the file name and LEFT-OUT.txt), not UTC's. */
@@ -337,6 +340,13 @@ function leftOutText(left, skipped, masked, extra, when, asIs = [], repoLines = 
    file: a client gone while files are only being skipped (no put to fail) still stops the run. Resolves { files, skipped, masked } after the
    last byte; rejects when collect fails, put fails, or the zip would pass the format's limits. */
 async function writeExport(input, put, deps = {}) {
+  // A run that fails (a put that throws, the zip over a limit) stops the repositories check it started too (cl-3), as
+  // a client gone does: it reads aborted.
+  let failed = false;
+  const d = Object.assign({}, deps, { aborted: () => failed || !!(deps.aborted && deps.aborted()) });
+  try { return await writeExportRun(input, put, d); } catch (e) { failed = true; throw e; }
+}
+async function writeExportRun(input, put, deps) {
   const p = parts(deps);
   const c = await collect(input, deps);
   if (!c.ok) throw said(c.because);

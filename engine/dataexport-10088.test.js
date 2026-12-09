@@ -385,3 +385,48 @@ test('#10088: the roots go through the backup\'s own check first: a repeated or 
     assert.equal((await dataexport.summary(w.input)).ok, true, 'CONTROL: the same world with its own roots');
   } finally { w.done(); }
 });
+
+/* kosmos#10157 cl-3: a stand-in git that answers only when released, and records which checkout each call was for. */
+function heldGit() {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const asked = [];
+  const deps = { platform: 'linux', whichGit: () => '/stand-in/git', unsafeToOpen: () => null,
+    run: async (gitDir) => { asked.push(path.basename(path.dirname(gitDir))); await gate; return { out: undefined, failed: true }; } };
+  return { deps, asked, release };
+}
+function twoCheckouts(w) {
+  for (const n of ['one', 'two']) fs.mkdirSync(path.join(w.input.projectsDir, 'garden', n, '.git'), { recursive: true });
+}
+
+test('#10157 cl-3: the summary hands over its walk before the repositories check ends (a click\'s look waits for the walk only)', async () => {
+  const w = world();
+  try {
+    twoCheckouts(w);
+    const g = heldGit();
+    let walked = null;
+    const p = dataexport.summary(w.input, { onWalked: (s) => { walked = s; }, repohistory: g.deps });
+    for (let i = 0; i < 200 && !g.asked.length; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(g.asked.length, 'CONTROL: the repositories check began');
+    assert.ok(walked && walked.ok && walked.repos === null, 'the walk was not handed over while git was still running');
+    g.release();
+    const s = await p;
+    assert.ok(s.repos && s.repos.repos.length === 2, 'the full summary still carries the repositories');
+  } finally { w.done(); }
+});
+
+test('#10157 cl-3: a download that fails stops the repositories check it started; one that runs on checks every checkout (CONTROL)', async () => {
+  const w = world();
+  try {
+    twoCheckouts(w);
+    const g = heldGit();
+    await assert.rejects(dataexport.writeExport(w.input, async () => { throw new Error('the client went away'); }, { repohistory: g.deps }), /went away/);
+    g.release();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual(g.asked, ['one'], 'the check went on to the next checkout after the download failed');
+    const c = heldGit();
+    c.release();
+    await zipOf(w.input, { repohistory: c.deps });
+    assert.deepStrictEqual(c.asked.sort(), ['one', 'two'], 'CONTROL: a download that runs on checks both');
+  } finally { w.done(); }
+});

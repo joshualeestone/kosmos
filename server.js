@@ -7830,7 +7830,8 @@ let EXPORT_IN_FLIGHT = false;
 let EXPORT_IN_FLIGHT_T = '';   // the ticket (?t=) of the click whose download holds the place (button review 3)
 const EXPORT_REFUSED_T = new Set();   // tickets refused as busy (the last 16), so a late look still says so (reviews 4, 7)
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
-let EXPORT_LOOK = null;   // kosmos#10157: the same without the repositories check (the click's look), shared the same way
+let EXPORT_LOOK = null;
+let EXPORT_WALKED = null;   // kosmos#10157 cl-3: the running summary's walk alone, answered before its repositories check   // kosmos#10157: the same without the repositories check (the click's look), shared the same way
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
 /* Iteration 1: a client that stops reading would hold its response and an open file forever (Node sets no response
@@ -9581,7 +9582,14 @@ const server = http.createServer(async (req, res) => {
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }); return; }
     // A click's look already walking: the summary starts when it ends, so two walks never run at once (cl-2).
-    if (!EXPORT_SUMMARY) EXPORT_SUMMARY = Promise.resolve(EXPORT_LOOK).catch(() => {}).then(() => require('./engine/dataexport').summary(input)).finally(() => { EXPORT_SUMMARY = null; });
+    if (!EXPORT_SUMMARY) {
+      let walked;
+      EXPORT_WALKED = new Promise((resolve, reject) => { walked = { resolve, reject }; });
+      EXPORT_WALKED.catch(() => {});
+      EXPORT_SUMMARY = Promise.resolve(EXPORT_LOOK).catch(() => {}).then(() => require('./engine/dataexport').summary(input, { onWalked: walked.resolve }))
+        .then((s) => { walked.resolve(s); return s; }, (e) => { walked.reject(e); throw e; })
+        .finally(() => { EXPORT_SUMMARY = null; EXPORT_WALKED = null; });
+    }
     EXPORT_SUMMARY
       .then((s) => sendJson(res, s.ok ? 200 : 409, s))
       .catch(() => sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }));
@@ -9637,10 +9645,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (look) {
       // kosmos#10157 item 2: the click's own look needs only whether the zip can be made, so on its own it skips the
-      // repositories check (git). A summary already under way (the page's, with the repositories check) answers this look too, so the two never walk
-      // every folder at once (review 3); otherwise one without the check, shared the same way.
+      // repositories check (git). A summary already under way (the page's) answers this look with its walk, so the two never walk every
+      // folder at once (review 3); otherwise one without the check, shared the same way.
       if (!EXPORT_SUMMARY && !EXPORT_LOOK) EXPORT_LOOK = require('./engine/dataexport').summary(input, { repos: false }).finally(() => { EXPORT_LOOK = null; });
-      (EXPORT_SUMMARY || EXPORT_LOOK).then((s) => {
+      // A running summary answers with its walk alone, not after its repositories check (cl-3).
+      (EXPORT_WALKED || EXPORT_LOOK).then((s) => {
         if (!s.ok) { exportRefuse(s.because, 409); return; }
         if (s.tooLarge) { exportRefuse('this Kosmos holds ' + s.tooLarge, 413); return; }
         if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
