@@ -183,3 +183,9 @@ test('kosmos#10591: a group answer whose report cannot be read says so instead o
     const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
     assert.match(out.stdout + out.stderr, /its line for each agent could not be read/);
   }));
+
+test('kosmos#10591: a stray comma around one name sends to that one agent, not a list', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"delivery":{"state":"placed","id":"m7"}}', async (port, seen) => {
+    await runCli(['msg', 'leo, ', 'held'], envFor(port));
+    assert.equal(seen[0].to, 'leo');
+  }));
