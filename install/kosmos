@@ -3340,6 +3340,7 @@ cmd_msg() {
 ${_grep//\\n/
 }
 KOSMOS_GROUP_LINES
+      [ -n "$_grep" ] || say "  (Kosmos answered, but its line for each agent could not be read: kosmos msg --status on each agent's id, or ask them.)"
       case "$_grep" in *'(m'[0-9]*) say "kosmos msg --status takes each agent's own id, shown in parentheses above." ;; esac
       case "$_gout" in
         all) exit 0 ;;

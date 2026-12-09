@@ -177,3 +177,9 @@ test('kosmos#10591: an agent named error in a group answer is a line, not a refu
     assert.doesNotMatch(said, /refused that request/);
     assert.match(said, /error: placed \(m42\)/);
   }));
+
+test('kosmos#10591: a group answer whose report cannot be read says so instead of printing nothing', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard({ group: { id: 'm40', outcome: 'all', report: 'mara: placed (m41)', extra: 1 } }, async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.match(out.stdout + out.stderr, /its line for each agent could not be read/);
+  }));
