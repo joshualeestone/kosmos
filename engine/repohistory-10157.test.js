@@ -549,3 +549,32 @@ test('cl-4: a repository with no remote and more than 200 branches is counted wh
   const some = await rh.checkOne('/x/.git', ask(true), new Set());
   assert.equal(some.cut, true, 'CONTROL: with a remote, the per-branch counts are cut at 200');
 });
+
+test('cl-5: a .git too large for its share of the time is said as not checked, and the repositories after it are still checked', async () => {
+  const names = ['cl5-big', 'cl5-b', 'cl5-c'];
+  for (const n of names) repo(n, 1);
+  let clock = 0;
+  const seen = [];
+  const deps = {
+    budgetMs: 3000, now: () => clock, platform: 'linux', whichGit: () => '/stand-in/git',
+    unsafeToOpen: async (gitDir, fsImpl, timeLeft) => {
+      const name = path.basename(path.dirname(gitDir));
+      seen.push(name);
+      if (name === 'cl5-big') { while (timeLeft() > 0) clock += 100; return rh.OUT_OF_TIME; }
+      return 'refused for the test';
+    },
+  };
+  const got = await check(skippedFor(...names), 0, ROOTS, deps);
+  assert.deepEqual(seen, names, 'a repository after the large one was never checked');
+  assert.match(got.repos[0].error, /too large to check in the time there was/);
+  assert.ok(clock < 3000, `the large .git spent ${clock} of 3000 ms`);
+});
+
+test('cl-5: the partial-clone refusal reads the key names only; a branch named with the word is not refused (CONTROL: the keys are)', async () => {
+  const roots = [path.join(BASE, 'root')];
+  const co = repo('cl5-word', 1);
+  git(co, 'config', 'branch.promisor-fix.merge', 'refs/heads/promisor-fix');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'a branch named promisor-fix was refused');
+  git(co, 'config', 'extensions.partialClone', 'origin');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), 'it is a partial clone (part of its history is fetched when needed)');
+});
