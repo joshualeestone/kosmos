@@ -304,6 +304,13 @@ function main(argv, deps) {
        one PermissionRequest hook, engine/agentpermission.js). Asked per launch, like the browser; never throws. */
     const permission = d.agentPermission || (() => require('./agentpermission').ensureSettings());
     spec.permissionSettings = () => permission();
+    /* kosmos#10589: the chat plugin decided for this agent at every launch, as the Mac pane does (engine/agentchat.js):
+       its own settings file with the plugin OFF and DISCORD_STATE_DIR on Kosmos's empty chat folder. No home is passed,
+       so the own-bot arm (a ~/.claude/channels/discord-<name> folder, and --channels) is never taken here: no Windows
+       agent has its own chat bot, and the streaming launch has no way to deliver chat messages as turns. A test that
+       injects agentPermission without agentChat gets no chat step, so it writes nothing new. */
+    if (d.agentChat) spec.agentChat = d.agentChat;
+    else if (!d.agentPermission) spec.agentChat = () => require('./agentchat').launchFor({ session: spec.name });
   }
   /* Gemini and Grok are per-turn on Windows too (engine/win32keyed.js), so they take the
      codex loop, which picks their turn by `spec.runner`. */
@@ -1086,6 +1093,7 @@ function superviseStreaming(spec, opts) {
       /* The agent's own browser: main() sets it, as a function asked per launch. */
       mcpConfig: s.mcpConfig,
       permissionSettings: s.permissionSettings,   // #5406, asked per launch like mcpConfig
+      agentChat: s.agentChat,   // kosmos#10589: its chat settings and folder, asked per launch the same way
       /* 🔑 THE RETURN, NOT A BIRTH. Once we know the id, every later start is a
          resume: same conversation, same id, and NOTHING new recorded. A start
          that minted a fresh id each time would file a second ownership row per

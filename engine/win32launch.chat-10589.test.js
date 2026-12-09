@@ -1,0 +1,132 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#10589: a Windows Claude agent launches with the chat plugin decided for it, as the Mac pane does since
+ * kosmos#10565 (bin/agent-supervisor.sh): its own settings file with the plugin OFF, and DISCORD_STATE_DIR on Kosmos's
+ * empty chat folder. Before, it got only the shared permission file and no DISCORD_STATE_DIR, so a plugin the person's
+ * account turns on ran on the account's default chat folder, which is another bot's.
+ *
+ * Driven through main() (the one production wiring) with only the spawn faked, so the real agentchat.launchFor writes
+ * its real file into this sandbox. main() runs on any host (only its spawn is Windows-shaped).
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'win32chat-10589-')));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify({ projects: {} }));
+process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = path.join(SANDBOX, 'settings.json');
+// A folder inherited from whatever started the board: the launch must replace it, never pass it through.
+process.env.DISCORD_STATE_DIR = path.join(SANDBOX, 'inherited-chat-folder');
+
+const sup = require('./win32supervisor');
+const launcher = require('./win32launch');
+const agentchat = require('./agentchat');
+
+test.after(() => {
+  sup.setLiveReader(null);
+  launcher.setSpawn(null);
+  try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
+});
+
+function workdir(name) {
+  const d = path.join(SANDBOX, 'work', name);
+  fs.mkdirSync(d, { recursive: true });
+  return fs.realpathSync(d);
+}
+function fakeChild() {
+  const c = new EventEmitter();
+  c.stdin = { destroyed: false, write() {}, end() { this.destroyed = true; } };
+  return c;
+}
+const envValue = (env, name) => { const k = Object.keys(env).find((x) => x.toUpperCase() === name); return k === undefined ? undefined : env[k]; };
+const settingsArg = (argv) => (argv.includes('--settings') ? argv[argv.indexOf('--settings') + 1] : null);
+
+/* main() for one agent, with only the spawn, the host watch and the process hooks faked. */
+function start(name, runner, deps) {
+  const spawned = [];
+  launcher.setSpawn((bin, argv, opts) => { const c = fakeChild(); c.pid = 4300 + spawned.length; spawned.push({ argv, env: opts.env }); return c; });
+  sup.setLiveReader(() => []);
+  const handle = sup.main([name, workdir(name), '-', '-', runner], Object.assign({
+    watchHost: () => ({ stop() {} }),
+    exitLater: () => {},
+    hostAlive: () => true,
+    agentBrowserModule: { launchConfig: () => 'browser-config.json' },
+    presence: () => ({ stop() {} }),
+    onProcess: () => {},
+  }, deps || {}));
+  return { handle, spawned };
+}
+
+test('kosmos#10589 a Windows Claude agent launches with the chat plugin off and Kosmos\'s empty chat folder', () => {
+  const { handle, spawned } = start('chatoff', 'claude');
+  try {
+    assert.equal(spawned.length, 1, 'main() started one agent');
+    const file = settingsArg(spawned[0].argv);
+    assert.equal(file, agentchat.agentSettingsPath('chatoff'), 'the agent\'s own settings file, not the shared permission file');
+    const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(settings.enabledPlugins[agentchat.PLUGIN], false, 'the chat plugin is turned off for this agent');
+    assert.ok(settings.hooks && settings.hooks.PermissionRequest, 'and the permission hook is still in it (#5406)');
+    assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), agentchat.noBotDir(), 'the plugin is pointed at Kosmos\'s empty chat folder');
+    assert.ok(!spawned[0].argv.includes('--channels'), 'no chat messages are delivered as turns on Windows');
+  } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
+});
+
+test('kosmos#10589 the own-bot arm is never taken on Windows: a discord-<name> folder with a token changes nothing', () => {
+  const own = path.join(process.env.AGENT_WORKFORCE_HOME, '.claude', 'channels', 'discord-chatown');
+  fs.mkdirSync(own, { recursive: true });
+  fs.writeFileSync(path.join(own, '.env'), 'DISCORD_BOT_TOKEN=x\n');
+  const { handle, spawned } = start('chatown', 'claude');
+  try {
+    const settings = JSON.parse(fs.readFileSync(settingsArg(spawned[0].argv), 'utf8'));
+    assert.equal(settings.enabledPlugins[agentchat.PLUGIN], false);
+    assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), agentchat.noBotDir());
+  } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
+});
+
+test('kosmos#10589 control: a seam that injects only agentPermission keeps the old launch (shared file, folder untouched)', () => {
+  const { handle, spawned } = start('chatseam', 'claude', { agentPermission: () => 'perm.json' });
+  try {
+    assert.equal(settingsArg(spawned[0].argv), 'perm.json');
+    assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), process.env.DISCORD_STATE_DIR,
+      'without a chat step nothing sets the folder (this is the gap the default closes)');
+  } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
+});
+
+test('kosmos#10589 an injected agentChat is what the launch uses, settings and folder both', () => {
+  const asked = [];
+  const { handle, spawned } = start('chatinj', 'claude', {
+    agentPermission: () => 'perm.json',
+    agentChat: () => { asked.push(1); return { settings: 'chat.json', paneState: 'C:\\K\\no-chat-bot' }; },
+  });
+  try {
+    assert.equal(asked.length, 1, 'asked once per launch');
+    assert.equal(settingsArg(spawned[0].argv), 'chat.json', 'the chat file stands in for the permission file');
+    assert.equal(envValue(spawned[0].env, 'DISCORD_STATE_DIR'), 'C:\\K\\no-chat-bot');
+  } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
+});
+
+test('kosmos#10589 chatFor: Claude only, and a chat step that throws or gives no folder leaves the launch as before', () => {
+  const c = { settings: 's.json', paneState: 'p' };
+  assert.deepEqual(launcher.chatFor({ runner: 'claude', agentChat: () => c }), c);
+  assert.deepEqual(launcher.chatFor({ agentChat: () => c }), c, 'no runner is a Claude launch, as argvFor reads it');
+  assert.equal(launcher.chatFor({ runner: 'codex', agentChat: () => c }), null, 'not for codex');
+  assert.equal(launcher.chatFor({ runner: 'claude', agentChat: () => { throw new Error('x'); } }), null);
+  assert.equal(launcher.chatFor({ runner: 'claude', agentChat: () => ({ settings: 's.json' }) }), null);
+  assert.equal(launcher.chatFor({ runner: 'claude' }), null);
+});
+
+test('kosmos#10589 childEnv: the chat folder replaces an inherited one in any spelling, and is untouched without one', () => {
+  const set = launcher.childEnv({ discord_state_dir: 'C:\\inherited' }, 'tok', null, null, 'claude', { chatStateDir: 'C:\\K\\no-chat-bot' });
+  assert.deepEqual(Object.keys(set).filter((k) => k.toUpperCase() === 'DISCORD_STATE_DIR').map((k) => set[k]), ['C:\\K\\no-chat-bot'],
+    'one key, the new value');
+  const kept = launcher.childEnv({ DISCORD_STATE_DIR: 'C:\\inherited' }, 'tok', null, null, 'claude', {});
+  assert.equal(kept.DISCORD_STATE_DIR, 'C:\\inherited', 'CONTROL: no chat folder given, nothing changed');
+});
