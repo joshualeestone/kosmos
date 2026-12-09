@@ -93,8 +93,9 @@ test('two agents on one task stop waking each other past the pair limit; a third
   assert.equal(capped(await say('bob', loopTask, 'still blocked from my side'), 'amy'), true, 'bob still woke amy');
   // A third assignee is a different pair, both ways, however long the loop runs (the report's case: the loop must not
   // silence a quiet colleague). Run the loop on well past the limit first.
-  for (let i = 0; i < cap; i += 1) await say(i % 2 ? 'bob' : 'amy', loopTask, `looping on, ${i}`);
-  assert.equal(capped(over, 'cleo'), false, 'cleo, a third assignee, was held by the other pair');
+  let lastLoop = [];
+  for (let i = 0; i < cap; i += 1) lastLoop = await say(i % 2 ? 'bob' : 'amy', loopTask, `looping on, ${i}`);
+  assert.equal(capped(lastLoop, 'cleo'), false, 'cleo, a third assignee, was held by the looping pair');
   const fromCleo = await say('cleo', loopTask, 'one question from cleo');
   assert.equal(capped(fromCleo, 'amy') || capped(fromCleo, 'bob'), false, 'cleo could not wake the looping pair');
   const toCleo = await say('amy', loopTask, 'amy answers cleo');
