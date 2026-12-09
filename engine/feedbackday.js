@@ -131,7 +131,11 @@ function taskChanges(files, readTask, names, date, dateKey) {
       if (!r || !names.some((n) => byAgent(r, n)) || !onDay(r.at, date, dateKey)) continue;
       // kosmos#10424: a close as replaced, or as never run, says which (the task's activity words them "Closed as
       // replaced by task N" and "Closed without running"). A close marked so later keeps its row's own kind.
-      const kind = r.kind !== 'closed' ? r.kind : Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.notRun === true ? 'closed as not run' : r.kind;
+      // kosmos#10592: a review says its outcome, so a day of review reads as review ("reviewed: approved"), not as a change.
+      const reviewed = r.outcome === 'approved' ? 'reviewed: approved' : r.outcome === 'changes' ? 'reviewed: changes asked'
+        : r.outcome === 'finding' ? 'reviewed: a finding' : 'reviewed';
+      const kind = r.kind === 'reviewed' ? reviewed
+        : r.kind !== 'closed' ? r.kind : Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.notRun === true ? 'closed as not run' : r.kind;
       if (typeof kind === 'string' && !kinds.includes(kind)) kinds.push(kind);
     }
     if (kinds.length) out.push({ project, number, kinds });

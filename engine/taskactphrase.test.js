@@ -38,6 +38,9 @@ const EVENTS = [
   { kind: 'edited', person: true, fromTitle: 'Fix login', title: 'Fix login on iPhone' }, { kind: 'edited', by: 'mara-discord', detail: 'new words' },
   { kind: 'edited', by: 'leo-discord', fromTitle: 'a', title: 'b', fromDetail: 'x', detail: null, detailCleared: true }, { kind: 'edited', fromTitle: 'a', title: 'b' }, { kind: 'edited' },
   { kind: 'check-reported', by: 'mara-discord', check: 2, met: true, how: 'node --test, 40 of 40' }, { kind: 'check-reported', check: 1, met: false },   // #8464
+  // kosmos#10592: a review, with each field and with none; an outcome nobody knows says only that it was reviewed.
+  { kind: 'reviewed', by: 'mara-discord', outcome: 'approved' }, { kind: 'reviewed', by: 'leo-discord', outcome: 'changes', scope: 'the export step', version: 'abc1234', fingerprint: 'sha256:' + 'a'.repeat(64), note: 'the totals are off' },
+  { kind: 'reviewed', outcome: 'finding', note: 'one more' }, { kind: 'reviewed', by: 'mara-discord', outcome: 'other' },
   { kind: 'check-reported', by: 'mara-discord', check: 2, met: false, how: 'no box', movedTo: 5 }, { kind: 'check-reported', check: 1, met: false, how: 'no box.', movedTo: 7 },   // #8668: both joins
   { kind: 'hold-set', via: 'agent' }, { kind: 'hold-set' },
   // kosmos#7184: #7180's held-for words, which the page did not know (the parity held only because no fixture had them).
