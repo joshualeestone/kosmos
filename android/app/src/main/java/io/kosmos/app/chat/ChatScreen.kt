@@ -1300,7 +1300,9 @@ private fun CopyMenu(
                 Chat.MenuItem.COPY -> listOf(CustomAccessibilityAction(Chat.copyTextAction) { copy(); true })
             }
         }
-        content(actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items)), actionsOf(Chat.cardItems(items)))
+        // Card actions only for file cards ([atPress]); a text row has no cards and drops them (filemenu review NIT).
+        content(actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items)),
+            if (atPress) actionsOf(Chat.cardItems(items)) else emptyList())
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (offered) {
             val shownMenu: @Composable () -> Unit = {
