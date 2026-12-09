@@ -1911,8 +1911,11 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   /* #7893: the flag is part of the match. Unlike a room post (where a copy differing only in a flag is the same post
      again), the same words resent WITHOUT --no-reply after an FYI is the sender changing their mind: folding it would
      leave the recipient holding only the FYI form, with no command to answer. */
+  /* kosmos#10591: a copy of a group folds only into the same group's copy (a copy of another group, or a message to one,
+     with the same words is a different message: the group's record must name every agent it reached). */
+  const groupId = group ? group.id : null;
   const sameMsg = recentSameSend(log, at, (r) => r.kind === 'message' && r.from === from && r.to === toName && r.text === cleaned && (r.in_reply_to || null) === replyTo
-    && (r.replyExpected === false) === (replyExpected === false));
+    && (r.replyExpected === false) === (replyExpected === false) && (r.group || null) === groupId);
   /* #5805 slice 2a: the same send again while its first copy is still kept for an agent out of usage answers with
      that copy's held receipt; nothing is kept twice. */
   if (sameMsg && sameMsg.state === HELD_STATE) {
@@ -1933,7 +1936,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   if (sameMsg && sameMsg.state !== HELD_STATE && quietSince(log, sameMsg, (r) => r.kind === 'message' && ((r.from === toName && r.to === from) || (r.from === from && r.to === toName)))) return { state: sameMsg.state, because: sameMsg.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null, id: sameMsg.id, at: sameMsg.at, duplicate: true, ...(sameMsg.queued === true ? { queued: true } : {}) };
   /* #7893 round 2: the flag is in the key too, so the kept-copy fold (keptEarly) and the in-flight twin keep an FYI and
      its answer-wanted resend apart, as the recentSameSend match above does. */
-  const msgKey = sendKey('message', from, toName + '\u0000' + (replyTo || '') + (replyExpected === false ? '\u0000fyi' : ''), cleaned);
+  const msgKey = sendKey('message', from, toName + '\u0000' + (replyTo || '') + (replyExpected === false ? '\u0000fyi' : '') + (groupId ? '\u0000group ' + groupId : ''), cleaned);
   // Only the async path waits on an in-flight twin: a synchronous caller (send) expects a receipt, not a promise.
   const msgTwin = deliverToPane !== chat.deliver ? inFlightTwin(msgKey) : null;
   if (msgTwin) return msgTwin.then(asDuplicate);
@@ -2420,7 +2423,8 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
 /* kosmos#10591: a group send in flight, by sender and send id, so the same send arriving again before the first has
    finished gets the first one's answer, never a second group (whose copies would not fold into the first's). Today the
    repeat lookup and the group row's write run in one synchronous step, so a second send already finds the row; this
-   keeps that true if an await ever lands between them (the concurrent-send test fails with such a gap and no map). */
+   keeps that true if an await ever lands between them (the concurrent-send test fails with such a gap and no map).
+   Keyed on sender and send id only: the Mac CLI makes the send id from the names and the words. */
 const GROUPS_IN_FLIGHT = new Map();
 async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
@@ -2451,13 +2455,16 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
   if (!ENVELOPE_NAME.test(from)) return { refused: 'this agent\u2019s own name contains characters that would break the message envelope, so we will not send under it' };
   const names = [];
   const named = [];
+  const asked = [];   // the names as typed (trimmed), which a repeat of the same send matches on
   for (const raw of to) {
     if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
     const typed = raw.trim();
     if (!typed) continue;
     if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name ' + typed.slice(0, 64).replace(/[^A-Za-z0-9._ -]/g, '?') + ' has characters no agent name has, so nothing was sent' };
+    asked.push(typed);
     const card = chat.resolveCard(roster, typed);
-    const resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
+    let resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
+    if (resolved && !ENVELOPE_NAME.test(resolved)) resolved = null;   // never written into another copy's envelope
     const key = resolved || typed;
     if (key === from) continue;   // naming yourself adds nobody: a note to yourself does not need the wire
     if (names.includes(key)) continue;   // the same agent named twice (or by two spellings) is one copy
@@ -2478,13 +2485,15 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
   const sid = sendIdOk(sendId) ? sendId : null;
   const rec = record();
   if (!rec.ok) return { refused: 'we could not read the message record, so nothing was sent' };
-  /* The same send again is the same sender, send id, words and names; a send id that comes back with other words or
-     names is a new group, never the old one's names with the new words. */
+  /* The same send again is the same sender, send id, words and names AS TYPED (a name that resolves only on the retry
+     still matches); a send id that comes back with other words or names is a new group, never the old one's names
+     with the new words. */
   const cleanedText = chat.cleanMessage(text);
+  const askedKey = asked.join('\u0000');
   let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
-    && r.text === cleanedText && Array.isArray(r.to) && r.to.join('\u0000') === names.join('\u0000')) : null;
+    && r.text === cleanedText && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
   if (!row) {
-    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, text: cleanedText, at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
+    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
     appendLog(row);
   }
   const group = { id: row.id, named };
@@ -2492,7 +2501,8 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
   for (const name of row.to) {
     // One copy per turn of the event loop, so the board answers other requests between them (#4765 review 1).
     await new Promise((r) => setImmediate(r));
-    pending.push(sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group }, roster)
+    // Started inside a promise, so a synchronous throw is this copy's own line, never the whole group's.
+    pending.push(Promise.resolve().then(() => sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group }, roster))
       .catch((e) => ({ state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway (' + String((e && e.message) || e) + '), so it may have been typed', id: null, at: new Date().toISOString() })));
   }
   const settled = await Promise.all(pending);
