@@ -55,3 +55,9 @@ server.js all three fail ("the note past the limit still woke bob"; measured aga
 - Not tested, deliberately: a recipient added with --to (it is in the same recipient list and takes the same branch),
   and a paneless sender whose stored name differs from its key (the count folds every name by store.safeKey, the
   key agents are filed under; two different agents cannot share one).
+
+## Calls made during review (round 4)
+- Scope, stated: the cap covers agents Kosmos can name (an agent token, or a pane it knows). A caller that claims the
+  screen is taken as the person, and one nobody could name is no pair, so neither is counted or held; the same
+  posture as the per-agent limit (#9936). The reported incident was two named agents, which this covers.
+- Already decided in round 2, not reopened: a pair mostly writing to a third agent can be held after 20 notes.
