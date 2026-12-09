@@ -28,7 +28,9 @@ const SUP = fs.readFileSync(path.join(__dirname, '..', 'bin', 'agent-supervisor.
 const grab = (name) => (SUP.match(new RegExp(`\\n${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`)) || [''])[0];
 const FNS = grab('pane_path_of_env') + grab('tmux_new_session') + grab('_phys_dir') + (SUP.match(/\n_path_left_out\(\) \{[^\n]*\}\n/) || [''])[0] + grab('abs_path_only');
 // The supervisor's block, from PERM_ARGS=() to the end of its if/elif/fi.
-const BLOCK = (SUP.match(/\n    PERM_ARGS=\(\)\n    CHAT_ARGS=\(\)\n[\s\S]*?\n    fi\n/) || [''])[0];
+const BLOCK = (SUP.match(/\n    PERM_ARGS=\(\)\n    CHAT_ARGS=\(\)\n[\s\S]*?\n(?=    if \[ -n "\$MODEL" \]; then\n)/) || [''])[0];
+// The supervisor's own helper the block calls to drop a launch secret.
+const REMOVE_SECRET = (SUP.match(/\n  remove_launch_secret\(\) \{\n[\s\S]*?\n  \}\n/) || [''])[0];
 
 const SOCK = path.join(SB, 't.sock');
 const CLEAN = { PATH: '/usr/bin:/bin', HOME: SB };
@@ -65,11 +67,11 @@ fs.writeFileSync(FAKE, '#!/bin/sh\nout="$KOSMOS_TEST_OUT"\n{ printf "%s\\n" "${D
 // Runs the supervisor's block for <session> under <home> (node: the node it runs the shim with), then its launch line.
 // Returns { state, argv, settings, chatArgs }.
 let n = 0;
-function launch(session, home, node) {
+function launch(session, home, node, eng) {
   const name = `c${++n}`;
   const out = path.join(SB, `${name}.out`);
   const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(-e ${JSON.stringify('KOSMOS_TEST_OUT=' + out)})\nSESSION=${JSON.stringify(session)}\n`
-    + `_eng=${JSON.stringify(__dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=()\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\nSECRET_ENV=(DISCORD_BOT_TOKEN=door-token OTHER_KEY=k)\n`
+    + `${REMOVE_SECRET}\n_eng=${JSON.stringify(eng || __dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=()\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\nSECRET_ENV=(DISCORD_BOT_TOKEN=door-token OTHER_KEY=k)\n`
     + `launch_pane() { printf '%s\\n' "\${SECRET_ENV[@]%%=*}" > ${JSON.stringify(out + '.secrets')}; tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} "$@"; }\n${BLOCK}\n${LAUNCH}\n`;
   execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, AGENT_WORKFORCE_DATA: DATA } });
   const until = Date.now() + 5000;
@@ -90,6 +92,7 @@ const hasHook = (file) => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8'
 
 test('the supervisor still carries the block this file runs', () => {
   assert.ok(BLOCK.includes('agent-chat-config.js') && BLOCK.includes('DISCORD_STATE_DIR='), 'the chat block is gone from the supervisor');
+  assert.ok(BLOCK.includes('agent-permission-config.js') && REMOVE_SECRET, 'the permission fallback or remove_launch_secret is gone');
   assert.ok(LAUNCH, 'the claude launch line with --model is not where this test expects it');
   const launches = SUP.split('\n').filter((l) => /launch_pane .*"\$CLAUDE" \$\{MCP_ARGS/.test(l));
   assert.equal(launches.length, 2, 'the two claude launch lines are not where this test expects them');
@@ -167,4 +170,14 @@ test('with no permission hook to copy (a node path the hook cannot be run from),
   assert.equal(perm.settingsText({ node: '/no$such/node' }), null, 'fixture: this node path still yields a hook; the arm under test never runs');
   assert.equal(r.settings, file);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { enabledPlugins: { [chat.PLUGIN]: false } });
+});
+
+test('the chat shim fails but the permission shim runs: the launch still gets the permission file, and no --channels', { skip: SKIP }, () => {
+  const eng = fs.mkdtempSync(path.join(SB, 'eng-'));
+  fs.writeFileSync(path.join(eng, 'agent-chat-config.js'), 'process.exit(0);\n');
+  fs.writeFileSync(path.join(eng, 'agent-permission-config.js'), `require(${JSON.stringify(path.join(__dirname, 'agent-permission-config.js'))});\n`);
+  const r = launch('leo', homeWith('leo', true), process.execPath, eng);
+  assert.equal(r.settings, perm.settingsPath(), 'the permission hook was lost when the chat shim gave nothing');
+  assert.equal(r.chatArgs, '');
+  assert.equal(r.state, '');
 });

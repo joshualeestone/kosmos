@@ -89,3 +89,11 @@ old launcher had a bot folder but no --channels.
 - The door token is dropped exactly when the launch gets --channels (the own-folder arm), keyed on CHAT_ARGS.
 - Left: a per-agent settings file that exists but cannot be read would stop claude (mode 0600, written by the same
   user that runs claude); customers' release-note line goes in the PR body for the release notes.
+
+## Review iteration 6 decisions
+- When the chat shim gives no settings file (it could not run, or an older engine has none), the launch now falls back
+  to the shared permission file, so the #5406 hook is never lost because of this change. Test: a chat shim that prints
+  nothing, beside a real permission shim, still gets the permission file and no --channels.
+- The door token is dropped with the supervisor's own remove_launch_secret, not a second copy of its loop.
+- Left: two agents whose names differ only by case share a settings file on a case-insensitive disk; agent names are
+  plain lowercase on every path that creates one.

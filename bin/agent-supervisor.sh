@@ -2040,16 +2040,12 @@ if [ -z "$adopt" ]; then
       # The chat plugin takes DISCORD_BOT_TOKEN from its environment before its folder's .env, so a token pasted
       # into Kosmos's Discord door (secrets/env, every pane's launch secrets) would run this agent as the door's bot.
       # An agent with its own folder (the one that gets --channels) is handed no door token.
-      if [ "${#CHAT_ARGS[@]}" -gt 0 ]; then
-        _kept=()
-        for _s in ${SECRET_ENV[@]+"${SECRET_ENV[@]}"}; do
-          case "$_s" in DISCORD_BOT_TOKEN=*) ;; *) _kept+=("$_s") ;; esac
-        done
-        SECRET_ENV=(${_kept[@]+"${_kept[@]}"})
-        unset _kept _s
-      fi
+      if [ "${#CHAT_ARGS[@]}" -gt 0 ]; then remove_launch_secret DISCORD_BOT_TOKEN; fi
       unset _line _perm _chat_state
-    elif [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
+    fi
+    # The permission file alone when the chat shim gave no settings file (it could not run, or an older engine has
+    # none); that path sets no DISCORD_STATE_DIR when the chat shim is missing.
+    if [ "${#PERM_ARGS[@]}" -eq 0 ] && [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _perm="$("$NODE_BIN" "$_eng/agent-permission-config.js" 2>/dev/null || true)"
       case "$_perm" in /*) if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;; esac
       unset _perm
