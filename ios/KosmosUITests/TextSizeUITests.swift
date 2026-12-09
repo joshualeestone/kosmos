@@ -206,21 +206,16 @@ final class TextSizeUITests: XCTestCase {
     private func message(_ app: XCUIApplication, _ n: Int) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Message \(n) of 260")).firstMatch
     }
-    /* kosmos#10404: slow drags of at most a third of the screen, never a fling. A fling (swipeDown) could carry the
-       list ten messages past the one asked for, and a search that only ever went toward older messages then never
-       came back to it. Once the message is in the list's tree its own place says which way to go, so an overshoot
-       is undone by the next drag; until then each drag goes toward older messages, a short enough step that the
-       lazy list builds the message before the list passes it. */
+    /* kosmos#10404: slow drags of at most a third of the screen, never a fling (on a slow runner a fling carried the
+       list ten messages past the one asked for). The row's own frame aims the drag once it has one. */
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
-        for _ in 0..<40 where !m.isHittable {
-            // A row with no frame yet is treated as not found; one already at the middle but not hittable (under
-            // something) is moved half a step, so no drag is a bare press that moves nothing.
-            let placed = m.exists && !m.frame.isEmpty
-            var dy = placed ? max(-step, min(step, win.midY - m.frame.midY)) : step
-            if abs(dy) < 20 { dy = step / 2 }
+        for _ in 0..<25 where !m.isHittable {
+            let f = m.exists ? m.frame : .zero
+            let dy = f.isEmpty ? step : max(-step, min(step, win.midY - f.midY))
+            if abs(dy) < 20 { Thread.sleep(forTimeInterval: 0.5); continue }   // at the middle already: look again, no drag
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
