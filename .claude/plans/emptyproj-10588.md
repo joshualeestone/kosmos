@@ -70,3 +70,9 @@ Blind review (Opus, the whole branch): page path, iPhone app, guided setup, prob
 - New arm in render-teamcreate-4557 (#10588): the check refuses, two presses ask for no project and make no member,
   the board holds no new project, the sentence shows in the step, Create and the names stay open. Green in chromium
   and webkit.
+
+#### Iteration 4
+Blind review (Sonnet, the whole branch): CLEAN. Its one note, that a throw inside the probe fails open (the lead's
+create asks again, and a project would be left in that case), is the deliberate fail-open recorded under Decisions.
+Also run: render-marketplace-10403 185/185; CI's selector picks guided setup and the team step (changed), plus
+render-allagents-4812, render-avatar-bundle-9672 and render-otheraccounts-6178 for server.js.
