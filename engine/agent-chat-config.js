@@ -2,7 +2,7 @@
 'use strict';
 /*
  * kosmos#10565: print one Claude agent launch's chat settings for bin/agent-supervisor.sh, which runs this with Kosmos's
- * own node in place of agent-permission-config.js. Up to three lines, each only when it applies:
+ * own node in place of agent-permission-config.js. Up to four lines, each only when it applies:
  *   settings=<path>   pass with --settings (the permission hook, and the chat plugin on or off for this agent)
  *   state=<path>      the chat state folder for DISCORD_STATE_DIR: the agent's own, or Kosmos's empty one
  *   channels=<value>  pass with --channels

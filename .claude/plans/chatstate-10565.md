@@ -3,8 +3,8 @@
 ## Finished looks like
 A Kosmos-made Claude agent whose old launcher gave it its own chat bot starts with that bot's state folder
 (DISCORD_STATE_DIR) and with --channels plugin:discord@claude-plugins-official; one with no bot of its own starts with
-the chat plugin off and no chat folder in its pane, never the default folder and never one left in the tmux server's
-environment. Tested from a real pane on a private tmux server whose own environment names another bot's folder.
+the chat plugin off and Kosmos's own empty chat folder in its pane, never the default folder and never one left in the
+tmux server's environment. Tested from a real pane on a private tmux server whose own environment names another bot's folder.
 
 ## Call made
 Decide it at every launch from the agent's own folder, ~/.claude/channels/discord-<name> holding a .env (the bot token):
@@ -26,9 +26,9 @@ not measured, and measuring it would start a session on the main bot's folder).
 1. The folder name convention, discord-<agent name>. An agent whose bot folder is named differently (the main bot's
    folder is plain "discord") gets the plugin off. Moving the main bot (Splinter) to a Kosmos job would need its own
    rule; that move is not this card (#9535 decides moves).
-2. If the per-agent file cannot be written, the launch falls back to the shared permission file, so the plugin stays on
-   for that launch (an agent that starts beats one that does not). An agent without its own folder still gets an empty
-   DISCORD_STATE_DIR; one with its own folder still gets that folder.
+2. If the per-agent file cannot be written, the launch falls back to the shared permission file, so the plugin is left
+   as the account sets it for that launch (an agent that starts beats one that does not), and the supervisor logs it.
+   An agent without its own folder still gets Kosmos's empty chat folder; one with its own folder still gets that one.
 3. Windows (win32launch) is not changed: no Windows agent has its own chat bot today.
 
 ## What would change my mind
@@ -116,3 +116,11 @@ old launcher had a bot folder but no --channels.
 - The empty DISCORD_STATE_DIR on a failed shim is kept: unset would let a folder in the server's environment through.
 - Customers: the release-note line (agents without a bot folder of their own no longer load the Discord plugin) goes in
   the PR body.
+
+## Review iteration 9 decisions
+- Wording only: the plan's opening lines now match the code (Kosmos's empty folder, not an empty value); the shim header
+  counts four lines; launchFor's comment names fallback. A name that is not plain no longer reports fallback (its log
+  line would have blamed a write).
+- The customer-scope point repeats iteration 1's decision; it goes in the PR body.
+- Validation note: the run for iteration 7's commit finished after iteration 8's commit and recorded a pass under that
+  tree's hash (the commit-during-a-run false green). It was not trusted; this commit's run is a full one.
