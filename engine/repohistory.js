@@ -492,18 +492,17 @@ function maskName(name) {
 
 /* One plain sentence per repository, for LEFT-OUT.txt. */
 function sentence(r) {
-  if (r.error) return `${r.stored}: could not be checked (${r.error}); push it to be sure`;
-  if (!r.remote) return `${r.stored}: it has no remote, so all of its history (${plural(r.total, 'commit', 'commits')}) is only on this computer`;
-  const which = r.branches.map((b) => `${maskName(b.name)} (${plural(b.commits, 'commit', 'commits')})`).join(', ');
-  return `${r.stored}: these branches have commits its remote may not have: ${which}. A branch already merged on GitHub as one squashed commit shows here too; if so, it is safe`;
+  if (r.error) return `${r.stored}: could not be checked (${r.error}); ask its agent to send its history to GitHub to be sure`;
+  if (!r.remote) return `${r.stored}: it is not linked to GitHub or anywhere else, so all of its history (${plural(r.total, 'change', 'changes')}) is only on this computer`;
+  const which = r.branches.map((b) => `${maskName(b.name)} (${plural(b.commits, 'change', 'changes')})`).join(', ');
+  return `${r.stored}: these branches may have changes not sent yet: ${which}. A branch GitHub already took in as one combined change shows here too; if so, it is safe`;
 }
 
 /* The section for LEFT-OUT.txt, ending with a blank line, or nothing when there is nothing to say. */
 function leftOutLines(result) {
   if (!result || (!result.repos.length && !result.incomplete)) return [];
-  const lines = ['The files of your code folders are in this download, but not their saved history (.git). If you are moving off',
-    'this computer, first send the history of these to GitHub, or wherever they live (push them); the agent that works in',
-    'each one can do it for you:'];
+  const lines = ['This download has your code folders\' files, but not their history of changes (the .git folder). If you are',
+    'moving off this computer, ask the agent in each folder below to send its history to GitHub first:'];
   for (const r of result.repos) lines.push(`  ${sentence(r)}`);
   const noneChecked = result.why.some((w) => /^git is not installed|^the check itself failed/.test(w));
   if (!result.repos.length) lines.push(noneChecked ? '  none could be checked' : '  none found among those checked');
