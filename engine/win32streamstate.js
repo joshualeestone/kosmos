@@ -705,7 +705,8 @@ function runRecord(name) {
   try { rec = JSON.parse(fs.readFileSync(statePath(name), 'utf8')); } catch { return null; }
   if (!rec || typeof rec !== 'object' || rec.v !== STATE_FILE_VERSION) return null;
   const startedAtMs = Date.parse(rec.startedAt);
-  if (!Number.isInteger(rec.pid) || typeof rec.sessionId !== 'string' || !rec.sessionId || !Number.isFinite(startedAtMs)) return null;
+  // pid > 0: process.kill(0 or a negative number, 0) signals a process group, and succeeds, so it would read as alive.
+  if (!Number.isInteger(rec.pid) || rec.pid <= 0 || typeof rec.sessionId !== 'string' || !rec.sessionId || !Number.isFinite(startedAtMs)) return null;
   return { pid: rec.pid, sessionId: rec.sessionId, startedAt: startedAtMs };
 }
 /**

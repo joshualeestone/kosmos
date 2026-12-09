@@ -1029,7 +1029,7 @@ async function main(io) {
   /* kosmos#10627: a later report that also found no board renews a standing mark, so a board that started listening
      since the mark was written still reads this run as not reporting (the board clears only a mark older than its
      listening). Only that: an answer, even a cut-off one, or a send that timed out (the board may have kept it) renews
-     nothing. */
+     nothing. A proof that timed out, or no time left to send, does renew: nothing was sent, so nothing was kept. */
   if (event !== 'SessionStart' && unreachableVerdict(verdict) && !verdict.timedOut) {
     const off = reportOffFile(ctx, throttleKey(env, ppid));
     try { const t = new Date(); fs.utimesSync(off, t, t); } catch { /* no mark: nothing to renew */ }
