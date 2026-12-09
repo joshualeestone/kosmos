@@ -1,0 +1,34 @@
+# chatstate-10565 (kosmos#10565)
+
+## Finished looks like
+A Kosmos-made Claude agent whose old launcher gave it its own chat bot starts with that bot's state folder
+(DISCORD_STATE_DIR) and with --channels plugin:discord@claude-plugins-official; one with no bot of its own starts with
+the chat plugin off and no chat folder in its pane, never the default folder and never one left in the tmux server's
+environment. Tested from a real pane on a private tmux server whose own environment names another bot's folder.
+
+## Call made
+Decide it at every launch from the agent's own folder, ~/.claude/channels/discord-<name> holding a .env (the bot token):
+that is exactly what each old launcher pointed DISCORD_STATE_DIR at, and all 18 old launchers on the fleet Mac passed
+--channels. Nothing goes into the launchd job, so no writer of the job (register, model change, account move, restart,
+an update's plist rewrite) can drop it: the card's "test every writer" premise becomes "nothing a writer writes is read".
+The plugin off rides the settings file the launch already passes (agentpermission.js), copied per agent with
+enabledPlugins discord false, so the launch still passes ONE --settings (whether claude merges two --settings flags was
+not measured, and measuring it would start a session on the main bot's folder).
+
+## Rejected
+- Fields in the job's plist or the agent record: every writer would have to carry them, which is the card's own weakest
+  premise.
+- A second --settings flag: unmeasured merge behaviour.
+- Writing the agent's worker-folder .claude/settings.local.json: that is the person's (and tonight's stopgap's) file.
+
+## Weakest premises
+1. The folder name convention, discord-<agent name>. An agent whose bot folder is named differently (the main bot's
+   folder is plain "discord") gets the plugin off. Moving the main bot (Splinter) to a Kosmos job would need its own
+   rule; that move is not this card (#9535 decides moves).
+2. If the per-agent file cannot be written, the launch falls back to the shared permission file, so the plugin stays on
+   for that launch (an agent that starts beats one that does not). Its pane's DISCORD_STATE_DIR is still emptied.
+3. Windows (win32launch) is not changed: no Windows agent has its own chat bot today.
+
+## What would change my mind
+A Claude Code that ignores enabledPlugins from --settings (then the off arm needs another switch), or an agent whose
+old launcher had a bot folder but no --channels.

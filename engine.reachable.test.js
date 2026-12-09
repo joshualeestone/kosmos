@@ -731,6 +731,7 @@ test('no engine export is tested, excused by nobody, and reachable from nowhere'
 const NO_LITERAL_EXPORTS = {
   'engine/agent-browser-config.js': 'no module.exports (a config the board reads as a file)',
   'engine/agent-permission-config.js': 'no module.exports (a config the board reads as a file)',
+  'engine/agent-chat-config.js': 'no module.exports (a script the supervisor runs, printing lines it reads)',
   'engine/doctrine-past.js': 'module.exports = blocks (an array of retired doctrine text, data not functions)',
   'engine/github.js': 'module.exports = Object.assign(makeDoor({...}), ...) (a connection door built by a factory)',
   'engine/vercel.js': 'module.exports = Object.assign(makeDoor({...}), ...) (a connection door built by a factory)',
