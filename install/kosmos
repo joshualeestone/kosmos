@@ -3303,12 +3303,16 @@ cmd_msg() {
   # kosmos#10591: a group's answer is the board's own lines, one per agent, and an outcome for the exit code.
   case "$body" in
     '{"group":{"refused":'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"refused":"\([^"]*\)".*/\1/p')
+      # The board's refusals carry no quote; an escaped one (\") is still read whole and printed as a quote.
+      because=$(printf '%s' "$body" | sed -n -E 's/.*"refused":"(([^"\\]|\\.)*)".*/\1/p')
+      because="${because//\\\"/\"}"
       say "Nothing was sent: ${because:-Kosmos did not say why}."
       _keep_piped
       exit 1 ;;
     '{"group":'*)
       local _gid _gout _grep _gline
+      # The route's answer is { group: { id, at, results, outcome, report } } in that key order (messages.sendGroupAsync):
+      # id is read from the start and report from the end. cli.groupmsg-10591.test.js answers in that order.
       _gid=$(printf '%s' "$body" | sed -n 's/^{"group":{"id":"\(m[0-9]*\)".*/\1/p')
       _gout=$(printf '%s' "$body" | sed -n 's/.*"outcome":"\([a-z]*\)".*/\1/p')
       _grep=$(printf '%s' "$body" | sed -n 's/.*"report":"\(.*\)"}}$/\1/p')
