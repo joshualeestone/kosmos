@@ -281,10 +281,14 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
     return { words: [], why: 'the keychain wall could not find this account\'s Keychains folder; this agent starts without it' };
   }
   /* The store root resolved, then agent-homes under it: the sandbox matches resolved paths, and agent-homes is made
-     only when the first agy agent is, so it may not be there yet. The list was just read from this root. */
+     only when the first agy agent is, so it may not be there yet. The list was just read from this root. When it is
+     there it is named as the disk resolves it, so a folder spelled in another letter case (or a link) is the one refused. */
   let homes;
   try { homes = path.join(realpath(store.ROOT), 'agent-homes'); } catch {
     return { words: [], why: 'the keychain wall could not find Kosmos\'s own folder (' + store.ROOT + '); this agent starts without it' };
+  }
+  if (exists(homes)) {
+    try { homes = path.normalize(realpath(homes)); } catch { /* there a moment ago; the typed name stands */ }
   }
   /* agy: the wall stands only around an agent that has a home of its own (slice 2 made it before this is asked), and
      that home is given back inside the wall. It must be the one under agent-homes, and must neither sit inside nor
@@ -414,6 +418,7 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
      itself, so this one check passes: the folder was just made and checked above. The agent would then start with
      that home and no wall (decide's own native-realpath check withholds the wall), not be stopped. */
   if (spelled(home) !== path.basename(home)) return stop('its home\'s folder is spelled ' + spelled(home) + ' on disk, another agent\'s name that differs only in letter case');
+  if (spelled(path.dirname(home)) !== path.basename(path.dirname(home))) return stop('the agents\' homes folder is spelled ' + spelled(path.dirname(home)) + ' on disk, not as Kosmos names it');
   try { tighten(path.dirname(home)); tighten(home); tighten(path.join(home, 'Library')); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);

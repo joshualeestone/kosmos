@@ -133,6 +133,7 @@ test('the engine: off for every agent not listed and every runner but agy; liste
     fs.rmSync(k.wallFile(), { recursive: true });
     fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', 'bad/name'] }));
     out.otherCase = k.ownHomeFor('a', 'antigravity', base(ok, { spelled: () => 'A' }));
+    out.homesOtherCase = k.ownHomeFor('a', 'antigravity', base(ok, { spelled: (d) => path.basename(d) === 'agent-homes' ? 'Agent-Homes' : path.basename(d) }));
     calls.length = 0;
     out.ready = k.ownHomeFor('a', 'antigravity', base(ok));
     out.readyCalls = calls.slice();
@@ -156,6 +157,8 @@ test('the engine: off for every agent not listed and every runner but agy; liste
   assert.equal(out.otherCase.stop, true, 'a home folder the disk spells as another agent\'s name stops it');
   assert.equal(out.otherCase.home, '');
   assert.match(out.otherCase.why, /spelled A on disk, another agent's name that differs only in letter case/);
+  assert.equal(out.homesOtherCase.stop, true, 'an agents\' homes folder spelled otherwise on disk stops it');
+  assert.match(out.homesOtherCase.why, /the agents' homes folder is spelled Agent-Homes on disk/);
   assert.equal(out.ready.home, '/store/agent-homes/a'); assert.equal(out.ready.stop, false);
   assert.match(out.ready.why, /kept there and not in your keychain \(it still runs as you; the next line says whether the keychain wall stands around it\)/);
   // First start: the keychain is made with an empty password under the own home, set to stay unlocked, then checked.
