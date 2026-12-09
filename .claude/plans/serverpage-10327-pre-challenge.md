@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: serverpage-10327
-diff_hash: b3a17fa8f17cc3614fad6969ce5402069db99cf7d9f51683c9cf8e86e8a53ca8
+diff_hash: b17b1cc10bc5e19050e1c82832d516e9e35f18d0f5a14bbbf3d46ca9c7e6942c
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-07T08:19:11Z
@@ -84,3 +84,6 @@ No browser was started: the first real page run is the pull request's own page j
 - The #10048 replay is exactly its six commits, touches neither web/index.html nor docs/browser-checks, so the selection is attributable to the new route alone
 - The list names each check's causing change and the rule for joining; the cost is measured from the merged pull requests with its window and basis
 - Both new trigger entries are pinned with their closing quote, and the pins were turned red by removing each entry
+
+### Rebase, 2026-12-08 19:55 CST
+Rebased onto origin/main 5216128826, 1,243 commits newer. Clean: git range-diff shows all 10 commits identical ("="), so no line changed and no new review round is owed. diff_hash recomputed for the new base (the method reproduces the old hash b3a17fa8 on the old head). Rerun here on the rebased tree, all exit 0: browser-checks-pr-select-4119, browser-checks-selectors, tools.browser-checks-wired, render-talk-goldencard-2519, tools.browser-checks-mac-only (92 node tests), tools/test-browser-checks-workflow.sh, tools/test-browser-check-gate.sh.
