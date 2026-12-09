@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: groupdocs-10591
-diff_hash: ed6e37348063e7e162986d572e36b1cc81a934181b5c07df21adf0eb2a4dd246
+diff_hash: 8daa283c0a00dca4dd8b50f9fdbd95cabe1461f016ebf3bce035061df6467054
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T17:39:41Z
+timestamp: 2026-12-09T17:54:42Z
 iterations: 5
 converged: true
 ---
@@ -78,3 +78,5 @@ iteration 1, 2 after iteration 2, 5 after iteration 3, 1 after iteration 4). Val
 ### Ledger
 Fixed 18, deferred 8 (each with its reason above), asked 0. The rejected agent-instructions text is recorded in
 .claude/plans/groupdocs-10591.md with its measured size.
+
+Restamped 2026-12-09T17:54:42Z: rebased onto groupcorrects-10591 42b922ed77 after #10597 merged; own patch id aba46d0cffb3 unchanged.
