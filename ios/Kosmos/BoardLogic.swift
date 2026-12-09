@@ -1964,8 +1964,15 @@ enum Board {
             let url = w.url
             let name = "Open link " + (links.count > 1 ? "\(i + 1) " : "") + "to " + (url.host ?? url.absoluteString)
             let words = w.words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            let bare = words.isEmpty || url.absoluteString.hasSuffix(words) || words.hasSuffix(url.absoluteString)
-                || words == url.host || "https://" + words == url.absoluteString || "http://" + words == url.absoluteString
+            // Bare: the words are the address itself, scheme, www. and a trailing slash aside (a link written as
+            // https://example.com/x, or example.com). Words that only end the address ([a](https://x.example/a)) are words.
+            let plain = { (t: String) -> String in
+                var v = t.lowercased()
+                for pre in ["https://", "http://", "www."] where v.hasPrefix(pre) { v.removeFirst(pre.count) }
+                while v.hasSuffix("/") { v.removeLast() }
+                return v
+            }
+            let bare = words.isEmpty || plain(words) == plain(url.absoluteString)
             let said = words.count > 80 ? String(words.prefix(80)) + "\u{2026}" : words
             // Numbered as the actions are, so rows whose words repeat (a table's "site" on every row) stay apart.
             let number = links.count > 1 ? "\(i + 1). " : ""

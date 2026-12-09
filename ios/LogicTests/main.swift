@@ -1596,6 +1596,9 @@ do {
           "links to one site are told apart by their words; a styled link's words are joined; a bare address keeps the action name")
     check(Board.messageLinkChoices("[the plan](https://gh.example/p)", preview: nil).map(\.listName) == ["the plan, gh.example"],
           "one link: its words, not numbered")
+    check(Board.messageLinkChoices("[a](https://x.example/a) [com](https://x.example.com) [www.Y.example/](https://y.example)", preview: nil).map(\.listName)
+          == ["1. a, x.example", "2. com, x.example.com", "Open link 3 to y.example"],
+          "words that only end the address are words; the address itself (case, www. and a slash aside) is bare")
     check(issues.map(\.name) == ["Open link 1 to gh.example", "Open link 2 to gh.example", "Open link 3 to gh.example", "Open link 4 to gh.example"],
           "CONTROL: the action names are unchanged")
     check(Board.linkListActionName(60) == "Links in this message, 60", "the one action names how many links it opens")

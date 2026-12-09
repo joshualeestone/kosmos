@@ -25,7 +25,8 @@ link as its own stop. A message still sending, or failed, offers its links the s
   common case does not gain a step.
 - The choices (names, numbering, preview dedupe) moved from ChatBubble into Board.messageLinkChoices, so LogicTests
   pin them on this Mac without a simulator; Board.linkActionsAsList decides actions versus list, so the boundary (3 and 4, the card counting) is tested too.
-- Reply and the reactions now come before the links in the actions, as the card asks.
+- Reply and the reactions now come before the links in the actions, as the card asks. That holds for one or two links too, so
+  a single link is now after Reply and the reactions rather than first: the card's order, accepted for the common case.
 - A pending bubble's links come from the words shown (no preview: a pending send has none yet).
 
 ## Rejected
