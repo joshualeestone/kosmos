@@ -29,8 +29,8 @@ struct FilesBubble: View {
     var sheet: MessageActionTarget? = nil
     @Environment(\.openMessageActions) private var openSheet
     // kosmos#10605 review 3: the words above the cards are hidden from VoiceOver (the bubble's label says them), so their
-    // links are an action on each card, as Reply is, through the chat's Links sheet.
-    var preview: Board.LinkPreview? = nil
+    // links are an action on each card, as Reply is, through the chat's Links sheet. Only the words' links: this bubble
+    // draws no preview card (review 4), so none is offered.
     @Environment(\.openMessageLinks) private var openLinks
     @Environment(\.openURL) private var openURL
 
@@ -52,7 +52,7 @@ struct FilesBubble: View {
                     .accessibilityActions {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, a in Button(a.name, action: a.run) }
                         if let sheet, let openSheet { Button("Message actions") { openSheet(sheet) } }
-                        MessageLinksSheet.action(Board.messageLinkChoices(text, preview: preview), open: openLinks, each: { openURL($0) })
+                        MessageLinksSheet.action(Board.messageLinkChoices(text, preview: nil), open: openLinks, each: { openURL($0) })
                     }
             }
         }
