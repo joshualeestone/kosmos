@@ -77456,10 +77456,26 @@ function sameDocNames(a, b) {   // #6761 iteration 7: two PJ_DOC_NAMES values na
 /* #2245: shown by both document views when the folder walk stopped short. */
 let PJ_DOCS_VIEW_PARTIAL = false; // #2245: the open View All list was cut short
 let PJ_DOCS_RAIL_PARTIAL = false; // #2245: the rail's last list was cut short
+let PJ_DOCS_VIEW_UNREAD = '';     // kosmos#10274: the open View All list's sentence about folders Kosmos could not open
+let PJ_DOCS_RAIL_UNREAD = '';     // kosmos#10274: the same for the rail's last list
 const PJ_DOCS_PARTIAL = 'This folder holds a lot, so Kosmos stopped looking partway through its subfolders. Some files may not be listed here. Open the folder to see everything.';
 /* #5165: over Kosmos+ the folder cannot open on this device, so the cut-short sentence does not point at it there. */
 function pjDocsPartialHere() {
   return kplusRemote() ? 'This folder holds a lot, so Kosmos stopped looking partway through its subfolders. Some files may not be listed here.' : PJ_DOCS_PARTIAL;
+}
+/* kosmos#10274: a subfolder Kosmos could not open (its permissions refuse Kosmos) holds files that are on disk and not
+   listed, so the list says which folders and why, instead of leaving them out silently. body.unreadFolders is at most
+   20 names (paths relative to the project folder), body.unreadFolderCount the whole count. '' when there is none. */
+function pjDocsUnreadSays(body) {
+  const names = Array.isArray(body && body.unreadFolders) ? body.unreadFolders.filter((x) => typeof x === 'string' && x) : [];
+  if (!names.length) return '';
+  const n = Math.max(Number(body.unreadFolderCount) || 0, names.length);
+  if (n === 1) return 'Kosmos could not open the folder ' + names[0] + ' (its permissions do not let Kosmos read it), so the files in it are not listed.';
+  const shown = names.slice(0, 3);
+  const more = n - shown.length;
+  const list = more > 0 ? shown.join(', ') + ' and ' + more + ' more'
+    : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
+  return 'Kosmos could not open ' + n + ' folders (' + list + '; their permissions do not let Kosmos read them), so the files in them are not listed.';
 }
 let TK_OPEN = null;        // the task number the task page is showing
 
@@ -82854,6 +82870,7 @@ function docsSegShow(which) {
 })();
 async function openDocsView() {
   PJ_DOCS_VIEW_PARTIAL = false; // #2245: a failed read must not inherit the last project's flag
+  PJ_DOCS_VIEW_UNREAD = '';     // kosmos#10274: nor its unreadable folders
   const p = pjById(PJ_CURRENT);
   if (!p) return;
   document.getElementById('docs-project').textContent = p.name;
@@ -82908,7 +82925,8 @@ async function openDocsView() {
     if (body.ok === false) { msg.textContent = pjSentence(body.because || 'we cannot read that folder right now'); return; }
     const files = Array.isArray(body.files) ? body.files : [];
     PJ_DOCS_VIEW_PARTIAL = body.truncated === true;
-    if (!files.length) { msg.textContent = PJ_DOCS_VIEW_PARTIAL ? pjDocsPartialHere() : 'Nothing here yet. Files you or your agents put in this project\u2019s folder show up here.'; return; }
+    PJ_DOCS_VIEW_UNREAD = pjDocsUnreadSays(body);   // kosmos#10274
+    if (!files.length) { msg.textContent = [PJ_DOCS_VIEW_PARTIAL ? pjDocsPartialHere() : '', PJ_DOCS_VIEW_UNREAD].filter(Boolean).join(' ') || 'Nothing here yet. Files you or your agents put in this project\u2019s folder show up here.'; return; }
     msg.textContent = '';
     /* Paginated (#535, Josh: 'a paginated list of project files'). Fifty a
        page: enough to scan, never a wall. The floor sentence survives at the
@@ -82920,7 +82938,8 @@ async function openDocsView() {
     pjDocsPaintPage();
     docsFingerprintFill(forProject, docsOpen, 0);   // #6761 iteration 1: this view reads once; its fingerprints come later
     /* #2245: the walk has a budget; a list it cut short says so rather than passing as complete. */
-    if (body.truncated === true) msg.textContent = pjDocsPartialHere();
+    /* kosmos#10274: and folders it could not open say so too, after it. */
+    if (body.truncated === true || PJ_DOCS_VIEW_UNREAD) msg.textContent = [body.truncated === true ? pjDocsPartialHere() : '', PJ_DOCS_VIEW_UNREAD].filter(Boolean).join(' ');
   } catch {
     if (PJ_CURRENT === forProject && PJ_VIEW === 'docs' && docsOpen === DOCS_OPEN_GEN) msg.textContent = 'We could not reach Kosmos to list the documents.';
   }
@@ -82945,7 +82964,7 @@ document.getElementById('docs-list').addEventListener('click', async (e) => {
   if (kplusRemote() || onLinux()) {   // #5165: download it to this device; #5881: on a Linux board too, which may have no desktop to open it on
     const forProject = PJ_CURRENT;
     kplusDownload('project', forProject, row.dataset.doc, kplusSayer(msg, () => PJ_CURRENT === forProject && PJ_VIEW === 'docs'),
-      PJ_DOCS_VIEW_PARTIAL ? pjDocsPartialHere() : '');
+      [PJ_DOCS_VIEW_PARTIAL ? pjDocsPartialHere() : '', PJ_DOCS_VIEW_UNREAD].filter(Boolean).join(' '));   // kosmos#10274
     return;
   }
   try {
@@ -82954,7 +82973,7 @@ document.getElementById('docs-list').addEventListener('click', async (e) => {
     if (!res.ok) { const b = await res.json().catch(() => null); msg.textContent = pjSentence((b && (b.error || b.because)) || 'we could not open that file'); }
     /* win32-board-copy: Windows shows a file that can run a program instead of opening it, and the engine says so. */
     /* The sentence is cleared on every other open (review round 2), so it never sits under the next document. */
-    else { const b = await res.json().catch(() => null); msg.textContent = (b && b.revealedInstead && b.say) || (PJ_DOCS_VIEW_PARTIAL ? PJ_DOCS_PARTIAL : ''); }
+    else { const b = await res.json().catch(() => null); msg.textContent = (b && b.revealedInstead && b.say) || [PJ_DOCS_VIEW_PARTIAL ? PJ_DOCS_PARTIAL : '', PJ_DOCS_VIEW_UNREAD].filter(Boolean).join(' '); }   // kosmos#10274
   } catch { msg.textContent = 'We could not reach Kosmos to open that file.'; }
 });
 
@@ -83150,7 +83169,7 @@ async function pjLoadDocs(id) {
     /* ⚠️ Only if this project is still the open one. Same capture-and-recheck
        every other async painter here carries: an answer that arrives after a
        switch would paint one project's failure under another's name. */
-    if (PJ_CURRENT === id) { msg.textContent = 'We could not read this project\u2019s folder just now.'; PJ_DOCS_OK = false; PJ_DOCS_RAIL_PARTIAL = false; }
+    if (PJ_CURRENT === id) { msg.textContent = 'We could not read this project\u2019s folder just now.'; PJ_DOCS_OK = false; PJ_DOCS_RAIL_PARTIAL = false; PJ_DOCS_RAIL_UNREAD = ''; }
     return;
   }
   if (epoch !== PJ_DOCS_EPOCH) return;
@@ -83171,6 +83190,7 @@ async function pjLoadDocs(id) {
   box.textContent = '';
   if (!body || body.ok !== true) {
     PJ_DOCS_RAIL_PARTIAL = false; // #2245: a failed read carries no list to be partial about
+    PJ_DOCS_RAIL_UNREAD = '';     // kosmos#10274: nor folders to name
     msg.textContent = (body && body.because) || 'We could not read this project\u2019s folder just now.';
     all.hidden = true;
     return;
@@ -83186,13 +83206,14 @@ async function pjLoadDocs(id) {
   if (roomBox && !sameDocNames(namesBefore, PJ_DOC_NAMES)) { roomBox.__lastRoom = undefined; if (roomBox.__lastBody) paintRoom(roomBox.__lastBody); }
   const files = Array.isArray(body.files) ? body.files : [];
   PJ_DOCS_RAIL_PARTIAL = body.truncated === true;
+  PJ_DOCS_RAIL_UNREAD = pjDocsUnreadSays(body);   // kosmos#10274
   if (!files.length) {
-    msg.textContent = body.truncated === true ? pjDocsPartialHere() : 'Nothing here yet. Files you or your agents put in this project\u2019s folder show up here.';
+    msg.textContent = [body.truncated === true ? pjDocsPartialHere() : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' ') || 'Nothing here yet. Files you or your agents put in this project\u2019s folder show up here.';
     all.hidden = true;
     return;
   }
   /* #2245: the walk has a budget; a list it cut short says so rather than passing as complete. */
-  msg.textContent = body.truncated === true ? pjDocsPartialHere() : '';
+  msg.textContent = [body.truncated === true ? pjDocsPartialHere() : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' ');   // kosmos#10274: and its unread folders
   for (const f of files) {
     /* A BUTTON, not a div with a handler: this opens a file, and an action
        that cannot be reached from the keyboard is not an action for everyone. */
@@ -84790,7 +84811,7 @@ document.getElementById('pj-docs').addEventListener('click', async (e) => {
   const forProject = PJ_CURRENT;
   if (kplusRemote() || onLinux()) {   // #5165: download it to this device; #5881: on a Linux board too, which may have no desktop to open it on
     kplusDownload('project', forProject, row.dataset.doc, kplusSayer(msg, () => PJ_CURRENT === forProject),
-      PJ_DOCS_RAIL_PARTIAL ? pjDocsPartialHere() : '');
+      [PJ_DOCS_RAIL_PARTIAL ? pjDocsPartialHere() : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' '));   // kosmos#10274
     return;
   }
   try {
@@ -84801,7 +84822,7 @@ document.getElementById('pj-docs').addEventListener('click', async (e) => {
     if (res.ok) {
       /* win32-board-copy: a file shown rather than opened (Windows, a type that can run a program) is said. */
       const b = await res.json().catch(() => null);
-      msg.textContent = (b && b.revealedInstead && b.say) || (PJ_DOCS_RAIL_PARTIAL ? PJ_DOCS_PARTIAL : '');
+      msg.textContent = (b && b.revealedInstead && b.say) || [PJ_DOCS_RAIL_PARTIAL ? PJ_DOCS_PARTIAL : '', PJ_DOCS_RAIL_UNREAD].filter(Boolean).join(' ');   // kosmos#10274
       return;
     }
     /* The refusal is the ENGINE's sentence, shown verbatim. It already says
