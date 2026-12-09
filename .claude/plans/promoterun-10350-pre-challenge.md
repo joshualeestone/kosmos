@@ -2,13 +2,49 @@
 pre_challenge: true
 method: challenge-loop
 branch: promoterun-10350
-diff_hash: 93dc3f1cd5e77ffa5405da510019969f02ee44415ef49bdc61901c6643d33dd3
+diff_hash: 008a8104f325dae280cf0eb09481e4cd482072ea328e5f567b5eb0fd479282c5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T12:53:38Z
-iterations: 10
+timestamp: 2026-12-09T11:17:59Z
+iterations: 1
 converged: true
 ---
+
+## [CHALLENGE-LOOP] Summary (re-run after the 2026-12-09 rebase onto origin/main)
+
+**Iterations:** 1
+**Converged:** Yes
+**Total findings:** 5 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs)
+**Fixed:** 0 | **Deferred:** 0 | **Asked (awaiting user):** 0
+
+Why a re-run: the merge pool parked the PR at 08:31 on 12-08 because it no longer rebased cleanly. Rebased at 05:13 CST on 12-09. The only conflict was the `test:shell` line in package.json. Resolution: main's line, plus the two pieces this branch adds (`bash -n tools/promote-run.sh`, `bash tools/test-promote-run-10350.sh`). These were computed against the branch commit's own parent, and nothing was removed.
+
+Validation (6.0 and 6j): PASSED, stack typescript, hash 008a8104f325. The 6j run skipped on that same clean entry with a clean tree. The branch test passed. Subdir audit: rc 0.
+
+### Per-Iteration Breakdown
+
+#### Iteration 1
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [NIT] tools/promote-run.sh:174 - hold_line takes the last HOLD|PARTIAL line; a later mention of a name such as SITE_DEPLOY_HOLD could be quoted. Deferred before, in the plan.
+- [NIT] tools/promote-run.sh:86 - no test covers the EXIT trap's PROMOTE-UNFINISHED. Deferred before, in the plan.
+- [NIT] tools/promote-run.sh:103 - a hold value with a trailing period ("9.9.9.") reads as not set. Fails safe (exit 22).
+- [NIT] docs/releasing.md - one long bullet. Deferred before, in the plan.
+- [NIT] the proof file is part of the branch diff, which is the hook convention.
+**Converged** - no new actionable findings.
+
+The reviewer compared both `test:shell` lines piece by piece, splitting on `&&`. The only difference is the two added pieces.
+
+### Strengths
+- Every exit path ends in one verdict line, and the EXIT trap catches a run with no verdict.
+- Test seams are refused outside test mode, and that is tested.
+- Pointers and setup are compared byte for byte with the approved commit before any push.
+- docs/releasing.md matches the script's exit codes and verdict words.
+
+---
+
+# Earlier runs on this branch (history)
 
 ## [CHALLENGE-LOOP] Summary
 
