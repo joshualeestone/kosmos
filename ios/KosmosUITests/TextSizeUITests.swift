@@ -213,13 +213,14 @@ final class TextSizeUITests: XCTestCase {
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
         for _ in 0..<25 where !m.isHittable {
-            let f = m.exists ? m.frame : .zero
+            let f = (try? m.snapshot())?.frame ?? .zero   // one read: a reused row cannot vanish between two
             let dy = f.isEmpty ? step : max(-step, min(step, win.midY - f.midY))
             if abs(dy) < 20 { Thread.sleep(forTimeInterval: 0.5); continue }   // at the middle already: look again, no drag
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        return m.isHittable ? m.frame.height : nil
+        guard m.isHittable, let shot = try? m.snapshot() else { return nil }
+        return shot.frame.height
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
