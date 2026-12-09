@@ -108,7 +108,7 @@ private fun FileCard(
             .clearAndSetSemantics {
                 // The tap is set here as well, so clearing the card's semantics never drops it.
                 if (tappable) { role = Role.Button; onClick(label = "Open") { open(); true } }
-                contentDescription = (lead?.let { "$it. " } ?: "") + file.name + ", " + meta
+                contentDescription = (lead?.let { it.trimEnd().removeSuffix(".") + ". " } ?: "") + file.name + ", " + meta
                 under?.let { stateDescription = it }
                 // Set inside the cleared semantics, so clearing never drops them.
                 if (menuActions.isNotEmpty()) customActions = menuActions
