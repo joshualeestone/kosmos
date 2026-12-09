@@ -145,6 +145,9 @@ recorder next launch: started=true run=running last=clean
 recorder launch after a force quit: started=true run=running last=unclean
 recorder launch after an unreadable run: started=true run=running last=none
 recorder no home folder: started=false
+live main held 0.5 s: main=ok sinceWake=none
+live main held 6 s: main=stalled-5s
+live wall clock stepped 100 s: sinceWake=under-1m
 read regular file -> 2 bytes
 read symlink -> nil
 read fifo -> nil

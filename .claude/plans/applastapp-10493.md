@@ -16,7 +16,7 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
   ok / stalled-5s / -30s / -120s), `page` (a script ping to the page unanswered at a write, 10 s to 20 s after it went: stalled), `window` (own, or
   other when the window shows another computer, `isOnAnotherComputer()`), `sinceWake` (awake time since the last
   wake: under-1m / under-10m / later / none), `at` (when the run last wrote, a whole minute, an integer).
-- `AppRunRecorder`: one serial queue does every write and the 10 s tick, so the clean write at quit (queue.sync) is
+- `AppRunRecorder`: one serial queue does every write and the 10 s tick, so the clean write at quit (queued, waited on at most 2 s) is
   never overtaken by a running write, and nothing writes after it. The stall is timed FROM that queue, so a stuck main
   thread is recorded while it is stuck, which is the case the record exists for.
 - Started in applicationDidFinishLaunching right after the single-instance check, so a duplicate that defers and
@@ -27,10 +27,20 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
 - The home is `resolveInstall(...).kosmosHome`. A missing home folder starts no record (nothing is created). On an install with a
   custom `KOSMOS_HOME` the board reads only the default root, so there the record is written and not sent (harmless).
 - sinceWake: a sleep is seen on the recorder's queue (the wall clock ran 30 s or more past uptime between two ticks),
-  so a main thread stuck after the wake cannot hide it; the main thread's own wake note counts too, whichever is later.
+  so a main thread stuck after the wake cannot hide it. The wake is dated at the tick before the sleep, the earliest
+  uptime it can have had (at most 10 s early, so a force quit reads at most 10 s further from the wake, never nearer).
+  The main thread's own wake note is not used: after a stall it is taken late, which reads the wake as more recent.
+  A sleep before the first tick (10 s after launch) is not seen. page stalled with main stalled is ambiguous (the
+  page's answer needs main); page stalled with main ok is the page.
+- The selftest also runs the live measurements, ticks every 0.2 s: main held 6 s reads stalled-5s, and the wall
+  clock stepped 100 s past uptime reads under-1m.
+- A write failure is logged with logLine, which writes only the test harness's log; on a person's Mac it is not
+  recorded (the record itself is what reports, and free text stays out of the unified log). A first launch before
+  the Kosmos home exists records nothing for that run.
 - page: the page is pinged only while the window is on screen. The app hides its window rather than quitting, and
   WebKit can throttle a hidden page, so a ping there would read stalled with nothing wrong; a hidden page reads ok.
-- A quit that stops waiting marks the record abandoned, so its late clean write never lands (on an update, it would
+- A quit that stops waiting marks the record abandoned, so a late clean write that had not begun never lands (one
+  already inside the disk write can; on an update, it would
   land on the fresh run's file). The queue is user-initiated, since main waits on it.
 - A write that fails is logged once until a write works again, not every 10 s.
 - An update's relaunch starts the fresh copy BEFORE this one quits, and the fresh copy rotates the record at its
