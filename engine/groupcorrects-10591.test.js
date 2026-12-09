@@ -267,3 +267,16 @@ test('kosmos#10591: an agent with no copy of the first message on record is left
     for (const s of tmux.pasted()) assert.doesNotMatch(s.text, new RegExp('corrects ' + g.id + ' '));
   });
 });
+
+test('kosmos#10591: group corrections sent at the same moment each count once, so three go and the fourth is refused', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'the release is at 3pm' }, agents);
+    const all = await Promise.all(['4pm', '5pm', '6pm'].map((t) => messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'at ' + t }, agents)));
+    assert.deepEqual(all.map((x) => (x.group ? x.group.outcome : x.delivery.state)), ['all', 'all', 'all'], JSON.stringify(all));
+    const fourth = await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'at 7pm' }, agents);
+    assert.equal(fourth.delivery.state, 'could_not');
+    assert.equal(tmux.pasted().length, 2 + 6);
+  });
+});
