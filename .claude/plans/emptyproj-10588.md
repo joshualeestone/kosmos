@@ -59,3 +59,14 @@ Blind review (Sonnet): no correctness defect in the engine or the route. Taken:
   control (a real create in the same sandbox) shows a difference.
 - [NIT] Policy, quiet-hours and usage-cap refusals carried code account_unusable and dropped `capped`. Now only an
   account refusal carries a code (accountConnectable's), and `capped` passes through the route.
+
+#### Iteration 3
+Blind review (Opus, the whole branch): page path, iPhone app, guided setup, probe and non-probe paths clean. Taken:
+- [BLOCKER] Two browser checks, render-guidedsetup-10405 and render-teamcreate-4557, let the name check reach the
+  sandboxed board, which has no account and no runner, so the check now refused every Create there. Both now stand
+  in for create.teamCanStart with a yes (their creates were already intercepted), with a CAN_START hook for an arm
+  that wants the refusal. Measured: guided setup without the stand-in fails 10 arms; with it 69 of 69, and the team
+  step 407 of 407, both engines.
+- New arm in render-teamcreate-4557 (#10588): the check refuses, two presses ask for no project and make no member,
+  the board holds no new project, the sentence shows in the step, Create and the names stay open. Green in chromium
+  and webkit.

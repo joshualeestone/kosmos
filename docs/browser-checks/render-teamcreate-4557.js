@@ -68,6 +68,13 @@ const srv = require('../../server.js');
 const projects = require('../../engine/projects');
 const teamseed = require('../../engine/teamseed');
 const create = require('../../engine/create');
+/* kosmos#10588: the board's name check (specs with check:true) now also asks create.teamCanStart whether an agent could
+   start on this computer, before the team's project is made. This sandbox has no AI account and no runner, so the real
+   answer would refuse every Create; here it answers yes, as on a computer that can run agents (the creates themselves
+   are intercepted). An arm that wants the refusal sets CAN_START; server.team-nothing-left-10588.test.js and
+   engine/create.teamcanstart-10588.test.js prove the real answer. */
+let CAN_START = null;
+create.teamCanStart = async () => CAN_START || { ok: true };
 const { PHONE, phoneAtIfChromium } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const TEAM = {
@@ -290,6 +297,35 @@ function chk(ok, label, extra) {
           /* The board's /api/status poll can still be inside this check's route when the page closes: its
              fetched response is then disposed and route.fulfill throws an uncaught rejection that kills
              the whole check (CI, PR #4875, both attempts). Stop routing first, as render-login-expiry does. */
+          await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+          await page.context().close();
+        }
+
+        /* --- kosmos#10588: the board's check says nothing could start here: Create makes nothing, and says why ---
+           Before the fix the check said yes, the project was made, and the lead's create refused: an empty project
+           for every press. */
+        {
+          const { page, errs, posted } = await newPage(1280);
+          await page.evaluate(() => openTeamCreate('marketing'));
+          await settle(page, () => document.querySelectorAll('#tc-list li').length === 3);
+          await page.selectOption('#tc-project', 'new');
+          const before = projects.readAll().map((p) => p.id).sort().join(',');
+          const projectPosts = [];
+          page.on('request', (q) => { if (q.method() === 'POST' && new globalThis.URL(q.url()).pathname === '/api/projects') projectPosts.push(q.url()); });
+          CAN_START = { ok: false, because: 'there is no Claude account signed in on this computer, so an agent created on Claude could not run. Connect a Claude account in Settings, AI Models.' };
+          try {
+            for (let press = 1; press <= 2; press += 1) {
+              await page.click('#tc-go');
+              await settle(page, () => !document.getElementById('tc-msg').hidden && !document.getElementById('tc-go').disabled);
+            }
+          } finally { CAN_START = null; }
+          const seen = await page.evaluate(() => ({ text: document.getElementById('tc-msg').textContent, go: !document.getElementById('tc-go').disabled,
+            names: [...document.querySelectorAll('#tc-list .tc-name')].every((e) => !e.disabled) }));
+          chk(/^There is no Claude account signed in on this computer/.test(seen.text), `${E} #10588 the refusal is said in the step, as a sentence`, JSON.stringify(seen.text));
+          chk(projectPosts.length === 0 && posted.length === 0, `${E} #10588 two presses: no project asked for, no member made`, JSON.stringify({ projectPosts, posted: posted.length }));
+          chk(projects.readAll().map((p) => p.id).sort().join(',') === before, `${E} #10588 the board holds no new project`);
+          chk(seen.go && seen.names, `${E} #10588 Create and the names stay open, to press again once an account is connected`, JSON.stringify(seen));
+          chk(errs.length === 0, `${E} no page errors (#10588 arm)`, errs.join(' | '));
           await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
           await page.context().close();
         }
