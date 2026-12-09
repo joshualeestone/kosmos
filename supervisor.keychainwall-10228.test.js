@@ -222,6 +222,7 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       agyBadName: (() => { fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', '../a'] })); const r = k.launchPrefix('../a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
       noHomesFolder: (() => { try { k.wordsFor('/k'); return 'no throw'; } catch (e) { return e.name; } })(),
       agyHoldsKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? path.join('/x/store', 'agent-homes', 'a', 'Library', 'Keychains') : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
+      agyInLogs: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/k' : p.includes('agent-homes') ? path.join('/private/var/db/powerlog/store', 'agent-homes', 'a') : '/private/var/db/powerlog/store', starts: () => '' }),
       agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
       storeRoot: require(path.join(path.dirname(${JSON.stringify(WALL)}), 'store.js')).ROOT,
       // A home on disk as "foo" and an agent listed as "FOO": with the real (native) realpath the names differ.
@@ -261,6 +262,7 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.agyBadName.words, [], 'a name that cannot be a folder gets no wall'); assert.match(out.agyBadName.why, /name cannot be a folder/);
   assert.equal(out.noHomesFolder, 'TypeError', 'wordsFor refuses to build a wall without the agents\' homes folder');
   assert.deepEqual(out.agyHoldsKeychains.words, [], 'nor a home that holds the Keychains folder'); assert.match(out.agyHoldsKeychains.why, /sits inside, or holds, a folder the wall refuses/);
+  assert.deepEqual(out.agyInLogs.words, [], 'nor a home inside a log folder the wall refuses'); assert.match(out.agyInLogs.why, /a folder the wall refuses \(\/private\/var\/db\/powerlog\)/);
   assert.deepEqual(out.agyNotStarting.words, []); assert.match(out.agyNotStarting.why, /did not start here/);
   assert.ok(!PROFILE.includes(OWN_HOME_RULE), 'only an agy wall gives a home back');
 });
