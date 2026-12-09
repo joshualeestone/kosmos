@@ -1098,10 +1098,12 @@ async function snapshotInner(input, deps, added, state, fail) {
       passed ? { newPeriod: true } : (m && m.outlastsChunks && index.size ? { staleIndex: true } : {}),
       m && m.otherBucket && index.size ? { staleIndex: true } : {}, m && m.grantSpent !== undefined ? { grantSpent: m.grantSpent } : {},
       m && m.otherEpoch !== undefined ? { otherEpoch: m.otherEpoch } : {},
-      // kosmos#8738: a hand-over's manifest grant moves the record to `packed`, so once it was answered no new try can
+      // kosmos#8738: a hand-over's manifest grant moves the record to `packed`, so once it was granted no new try can
       // replace this manifest (a new naming key gives a new hash; the coordinator re-grants the same hash only). What
       // the sender needs to send THIS manifest again: its sealed bytes and the chunks it names (all stored by now).
-      ho && m && m.grantSpent === true && !m.otherBucket && state.bucket ? { resend: { bytes: sealed, bucket: state.bucket, chunks } } : {}));
+      // Also when the grant's answer was lost (no status, no refusal code: it may have been granted): if the record stayed
+      // `packing`, the next try replaces the kept files or removes them when it finishes. Never after a refusal.
+      ho && m && (m.grantSpent === true || (m.grantSpent === undefined && m.retryLater === true && !m.code)) && !m.otherBucket && state.bucket ? { resend: { bytes: sealed, bucket: state.bucket, chunks } } : {}));
   }
   // The manifest's key must be this context's: Monday 00:00 UTC can pass between the check above and the
   // coordinator signing the grant, and uploadManifest checks only the owner. A key in another period files the manifest

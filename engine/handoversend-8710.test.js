@@ -893,7 +893,7 @@ test('kosmos#8738 review 1: sent while the successor is receiving; a 412 means i
   let x = await run('hrecv', { answer: { ok: true } });
   try { assert.equal(x.sends, 1); assert.equal(x.st.packed.has('hrecv'), true); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
   // CONTROL: a part in another state (done or failed parts are not listed; `packing` goes to a new try) is not sent to.
-  x = await run('hpk', { answer: { ok: true }, state: 'keyed' });
+  x = await run('hpk', { answer: { ok: true }, state: 'requested' });
   try { assert.equal(x.sends, 0); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
   // A 412 on the manifest key: the earlier upload landed. CONTROL: a 403 is a failed send.
   x = await run('h412', { answer: { ok: false, grantSpent: true, httpStatus: 412, because: 'the bucket refused the manifest (HTTP 412)' } });
@@ -933,5 +933,21 @@ test('kosmos#8738 review 2: a restart waits out the rest of SOFT_RETRY_MS before
     clock += hs.SOFT_RETRY_MS;
     await hs.tick(hs.newSendState(), d);
     assert.equal(sends, 2, 'sent once the wait is over');
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738 review 3: with no company here, a kept manifest and its decision file are swept a day later', async () => {
+  const w = world();
+  try {
+    const dir = path.join(w.base, 'data', 'handover');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const n of ['send-hleft.json', 'send-hleft.manifest', 'send-hleft.resend.json']) fs.writeFileSync(path.join(dir, n), 'x');
+    const day = 24 * 3600 * 1000;
+    const old = new Date(Date.now() - 2 * day);
+    for (const n of ['send-hleft.json', 'send-hleft.manifest', 'send-hleft.resend.json']) fs.utimesSync(path.join(dir, n), old, old);
+    let asked = 0;
+    await hs.tick(hs.newSendState(), depsFor(w, { org: () => null, now: () => Date.now(), macRequest: async () => { asked++; return { ok: true, data: { handovers: [] } }; } }));
+    assert.equal(asked, 0, 'nothing asked with no company');
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /hleft/.test(n)), []);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });

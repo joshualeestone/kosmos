@@ -190,11 +190,20 @@ test('kosmos#8738: a manifest whose grant was answered but whose upload failed c
     assert.ok(opened, 'the successor could not open the kept manifest');
     assert.equal(rr.failed.length, 0, JSON.stringify(rr.failed));
     for (const [rel, bytes] of Object.entries(w.files)) assert.ok(sink.committed.get(rel) && sink.committed.get(rel).equals(bytes), rel);
-    // CONTROL: a manifest grant that was never answered (the record is still packing) hands nothing back: a new try works.
+    // CONTROL: a manifest grant the coordinator refused (the record is still packing) hands nothing back: a new try works.
+    // (A grant whose answer was lost is not known to be unspent, so that one does keep the manifest.)
     const k2 = keys();
-    const r2 = await snap.takeSnapshot(packInput(k2, w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? { ok: false, notSent: true, because: 'down' } : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
+    const r2 = await snap.takeSnapshot(packInput(k2, w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? { ok: false, status: 409, refusal: { code: 'handover_wrong_state' }, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)' } : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
     assert.equal(r2.ok, false);
-    assert.notEqual(r2.grantSpent, true, r2.because);
+    assert.match(r2.because, /handover\/manifest, code handover_wrong_state/, 'it failed at the manifest grant, not before');
     assert.equal(r2.resend, undefined);
+    // A grant whose answer was lost (no status): it may have been granted, so the manifest is kept.
+    const r3 = await snap.takeSnapshot(packInput(keys(), w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? { ok: false, because: 'Kosmos+ did not answer' } : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
+    assert.equal(r3.ok, false);
+    assert.ok(r3.resend && Buffer.isBuffer(r3.resend.bytes), r3.because);
+    // A send after the first one landed: the real uploader reports S3's 412, which the sender reads as landed.
+    const again = await up.uploadManifest({ macRequest: c.macRequest, fetch, sleep: async () => {} }, r.resend.bytes, { bucket: r.resend.bucket, chunks: r.resend.chunks, handover: HO });
+    assert.equal(again.ok, false);
+    assert.equal(again.httpStatus, 412, again.because);
   } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
 });
