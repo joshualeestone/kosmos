@@ -20,13 +20,14 @@ const BOARD = 'cd'.repeat(32);
 const hookStub = { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => BOARD, agentToken: (env) => (/^[0-9a-f]+$/.test(env.KOSMOS_AGENT_TOKEN || '') ? env.KOSMOS_AGENT_TOKEN : null) };
 const ENV = { KOSMOS_AGENT_TOKEN: AGENT, KOSMOS_RETRY_PAUSE_MS: '0' };
 
-async function run(argv, answer, env) {
+async function run(argv, answer, env, readStdin) {
   const calls = [];
   const out = [];
   const err = [];
   const code = await cli.main(argv, {
     env: env || ENV,
     hook: hookStub,
+    readStdin,
     driveInfo: () => ({ kind: 'local', share: null }),
     out: (s) => out.push(s),
     err: (s) => err.push(s),
@@ -171,4 +172,28 @@ test('kosmos#10591 slice 3: a group answered some or maybe keeps its send id, so
   assert.equal(kept().length, 0, 'CONTROL: a group answered all forgets its send id');
   await run(['msg', 'mara,raph', 'y'], group('maybe', 'mara: not confirmed (m51)\nraph: placed (m52)'), env);
   assert.equal(kept().length, 1, 'the send id of a group answered maybe was dropped');
+});
+
+test('kosmos#10591 slice 3: a piped list whose line drops with no send id keeps a copy of the message', async () => {
+  const r = await run(['msg', '--stdin', 'mara,raph'], hangUp, ENV, async () => ({ text: 'the release is held', ended: true }));
+  assert.equal(r.code, 3);
+  const m = /a copy is saved at (\S+message\.txt)/.exec(r.err);
+  assert.ok(m, r.err);
+  assert.equal(fs.readFileSync(m[1], 'utf8'), 'the release is held');
+});
+
+test('kosmos#10591 slice 3: kosmos msg --help shows the comma list, --status and --corrects, as the Mac does', () => {
+  const help = cli.helpFor('msg');
+  assert.match(help, /<agent>\[,<agent>\.\.\.\]/);
+  assert.match(help, /kosmos msg --status <id>/);
+  assert.match(help, /--corrects <id>/);
+  assert.doesNotMatch(cli.helpFor('post'), /--corrects/, 'CONTROL: another verb does not get the msg lines');
+});
+
+test('kosmos#10591 slice 3: a late flag on a correction says it goes before the words, not before an agent name', async () => {
+  const r = await run(['msg', '--corrects', 'm40', 'x', '--no-reply'], group('all', ''));
+  assert.equal(r.code, 2);
+  assert.match(r.err, /--no-reply must come before the words: kosmos msg \[--no-reply\] --corrects <id>/);
+  const plain = await run(['msg', 'mara', 'x', '--no-reply'], group('all', ''));
+  assert.match(plain.err, /must come before the agent name/, 'CONTROL: a message to an agent still names the agent');
 });
