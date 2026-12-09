@@ -47,3 +47,6 @@ to walk (a limit, said by the partial-list note's family, not a refusal); a read
   dropped "the newest" only for a cut-short walk: now also when folders were skipped (8627 pin updated). N2 no
   non-permission stat arm: moot, the stat path no longer names anything. N3 a folder named "x and y" reads as two in
   the sentence: accepted, cosmetic, textContent.
+- Round 4 (Sonnet, blind, whole branch): no blocker, no warning. Converged. Nits accepted as is: a folder name is
+  printed raw (a name with ", " or " and " reads ambiguously); the rail's note keeps the previous project's value
+  until the next answer, exactly as the partial flag does.
