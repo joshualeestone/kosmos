@@ -1,0 +1,28 @@
+# moduletiles-10432: catalogue modules in the marketplace (kosmos#10432, the page half)
+
+## Finished looks like
+With the marketplace on, a person sees the catalogue's modules (CSV Cleaner today) under their own "Modules" heading
+inside the marketplace, opens one, and Add takes them through its guided setup to the team step, where the board's
+engine half (served in 0.8.54, seen signed in 12-09) makes the agent. The Team screen's menu still lists teams only.
+
+## Why
+Seen on the served 0.8.54 (12-09): the board builds a module into an existing and a new project with the catalogue's
+text, but the page never asked for `?modules=1`, so no person could reach one. This was planned for after April's
+marketplace (#10457, merged 12-08).
+
+## Decisions
+- **A separate cache, MARKET_MODULES.** SEEDED_TEAMS also feeds the Team screen's menu, which must stay teams only (the
+  card's decision: the menu has no place for a single agent). The marketplace asks `?modules=1` and splits by `kind`.
+  It reads again when MARKET_MODULES is null, because the Team screen may have filled SEEDED_TEAMS without modules.
+- **Placement: right after Featured, before the team groups.** April's constraint is "inside the marketplace under its
+  own heading, never a fourth New Agent tile". Rejected: at the end, below about forty groups of teams, where nobody
+  would find it.
+- **Copy:** Add says "Add this agent" for a module (a module is one agent), and the setup line says "set it up"
+  instead of "set the team up". Everything else reuses April's detail page.
+- **Weakest premise:** that the team step and guided setup handle a one-member module as they handle a team. The
+  engine half was seen doing so through the same two requests (specs, then agents), but not through the page's own
+  team step. What would change my mind: a staging walk where Add on CSV Cleaner does not end with Matilda made.
+
+## Checks
+render-marketplace-10403: the new #10432 arm (11 checks a engine) passes in chromium and webkit, 207 of 207; with
+main's page it fails (4 FAIL, then stops at the missing tile).
