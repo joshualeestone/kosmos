@@ -70581,6 +70581,12 @@ function paintMarketplace() {
   if (featured.length && !wfOnly) {
     html += '<section class="mk-section"><h3>Featured</h3><div class="mk-grid">' + featured.map(marketTile).join('') + '</div></section>';
   }
+  /* kosmos#10432: modules under their own heading inside the marketplace (never a tile of their own on New Agent, April's
+     placement). Every module has a workflow, so the workflow filter keeps them. */
+  const modules = (MARKET_MODULES || []).filter((t) => !wfOnly || t.workflow);
+  if (modules.length) {
+    html += '<section class="mk-section mk-modules"><h3>Modules</h3><div class="mk-grid">' + modules.map(marketTile).join('') + '</div></section>';
+  }
   html += seededTeamGroups(shown).map((g) =>
     '<section class="mk-section"><h3>' + esc(g.name) + '</h3><div class="mk-grid">' + g.teams.map(marketTile).join('') + '</div></section>').join('');
   document.getElementById('mk-list').innerHTML = html;
@@ -70589,18 +70595,21 @@ function paintMarketplace() {
 async function openMarketplace(focusOn) {
   cstep('market');
   const gen = ++SEEDED_GEN;
-  if (!SEEDED_TEAMS || SEEDED_STALE) {
+  // kosmos#10432: also read again when the Team screen read the teams first, which never asks for the modules.
+  if (!SEEDED_TEAMS || SEEDED_STALE || MARKET_MODULES === null) {
     SEEDED_STALE = false;
     marketSay('Loading the teams...');
     document.getElementById('mk-list').innerHTML = '';
     try {
-      const res = await fetch('/api/teams/seeded', { cache: 'no-store' });
+      const res = await fetch('/api/teams/seeded?modules=1', { cache: 'no-store' });
       if (!res.ok) throw new Error('status ' + res.status);
       const data = await res.json();
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.teams) ? data.teams : []);
-      const teams = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string');
+      const all = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string');
+      const teams = all.filter((t) => t.kind !== 'module');
       SEEDED_TEAMS = teams.length ? teams : null;
-    } catch { SEEDED_TEAMS = null; }
+      MARKET_MODULES = all.filter((t) => t.kind === 'module');
+    } catch { SEEDED_TEAMS = null; MARKET_MODULES = null; }
     if (gen !== SEEDED_GEN) return;
   }
   paintMarketplace();
@@ -70610,7 +70619,7 @@ async function openMarketplace(focusOn) {
   (el || document.getElementById('cstep-market-title')).focus();
 }
 async function openMarketTeam(key) {
-  const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
+  const t = marketEntry(key);
   if (!t) { openMarketplace(); return; }   // the list was read again without it: the marketplace, not a dead Back
   MARKET_KEY = key;
   MARKET_PLUS = null;
@@ -70625,6 +70634,7 @@ async function openMarketTeam(key) {
   const wf = document.getElementById('mk-team-wf'); wf.hidden = true; wf.textContent = '';
   const msg = document.getElementById('mk-team-msg'); msg.hidden = true; msg.textContent = '';
   const add = document.getElementById('mk-add');
+  add.textContent = t.kind === 'module' ? 'Add this agent' : 'Add this team';   // kosmos#10432: a module is one agent
   add.disabled = true;   // until the team's detail is shown: nobody adds a team they were not shown
   document.getElementById('mk-team-title').focus();
   try {
@@ -70646,7 +70656,7 @@ async function openMarketTeam(key) {
     if (w && typeof w.promise === 'string') {
       const n = Array.isArray(w.setup) ? w.setup.length : 0;
       wf.innerHTML = '<span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
-        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + ' the team up for how you work.</p>' : '');
+        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + (t.kind === 'module' ? ' it' : ' the team') + ' up for how you work.</p>' : '');
       wf.hidden = false;
     }
     /* Without Kosmos+, the page says why before Add is pressed, workflow box or not (review: a workflow the board
@@ -70673,7 +70683,7 @@ document.getElementById('mk-back').addEventListener('click', () => { openMarketp
    team step (openTeamCreate), as the Team screen's Create does. */
 document.getElementById('mk-add').addEventListener('click', () => {
   const key = MARKET_KEY;
-  const t = (SEEDED_TEAMS || []).find((x) => x.key === key);
+  const t = marketEntry(key);
   if (!t) return;
   /* Without Kosmos+ for a team that comes with it: to Kosmos+ in Settings (plusLead, #10414), before any setup question.
      A page without plusLead says why on the team's page instead; it never starts a setup the server will refuse at Go. */
@@ -70693,6 +70703,14 @@ document.getElementById('mk-add').addEventListener('click', () => {
    or empty reads as "coming soon" rather than offering a control that does nothing; the openTeamCreate guard below
    stays as a belt for a page assembled without it. The org chart (#1280) opens its existing panel, moved here from the Single screen. */
 let SEEDED_TEAMS = null;
+/* kosmos#10432: the catalogue's modules (one agent carrying one written skill), which only the marketplace lists. They are
+   kept apart from SEEDED_TEAMS, which the Team screen's dropdown also reads and which stays teams only (the board lists
+   modules only when asked, GET /api/teams/seeded?modules=1). null until the marketplace has read them. */
+let MARKET_MODULES = null;
+/* A team or a module of the marketplace, by its key. */
+function marketEntry(key) {
+  return (SEEDED_TEAMS || []).find((x) => x.key === key) || (MARKET_MODULES || []).find((x) => x.key === key) || null;
+}
 let SEEDED_GEN = 0;
 function resetTeamStep() {
   ORGCHART_GEN += 1;   // a team create still in flight must not paint over a screen the person has left
