@@ -13,7 +13,7 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
     `unclean` (the run never quit cleanly), `clean` stays. No file, no valid exit, an over-size file or text that is
     not a JSON object removes `app-last.json`, so the board never resends a record older than the run before.
 - Fields, from the board's own lists (`APP_LAST_VALUES`): `main` (how long a no-op sent to the main thread waited:
-  ok / stalled-5s / -30s / -120s), `page` (a script ping to the page unanswered for 10 s: stalled), `window` (own, or
+  ok / stalled-5s / -30s / -120s), `page` (a script ping to the page unanswered at a write, 10 s to 20 s after it went: stalled), `window` (own, or
   other when the window shows another computer, `isOnAnotherComputer()`), `sinceWake` (awake time since the last
   wake: under-1m / under-10m / later / none), `at` (when the run last wrote, a whole minute, an integer).
 - `AppRunRecorder`: one serial queue does every write and the 10 s tick, so the clean write at quit (queue.sync) is
@@ -64,5 +64,11 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
 
 ## Weakest premise
 That `applicationWillTerminate` runs on every quit a person makes (Cmd-Q, Quit from the Dock, logout); an update's
-relaunch ends the record itself, before the fresh copy starts. A path that exits without it reads as `unclean`, an over-report rather than a miss. Not measured with a
+relaunch ends the record itself, before the fresh copy starts. A path that exits without it reads as `unclean`, an over-report rather than a miss.
+One arm misses instead: an update writes `clean` before the fresh copy is opened, so a crash or power cut in the
+seconds before the fresh copy's launch rotates the record reads `clean`. Accepted: the window is the fresh copy's own
+launch, and a handoff state the fresh copy would have to interpret is more machinery than that window is worth.
+`start()` waits on the queue at launch (a read and two small writes); a disk that stuck there would hold the launch,
+as the app's other launch-time reads of the home already would. `resume()` and `quit()` never wait unbounded.
+A clock set by 30 s or more also reads as a wake. Not measured with a
 real force quit on this Mac: the app's live behaviour is unobserved until someone runs the built app.
