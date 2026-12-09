@@ -358,16 +358,18 @@ async function tick(state, deps) {
     for (const part of rows) {
       if (!part || part.side !== 'send' || (part.state !== 'packed' && part.state !== 'receiving') || typeof part.id !== 'string' || !PLAIN.test(part.id) || state.packed.has(part.id)) continue;
       const key = `${part.seal_pub}|${(Array.isArray(part.agents) ? part.agents : []).join('\n')}`;
-      { const f = state.failed.get(part.id); if (f && f.key === key) continue; }   // given up (even if its files could not be removed)
+      // Given up on sending it again (even if its files could not be removed). A pack's own final does not stop this: a
+      // manifest kept from that last try may still finish a `packed` hand-over.
+      { const f = state.failed.get(part.id); if (f && f.key === key && f.resend === true) continue; }
       const kept = readResend(part.id, d.root);
       if (!kept) {
         // A give-up decided before a restart: its sentence again, for the notice (no files are left to send).
-        if (!state.failed.has(part.id)) { const rec = readSend(part.id, d.root); if (rec.key === key && typeof rec.final === 'string') state.failed.set(part.id, { key, because: rec.final, stopped: true }); }
+        if (!state.failed.has(part.id)) { const rec = readSend(part.id, d.root); if (rec.key === key && typeof rec.final === 'string') state.failed.set(part.id, { key, because: rec.final, stopped: true, resend: rec.resendFinal === true }); }
         continue;
       }
       if (kept.key !== key || kept.org !== org) { dropResend(part.id, d.root); continue; }   // another part, or company: never its manifest
       // Given up before a restart, its files left (their removal failed): never sent again.
-      { const rec = readSend(part.id, d.root); if (rec.key === key && typeof rec.final === 'string') { state.failed.set(part.id, { key, because: rec.final, stopped: true }); dropResend(part.id, d.root); continue; } }
+      { const rec = readSend(part.id, d.root); if (rec.key === key && rec.resendFinal === true && typeof rec.final === 'string') { state.failed.set(part.id, { key, because: rec.final, stopped: true, resend: true }); dropResend(part.id, d.root); continue; } }
       if ((state.retryAt.get(part.id) || 0) > now) continue;
       // The last send's time, kept on disk: a restart waits out the rest of SOFT_RETRY_MS rather than spend a send.
       if (Number.isSafeInteger(kept.at) && kept.at <= now && now - kept.at < SOFT_RETRY_MS) { state.retryAt.set(part.id, kept.at + SOFT_RETRY_MS); continue; }
@@ -393,8 +395,8 @@ async function tick(state, deps) {
         // ended from here: /done from this side is for a part still packing).
         dropResend(part.id, d.root);
         const because = 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one';
-        state.failed.set(part.id, { key, because, stopped: true });
-        writeSend(part.id, d.root, Object.assign({}, readSend(part.id, d.root), { key, final: because, stopped: true }));
+        state.failed.set(part.id, { key, because, stopped: true, resend: true });
+        writeSend(part.id, d.root, Object.assign({}, readSend(part.id, d.root), { key, final: because, stopped: true, resendFinal: true }));
       } else state.retryAt.set(part.id, now + SOFT_RETRY_MS);
       return { ok: false, id: part.id, because: (r && r.because) || 'the manifest could not be sent again' };   // one send per tick
     }
@@ -506,6 +508,9 @@ async function tick(state, deps) {
           else state.retryAt.set(part.id, now + SOFT_RETRY_MS);
         } else state.retryAt.set(part.id, now + RETRY_MS);
         if (final) state.failed.set(part.id, { key, because: final });
+        // A kept manifest (a lost answer: it may be `packed` now) is sent SOFT_RETRY_MS on at the latest, whatever the
+        // pack's own wait: the receiver's hour may already be running.
+        if (kept && !final) state.retryAt.set(part.id, Math.min(state.retryAt.get(part.id) || Infinity, now + SOFT_RETRY_MS));
         if (grantedNow) state.spent.add(part.id);
         writeSend(part.id, d.root, Object.assign({ key, attempts: tries, soft: state.soft.get(part.id) || 0, tieSoft: state.tieSoft.get(part.id) || 0, spent: state.spent.has(part.id) }, final ? { final } : {}));
       }

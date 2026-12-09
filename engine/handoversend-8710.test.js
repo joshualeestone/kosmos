@@ -1063,11 +1063,46 @@ test('kosmos#8738 review 6: an unreadable kept manifest counts as a failed send;
     // A give-up on record (its files left behind): after a restart, not sent again.
     fs.writeFileSync(m, saved);
     fs.writeFileSync(path.join(dir, 'send-hio.resend.json'), JSON.stringify({ key: `${p0.seal_pub}|Ledger`, org: 'org1', bucket: 'b/', chunks: [{ key: 'handover/org1/hio/c1', lockedUntilMs: null }], tries: 2 }));
-    fs.writeFileSync(path.join(dir, 'send-hio.json'), JSON.stringify({ key: `${p0.seal_pub}|Ledger`, final: 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one', stopped: true }));
+    fs.writeFileSync(path.join(dir, 'send-hio.json'), JSON.stringify({ key: `${p0.seal_pub}|Ledger`, final: 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one', stopped: true, resendFinal: true }));
     const fresh = hs.newSendState();
     clock += hs.SOFT_RETRY_MS + 1;
     await hs.tick(fresh, d);
     assert.equal(sends, 1);
     assert.match(hs.notice(fresh).stopped, /last part of the pack could not be sent/);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738 review 7: a gateway 5xx keeps the manifest and sends it within SOFT_RETRY_MS; a pack final does not stop it', async () => {
+  const w = world();
+  try {
+    let clock = 1000;
+    const p0 = part({ id: 'h5xx' }, 0);
+    let rowsNow = [p0];
+    let sends = 0;
+    // A 504 lost answer: no retryLater, so the pack's own wait would be RETRY_MS (an hour).
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: async () => ({ ok: false, because: 'the manifest could not be uploaded: Kosmos+ refused (HTTP 504 on /v1/mac/org/handover/manifest)', resend: { bytes: Buffer.alloc(5000, 10), bucket: 'b/', chunks: [{ key: 'handover/org1/h5xx/c1', lockedUntilMs: null }] } }),
+      uploadManifest: async () => { sends++; return { ok: true }; } });
+    const st = hs.newSendState();
+    await hs.tick(st, d);
+    rowsNow = [Object.assign({}, p0, { state: 'packed' })];
+    clock += hs.SOFT_RETRY_MS + 1;
+    await hs.tick(st, d);
+    assert.equal(sends, 1, 'sent at SOFT_RETRY_MS, not after RETRY_MS');
+    // A pack final on the same try (its last attempt) does not stop the kept manifest.
+    const w2 = world();
+    try {
+      let rows2 = [part({ id: 'hlast' }, 0)];
+      let n2 = 0;
+      const d2 = depsFor(w2, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rows2 } }),
+        takeSnapshot: async () => ({ ok: false, final: true, because: 'refused for good', resend: { bytes: Buffer.alloc(5000, 11), bucket: 'b/', chunks: [{ key: 'handover/org1/hlast/c1', lockedUntilMs: null }] } }),
+        uploadManifest: async () => { n2++; return { ok: true }; } });
+      const s2 = hs.newSendState();
+      await hs.tick(s2, d2);
+      rows2 = [Object.assign({}, rows2[0], { state: 'packed' })];
+      clock += hs.SOFT_RETRY_MS + 1;
+      await hs.tick(s2, d2);
+      assert.equal(n2, 1, 'the kept manifest is still sent');
+    } finally { fs.rmSync(w2.base, { recursive: true, force: true }); }
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
