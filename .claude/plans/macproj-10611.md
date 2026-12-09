@@ -70,3 +70,8 @@ project target opens the room. Each guard perturbed.
   the conversation or project. Reversible wording, my call.
 - The unknown-project retry waits for its own projects read to land (held.read), not any earlier read.
 - Not changed: two roster names equal under the board's file key open whichever comes first (no real fleet has two).
+
+## Review round 6 decisions
+- Settings hint states once that the project, needs-you and ready notices come only while the phone gets Kosmos's
+  notifications (they are the board's phone pushes); pinned by a test.
+- A needs-you or ready push's project is recorded from levelProjectId when it names no projectId.

@@ -230,7 +230,9 @@ test('#10611: Settings says the switch covers project posts and needs-you too, a
   assert.ok(label && aria, 'the Settings row is where this test looks for it');
   assert.equal(aria[1], label[1]);
   assert.match(label[1], /project/);
-  assert.match(PAGE, /clicking it opens that conversation or project here/);
+  assert.match(PAGE, /Clicking one opens that conversation or project here/);
+  // The new kinds come only with the phone's notices (they are the board's phone pushes), and the hint says so.
+  assert.match(PAGE, /while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work/);
 });
 
 test('#10611: the app accepts these kinds and words them as the phone does', () => {
