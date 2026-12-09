@@ -933,6 +933,9 @@ function permissionSettingsFile() { try { return require('./agentpermission').se
 // kosmos#10565: the folder of each claude agent's own --settings file (a copy of the permission file with its chat plugin
 // on or off), read at every start like the launchd jobs, so covered whole.
 function chatSettingsDir() { try { return require('./agentchat').chatDir(); } catch { return null; } }
+// kosmos#10590: and the chat plugin's own folder of bot state (configDirs below): an agent that writes another agent's
+// discord-<name>/.env or access.json puts its own bot, or its own allowlist, into that agent's next launch. Denied
+// whole, every agent's folder and the shared default, since the attack is on a folder that is not the writer's own.
 const LINK_SCAN_MAX = 4000;
 const LINK_HOPS_MAX = 40;
 // Review 8: the folders of the claude and tmux programs the supervisor starts by absolute path (from the plist), which
@@ -982,7 +985,7 @@ function launchPathDirs(agentDir, deps = {}) {
   // Both tmux spellings: the board's XDG_CONFIG_HOME need not be the one the tmux server sees (review 12).
   const tmuxConf = [...new Set([path.join(home, '.tmux.conf'), path.join(home, '.config', 'tmux', 'tmux.conf'), ...(process.env.XDG_CONFIG_HOME ? [path.join(process.env.XDG_CONFIG_HOME, 'tmux', 'tmux.conf')] : [])])];
   const fileList = deps.launchFiles || [need('the permission settings file', look.permissionSettingsFile()), ...tmuxConf].filter(Boolean);
-  const configDirs = deps.launchConfigDirs || [...((deps.platform || process.platform) === 'darwin' ? [path.join(home, 'Library', 'LaunchAgents')] : []), need('the agent chat settings folder', look.chatSettingsDir()), ...fromSupervisor(supervisorConfigDirs(), 'a folder the supervisor reads')].filter(Boolean);
+  const configDirs = deps.launchConfigDirs || [...((deps.platform || process.platform) === 'darwin' ? [path.join(home, 'Library', 'LaunchAgents')] : []), need('the agent chat settings folder', look.chatSettingsDir()), require('./agentchat').channelsDir(home), ...fromSupervisor(supervisorConfigDirs(), 'a folder the supervisor reads')].filter(Boolean);
   /* Review 13: folders too widely used to deny whole (the temp roots, the home folder and its everyday folders, the
      Kosmos data root). A program or link that leads straight into one makes the guard NOT whole, said, instead of
      silently denying the agent its temp folder or Downloads. Only these exact folders, not what is inside them. */
