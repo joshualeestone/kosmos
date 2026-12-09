@@ -8,11 +8,13 @@ restart, so the report hook tells each at its start that reporting is off and wr
 report from that run clears it, and an idle agent sends none.
 
 **Change:**
-- `engine/kosmos-report-hook.js`: the mark keeps the session on line 1 and adds why on line 2: `unreachable` (no
-  connection, a timeout, or a 5xx, as from a board still starting) or `refused` (anything else, including "no fetch
-  available", which is this runtime and not the board). The hook's own back-on check reads line 1. A later report that
-  also fails renews a standing mark's time, so a hook that still cannot reach the board keeps "Not reporting" after the
-  board restarts.
+- `engine/kosmos-report-hook.js`: the mark keeps the session on line 1 and adds why on line 2: `unreachable` (no board
+  answering: the board proof found nothing listening, refused or not in time, which is what a restart gives since the
+  proof runs before any send; or a send that could not connect, or a 5xx) or `refused` (a listener answered: a 4xx, a
+  cut-off answer, a listener that could not prove it is this Kosmos; or "no fetch available", which is this runtime).
+  The hook's own back-on check reads line 1. A later report that also found no board (not one that timed out, which the
+  board may have kept) renews a standing mark's time, so a hook that still cannot reach the board keeps "Not
+  reporting" after the board restarts.
 - `engine/status.js`: `restartLeftover` clears the card's reporting-off reading only when ALL hold: line 2 is
   `unreachable`; the mark is older than when this board began answering (`noteBoardListening`, called from server.js's
   `listening` handler; the process start until then); the supervisor's state record (`win32streamstate.runRecord`) names
@@ -30,16 +32,21 @@ computer's boot line; a mark with no reason (written by an older hook); no recor
 **Weakest premise and limits:** "alive" is a process-number check, so a reused number reads alive; the boot line is
 `os.uptime()`, which on Windows counts from the last full boot (Fast Startup skips it) and moves with a clock step, as
 `liveNames` already says. The session match carries the weight against a record left from before a restart: that record
-names its old session. A 5xx that is a real refusal reads as unreachable. **What would change my mind:** a supervisor
+names its old session. A 5xx that is a real refusal reads as unreachable. **Accepted:** a board restarted on its own
+(an update) while an idle agent's hook persistently cannot reach it clears that card until the agent's next turn, whose
+failed report renews the mark and brings "Not reporting" back. Requiring a recent boot would close it, but on Windows
+uptime counts from the last full boot, so a Fast Startup power-on (the common restart) would no longer be cleared. **What would change my mind:** a supervisor
 that relaunches with the same session id (`--resume`) before it rewrites the state record, leaving an old pid under the
 current session's id.
 
 **Tests:** `engine/reportsoff.win32-10422.test.js`: the leftover is cleared; six controls keep it (a mark since the board
 began answering, a refusal, no reason, another session, a dead process, a record from before boot); a mark written after
-the process started but before the board listened is cleared. `engine/kosmos-report-hook.backon-10422.test.js`: the
-hook writes `unreachable` (a refused connection, a 503) and `refused` with the session on line 1, its back-on check
-still reads line 1, and a later failed report renews the mark (control: no mark, none made). Removing the reason check,
-the session check, the listening time, the line-1 read, the renewal or the 5xx arm each reds a test (measured by hand;
+the process started but before the board listened is cleared. `engine/kosmos-report-hook.backon-10422.test.js`: through the real proof path (the proof stubbed to fail as the
+real check does), nothing listening and no answer in time mark `unreachable`, a listener that cannot prove itself marks
+`refused`; with the proof passed, a refused connection and a 503 mark `unreachable` and a 403 `refused`; line 1 is the
+session and the back-on check reads it; a later report that found no board renews the mark and an answered refusal does
+not. Removing the reason check,
+the session check, the listening time, the line-1 read, the renewal, its narrowing, the proof arm or the 5xx arm each reds a test (measured by hand;
 no script is committed).
 
 **Windows:** an engine change read on Windows cards; told to Homer.

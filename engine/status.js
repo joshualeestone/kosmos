@@ -1698,7 +1698,7 @@ function stateReadFields(note, status, scraped) {
    was told so while no board here was answering. */
 const PROCESS_STARTED_MS = Date.now() - process.uptime() * 1000;
 let boardListeningMs = null;
-function noteBoardListening(ms) { boardListeningMs = ms === null ? null : (Number.isFinite(ms) ? ms : Date.now()); }   // null: back to the process start (tests)
+function noteBoardListening(ms) { boardListeningMs = ms === null ? null : (Number.isFinite(ms) ? ms : Date.now()); }   // null: back to the process start (tests); no number: now
 function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_STARTED_MS : boardListeningMs; }
 /* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), not renewed
    by a failed report since this board began answering, for the session the supervisor records as running now (line 1
