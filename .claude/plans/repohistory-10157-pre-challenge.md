@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: repohistory-10157
-diff_hash: 9577af7f05c9f5f97fa90dff8fb020724a8790e1d545ee564969447218a6e759
+diff_hash: 1c4b31f84c504144c29f4f44d766bbf9d15244b95514595f39dd51852b01ad71
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T01:34:48Z
-iterations: 17
+timestamp: 2026-12-09T01:50:13Z
+iterations: 19
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 17 (iteration 1 is the 6.0 validation pass; blind reviewers ran iterations 2 to 17)
+**Iterations:** 19 (iteration 1 is the 6.0 validation pass; blind reviewers ran iterations 2 to 19). After iteration 17 converged, the design review (Mona Lisa) changed the page and zip wording (21a2058d35), so the loop resumed for iterations 18 and 19.
 **Converged:** Yes
-**Total findings:** 37 (3 BLOCKERs, 26 WARNINGs, 2 CONVENTIONs, 6 NITs recorded in the ledger)
-**Fixed:** 30 | **Deferred:** 7 | **Asked (awaiting user):** 0
+**Total findings:** 39 (3 BLOCKERs, 27 WARNINGs, 2 CONVENTIONs, 7 NITs recorded in the ledger)
+**Fixed:** 32 | **Deferred:** 7 | **Asked (awaiting user):** 0
 
 Before the loop, 14 informal blind rounds (my own prompt) ran on this branch; they are recorded in the commit messages and not counted here.
 
@@ -146,6 +146,23 @@ Before the loop, 14 informal blind rounds (my own prompt) ran on this branch; th
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs
 **Self-generated:** 0
 **Duplicates of prior findings:** 1 (Windows unmeasured, #8); the CONVENTION line only confirmed the plan exists
+**Converged at this point; then the design review changed the wording and the loop resumed.**
+
+#### Design review (not a loop iteration)
+Mona Lisa: two must-fix items on the page line (each folder on its own line; plain words instead of push, remote, saved history) --> FIXED (21a2058d35), the same words in LEFT-OUT.txt; approved from design.
+
+#### Iteration 18
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 NIT (test reliability)
+**Self-generated:** 2
+- [WARNING] web/index.html:54219 with nothing named and the check incomplete, the page said "could not check" even when some folders were checked --> FIXED (339eca35d8)
+- [NIT] server.export-10088.test.js:143 the cl-16 test could fail by chance on a slow runner --> FIXED (339eca35d8)
+
+#### Iteration 19
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs
+**Self-generated:** 0
+**Duplicates of prior findings:** 2 (Windows unmeasured #8; summary has no abort hook and runs on each visit #18/#24)
 **Converged** -- no new actionable findings.
 
 ### Final Ledger
@@ -189,6 +206,8 @@ Before the loop, 14 informal blind rounds (my own prompt) ran on this branch; th
 | 35 | 15 | WARNING | repohistory.js:348 | BRANCH | board PATH trusted | DEFERRED | plan Decisions |
 | 36 | 15 | WARNING | repohistory-10157.test.js | BRANCH | tests need git | DEFERRED | repo convention |
 | 37 | 16 | WARNING | server.js:9651 | SELF | look joins queued walk | FIXED | 0bb43e3ce0 |
+| 38 | 18 | WARNING | web/index.html:54219 | SELF | could-not-check said when some were checked | FIXED | 339eca35d8 |
+| 39 | 18 | NIT | server.export-10088.test.js:143 | SELF | cl-16 test timing | FIXED | 339eca35d8 |
 
 ### Outstanding questions
 None.
@@ -202,6 +221,9 @@ None.
 - [NIT] repos.why and branchCount reach the page, which reads neither (iteration 16)
 - [NIT] for-each-ref output over 1 MB reads as could not be checked (iteration 16)
 - [NIT] synchronous lstat/read in unsafeToOpen on a slow mount inside the export (iteration 17)
+- [NIT] refusal reasons in LEFT-OUT.txt keep some technical words; long branch lines in the zip; the zip's own check can differ from the page's (iteration 18)
+- [NIT] a folder whose remote is a local folder is not reported (plan Decisions); inline require (iteration 19)
+- [NIT] optional (design): a wrapped folder line on the iPhone has no hanging indent
 
 ### Strengths (across all iterations)
 - git runs with GIT_* stripped, no system or personal config, a transport name no transport has, no lazy fetch, a fixed working folder and the exact binary that was judged (iterations 5 to 17)
