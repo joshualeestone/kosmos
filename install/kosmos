@@ -3129,7 +3129,7 @@ cmd_msg() {
         # With --stdin (leading or late) the words after the agent are never message text, so the -- tip would lead
         # to a second refusal.
         if [ "$from_stdin" = 1 ] || printf '%s\n' "$@" | grep -qx -- '--stdin'; then _tip=""; else _tip="  (to say ${_a%%=*} in the message, put -- before it)"; fi
-        say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)${_tip}"
+        say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)${_tip}"
         exit 2 ;;
     esac
   done
@@ -3284,9 +3284,10 @@ cmd_msg() {
   # kosmos#10591: a group with no send id is not asked again: the board could not tell the second ask from a new group,
   # so every agent would get it twice. It is a maybe (rc 28: may have been delivered, no id to check). Nor is a
   # correction with none, which the board may send as a group.
-  local _once="$_group"; [ -n "$corrects" ] && _once=1
+  local _once="$_group" _noretry=""; [ -n "$corrects" ] && _once=1
   case "$_once${_sid:+k}:$rc" in
-    1:18|1:28|1:52|1:56) rc=28 ;;
+    1:28) ;;
+    1:18|1:52|1:56) _noretry=1; rc=28 ;;   # unanswered, not slow: said as such below
     *:18|*:28|*:52|*:56)
       _retried=1
       printf '%sKosmos did not answer; asking once more (the board keeps one copy of a repeat)...\n' "${KOSMOS_SAY_INDENT:-  }" >&2
@@ -3309,7 +3310,10 @@ cmd_msg() {
   # kosmos#10591: a group's send id is on its group row, so --status finds the group by it (slice 2); sending the same
   # command again is safe too (each agent keeps one copy).
   [ "$_group" = 1 ] && _sid_tail="so this computer cannot tell yet which agents it reached. Its send id is $_sid: kosmos msg --status $_sid says which agents it reached. Sending the same command again is safe: each agent keeps one copy, unless Kosmos restarted while sending this one."
-  if [ "$rc" -eq 28 ]; then
+  if [ "$rc" -eq 28 ] && [ -n "$_noretry" ]; then
+    say "Kosmos did not answer, and it is not asked again: with no send id it could not tell a second ask from a new message. The message may have been delivered; $_after"
+    exit 3
+  elif [ "$rc" -eq 28 ]; then
     if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
     else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi
     exit 3
