@@ -69,6 +69,7 @@ const capped = (delivered, agent) => {
   return / is held on this task: /.test(String(d.because || ''));
 };
 
+// The tests share one project and task, in order: the second and third read what the first left on it.
 test('two agents on one task stop waking each other past the pair limit; a third assignee, the person and another task are not held', async () => {
   const cap = limits.caps().pairPerWindow;
   assert.equal(cap, limits.DEFAULTS.perHour, 'the person has not set a limit here, so the default applies');
