@@ -60,3 +60,11 @@ to walk (a limit, said by the partial-list note's family, not a refusal); a read
   own element). Found while doing it: web.project-page.test.js lifts pjLoadDocs and was red on the branch since round 1
   (pjDocsUnreadSays not in its helper list); no round and none of my runs included it. Fixed, and every test naming the
   Files lists or the project grid now runs: 130 of 130.
+- Mona's design review: approved after the move and the new words. Her optional nit (on the iPhone the folder name
+  breaks at its hyphen) is left as is: a non-breaking hyphen would make a copied name differ from the real folder, and a
+  long path has to wrap on a phone.
+- Round 6 (Sonnet, blind, whole branch): no blocker, no warning; trailers checked against the gate (rc 0). N1 the line
+  started `hidden` and was unhidden as it filled, which a screen reader may not announce: now emptied, never hidden,
+  collapsed by :empty in both layouts as the message above is (control: putting hidden back turns its arm red). N2 the
+  records check has no unread case: accepted as a measured risk; the shots show the line with the list on a phone.
+  Both named browser checks rerun on the change: 18 and 72 passed.
