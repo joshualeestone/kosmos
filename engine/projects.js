@@ -2046,6 +2046,7 @@ function listFiles(folder, limit, opts) {
      a passing one (PASSING_READ_CODES: EMFILE and the like) may not repeat a moment later, and an I/O error is not a
      permission, so naming either would give a cause nobody checked (review 1). */
   const unreadDirs = [];
+  const unreadSet = new Set();   // review 2: a folder is named once, whichever way it refused
   /* BREADTH-FIRST, so shallower files are reached before deeper ones when the budget runs out. */
   const queue = [{ abs: state.real, rel: '', depth: 0 }];
   const take = (ent, abs, rel, depth) => {
@@ -2061,7 +2062,12 @@ function listFiles(folder, limit, opts) {
     }
     if (!ent.isFile()) return;
     let st;
-    try { st = fs.statSync(path.join(abs, ent.name)); } catch { return; }
+    try { st = fs.statSync(path.join(abs, ent.name)); } catch (err) {
+      /* kosmos#10274 review 2: a folder that can be listed but not entered (read without execute) names its files and
+         refuses every stat, so its files are dropped; it is named like a folder that cannot be opened, once. */
+      if (rel && err && (err.code === 'EACCES' || err.code === 'EPERM') && !unreadSet.has(rel)) { unreadSet.add(rel); unreadDirs.push(rel); }
+      return;
+    }
     files.push({ name: relName, size: st.size, modified: st.mtime.toISOString(), abs: path.join(abs, ent.name), st });
   };
   while (queue.length && !truncated) {
@@ -2085,7 +2091,7 @@ function listFiles(folder, limit, opts) {
     try { dir = fs.opendirSync(abs); } catch (err) {
       if (err instanceof TypeError || err instanceof ReferenceError) throw err;
       notWalked += 1;
-      if (err && (err.code === 'EACCES' || err.code === 'EPERM')) unreadDirs.push(rel);   // kosmos#10274
+      if (err && (err.code === 'EACCES' || err.code === 'EPERM') && !unreadSet.has(rel)) { unreadSet.add(rel); unreadDirs.push(rel); }   // kosmos#10274
       continue; // unreadable subfolder: skipped, and named in the answer
     }
     try {
