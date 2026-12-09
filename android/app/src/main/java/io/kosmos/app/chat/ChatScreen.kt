@@ -1143,7 +1143,7 @@ private fun MessageRow(
                     links = remember(words) { ChatMarkdown.tableMessageLinks(words) }) { actions, cardActions ->
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         if (words.isNotEmpty()) {
-                            Bubble(words, mine, p, maxWidth, lastOfRun = false, actions = Modifier.menuActions(actions), linkActions = false)
+                            Bubble(words, mine, p, maxWidth, lastOfRun = false, actions = Modifier.menuActions(actions))
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
@@ -1177,9 +1177,8 @@ private fun MessageRow(
                 val spoken = remember(mine, name, saidAt, r.text) { Chat.bubbleSpoken(mine, name, saidAt, r.text) }
                 CopyMenu(r.id, Chat.copyText(r), p, reply, react, r.reactions,
                     links = remember(r.text) { ChatMarkdown.tableMessageLinks(r.text) }) { actions, _ ->
-                    // CopyMenu offers a table message's links with its other actions, so the bubble offers none itself.
-                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = Modifier.menuActions(actions), spoken = spoken,
-                        linkActions = false)
+                    // CopyMenu offers a table message's links with its other actions; the bubble offers none itself.
+                    Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = Modifier.menuActions(actions), spoken = spoken)
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
@@ -1304,8 +1303,12 @@ private fun CopyMenu(
         }
         // A table message's links, last (after Copy text), on the element that reads its words (slice H). Given here
         // whatever the menu offers, so the bubble never sets actions of its own over the menu's.
+        // Within Android's limit of custom actions on one element (more crash the app when anything reads the screen):
+        // the menu's own first, then as many links as there is room for (ChatMarkdown.linkRoom).
+        val own = actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items))
         val linkActs = ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { openLink(url); true } }
-        content(actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items)) + linkActs, actionsOf(Chat.cardItems(items)))
+            .take(ChatMarkdown.linkRoom(own.size))
+        content(own + linkActs, actionsOf(Chat.cardItems(items)))
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (offered) {
             val shownMenu: @Composable () -> Unit = {
@@ -1549,6 +1552,18 @@ private fun SentRow(
     head: Chat.ReplyHead? = null, headHidden: Boolean = false, onSendAsNew: (String) -> Unit = {},
 ) {
     val menu = rememberMenu("pending|" + pending.id)
+    // TalkBack reads it as its kept row will be read (kosmos#8046): "You", the time once it shows as sent, then the
+    // words (a table by its rows). The Box below is its one element, with its own click labels.
+    val spoken = remember(pending.text, pending.shownAsSent, pending.at, time) { Chat.pendingSpoken(pending, time) }
+    // A table message still sending: the Box carries that label itself and offers the table's links, within Android's
+    // limit (slice H; the bubble inside says nothing).
+    val isTable = remember(pending.text) { ChatMarkdown.blocks(pending.text).any { it is ChatMarkdown.Block.TableBlock } }
+    val uris = LocalUriHandler.current
+    val tableLinks = remember(pending.text, uris) {
+        val links = ChatMarkdown.tableMessageLinks(pending.text)
+        ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { try { uris.openUri(url) } catch (e: Exception) { }; true } }
+            .take(ChatMarkdown.linkRoom(2))
+    }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalAlignment = Alignment.End) {
@@ -1560,14 +1575,14 @@ private fun SentRow(
             onLongClickLabel = Chat.moreAction,
             onClick = { if (pending.failed && agentRunning && !retrying) onRetry(pending.id) },
             onLongClick = { menu.show() },
-        )) {
-            // TalkBack reads it as its kept row will be read (kosmos#8046): "You", the time once it shows as sent, then
-            // the words. The Box merges the bubble, so its one element carries this label and the Box's own click labels.
-            val spoken = remember(pending.text, pending.shownAsSent, pending.at, time) {
-                Chat.pendingSpoken(pending, time)
-            }
-            Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true,
-                actions = Modifier.semantics { contentDescription = spoken }, stop = false)
+        ).then(if (!isTable) Modifier else Modifier.semantics {
+            contentDescription = spoken; if (tableLinks.isNotEmpty()) customActions = tableLinks })) {
+            // A plain message: its bubble's label is merged into the Box. A table (slice H): the Box says it, above, and
+            // the bubble says nothing, since Compose would leave merged-up words on a child and links where nothing
+            // focuses them.
+            if (isTable) Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true, stop = false)
+            else Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true,
+                actions = Modifier.semantics { contentDescription = spoken })
             // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
             MessageMenu(menu.shown, menu::close, p) {
                 DropdownMenuItem(text = { Text(Chat.copyAction, color = p.primary) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); copied(context); menu.close() })
@@ -1606,10 +1621,11 @@ private fun SentRow(
 
 @Composable
 private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean,
-                   actions: Modifier = Modifier, spoken: String? = null, linkActions: Boolean = true,
-                   /** Whether a table bubble is a TalkBack stop of its own (merging its pieces). False inside a parent that
-                    *  is the stop (a message still sending, whose clickable Box merges it): a child that merges its own is
-                    *  not merged into that parent, so it would be a second stop and leave the parent's actions unlabelled. */
+                   actions: Modifier = Modifier, spoken: String? = null,
+                   /** Whether a table bubble is a TalkBack stop of its own (merging its pieces, labelled). False inside a
+                    *  parent that is the stop and carries the message's label and links itself (a message still sending,
+                    *  whose clickable Box does): the bubble then says nothing, or TalkBack would find its words on a child
+                    *  (Compose reports the unmerged tree) and its links where nothing can focus them. */
                    stop: Boolean = true) {
     val shape = RoundedCornerShape(
         topStart = 18.dp, topEnd = 18.dp,
@@ -1633,18 +1649,13 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     val cellText = remember(p, open) { { s: String -> messageText(s, p, open) } }
     // Read only when the caller gives no label (ChatMarkdown keeps it by text, as the iPhone).
     val said = remember(text, spoken) { spoken ?: ChatMarkdown.messageSpoken(text) }
-    // Its links as actions, here only when the caller has no CopyMenu (a message still sending); inside a CopyMenu they
-    // come with the menu's actions ([linkActions] false), since a second set here would replace those.
-    val links = remember(text) { ChatMarkdown.tableMessageLinks(text) }
-    val linkActs = if (!linkActions) emptyList() else
-        ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { open(url); true } }
     // One TalkBack item, as the iPhone's bubble: the bubble's node says the message with each table read as its rows (the
     // caller's label when it gives one, Chat.bubbleSpoken's who and when), never pipe by pipe, and keeps its actions. The
     // pieces are cleared on a node of their own inside it, so the bubble's node carries one label and its actions
-    // untouched. Its links are the bubble's actions (CopyMenu's links), since the pieces' link stops are cleared.
+    // untouched. Its links are the caller's actions (CopyMenu's links), since the pieces' link stops are cleared.
     // Merging makes it a TalkBack stop in its own right, not by TalkBack's fallback for a labelled node with a child;
-    // with [stop] false its label and links go up into the parent that is the stop.
-    Column(frame.semantics(mergeDescendants = stop) { contentDescription = said; if (linkActs.isNotEmpty()) customActions = linkActs }) {
+    // with [stop] false it is cleared, and the parent that is the stop says it.
+    Column(if (stop) frame.semantics(mergeDescendants = true) { contentDescription = said } else frame.clearAndSetSemantics { }) {
         Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in blocks) when (b) {
                 is ChatMarkdown.Block.Text -> Text(messageText(b.text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)

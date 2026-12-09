@@ -191,6 +191,14 @@ object ChatMarkdown {
         } }
     }
 
+    /** The most custom actions Android takes on one element: Compose throws past it ("Can't have more than 32 custom
+     *  actions for one widget") whenever anything reads the screen, TalkBack or a layout dump. */
+    const val maxCustomActions = 32
+
+    /** How many link actions fit beside [others] actions on one element; a table message's links past that are not
+     *  offered (the device run's maximum-size tables hold about sixty). */
+    fun linkRoom(others: Int): Int = maxOf(0, maxCustomActions - others)
+
     /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them. */
     fun linkActionLabels(urls: List<String>): List<String> = urls.mapIndexed { i, u ->
         val host = try { java.net.URI(u).host } catch (_: Exception) { null }

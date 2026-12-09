@@ -169,6 +169,13 @@ class ChatMarkdownTest {
         assertEquals(listOf(118.0), floors(nel, nel))
     }
 
+    @Test fun linksFitAndroidsActionLimit() {
+        // Android takes 32 custom actions on one element and crashes past it: links fill only the room left.
+        assertEquals(32, ChatMarkdown.linkRoom(0))
+        assertEquals(26, ChatMarkdown.linkRoom(6))
+        assertEquals(0, ChatMarkdown.linkRoom(40))
+    }
+
     @Test fun aMessageIsReadOnceAndKeptByText() {
         // The iPhone's keptBlocks: reading a text again adds no reading, its pieces, spoken words and links alike.
         val text = "Kept " + System.nanoTime() + ":\n| A | B |\n|---|---|\n| [x](https://x.example/k) | 2 |"

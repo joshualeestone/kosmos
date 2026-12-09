@@ -94,8 +94,12 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 - On Johnny's #10492 (file messages got the long-press menu): CopyMenu offers a table message's links with whatever
   the menu offers, on text bubbles and on the words above file cards, so a bubble's own set never replaces the menu's
   actions. A message still sending has no CopyMenu: its bubble gives its label and links to the row's clickable Box,
-  which is its one TalkBack stop with the long press and retry (round 5; the fixture's "tablesending" and run.sh's
-  check).
+  which is its one TalkBack stop with the long press and retry: that Box carries the table's spoken words and links
+  itself and the bubble inside says nothing (Compose reports the unmerged tree, so words merged up from a child stay on
+  the child in a dump and its links where nothing focuses them; the first device run at 5a43fe3590 showed it).
+- Android takes at most 32 custom actions on one element and crashes past it when anything reads the screen (the
+  device run's six maximum-size tables, about sixty links each, crashed the fixture at 5a43fe3590). Link actions fill
+  only the room the menu's own actions leave (ChatMarkdown.linkRoom); links past that are not offered as actions.
 - Cost (round 5): a message's pieces, spoken words and links are read once and kept by text, as the iPhone's
   keptBlocks (kosmos#9639 measured 470 ms to speak and 260 ms to draw a maximum-size table without them), and a
   table's column floors are kept by table, text size and style. run.sh records the launch time and scrolling frame
