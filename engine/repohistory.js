@@ -158,8 +158,9 @@ const INCLUDE_SECTION = /\[[ \t]*include/i;
 
 /* The real path of rel (absolute, or relative to the real folder base), found one part at a time as the file system
    finds it, never touching a path to another computer: each link is read as text and refused if it names one before
-   anything follows it (review 7), and a ".." goes up from wherever the links before it really led, not from the text
-   (review 8: "lnk/../x" is lnk's real parent's x, which a textual resolve put somewhere else). With within (the real
+   anything follows it (review 7). A ".." after a link in the same text is refused: git on a Mac goes up from where the
+   link really leads, git for Windows from the text, so the two open different folders and only one could be checked
+   (review 8, and review cl-20 for the Windows side). A ".." before any link goes up from the text. With within (the real
    export roots), a part that is neither inside one of them nor on the way down to one is refused before it is touched
    (review 8: a hung mount outside them would stall the board). null when refused, after 40 links, or when a part does
    not exist. */
@@ -174,9 +175,10 @@ function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null,
     const root = abs ? pathImpl.parse(text).root : null;
     if (!abs && from === null) return walk(null, pathImpl.resolve(text));
     let cur = root || from;
+    let linked = false;
     for (const seg of (root ? text.slice(root.length) : text).split(/[\\/]+/).filter(Boolean)) {
       if (seg === '.') continue;
-      if (seg === '..') { cur = pathImpl.dirname(cur); continue; }
+      if (seg === '..') { if (linked) return null; cur = pathImpl.dirname(cur); continue; }
       const next = pathImpl.join(cur, seg);
       if (far(next)) return null;
       // Stopped at the edge of the export, never touched: said apart from another computer (review 12's words).
@@ -189,6 +191,7 @@ function safeReal(rel, fsImpl = fs, pathImpl = path, base = null, within = null,
         try { link = fsImpl.readlinkSync(next); } catch { return null; }
         cur = walk(cur, link);
         if (cur === null) return null;
+        linked = true;
         continue;
       }
       cur = next;
