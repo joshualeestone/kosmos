@@ -455,3 +455,27 @@ test('kosmos#10591: the group row is on no agent\'s page; each agent sees its ow
     assert.equal(messages.list('leo').filter((r) => r.kind === 'message' && r.group === g.id).length, 2);
   });
 });
+
+test('kosmos#10591: a list far past the limit is refused at once, with a capped refused event', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const many = Array.from({ length: 5000 }, (_, i) => 'name' + i);
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: many, text: 'held' }, agents);
+    assert.match(String(g.refused), /5000 names/);
+    const refused = rows().filter((r) => r.kind === 'refused');
+    assert.equal(refused.length, 1);
+    assert.ok(refused[0].to.length <= 400, 'the refused event holds ' + refused[0].to.length + ' characters of names');
+  });
+});
+
+test('kosmos#10591: the same send id with the reply flag flipped is a new group', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const a = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
+    const b = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID, replyExpected: false }, agents);
+    assert.notEqual(a.id, b.id);
+    assert.equal(rows().find((r) => r.kind === 'group' && r.id === b.id).replyExpected, false);
+  });
+});
