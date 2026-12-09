@@ -1,6 +1,6 @@
 # phonerestore-10514: the iPhone says when community sending is held after a restore
 
-Card: kosmos#10514 (follow-up to #10511, stacked on restorekeys-10511 until #10522 merges).
+Card: kosmos#10514 (follow-up to #10511; #10522 merged 2026-12-09 01:47 UTC, and this branch is rebased onto main).
 
 ## Finished looks like
 On a board that came back from a backup without its community sign-in, the phone's Automation > Community box shows
