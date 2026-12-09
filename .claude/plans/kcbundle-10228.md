@@ -52,3 +52,9 @@ scripts. Weakest premise: the card may expect one PR; reversible, the second PR 
   installed, Developer ID signed kosmos-se reads `Identifier=kosmos-se`, TeamIdentifier set, from the same command, so
   kosmos-kc will read `kosmos-kc`. Not measured with our Developer ID for kc itself (that is the keychain step I do not
   run); the cut's 4b check refuses it if wrong, before anything is published.
+- Review 2: the usage probe exits before any Security call. Added a second build probe: `kosmos-kc status <a
+  non-keychain temp file>` must be answered by macOS ("could not read the state of ... (status -25295)", measured on
+  the real ad-hoc runtime-signed helper; "could not open" also accepted). That shows the signed binary reaches the
+  Security framework with no keychain made or touched. A real keychain's state under the Developer ID signature is
+  still unasked at build time; if it failed, keychainwall.js refuses to start the agent with its reason (the safe
+  direction), and the first install with a listed agy agent shows it.
