@@ -158,4 +158,11 @@ if [ "$(printf '%s\n' "$_probe2" | wc -l | tr -d ' ')" != 5 ]; then no "the five
   done
 fi
 
+# 13. The messages the two probes accept are the ones native-kc/main.swift prints, so a rewording there fails here, at
+#     the commit, not at step 4 of a cut.
+_kcsrc="$REPO/native-kc/main.swift"
+for msg in 'fail("usage: kosmos-kc ' 'fail("could not open \(' 'fail("could not read the state of \('; do
+  grep -qF "$msg" "$_kcsrc" && ok "native-kc/main.swift still prints the probe's message: $msg" || no "native-kc/main.swift no longer prints $msg, which the build's kosmos-kc probe expects"
+done
+
 [ "$fails" -eq 0 ] && echo "test-kosmos-kc-bundle-10228: all passed" || { echo "test-kosmos-kc-bundle-10228: $fails failed"; exit 1; }
