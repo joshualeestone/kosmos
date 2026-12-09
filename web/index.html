@@ -20487,10 +20487,10 @@ window.kosmosMeasureScrollbarWidth();
     <section class="dbox" id="mn-box" data-win-hide data-linux-hide hidden>
       <h3 class="dlab">Notifications on this computer</h3>
       <div class="setrow" id="mn-row" style="margin-top:14px;">
-        <div><b>Notify me on this computer when an agent messages me</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification, and clicking it opens that conversation here. None while you are reading that conversation. It rings once per message, by the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
-          <p class="dhint" style="margin:6px 0 0;">If you also get the same message from your iPhone on this computer, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
-        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me" aria-describedby="mn-refused" hidden><i></i></button>
+        <div><b>Notify me on this computer when an agent messages me, posts in a project or needs me</b>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification for a message, a project post sent to your phone, an agent that needs you, or work ready for you, and clicking it opens that conversation or project here. None while you are reading it. Each rings once, by the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
+          <p class="dhint" style="margin:6px 0 0;">If you also get the same notification from your iPhone on this computer, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
+        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me, posts in a project or needs me" aria-describedby="mn-refused" hidden><i></i></button>
       </div>
       <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
       <!-- kosmos#9827 (Josh 12-05: never asked, and nothing in Settings showed where things stood): which state this Mac
@@ -29543,8 +29543,10 @@ function kosmosOpenFromNotice(session) {
     const proj = pjById(id);
     // A project made since the last projects read: read them once more and try again on the next poll; then drop it.
     if (!proj && !(MAC_NOTICE.pendingOpen && MAC_NOTICE.pendingOpen.session === session && MAC_NOTICE.pendingOpen.reread)) {
-      MAC_NOTICE.pendingOpen = { session, at: Date.now(), reread: true };
-      Promise.resolve().then(() => loadProjects()).catch(() => {});
+      const held = { session, at: Date.now(), reread: true, read: false };
+      MAC_NOTICE.pendingOpen = held;
+      // The retry waits for THIS read to land (held.read), not for any earlier one.
+      Promise.resolve().then(() => loadProjects()).catch(() => {}).then(() => { held.read = true; });
       return false;
     }
     MAC_NOTICE.pendingOpen = null;
@@ -29580,7 +29582,7 @@ function macNoticeOpenPending() {
   const p = MAC_NOTICE.pendingOpen;
   if (!p) return;
   if (Date.now() - p.at > 60000) { MAC_NOTICE.pendingOpen = null; return; }
-  if (p.session.startsWith('project:') ? PJ_LOADED_ONCE
+  if (p.session.startsWith('project:') ? PJ_LOADED_ONCE && (!p.reread || p.read === true)
     : (/^(needs|ready):./.test(p.session) ? !!macNoticeAgentOf(p.session) : LAST.some((x) => x && x.sessionName === p.session))) kosmosOpenFromNotice(p.session);
 }
 

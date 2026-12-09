@@ -170,8 +170,10 @@ test('#10611: an archived project opens nothing; an unknown one is read for once
   const first = clickWith('project:p-gone');
   assert.deepEqual(first.did, []);
   assert.equal(first.pending && first.pending.reread, true, 'held for one more read');
+  assert.equal(first.pending.read, false, 'not read yet');
   await new Promise((res) => setImmediate(res));
   assert.deepEqual(first.did, ['load']);
+  assert.equal(first.pending.read, true, 'marked once that read has landed');
   const again = clickWith('project:p-gone', { pendingOpen: first.pending });
   assert.deepEqual(again.did, [], 'still unknown after the read: nothing opens');
   assert.equal(again.pending, null, 'and nothing stays held');
@@ -201,9 +203,9 @@ test('#10611: an agent the board named by its file key (lower case, a-z 0-9 _ - 
 });
 
 /* A held click, released: macNoticeOpenPending on the next poll, as the page runs it. */
-function releaseWith(target, { last = [], loaded = false } = {}) {
+function releaseWith(target, { last = [], loaded = false, held = {} } = {}) {
   const did = [];
-  const MAC_NOTICE = { pendingOpen: { session: target, at: Date.now() } };
+  const MAC_NOTICE = { pendingOpen: { session: target, at: Date.now(), ...held } };
   const fn = new Function('LAST', 'openDetail', 'MAC_NOTICE', 'PJ_LOADED_ONCE', 'loadProjects', 'pjById', 'showTab', 'openProject', 'PJ_CURRENT',
     page.liftAll(SCRIPT, ['macNoticeAgentOf', 'kosmosOpenFromNotice', 'macNoticeOpenPending']) + '\nreturn macNoticeOpenPending;')(
     last, (s) => did.push('detail:' + s), MAC_NOTICE, loaded, () => Promise.resolve(), (id) => ({ id }), (t) => did.push('tab:' + t),
@@ -215,8 +217,20 @@ function releaseWith(target, { last = [], loaded = false } = {}) {
 test('#10611: a held click opens once what it waits for has arrived, and not before', () => {
   assert.deepEqual(releaseWith('project:p-spring').did, [], 'CONTROL: projects not loaded yet');
   assert.deepEqual(releaseWith('project:p-spring', { loaded: true }).did, ['tab:projects', 'project:p-spring']);
+  assert.deepEqual(releaseWith('project:p-new', { loaded: true, held: { reread: true, read: false } }).did, [],
+    'a click waiting for one more projects read does not retry before that read lands');
+  assert.deepEqual(releaseWith('project:p-new', { loaded: true, held: { reread: true, read: true } }).did, ['tab:projects', 'project:p-new']);
   assert.deepEqual(releaseWith('needs:' + BO.sessionName).did, [], 'CONTROL: the roster has not the agent yet');
   assert.deepEqual(releaseWith('needs:' + BO.sessionName, { last: [BO] }).did, ['detail:' + BO.sessionName]);
+});
+
+test('#10611: Settings says the switch covers project posts and needs-you too, and the label and its spoken name agree', () => {
+  const label = PAGE.match(/<div><b>(Notify me on this computer[^<]*)<\/b>/);
+  const aria = PAGE.match(/id="mn-toggle" role="switch" aria-label="([^"]*)"/);
+  assert.ok(label && aria, 'the Settings row is where this test looks for it');
+  assert.equal(aria[1], label[1]);
+  assert.match(label[1], /project/);
+  assert.match(PAGE, /clicking it opens that conversation or project here/);
 });
 
 test('#10611: the app accepts these kinds and words them as the phone does', () => {
