@@ -28,3 +28,11 @@ Round 4 (opus, blind):
 - NIT wordsNameSettings matches any line with "settings". Left: the same rule as rooms; the words are Kosmos's own.
 - CONVENTION this plan still listed instruction-adds as backed up. Review 1 removed it (backupboard.js, tested as
   refused); this line records that.
+Round 5 (sonnet, blind):
+- WARNING settings.json is restored all or nothing, so a new Kosmos that already wrote one would refuse the person's.
+  DEFERRED, measured: finishBoard runs only inside the restore (restoreworld.js, opts.board), into the new Kosmos the
+  restore itself made, before that Kosmos has started; one already used is refused earlier. The round-trip test
+  restores into exactly that Kosmos and gets the settings back.
+- WARNING a settings-only backup refused by a Kosmos with rooms: the same as round 4's deferral (by design).
+- NIT the slice 2 comment in backupboard.js read badly: rewritten. NITs on two pictures and the words match: as round 4.
+Converged: no new actionable finding.
