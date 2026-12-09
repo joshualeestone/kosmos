@@ -2403,7 +2403,7 @@ function groupOthers(group, toName) {
    one copy per sender and send id, so copies sharing one would keep only the first; and the group's id in it means a
    new group never folds a copy into an older group's message to the same agent). */
 function copySendId(sid, groupId, name) {
-  return require('crypto').createHash('sha256').update(sid + '\u0000' + groupId + '\u0000' + name).digest('hex').slice(0, 32);
+  return crypto.createHash('sha256').update(sid + '\u0000' + groupId + '\u0000' + name).digest('hex').slice(0, 32);
 }
 /* The envelope's own charset (sendWithDelivery's rule for the sender's name): a name outside it could close the
    envelope's bracket inside "also to" and forge a marker in every other copy. */
@@ -2427,6 +2427,9 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
  * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
 const GROUPS_IN_FLIGHT = new Map();
+/* How long the same send again reuses its group (the CLI keeps a group's send id as long): the same short words to the
+   same agents an hour later are a new message, never folded into the old one. */
+const GROUP_REUSE_MS = 30 * 60 * 1000;
 async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
@@ -2464,11 +2467,15 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
     if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
     const typed = raw.trim();
     if (!typed) continue;
-    if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name ' + typed.slice(0, 64).replace(/[^A-Za-z0-9._ -]/g, '?') + ' has characters no agent name has, so nothing was sent' };
     asked.push(typed);
     const card = chat.resolveCard(roster, typed);
     let resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
-    if (resolved && !ENVELOPE_NAME.test(resolved)) resolved = null;   // never written into another copy's envelope
+    /* Only a resolved session name is ever written into another copy's envelope ("also to"), so only it must keep to
+       the envelope's charset; a display name with an apostrophe resolves like any other. A typed name that is no
+       agent is never written into an envelope: its own copy is refused in its own line. */
+    if (resolved && !ENVELOPE_NAME.test(resolved)) {
+      return { refused: 'the agent ' + typed.slice(0, 64) + ' has a name a message cannot carry, so nothing was sent' };
+    }
     const key = resolved || typed;
     if (key === from) continue;   // naming yourself adds nobody: a note to yourself does not need the wire
     if (names.includes(key)) continue;   // the same agent named twice (or by two spellings) is one copy
@@ -2494,8 +2501,9 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
      with the new words. */
   const cleanedText = chat.cleanMessage(text);
   const askedKey = asked.join('\u0000');
+  const since = Date.now() - GROUP_REUSE_MS;
   let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
-    && r.text === cleanedText && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
+    && Date.parse(r.at) >= since && r.text === cleanedText && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
   if (!row) {
     row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
     appendLog(row);
@@ -2507,7 +2515,10 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
     await new Promise((r) => setImmediate(r));
     // Started inside a promise, so a synchronous throw is this copy's own line, never the whole group's.
     pending.push(Promise.resolve().then(() => sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group }, roster))
-      .catch((e) => ({ state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway (' + String((e && e.message) || e) + '), so it may have been typed', id: null, at: new Date().toISOString() })));
+      .catch((e) => {
+        console.error('kosmos#10591: a copy to ' + name + ' broke: ' + String((e && e.stack) || e));
+        return { state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway, so it may have been typed', id: null, at: new Date().toISOString() };
+      }));
   }
   const settled = await Promise.all(pending);
   const results = row.to.map((name, i) => ({ to: name, ...settled[i] }));
