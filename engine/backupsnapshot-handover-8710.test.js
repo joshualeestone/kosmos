@@ -28,18 +28,20 @@ const sha256b = (b) => crypto.createHash('sha256').update(b).digest('base64');
 
 async function bucket() {
   const stored = new Map();
+  const ctl = { manifestDown: false };   // kosmos#8738: every manifest PUT is refused (403) while set
   const srv = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => {
       const key = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/bucket\//, '');
       const body = Buffer.concat(parts);
       const sha = req.headers['x-amz-checksum-sha256'];
+      if (sha !== undefined && ctl.manifestDown) { res.statusCode = 403; return res.end(''); }
       if (sha !== undefined ? sha !== sha256b(body) : req.headers['content-md5'] !== md5(body)) { res.statusCode = 400; return res.end(''); }
       if (stored.has(key)) { res.statusCode = 412; return res.end(''); }
       stored.set(key, { body, lock: req.headers['x-amz-object-lock-mode'] }); res.statusCode = 200; res.end();
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  return { stored, base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => { srv.closeAllConnections(); srv.close(r); }) };
+  return { ctl, stored, base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => { srv.closeAllConnections(); srv.close(r); }) };
 }
 
 function coordinator(b) {
@@ -164,4 +166,35 @@ test('a hand-over chunk that comes back locked, or outside the prefix, is not na
       assert.match(r.because, why === 'locked' ? /locked, which no hand-over chunk is/ : /not under this hand-over/);
     }
   } finally { fs.rmSync(w.root, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738: a manifest whose grant was answered but whose upload failed comes back to be sent again, and opens', async () => {
+  const b = await bucket();
+  const w = agentFolder();
+  try {
+    const k = keys();
+    const c = coordinator(b);
+    b.ctl.manifestDown = true;
+    const r = await snap.takeSnapshot(packInput(k, w.root), { macRequest: c.macRequest, fetch, sleep: async () => {} });
+    assert.equal(r.ok, false);
+    assert.equal(r.grantSpent, true, r.because);
+    assert.ok(r.resend && Buffer.isBuffer(r.resend.bytes), 'the sealed manifest comes back');
+    assert.equal(b.stored.has(`${HO.prefix}manifest`), false, 'nothing landed');
+    assert.ok(r.resend.chunks.length >= 1 && r.resend.chunks.every((x) => b.stored.has(x.key) && x.lockedUntilMs === null), 'it names the stored chunks');
+    // Sent again later, the same bytes, through the real uploader: it lands, and the successor opens the whole pack.
+    b.ctl.manifestDown = false;
+    const m = await up.uploadManifest({ macRequest: c.macRequest, fetch, sleep: async () => {} }, r.resend.bytes, { bucket: r.resend.bucket, chunks: r.resend.chunks, handover: HO });
+    assert.equal(m.ok, true, m.because);
+    assert.ok(b.stored.get(`${HO.prefix}manifest`).body.equals(r.resend.bytes));
+    const { opened, r: rr, sink } = await openAs(k.seal.sk, k.dev.publicKey, k.ctx, b, `${HO.prefix}manifest`);
+    assert.ok(opened, 'the successor could not open the kept manifest');
+    assert.equal(rr.failed.length, 0, JSON.stringify(rr.failed));
+    for (const [rel, bytes] of Object.entries(w.files)) assert.ok(sink.committed.get(rel) && sink.committed.get(rel).equals(bytes), rel);
+    // CONTROL: a manifest grant that was never answered (the record is still packing) hands nothing back: a new try works.
+    const k2 = keys();
+    const r2 = await snap.takeSnapshot(packInput(k2, w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? { ok: false, notSent: true, because: 'down' } : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
+    assert.equal(r2.ok, false);
+    assert.notEqual(r2.grantSpent, true, r2.because);
+    assert.equal(r2.resend, undefined);
+  } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
 });
