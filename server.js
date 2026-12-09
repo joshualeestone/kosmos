@@ -31731,18 +31731,16 @@ const server = http.createServer(async (req, res) => {
           delivered.push({ agent: m, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not', because: m + ' is not on this project any more, so it was not told' });
         }
         /* kosmos#10598 (a user's report: two blocked agents on one task woke each other with task notes all night, about
-           155 an hour each, under the per-agent limit above): the direct messages' pair limit, per task. Two agents that
-           have written more than the person's per-pair number (limits.js, the same setting, on or off) on this task in
-           the last hour do not wake each other with another note: it stays on the task, and the sender is told why. The
-           count includes this note (recorded above) and every held one, so a pair that keeps writing stays held, and
-           it reopens once their notes are an hour old. Counted once, before any delivery is awaited. */
+           155 an hour each, under the per-agent limit above): the direct messages' pair limit (limits.js, the same
+           setting, on or off), per task, counted in turns (tasks.pairSaidCounts). Past it, the note stays on the task
+           and is not typed into that agent, and the sender is told why. Counted once, before any delivery is awaited. */
         const pairLim = require('./engine/limits').caps();
         const pairCounts = !viaScreen && senderName && pairLim.on
           ? tasks.pairSaidCounts(id, t.number, senderCard.sessionName, recipients, Date.now() - pairLim.windowMs) : new Map();
         for (const one of recipients) {
           if ((pairCounts.get(one) || 0) > pairLim.pairPerWindow) {
             delivered.push({ agent: one, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not',
-              because: one + ' is held on this task: you and ' + one + ' have written more than ' + pairLim.pairPerWindow + ' notes on it between you in the last hour, '
+              because: one + ' is held on this task: you and ' + one + ' have answered each other more than ' + pairLim.pairPerWindow + ' times on it in the last hour, '
                 + 'so this one stays on the task for the person. Stop and surface where you are to your operator instead of another round' });
             continue;
           }

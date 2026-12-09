@@ -85,13 +85,20 @@ test('two agents on one task stop waking each other past the pair limit; a third
   assert.equal(over.filter((x) => x.agent === 'bob').length, 1, 'the held note was also delivered to bob');
   const toBob = over.find((x) => x.agent === 'bob');
   assert.equal(toBob.state, 'could_not');
-  assert.match(toBob.because, new RegExp(`^bob is held on this task: you and bob have written more than ${cap} notes on it between you in the last hour, so this one stays on the task for the person\\.`));
+  assert.match(toBob.because, new RegExp(`^bob is held on this task: you and bob have answered each other more than ${cap} times on it in the last hour, so this one stays on the task for the person\\.`));
   const kept = require('./engine/taskchat').read(projectId, loopTask).filter((r) => r.kind === 'said' && r.text === 'still blocked, one more');
   assert.equal(kept.length, 1, 'the held note is not on the task');
   // The other way round too.
   assert.equal(capped(await say('bob', loopTask, 'still blocked from my side'), 'amy'), true, 'bob still woke amy');
-  // A third assignee is a different pair: amy has written about half of those notes, under the limit with cleo.
+  // A third assignee is a different pair, both ways, however long the loop runs (the report's case: the loop must not
+  // silence a quiet colleague). Run the loop on well past the limit first.
+  for (let i = 0; i < cap; i += 1) await say(i % 2 ? 'bob' : 'amy', loopTask, `looping on, ${i}`);
   assert.equal(capped(over, 'cleo'), false, 'cleo, a third assignee, was held by the other pair');
+  const fromCleo = await say('cleo', loopTask, 'one question from cleo');
+  assert.equal(capped(fromCleo, 'amy') || capped(fromCleo, 'bob'), false, 'cleo could not wake the looping pair');
+  const toCleo = await say('amy', loopTask, 'amy answers cleo');
+  assert.equal(capped(toCleo, 'cleo'), false, 'a looping agent could not answer cleo');
+  assert.equal(capped(toCleo, 'bob'), true, 'the loop reopened after a third agent spoke');
   // The person is never held, and the person's notes count for no pair.
   const person = await say(null, loopTask, 'from the person', true);
   assert.equal(capped(person, 'amy') || capped(person, 'bob'), false, 'the person was held');
@@ -100,6 +107,10 @@ test('two agents on one task stop waking each other past the pair limit; a third
   assert.equal(capped(unnamed, 'amy') || capped(unnamed, 'bob'), false, 'a sender nobody could name was held');
   // Per task: the same two on another task still reach each other.
   assert.equal(capped(await say('amy', otherTask, 'on the other task'), 'bob'), false, 'the limit on one task held another');
+  // One agent writing alone, well past the limit, is not a pair answering each other (the per-agent limit covers it).
+  for (let i = 0; i <= cap + 2; i += 1) {
+    assert.equal(capped(await say('amy', otherTask, `progress ${i}`), 'bob'), false, `amy writing alone was held at note ${i}`);
+  }
 });
 
 test('with the limit turned off, the pair is not held (the same setting as direct messages)', async () => {
@@ -113,13 +124,24 @@ test('with the limit turned off, the pair is not held (the same setting as direc
   assert.equal(capped(await say('amy', loopTask, 'with the limit back on'), 'bob'), true, 'the limit did not come back');
 });
 
-test('pairSaidCounts counts each pair\'s agent notes on that task only, none of the person\'s or an unnamed sender\'s', () => {
+test('pairSaidCounts counts each pair\'s turns on that task only, none of the person\'s or an unnamed sender\'s notes', () => {
   const since = Date.now() - limits.caps().windowMs;
   const counts = tasks.pairSaidCounts(projectId, loopTask, 'amy', ['bob', 'cleo'], since);
   const rows = require('./engine/taskchat').read(projectId, loopTask).filter((r) => r.kind === 'said');
-  const by = (n) => rows.filter((r) => r.person !== true && r.by === n).length;
-  assert.equal(counts.get('bob'), by('amy') + by('bob'));
-  assert.equal(counts.get('cleo'), by('amy') + by('cleo'));
+  // Worked out independently here: the pair's notes in order, a run by one writer counting once.
+  const turns = (a, b) => {
+    let n = 0;
+    let last = null;
+    for (const r of rows) {
+      if (r.person === true || (r.by !== a && r.by !== b)) continue;
+      if (r.by !== last) n += 1;
+      last = r.by;
+    }
+    return n;
+  };
+  assert.equal(counts.get('bob'), turns('amy', 'bob'));
+  assert.equal(counts.get('cleo'), turns('amy', 'cleo'));
+  assert.ok(counts.get('bob') > limits.caps().pairPerWindow && counts.get('cleo') <= 3, `bob ${counts.get('bob')}, cleo ${counts.get('cleo')}: the fixture does not have the loop and the quiet third agent`);
   assert.ok(rows.some((r) => r.person === true), 'the fixture has no note from the person, so this proves nothing about them');
   assert.ok(rows.some((r) => r.person !== true && !r.by), 'the fixture has no unnamed note, so this proves nothing about one');
   assert.equal(tasks.pairSaidCounts(projectId, loopTask, 'amy', ['bob'], Date.now() + 60000).get('bob'), 0, 'a note older than the window was counted');
