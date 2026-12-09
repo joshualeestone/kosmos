@@ -1230,6 +1230,7 @@ let APP_RUN_FILE = "app-run.json"
 let APP_LAST_FILE = "app-last.json"
 let APP_RUN_EVERY: TimeInterval = 10
 let APP_RUN_QUIT_WAIT: TimeInterval = 2
+let APP_RUN_SLEPT: TimeInterval = 30   // the wall clock ran this much past uptime between two ticks: the Mac slept
 let APP_RECORD_MAX_BYTES = 4096   // the board's APP_LAST_MAX_BYTES
 let APP_LAST_LISTS: [(String, [String])] = [
     ("main", ["ok", "stalled-5s", "stalled-30s", "stalled-120s"]),
@@ -1307,7 +1308,7 @@ func appRecordRead(_ url: URL) -> Data? {
 /// (a no-op sent to main, and how long it waits), so a stuck main thread is still recorded while it is stuck.
 final class AppRunRecorder {
     private let dir: URL
-    private let queue = DispatchQueue(label: "kosmos.apprun", qos: .utility)
+    private let queue = DispatchQueue(label: "kosmos.apprun", qos: .userInitiated)   // quit() waits on it from main
     private var timer: DispatchSourceTimer?
     private let lock = NSLock()
     // under lock
@@ -1316,10 +1317,14 @@ final class AppRunRecorder {
     private var pagePendingSince: TimeInterval?   // uptime a script ping went to the page that has not answered yet
     private var window = "own"
     private var wakeUptime: TimeInterval?
+    private var abandoned = false                 // a quit stopped waiting: a late write must not land
     // on queue only
     private var armed = false
     private var ended = false
-    /// Read on main at each tick: whether the window shows another computer, the last wake, and the page to ping.
+    private var writeFailedSaid = false
+    private var lastTick: (wall: TimeInterval, up: TimeInterval)?
+    /// Read on main at each tick: whether the window shows another computer, the last wake, and the page to ping
+    /// (nil while the window is not on screen, where WebKit may throttle a hidden page).
     var mainState: (() -> (other: Bool, wakeUptime: TimeInterval?, web: WKWebView?))?
 
     init(home: String) { dir = URL(fileURLWithPath: home, isDirectory: true) }
@@ -1364,6 +1369,7 @@ final class AppRunRecorder {
         let done = DispatchSemaphore(value: 0)
         queue.async { self.write(exit: "clean"); done.signal() }
         if done.wait(timeout: .now() + APP_RUN_QUIT_WAIT) == .timedOut {
+            lock.lock(); abandoned = true; lock.unlock()
             logLine("kosmos#10493: the clean write to \(APP_RUN_FILE) did not finish in \(Int(APP_RUN_QUIT_WAIT)) s; quitting anyway")
         }
     }
@@ -1372,6 +1378,7 @@ final class AppRunRecorder {
     func resume() {
         let again: Bool = queue.sync {
             guard armed, ended else { return false }
+            lock.lock(); abandoned = false; lock.unlock()
             ended = false
             write(exit: "running")
             return true
@@ -1381,8 +1388,13 @@ final class AppRunRecorder {
 
     private func tick() {   // on queue
         guard armed, !ended else { return }   // a tick already queued when quit() cancelled the timer
-        let sent = uptime()
+        let sent = uptime(), wall = Date().timeIntervalSince1970
+        // A sleep moves the wall clock and not uptime. Seen here, on this queue, so a main thread stuck after the wake
+        // cannot hide it (the main thread's own wake note is taken too, in mainRan, whichever is later).
+        let slept = lastTick.map { (wall - $0.wall) - (sent - $0.up) >= APP_RUN_SLEPT } ?? false
+        lastTick = (wall, sent)
         lock.lock()
+        if slept { wakeUptime = max(wakeUptime ?? 0, sent) }
         let waiting = mainPendingSince != nil
         if !waiting { mainPendingSince = sent }
         lock.unlock()
@@ -1398,7 +1410,8 @@ final class AppRunRecorder {
         worstMain = max(worstMain, now - sentAt)
         if let state {
             window = state.other ? "other" : "own"
-            wakeUptime = state.wakeUptime
+            if let w = state.wakeUptime { wakeUptime = max(wakeUptime ?? 0, w) }
+            if state.web == nil { pagePendingSince = nil }   // not on screen: an unanswered ping says nothing
         }
         let ping = state?.web != nil && pagePendingSince == nil
         if ping { pagePendingSince = now }
@@ -1415,6 +1428,7 @@ final class AppRunRecorder {
         if exit == "clean" { ended = true }
         let now = uptime()
         lock.lock()
+        if abandoned { lock.unlock(); return }
         let stall = max(worstMain, mainPendingSince.map { now - $0 } ?? 0)
         worstMain = 0
         let page = (pagePendingSince.map { now - $0 } ?? 0) >= APP_RUN_EVERY ? "stalled" : "ok"
@@ -1423,8 +1437,11 @@ final class AppRunRecorder {
         lock.unlock()
         let data = appRecordJSON(exit: exit, main: appMainBucket(stalledFor: stall), page: page, window: w,
                                  sinceWake: appSinceWakeBucket(sinceWake), at: appRecordMinute(Date().timeIntervalSince1970))
-        do { try data.write(to: dir.appendingPathComponent(APP_RUN_FILE), options: .atomic) }
-        catch { logLine("kosmos#10493: could not write \(APP_RUN_FILE): \(error.localizedDescription)") }
+        do { try data.write(to: dir.appendingPathComponent(APP_RUN_FILE), options: .atomic); writeFailedSaid = false }
+        catch {
+            if !writeFailedSaid { logLine("kosmos#10493: could not write \(APP_RUN_FILE): \(error.localizedDescription)") }
+            writeFailedSaid = true   // said once until a write works again, not every tick
+        }
     }
 }
 
@@ -4815,7 +4832,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let r = AppRunRecorder(home: home)
         r.mainState = { [weak self] in
             guard let self else { return (false, nil, nil) }
-            return (self.isOnAnotherComputer(), self.lastWakeUptime, self.webView)
+            let onScreen = self.window?.isVisible == true && self.window?.occlusionState.contains(.visible) == true
+            return (self.isOnAnotherComputer(), self.lastWakeUptime, onScreen ? self.webView : nil)
         }
         if r.start() { appRun = r }
     }
