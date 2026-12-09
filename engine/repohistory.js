@@ -323,8 +323,9 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
    PATH search), or null. */
 async function gitHere(deps = {}) {
   const platform = deps.platform || process.platform;
-  if (platform !== 'darwin') return 'git';
   const which = (deps.whichGit || defaultWhichGit)();
+  // Every platform runs the path found here, not a second PATH search (cl-13); only the Mac has the placeholder.
+  if (platform !== 'darwin') return which || null;
   // A git elsewhere that is only a link to the placeholder is the placeholder (review 13).
   let real = which;
   try { real = which && fs.realpathSync(which); } catch { /* as found */ }

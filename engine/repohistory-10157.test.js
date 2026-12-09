@@ -271,7 +271,8 @@ test("a Mac with only the developer-tools placeholder git counts as no git, and 
   // CONTROL: the same placeholder with the tools installed, and a git elsewhere, both run it.
   assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => true }), '/usr/bin/git');
   assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/opt/homebrew/bin/git', devToolsThere: async () => false }), '/opt/homebrew/bin/git');
-  assert.equal(await rh.gitHere({ platform: 'linux' }), 'git');
+  assert.equal(await rh.gitHere({ platform: 'linux', whichGit: () => '/stand-in/git' }), '/stand-in/git');
+  assert.equal(await rh.gitHere({ platform: 'linux', whichGit: () => null }), null, 'no git on PATH is no git');
 });
 
 test('linked worktrees are merged before any commit is counted (review 3: 20 worktrees of one repository cost 20 counts)', async () => {
