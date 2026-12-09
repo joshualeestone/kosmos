@@ -2041,7 +2041,7 @@ if [ -z "$adopt" ]; then
     # folder: the pane gets DISCORD_STATE_DIR for it, the settings file turns the plugin on (when it could be written),
     # and the launch gets --channels. None: the settings file turns the plugin off and DISCORD_STATE_DIR names Kosmos's
     # empty chat folder. Either way the -e overrides a folder left in the tmux server's own environment (a server first
-    # started by an old launcher); empty only when the shim could not run.
+    # started by an old launcher); empty only when the shim gave no folder.
     PERM_ARGS=()
     CHAT_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-chat-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
@@ -2056,8 +2056,13 @@ if [ -z "$adopt" ]; then
       PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_state")
       # The chat plugin takes DISCORD_BOT_TOKEN from its environment before its folder's .env, so a token pasted
       # into Kosmos's Discord door (secrets/env, every pane's launch secrets) would run this agent as the door's bot.
-      # An agent with its own folder (the one that gets --channels) is handed no door token.
-      if [ "${#CHAT_ARGS[@]}" -gt 0 ]; then remove_launch_secret DISCORD_BOT_TOKEN; fi
+      # An agent with its own folder (the one that gets --channels) is handed no door token, and any DISCORD_BOT_TOKEN
+      # in the tmux server's own environment is removed outright (an empty value would also hide the folder's .env).
+      if [ "${#CHAT_ARGS[@]}" -gt 0 ]; then
+        remove_launch_secret DISCORD_BOT_TOKEN
+        [ "${#COMPAT_PREFIX[@]}" -gt 0 ] || COMPAT_PREFIX=(/usr/bin/env)
+        COMPAT_PREFIX+=(-u DISCORD_BOT_TOKEN)
+      fi
       unset _line _perm _chat_state
     fi
     # The permission file alone when the chat shim gave no settings file (it could not run, or an older engine has
