@@ -192,3 +192,44 @@ test('kosmos#10627: a 5xx answer is "unreachable" (a board still starting); a la
   await run('UserPromptSubmit', none, DOWN, undefined, 'sess-x');
   assert.equal(marked(none), false, 'a failed report made a mark');
 });
+
+/* kosmos#10627, through the real proof path: at a restart the board proof runs first and finds nothing listening, so
+   no send is made. (The helper above stubs the proof as passed, which production never does with the board down.) */
+async function runProved(event, throttleDir, proveBoard, fetchImpl, sid) {
+  await hook.main({
+    input: evt(event, event === 'SessionStart' ? 'startup' : undefined, sid), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD,
+    platform: 'win32', ppid: 10422, throttleDir, now: () => 1000, stdout: () => {}, retryPauseMs: 5, sleep: async () => {},
+    proveBoard, fetchImpl,
+  });
+}
+const REFUSED_PROOF = async () => ({ ok: false, why: 'request failed: ECONNREFUSED' });
+const SLOW_PROOF = async () => ({ ok: false, why: 'timed out' });
+const IMPOSTOR_PROOF = async () => ({ ok: false, why: 'the listener did not hold the token' });
+
+test('kosmos#10627: a board proof that finds nothing listening (refused or no answer in time) marks "unreachable"', async () => {
+  const body = (dir) => fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff'))), 'utf8');
+  for (const [proof, sid] of [[REFUSED_PROOF, 'sess-refusedproof'], [SLOW_PROOF, 'sess-slowproof']]) {
+    const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+    await runProved('SessionStart', dir, proof, UP, sid);
+    assert.equal(body(dir), sid + '\nunreachable');
+  }
+  // CONTROL: a listener that answers but cannot prove it is this Kosmos is not a restart: "refused".
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await runProved('SessionStart', dir, IMPOSTOR_PROOF, UP, 'sess-impostor');
+  assert.equal(body(dir), 'sess-impostor\nrefused');
+});
+
+test('kosmos#10627: only a later report that found no board renews the mark; an answer does not', async () => {
+  const markOf = (dir) => path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff')));
+  const old = () => new Date(Date.now() - 3600000);
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await runProved('SessionStart', dir, REFUSED_PROOF, UP, 'sess-renew');
+  let t = old(); fs.utimesSync(markOf(dir), t, t);
+  await runProved('UserPromptSubmit', dir, REFUSED_PROOF, UP, 'sess-renew');
+  assert.ok(fs.statSync(markOf(dir)).mtimeMs > t.getTime() + 60000, 'a report that found no board did not renew the mark');
+  // CONTROL: a board that answered and refused (403) renews nothing.
+  t = old(); fs.utimesSync(markOf(dir), t, t);
+  const REFUSE = async (u) => (String(u).includes('/api/report') ? reply('{"recorded":false,"because":"no such agent"}', 403) : reply('', 204));
+  await runProved('UserPromptSubmit', dir, async () => true, REFUSE, 'sess-renew');
+  assert.ok(Math.abs(fs.statSync(markOf(dir)).mtimeMs - t.getTime()) < 2000, 'an answered refusal renewed the mark');
+});

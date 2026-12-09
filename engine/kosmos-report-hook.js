@@ -465,15 +465,18 @@ function noteTurnEnd(ctx, key, report, verdict, how, opts = {}) {
 function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
 /* kosmos#9601: where a startup's away read that the board never answered is marked for this agent's next prompt. */
 function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
-/* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
-   the board takes can say it is on again. */
-/* kosmos#10627: whether a failed report got no answer from a working board: no connection, a timeout, or a 5xx (a board
-   still starting, or a proxy with none behind it). 'no fetch available' is this runtime, not the board, so not this. */
+/* kosmos#10627: whether a failed report found no board answering: the board proof found nothing listening (refused,
+   or no answer in time), a send that could not connect or timed out, or a 5xx (a proxy with no board behind it). A
+   listener that answered (a cut-off answer, any 4xx, a listener that could not prove itself) is not this, nor is
+   'no fetch available', which is this runtime and not the board. */
 function unreachableVerdict(v) {
-  if (!v || v.ok || v.notProven) return false;
+  if (!v || v.ok || v.cutOff || v.wrongWorld) return false;
+  if (v.notProven) return v.nothingThere === true;
   if (v.error) return v.error !== 'no fetch available';
   return Number.isInteger(v.status) && v.status >= 500;
 }
+/* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
+   the board takes can say it is on again. */
 function reportOffFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportoff'); }
 /* kosmos#10422 slice 2: the throttle folder a hook run uses when none is given, and the reporting-off mark a run holding
    this agent token keeps there. The board reads it to show the fallback on a Windows card (engine/status.js
@@ -1023,9 +1026,11 @@ async function main(io) {
   /* kosmos#8014: after the working report, as on the Mac, hand this agent its file-owner notices as this turn's
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
-  /* kosmos#10627: a later report that also failed renews a standing mark, so a board that started listening since the
-     mark was written still reads this run as not reporting (the board clears only a mark older than its listening). */
-  if (event !== 'SessionStart' && !verdict.ok && !verdict.wrongWorld && !verdict.skipped) {
+  /* kosmos#10627: a later report that also found no board renews a standing mark, so a board that started listening
+     since the mark was written still reads this run as not reporting (the board clears only a mark older than its
+     listening). Only that: an answer, even a cut-off one, or a send that timed out (the board may have kept it) renews
+     nothing. */
+  if (event !== 'SessionStart' && unreachableVerdict(verdict) && !verdict.timedOut) {
     const off = reportOffFile(ctx, throttleKey(env, ppid));
     try { const t = new Date(); fs.utimesSync(off, t, t); } catch { /* no mark: nothing to renew */ }
   }
