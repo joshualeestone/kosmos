@@ -3135,6 +3135,14 @@ cmd_msg() {
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet)"   # kosmos#8961
     exit 2
   fi
+  # kosmos#10591: names joined by commas (leo,raph,april) are one message to each; an answer goes to one agent.
+  local _group=0
+  case "$to" in *,*) _group=1 ;; esac
+  if [ "$_group" = 1 ] && [ -n "$in_reply_to" ]; then
+    say "--in-reply-to answers the one agent who sent the message, so give one name, not a list."
+    _keep_piped
+    exit 2
+  fi
   # With --stdin the pipe is read BEFORE this check on purpose (as in cmd_post): a live pipe cannot
   # be replayed, so with Kosmos down the message is read and kept in a file.
   if ! healthy; then
@@ -3186,7 +3194,18 @@ cmd_msg() {
   # "could not reach" is a wrong diagnosis for a reachable server that
   # refused. Only a transport failure gets the unreachable sentence.
   local _bt; _bt="$(agent_board_token || true)"   # #1946: board token for an enforcing board; inert (omitted) when empty
-  local _data="{\"to\":\"$esc_to\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"}"
+  # kosmos#10591: a group's names go as a JSON list (each one escaped as esc_to is; names hold no comma).
+  local _to_json="\"$esc_to\"" _n _rest
+  if [ "$_group" = 1 ]; then
+    _to_json="" _rest="$esc_to,"
+    while [ -n "$_rest" ]; do
+      _n="${_rest%%,*}"; _rest="${_rest#*,}"
+      _n="$(printf '%s' "$_n" | sed 's/^ *//; s/ *$//')"
+      [ -n "$_n" ] && _to_json="${_to_json:+$_to_json,}\"$_n\""
+    done
+    _to_json="[$_to_json]"
+  fi
+  local _data="{\"to\":$_to_json,\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"}"
   if [ -n "$in_reply_to" ]; then   # #7886 item 3
     local esc_irt; esc_irt=$(printf '%s' "$in_reply_to" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
     _data="{\"to\":\"$esc_to\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"in_reply_to\":\"$esc_irt\"}"
@@ -3270,6 +3289,31 @@ cmd_msg() {
       exit 1
       ;;
   esac
+  # kosmos#10591: a group's answer is the board's own lines, one per agent, and an outcome for the exit code.
+  case "$body" in
+    '{"group":{"refused":'*)
+      because=$(printf '%s' "$body" | sed -n 's/.*"refused":"\([^"]*\)".*/\1/p')
+      say "Nothing was sent: ${because:-Kosmos did not say why}."
+      _keep_piped
+      exit 1 ;;
+    '{"group":'*)
+      local _gid _gout _grep _gline
+      _gid=$(printf '%s' "$body" | sed -n 's/^{"group":{"id":"\(m[0-9]*\)".*/\1/p')
+      _gout=$(printf '%s' "$body" | sed -n 's/.*"outcome":"\([a-z]*\)".*/\1/p')
+      _grep=$(printf '%s' "$body" | sed -n 's/.*"report":"\(.*\)"}}$/\1/p')
+      _grep="${_grep//\\\"/\"}"
+      say "One message${_gid:+, $_gid,} to $to:"
+      while IFS= read -r _gline; do [ -n "$_gline" ] && say "  $_gline"; done <<KOSMOS_GROUP_LINES
+${_grep//\\n/
+}
+KOSMOS_GROUP_LINES
+      case "$_gout" in
+        all) exit 0 ;;
+        maybe) say "Do not send it again: a copy that was not confirmed may already be there."; exit 3 ;;
+        some) say "Sending the same command again is safe: an agent that already has it keeps one copy."; _keep_piped; exit 1 ;;
+        *) _keep_piped; exit 1 ;;
+      esac ;;
+  esac
   # The verdict, in the server's own words. Three states: placed is a
   # delivery, unconfirmed means the text may already be in their composer
   # (do NOT re-send), could_not names why.
@@ -3322,6 +3366,8 @@ cmd_msg() {
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
       say "Not delivered: ${because:-we could not tell why}."
       token_refused_hint "$_tok" "$body"   # #5333: a refused msg is a could_not delivery, not "error"
+      # kosmos#10591: a board from before group messages reads the list as one name and refuses it.
+      [ "$_group" = 1 ] && say "(This Kosmos may be older than one message to several agents: update it, or send to each agent.)"
       _keep_piped
       exit 1
       ;;

@@ -1,0 +1,189 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#10591: one direct message to a named set of agents (messages.sendGroupAsync).
+ *
+ *   node --test engine/groupmsg-10591.test.js
+ */
+
+const os = require('node:os');
+const path = require('node:path');
+
+// Sandboxed BEFORE any engine require, like engine/messages.test.js: this writes a message log under store.ROOT.
+const SANDBOX = path.join(os.tmpdir(), 'kosmos-groupmsg-10591-' + process.pid);
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');   // kosmos#10167
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'Projects');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+const chat = require('./chat');
+const messages = require('./messages');
+const fleet = require('../test-support/fleet');
+
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+/** A tmux that answers every call as healthy, and the messages it was asked to paste, with their targets. */
+function arm() {
+  const calls = [];
+  chat.setRunner((args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' };
+    return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+  });
+  chat.setDryRun(false);
+  return {
+    pasted() {
+      const out = [];
+      let cur = '';
+      let target = null;
+      for (const a of calls) {
+        if (a[0] === 'set-buffer') cur += a[a.length - 1];
+        else if (a[0] === 'paste-buffer') target = a[a.length - 1];
+        else if (a[0] === 'send-keys' && a[a.length - 1] === 'Enter' && cur) { out.push({ text: cur, target }); cur = ''; }
+      }
+      return out;
+    },
+  };
+}
+
+function armSender(session) {
+  messages.setRunner(() => ({ ok: true, session }));
+}
+
+const rows = () => {
+  try { return fs.readFileSync(messages.LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
+};
+
+async function withFleet(names, fn) {
+  const board = fleet.install(names.map((n) => fleet.agent(n, { state: 'idle' })));
+  try {
+    return await fn(board.agents);
+  } finally {
+    board.restore();
+  }
+}
+
+test.beforeEach(() => {
+  chat.resetForTests();
+  messages.resetForTests();
+  require('./roomloop').resetForTests();
+  try { fs.rmSync(messages.LOG, { force: true }); } catch { /* fresh */ }
+});
+
+const SID = 'a'.repeat(32);
+
+test('kosmos#10591: one message to three agents: one group row, one copy each under its id, each naming the others', async () => {
+  await withFleet(['leo', 'mara', 'raph', 'april'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph', 'april'], text: 'the 3pm release is held' }, agents);
+    assert.equal(g.id, 'm1');
+    assert.deepEqual(g.results.map((r) => [r.to, r.state, r.id]), [['mara', 'placed', 'm2'], ['raph', 'placed', 'm3'], ['april', 'placed', 'm4']]);
+    assert.equal(g.outcome, 'all');
+    assert.equal(g.report, 'mara: placed (m2)\nraph: placed (m3)\napril: placed (m4)');
+
+    const logged = rows();
+    const group = logged.filter((r) => r.kind === 'group');
+    assert.equal(group.length, 1);
+    assert.deepEqual(group[0].to, ['mara', 'raph', 'april']);
+    assert.equal(group[0].from, 'leo');
+    const copies = logged.filter((r) => r.kind === 'message');
+    assert.deepEqual(copies.map((r) => [r.to, r.group]), [['mara', 'm1'], ['raph', 'm1'], ['april', 'm1']]);
+
+    const sent = tmux.pasted();
+    assert.equal(sent.length, 3);
+    assert.ok(sent[0].target.startsWith('=mara-discord:'), sent[0].target);
+    assert.equal(sent[0].text, '[message from your colleague leo · m2 · also to raph, april · to answer, if it needs one, run: kosmos msg --in-reply-to m2 leo] the 3pm release is held');
+    assert.match(sent[2].text, /· also to mara, raph ·/);
+  });
+});
+
+test('kosmos#10591 control: a message to one agent carries no group and names nobody else', async () => {
+  await withFleet(['leo', 'mara'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const d = await messages.sendAsync({ fromPane: '%7', to: 'mara', text: 'just you' }, agents);
+    assert.equal(d.state, chat.DELIVERY.PLACED);
+    assert.equal(rows().filter((r) => r.kind === 'message')[0].group, undefined);
+    assert.doesNotMatch(tmux.pasted()[0].text, /also to/);
+  });
+});
+
+test('kosmos#10591: the same send again (same send id) reuses the group and types nothing twice', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const first = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
+    const again = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
+    assert.equal(again.id, first.id);
+    assert.equal(rows().filter((r) => r.kind === 'group').length, 1);
+    assert.equal(rows().filter((r) => r.kind === 'message').length, 2);
+    assert.equal(tmux.pasted().length, 2, 'a copy was typed twice');
+    assert.ok(again.results.every((r) => r.duplicate === true), JSON.stringify(again.results));
+    // The copies' send ids differ: one shared id would have kept only the first copy.
+    const sids = rows().filter((r) => r.kind === 'message').map((r) => r.send_id);
+    assert.equal(new Set(sids).size, 2);
+  });
+});
+
+test('kosmos#10591 control: a different send id is a new group', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
+    await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: 'b'.repeat(32) }, agents);
+    assert.equal(rows().filter((r) => r.kind === 'group').length, 2);
+  });
+});
+
+test('kosmos#10591: a bad set or bad words are refused before anything is written or typed', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const tooMany = Array.from({ length: messages.GROUP_MAX + 1 }, (_, i) => 'a' + i);
+    const cases = [
+      [['mara'], /at least two agents/],
+      [['mara', 'MARA', ' mara '], /at least two agents/],   // the same name three ways is one agent
+      [tooMany, /at most 20/],
+      [['mara', 7], /must be text/],
+    ];
+    for (const [to, want] of cases) {
+      const g = await messages.sendGroupAsync({ fromPane: '%7', to, text: 'x' }, agents);
+      assert.match(String(g.refused), want, JSON.stringify(to));
+    }
+    const empty = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: '   ' }, agents);
+    assert.ok(empty.refused, 'empty words were not refused');
+    assert.equal(rows().length, 0, 'a refused group left a row');
+    assert.equal(tmux.pasted().length, 0);
+  });
+});
+
+test('kosmos#10591: one name that is no agent is not delivered, the others are, and the outcome says some', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'nobodyhere', 'raph'], text: 'held' }, agents);
+    assert.deepEqual(g.results.map((r) => r.state), ['placed', 'could_not', 'placed']);
+    assert.equal(g.outcome, 'some');
+    assert.match(g.report.split('\n')[1], /^nobodyhere: not delivered, we cannot see an agent by exactly this name/);
+  });
+});
+
+test('kosmos#10591: a group send costs each pair one message against the hourly limit, as one message each would', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held' }, agents);
+    const now = Date.now();
+    const log = rows();
+    assert.equal(messages.pairCount(log, 'leo', 'mara', now), 1);
+    assert.equal(messages.pairCount(log, 'leo', 'raph', now), 1);
+    // The group row itself is not a message between any pair.
+    assert.equal(messages.pairCount(log, 'mara', 'raph', now), 0);
+  });
+});

@@ -1747,7 +1747,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -2014,6 +2014,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   const prefix = '[message from your colleague ' + from
     + ' \u00b7 ' + id
     + (replyTo ? ' \u00b7 answers ' + replyTo : '')
+    /* kosmos#10591: a copy of one message sent to several agents names the others, so each knows who else has it. */
+    + (group ? ' \u00b7 also to ' + groupOthers(group, toName) : '')
     + (replyExpected === false ? ' \u00b7 FYI, no reply requested'
       : ' \u00b7 to answer, if it needs one, run: kosmos msg --in-reply-to ' + id + ' ' + sayFrom)
     + '] ';
@@ -2067,7 +2069,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     }
     // The printed reset while it is ahead; past it (the card still reads capped) no time is promised.
     const until = Date.parse(limitHold.limitReset) > Date.parse(at) ? limitHold.limitReset : null;
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: HELD_STATE, heldUntil: until });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), at, state: HELD_STATE, heldUntil: until });
     return heldReceipt(toName, id, at, until, false, limitHold.behind === true, limitHold.heldFor === 'signin',
       { behindInput: limitHold.behind === true && waiting.some((e) => e.input === true) });   // the same rule as the flag
   }
@@ -2080,7 +2082,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
       const limitqueue = require('./limitqueue');
       const why = limitqueue.addOrWhy(qName, { id, from, envelope, at, reset: at, key: msgKey, spill: spillFile, input: true });
       if (!why) {
-        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: HELD_STATE, heldUntil: null });
+        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), at, state: HELD_STATE, heldUntil: null });
         return heldReceipt(toName, id, at, null, false, false, false, { input: true });
       }
       unspill(spillFile);
@@ -2104,7 +2106,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     const isQueued = sent.queued === true;
     /* #6249: a line the board saw left in the recipient's input box, unsent, says so in the log and the answer. */
     const unsent = sent.unsubmitted === true ? { unsubmitted: true } : {};
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
     if (sent.unsubmitted === true && Number.isInteger(sent.unsentSeq)) noteUnsent(sent.unsentSeq, { id, from, to: toName });   // #6256 item 2
     return { state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent, ...(sent.paneNote ? { paneNote: sent.paneNote } : {}), because: sent.because || null, id, at };
   };
@@ -2378,6 +2380,85 @@ async function tellTaskLineDropped(entry, roster) {
 
 function sendAsync(input, roster) {
   return Promise.resolve(sendWithDelivery(input, roster, chat.deliverAsync));
+}
+
+/* kosmos#10591: one message to several agents. At most GROUP_MAX names; a bigger set is a room's job. */
+const GROUP_MAX = 20;
+/* The names in a group other than `toName`, for that copy's envelope. */
+function groupOthers(group, toName) {
+  const others = group.to.filter((n) => n !== toName);
+  return others.length ? others.join(', ') : 'nobody else';
+}
+/* kosmos#10591: a copy's own send id, made from the group's (the board keeps one copy per sender and send id, so copies
+   sharing the group's would keep only the first). */
+function copySendId(sid, name) {
+  return require('crypto').createHash('sha256').update(sid + '\u0000' + name).digest('hex').slice(0, 32);
+}
+/**
+ * kosmos#10591: one message to a named set of agents. Each agent gets an ordinary direct message (sendAsync: the same
+ * checks, envelope, held queue and hourly limit per pair as a message to one agent), tagged with the group's id and
+ * naming the others. The group itself is one `kind:'group'` row {id, from, to:[names], text, at, send_id?}, written
+ * BEFORE the copies so its id is minted once.
+ * The same send again (the same send id from the same sender) reuses that group and its id, and each copy's derived
+ * send id keeps one copy per agent, so asking again after an unanswered try delivers nothing twice.
+ * Returns { id, at, results: [{ to, ...delivery }] } in the order named, or { refused: because } for a bad set.
+ */
+async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, replyExpected, sendId }, roster) {
+  if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
+  const names = [];
+  const seen = new Set();
+  for (const raw of to) {
+    if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
+    const n = raw.trim();
+    if (!n || seen.has(n.toLowerCase())) continue;   // the same name twice is one copy, not two
+    seen.add(n.toLowerCase());
+    names.push(n);
+  }
+  if (names.length < 2) return { refused: 'name at least two agents for one message to several (for one, kosmos msg <agent>)' };
+  if (names.length > GROUP_MAX) return { refused: 'that is ' + names.length + ' agents, and one message reaches at most ' + GROUP_MAX + ' (for more, post in a project room)' };
+  /* The words are checked once here, as each copy checks them again, so a bad message leaves no group behind. */
+  if (typeof text !== 'string') return { refused: 'that message is not text' };
+  const bodyProblem = chat.messageProblem(chat.cleanMessage(text).slice(0, chat.MAX_TEXT));
+  if (bodyProblem) return { refused: bodyProblem };
+  const sender = resolvedSender || resolveSender(fromPane, roster);
+  if (!sender.ok) return { refused: sender.because };
+  const from = sender.card.sessionName;
+  const sid = sendIdOk(sendId) ? sendId : null;
+  const rec = record();
+  if (!rec.ok) return { refused: 'we could not read the message record, so nothing was sent' };
+  let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid) : null;
+  if (!row) {
+    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, text: typeof text === 'string' ? text : '', at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
+    appendLog(row);
+  }
+  const group = { id: row.id, to: row.to };
+  const results = [];
+  for (const name of row.to) {
+    let d;
+    try {
+      d = await sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, name) : undefined, group }, roster);
+    } catch (e) {
+      d = { state: chat.DELIVERY.COULD_NOT, because: 'the send failed (' + String((e && e.message) || e) + ')', id: null, at: new Date().toISOString() };
+    }
+    results.push({ to: name, ...d });
+  }
+  return { id: row.id, at: row.at, results, ...groupReport(results) };
+}
+/* kosmos#10591: what a group send did, in words, one line per agent, and its outcome for the CLI's exit code: 'all'
+   (every copy placed, queued or held), 'none' (nothing went), 'maybe' (a copy was not confirmed: do not send again) or
+   'some'. Made here once, so the Mac and Windows CLIs print the same lines without parsing the list. */
+function groupReport(results) {
+  const lines = results.map((r) => {
+    const tail = (r.id ? ' (' + r.id + ')' : '') + (r.duplicate ? ', it had arrived the first time and was not sent twice' : '');
+    if (r.heldBy === 'limit') return r.to + ': ' + String(r.because || 'held: Kosmos types it later').replace(/^held: /, 'held, ') + '; do not send it again' + tail;
+    if (r.state === chat.DELIVERY.PLACED) return r.to + (r.queued ? ': queued, it is mid-task' : ': placed') + tail;
+    if (r.state === chat.DELIVERY.UNCONFIRMED) return r.to + ': not confirmed, ' + (r.because || 'it may already be in their input box') + tail;
+    return r.to + ': not delivered, ' + (r.because || 'we could not tell why');
+  });
+  const went = (r) => r.heldBy === 'limit' || r.state === chat.DELIVERY.PLACED;
+  const outcome = results.some((r) => r.state === chat.DELIVERY.UNCONFIRMED) ? 'maybe'
+    : results.every(went) ? 'all' : results.some(went) ? 'some' : 'none';
+  return { outcome, report: lines.join('\n') };
 }
 
 /**
@@ -5791,7 +5872,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
   suspectedMisrouteCount, confirmedNewPostCount,
-  resolveSender, paneSession, paneClaim, send, sendAsync, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
+  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, GROUP_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
   setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };
