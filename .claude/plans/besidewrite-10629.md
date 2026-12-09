@@ -24,3 +24,20 @@ once per window, newest named, told again after (CONTROL); an outsider and a fil
 server.samefile-9950.test.js gains a route arm (8/8): through /api/undo/keep?as=hook the second agent adding a new
 file is told; CONTROL an edit of an existing file is not. engine.reachable 8/8 and the filewriters neighbours green.
 All new tests fail on main by construction (recentBeside does not exist; the route answers '').
+
+#### Iteration 1 (Opus, blind, whole branch)
+- [IMPORTANT, fixed] recentBeside picked the newest write in the folder from anyone and only then checked it, so the
+  writer's own newer scratch file (kitty writes summary.md, mona writes mona-notes.md, mona adds summary-v2.md: nothing
+  said), or a newer entry whose file changed after its record or whose agent left, hid an older write that passed every
+  check. Now every check runs per entry, newest first, and the newest that passes is named. The writer is looked up
+  only once there is a recent write in the folder, as recentOther does. New test (both cases) fails on the pre-fix code
+  and passes now.
+- [NIT, fixed] the route test's "CONTROL" label on a stays-quiet assertion renamed.
+- Checked fine: path safety (record keys are relative with no '..', a key in the same folder cannot carry '/', a key
+  naming a folder or a link fails lstat+isFile, nothing is read); a file in a folder not yet made counts as new; a
+  dangling link counts as existing; 2000 entries per call is negligible; the throttle prunes on each new key; the text
+  quotes every agent-chosen name and the agent name is a session name; server.js asks recentBeside only when
+  recentOther said nothing, writerOnce still at most once, a failure answers ''; a refused edit using up the window is
+  harmless (the agent was already told).
+- Follow-on: filewriters-beside-10629 5/5, server.samefile-9950 8/8, filewriters-recentother-9950 11/11,
+  engine.reachable 8/8.

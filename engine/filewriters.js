@@ -308,21 +308,33 @@ function recentBeside(file, who, { now = Date.now(), projects } = {}) {
     if (!at || at.name === NOTICES_KEY) return null;
     const folder = path.posix.dirname(at.name);
     const rec = readRecord(at.projectId);
-    let found = null;
+    /* Review 1: every check per entry, newest first, so the writer's own newer file, or one entry whose file changed
+       after its record or whose agent left, never hides an older write that passes them all. */
+    const candidates = [];
     for (const name of Object.keys(rec)) {
       if (name === NOTICES_KEY || name === at.name || path.posix.dirname(name) !== folder) continue;
       const entry = rec[name];
       if (!entry || typeof entry !== 'object' || typeof entry.agent !== 'string' || !SESSION_NAME_RE.test(entry.agent)) continue;
       const since = now - Date.parse(entry.at);
-      if (!(since >= 0 && since <= RECENT_OTHER_MS)) continue;
-      if (!found || since < found.ago) found = { name, agent: entry.agent, at: entry.at, ago: since };
+      if (since >= 0 && since <= RECENT_OTHER_MS) candidates.push({ name, agent: entry.agent, at: entry.at, ago: since, entry });
+    }
+    if (!candidates.length) return null;
+    // As recentOther: the writer is looked up only once there is a recent write to compare it with.
+    if (typeof who === 'function') who = who();
+    if (typeof who !== 'string' || !who || !onProject(at.projectId, who, now)) return null;
+    candidates.sort((a, b) => a.ago - b.ago);
+    let found = null;
+    let root = null;
+    for (const c of candidates) {
+      if (c.agent === who || !onProject(at.projectId, c.agent, now)) continue;
+      if (root === null) root = rootOf(at.projectId, projects, now);
+      let st;
+      try { st = fs.lstatSync(path.join(root, ...c.name.split('/'))); } catch { continue; }
+      if (!st.isFile() || !writerOf(c.entry, new Date(st.mtimeMs).toISOString())) continue;
+      found = c;
+      break;
     }
     if (!found) return null;
-    if (typeof who === 'function') who = who();
-    if (typeof who !== 'string' || !who || who === found.agent) return null;
-    if (!onProject(at.projectId, who, now) || !onProject(at.projectId, found.agent, now)) return null;
-    const st = fs.lstatSync(path.join(rootOf(at.projectId, projects, now), ...found.name.split('/')));
-    if (!st.isFile() || !writerOf(rec[found.name], new Date(st.mtimeMs).toISOString())) return null;
     const key = [at.projectId, who, found.agent, folder].join('\u0000');
     const last = besideSaid.get(key);
     if (Number.isFinite(last) && now - last >= 0 && now - last < RECENT_OTHER_MS) return null;

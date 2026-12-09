@@ -236,5 +236,5 @@ test('kosmos#10629: the second agent adding a new file beside the first one\'s g
   const other = project();
   fs.writeFileSync(path.join(other, 'notes.md'), 'there already');
   assert.equal((await writeAs(amy, path.join(other, 'summary.md'), 'amy')).text, '');
-  assert.equal((await writeAs(bob, path.join(other, 'notes.md'), 'bob edits')).text, '', 'CONTROL: an edit of a file that is there was told');
+  assert.equal((await writeAs(bob, path.join(other, 'notes.md'), 'bob edits')).text, '', 'an edit of a file that is there was told');
 });
