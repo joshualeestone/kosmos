@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.53",
+  "lastProd": "0.8.54",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5036,7 +5036,12 @@
       "icon": "shield",
       "rank": 200,
       "since": "0.8.54",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.54",
+      "shipped": {
+        "mac": "0.8.54",
+        "windows": "0.8.54"
+      }
     },
     {
       "title": "Joining a shared project is clearer",
@@ -5044,7 +5049,12 @@
       "icon": "chat",
       "rank": 201,
       "since": "0.8.54",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.54",
+      "shipped": {
+        "mac": "0.8.54",
+        "windows": "0.8.54"
+      }
     },
     {
       "title": "See which code history stays behind",
@@ -5052,10 +5062,39 @@
       "icon": "spark",
       "rank": 202,
       "since": "0.8.54",
+      "status": "shown",
+      "shownIn": "0.8.54",
+      "shipped": {
+        "mac": "0.8.54",
+        "windows": "0.8.54"
+      }
+    },
+    {
+      "title": "Folders Kosmos cannot open are named",
+      "line": "When Kosmos is not allowed to open some folders in a project, Files now names them under the list instead of leaving them out.",
+      "icon": "spark",
+      "rank": 203,
+      "since": "0.8.55",
+      "status": "pending"
+    },
+    {
+      "title": "Clearer project notices",
+      "line": "Your phone no longer warns in red about an agent that was told of a project in its session, and agents answer you in a room plainly.",
+      "icon": "chat",
+      "rank": 204,
+      "since": "0.8.55",
+      "status": "pending"
+    },
+    {
+      "title": "A team that cannot be made leaves nothing behind",
+      "line": "If a new team cannot start, Kosmos no longer leaves an empty project behind.",
+      "icon": "shield",
+      "rank": 205,
+      "since": "0.8.55",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.53",
+  "lastProdWin": "0.8.54",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
