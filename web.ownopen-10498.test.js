@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#10498: in an unsealed room shared with the person's other computers, the own section says who can read the
 // room and what keeps a computer out, where the list of computers would be. Runs the page's real fedOwnHtml/fedOwnSig.
 const test = require('node:test');
