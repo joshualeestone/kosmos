@@ -4450,7 +4450,7 @@ extension Board {
     private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(costLimit: 40_000_000)
     private static let keptSpoken: NSCache<NSString, NSString> = keptCache(costLimit: 20_000_000)
 
-    // messageText, kept by text: what MessageBody draws with (cells and prose) and what messageLinks reads.
+    // messageText, kept by text: what MessageBody draws with (cells and prose) and what messageLinkChoices reads.
     static func messageTextKept(_ s: String) -> AttributedString {
         if let hit = keptCells.object(forKey: s as NSString) { return hit.value }
         countReading()

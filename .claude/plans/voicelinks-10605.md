@@ -4,7 +4,7 @@
 With VoiceOver, a chat bubble offers its links first, then Reply and the reactions: each link its own action up to
 three (named by its site, numbered when there is more than one, plus the preview card's address when no link already
 opens that site, as before), and past three a single "Links in this message, N" action that opens a list with each
-link as its own stop. A message still sending, or failed, offers its links the same way.
+link as its own stop. A message still sending, or failed, offers its links the same way, after Delete (its first action, kept first: the thing most often wanted on a failed send).
 
 ## Calls made
 - The link list is a sheet (MessageLinksList) holding one button per link, named as its action would be, with the full
