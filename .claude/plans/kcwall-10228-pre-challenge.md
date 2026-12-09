@@ -2,23 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: kcwall-10228
-diff_hash: 21863bb8466d8999d9a4cc4fe14194b5cca5bb88bcaa932f266d73cff49e07f3
+diff_hash: 4c1e9c55f81ef01411c179f66b6a97ae62c37aa073c9d85f4821fbe9356118b7
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T07:57:34Z
-iterations: 10
+timestamp: 2026-12-09T10:07:11Z
+iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 10
-**Converged:** Yes (iteration 10 returned no BLOCKER, WARNING or CONVENTION)
-**Total findings:** 17 actionable (1 BLOCKER, 15 WARNINGs, 1 CONVENTION), plus NITs listed below
-**Fixed:** 17 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 12 (10, then 2 more after the rebase onto main when #10575 was rebase-merged)
+**Converged:** Yes (iteration 12 returned no BLOCKER, WARNING or CONVENTION)
+**Total findings:** 19 actionable (1 BLOCKER, 16 WARNINGs, 2 CONVENTIONs), plus NITs listed below
+**Fixed:** 19 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Validation (repo validation plus the subdir CLAUDE.md audit) passed after every iteration, runs (1) to (10), and the
-final gate on HEAD eedccfb0cb skipped on its clean entry for this hash. Each behaviour fix was perturbed (the fix
+final gate on HEAD eedccfb0cb skipped on its clean entry for this hash. After #10575 was rebase-merged the branch was
+rebased onto main (its wall diff byte-identical to the reviewed one), validated, and reviewed twice more; run (11)
+passed on HEAD 4c876a6838, which iteration 12 reviewed. Each behaviour fix was perturbed (the fix
 taken out) and its test went red before the fix was restored.
 
 Self-generated counts below are the Origin acted on, from where the cited line was written; they are a signal, not a
@@ -92,6 +94,20 @@ metric.
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0
+**New findings:** none actionable (superseded: see iteration 12)
+
+#### Iteration 11 (after the rebase onto main)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0
+- [WARNING] engine/keychainwall.js decide/decideHome - agent-homes joined as typed, so a folder made in another letter case escapes the deny --> FIXED (4c876a6838): resolved by the disk when it exists; own-home step stops on a misspelled homes folder; both perturbed red
+- [WARNING] engine/keychainwall.js agy arm - agy's own sandbox could stop it starting behind the wall --> FIXED (4c876a6838): Kosmos never passes --sandbox and the home is empty; stated in the plan
+- [CONVENTION] engine/keychainwall.js header - outside hard link called measured with no test --> FIXED (4c876a6838): test arm added
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0
 **Converged** - no new actionable findings.
 
 ### Final Ledger
@@ -114,6 +130,9 @@ metric.
 | 14 | 8 | WARNING | supervisor.keychainwall-10228.test.js | SELF | log-folder arm missing | FIXED | 45a9146fe7 |
 | 15 | 8 | WARNING | .claude/plans/kcwall-10228.md | BRANCH | premise unnamed | FIXED | 45a9146fe7 |
 | 16 | 9 | WARNING | engine/keychainwall.js | BRANCH | case and hard-link routes | FIXED | eedccfb0cb |
+| 17 | 11 | WARNING | engine/keychainwall.js decide | BRANCH | agent-homes spelled by disk | FIXED | 4c876a6838 |
+| 18 | 11 | WARNING | .claude/plans/kcwall-10228.md | BRANCH | agy own sandbox unstated | FIXED | 4c876a6838 |
+| 19 | 11 | CONVENTION | engine/keychainwall.js header | BRANCH | outside link unmeasured | FIXED | 4c876a6838 |
 
 ### NITs (non-blocking, across all iterations)
 - [NIT] agent-homes itself is not resolved; a symlinked agent-homes would leave Codex, Grok and Gemini unwalled against it (Kosmos makes it a plain folder; agy is caught by decideHome) (iterations 5, 10)
