@@ -39,6 +39,12 @@ const ROOTS = [{ name: 'work', path: path.join(BASE, 'root') }];
 // Real git under a busy suite: a generous budget unless a test sets its own (review 13: the default can run out).
 const check = (s, extra, roots, deps = {}) => rh.notOnARemote(s, extra, roots, Object.assign({ budgetMs: 60000 }, deps));
 const skippedFor = (...rels) => rels.map((r) => ({ path: `work/${r}/.git`, why: 'git internals' }));
+// A path under /net names another computer on a Mac (the automounter). On Windows the same path is a folder on this
+// computer's own drive, outside the folders being exported, so it is refused by that rule instead (still refused).
+const WIN = process.platform === 'win32';
+const OUTSIDE = 'its history is kept outside the folders in this download';
+const NET_GITDIR = WIN ? OUTSIDE : 'its .git file names an unusual place';
+const NET_COMMONDIR = WIN ? OUTSIDE : 'its commondir names an unusual place';
 
 test('a checkout with no remote is named with its whole history, each commit once; a pushed one beside it is not (CONTROL)', async () => {
   const alone = repo('alone', 3);
@@ -250,7 +256,7 @@ test('review 5: a checkout naming any other place is refused before git opens it
   assert.deepEqual(got.repos.map((r) => r.stored), cases.map((c) => 'work/' + c), 'a checkout naming another place was opened');
   // Each refused for its own rule (review 12: a suffix alone would pass a case refused for an unrelated reason).
   const S = 'its git settings point at other folders', A = 'it borrows objects from another folder', L = 'its .git holds a link', U = 'its .git file names an unusual place';
-  const want = { 'o-continued': S, 'o-sameline': S, 'o-include': S, 'o-localinclude': S, 'o-includeif': S, 'o-octal': A, 'o-localalt': A, 'o-twohop': L, 'o-deeplink': L, 'o-mixed': U, 'o-relnet': U };
+  const want = { 'o-continued': S, 'o-sameline': S, 'o-include': S, 'o-localinclude': S, 'o-includeif': S, 'o-octal': A, 'o-localalt': A, 'o-twohop': L, 'o-deeplink': L, 'o-mixed': U, 'o-relnet': WIN ? OUTSIDE : U };
   assert.deepEqual(Object.fromEntries(got.repos.map((r) => [r.stored.slice(5), r.error])), Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v + ', so it was not opened'])));
   assert.equal(ran, 0, 'git was run on one of them');
   // CONTROLS: a plain checkout, one with worktreeConfig on (the word is part of a longer key), and a linked worktree.
@@ -330,7 +336,7 @@ test('review 7: an include after a byte-order mark or after another header, and 
   fs.writeFileSync(path.join(via, '.git'), 'gitdir: lnk/repo/.git\n');
   const touched = [];
   const spy = Object.assign({}, fs, { lstatSync: (p, ...a) => { touched.push(String(p)); return fs.lstatSync(p, ...a); } });
-  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), spy, () => 1, [path.join(BASE, 'root')]), 'its .git file names an unusual place');
+  assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), spy, () => 1, [path.join(BASE, 'root')]), NET_GITDIR);
   assert.ok(!touched.some((p) => p.startsWith('/net/')), 'a path to another computer was touched: ' + touched.filter((p) => p.startsWith('/net/')).join(' '));
   fs.unlinkSync(path.join(via, 'lnk'));
   fs.symlinkSync(target, path.join(via, 'lnk'));
@@ -345,7 +351,7 @@ test('review 7: an include after a byte-order mark or after another header, and 
   fs.writeFileSync(path.join(cd, '.git', 'commondir'), '../o7-via/lnk/.git\n');
   fs.unlinkSync(path.join(via, 'lnk'));
   fs.symlinkSync('/net/fileserver', path.join(via, 'lnk'));
-  assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), fs, () => 1, [path.join(BASE, 'root')]), 'its commondir names an unusual place');
+  assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), fs, () => 1, [path.join(BASE, 'root')]), NET_COMMONDIR);
   // git's own file watcher keeps a socket in .git: an ordinary checkout, not refused.
   if (process.platform !== 'win32') {
     const sock = repo('o7-sock', 1);
@@ -377,7 +383,7 @@ test('safeReal never touches a path to another computer, through any number of l
   assert.equal(rh.safeReal(path.join(a, 'x')), null, 'a loop of links did not end');
 });
 
-test('review 8: a ".." after a link goes up from where the link really leads, as git does; the place outside the export is refused, never touched', async () => {
+test('review 8: a ".." after a link goes up from where the link really leads, as git does; the place outside the export is refused, never touched', { skip: WIN && 'git for Windows reads ".." after a link as text, so the control that git follows the link first does not hold there (the check is then stricter than git, never looser)' }, async () => {
   const outside = path.join(BASE, 'r8-outside', 'a');
   fs.mkdirSync(outside, { recursive: true });
   execFileSync('git', ['init', '-q', '--bare', path.join(BASE, 'r8-outside', 'gitX')]);
@@ -400,7 +406,7 @@ test('review 8: a ".." after a link goes up from where the link really leads, as
   assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: an inside ".." through a link was refused');
 });
 
-test('review 9: a gitdir or commondir with a space at its edge is refused (git opens the folder WITH the space); ordinary ones are not (CONTROL)', async () => {
+test('review 9: a gitdir or commondir with a space at its edge is refused (git opens the folder WITH the space); ordinary ones are not (CONTROL)', { skip: WIN && 'Windows cannot make a folder whose name ends in a space' }, async () => {
   const roots = [path.join(BASE, 'root')];
   // The reviewer's case 2: a .git file "gitdir: g " and a real folder "g " holding an include.
   const co = path.join(BASE, 'root', 'r9-space'); fs.mkdirSync(co, { recursive: true });
