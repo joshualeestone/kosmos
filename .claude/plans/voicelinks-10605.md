@@ -15,7 +15,8 @@ link as its own stop. A message still sending, or failed, offers its links the s
   sheet held by the row would close under the person. Rows reach it through the environment value openMessageLinks,
   carried into the UIKit list's hosted cells by hand as openMessageActions is. Its sheet hangs from a background view,
   so it never shares a view with the actions sheet, and the picked link opens once the sheet has gone. Where no chat
-  hosts it (the text-size sample bubble), each link stays its own action.
+  hosts it (none does today: the text-size sample bubble is hidden from VoiceOver), each link stays its own
+  action, as a guard.
 - The cap is 3 (Board.linkActionsMax): a message with one or two links keeps exactly the actions it has today, so the
   common case does not gain a step.
 - The choices (names, numbering, preview dedupe) moved from ChatBubble into Board.messageLinkChoices, so LogicTests
@@ -33,6 +34,13 @@ link as its own stop. A message still sending, or failed, offers its links the s
 ## Not this card
 Room posts (RoomView) offer only their preview card's link as an action, not the links in a post's text. Same class,
 different surface: said on the card, not built here.
+
+## Not measured by a test, and why
+XCUITest has no public way to list or perform an element's custom accessibility actions (no UI test in this repo does),
+so two things are reasoned, not measured: that SwiftUI lists the actions in modifier order (Reply and the reactions,
+then the links: the same rule that put the links first before), and that the chat's list opens from a hosted cell
+(the environment line in ChatList.swift). If that line were dropped, a bubble falls back to one action per link, the
+old behaviour, not to none. Both are for a VoiceOver check on a device once this is in a build (ready-to-test).
 
 ## Weakest premise
 Not seen on a device: Mortals has no iOS simulator, and this branch's iPhone UI run waits for its turn in the UI line.

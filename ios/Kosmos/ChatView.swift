@@ -3512,7 +3512,7 @@ struct MessageLinkActions: ViewModifier {
     @Environment(\.openURL) private var openURL
     func body(content: Content) -> some View {
         content.accessibilityActions {
-            // Where no chat hosts the list (a sample bubble), each link stays its own action rather than none.
+            // Where no chat hosts the list (a bubble shown outside a chat), each link stays its own action rather than none.
             if let openList, Board.linkActionsAsList(choices.count) {
                 Button(Board.linkListActionName(choices.count)) { openList(choices) }
             } else {
