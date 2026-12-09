@@ -103,7 +103,8 @@ test('kosmos#10493: a launch never leaves an older record standing, and a missin
 test('kosmos#10493: one queue writes both files, atomically; the clean write waits and nothing writes after it', () => {
   const r = recorder();
   assert.equal((r.match(/options: \.atomic/g) || []).length, 2, 'a record file is written without the atomic option');
-  assert.match(r, /func quit\(\) \{\s+timer\?\.cancel\(\)\s+timer = nil\s+queue\.sync \{ write\(exit: "clean"\) \}/, 'the clean write no longer waits on the write queue');
+  assert.match(r, /func quit\(\) \{\s+timer\?\.cancel\(\)\s+timer = nil\s+let done = DispatchSemaphore\(value: 0\)\s+queue\.async \{ self\.write\(exit: "clean"\); done\.signal\(\) \}\s+if done\.wait\(timeout: \.now\(\) \+ APP_RUN_QUIT_WAIT\)/,
+    'the clean write no longer runs on the write queue with a bounded wait');
   assert.match(r, /guard armed, !ended else \{ return \}\s+if exit == "clean" \{ ended = true \}/, 'a write can still land after the clean one');
   assert.equal((r.match(/write\(exit: "running"\)/g) || []).length, 3, 'running is written from somewhere other than start, the tick and resume');
   // The stall is timed from the record's own queue, so a stuck main thread is recorded while it is stuck.
@@ -120,4 +121,12 @@ test('kosmos#10493: the CI Mac diffs the selftest table and runs each record thr
   assert.ok(HATCH.includes('"$BIN" --kosmos-app-applast-selftest'), 'the CI Mac no longer runs the selftest');
   assert.ok(HATCH.includes("const { appLastFrom } = require(process.argv[1]);"), 'the CI Mac no longer feeds records to the board\'s reader');
   assert.match(HATCH, /\[ "\$_applast_actual" = "\$_applast_expected" \]/, 'the CI Mac no longer diffs the table');
+  // The table runs the recorder itself in a throwaway folder (each way a run ends, as the next launch reads it) and the
+  // read of the run before against a link, a FIFO and a folder; these are the lines that measure them.
+  for (const line of ['recorder launch after a force quit: started=true run=running last=unclean',
+    'recorder next launch: started=true run=running last=clean', 'recorder relaunch failed, resumed: run=running last=none',
+    'recorder a quit after the clean one writes nothing: run=running last=none', 'recorder no home folder: started=false',
+    'read symlink -> nil', 'read fifo -> nil', 'read folder -> nil', 'read regular file -> 2 bytes']) {
+    assert.ok(HATCH.includes(line), 'the CI Mac no longer expects: ' + line);
+  }
 });
