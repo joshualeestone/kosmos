@@ -133,18 +133,20 @@ if [ "$(printf '%s\n' "$_probe" | wc -l | tr -d ' ')" != 2 ]; then no "the two k
 fi
 
 # 12. The second probe (a non-keychain file, so the signed binary reaches the Security calls): run from the script's own
-#     text, from its mktemp line to its check, against stand-ins. macOS answering passes; the pre-Security "no keychain
-#     at", an exit 0 and a crash do not.
-_probe2="$(awk '/^_kc_probe_file="\$\(mktemp/ { on = 1 } on { print } on && /^\{ \[ "\$_kc_rc" -eq 1 \] && case "\$_kc_err" in "could not read/ { exit }' "$_build")"
+#     text, from its mktemp line to its check, against stand-ins. Any answer from macOS passes (an error, or exit 0 with
+#     locked or unlocked); the pre-Security "no keychain at", exit 0 with anything else, and a crash do not.
+_probe2="$(awk '/^_kc_probe_file="\$\(mktemp/ { on = 1 } on { print } on && /^case "\$_kc_rc:\$_kc_err" in "1:could not read/ { exit }' "$_build")"
 if [ "$(printf '%s\n' "$_probe2" | wc -l | tr -d ' ')" != 5 ]; then no "the five lines of the second kosmos-kc probe were not found in build-kosmos-bundle.sh"; else
   printf '%s\necho PROBED\n' "$_probe2" > "$T/probe2.sh"
-  for want in read:pass open:pass nofile:fail zero:fail crash:fail; do
+  for want in read:pass open:pass unlocked:pass locked:pass nofile:fail zero:fail crash:fail; do
     tag="${want%%:*}"; mkdir -p "$T/q$tag/app/bin"
     case "$tag" in
       read) body='echo "could not read the state of $2 (status -25295)" >&2; exit 1' ;;
       open) body='echo "could not open $2 (status -25294)" >&2; exit 1' ;;
       nofile) body='echo "no keychain at $2" >&2; exit 1' ;;
-      zero) body='echo unlocked; exit 0' ;;
+      unlocked) body='echo unlocked; exit 0' ;;
+      locked) body='echo locked; exit 0' ;;
+      zero) body='echo something; exit 0' ;;
       crash) body='kill -SEGV $$' ;;
     esac
     printf '#!/bin/sh\n[ "$1" = status ] && [ -f "$2" ] || { echo "called wrongly: $*" >&2; exit 9; }\n%s\n' "$body" > "$T/q$tag/app/bin/kosmos-kc"; chmod 755 "$T/q$tag/app/bin/kosmos-kc"
