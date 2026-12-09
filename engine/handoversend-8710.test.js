@@ -912,3 +912,26 @@ test('kosmos#8738 review 1: sent while the successor is receiving; a 412 means i
   x = await run('hnob', { bucket: null, answer: { ok: true } });
   try { assert.equal(x.sends, 0); assert.equal(fs.existsSync(path.join(x.dir, 'send-hnob.manifest')), false); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
 });
+
+test('kosmos#8738 review 2: a restart waits out the rest of SOFT_RETRY_MS before the next send', async () => {
+  const w = world();
+  try {
+    let clock = 1000;
+    const p0 = part({ id: 'hspace' }, 0);
+    let rowsNow = [p0];
+    let sends = 0;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: async () => ({ ok: false, grantSpent: true, because: 'no answer', resend: { bytes: Buffer.alloc(5000, 4), bucket: 'b/', chunks: [{ key: 'handover/org1/hspace/c1', lockedUntilMs: null }] } }),
+      uploadManifest: async () => { sends++; return { ok: false, because: 'S3 did not answer' }; } });
+    await hs.tick(hs.newSendState(), d);
+    rowsNow = [Object.assign({}, p0, { state: 'packed' })];
+    await hs.tick(hs.newSendState(), d);
+    assert.equal(sends, 1);
+    clock += 60 * 1000;
+    await hs.tick(hs.newSendState(), d);   // restarted a minute later
+    assert.equal(sends, 1, 'a restart did not spend a send');
+    clock += hs.SOFT_RETRY_MS;
+    await hs.tick(hs.newSendState(), d);
+    assert.equal(sends, 2, 'sent once the wait is over');
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
