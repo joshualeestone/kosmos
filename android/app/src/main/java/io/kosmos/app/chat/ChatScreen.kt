@@ -1169,7 +1169,7 @@ private fun MessageRow(
                         // Words of only spaces draw no bubble (an empty one would be a stop with nothing in it).
                         if (words.isNotBlank()) {
                             Bubble(words, mine, p, maxWidth, lastOfRun = false,
-                                actions = Modifier.menuActions(actions).semantics { contentDescription = spoken })
+                                actions = Modifier.menuActions(actions), spoken = spoken)
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.

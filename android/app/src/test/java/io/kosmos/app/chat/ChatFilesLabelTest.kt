@@ -56,7 +56,9 @@ class ChatFilesLabelTest {
 
     private fun said(test: (String) -> Boolean) = rule.onAllNodes(SemanticsMatcher("a description") { n ->
         n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any(test) }, useUnmergedTree = true).fetchSemanticsNodes()
-        .map { it.config[SemanticsProperties.ContentDescription].joinToString() }
+        .map { n -> n.config[SemanticsProperties.ContentDescription].let { d ->
+            // One description per element: a second one (a label set twice on one node) would be read after the first.
+            assertEquals(d.toString(), 1, d.size); d.single() } }
 
     /** The time as the label says it ("Dana, <time>: ..."), to look for it drawn as a stop of its own. */
     private fun timeIn(label: String) = label.removePrefix("Dana, ").substringBefore(": ")

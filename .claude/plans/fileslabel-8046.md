@@ -68,6 +68,22 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
   (Johnny's other filemenu review NIT). Rejected: a separate flag, since atPress already marks the files row and is its
   only caller. Would change my mind if a second caller with cards but no press anchor appears.
 
+- **After the rebase onto 4ef8187ad7 (tables, waypill, tablelinks merged), 2026-12-09.** Three calls:
+  1. The files row's words go through `ChatMarkdown.messageSpoken` (slice H), the same reader the bubble's own label
+     now uses, so a table above the cards is read by its rows, not pipe by pipe. Rejected: keeping the old spans join,
+     which would read a table's pipes on a files row only.
+  2. CopyMenu keeps both changes: the table's one links action after the menu's own (tablelinks), and card actions
+     only when `atPress`.
+  3. The Compose wiring test deferred in review 6 is now written (`ChatFilesLabelTest`), because tablelinks brought
+     Compose's test rule over Robolectric to the shell, which is what this plan said would change my mind.
+- **Post-rebase review, round 1 (WARNING, measured, not reproduced; changed anyway):** the reviewer read that a files
+  row whose words hold a table sets its label on the bubble from outside while the table bubble sets its own, so the
+  rows would be said twice. `ChatFilesLabelTest` measured the node before any change: one description, the files label
+  (the later write replaces, it does not add). The files row now hands its label to Bubble (`spoken =`) as the text row
+  does, so it does not rest on which write wins. Negative control: with Bubble's table path made to ignore `spoken`,
+  exactly the table test fails (no node says who), so the test sees this path. A NIT deferred: words ending in a colon
+  get a comma after it ("Here you go:, 1 file"); TalkBack reads it as one pause.
+
 ## Weakest part
 
 That TalkBack reads a Compose Text node with a contentDescription once and does not also read its text. The bubble read
