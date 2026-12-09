@@ -153,8 +153,11 @@ function runsArm(block, uikit) {
 // kosmos#9889 C: main skips its iPhone run on an ios tree a green pull request run already tested, so uibuild has
 // route's skip and each arm follows uibuild's result. A listed class still ran on CI, on that pull request. Those two
 // conditions, exactly as written, are the only ones allowed: any other if: is a way for a class to run nowhere.
+// kosmos#9889 fix 5: uibuild is also skipped on a push route's ui step calls neither the pull request's first run nor
+// ready (ui-ready). A pull request still gets its UI run on its first run and on the head that carries ui-ready, which
+// the ios-tested-tree check needs before a merge; so a listed class still runs on CI before its change merges.
 const ARM_IF = "if: ${{ !cancelled() && needs.uibuild.result == 'success' }}";
-const UIBUILD_IF = "if: ${{ !cancelled() && needs.route.outputs.skip != 'true' }}";
+const UIBUILD_IF = "if: ${{ !cancelled() && needs.route.outputs.skip != 'true' && needs.route.outputs.ui != 'false' }}";
 // An allowed line must also end the condition: the next line is the job's next key, so a continuation cannot add to it.
 const otherIf = (block, allowed) => {
   const L = block.split('\n');
