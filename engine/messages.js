@@ -2505,6 +2505,7 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
      with the new words. */
   const cleanedText = chat.cleanMessage(text);
   const askedKey = asked.join('\u0000');
+  // A group row with no `asked` (written by hand, or by an older build) is never reused: the send makes a new group.
   const since = Date.now() - GROUP_REUSE_MS;
   let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
     && Date.parse(r.at) >= since && r.text === cleanedText && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
@@ -4524,7 +4525,9 @@ function list(agent) {
   // there) is never matched against an agent name -- an agent named like
   // a project must not inherit that room's bookkeeping rows. An external row's
   // `from` is a name another account chose (#3311): never this Mac's agent.
-  return log.filter((m) => m && ((m.from === agent && m.kind !== 'external')
+  // kosmos#10591: a group row is the sender's record of one message to several; each agent's page shows its own copy
+  // (an ordinary message row), so the group row itself is on no agent's page.
+  return log.filter((m) => m && m.kind !== 'group' && ((m.from === agent && m.kind !== 'external')
     || (typeof m.to === 'string' && !m.project && m.to === agent)
     || (Array.isArray(m.to) && m.to.includes(agent))));
 }

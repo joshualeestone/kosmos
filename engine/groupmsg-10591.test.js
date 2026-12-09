@@ -441,3 +441,17 @@ test('kosmos#10591: a send id arriving at once with other words is a second grou
     assert.deepEqual(rows().filter((r) => r.kind === 'group').map((r) => r.text).sort(), ['held', 'released']);
   });
 });
+
+test('kosmos#10591: the group row is on no agent\'s page; each agent sees its own copy', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held' }, agents);
+    for (const who of ['leo', 'mara', 'raph']) {
+      const page = messages.list(who);
+      assert.equal(page.filter((r) => r.kind === 'group').length, 0, who + ' sees the group row');
+    }
+    assert.equal(messages.list('mara').filter((r) => r.kind === 'message' && r.group === g.id).length, 1);
+    assert.equal(messages.list('leo').filter((r) => r.kind === 'message' && r.group === g.id).length, 2);
+  });
+});
