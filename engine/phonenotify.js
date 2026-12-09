@@ -799,8 +799,8 @@ function macListAdd(event) {
     if (!event || !MAC_LIST_KINDS.has(event.kind)) return;
     const id = shortStr(event.id, 200);
     if (!id) return;
-    macList.push({ id, kind: event.kind, agent: shortStr(event.agent, 80), session: shortStr(event.session, 200),
-      projectId: shortStr(event.projectId || event.levelProjectId, 200), at: clock() });
+    macList.push({ id, kind: event.kind, agent: shortStr(event.agent, 80), session: shortStr(event.session, 190),
+      projectId: shortStr(event.projectId || event.levelProjectId, 190), at: clock() });
     if (macList.length > MAC_LIST_MAX) macList = macList.slice(-MAC_LIST_MAX);
   } catch { /* a Mac notice is never a reason to fail the push */ }
 }

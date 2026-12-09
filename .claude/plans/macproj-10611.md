@@ -45,7 +45,7 @@ project target opens the room. Each guard perturbed.
 - Targets are one prefix per kind: project:<id>, needs:<session>, ready:<session>. A shared agent: prefix let an agent's
   ready notice replace its needs-you notice (the app names a notice by its target).
 - Sound: needs-you and ready ring under the Sounds switch and Do Not Disturb (nothing in the page rings for them). A post
-  rings only where the page's own pop does not: the open room, or a room below "all".
+  rings unless the page's own pop rings it (corrected in round 7, below).
 - The board names some needs-you pushes by its file key (store.safeKey); the page matches a roster name by that key too.
 - Each target part is cut to 190 characters, inside the app's 200.
 - Browser-check: a commit trailer, not a new check. Everything added runs only through the Mac app's notice bridge
@@ -75,3 +75,11 @@ project target opens the room. Each guard perturbed.
 - Settings hint states once that the project, needs-you and ready notices come only while the phone gets Kosmos's
   notifications (they are the board's phone pushes); pinned by a test.
 - A needs-you or ready push's project is recorded from levelProjectId when it names no projectId.
+
+## Review round 7 decisions
+- Round 1's sound premise was wrong: the page's new-post pop runs only while its projects poll does (window showing and
+  projects panel showing). A post's notice is now silent only then, for a room at "all" that is not the open one.
+- "On screen" for a room no longer needs the Projects tab: in the side-by-side layout the room shows beside the agents.
+- Settings no longer promises "each rings once"; it says sounds follow the Sounds switch.
+- A second click while the extra projects read is out keeps waiting for it. Board and page both cut ids at 190.
+- Not changed: a newer projects read superseding the extra one can let the retry run a poll early (60 s expiry bounds it).

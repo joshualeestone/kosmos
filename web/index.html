@@ -20463,7 +20463,7 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Notifications on this computer</h3>
       <div class="setrow" id="mn-row" style="margin-top:14px;">
         <div><b>Notify me on this computer when an agent messages me, posts in a project or needs me</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification for an agent's message and, while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work it sends there. Clicking one opens that conversation or project here. None while you are reading it. Each rings once, by the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification for an agent's message and, while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work it sends there. Clicking one opens that conversation or project here. None while you are reading it. Sounds follow the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
           <p class="dhint" style="margin:6px 0 0;">If you also get the same notification from your iPhone on this computer, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
         <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me, posts in a project or needs me" aria-describedby="mn-refused" hidden><i></i></button>
       </div>
@@ -29407,7 +29407,7 @@ function macNoticeNew(seenIds, notices) {
 function macNoticeTargetOnScreen(target) {
   if (target.startsWith('project:')) {
     const panel = document.getElementById('panel-projects');
-    return URL_TAB === 'projects' && PJ_CURRENT === target.slice(8) && PJ_VIEW === 'one' && !!(panel && !panel.hidden);
+    return PJ_CURRENT === target.slice(8) && PJ_VIEW === 'one' && !!(panel && !panel.hidden);   // either layout
   }
   const who = macNoticeAgentOf(target);
   return who ? macNoticeOnScreen(who) : false;
@@ -29422,14 +29422,17 @@ function macNoticeAgentOf(target) {
   const hit = LAST.find((x) => x && x.sessionName === m[2]) || LAST.find((x) => x && key(x.sessionName) === m[2]);
   return hit ? hit.sessionName : null;
 }
-/* Whether a project, needs-you or ready notice rings. The page's own pop already rings for a new post in a room whose
-   level is "all" (ringNewMessages), except the room open on screen; the notice rings for the rest, so one post rings
-   once. Nothing in the page rings for needs-you or ready, so those ring here, under the Sounds switch and Do Not Disturb. */
+/* kosmos#10611: whether a project, needs-you or ready notice rings; native-app.macproj-10611.test.js pins each arm. A
+   post is left silent only where the page's projects poll runs now (window and projects panel showing) and rings it
+   itself (ringNewMessages: a room at "all", not the open one). */
 function macNoticeListRings(f) {
   if (!soundMasterOn() || soundIsQuietedByDnd()) return false;
   if (f.kind !== 'posted') return true;
-  const p = f.projectId ? pjById(f.projectId) : null;
-  return !!p && projectSoundOn(p.id) && (p.id === PJ_CURRENT || pjNotifyLevel(p) !== 'all');
+  if (!f.projectId || !projectSoundOn(f.projectId)) return false;
+  const p = pjById(f.projectId);
+  const panel = document.getElementById('panel-projects');
+  const pagePolls = !document.hidden && !!(panel && !panel.hidden);
+  return !(pagePolls && p && p.id !== PJ_CURRENT && pjNotifyLevel(p) === 'all');
 }
 function macNoticeTell(agents, notices) {
   const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify;
@@ -29517,7 +29520,9 @@ function kosmosOpenFromNotice(session) {
     }
     const proj = pjById(id);
     // A project made since the last projects read: read them once more and try again on the next poll; then drop it.
-    if (!proj && !(MAC_NOTICE.pendingOpen && MAC_NOTICE.pendingOpen.session === session && MAC_NOTICE.pendingOpen.reread)) {
+    const was = MAC_NOTICE.pendingOpen;
+    if (!proj && was && was.session === session && was.reread && was.read !== true) return false;   // that read is still out
+    if (!proj && !(was && was.session === session && was.reread)) {
       const held = { session, at: Date.now(), reread: true, read: false };
       MAC_NOTICE.pendingOpen = held;
       // The retry waits for THIS read to land (held.read), not for any earlier one.
