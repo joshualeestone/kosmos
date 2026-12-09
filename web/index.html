@@ -69672,7 +69672,7 @@ function tcPaint() {
     for (const w of (m.warn || [])) { const p = document.createElement('p'); p.className = 'tc-why'; p.textContent = (typeof cloudWords === 'function' ? cloudWords : (x) => x)(w); row.append(p); }
     if (m.state === 'made' && m.seen === 'unseen' && m.made) {   // every member has a picture to set (review 27)
       const p = document.createElement('p'); p.className = 'tc-why';
-      p.textContent = 'Its picture and project are set once it is seen running. ' + (TC.members.length === 1 ? 'Open it from the marketplace again to check.' : 'Open this team again to check.');
+      p.textContent = 'Its picture and project are set once it is seen running. ' + (marketIsModule(TC.key) ? 'Open it from the marketplace again to check.' : 'Open this team again to check.');
       row.append(p);
     }
     if (m.state === 'made' && m.hello === 'unsure') {   // #4936: it may have reached it, so no retry (it could say hello twice)
@@ -69794,7 +69794,7 @@ function tcPaint() {
   hello.hidden = !(settled && (TC.members.some((m) => m.hello !== 'started')
     || TC.members.some((m) => m.portrait === 'failed' || (m.warn || []).length || m.renamedFrom) || (!TC.leaving && TC.members.some((m) => m.portraitBusy)) || TC.stayed));
   hello.textContent = n === 1 ? 'Go to your agent' : 'Go to your team';
-  // Review 27: "To make another, choose Go to your team first." only while that button is on screen.
+  // Review 27: "To make another, choose Go to your team (or agent) first." only while that button is on screen.
   const madeMsg = document.getElementById('tc-msg');
   if (madeMsg.dataset.kind === 'made-again' && hello.hidden) { madeMsg.hidden = true; madeMsg.textContent = ''; delete madeMsg.dataset.kind; }
   if (finished && TC_AUTO_HELLO && !TC.helloStarted) tcSayHello();
