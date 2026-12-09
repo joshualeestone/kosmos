@@ -70573,7 +70573,8 @@ function paintMarketplace() {
   const shown = wfOnly ? teams.filter((t) => t.workflow) : teams;
   const featured = teams.filter((t) => t.workflow && t.workflow.featured === true)
     .sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { sensitivity: 'base' }));
-  document.querySelector('#cstep-market .mk-bar').hidden = !teams.length;   // no filter beside "coming soon"
+  const anyModule = Boolean(MARKET_MODULES && MARKET_MODULES.length);   // kosmos#10432 review 1: modules count as something listed
+  document.querySelector('#cstep-market .mk-bar').hidden = !teams.length && !anyModule;   // no filter beside "coming soon"
   let html = '<section class="mk-section"><div class="mk-grid">'
     + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' })
     + '<span class="mk-name">Start from scratch</span><span class="mk-desc">Pick the team yourself, or upload an org chart.</span></button>'
@@ -70590,7 +70591,7 @@ function paintMarketplace() {
   html += seededTeamGroups(shown).map((g) =>
     '<section class="mk-section"><h3>' + esc(g.name) + '</h3><div class="mk-grid">' + g.teams.map(marketTile).join('') + '</div></section>').join('');
   document.getElementById('mk-list').innerHTML = html;
-  marketSay(!teams.length ? 'Ready-made teams are coming soon.' : (wfOnly && !shown.length ? 'No team has a workflow included yet.' : ''));
+  marketSay(!teams.length && !anyModule ? 'Ready-made teams are coming soon.' : (wfOnly && !shown.length && !modules.length ? 'No team has a workflow included yet.' : ''));
 }
 async function openMarketplace(focusOn) {
   cstep('market');
@@ -70753,6 +70754,7 @@ async function loadSeededTeams() {
   }
   if (!SEEDED_TEAMS || SEEDED_STALE) {
     SEEDED_STALE = false;   // kosmos#10403: the marketplace switch moved since this list was read
+    MARKET_MODULES = null;   // kosmos#10432 review 1: read with the teams, so the marketplace reads them again too
     try {
       const res = await fetch('/api/teams/seeded', { cache: 'no-store' });
       if (!res.ok) throw new Error('status ' + res.status);
