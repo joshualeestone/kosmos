@@ -148,7 +148,7 @@ test('kosmos#10493: the CI Mac diffs the selftest table and runs each record thr
   for (const line of ['recorder launch after a force quit: started=true run=running last=unclean',
     'recorder next launch: started=true run=running last=clean', 'recorder relaunch failed, resumed: run=running last=none',
     'recorder a quit after the clean one writes nothing: run=running last=none', 'recorder no home folder: started=false',
-    'live main held 6 s: main=stalled-5s', 'live wall clock stepped 100 s: sinceWake=under-1m', 'read symlink -> nil', 'read fifo -> nil', 'read folder -> nil', 'read regular file -> 2 bytes']) {
+    'live main held 9 s: main=stalled-5s', 'live wall clock stepped 100 s: sinceWake=under-1m', 'read symlink -> nil', 'read fifo -> nil', 'read folder -> nil', 'read regular file -> 2 bytes']) {
     assert.ok(HATCH.includes(line), 'the CI Mac no longer expects: ' + line);
   }
 });

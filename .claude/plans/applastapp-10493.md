@@ -28,13 +28,16 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
   custom `KOSMOS_HOME` the board reads only the default root, so there the record is written and not sent (harmless).
 - sinceWake: a sleep is seen on the recorder's queue (the wall clock ran 30 s or more past uptime between two ticks),
   so a main thread stuck after the wake cannot hide it. The wake is dated at the tick before the sleep, the earliest
-  uptime it can have had (at most 10 s early, so a force quit reads at most 10 s further from the wake, never nearer).
+  uptime it can have had, so a force quit reads further from the wake, never nearer. How much further is the gap
+  between that tick and the sleep: 10 s while the timer runs on time, and more when macOS delays the app's timers
+  (App Nap, with the window hidden). A strict timer was rejected: it costs power every tick for the app's whole
+  life and macOS still treats it as best effort.
   The main thread's own wake note is not used: after a stall it is taken late, which reads the wake as more recent.
   start() records the first reference point, so a sleep before the first timer tick is seen too. At a wake
   (NSWorkspace.didWakeNotification) the app queues one tick at once, so a force quit in the first seconds awake
   already reads the wake; the notice is only a trigger, the wake is still found and dated on the queue. page stalled with main stalled is ambiguous (the
   page's answer needs main); page stalled with main ok is the page.
-- The selftest also runs the live measurements, ticks every 0.2 s: main held 6 s reads stalled-5s, and the wall
+- The selftest also runs the live measurements, ticks every 0.2 s: main held 9 s reads stalled-5s, and the wall
   clock stepped 100 s past uptime reads under-1m; a woke() with no timer tick reads none with no step (the control)
   and under-1m after a step taken before the first tick.
 - A write failure is logged with logLine, which writes only the test harness's log; on a person's Mac it is not
@@ -42,6 +45,8 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
   the Kosmos home exists records nothing for that run.
 - page: the page is pinged only while the window is on screen. The app hides its window rather than quitting, and
   WebKit can throttle a hidden page, so a ping there would read stalled with nothing wrong; a hidden page reads ok.
+  The page ping and `window: other` have no behavioural test (the selftest has no web view); only source pins
+  cover them, so like the real force quit they are unmeasured until someone runs the built app.
 - A quit that stops waiting marks the record abandoned, so a late clean write that had not begun never lands (one
   already inside the disk write can; on an update, it would
   land on the fresh run's file). The queue is user-initiated, since main waits on it.

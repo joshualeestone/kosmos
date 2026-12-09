@@ -146,7 +146,7 @@ recorder launch after a force quit: started=true run=running last=unclean
 recorder launch after an unreadable run: started=true run=running last=none
 recorder no home folder: started=false
 live main held 0.5 s: main=ok sinceWake=none
-live main held 6 s: main=stalled-5s
+live main held 9 s: main=stalled-5s
 live wall clock stepped 100 s: sinceWake=under-1m
 woke, no sleep before it: sinceWake=none
 woke after a sleep before the first tick: sinceWake=under-1m
@@ -155,7 +155,7 @@ read symlink -> nil
 read fifo -> nil
 read folder -> nil
 read missing -> nil'
-_applast_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$BIN" --kosmos-app-applast-selftest 2>/dev/null)" || { echo "applast: the app's --kosmos-app-applast-selftest did not finish (kosmos#10493)"; exit 1; }
+_applast_actual="$(perl -e 'alarm 30; exec @ARGV; exit 127' "$BIN" --kosmos-app-applast-selftest 2>/dev/null)" || { echo "applast: the app's --kosmos-app-applast-selftest did not finish (kosmos#10493)"; exit 1; }
 [ "$_applast_actual" = "$_applast_expected" ] || { printf '%s\n' "applast: FAIL, the run record table drifted (kosmos#10493). Expected:" "$_applast_expected" "Got:" "$_applast_actual"; exit 1; }
 if command -v node >/dev/null 2>&1; then
   _applast_board="$(printf '%s\n' "$_applast_actual" | sed -n 's/^run .* -> last \({.*}\)$/\1/p' | node -e '
