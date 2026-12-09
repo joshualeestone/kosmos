@@ -93,6 +93,21 @@ test('kosmos#10274 review 1: an EMPTY unreadable folder moves the stamp when it 
   fs.rmdirSync(EMPTY);
 });
 
+test('kosmos#10274 review 2: a folder that can be listed but not entered (mode 444) is named too; CONTROL: entered, its file lists', { skip: SKIP }, async () => {
+  const NOX = path.join(FOLDER, 'noenter');
+  fs.mkdirSync(NOX);
+  fs.writeFileSync(path.join(NOX, 'hidden.txt'), 'x');
+  fs.chmodSync(NOX, 0o444);
+  let shut;
+  try { shut = await docs('?limit=500'); } finally { fs.chmodSync(NOX, 0o755); }
+  assert.deepEqual(shut.unreadFolders, ['noenter'], 'named once');
+  assert.ok(!shut.names.includes('noenter/hidden.txt'), 'the test made what it meant to: its file is not listed');
+  const open = await docs('?limit=500');
+  assert.equal(open.unreadFolders, undefined, 'CONTROL: entered, it is not named');
+  assert.ok(open.names.includes('noenter/hidden.txt'));
+  fs.rmSync(NOX, { recursive: true, force: true });
+});
+
 test('kosmos#10274: the project tile (no ?limit=) names it too', { skip: SKIP }, async () => {
   fs.chmodSync(LOCKED, 0o000);
   let body;
@@ -127,7 +142,7 @@ test('kosmos#10274: at most 20 are named and the count is whole', () => {
     return real.call(this, p, ...rest);
   };
   let out;
-  try { out = projects.listFiles(many, 10); } finally { fs.opendirSync = real; }
+  try { out = projects.listFiles(many, 10); } finally { fs.opendirSync = real; fs.rmSync(many, { recursive: true, force: true }); }
   assert.equal(out.unreadFolders.length, 20);
   assert.equal(out.unreadFolderCount, 25);
 });
