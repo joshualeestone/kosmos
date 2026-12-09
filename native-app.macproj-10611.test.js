@@ -123,6 +123,8 @@ test('#10611: a project post is "open" only while that project\'s room is the on
   assert.equal(openOf({ pj: 'p-spring' }), true);
   assert.equal(openOf({ pj: 'p-other' }), false, 'another project');
   assert.equal(openOf({ pj: 'p-spring', view: 'list' }), false, 'the projects list, not the room');
+  assert.equal(openOf({ pj: 'p-spring', view: 'settings' }), false, 'its settings, not the room');
+  assert.equal(openOf({ pj: 'p-spring', view: 'task' }), false, 'one of its tasks, not the room');
   assert.equal(openOf({ pj: 'p-spring', tab: 'tasks' }), false, 'another tab');
 });
 
