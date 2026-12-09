@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskreview-10592
-diff_hash: 807e5ffb2e490d906aee11972c2157f4e403b742ad7fd71096fb5110e3357f7a
+diff_hash: f24103d44a52c613a2cc614f24130e4dee76bd6299d9ecc5c2d0afa3e655aa3d
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-09T15:54:56Z
@@ -155,3 +155,12 @@ Validation of the fix: the failed guards and every test that reads docs/browser-
 - [WARNING] ios/Kosmos/TaskPageLogic.swift - Swift counts characters where JS counts UTF-16 units in the fingerprint cut --> DEFERRED: differs only for a malformed fingerprint; the board stores only sha256: or pdf-normalized: plus hex
 - [NIT] require order, README row placement --> left as they are
 - No BLOCKER. Swift and page phrases checked identical for every input class.
+
+### Rebase onto main 4c43316ce4 (resolved by hand, re-reviewed 1 round)
+
+engine/tasks.js conflicted with kosmos#10598: main's pairSaidCounts and its export sat where review() and its exports go. Both sides were kept, and the export line is the union of the two.
+Validation on the rebased tree: focused set plus guards, 157 files, 2206 tests, 0 fail, 1 skip.
+
+**Reviewer model:** opus (one blind review of the resolution)
+- No BLOCKER or WARNING. A diff of the two diffs shows the branch's code byte-identical apart from the export line. Main's server.js, install/kosmos and web/index.html changes touch nothing the review route uses. pairSaidCounts counts only `said` rows, so reviews add no pair turns.
+- [NIT] tools/windows-tests.js row order --> left: an object key with no order meaning
