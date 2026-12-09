@@ -98,8 +98,17 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
   NITs (an unpaired backtick inside an italic keeps it literal; scroll state resets when a row leaves the list; no
   scroll indicator on a wide table, where the iPhone flashes one; `__init__.py` draws bold "init", as on the board).
 - Held local on 2026-12-08 at a35f68a33b by Liu Kang's order (m9043: Johnny's filemenu-8046, then Kano's pendread,
-  then this); the PR opens only after both merge into android-shell-8046 and this is rebased onto them. A run recorded
-  above is valid only for a sha still in this branch after that rebase.
+  then this). Rebased onto android-shell-8046 at 14ef0abd6d (Kano's #10578 merged; old tip tagged locally): the runs
+  above were at shas the rebase rewrote, so they are history, not evidence for this head. SentRow now uses Kano's
+  Chat.pendingSpoken label: on the bubble for a plain message, on the row's Box (with the links) for a table.
+- Post-rebase review loop: 2 rounds, converged. Round 1 (two WARNINGs: the evidence named a sha the rebase rewrote, and
+  the device check passed a sending label with any prefix; no unit test of a sending table's label) fixed at
+  8505b67686 (run.sh wants "You" first, ChatLogicTest.pendingSpokenReadsATableByItsRows, and the device run below);
+  among its NITs the sending row's links held back two action slots it does not use (now linkRoom(0)). Round 2 NITs
+  only.
+- At 8505b67686: Gradle 895/0; device CHECKS_WRONG 0, FATAL 0 (every check above; the sending table's one node starts
+  "You: "; six maximum-size tables add 75 ms to the first draw, 727 against 652 ms; scrolling 592 frames, 50th
+  percentile 21 ms, 90th 32 ms); shots in android/evidence/tables-8046.
 - Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic, bold or struck
   through: a link carries no style of its own here; before this slice the whole run was styled and the link was plain
   text, so `**[docs](url)**` now links and loses its bold); a message's text pieces are read as drawn (marks gone),

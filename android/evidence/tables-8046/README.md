@@ -1,8 +1,8 @@
 # tables-8046: Markdown tables and italics in the chat bubbles (kosmos#8046 slice H)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture's
-`tables`, `tablesending` and `bigtable` shows. Built at 812e6bf913 (on android-shell-8046 at f5af530cba, Johnny's
-#10492; Gradle 893/0). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
+`tables`, `tablesending` and `bigtable` shows. Built at 8505b67686 (on android-shell-8046 at 14ef0abd6d, Kano's
+#10578; Gradle 895/0). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
 (CHECKS_WRONG, a missing dump counted wrong).
 
 | Shot | What it shows |
@@ -20,9 +20,10 @@ Checks, all as expected (CHECKS_WRONG 0, FATAL EXCEPTION 0):
 - The wide bubble stays within 78% of the screen; the same swipe moves the wide table and not the narrow one (pixels
   compared inside the bubble only).
 - A table message still sending is one stop: its words are on the long-pressable row (on Compose's stand-in child of
-  exactly the row's bounds, which TalkBack reads as the row's).
-- Six maximum-size tables add 20 ms to the first draw over the two small tables (742 against 722 ms, fastest of three
-  launches each; the limit is 500). Scrolling through them and back: 628 frames, 50th percentile 22 ms, 90th 34 ms.
+  exactly the row's bounds, which TalkBack reads as the row's), and its words start with who ("You: ...", or
+  "You, 4:02 AM: ..." once it has failed), as Kano's sending label does for a plain message.
+- Six maximum-size tables add 75 ms to the first draw over the two small tables (727 against 652 ms, fastest of three
+  launches each; the limit is 500). Scrolling through them and back: 592 frames, 50th percentile 21 ms, 90th 32 ms.
   They hold about sixty links each, more than Android's 31 custom actions for one element: no crash (the run at
   123d5fce3b crashed at exactly 32).
 
