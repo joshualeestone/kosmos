@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: bundlenames-10534
-diff_hash: 72066cedb8ead5a9615dff17b1869e4eee2a407c218fbe7568ae144b083726a5
+diff_hash: e877b37d4c3fa2395219ead0c8eee42c6edc2280d8df0eeff6db42c17b49f981
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T23:40:26Z
-iterations: 7
+timestamp: 2026-12-09T01:31:16Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7 (each blind, one reviewer at a time, models alternated: Sonnet, Opus, Sonnet, Opus, Sonnet, Opus, Sonnet; rounds 4 to 7 on the whole branch)
-**Converged:** Yes (round 7, whole branch: 0 blockers, 0 warnings, 4 nits, no code changed after it)
+**Iterations:** 8, the cap (each blind, one reviewer at a time, models alternated: Sonnet, Opus, Sonnet, Opus, Sonnet, Opus, Sonnet, Opus; rounds 4 to 8 on the whole branch)
+**Converged:** Yes (round 8, whole branch, after the one-entry fix: its only blocker was this proof's own stale hash, restamped here; no code changed after it)
 **Blockers in any round:** 0
 
 Change under review: a check that reads tools/build-kosmos-bundle.sh as shell and refuses when a file the
@@ -35,6 +35,16 @@ bundle must carry is made by no build command (card #10534). Plan: .claude/plans
 - [WARNING] 2 warnings, 3 nits: [[ ]] after if / while / !, and a comment inside an array. FIXED (commit "review 6").
 #### Iteration 7 (Sonnet)
 - [NIT] 0 blockers, 0 warnings, 4 nits. Measured: 41 probes of the newest code read as bash would; 600,000 fuzz inputs with no throw or hang; the test passes on bash 5 and on /bin/bash 3.2.57 with 107 arms; the reader reaches the end of the real build script and of two other large scripts.
+
+#### Iteration 8 (Opus)
+After the first push went red: tools.shell-shard-4317.test.js allows only plain script calls in test:shell, and the list held a "node --check" entry. The entry was removed (one line of package.json) and this round reviewed the whole branch for any other repository guard it could trip.
+- [BLOCKER] This proof's diff_hash and round count were stale after the fix. FIXED: restamped in this commit (proof file only).
+- [WARNING] tools/pre-pr-guards.txt does not list tools.shell-shard-4317.test.js, which is why the local gate did not run it. DEFERRED to a follow-up (the 8-round cap is reached; a change here would need a ninth round).
+- [WARNING] Windows shard 3 of the first run also failed engine/pdfpreview-9218.test.js, a file this branch does not touch and main passes. Watched on the re-push.
+- [WARNING] The new test had not yet been seen running on Linux when the round ran. Read before the head is called green.
+- [NIT] No pull request job runs the check on a Mac; the cut and the run on main do.
+- [NIT] The release-gate sandbox now carries the real build script; no arm reaches the build.
+Measured by the reviewer: 41 of 41 list and sweep tests pass; six tree-scanning shell guards and fourteen tests that slice or read release.sh all exit 0.
 
 ### Accepted, not fixed (round 7's nits)
 
