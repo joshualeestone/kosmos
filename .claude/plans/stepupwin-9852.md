@@ -13,5 +13,7 @@ engine/cert-watch.test.js:131). Nothing else changes; the cookie-not-on-disk ass
 **Proof the assert still runs on the Mac:** with the expectation mutated to 0o644 (unguarded) the file goes red here;
 restored, 12 of 12 pass.
 
-**Not in scope:** the 186 other `mode & 0o777` lines in tests with no win32 on the same line. A line search cannot see
-a guard at the test or file level, and the same Windows run passed every one of those files; only this one was red.
+**Not in scope:** other tests' mode asserts. That run's ten windows-rest jobs marked exactly three files RED
+(`server.stepuptrust-9852.test.js`, `engine/backupboard-10517.test.js`, `engine/tmuxquiet-10529.test.js`, read from the
+`RED ` lines of jobs windows rest 2, 4 and 5); the other two are Mona Lisa's, on branch winrestore-9689. Tests the
+windows-rest selection does not run are not covered by that statement.
