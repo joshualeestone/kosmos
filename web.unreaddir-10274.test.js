@@ -67,16 +67,19 @@ test('kosmos#10274 (Mona): the Files box line sits under its list in both layout
   assert.ok(at('docs-msg') > at('docs-list'), 'CONTROL: View All\'s message is under its list');
 });
 
-test('kosmos#10274: the Files box line shows its words and hides when there are none', () => {
+test('kosmos#10274: the Files box line shows its words and empties when there are none, never hidden (review 6: a live region)', () => {
   const el = { textContent: 'x', hidden: false };
   // eslint-disable-next-line no-new-func
   const set = new Function('document', page.lift(SCRIPT, 'pjDocsRailUnread') + '\nreturn pjDocsRailUnread;')({ getElementById: (id) => (id === 'pj-docs-unread' ? el : null) });
   set('Kosmos is not allowed to open the folder a, so the files in it are not listed.');
-  assert.equal(el.hidden, false);
   assert.match(el.textContent, /folder a/);
   set('');
-  assert.equal(el.hidden, true, 'nothing to say: hidden, so the empty line takes no room');
   assert.equal(el.textContent, '');
+  assert.equal(el.hidden, false, 'never hidden: a live region shown and filled at once may not be announced');
+  assert.ok(!/id="pj-docs-unread"[^>]*\bhidden\b/.test(HTML), 'the element starts shown (empty), not hidden');
+  // Collapsed while empty, in both layouts, as the message above is.
+  assert.match(HTML, /body\.consolidated \.pj3 > \.pjsplit > \.pjcard-files > #pj-docs-unread:empty \{ min-height: 0; margin: 0; \}/);
+  assert.match(HTML, /body:not\(\.consolidated\) \.pj3 \.pjcard-files > #pj-docs-unread:empty \{ min-height: 0; margin: 0; \}/);
 });
 
 test('kosmos#10274: after an open, View All keeps its note; the Files box open never touches its line; CONTROL: a list with none shows nothing', async () => {
