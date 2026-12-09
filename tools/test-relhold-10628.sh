@@ -138,12 +138,17 @@ ok "--where finds a running run as running (rc=$rc)" '[ "$rc" = 0 ] && printf "%
 rm -f "$S/go2"; ( qh "first holder" sh -c 'while [ ! -e "$1" ]; do sleep 0.3; done' _ "$S/go2" >/dev/null 2>&1 ) & KIDS="$KIDS $!"
 for i in $(seq 1 40); do grep -qs '^bg$' "$S/m"/qh-label.* && break; sleep 0.5; done
 ( qh "waiter one" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"; sleep 1.5
-( qh "waiter two" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"
-for i in $(seq 1 40); do [ "$(ls "$S/m"/suitewait.* 2>/dev/null | wc -l | tr -d ' ')" -ge 2 ] && break; sleep 0.5; done
-o=$(qh --where "waiter two" 2>&1)
-ok "the second waiter has 1 ahead of it" 'printf "%s" "$o" | grep -q "\"waiter two\": waiting, 1 ahead of it"'
+( qh "waiter two" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"; sleep 1.5
+# A light waiter, newest of the three, with no side turn: it ranks ahead of both heavy ones (#4609), so --where must read
+# ITS class from ITS marker, not the asking process's (which has none and is heavy).
+( KOSMOS_SIDE_LANE=0 qh --light "waiter light" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"
+for i in $(seq 1 40); do [ "$(ls "$S/m"/suitewait.* 2>/dev/null | wc -l | tr -d ' ')" -ge 3 ] && break; sleep 0.5; done
+o=$(qh --where "waiter light" 2>&1)
+ok "the light waiter, newest, has 0 ahead of it (its own class is read)" 'printf "%s" "$o" | grep -q "\"waiter light\": waiting, 0 ahead of it"'
 o=$(qh --where "waiter one" 2>&1)
-ok "the first waiter has 0 ahead of it" 'printf "%s" "$o" | grep -q "\"waiter one\": waiting, 0 ahead of it"'
+ok "the first heavy waiter has 1 ahead of it (the light one)" 'printf "%s" "$o" | grep -q "\"waiter one\": waiting, 1 ahead of it"'
+o=$(qh --where "waiter two" 2>&1)
+ok "the second heavy waiter has 2 ahead of it" 'printf "%s" "$o" | grep -q "\"waiter two\": waiting, 2 ahead of it"'
 : > "$S/go2"
 for i in $(seq 1 40); do ls "$S/m"/suitewait.* >/dev/null 2>&1 || break; sleep 0.5; done
 
