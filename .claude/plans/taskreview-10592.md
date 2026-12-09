@@ -60,8 +60,8 @@ taskactphrase parity test; CLI shell test for the verb's usage and refusals; Win
 
 ## Tests
 
-server.task-review-10592.test.js (9: recorded, built mark kept, refusals, bad bodies, day view, valve, new input since built, the builder refused, the pane path), cli.task-review-10592.test.js (2, Mac end to end against the real board; in
-ALL_SKIP_OK, as every Mac-CLI file), tools.windows-kosmos-cli-570.test.js (+2, and the unknown-verb list is twenty),
+server.task-review-10592.test.js (10: recorded, built mark kept, refusals, bad bodies, day view, valve, new input since built for changes and for a finding, the builder refused, the pane path and placeholders), cli.task-review-10592.test.js (3, Mac end to end, the third a node that does not run against the real board; in
+ALL_SKIP_OK, as every Mac-CLI file), tools.windows-kosmos-cli-570.test.js (+3, the third a relative --file, and the unknown-verb list is twenty),
 engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-10592.js (R1-R4).
 
 ## Decided in review

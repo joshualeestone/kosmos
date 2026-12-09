@@ -57,8 +57,8 @@ fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
 fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
 // The CLI reads its engine modules (fileprint for --file) from $KOSMOS_HOME/engine: this checkout's.
 fs.symlinkSync(path.join(__dirname, 'engine'), path.join(MAC_HOME, 'engine'));
-function mac(args, token = '') {
-  const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: token };
+function mac(args, token = '', home = MAC_HOME) {
+  const env = { ...process.env, KOSMOS_HOME: home, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: token };
   return new Promise((resolve, reject) => {
     execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
@@ -83,7 +83,7 @@ test('kosmos#10592 Mac: task review records the agent\'s review with every field
   const leo = sendertoken.mint('leo').token;
   const r = await mac(['task', 'review', id, String(n), 'changes', 'the totals', 'are off', '--scope', 'the export step', '--version', 'abc1234', '--file', file], leo);
   assert.equal(r.code, 0, r.out + r.err);
-  assert.match(r.out, new RegExp('Recorded your review of task ' + n + ' on ' + id + ': changes asked\\. The task is as it was: not marked built, and its checks unchanged\\.'));
+  assert.match(r.out, new RegExp('Recorded your review of task ' + n + ' on ' + id + ': changes asked\\. The task is as it was: your review did not mark it built or change its checks\\.'));
   assert.match(r.out, new RegExp('Kosmos told nobody\\. To tell whoever holds it, run: kosmos task message ' + id + ' ' + n));
   assert.deepEqual(reviews(id, n), [{ kind: 'reviewed', by: 'leo', outcome: 'changes', scope: 'the export step', version: 'abc1234',
     fingerprint: fileprint.fingerprint(file), note: 'the totals are off' }]);
@@ -116,4 +116,16 @@ test('kosmos#10592 Mac: wrong words are refused before sending; the board\'s ref
   const ok = await mac(['task', 'review', id, String(n), 'approved'], leo);
   assert.equal(ok.code, 0, 'CONTROL: the same command from an agent on it is recorded: ' + ok.out + ok.err);
   assert.equal(reviews(id, n).length, 1);
+});
+
+test('a node that does not run is said as an incomplete install, and nothing is sent', async () => {
+  const { id, n } = freshTask();
+  const broken = path.join(SANDBOX, 'kosmos-home-broken');
+  fs.mkdirSync(path.join(broken, 'runtime', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(broken, 'runtime', 'bin', 'node'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  fs.symlinkSync(path.join(__dirname, 'engine'), path.join(broken, 'engine'));
+  const r = await mac(['task', 'review', id, String(n), 'approved', 'looks right'], sendertoken.mint('leo').token, broken);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.out + r.err, /could not put that review together \(its node did not run\); this install looks incomplete\. Nothing was sent\./);
+  assert.deepEqual(reviews(id, n), [], 'no row');
 });

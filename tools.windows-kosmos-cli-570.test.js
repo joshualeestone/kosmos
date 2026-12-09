@@ -1260,7 +1260,7 @@ test('kosmos#10592 Windows task review sends the outcome, note, scope, version a
   assert.equal(r.calls[0].route, '/api/project/p1/task/3/review');
   assert.deepEqual(r.calls[0].body, { outcome: 'changes', from_pane: '', note: 'the totals are off', scope: 'the export step', version: 'abc1234',
     fingerprint: 'sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03' });
-  assert.match(r.out, /Recorded your review of task 3 on p1: changes asked\. The task is as it was: not marked built/);
+  assert.match(r.out, /Recorded your review of task 3 on p1: changes asked\. The task is as it was: your review did not mark it built or change its checks/);
   assert.match(r.out, /Kosmos told nobody\. To tell whoever holds it, run: kosmos task message p1 3/);
   const bare = await run(['task', 'review', 'p1', '3', 'approved'], () => ({ body: { ok: true, task: 3 } }));
   assert.equal(bare.code, 0, bare.err);

@@ -118,6 +118,7 @@ test('the screen, an unnamed caller and an agent not on the project are refused 
   assert.equal(unnamed.status, 403, JSON.stringify(unnamed.json));
   assert.match(unnamed.json.error, /names its reviewer/);
   const none = await review(id, n, { outcome: 'approved' });
+  // The board's own sign-in answers this one before the route; the unnamed arm above is the route's refusal.
   assert.equal(none.status, 403, 'no token at all: ' + JSON.stringify(none.json));
   const otto = await review(id, n, { outcome: 'approved' }, { 'x-kosmos-agent-token': tok.otto });
   assert.equal(otto.status, 403, JSON.stringify(otto.json));
