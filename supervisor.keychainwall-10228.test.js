@@ -219,6 +219,8 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       agyNoHome: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => { if (p.includes('agent-homes')) throw new Error('gone'); return '/real' + p; }, starts: () => '' }),
       agyElsewhere: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.includes('agent-homes') ? '/elsewhere/a' : '/real' + p, starts: () => '' }),
       agyInKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/x' : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
+      agyBadName: (() => { fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', '../a'] })); const r = k.launchPrefix('../a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
+      noHomesFolder: (() => { try { k.wordsFor('/k'); return 'no throw'; } catch (e) { return e.name; } })(),
       agyHoldsKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? path.join('/x/store', 'agent-homes', 'a', 'Library', 'Keychains') : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
       agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
       storeRoot: require(path.join(path.dirname(${JSON.stringify(WALL)}), 'store.js')).ROOT,
@@ -250,6 +252,8 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.agyNoHome.words, []); assert.match(out.agyNoHome.why, /has none yet/);
   assert.deepEqual(out.agyElsewhere.words, [], 'an own home that resolves elsewhere is not given back'); assert.match(out.agyElsewhere.why, /not where Kosmos keeps it/);
   assert.deepEqual(out.agyInKeychains.words, [], 'giving back a home inside the Keychains folder would reopen it'); assert.match(out.agyInKeychains.why, /not where Kosmos keeps it/);
+  assert.deepEqual(out.agyBadName.words, [], 'a name that cannot be a folder gets no wall'); assert.match(out.agyBadName.why, /name cannot be a folder/);
+  assert.equal(out.noHomesFolder, 'TypeError', 'wordsFor refuses to build a wall without the agents\' homes folder');
   assert.deepEqual(out.agyHoldsKeychains.words, [], 'nor a home that holds the Keychains folder'); assert.match(out.agyHoldsKeychains.why, /not where Kosmos keeps it/);
   assert.deepEqual(out.agyNotStarting.words, []); assert.match(out.agyNotStarting.why, /did not start here/);
   assert.ok(!PROFILE.includes(OWN_HOME_RULE), 'only an agy wall gives a home back');
