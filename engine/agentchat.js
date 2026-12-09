@@ -35,8 +35,8 @@ function agentSettingsPath(session) { return path.join(chatDir(), session + '.se
 function noBotDir() { return path.join(chatDir(), 'no-chat-bot'); }
 
 // The launch's settings for this agent: { settings: <path or null>, stateDir: <its own folder or null>, paneState:
-// <the folder its pane is given>, channels: <bool>, fallback: true when its own file could not be written and the
-// shared one stands in }. For a plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
+// <the folder its pane is given>, channels: <bool>, fallback: 'write' or 'name' when the shared file stands in, because
+// its own could not be written or its name is not plain (the plugin is then left as the account sets it) }. For a plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
 // does not depend on what the account's own settings say (an account move changes those); with no permission hook to
 // copy, that file holds the plugin key alone. Any other name, or a file that cannot be written, gets the shared file.
 function launchFor(opts) {
@@ -45,9 +45,8 @@ function launchFor(opts) {
   const stateDir = ownStateDir(o.session, o.home);
   let paneState = stateDir;
   if (!paneState) { paneState = noBotDir(); try { fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ } }
-  // A name that is not plain (create.js never makes one) gets the shared permission file only: the plugin is left as
-  // the account sets it.
-  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false };
+  // A name that is not plain (create.js never makes one) gets the shared permission file only.
+  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false, fallback: 'name' };
   let base = {};
   try { const t = perm.settingsText({ node: o.node }); if (t) base = JSON.parse(t); } catch { base = {}; }
   const text = JSON.stringify(Object.assign({}, base, { enabledPlugins: Object.assign({}, base.enabledPlugins, { [PLUGIN]: !!stateDir }) }), null, 2) + '\n';
@@ -61,7 +60,7 @@ function launchFor(opts) {
     }
     return { settings: file, stateDir, paneState, channels: !!stateDir };
   } catch {
-    return { settings: perm.ensureSettings({ node: o.node }), stateDir, paneState, channels: !!stateDir, fallback: true };
+    return { settings: perm.ensureSettings({ node: o.node }), stateDir, paneState, channels: !!stateDir, fallback: 'write' };
   }
 }
 
