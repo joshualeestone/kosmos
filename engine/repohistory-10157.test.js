@@ -12,9 +12,12 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const rh = require('./repohistory');
 
+// POSIX: many cases make links, which Windows allows only in developer mode; the Windows paths are unit-tested.
 const BASE = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-10157repo-')));
 test.after(() => fs.rmSync(BASE, { recursive: true, force: true }));
-const ENV = Object.assign({}, process.env, { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' });
+// Test repositories are built without this computer's own git settings or GIT_* variables (cl-2: a signing or
+// template setting would change them), as the product runs git.
+const ENV = Object.assign(Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))), { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' });
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { stdio: ['ignore', 'pipe', 'pipe'], env: ENV }).toString();
 function commit(dir, name) { fs.writeFileSync(path.join(dir, name), name); git(dir, 'add', '.'); git(dir, 'commit', '-q', '-m', name); }
 function repo(rel, commits = 1) {
@@ -119,7 +122,7 @@ test('a .git that is not a repository, inside one that is, is never answered for
   const parent = repo('outer', 4);   // no remote: if the check climbed here it would report 4 commits
   fs.mkdirSync(path.join(parent, 'inner', '.git'), { recursive: true });
   const got = await check(skippedFor('outer/inner'), 0, ROOTS);
-  assert.deepEqual(got.repos, [{ stored: 'work/outer/inner', error: 'git could not read it, perhaps because it belongs to another account on this computer' }]);
+  assert.deepEqual(got.repos, [{ stored: 'work/outer/inner', error: 'git could not read it' }]);
 });
 
 test('a linked worktree (its .git is a file) is checked as its repository, and is named once with its main checkout', async () => {
@@ -179,8 +182,8 @@ test('incomplete says why: a cut skipped list, the time running out (checked bef
 test('a folder git cannot read is said as could not be checked, never dropped', async () => {
   fs.mkdirSync(path.join(BASE, 'root', 'broken', '.git'), { recursive: true });   // not a repository
   const got = await check(skippedFor('broken'), 0, ROOTS);
-  assert.deepEqual(got.repos, [{ stored: 'work/broken', error: 'git could not read it, perhaps because it belongs to another account on this computer' }]);
-  assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it, perhaps because it belongs to another account on this computer); push it to be sure');
+  assert.deepEqual(got.repos, [{ stored: 'work/broken', error: 'git could not read it' }]);
+  assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it); push it to be sure');
 });
 
 test('through the export: the summary and the top of LEFT-OUT.txt name the lone checkout, not the pushed one; no .git goes in', async () => {
@@ -510,4 +513,12 @@ test('pre-pr: a folder named git on PATH is not taken for git; a real git after 
   const saved = process.env.PATH;
   process.env.PATH = d1 + path.delimiter + d2;
   try { assert.equal(rh.defaultWhichGit(), real); } finally { process.env.PATH = saved; }
+});
+
+test('cl-2: a checkout another account owns is refused before git opens it (git skips its own check for --git-dir); this account\'s is not (CONTROL)', { skip: typeof process.getuid !== 'function' }, async () => {
+  const roots = [path.join(BASE, 'root')];
+  const co = repo('cl2-owner', 1);
+  const spy = Object.assign({}, fs, { lstatSync: (q, ...o) => { const st = fs.lstatSync(q, ...o); if (String(q) === path.join(co, '.git')) return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: st.uid + 1 }); return st; } });
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'it belongs to another account on this computer');
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: this account\'s own checkout was refused');
 });

@@ -26,7 +26,8 @@ their code checkouts first, and today nothing tells them which ones need it. Whe
 
 - A remote whose URL is a folder on this computer counts as a remote. Weakest premise: such a remote may be the
   only copy. What would change it: one real case; then say "its only remote is on this computer".
-- git's ownership check stays on, so a checkout owned by another account reads "could not be checked", worded so.
+- A checkout owned by another account is refused by the check itself (git skips its own ownership check for a
+  .git named with --git-dir), shown as "could not be checked (it belongs to another account on this computer)".
 - The whole .git is walked for links (git reads loose objects), at the cost of refusing a .git over 200000 entries.
 - Residual, stated in the code: an agent writing in a checkout between the check and git's reads.
 

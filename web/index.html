@@ -54358,7 +54358,7 @@ function exportReposLine(r) {
     } else { el.hidden = true; el.textContent = ''; }
     return;
   }
-  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'its history is only here' : 'may have work not yet on GitHub');
+  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'its history is only here' : 'may have work not yet on its remote');
   const shown = list.slice(0, 5).map((x) => x.stored + ' (' + why(x) + ')');
   const more = list.length - shown.length;
   el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history. If you are moving off this computer, first send the history of '
