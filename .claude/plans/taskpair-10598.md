@@ -40,3 +40,13 @@ server.js all three fail ("the note past the limit still woke bob").
   The held notes themselves are on the task. Reopen as its own card if the person needs to see the hold.
 - Names are matched by store key (store.safeKey), as the route matches agents, so a paneless agent's notes count.
 - The transcript is read once per note, before any delivery is awaited.
+
+## Calls made during review (round 2)
+- A pair's count is every note either of the two wrote on the task in the window, whoever else it reached, because
+  every note on a task wakes every other assignee. So one agent writing more than the limit into a silent partner
+  is held too, as one-way traffic is under the direct messages' pair limit. Weakest premise, with the one above:
+  a single busy reporter with a quiet co-assignee is held after 20 notes in an hour; it can still say it in the room
+  or raise the limit. The sender's reason says "between you", not that both wrote.
+- The reason starts with the recipient's name, so the CLI summary prints it once ("Not told: bob is held on this
+  task: ...").
+- Left as is: "in the last hour" is written out, as the direct messages' valve writes it for the same window.

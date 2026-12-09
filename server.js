@@ -31692,7 +31692,7 @@ const server = http.createServer(async (req, res) => {
         for (const one of recipients) {
           if ((pairCounts.get(one) || 0) > pairLim.pairPerWindow) {
             delivered.push({ agent: one, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not',
-              because: one + ' was not told: you two have written more than ' + pairLim.pairPerWindow + ' notes on this task in the last hour, '
+              because: one + ' is held on this task: you and ' + one + ' have written more than ' + pairLim.pairPerWindow + ' notes on it between you in the last hour, '
                 + 'so this one stays on the task for the person. Stop and surface where you are to your operator instead of another round' });
             continue;
           }

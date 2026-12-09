@@ -66,7 +66,7 @@ const say = async (who, task, text, screen = false) => {
 const capped = (delivered, agent) => {
   const d = delivered.find((x) => x.agent === agent);
   assert.ok(d, `${agent} is missing from delivered`);
-  return /notes on this task in the last hour/.test(String(d.because || ''));
+  return / is held on this task: /.test(String(d.because || ''));
 };
 
 test('two agents on one task stop waking each other past the pair limit; a third assignee, the person and another task are not held', async () => {
@@ -83,7 +83,7 @@ test('two agents on one task stop waking each other past the pair limit; a third
   assert.equal(capped(over, 'bob'), true, 'the note past the limit still woke bob');
   const toBob = over.find((x) => x.agent === 'bob');
   assert.equal(toBob.state, 'could_not');
-  assert.match(toBob.because, new RegExp(`^bob was not told: you two have written more than ${cap} notes on this task in the last hour, so this one stays on the task for the person\\.`));
+  assert.match(toBob.because, new RegExp(`^bob is held on this task: you and bob have written more than ${cap} notes on it between you in the last hour, so this one stays on the task for the person\\.`));
   const kept = require('./engine/taskchat').read(projectId, loopTask).filter((r) => r.kind === 'said' && r.text === 'still blocked, one more');
   assert.equal(kept.length, 1, 'the held note is not on the task');
   // The other way round too.
