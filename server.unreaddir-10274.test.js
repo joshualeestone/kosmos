@@ -108,6 +108,36 @@ test('kosmos#10274 review 2: a folder that can be listed but not entered (mode 4
   fs.rmSync(NOX, { recursive: true, force: true });
 });
 
+test('kosmos#10274 review 3: a folder that cannot be entered is named itself, never its children, and is not read in full', { skip: SKIP }, () => {
+  /* The reviewer's case: a/ (644, only a/b/f.txt), c/ (644, c/h.txt and c/d/g.txt), e/ (000). Only a, c and e refuse. */
+  const R = fs.mkdtempSync(path.join(process.env.AGENT_WORKFORCE_PROJECTS, 'r3-'));
+  for (const d of ['a/b', 'c/d', 'e']) fs.mkdirSync(path.join(R, d), { recursive: true });
+  fs.writeFileSync(path.join(R, 'a', 'b', 'f.txt'), 'f');
+  fs.writeFileSync(path.join(R, 'c', 'h.txt'), 'h');
+  fs.writeFileSync(path.join(R, 'c', 'd', 'g.txt'), 'g');
+  const firstseen = require('./engine/firstseen');
+  const realStamp = firstseen.stamp;
+  let full = null;
+  firstseen.stamp = (id, names, o) => { full = o.readInFull.slice(); return null; };   // only reads what the walk passes
+  const locks = [['a', 0o644], ['c', 0o644], ['e', 0o000]];
+  let out;
+  try {
+    for (const [d, m] of locks) fs.chmodSync(path.join(R, d), m);
+    out = projects.listFiles(R, 500, { firstSeen: 'r3' });
+  } finally {
+    firstseen.stamp = realStamp;
+    for (const [d] of locks) fs.chmodSync(path.join(R, d), 0o755);
+  }
+  assert.deepEqual(out.unreadFolders.slice().sort(), ['a', 'c', 'e'], 'the three that refuse, and none of their children');
+  assert.equal(out.unreadFolderCount, 3);
+  assert.ok(full && !full.includes('a') && !full.includes('c'), 'a folder that cannot be entered is not read in full: ' + JSON.stringify(full));
+  // CONTROL: the same tree, all open, names nothing and lists every file.
+  const open = projects.listFiles(R, 500);
+  assert.equal(open.unreadFolders, undefined);
+  assert.deepEqual(open.names.slice().sort(), ['a/b/f.txt', 'c/d/g.txt', 'c/h.txt']);
+  fs.rmSync(R, { recursive: true, force: true });
+});
+
 test('kosmos#10274: the project tile (no ?limit=) names it too', { skip: SKIP }, async () => {
   fs.chmodSync(LOCKED, 0o000);
   let body;
