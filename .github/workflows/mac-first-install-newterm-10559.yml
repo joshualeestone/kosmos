@@ -1,0 +1,116 @@
+# kosmos#10559 (split from #5358): after a FIRST install on a Mac account that never had Kosmos, a person's NEW Terminal
+# window finds the kosmos command. Linux is checked by linux-family-install-7281.yml, Windows by win-setup-staged.yml
+# (kosmos#10558); this is the Mac half.
+#
+# It runs the SERVED installer (`curl <site>/setup | sh`, the pasted line), so it tests what a cut published, then asks
+# a login zsh started from a bare environment (what Terminal.app opens) to find kosmos. A Mac's setup.sh wires the line
+# into ~/.zprofile only when the person's login shell is zsh (the macOS default) and ~/.local/bin is not already on its
+# PATH; a GitHub runner differs from a stock Mac in both, so the install step sets SHELL=/bin/zsh and a bare PATH, as a
+# stock Mac account has.
+#
+# RUN BY HAND (it reads the live site, so a pull request cannot change what it tests):
+#     gh workflow run mac-first-install-newterm-10559.yml -f channel=staging
+# It runs on a GitHub-hosted Mac: ask whoever holds the hosted-Mac line before starting it.
+#
+# kosmos#10234's rule holds here too: this tests a SERVED build, so a step that checks a product change fails any build
+# cut before that change, and says so.
+
+name: mac-first-install-newterm
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'staging or prod'
+        required: true
+        default: staging
+      site:
+        description: 'the site to install from'
+        required: true
+        default: https://installkosmos.com
+
+permissions:
+  contents: read
+
+# kosmos#6742 / #5519: this install must not count as a real one, send feedback, or reach the community.
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+
+jobs:
+  install:
+    # Apple silicon, as the published Mac build is (kosmos-<v>-arm64).
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: The channel serves a Mac build
+        run: |
+          case "${{ inputs.channel }}" in staging) P=latest-staging.json; S=setup-staging ;; prod) P=latest.json; S=setup ;; *) echo "channel must be staging or prod" >&2; exit 1 ;; esac
+          echo "SETUP=$S" >> "$GITHUB_ENV"
+          body="$(curl -fsSL -m 30 "${{ inputs.site }}/dist/$P")" || { echo "FAIL: no $P is served" >&2; exit 1; }
+          echo "$body"
+          V="$(printf '%s' "$body" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' | head -1)"
+          test -n "$V" || { echo "FAIL: $P names no x.y.z version" >&2; exit 1; }
+          echo "WANT_VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: The account has never had Kosmos
+        run: |
+          MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
+          for p in "$HOME/.local/bin/kosmos" "$HOME/Library/Application Support/Kosmos" "$HOME/Applications/Kosmos.app" /Applications/Kosmos.app; do
+            test ! -e "$p" || { echo "FAIL: $p exists before the install, so this is not a first install" >&2; exit 1; }
+          done
+          if [ -f "$HOME/.zprofile" ] && grep -qxF "$MARK" "$HOME/.zprofile"; then echo "FAIL: ~/.zprofile already holds the installer's line" >&2; exit 1; fi
+          echo "runner login shell: $(dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}')"
+          echo "~/.zprofile before: $( [ -f "$HOME/.zprofile" ] && wc -l < "$HOME/.zprofile" | tr -d ' ' || echo absent) line(s)"
+
+      - name: Install from the served installer, as a person does
+        # sh, as the pasted line runs it. SHELL and PATH are a stock Mac account's (see the header).
+        run: |
+          if [ "${{ inputs.channel }}" = staging ]; then export KOSMOS_UPDATE_CHANNEL=staging; fi
+          export KOSMOS_RELEASE_BASE="${{ inputs.site }}/dist"
+          export SHELL=/bin/zsh
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          curl -fsSL "${{ inputs.site }}/$SETUP" | sh
+
+      - name: A new Terminal window finds kosmos (login zsh from a bare environment), and not without the line
+        # 1. Hard: the installer's own marked line is in ~/.zprofile, the file a login zsh reads.
+        # 2. A login zsh (zsh -lc) and an interactive login zsh (zsh -ilc, Terminal.app's kind) started with only HOME,
+        #    USER, TERM and a bare PATH must each find kosmos and print the served version from kosmos --version, exit 0.
+        #    /etc/zprofile's path_helper runs first, as it does for a person.
+        # 3. Control: the same probes with the marked line and the export after it taken out of ~/.zprofile (put back on
+        #    exit) must NOT find kosmos. If anything else on the runner puts ~/.local/bin on the PATH, the control finds
+        #    kosmos and this step fails, because then it cannot tell whether the installer's line did the work.
+        run: |
+          test -n "$WANT_VERSION" || { echo "FAIL: WANT_VERSION is empty (the first step sets it)" >&2; exit 1; }
+          MARK='# kosmos: PATH for the kosmos command (removed by --uninstall)'
+          Z="$HOME/.zprofile"
+          grep -qxF "$MARK" "$Z" 2>/dev/null || { echo "FAIL: the installer wrote no PATH line to ~/.zprofile" >&2; cat "$Z" 2>/dev/null; exit 1; }
+          echo "the installer's PATH line is in ~/.zprofile:"; grep -A1 -xF "$MARK" "$Z"
+          probe() { # $1 = zsh flags; prints "<path or empty>|<kosmos --version output and rc>"
+            got="$(/usr/bin/env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin /bin/zsh "$1" 'whence -p kosmos' </dev/null 2>/dev/null | tail -n 1 || true)"
+            case "$got" in */kosmos) ;; *) got='' ;; esac
+            said="$(/usr/bin/env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/bin:/bin /bin/zsh "$1" 'kosmos --version; echo "kosmos-rc=$?"' </dev/null 2>&1 || true)"
+          }
+          fail=0
+          for how in -lc -ilc; do
+            probe "$how"
+            echo "zsh $how: ${got:-<not found>}"
+            echo "zsh $how, kosmos --version (want $WANT_VERSION): ${said:-<nothing>}"
+            test -n "$got" || { echo "FAIL: a new login zsh ($how) does not find kosmos" >&2; fail=1; continue; }
+            printf '%s\n' "$said" | grep -qx 'kosmos-rc=0' || { echo "FAIL: kosmos --version did not exit 0 in zsh $how" >&2; fail=1; }
+            printf '%s\n' "$said" | grep -qE "^${WANT_VERSION//./[.]}( |\$)" || { echo "FAIL: kosmos --version in zsh $how does not say $WANT_VERSION" >&2; fail=1; }
+          done
+          [ "$fail" = 0 ] || exit 1
+          # The control: take the marked line and the line after it out, probe, put the file back.
+          cp -p "$Z" "$RUNNER_TEMP/zprofile.keep-10559"
+          trap 'cp -p "$RUNNER_TEMP/zprofile.keep-10559" "$Z"' EXIT
+          awk -v m="$MARK" 'skip { skip = 0; next } $0 == m { skip = 1; next } { print }' "$RUNNER_TEMP/zprofile.keep-10559" > "$Z"
+          if grep -qF "$MARK" "$Z"; then echo "FAIL (control): the marked line is still in ~/.zprofile after taking it out" >&2; exit 1; fi
+          for how in -lc -ilc; do
+            probe "$how"
+            echo "control, zsh $how without the line: ${got:-<not found>}"
+            test -z "$got" || { echo "FAIL (control): without the installer's line a login zsh still finds $got, so this step cannot tell" >&2; exit 1; }
+          done
+          echo "PASS: a new Terminal window (login zsh, plain and interactive) finds kosmos $WANT_VERSION after a first install; without the installer's ~/.zprofile line it does not"
