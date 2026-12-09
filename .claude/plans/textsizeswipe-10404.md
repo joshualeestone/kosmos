@@ -11,15 +11,14 @@ ever went further toward older messages, so 252 (and then 230) was never hittabl
 
 ## Call made
 `height` moves the list with slow drags of at most a third of the screen (the press-then-drag the same file already
-uses in testTheRowSettlesAtTheNearestPlaceAndThenHolds), never a fling. Once the message exists in the list's tree,
-the drag is aimed by its own frame, toward the screen's middle, so an overshoot that leaves the row in the
-list's tree is undone by the next drag. A row lost after it had a frame is looked for on the side it was last seen
-on; one never seen is looked for toward older messages. On failure the helper prints the last frame it saw. Until it
-has never had a frame, each drag goes toward older messages. A row already within 20 points of the
-middle but not hittable gets a half-second wait and a second look, not a drag. 25 drags at most (230 is about 23
-single-line messages above the opening place, about 5 or 6 third-screen drags; an estimate, not measured).
-Worst case, reached only on a failing run: 25 passes of roughly 3 to 6 s each per call, four calls, under about 10
-minutes, inside the job's 75-minute limit.
+uses in testTheRowSettlesAtTheNearestPlaceAndThenHolds), never a fling. Once the message has a frame, the drag is
+aimed by it, toward the screen's middle. While it has never had one, each drag goes toward older messages; if it had
+one and loses it, the next drag goes toward the side it was last on. A row within 20 points of the middle but not
+hittable gets a half-second wait and a second look, not a drag. On failure the helper prints the last frame it saw.
+
+15 drags at most per message. 252 is next to the opening place and 230 is about 22 single-line messages above 252,
+which is about 5 drags of a third of a screen (an estimate, not measured). The card's runs were cancelled at the
+job's 75-minute limit, so the cap is kept low: a failing call costs at most 15 passes of roughly 3 to 6 s.
 
 ## Rejected
 - Swiping back up after an overshoot while keeping flings: the fling distance is still unbounded, so the search can
