@@ -2161,9 +2161,10 @@ enum Board {
         let name: String
         let url: URL
     }
-    // The one VoiceOver action that lists a message's links when it has more than one (one link keeps its own Open action),
-    // so Reply and the reactions are not pushed under one action per link. The Android chat's words (kosmos#8046).
+    // The one VoiceOver action that lists a message's links, however many, so Reply and the reactions are not pushed under
+    // one action per link; and the heading of the sheet it opens. The Android chat's words (kosmos#8046, tablelinks-8046).
     static let linksActionName = "Links in this message"
+    static let linksTitle = "Links"
     static func messageLinkChoices(_ text: String, preview: LinkPreview?) -> [LinkChoice] {
         let links = messageLinks(text)
         let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }

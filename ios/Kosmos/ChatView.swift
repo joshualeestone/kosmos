@@ -3465,9 +3465,8 @@ struct ChatBubble: View {
         .accessibilityAction { if failed?.canRetry == true { sendAgain() } }
         // The board keeps the Mac's reason to the line's tooltip; here it is heard after the message.
         .accessibilityHint(failed?.because ?? "")
-        // The bubble is read as one element, so its links are offered as an action: a single link as its own Open action,
-        // more than one as one action listing them, each its own stop (kosmos#10605: a 60-link table was 60 actions, with
-        // Reply under them all).
+        // The bubble is read as one element, so its links are offered as one action that lists them, each its own stop
+        // (kosmos#10605: an action per link put 60 actions ahead of Reply on a 60-link table).
         .accessibilityActions { linkActions }
         .accessibilityActions { replyActions }
         .messageLinksList(linkChoices, shown: $linksListed, open: { openURL($0) })
@@ -3501,7 +3500,7 @@ struct ChatBubble: View {
     // kosmos#7864: the preview card is inside this one element, so its address is a choice here too (Board.messageLinkChoices).
     private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(row.text, preview: row.preview) }
 
-    private var linkActions: some View { messageLinkActions(linkChoices, shown: $linksListed, open: { openURL($0) }) }
+    private var linkActions: some View { messageLinkActions(linkChoices, shown: $linksListed) }
 
     // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
     // a pending one too, review 2).
@@ -3510,22 +3509,45 @@ struct ChatBubble: View {
     }
 }
 
-// kosmos#10605: a message's links as VoiceOver actions. One link is its own Open action; more than one is one action,
-// Board.linksActionName, that lists them, so Reply and the reactions stay near the top of the actions. A @ViewBuilder
-// of Buttons, as replyActions is, for .accessibilityActions.
-@ViewBuilder func messageLinkActions(_ choices: [Board.LinkChoice], shown: Binding<Bool>, open: @escaping (URL) -> Void) -> some View {
-    if choices.count == 1, let only = choices.first {
-        Button(only.name) { open(only.url) }
-    } else if choices.count > 1 {
-        Button(Board.linksActionName) { shown.wrappedValue = true }
-    }
+// kosmos#10605: a message's links as one VoiceOver action, Board.linksActionName, however many there are (the Android
+// chat's tablelinks-8046 shape), so Reply and the reactions are not pushed under an action per link. A @ViewBuilder of
+// Buttons, as replyActions is, for .accessibilityActions.
+@ViewBuilder func messageLinkActions(_ choices: [Board.LinkChoice], shown: Binding<Bool>) -> some View {
+    if !choices.isEmpty { Button(Board.linksActionName) { shown.wrappedValue = true } }
 }
 
 extension View {
-    // The list messageLinkActions opens: each link its own button, so VoiceOver stops on each one.
+    // The sheet messageLinkActions opens.
     func messageLinksList(_ choices: [Board.LinkChoice], shown: Binding<Bool>, open: @escaping (URL) -> Void) -> some View {
-        confirmationDialog(Board.linksActionName, isPresented: shown, titleVisibility: .visible) {
-            ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { open(c.url) } }
+        sheet(isPresented: shown) { MessageLinksSheet(choices: choices, open: open) }
+    }
+}
+
+// kosmos#10605: a message's links, each its own VoiceOver stop named as its action was ("Open link 3 to x.example"),
+// showing the site and the full address, as the Android chat's links sheet does: a "Links" heading and Done. A tap opens
+// the link and closes the sheet.
+struct MessageLinksSheet: View {
+    let choices: [Board.LinkChoice]
+    let open: (URL) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(Array(choices.enumerated()), id: \.offset) { _, c in
+                Button {
+                    dismiss()
+                    open(c.url)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Board.linkHost(c.url)).foregroundColor(Palette.link)
+                        Text(c.url.absoluteString).font(.caption).foregroundColor(Palette.secondary).lineLimit(2)
+                    }
+                }
+                .accessibilityLabel(c.name)
+            }
+            .navigationTitle(Board.linksTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }
@@ -3605,7 +3627,7 @@ struct PendingBubble: View {
         .accessibilityIdentifier("pending-send")
         .accessibilityAction { if item.failed && line.canRetry { retry() } }
         // kosmos#10605: its links too, as the sent bubble offers them (sending or failed, a link was not reachable at all).
-        .accessibilityActions { messageLinkActions(linkChoices, shown: $linksListed, open: { openURL($0) }) }
+        .accessibilityActions { messageLinkActions(linkChoices, shown: $linksListed) }
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
         .accessibilityActions { dropReplyAction }
