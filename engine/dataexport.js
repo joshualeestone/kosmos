@@ -285,7 +285,10 @@ async function summary(input, deps) {
   if (deps && deps.repos === false) return base;
   // The walk's answer, before the repositories check: a click's look needs only this (cl-3), so it does not wait for git.
   if (deps && deps.onWalked) deps.onWalked(base);
-  return Object.assign({}, base, { repos: await historyOf(c, deps) });
+  // The page shows the folder and its kind only; branch names (which LEFT-OUT.txt masks) are not sent to it (cl-7).
+  const h = await historyOf(c, deps);
+  const repos = Object.assign({}, h, { repos: (h.repos || []).map(({ branches, ...r }) => (branches ? Object.assign(r, { branchCount: branches.length }) : r)) });
+  return Object.assign({}, base, { repos });
 }
 
 /* The date as this computer's clock reads it (the file name and LEFT-OUT.txt), not UTC's. */
