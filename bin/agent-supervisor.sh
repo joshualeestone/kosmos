@@ -2035,15 +2035,15 @@ if [ -z "$adopt" ]; then
       while IFS= read -r _line; do
         case "$_line" in
           settings=/*) _perm="${_line#settings=}"
-            if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); else _chat_note="its chat settings file was gone at launch; the chat plugin is left as its account sets it"; fi ;;
+            if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); else _chat_note="${_chat_note:+$_chat_note; }its chat settings file was gone at launch; the chat plugin is left as its account sets it"; fi ;;
           state=/*) _chat_state="${_line#state=}" ;;
           channels=?*) CHAT_ARGS=(--channels "${_line#channels=}") ;;
-          fallback=write) _chat_note="its own chat settings could not be written; the chat plugin is left as its account sets it" ;;
-          fallback=name) _chat_note="its name is not plain; the chat plugin is left as its account sets it" ;;
+          fallback=write) _chat_note="${_chat_note:+$_chat_note; }its own chat settings could not be written; the chat plugin is left as its account sets it" ;;
+          fallback=name) _chat_note="${_chat_note:+$_chat_note; }its name is not plain; the chat plugin is left as its account sets it" ;;
         esac
       done < <("$NODE_BIN" "$_eng/agent-chat-config.js" "$SESSION" 2>/dev/null || true)
       if [ -n "$_chat_state" ]; then _chat_pane="$_chat_state"
-      else _chat_note="its chat settings could not be worked out; launching without them"; fi
+      else _chat_note="${_chat_note:+$_chat_note; }its chat settings could not be worked out; launching without them"; fi
       if [ -n "$_chat_note" ]; then
         if [ "${#CHAT_ARGS[@]}" -gt 0 ]; then _chat_note="$_chat_note (--channels is still passed)"; fi
         say "$SESSION: $_chat_note"

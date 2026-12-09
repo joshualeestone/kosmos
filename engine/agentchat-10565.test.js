@@ -224,6 +224,15 @@ for (const [why, said] of [['write', /could not be written/], ['name', /name is 
   });
 }
 
+test('two causes in one launch (its file gone at launch, and fallback=write): the log keeps both', { skip: SKIP }, () => {
+  const eng = fs.mkdtempSync(path.join(SB, 'eng-'));
+  const gone = path.join(SB, 'gone-at-launch.settings.json');
+  fs.writeFileSync(path.join(eng, 'agent-chat-config.js'), `process.stdout.write(${JSON.stringify(`settings=${gone}\nstate=${chat.noBotDir()}\nfallback=write\n`)});\n`);
+  const r = launch('leo', homeWith(null), process.execPath, eng);
+  assert.match(r.said, /file was gone at launch/, 'the first cause was dropped from the log');
+  assert.match(r.said, /could not be written/, 'the second cause was dropped from the log');
+});
+
 test('an engine with no chat shim: the permission file, and still /var/empty in the pane, never the server\'s folder', { skip: SKIP }, () => {
   const eng = fs.mkdtempSync(path.join(SB, 'eng-'));
   fs.writeFileSync(path.join(eng, 'agent-permission-config.js'), `require(${JSON.stringify(path.join(__dirname, 'agent-permission-config.js'))});\n`);

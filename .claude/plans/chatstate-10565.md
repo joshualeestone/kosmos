@@ -30,6 +30,10 @@ not measured, and measuring it would start a session on the main bot's folder).
    as the account sets it for that launch (an agent that starts beats one that does not), and the supervisor logs it.
    An agent without its own folder still gets Kosmos's empty chat folder; one with its own folder still gets that one.
 3. Windows (win32launch) is not changed: no Windows agent has its own chat bot today.
+   That covers only the own-bot arm. The OFF arm is not covered on Windows: an agent with no bot of its own still
+   launches with the account's plugin setting and default chat folder there (review iteration 15). It is the same
+   defect on a different launcher, and nothing on the fleet Mac can run a Windows launch, so it is its own card:
+   kosmos#10589.
 
 ## What would change my mind
 A Claude Code that ignores enabledPlugins from --settings (then the off arm needs another switch), or an agent whose
