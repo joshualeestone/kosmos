@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomfail-9863
-diff_hash: 969b75a48ce7a7f91225145ebfb34435f7cf01c1c6367c111ce72c945d003024
+diff_hash: 013e5880e87b3c328336b068b50324411459baccc6c34ecbe6122b8f6d3d641b
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T20:35:35Z
@@ -36,3 +36,6 @@ converged: true
 - [MAJOR] (reasoned only) The window might not be listed at first appear. Fixed: applied again on the next main turn.
 - [MINOR] The post matcher was not the proven form. Fixed.
 - [NIT] Stale counts in a plan and a comment. Fixed.
+
+Rebased 12-09 onto main (2312 commits; merge-tree clean, the same 9 files and 350 lines). The quick-sends reds on the
+last run were kosmos#10294, fixed on main by #10333; AIPolicies was the hosted simulator (#10478).
