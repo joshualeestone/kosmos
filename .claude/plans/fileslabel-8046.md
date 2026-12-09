@@ -56,6 +56,9 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
 - **Words of only spaces draw no bubble and are not read** (isNotBlank), where the iPhone tests isEmpty: an empty bubble
   was a stop with nothing in it (Johnny's filemenu review NIT).
 - **The time line is cleared from TalkBack** (`clearAndSetSemantics { }`), as the text row's, since the label says it.
+- **CopyMenu builds card actions only for file cards** (`atPress`). A text row has no cards and dropped them anyway
+  (Johnny's other filemenu review NIT). Rejected: a separate flag, since atPress already marks the files row and is its
+  only caller. Would change my mind if a second caller with cards but no press anchor appears.
 
 ## Weakest part
 
