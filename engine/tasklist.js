@@ -377,7 +377,7 @@ function showLines(body, num, project) {
     const checks = Array.isArray(x.doneWhen) && x.doneWhen.length > 0;
     /* As the reminder (agentnudge.js): a mark with no name may be the reader's own from a pane Kosmos could not name, so it
        is not said to be someone else's. */
-    const named = (Array.isArray(x.builtWho) && x.builtWho.length > 0) || (typeof x.builtBy === 'string' && x.builtBy.trim() !== '');
+    const named = Array.isArray(x.builtWho) && x.builtWho.some((w) => typeof w === 'string' && w.trim() !== '');   // builtWho only, as the reminder reads it
     field('Your part', (named ? 'another holder\'s mark does not cover it. When your part is done, mark it yourself: '
       : 'the mark carries no name, so it covers nobody. If your part is done, mark it again from your own session: ')
       + (checks ? 'kosmos task check ' + at + ' <check-number> met|unmet \'<how you checked it>\', then kosmos task built ' + at + ', with a note saying what is left if a check is not met'
