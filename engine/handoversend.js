@@ -68,8 +68,9 @@
  * snapshot hands it back as `resend`) in <store.ROOT>/handover/send-<id>.manifest, with what it names in
  * send-<id>.resend.json, and sends the same bytes again (the same hash, which the coordinator re-grants in `packed` and,
  * since kosmos-relay's regrant-8738, in `receiving`, where the successor's first look moves it) at the next tick, then
- * every SOFT_RETRY_MS (kept on disk, so a restart does not send early), for as long as Kosmos+ lists the part, with
- * MAX_RESEND sends as a backstop. The receiving computer ends a hand-over whose manifest is still missing after its
+ * every SOFT_RETRY_MS (kept on disk, so a restart does not send early), while Kosmos+ lists the part: until MAX_RESEND
+ * failed sends, or MAX_SOFT retryLater ones in a row (a network refusal, a quota: six hours, as a pack's own), or a
+ * refusal no retry changes. The receiving computer ends a hand-over whose manifest is still missing after its
  * MISSING_GRACE_MS (an hour from ITS first look, which this computer cannot see) as failed (done {ok:false}), so the
  * company can start again; then the part is no longer listed and nothing more is sent. A 412 on a send means the
  * earlier upload did land (the key is write-once and granted for this hash only): done.
@@ -88,8 +89,8 @@ const SOFT_RETRY_MS = 15 * 60 * 1000;   // a retryLater (a network refusal, a qu
 const MAX_SOFT = 24;                     // ... and this many in a row (six hours) is final
 const MAX_TIE_SOFT = 96;                 // kosmos#8733: the key check's waits (an enrolment two admins finish): a day
 const MAX_PACK_BYTES = 500 * 1024 * 1024;   // kosmos-relay handover.rs MAX_PACK_BYTES
-const MAX_RESEND = 6;                    // kosmos#8738: a backstop on sends of a kept manifest, SOFT_RETRY_MS apart; the real end
-                                         // is the receiver's hour (the coordinator then no longer lists the part)
+const MAX_RESEND = 6;                    // kosmos#8738: failed sends of a kept manifest that are not a retryLater (those have the
+                                         // usual MAX_SOFT in a row); the receiver's hour also ends it (the part is then not listed)
 /* What this computer decided about one part (attempts, the retryLater run, a final reason, and the part it was decided
    for), kept in
    <store.ROOT>/handover/send-<id>.json so a restart neither forgets a final decision nor resets the ceiling. */
@@ -138,6 +139,17 @@ function sweepSends(open, now, root) {
     const m = /^send-([A-Za-z0-9_-]{1,64})\.(?:json|resend\.json|manifest)$/.exec(n);
     if (!m || open.has(m[1])) continue;
     try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && now - st.mtimeMs >= 24 * 60 * 60 * 1000) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* left */ }
+  }
+}
+/* kosmos#8738: kept manifests (send-<id>.manifest and .resend.json) last written KEPT_MAX_MS ago or more: removed. */
+const KEPT_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+function sweepKept(now, root) {
+  const dir = path.dirname(sendFile('x', root));
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const n of names) {
+    if (!/^send-[A-Za-z0-9_-]{1,64}\.(?:resend\.json|manifest)$/.test(n)) continue;
+    try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && now - st.mtimeMs >= KEPT_MAX_MS) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* left */ }
   }
 }
 /* Coordinator refusals that no retry can change, each said in this module's own words (never the coordinator's text). */
@@ -330,9 +342,9 @@ async function tick(state, deps) {
   try {
     const org = (d.org || (() => { const oe = require('./orgenroll'); const r = oe.mayReport() ? oe.readEnrollment() : null; return r && r.org ? r.org.id : null; }))();
     const now = (d.now || Date.now)();
-    // kosmos#8738: no company here (left, or removed): nothing is open, so a day after they were written the decision
-    // files and any kept manifest (up to 192 MiB) go too.
-    if (typeof org !== 'string' || !PLAIN.test(org)) { state.open = []; sweepSends(new Set(), now, d.root); return { ok: true, none: true }; }
+    // kosmos#8738: no company readable here (left, removed, or its words not accepted for now): a kept manifest (up to
+    // 192 MiB) a week old goes; no send of it could still help by then. Decision files are left for when it reads again.
+    if (typeof org !== 'string' || !PLAIN.test(org)) { state.open = []; sweepKept(now, d.root); return { ok: true, none: true }; }
     const mac = d.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b));
     const mine = await mac('POST', MINE_ROUTE, {});
     if (!mine || !mine.ok) { state.open = []; return { ok: false, because: (mine && mine.because) || 'Kosmos+ did not answer' }; }   // nothing known: say nothing rather than an old line
@@ -345,6 +357,7 @@ async function tick(state, deps) {
     for (const part of rows) {
       if (!part || part.side !== 'send' || (part.state !== 'packed' && part.state !== 'receiving') || typeof part.id !== 'string' || !PLAIN.test(part.id) || state.packed.has(part.id)) continue;
       const key = `${part.seal_pub}|${(Array.isArray(part.agents) ? part.agents : []).join('\n')}`;
+      { const f = state.failed.get(part.id); if (f && f.key === key) continue; }   // given up (even if its files could not be removed)
       const kept = readResend(part.id, d.root);
       if (!kept) {
         // A give-up decided before a restart: its sentence again, for the notice (no files are left to send).
@@ -354,7 +367,7 @@ async function tick(state, deps) {
       if (kept.key !== key || kept.org !== org) { dropResend(part.id, d.root); continue; }   // another part, or company: never its manifest
       if ((state.retryAt.get(part.id) || 0) > now) continue;
       // The last send's time, kept on disk: a restart waits out the rest of SOFT_RETRY_MS rather than spend a send.
-      if (kept.tries > 0 && Number.isSafeInteger(kept.at) && kept.at <= now && now - kept.at < SOFT_RETRY_MS) { state.retryAt.set(part.id, kept.at + SOFT_RETRY_MS); continue; }
+      if (Number.isSafeInteger(kept.at) && kept.at <= now && now - kept.at < SOFT_RETRY_MS) { state.retryAt.set(part.id, kept.at + SOFT_RETRY_MS); continue; }
       const bytes = readResendBytes(part.id, d.root);
       if (!bytes) { dropResend(part.id, d.root); continue; }
       const put = d.uploadManifest || require('./backupupload').uploadManifest;
@@ -366,19 +379,20 @@ async function tick(state, deps) {
         state.packed.add(part.id); state.failed.delete(part.id); state.retryAt.delete(part.id);
         return { ok: true, id: part.id };
       }
-      const tries = kept.tries + 1;
+      const later = Boolean(r && r.retryLater);
+      const tries = kept.tries + (later ? 0 : 1);
+      const soft = later ? (Number.isSafeInteger(kept.soft) ? kept.soft : 0) + 1 : 0;
       const code = r && (r.code || require('./backupupload').refusalOf(r.because).code);
-      if (tries >= MAX_RESEND || FINAL_CODES[code]) {
+      // A record that cannot be written cannot count its sends: given up rather than sent without a ceiling.
+      const saved = !(tries >= MAX_RESEND || soft >= MAX_SOFT || FINAL_CODES[code]) && saveResend(part.id, d.root, { key, org, bucket: kept.bucket, chunks: kept.chunks, tries, soft, at: now });
+      if (!saved) {
         // Given up: the receiving computer ends the hand-over as failed once its hour runs out (a `packed` part cannot be
         // ended from here: /done from this side is for a part still packing).
         dropResend(part.id, d.root);
         const because = 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one';
         state.failed.set(part.id, { key, because, stopped: true });
         writeSend(part.id, d.root, Object.assign({}, readSend(part.id, d.root), { key, final: because, stopped: true }));
-      } else {
-        saveResend(part.id, d.root, { key, org, bucket: kept.bucket, chunks: kept.chunks, tries, at: now });
-        state.retryAt.set(part.id, now + SOFT_RETRY_MS);
-      }
+      } else state.retryAt.set(part.id, now + SOFT_RETRY_MS);
       return { ok: false, id: part.id, because: (r && r.because) || 'the manifest could not be sent again' };   // one send per tick
     }
     for (const part of sendable(mine.data)) {
@@ -531,4 +545,4 @@ function notice(state) {
   return failed ? { agents, stopped: failed.because } : { agents };
 }
 
-module.exports = { MAX_RESEND, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, rootsFor, packInput, sendable, tick, startTick, enabled, startHere, notice };
+module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, rootsFor, packInput, sendable, tick, startTick, enabled, startHere, notice };

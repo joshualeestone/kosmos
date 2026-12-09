@@ -201,6 +201,12 @@ test('kosmos#8738: a manifest whose grant was answered but whose upload failed c
     const r3 = await snap.takeSnapshot(packInput(keys(), w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? { ok: false, because: 'Kosmos+ did not answer' } : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
     assert.equal(r3.ok, false);
     assert.ok(r3.resend && Buffer.isBuffer(r3.resend.bytes), r3.because);
+    // A gateway's 5xx after the coordinator granted it: kept too. A 429 is a refusal: not kept.
+    const via = (answer) => snap.takeSnapshot(packInput(keys(), w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_MANIFEST_ROUTE ? answer : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
+    const r5 = await via({ ok: false, status: 504, because: 'Kosmos+ refused (HTTP 504 on /v1/mac/org/handover/manifest)' });
+    assert.ok(r5.resend, r5.because);
+    const r4 = await via({ ok: false, status: 429, because: 'Kosmos+ refused (HTTP 429 on /v1/mac/org/handover/manifest)' });
+    assert.equal(r4.resend, undefined, r4.because);
     // A send after the first one landed: the real uploader reports S3's 412, which the sender reads as landed.
     const again = await up.uploadManifest({ macRequest: c.macRequest, fetch, sleep: async () => {} }, r.resend.bytes, { bucket: r.resend.bucket, chunks: r.resend.chunks, handover: HO });
     assert.equal(again.ok, false);
