@@ -57,9 +57,9 @@ const DETAIL = {
 const MODULES = [
   { key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Modules', blurb: 'Messy in, clean out.', count: 1, look: { icon: 'chart', colour: 'teal' }, workflow: WF(false), plus: true },
 ];
-DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purpose: 'Messy in, clean out.', module: true,
+DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purpose: 'Messy in, clean out.', module: true, lead: 'module',
   workflow: { promise: 'Drop in a messy export and get back a tidy copy.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
-members: [{ title: 'Data Tidier' }] };
+members: [{ slot: 'module', title: 'Data Tidier', name: 'Matilda', role: 'ops', reportsTo: null }] };
 
 async function run(engine, setting, viewport, opts) {
   const browser = await engine.launch({ headless: process.env.HEADED === '0' });
@@ -84,6 +84,7 @@ async function run(engine, setting, viewport, opts) {
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) {
           const k = decodeURIComponent(m[1]), d = detail[k];
+          if (window.__holdDetail && k === 'csv-cleaner') await window.__holdDetail;   // kosmos#10432: an arm reads the step mid-load
           // #10414: an arm sets the Kosmos+ answer the detail carries for the Marketing Team.
           // __badWf: the Marketing Team's workflow block is one this board cannot read: null, as teamseed.detail() sends.
           const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: null } : d && d.team;
@@ -517,7 +518,7 @@ const screen = (page) => page.evaluate(() => {
       chk(det.title === 'CSV Cleaner' && det.addOn && /Data Tidier/.test(det.members), `${name}: #10432 its page opens, with its one agent`, JSON.stringify(det));
       chk(det.add === 'Add this agent', `${name}: #10432 Add says agent, not team`, det.add);
       chk(/3 questions set it up/.test(det.wf), `${name}: #10432 the setup line says it, not the team`, JSON.stringify(det.wf));
-      await mp.evaluate(() => { window.guidedSetupOpen = (k) => { window.__calls.push(['guidedSetupOpen', k]); }; });
+      await mp.evaluate(() => { window.__gsReal = window.guidedSetupOpen; window.guidedSetupOpen = (k) => { window.__calls.push(['guidedSetupOpen', k]); }; });
       await mp.click('#mk-add');
       await mp.waitForTimeout(150);
       chk((await mp.evaluate(() => JSON.stringify(window.__calls))).includes('["guidedSetupOpen","csv-cleaner"]'), `${name}: #10432 Add opens the module's guided setup`, await mp.evaluate(() => JSON.stringify(window.__calls)));
@@ -526,6 +527,24 @@ const screen = (page) => page.evaluate(() => {
       const caches = await mp.evaluate(() => ({ teamsHaveModule: (SEEDED_TEAMS || []).some((t) => t.kind === 'module' || t.key === 'csv-cleaner'),
         teams: (SEEDED_TEAMS || []).length, modules: (MARKET_MODULES || []).map((t) => t.key) }));
       chk(!caches.teamsHaveModule && caches.teams === 6 && JSON.stringify(caches.modules) === '["csv-cleaner"]', `${name}: #10432 the module is kept apart from the teams the Team screen's menu reads`, JSON.stringify(caches));
+      /* The steps after Add speak of one agent: guided setup and the team step say so while they load, and the team
+         step's one row does not "lead the team" (kosmos#10432's copy pass). */
+      await mp.evaluate(() => { let r; window.__holdDetail = new Promise((res) => { r = res; }); window.__releaseDetail = r; });
+      await mp.evaluate(() => { window.__gsOpen = window.__gsReal('csv-cleaner', () => {}); });
+      await mp.waitForTimeout(100);
+      const gsLoading = await mp.evaluate(() => document.getElementById('gs-title').textContent);
+      await mp.evaluate(() => { window.__releaseDetail(); window.__holdDetail = null; });
+      await mp.waitForTimeout(300);
+      chk(gsLoading === 'Loading the agent\u2026', `${name}: #10432 guided setup says it is loading the agent`, JSON.stringify(gsLoading));
+      await mp.evaluate(() => { let r; window.__holdDetail = new Promise((res) => { r = res; }); window.__releaseDetail = r; openTeamCreate('csv-cleaner'); });
+      await mp.waitForTimeout(100);
+      const tcLoading = await mp.evaluate(() => document.getElementById('tc-title').textContent);
+      await mp.evaluate(() => { window.__releaseDetail(); window.__holdDetail = null; });
+      await mp.waitForTimeout(400);
+      const tc = await mp.evaluate(() => ({ title: document.getElementById('tc-title').textContent, rows: document.querySelectorAll('#tc-list li').length,
+        leads: document.querySelectorAll('#tc-list .tc-leads').length, go: document.getElementById('tc-go').textContent }));
+      chk(tcLoading === 'Loading the agent\u2026', `${name}: #10432 the team step says it is loading the agent`, JSON.stringify(tcLoading));
+      chk(tc.title === 'CSV Cleaner' && tc.rows === 1 && tc.leads === 0 && tc.go === 'Create 1 agent', `${name}: #10432 its one row leads nobody, and Create says 1 agent`, JSON.stringify(tc));
       chk(md.errs.length === 0, `${name}: #10432 no page errors`, md.errs.join(' | '));
       await md.browser.close();
     }

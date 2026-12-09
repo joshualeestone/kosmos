@@ -68986,7 +68986,7 @@ async function guidedSetupOpen(key, onBack, answers) {
   GS = { key, back: typeof onBack === 'function' ? onBack : null, workflow: null, answers: answers && typeof answers === 'object' ? { ...answers } : {} };
   const msg = document.getElementById('gs-msg');
   msg.hidden = true; msg.textContent = '';
-  document.getElementById('gs-title').textContent = 'Loading the team…';
+  document.getElementById('gs-title').textContent = marketIsModule(key) ? 'Loading the agent…' : 'Loading the team…';   // kosmos#10432
   document.getElementById('gs-promise').textContent = '';
   document.getElementById('gs-list').replaceChildren();
   document.getElementById('gs-later').hidden = true;
@@ -69001,7 +69001,7 @@ async function guidedSetupOpen(key, onBack, answers) {
     if (!res.ok || !body || !body.team) throw new Error((body && body.error) || 'we could not load that team');
   } catch (err) {
     if (gen !== GS_GEN) return;
-    document.getElementById('gs-title').textContent = 'We could not load that team';
+    document.getElementById('gs-title').textContent = marketIsModule(key) ? 'We could not load that agent' : 'We could not load that team';
     msg.hidden = false; msg.textContent = tcSay(err, 'Try again in a moment.');
     const go = document.getElementById('gs-go');
     go.textContent = 'Try again'; go.disabled = false;   // the submit handler reloads while there are no questions
@@ -69079,7 +69079,7 @@ async function openTeamCreate(key, opts) {
       // Review 12: the same team picked again while one is not said hello to resumes it; say how to make another.
       // Review 13: only when that button is on screen, and the label already ends in "Team".
       msg.hidden = false; msg.dataset.kind = 'made-again';   // review 25: its own kind, so the in-flight clearing leaves it
-      msg.textContent = 'You just made this ' + ((TC.team && TC.team.label) || 'team') + '. To make another, choose Go to your team first.';
+      msg.textContent = 'You just made this ' + ((TC.team && TC.team.label) || 'team') + '. To make another, choose ' + (TC.members.length === 1 ? 'Go to your agent' : 'Go to your team') + ' first.';
     }
     if (TC.key !== key) {
       msg.hidden = false; msg.dataset.kind = 'resume';
@@ -69100,7 +69100,7 @@ async function openTeamCreate(key, opts) {
   { const tm = document.getElementById('tc-model'); if (tm) { tm.innerHTML = ''; tm.dataset.loading = ''; tm.dataset.fixed = ''; tm.dataset.retry = ''; } }   // nor its pick or its flags
   { const w = document.getElementById('tc-model-why'); if (w) { w.textContent = ''; w.hidden = true; } }   // nor its note
   const msg = document.getElementById('tc-msg');
-  document.getElementById('tc-title').textContent = 'Loading the team…';
+  document.getElementById('tc-title').textContent = marketIsModule(key) ? 'Loading the agent…' : 'Loading the team…';   // kosmos#10432
   document.getElementById('tc-purpose').textContent = '';
   document.getElementById('tc-list').replaceChildren();
   document.getElementById('tc-go').hidden = true;
@@ -69122,7 +69122,7 @@ async function openTeamCreate(key, opts) {
     if (!res.ok || !body || !Array.isArray(body.members)) throw new Error((body && body.error) || 'we could not load that team');
   } catch (err) {
     if (gen !== TC_GEN) return;
-    document.getElementById('tc-title').textContent = 'We could not load that team';
+    document.getElementById('tc-title').textContent = marketIsModule(key) ? 'We could not load that agent' : 'We could not load that team';
     msg.hidden = false; msg.textContent = tcSay(err, 'Try again in a moment.');
     return;
   }
@@ -69621,7 +69621,7 @@ function tcPaint() {
     const seat = document.createElement('span'); seat.className = 'tc-seat';
     const b = document.createElement('b'); b.textContent = m.title;
     seat.append(b);
-    if (m.slot === TC.leadSlot) {
+    if (m.slot === TC.leadSlot && TC.members.length > 1) {   // kosmos#10432: one agent (a module) leads nobody
       const leads = document.createElement('span'); leads.className = 'tc-leads'; leads.textContent = '(leads the team)';
       seat.append(' ', leads);
     }
@@ -69672,7 +69672,7 @@ function tcPaint() {
     for (const w of (m.warn || [])) { const p = document.createElement('p'); p.className = 'tc-why'; p.textContent = (typeof cloudWords === 'function' ? cloudWords : (x) => x)(w); row.append(p); }
     if (m.state === 'made' && m.seen === 'unseen' && m.made) {   // every member has a picture to set (review 27)
       const p = document.createElement('p'); p.className = 'tc-why';
-      p.textContent = 'Its picture and project are set once it is seen running. Open this team again to check.';
+      p.textContent = 'Its picture and project are set once it is seen running. ' + (TC.members.length === 1 ? 'Open it from the marketplace again to check.' : 'Open this team again to check.');
       row.append(p);
     }
     if (m.state === 'made' && m.hello === 'unsure') {   // #4936: it may have reached it, so no retry (it could say hello twice)
@@ -69776,7 +69776,7 @@ function tcPaint() {
     else {
       // Review 5: during a Try again only some are being said hello to, so the note says how many.
       const sayingN = TC.members.filter((m) => m.hello === 'sending' || m.hello === 'waiting').length;
-      note = 'Your team is running on your board. Saying hello to ' + (n === 1 ? 'it' : (sayingN && sayingN < n ? (sayingN === 1 ? '1 of them' : sayingN + ' of them') : 'each of them')) + '…' + look;
+      note = (n === 1 ? 'Your agent' : 'Your team') + ' is running on your board. Saying hello to ' + (n === 1 ? 'it' : (sayingN && sayingN < n ? (sayingN === 1 ? '1 of them' : sayingN + ' of them') : 'each of them')) + '…' + look;
     }
   } else {
     note = madeN + ' of ' + n + ' made' + (runningN ? ', ' + runningN + ' running' : '') + (failedN ? ', ' + failedN + ' not made' : '') + '.';
@@ -70708,6 +70708,10 @@ let SEEDED_TEAMS = null;
    kept apart from SEEDED_TEAMS, which the Team screen's dropdown also reads and which stays teams only (the board lists
    modules only when asked, GET /api/teams/seeded?modules=1). null until the marketplace has read them. */
 let MARKET_MODULES = null;
+/* kosmos#10432: whether a key is one of the marketplace's modules (one agent), for the words of the steps after Add. */
+function marketIsModule(key) {
+  return Boolean(MARKET_MODULES && MARKET_MODULES.some((x) => x.key === key));
+}
 /* A team or a module of the marketplace, by its key. */
 function marketEntry(key) {
   return (SEEDED_TEAMS || []).find((x) => x.key === key) || (MARKET_MODULES || []).find((x) => x.key === key) || null;
