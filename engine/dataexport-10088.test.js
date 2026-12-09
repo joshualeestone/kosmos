@@ -449,3 +449,16 @@ test('#10157 cl-7: the page summary carries no branch names (LEFT-OUT.txt masks 
     assert.ok(files.get('Kosmos/LEFT-OUT.txt').toString().includes('secret-branch-name'), 'CONTROL: the zip names the branch');
   } finally { w.done(); }
 });
+
+test('#10157 cl-18: the page summary says whether nothing could be checked, so the page never overstates a partial check', async () => {
+  const w = world();
+  try {
+    fs.mkdirSync(path.join(w.input.projectsDir, 'garden', 'one', '.git'), { recursive: true });
+    const none = await dataexport.summary(w.input, { repohistory: { platform: 'linux', whichGit: () => null } });
+    assert.equal(none.repos.noneChecked, true, 'git missing: nothing was checked');
+    const deps = { repohistory: { platform: 'linux', whichGit: () => '/stand-in/git', unsafeToOpen: () => null,
+      run: async (gitDir, args) => ({ out: args[0] === 'rev-parse' ? gitDir + '\n' : args[0] === 'remote' ? 'origin\n' : args[0] === 'for-each-ref' ? '' : '0\n' }) } };
+    const some = await dataexport.summary(w.input, deps);
+    assert.equal(some.repos.noneChecked, false, 'CONTROL: a checked folder is not "nothing checked"');
+  } finally { w.done(); }
+});

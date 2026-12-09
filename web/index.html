@@ -54353,7 +54353,10 @@ function exportReposLine(r) {
   if (!list.length) {
     // Nothing named, but not everything checked: say so, or an empty line reads as all clear (review 5).
     if (r && r.incomplete === true) {
-      el.textContent = 'The download has your code folders\u2019 files, but not their history of changes, and Kosmos could not check whether that history is kept anywhere else. The list in the zip says why.';
+      // cl-18: "could not check" only when nothing was checked; otherwise some were checked and none need sending.
+      el.textContent = r.noneChecked === true
+        ? 'The download has your code folders\u2019 files, but not their history of changes, and Kosmos could not check whether that history is kept anywhere else. The list in the zip says why.'
+        : 'The download has your code folders\u2019 files, but not their history of changes. None of the folders Kosmos checked has history only on this computer, but it could not check them all. The list in the zip says why.';
       el.hidden = false;
     } else { el.hidden = true; el.textContent = ''; }
     return;

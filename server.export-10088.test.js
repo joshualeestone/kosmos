@@ -141,15 +141,17 @@ test('#10088: the page\'s look (?check=1) is answered from the summary, and summ
     // cl-16: a look, then a summary (queued behind it), then a second look. The summary's own walk is held shut; the
     // second look must still be answered, by the running look, not after that walk.
     walks = 0;
-    let open;
+    let open, open1;
     const gate = new Promise((r) => { open = r; });
-    snap.listRoots = async (...a) => { walks += 1; if (walks >= 2) await gate; else await new Promise((r) => setTimeout(r, 150)); return real(...a); };
+    const gate1 = new Promise((r) => { open1 = r; });   // cl-18: the first look's walk is held too, so nothing races a clock
+    snap.listRoots = async (...a) => { walks += 1; await (walks >= 2 ? gate : gate1); return real(...a); };
     const look1 = get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' });
     for (let i = 0; i < 2000 && walks === 0; i++) await new Promise((r) => setTimeout(r, 5));
     const sum2 = get('/api/export/summary', { 'sec-fetch-site': 'same-origin' });
-    await new Promise((r) => setTimeout(r, 20));
     let l2 = null;
     const look2 = get('/api/export/download?check=1', { 'sec-fetch-site': 'same-origin' }).then((r) => { l2 = r; });
+    await new Promise((r) => setTimeout(r, 300));   // both reach the board while the first walk is held
+    open1();
     await look1;
     for (let i = 0; i < 1000 && !l2; i++) await new Promise((r) => setTimeout(r, 5));
     const answeredWhileHeld = !!l2;
