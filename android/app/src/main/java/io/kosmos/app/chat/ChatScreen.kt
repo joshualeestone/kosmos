@@ -1229,7 +1229,9 @@ private fun ReplyHeadLine(head: Chat.ReplyHead, hidden: Boolean, p: ChatPalette,
  *  order, is [Chat.menuItems] (tested). The menu takes only the long press: a tap belongs to the content (nothing on a
  *  bubble, which is not announced as a button; a file card opens its file). For TalkBack the items are custom actions
  *  wherever [content] puts them: on a bubble's own text element, which keeps each link's own entry (MessageRow gives
- *  that element a label: who, when and the words), or inside each file card's cleared semantics. Nothing is merged. */
+ *  that element a label: who, when and the words), or inside each file card's cleared semantics. A bubble holding a
+ *  table is the exception (slice H): it merges into one item with its pieces cleared, so its links come as [links]
+ *  actions here instead of their own entries. */
 @Composable
 private fun CopyMenu(
     key: String, text: String?, p: ChatPalette, reply: (() -> Unit)? = null,

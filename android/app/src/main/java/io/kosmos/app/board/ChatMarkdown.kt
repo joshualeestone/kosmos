@@ -169,7 +169,7 @@ object ChatMarkdown {
 
     /** A message as TalkBack reads it where it has a table: its text pieces as drawn and each table as its rows, never
      *  pipe by pipe (the iPhone's messageSpoken). A message with no table is its text as drawn. */
-    fun messageSpoken(s: String): String = keptSpoken.get(s) { readSpoken(it) }
+    fun messageSpoken(s: String): String = if ('|' !in s) cellSpoken(s) else keptSpoken.get(s) { readSpoken(it) }
 
     private fun readSpoken(s: String): String = blocks(s).joinToString("\n") { b ->
         when (b) {
