@@ -226,6 +226,7 @@ struct ChatList: UIViewRepresentable {
                 // 8 pt as such a send became its two rows). The lazy list's stack has no spacing either.
                 VStack(alignment: .leading, spacing: 0) { cell(id) }
                     .environment(\.openMessageActions, open)
+                    .environment(\.openMessageLinks, ChatList.sampleNoCellActions ? nil : env.openMessageLinks)   // kosmos#10605
                     .environment(\.shownMessageActions, env.shownMessageActions)
                     .environment(\.paneWidth, env.paneWidth)   // kosmos#9002: a bubble's width is its pane's
                     .environment(\.dynamicTypeSize, env.dynamicTypeSize)   // kosmos#9832: the app's text size, which a hosted cell does not inherit

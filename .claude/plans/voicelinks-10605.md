@@ -13,12 +13,15 @@ says so; match the Android final shape and wording.
 1. `Board.LinkChoice`, `Board.messageLinkChoices(text, preview:)` (BoardLogic.swift): the list the bubble already built
    inline (message links numbered when more than one, named by host; then the preview card's address unless a message
    link already opens that site), moved where LogicTests can pin it. `Board.linksActionName`.
-2. ChatView.swift: `messageLinkActions`, one VoiceOver action named `Board.linksActionName` ("Links in this message")
-   whenever a message has a link, and `MessageLinksSheet`, the sheet it opens: heading `Board.linksTitle` ("Links") and
-   Done, each link its own button stop named as its old action was ("Open link 3 to x.example"), showing the host and
-   the full address; a tap closes the sheet and opens the link. ChatBubble uses both; PendingBubble (sending or failed)
-   gets the same, from its words. This is the Android chat's final shape (kosmos#10608, tablelinks-8046).
-3. LogicTests: the names, numbering, order, the card rule, a 60-link table.
+2. ChatView.swift and ComposerExtras.swift: one VoiceOver action named `Board.linksActionName` ("Links in this message")
+   on any message with a link (`MessageLinksSheet.action`), which asks the chat's or room's one `MessageLinksHost`
+   (`.openMessageLinks`, carried into the UIKit list's cells as the actions sheet's is) to show `MessageLinksSheet`:
+   heading `Board.linksTitle` ("Links") and Done, each link its own button stop named "Open link 3 to x.example" with
+   its full address as the value, showing host and address; a tap closes the sheet and opens the link. The keyboard
+   goes first. ChatBubble, PendingBubble (sending or failed) and MessageTableView (a room post's table) use it. This is
+   the Android chat's final shape (kosmos#10608, tablelinks-8046).
+3. LogicTests: the names (host and port), numbering across links and card, order, the card rule, a room table's
+   names, the words, a 60-link table.
 
 ## Known differences from Android, stated
 
