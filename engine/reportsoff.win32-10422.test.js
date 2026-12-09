@@ -205,6 +205,8 @@ test('kosmos#10627 CONTROLS: each condition missing keeps Not reporting', () => 
   assert.deepEqual(status.reportsOffFields(other.name, NONE, dir), { reportsOff: true }, 'another session\'s record cleared it');
   const dead = launched(); unreachable(dir, dead); beforeBoard(dir, dead); runRecord(dead.name, deadPid(), Date.now());
   assert.deepEqual(status.reportsOffFields(dead.name, NONE, dir), { reportsOff: true }, 'a dead run was read as up');
+  const group = launched(); unreachable(dir, group); beforeBoard(dir, group); runRecord(group.name, 0, Date.now());
+  assert.deepEqual(status.reportsOffFields(group.name, NONE, dir), { reportsOff: true }, 'pid 0 (a process group, which answers) was read as up');
   const stale = launched(); unreachable(dir, stale); beforeBoard(dir, stale); runRecord(stale.name, process.pid, Date.now() - os.uptime() * 1000 - 3600000);
   assert.deepEqual(status.reportsOffFields(stale.name, NONE, dir), { reportsOff: true }, 'a record from before this computer started was read as up');
 });

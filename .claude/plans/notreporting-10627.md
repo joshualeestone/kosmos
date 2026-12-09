@@ -12,8 +12,8 @@ report from that run clears it, and an idle agent sends none.
   answering: the board proof found nothing listening, refused or not in time, which is what a restart gives since the
   proof runs before any send; or a send that could not connect, or a 5xx) or `refused` (a listener answered: a 4xx, a
   cut-off answer, a listener that could not prove it is this Kosmos; or "no fetch available", which is this runtime).
-  The hook's own back-on check reads line 1. A later report that also found no board (not one that timed out, which the
-  board may have kept) renews a standing mark's time, so a hook that still cannot reach the board keeps "Not
+  The hook's own back-on check reads line 1. A later report that also found no board (not a send that timed out, which
+  the board may have kept; a proof that timed out, or no time left to send, does count, as nothing was sent) renews a standing mark's time, so a hook that still cannot reach the board keeps "Not
   reporting" after the board restarts.
 - `engine/status.js`: `restartLeftover` clears the card's reporting-off reading only when ALL hold: line 2 is
   `unreachable`; the mark is older than when this board began answering (`noteBoardListening`, called from server.js's
@@ -46,7 +46,7 @@ real check does), nothing listening and no answer in time mark `unreachable`, a 
 `refused`; with the proof passed, a refused connection and a 503 mark `unreachable` and a 403 `refused`; line 1 is the
 session and the back-on check reads it; a later report that found no board renews the mark and an answered refusal does
 not. Removing the reason check,
-the session check, the listening time, the line-1 read, the renewal, its narrowing, the proof arm or the 5xx arm each reds a test (measured by hand;
+the session check, the listening time, the line-1 read, the renewal, its narrowing, the proof arm or the 5xx arm each reds a test (measured by hand, each against the test named for it above;
 no script is committed).
 
 **Windows:** an engine change read on Windows cards; told to Homer.

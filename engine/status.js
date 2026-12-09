@@ -1706,7 +1706,9 @@ function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_ST
    A refusal, another session, a dead process or no record keeps "Not reporting". Two limits: "alive" is a process
    number check, so a reused number reads alive; and the boot line is os.uptime(), which on Windows counts from the
    last full boot (Fast Startup skips it, as liveNames in win32streamstate says) and moves with a clock step. The session
-   match is what stands against a record left from before a restart. */
+   match is what stands against a record left from before a restart. Accepted: nothing here checks the hook can reach
+   the board now, so a board restarted alone while an idle agent's hook cannot reach it clears that card until the
+   agent's next failed report renews the mark (requiring a recent boot would also stop a Fast Startup power-on). */
 function restartLeftover(name, markPath, markMs) {
   if (!(markMs < boardAnsweringSinceMs())) return false;
   try {
