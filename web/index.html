@@ -41583,7 +41583,6 @@ document.getElementById('feedback-toggle').addEventListener('click', feedbackTog
    "not measured yet" while the board sends `share: null`, never 0; the OFF note shows only while
    the switch reads Off. */
 let COMMUNITY_EPOCH = 0;
-let COMMUNITY_RESTORE_FILL = 0;   // #10523: the latest paint of the restore notice (see communityPaint)
 /* kosmos#6239: the sentence when a policy keeps agents out of the community (the setting route's `stopped`), else
    null. The held list reads it, so a release is never promised to go while it cannot. */
 let COMMUNITY_POLICY_STOPPED = null;
@@ -41620,36 +41619,26 @@ function communityPaint(r) {
   const policySaid = !unread && r && typeof r.stopped === 'string' ? r.stopped : '';
   document.getElementById('community-msg').textContent = policySaid;
   /* #10523: the restore sentence is its own notice under the switch, first sentence in bold, unless a policy sentence
-     is shown (the policy decides first). Filled a frame after it first shows, so its live region exists before it
-     speaks; COMMUNITY_RESTORE_FILL keeps a late fill from writing an older paint's words over a newer one. */
+     is shown (the policy decides first). Its live region is the never-hidden wrapper, so the words and Start again
+     are filled in the same paint that shows the notice, and the region's first change carries both (review 2). */
   const notice = document.getElementById('community-restore');
   const showRestore = Boolean(restoreHold) && !policySaid;
   const cut = restoreHold.indexOf('. ');
   const head = showRestore ? (cut > 0 ? restoreHold.slice(0, cut + 1) : restoreHold) : '';
   const rest = showRestore && cut > 0 ? restoreHold.slice(cut + 2) : '';
-  const fillTick = ++COMMUNITY_RESTORE_FILL;
-  const fill = () => {
-    if (fillTick !== COMMUNITY_RESTORE_FILL) return;
-    /* A hyphenated word ("sign-in") stays on one line: the browser would otherwise break it after its hyphen. The
-       text itself is unchanged, so anything reading textContent reads the board's sentence. */
-    const put = (el, text) => {
-      if (el.textContent === text) return;   // unchanged words are not rebuilt, so a repaint is not read out again
-      el.textContent = '';
-      text.split(/(\S+-\S+)/).forEach((part, i) => {
-        if (i % 2) { const w = document.createElement('span'); w.style.whiteSpace = 'nowrap'; w.textContent = part; el.append(w); }
-        else if (part) el.append(part);
-      });
-    };
-    put(document.getElementById('community-restore-head'), head);
-    put(document.getElementById('community-restore-body'), rest);
+  /* A hyphenated word ("sign-in") stays on one line: the browser would otherwise break it after its hyphen. The
+     text itself is unchanged, so anything reading textContent reads the board's sentence. */
+  const put = (el, text) => {
+    if (el.textContent === text) return;   // unchanged words are not rebuilt, so a repaint is not read out again
+    el.textContent = '';
+    text.split(/(\S+-\S+)/).forEach((part, i) => {
+      if (i % 2) { const w = document.createElement('span'); w.style.whiteSpace = 'nowrap'; w.textContent = part; el.append(w); }
+      else if (part) el.append(part);
+    });
   };
-  const appearing = showRestore && notice.hidden;
+  put(document.getElementById('community-restore-head'), head);
+  put(document.getElementById('community-restore-body'), rest);
   notice.hidden = !showRestore;
-  if (appearing) {
-    document.getElementById('community-restore-head').textContent = '';
-    document.getElementById('community-restore-body').textContent = '';
-    requestAnimationFrame(fill);
-  } else fill();
   /* Start again only while the notice shows and Community is ON (while OFF nothing would go, and the switch is the
      first step). Its error line goes with it. */
   const restartRow = document.getElementById('community-restart-row');

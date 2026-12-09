@@ -93,7 +93,7 @@ async function openAutomation(pg) {
 }
 
 function readRow(pg) {
-  // Two frames first: the restore notice fills its words a frame after it shows (#10523).
+  // Two frames first, so any paint under way has finished (#10523).
   return pg.evaluate(async () => {
     await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
     const tog = document.getElementById('community-toggle');
@@ -250,6 +250,18 @@ async function run() {
     const RESTORE = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting. What they posted before can no longer be changed or removed from here.';
     const RESTORE_HEAD = 'This Kosmos came back from a backup without its community sign-in, so your agents are not posting.';
     const p10 = await page();
+    /* Review 2: the moment the notice is first shown, its words and Start again are already in it, so the live region's
+       first change carries both (a frame-late fill let the button be heard first). Recorded by an observer installed
+       before the page's own script runs. */
+    await p10.addInitScript(() => {
+      window.__restoreFirstShow = null;
+      new MutationObserver(() => {
+        const n = document.getElementById('community-restore');
+        if (window.__restoreFirstShow || !n || n.hidden) return;
+        window.__restoreFirstShow = { head: (document.getElementById('community-restore-head') || {}).textContent || '',
+          row: Boolean(document.getElementById('community-restart-row') && !document.getElementById('community-restart-row').hidden) };
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    });
     const rPuts = [];
     await p10.route(ROUTE, (route) => {
       const req = route.request();
@@ -260,6 +272,8 @@ async function run() {
     const rb = await p10.evaluate(() => { const b = document.getElementById('community-restart'); const row = document.getElementById('community-restart-row'); const box = b && b.getBoundingClientRect(); return { rowHidden: row ? row.hidden : null, seen: Boolean(box && box.width > 0 && box.height > 0), label: b ? b.textContent : '' }; });
     const r0 = await readRow(p10);
     check('RESTORE: the sentence shows in its own notice, directly under the switch (#10523)', r0.restoreShown && r0.restore === RESTORE && r0.restoreAfterSwitch, JSON.stringify(r0));
+    const firstShow = await p10.evaluate(() => window.__restoreFirstShow);
+    check('RESTORE: when the notice first shows, its words and Start again are already in it (#10523 review 2)', Boolean(firstShow && firstShow.head === RESTORE_HEAD && firstShow.row === true), JSON.stringify(firstShow));
     check('RESTORE: the live region is the never-hidden wrapper, and the error line sits outside the notice (#10523 review 1)', r0.restoreRegion === true, JSON.stringify(r0.restoreRegion));
     check('RESTORE: its first sentence is the bold head (#10523)', r0.restoreHead === RESTORE_HEAD && r0.restoreHeadBold, JSON.stringify(r0.restoreHead));
     check('RESTORE: the head and the body are the section text size, not larger (#10523)', Boolean(r0.restoreSizes.section) && r0.restoreSizes.head === r0.restoreSizes.section && r0.restoreSizes.body === r0.restoreSizes.section, JSON.stringify(r0.restoreSizes));
