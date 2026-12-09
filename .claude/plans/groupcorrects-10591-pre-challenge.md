@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: groupcorrects-10591
-diff_hash: 7daae72654d419c3744470111b7738141175d8b590aa045aedbe882ad9b3a2cf
+diff_hash: c4e802e7ca283f75f0b1662437ba4f3a5c9d3e7a067d973bb1fb6528fc0a10a3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T17:15:51Z
+timestamp: 2026-12-09T17:54:15Z
 iterations: 6
 converged: true
 ---
@@ -97,3 +97,5 @@ iteration 1, 2 after iteration 2, 1 each after iterations 3 and 5).
 - Engine, route and CLI coverage; the CLI never keeps a correction in the outbox and never re-asks without a send id.
 
 Validation 6 on c7a3a92868 (final HEAD): 6250 pass, 0 fail, hash 137adba9c5c1.
+
+Restamped 2026-12-09T17:54:15Z: rebased onto groupstatus-10591 f09095e05e after #10597 merged; own patch id 5b9acbf8cab9 unchanged.
