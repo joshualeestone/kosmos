@@ -249,7 +249,7 @@ test('#8202 Windows (review 3): parts follow the board on who reported finished;
   const a = tasks.create(paused, { sentence: 'Waiting' }).number;
   const b = tasks.create(paused, { sentence: 'Delivered' }).number;
   projects.mutate(paused, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === b ? { ...x, builtAt: BUILT_AT } : x)) }));
-  assert.match((await win(['task', 'show', paused, String(a)])).out, /^State: on hold \(its project is paused\)$/m);
+  assert.match((await win(['task', 'show', paused, String(a)])).out, /^State: project paused: it waits for its project to be resumed$/m);
   assert.match((await win(['task', 'show', paused, String(b)])).out, /^State: built \(its project is paused\)$/m);
 });
 

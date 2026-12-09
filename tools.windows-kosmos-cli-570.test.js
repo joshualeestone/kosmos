@@ -700,7 +700,7 @@ test('#4771 task hold / unhold: POST .../task/<n>/hold with {onHold} and the boa
   assert.equal(list.code, 0, list.err);
   const lines = list.out.split('\n');
   assert.ok(lines.includes('[1] [on hold] held itself'), list.out);
-  assert.ok(lines.includes('[2] [on hold] in a paused project'), list.out);
+  assert.ok(lines.includes('[2] [project paused] in a paused project')   /* kosmos#10625: the pause, not a hold of its own */, list.out);
   assert.ok(lines.includes('[3] real work'), 'control: a task not held is marked: ' + list.out);
   assert.ok(lines.includes('[4] [done] finished while held'), list.out);
   // Help: --clear stays under task built, where it belongs.

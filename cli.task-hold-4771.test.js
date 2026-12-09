@@ -96,7 +96,7 @@ test('#4771 Mac CLI: task list marks held work "[on hold]"; a plain task is the 
     assert.equal(r.code, 0, r.stdout + r.stderr);
     const lines = r.stdout.split('\n');
     assert.ok(lines.includes('[1] [on hold] held itself'), r.stdout);
-    assert.ok(lines.includes('[2] [on hold] in a paused project'), r.stdout);
+    assert.ok(lines.includes('[2] [project paused] in a paused project')   /* kosmos#10625: the pause, not a hold of its own */, r.stdout);
     assert.ok(lines.includes('[3] real work'), 'control: a task not held is marked: ' + r.stdout);
     assert.ok(lines.includes('[4] [done] finished while held'), r.stdout);
   });

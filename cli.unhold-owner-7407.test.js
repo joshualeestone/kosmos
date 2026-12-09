@@ -192,7 +192,7 @@ test('#7407 review 1: no agent that takes work here, a paused project, or a pare
   try {
     if (projects.isPaused(projectNow())) {
       const next = await unholdNext(paused);
-      assert.match(next, /^Nobody is on it\. The project is paused; when it is resumed, Kosmos will give it to a free agent on the project in its turn \(soonest due first, then oldest\)\. To choose who, assign it now\.$/, next);
+      assert.match(next, /^Nobody is on it\. The project is paused; when it is resumed, Kosmos will give it to a free agent on the project in its turn \(soonest due first, then oldest\)\. Task lists show it as \[project paused\], not on hold\. To choose who, assign it now\.$/, next);
     } else {
       assert.fail('setup: could not pause the project with paused: true; find the field projects.isPaused reads');
     }
@@ -212,6 +212,23 @@ test('#7407 review 1: with failover on, "stays with" says a limited holder\'s pa
   } finally {
     assignerSetting.setFailover && assignerSetting.setFailover(was.failover === true);
   }
+});
+
+/* kosmos#10625 (feedback, 0.8.55): a hold taken off a task in a paused project. Two agents read the task list's mark as
+   the hold coming back, because the answer said nothing of the pause when someone held the task. Every answer for a
+   paused project names the pause and how the list shows it; CONTROL: the same task in a running project does not. */
+test('#10625: taking a hold off in a paused project names the pause and the list mark; a running project does not', async () => {
+  const n = make('held by otto, paused', 'otto');
+  projects.mutate(projectId, (p) => ({ ...p, paused: true }));
+  try {
+    assert.ok(projects.isPaused(projectNow()), 'setup: the project is paused');
+    const next = await unholdNext(n);
+    assert.equal(next, 'Its project is paused, so nothing moves on it until the project is resumed. Task lists show it as [project paused], not on hold. It stays with otto.');
+    assert.equal(taskOf(n).onHold === true, false, 'the hold really came off: the pause is all that holds it');
+  } finally {
+    projects.mutate(projectId, (p) => { const q = { ...p }; delete q.paused; return q; });
+  }
+  assert.equal(await unholdNext(n), 'It stays with otto.', 'CONTROL: resumed, nothing about a pause');
 });
 
 test('#7407 review 2: one agent, a subset, archived, a paused project nobody could take, a running-roster check, and failover only where it moves work', async () => {

@@ -9087,7 +9087,29 @@ function watchSlowRequest(req, res, pathname, opts) {
    quote, so the Mac CLI's sed read prints it whole). Taking a task off hold never changes who is on it: the people on
    it keep it. One nobody is on is handed to the next idle agent on the project when the Assigner is on (a user saw an
    unrelated agent get one and did not know why), so that is said, and so is how to choose instead. */
+/* kosmos#10625 (feedback, 0.8.55): taking a hold off a task in a paused project worked, and the answer read as if the
+   task could now move; the task list still marked it held (by the pause), so two agents took it for the hold coming
+   back. Every answer for a paused project now names the pause first (or keeps its own words when they already do) and
+   says how the list shows it. A closed task, or one whose project cannot be read, still says nothing, as before. */
+const UNHOLD_PAUSED = 'Its project is paused, so nothing moves on it until the project is resumed.';
+const UNHOLD_PAUSED_LIST = 'Task lists show it as [project paused], not on hold.';
 function unholdNext(projectId, t, rosterOf) {
+  const said = unholdNextWords(projectId, t, rosterOf);
+  try {
+    if (tasks.progressOf(t).closed) return said;
+    const p = projects.readAll().find((x) => x && x.id === projectId);
+    if (!p || !projects.isPaused(p)) return said;
+    /* A sentence that already names the pause keeps its own words and gains only how the list shows it, before its
+       closing "To choose who, assign it now." when it has one: both CLIs print the assign command only when the answer
+       ends with that sentence (install/kosmos's case, the Windows CLI's endsWith). */
+    if (/\bproject is paused\b/.test(said)) {
+      const ASSIGN = ' To choose who, assign it now.';
+      return said.endsWith(ASSIGN) ? said.slice(0, -ASSIGN.length) + ' ' + UNHOLD_PAUSED_LIST + ASSIGN : said + ' ' + UNHOLD_PAUSED_LIST;
+    }
+    return [UNHOLD_PAUSED, UNHOLD_PAUSED_LIST, said].filter(Boolean).join(' ');
+  } catch { return said; }
+}
+function unholdNextWords(projectId, t, rosterOf) {
   /* Review 1: everything here runs after the unhold is recorded, so nothing in it may turn a done unhold into a
      refusal: any failure says nothing (the CLIs print nothing for an empty next). */
   try {

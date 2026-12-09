@@ -188,7 +188,8 @@ const parkedMarks = (out, since = ' since [^\\]]+') => {
   // which runs with no engine folder and so pins install/kosmos's fallback tag. cli.task-list-minebuilt-10425 pins the Mac time.
   assert.match(l('pbuilt'), new RegExp('^\\[\\d+\\] \\[built' + since + '\\] \\[project paused\\] '), out);
   assert.doesNotMatch(l('pbuilt'), /\[on hold\]/, out);
-  assert.match(l('popen'), /^\[\d+\] \[on hold\] /, out);
+  // kosmos#10625: not on hold itself, so it says what holds it (it still groups as held).
+  assert.match(l('popen'), /^\[\d+\] \[project paused\] /, out);
   assert.match(l('pheld'), new RegExp('^\\[\\d+\\] \\[on hold\\] \\[built' + since + '\\] '), out);
   assert.doesNotMatch(l('pheld'), /\[project paused\]/, out);
 };
