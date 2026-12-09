@@ -64,3 +64,9 @@ project target opens the room. Each guard perturbed.
 ## Review round 4 decisions
 - The same id twice in one list is one notice.
 - A click for a project this page does not know reads the projects once more and retries on the next poll, then drops.
+
+## Review round 5 decisions
+- Settings copy: the switch's label and hint now name project posts, needs-you and ready work, and say a click opens
+  the conversation or project. Reversible wording, my call.
+- The unknown-project retry waits for its own projects read to land (held.read), not any earlier read.
+- Not changed: two roster names equal under the board's file key open whichever comes first (no real fleet has two).

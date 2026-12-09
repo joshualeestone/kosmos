@@ -2683,8 +2683,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
     }
 
-    /// kosmos#9827: the ONE place Kosmos posts a notification (#4382 counts it): an agent's message, or the
-    /// Settings box's test notice. An update offer never comes here.
+    /// kosmos#9827: the ONE place Kosmos posts a notification (#4382 counts it): an agent's message, a project
+    /// post, a needs-you item or ready work (kosmos#10611), or the Settings box's test notice. An update offer never comes here.
     private func addMacNotification(_ req: UNNotificationRequest, done: @escaping (Error?) -> Void) {
         UNUserNotificationCenter.current().add(req) { err in done(err) }
     }
@@ -2694,7 +2694,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         content.title = notice.title
         /* The page's own pop already rings for a new agent message (it follows Kosmos's Sounds switch and Do Not
            Disturb), except for the agent left open in the window; for that one the page says ring, and the notice rings
-           instead, so one message rings once. */
+           instead, so one message rings once. For a project post, a needs-you item or ready work the page decides the same
+           way (web/index.html macNoticeListRings). */
         if notice.ring { content.sound = .default }
         content.threadIdentifier = notice.session
         content.userInfo = ["session": notice.session, "origin": origin]
