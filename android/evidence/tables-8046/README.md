@@ -1,8 +1,9 @@
 # tables-8046: Markdown tables and italics in the chat bubbles (kosmos#8046 slice H)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture's
-`tables` show. Built at 41da491fda (on android-shell-8046 at 92c49856f6; Gradle 885/0). `run.sh <output folder>`
-retakes every shot and checks each answer against the expected one (CHECKS_WRONG, a missing dump counted wrong).
+`tables`, `tablesending` and `bigtable` shows. Built at 812e6bf913 (on android-shell-8046 at f5af530cba, Johnny's
+#10492; Gradle 893/0). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
+(CHECKS_WRONG, a missing dump counted wrong).
 
 | Shot | What it shows |
 |---|---|
@@ -10,11 +11,23 @@ retakes every shot and checks each answer against the expected one (CHECKS_WRONG
 | tables-scrolled.png | The wide table after a sideways swipe: the bubble stays put, the table moves inside it |
 | dark-tables.png | Dark mode |
 | large-tables.png | Text at 1.5x: the cap and floors grow with it |
+| tablesending.png | A table message still sending (faded, under the failed one) |
+| bigtable.png | The last of six maximum-size tables (10,000 characters each, about sixty links each), scrolled to its end |
 
-Checks, all as expected (CHECKS_WRONG 0, FATAL EXCEPTION 0): TalkBack's words for each table bubble are its rows
-("Table: Draft, Pages, Ready. Draft: Short, Pages: 2, Ready: yes. ..."), on one node that starts with who and when
-("Dana, 4:40 AM: ..."); no pipe or Markdown mark is read; the wide bubble stays within 78% of the screen; the same
-swipe moves the wide table and not the narrow one (pixels compared inside the bubble only).
+Checks, all as expected (CHECKS_WRONG 0, FATAL EXCEPTION 0):
+- TalkBack's words for each table bubble are its rows ("Table: Draft, Pages, Ready. Draft: Short, Pages: 2, Ready:
+  yes. ..."), on one node that starts with who and when ("Dana, 4:40 AM: ..."); no pipe or Markdown mark is read.
+- The wide bubble stays within 78% of the screen; the same swipe moves the wide table and not the narrow one (pixels
+  compared inside the bubble only).
+- A table message still sending is one stop: its words are on the long-pressable row (on Compose's stand-in child of
+  exactly the row's bounds, which TalkBack reads as the row's).
+- Six maximum-size tables add 20 ms to the first draw over the two small tables (742 against 722 ms, fastest of three
+  launches each; the limit is 500). Scrolling through them and back: 628 frames, 50th percentile 22 ms, 90th 34 ms.
+  They hold about sixty links each, more than Android's 31 custom actions for one element: no crash (the run at
+  123d5fce3b crashed at exactly 32).
 
-Not seen: TalkBack switched on (the words and the single stop are read from the layout dump), a real phone, a table
-message still sending (its link actions are unit-tested through the link list).
+The italics check reads only that the marks are gone from the words; that they are drawn slanted is in the shots.
+
+Not seen: TalkBack switched on (the words and the single stop are read from the layout dump), a real phone, custom
+actions (a layout dump does not list them: the link actions are unit-tested through ChatMarkdown.tableMessageLinks
+and linkRoom).

@@ -66,6 +66,8 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 
 ## Verified
 
+- The entries up to 41da491fda below were made before the squash onto f5af530cba (Johnny's #10492): those shas are not
+  in this branch; they record how the code got here. What holds for this branch is the last entry.
 - At 24f1d1d386 (before the rebase): Gradle 884/0; device CHECKS_WRONG 0, FATAL 0, but the shots showed words split
   inside narrowed columns ("Sectio n", "Tuesda y"). A diagnostic run logged the widths: those columns were at their own
   natural width (72.8 and 77.0 dp), not narrowed, so a cell laid out at exactly its intrinsic width wrapped its last
@@ -81,6 +83,20 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
   stops on it by rule; the device script counts a missing dump as wrong and never reads an earlier run's) at
   41da491fda: Gradle 885/0; device CHECKS_WRONG 0, FATAL 0; shots in android/evidence/tables-8046. Review loop: 4
   rounds, converged (round 4 NITs only).
+- Squashed onto android-shell-8046 at f5af530cba (Johnny's #10492) as e2e3948ace (old tip 459fc38d49), then review
+  rounds 5 to 11 and three device runs: at 5a43fe3590 the six maximum-size tables crashed the app (32 custom actions)
+  and the sending table's words sat on a child; at 123d5fce3b it still crashed (Compose throws at 32, not past it); at
+  e9d473ab0f no crash, the sending table right, and the big-table checks wrong only because the fixture's long line
+  hid the tables.
+- At 812e6bf913: Gradle 893/0; device CHECKS_WRONG 0, FATAL 0 (every check above, plus the sending table on its row's
+  stop, and six maximum-size tables adding 20 ms to the first draw, 742 against 722 ms; scrolling 50th percentile
+  22 ms, 90th 34 ms); shots in android/evidence/tables-8046.
+- Review loop: 11 rounds, converged: false. Splinter's cap is 8 (m8970); rounds 9 to 11 ran only while the device
+  crash (32 custom actions) was open, and round 11 found nothing new in the code. Deferred: no automated test of the
+  table bubble's semantics tree (round 8: only the device dumps check it; a Robolectric compose test is the follow-up);
+  row height from minIntrinsicHeight (round 2: measured at the width it is laid out at, no clipping in the 1.5x shots);
+  NITs (an unpaired backtick inside an italic keeps it literal; scroll state resets when a row leaves the list; no
+  scroll indicator on a wide table, where the iPhone flashes one; `__init__.py` draws bold "init", as on the board).
 - Held local on 2026-12-08 at a35f68a33b by Liu Kang's order (m9043: Johnny's filemenu-8046, then Kano's pendread,
   then this); the PR opens only after both merge into android-shell-8046 and this is rebased onto them. A run recorded
   above is valid only for a sha still in this branch after that rebase.
