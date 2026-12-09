@@ -11,10 +11,15 @@ hash only), so the receiving computer ended the hand-over as failed after its ho
   names. Backups and an unanswered grant are unchanged.
 - engine/handoversend.js: such a failure keeps the manifest (send-<id>.manifest, send-<id>.resend.json under
   <store.ROOT>/handover) instead of a final or a new try; a `packed` part with a kept manifest for the same key
-  (seal_pub and agents) gets the same bytes again through backupupload.uploadManifest, every SOFT_RETRY_MS, at most
-  MAX_RESEND (3) times: inside the receiver's MISSING_GRACE_MS (an hour). A final refusal or the last failed send
-  ends it with "the last part of the pack could not be sent", and the receiver ends the hand-over at its hour as
-  before. The sweep removes the kept files with the decision file; a changed part drops them.
+  (seal_pub and agents) in `packed` or `receiving` gets the same bytes again through backupupload.uploadManifest:
+  first at the next tick, then every SOFT_RETRY_MS (the last send's time kept on disk, so a restart does not send
+  early), for as long as Kosmos+ lists the part, MAX_RESEND (6) as a backstop. The real end is the receiver's
+  MISSING_GRACE_MS hour from ITS first look; after it the part is no longer listed. A 412 means the earlier upload
+  landed (write-once key, this hash only): done. A final refusal or the backstop ends it with "the last part of the
+  pack could not be sent" (kept on disk for the notice across a restart). No resend without a bucket. The sweep
+  removes the kept files with the decision file; a changed part drops them.
+- kosmos-relay regrant-8738 (must land first): the coordinator re-grants the same manifest in `receiving` too, since
+  the successor's first read moves `packed` there whether or not the manifest landed (review 1's BLOCKER).
 
 ## Tests
 - handoversend-8710.test.js: kept and sent again with the same bytes, bucket, chunks and prefix; the wait; once only;
@@ -26,9 +31,25 @@ hash only), so the receiving computer ended the hand-over as failed after its ho
 - Perturbations: the sender's save disabled turns its 3 new tests red; the snapshot's resend disabled turns its test red.
 
 ## Weakest premise
-That a manifest PUT that "failed" did not in fact land: if it did, the second send is answered `present` by the
-uploader (ok), so that case also ends right; measured only through the stub's 412 arm, not real S3 (the #8710 drill
-covers the 412 on real S3).
+That the receiver's hour is enough: an upload that takes long to fail leaves fewer sends inside it. And the 412 arm
+is measured through a stub only (the #8710 drill measures S3's 412 on a second PUT of the same key).
 
 ## Left on the card
 The pack index (whole pack per try) and folderBytes yielding.
+
+## Review 1 (Opus): 1 BLOCKER, 3 WARNING, 3 NIT
+- [BLOCKER] the successor's first read moves packed to receiving, and the re-grant was packed-only: FIXED, relay regrant-8738 and the sender sends in receiving, first at the next tick.
+- [WARNING] a resend after a PUT that did land got 412 and failed: FIXED, httpStatus on the refusal, 412 is done.
+- [WARNING] otherBucket returned a resend with no bucket: FIXED, none then, and saveResend checks its fields.
+- [WARNING] the 192 MiB manifest was read every tick: FIXED, the record first, the bytes only when due.
+- [NIT] the give-up was memory only: FIXED, kept on disk for the notice.
+- [NIT] saving blocks the tick: LEFT, once per failed upload, as the snapshot's own writes.
+- [NIT] tests did not model the receiver's read: FIXED, receiving and 412 arms.
+
+## Review 2 (Sonnet, both repos): no BLOCKER
+- [WARNING] relay test: assert_eq!(bool, false) fails clippy -D warnings: FIXED, codes asserted.
+- [WARNING] the sender's 3 sends could fall past the receiver's hour: FIXED, sends while listed, backstop 6.
+- [NIT] after-done and other-size arms passed on any non-2xx: FIXED, codes asserted.
+- [NIT] retryLater counts toward the backstop: LEFT, the receiver's hour bounds it anyway.
+- [NIT] a restart sent at once: FIXED, the last send's time kept on disk.
+- [NIT] a due resend delays other parts' packing by one tick: LEFT, one leaving computer has one part in practice.

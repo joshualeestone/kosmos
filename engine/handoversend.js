@@ -68,9 +68,11 @@
  * snapshot hands it back as `resend`) in <store.ROOT>/handover/send-<id>.manifest, with what it names in
  * send-<id>.resend.json, and sends the same bytes again (the same hash, which the coordinator re-grants in `packed` and,
  * since kosmos-relay's regrant-8738, in `receiving`, where the successor's first look moves it) at the next tick, then
- * every SOFT_RETRY_MS, MAX_RESEND times in all: inside the receiving computer's MISSING_GRACE_MS (an hour), after which
- * it ends a hand-over whose manifest is still missing as failed (done {ok:false}), so the company can start again. A
- * 412 on a send means the earlier upload did land (the key is write-once and granted for this hash only): done.
+ * every SOFT_RETRY_MS (kept on disk, so a restart does not send early), for as long as Kosmos+ lists the part, with
+ * MAX_RESEND sends as a backstop. The receiving computer ends a hand-over whose manifest is still missing after its
+ * MISSING_GRACE_MS (an hour from ITS first look, which this computer cannot see) as failed (done {ok:false}), so the
+ * company can start again; then the part is no longer listed and nothing more is sent. A 412 on a send means the
+ * earlier upload did land (the key is write-once and granted for this hash only): done.
  */
 const fs = require('fs');
 const path = require('path');
@@ -86,7 +88,8 @@ const SOFT_RETRY_MS = 15 * 60 * 1000;   // a retryLater (a network refusal, a qu
 const MAX_SOFT = 24;                     // ... and this many in a row (six hours) is final
 const MAX_TIE_SOFT = 96;                 // kosmos#8733: the key check's waits (an enrolment two admins finish): a day
 const MAX_PACK_BYTES = 500 * 1024 * 1024;   // kosmos-relay handover.rs MAX_PACK_BYTES
-const MAX_RESEND = 3;                    // kosmos#8738: sends of a kept manifest, SOFT_RETRY_MS apart (inside the receiver's hour)
+const MAX_RESEND = 6;                    // kosmos#8738: a backstop on sends of a kept manifest, SOFT_RETRY_MS apart; the real end
+                                         // is the receiver's hour (the coordinator then no longer lists the part)
 /* What this computer decided about one part (attempts, the retryLater run, a final reason, and the part it was decided
    for), kept in
    <store.ROOT>/handover/send-<id>.json so a restart neither forgets a final decision nor resets the ceiling. */
@@ -348,6 +351,8 @@ async function tick(state, deps) {
       }
       if (kept.key !== key) { dropResend(part.id, d.root); continue; }   // another part under the same id: never its manifest
       if ((state.retryAt.get(part.id) || 0) > now) continue;
+      // The last send's time, kept on disk: a restart waits out the rest of SOFT_RETRY_MS rather than spend a send.
+      if (kept.tries > 0 && Number.isSafeInteger(kept.at) && kept.at <= now && now - kept.at < SOFT_RETRY_MS) { state.retryAt.set(part.id, kept.at + SOFT_RETRY_MS); continue; }
       const bytes = readResendBytes(part.id, d.root);
       if (!bytes) { dropResend(part.id, d.root); continue; }
       const put = d.uploadManifest || require('./backupupload').uploadManifest;
@@ -369,7 +374,7 @@ async function tick(state, deps) {
         state.failed.set(part.id, { key, because, stopped: true });
         writeSend(part.id, d.root, Object.assign({}, readSend(part.id, d.root), { key, final: because, stopped: true }));
       } else {
-        saveResend(part.id, d.root, { key, bucket: kept.bucket, chunks: kept.chunks, tries });
+        saveResend(part.id, d.root, { key, bucket: kept.bucket, chunks: kept.chunks, tries, at: now });
         state.retryAt.set(part.id, now + SOFT_RETRY_MS);
       }
       return { ok: false, id: part.id, because: (r && r.because) || 'the manifest could not be sent again' };   // one send per tick
