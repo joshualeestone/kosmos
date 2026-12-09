@@ -80,6 +80,19 @@ test('kosmos#10274: a subfolder Kosmos cannot open is named on the list, at its 
   assert.notEqual(open.stamp, shut, 'the stamp moved, so a page that polls repaints when the folder opens');
 });
 
+test('kosmos#10274 review 1: an EMPTY unreadable folder moves the stamp when it opens (no file changes, only the note)', { skip: SKIP }, async () => {
+  const EMPTY = path.join(FOLDER, 'emptyshut');
+  fs.mkdirSync(EMPTY);
+  fs.chmodSync(EMPTY, 0o000);
+  let shut;
+  try { shut = await docs('?limit=500'); } finally { fs.chmodSync(EMPTY, 0o755); }
+  assert.deepEqual(shut.unreadFolders, ['emptyshut']);
+  const open = await docs('?limit=500');
+  assert.deepEqual(open.names, shut.names, 'the test made what it meant to: the files are the same both ways');
+  assert.notEqual(open.stamp, shut.stamp, 'only the note changed, and the stamp still moved, so the page repaints it away');
+  fs.rmdirSync(EMPTY);
+});
+
 test('kosmos#10274: the project tile (no ?limit=) names it too', { skip: SKIP }, async () => {
   fs.chmodSync(LOCKED, 0o000);
   let body;
@@ -88,9 +101,9 @@ test('kosmos#10274: the project tile (no ?limit=) names it too', { skip: SKIP },
   assert.equal(body.unreadFolderCount, 1);
 });
 
-test('kosmos#10274: a folder that is gone between being met and opened is not called unreadable', { skip: SKIP }, () => {
-  /* The ENOENT arm, made in the engine itself: opendirSync fails once with ENOENT for the one folder. CONTROL: the
-     same failure with EACCES is named. */
+test('kosmos#10274: only a permission refusal is named; a gone, passing or I/O failure is not', { skip: SKIP }, () => {
+  /* Made in the engine itself: opendirSync fails for the one folder with a chosen code. CONTROL: EACCES and EPERM, the
+     two the page's sentence (its permissions) is true of, are named. */
   const real = fs.opendirSync;
   const run = (code) => {
     fs.opendirSync = function (p, ...rest) {
@@ -100,7 +113,7 @@ test('kosmos#10274: a folder that is gone between being met and opened is not ca
     try { return projects.listFiles(FOLDER, 500); } finally { fs.opendirSync = real; }
   };
   assert.equal(run('ENOENT').unreadFolders, undefined, 'a vanished folder is gone, not unreadable');
-  assert.equal(run('ENOTDIR').unreadFolders, undefined);
+  for (const code of ['ENOTDIR', 'EMFILE', 'EAGAIN', 'EIO']) assert.equal(run(code).unreadFolders, undefined, code + ' is not a permission');
   assert.deepEqual(run('EACCES').unreadFolders, ['locked'], 'CONTROL: a refused folder is named');
   assert.deepEqual(run('EPERM').unreadFolders, ['locked']);
 });
