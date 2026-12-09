@@ -338,7 +338,7 @@ function stateWords(x) {
   }
   if (x.builtAt) return 'built' + builtWaitsWords(x) + (x.projectPaused === true ? ' (its project is paused)' : '');
   /* kosmos#10625: the task itself is not on hold (taking a hold off leaves it here), so say what holds it. */
-  if (x.projectPaused === true) return 'project paused: it waits for its project to be resumed';
+  if (x.projectPaused === true) return 'waiting for its project to be resumed (not on hold itself)';
   return 'open';
 }
 /**

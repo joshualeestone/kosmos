@@ -192,7 +192,7 @@ test('#7407 review 1: no agent that takes work here, a paused project, or a pare
   try {
     if (projects.isPaused(projectNow())) {
       const next = await unholdNext(paused);
-      assert.match(next, /^Nobody is on it\. The project is paused; when it is resumed, Kosmos will give it to a free agent on the project in its turn \(soonest due first, then oldest\)\. Task lists show it as \[project paused\], not on hold\. To choose who, assign it now\.$/, next);
+      assert.match(next, /^Nobody is on it\. The project is paused; when it is resumed, Kosmos will give it to a free agent on the project in its turn \(soonest due first, then oldest\)\. Task lists mark it \[project paused\], not \[on hold\]\. To choose who, assign it now\.$/, next);
     } else {
       assert.fail('setup: could not pause the project with paused: true; find the field projects.isPaused reads');
     }
@@ -223,7 +223,7 @@ test('#10625: taking a hold off in a paused project names the pause and the list
   try {
     assert.ok(projects.isPaused(projectNow()), 'setup: the project is paused');
     const next = await unholdNext(n);
-    assert.equal(next, 'Its project is paused, so nothing moves on it until the project is resumed. Task lists show it as [project paused], not on hold. It stays with otto.');
+    assert.equal(next, 'Its project is paused, so Kosmos will not nudge anyone about it or hand it out until the project is resumed. Task lists mark it [project paused], not [on hold]. It stays with otto.');
     assert.equal(taskOf(n).onHold === true, false, 'the hold really came off: the pause is all that holds it');
   } finally {
     projects.mutate(projectId, (p) => { const q = { ...p }; delete q.paused; return q; });

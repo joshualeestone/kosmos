@@ -12,9 +12,9 @@ held the task, the Assigner was off, and so on. So the list showed "[on hold]" r
 ## Finished looks like
 - `kosmos task list` marks a task held only by its paused project "[project paused]" (both CLIs), as built work in a
   paused project already is; a task's own hold stays "[on hold]". It still groups as held.
-- `kosmos task show` says "project paused: it waits for its project to be resumed" for such a task.
-- `kosmos task unhold` in a paused project always says "Its project is paused, so nothing moves on it until the project
-  is resumed. Task lists show it as [project paused], not on hold." before the rest (or, where the board's sentence
+- `kosmos task show` says "waiting for its project to be resumed (not on hold itself)" for such a task.
+- `kosmos task unhold` in a paused project always says "Its project is paused, so Kosmos will not nudge anyone about it
+  or hand it out until the project is resumed. Task lists mark it [project paused], not [on hold]." before the rest (or, where the board's sentence
   already names the pause, adds only the list sentence, before "To choose who, assign it now." so the CLIs still print
   the assign command).
 
@@ -33,3 +33,19 @@ task whose stored onHold turned true again with no hold event in its activity.
 - cli.task-hold-4771 (Mac) and tools.windows-kosmos-cli-570 (Windows): "[project paused]" for the paused task, "[on
   hold]" kept for a held one. cli.task-list-state-5705, cli.task-show-8202 updated. The 128 test files that read the
   pause or hold wording all pass.
+
+#### Iteration 1 (Opus, blind, whole branch)
+- Cause confirmed: only tasks.setOnHold sets onHold true (engine/tasks.js:2020); nothing in pause or resume
+  (engine/projects.js), holdstale, the Assigner or holduntil re-applies a hold.
+- [IMPORTANT, fixed] "nothing moves on it until the project is resumed" overclaimed: a pause stops nudges and hand-outs
+  only (as iOS TaskPageLogic.swift:281 says), and beside "It stays with otto" it told the agent it could not work the
+  task. Now: "Its project is paused, so Kosmos will not nudge anyone about it or hand it out until the project is
+  resumed." The list sentence reads "Task lists mark it [project paused], not [on hold]."
+- [NIT, fixed] task show's "project paused: it waits for its project to be resumed" had two colons and two "project"s:
+  now "waiting for its project to be resumed (not on hold itself)".
+- [NIT, accepted] A built task in a paused project prints [built] before [project paused]; the sentence names the
+  paused mark, which that row also carries.
+- Checked fine: every unholdNextWords branch (no doubled pause, the assign line kept in both CLIs, no quote or
+  backslash for install/kosmos's sed, the person's hold refused before this runs); the list mark has no other reader
+  (page, iOS, agent guides, markwords).
+- Follow-on: the five affected test files pass (16, 9, 15, 69, 7).

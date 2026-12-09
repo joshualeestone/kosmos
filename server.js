@@ -9091,8 +9091,9 @@ function watchSlowRequest(req, res, pathname, opts) {
    task could now move; the task list still marked it held (by the pause), so two agents took it for the hold coming
    back. Every answer for a paused project now names the pause first (or keeps its own words when they already do) and
    says how the list shows it. A closed task, or one whose project cannot be read, still says nothing, as before. */
-const UNHOLD_PAUSED = 'Its project is paused, so nothing moves on it until the project is resumed.';
-const UNHOLD_PAUSED_LIST = 'Task lists show it as [project paused], not on hold.';
+// Review 1: a pause stops nudges and hand-outs, not the work, so it never says the task cannot move.
+const UNHOLD_PAUSED = 'Its project is paused, so Kosmos will not nudge anyone about it or hand it out until the project is resumed.';
+const UNHOLD_PAUSED_LIST = 'Task lists mark it [project paused], not [on hold].';
 function unholdNext(projectId, t, rosterOf) {
   const said = unholdNextWords(projectId, t, rosterOf);
   try {
