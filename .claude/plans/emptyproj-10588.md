@@ -84,3 +84,12 @@ send it" or not: `probe` was new. Listed as never from an agent (a Symbol, which
 22 of 22. The 33 other test files that read create.js as text: all pass. Browser checks run locally, both engines:
 guided setup 69/69, team step 407/407, marketplace 185/185, all-agents 64/64, avatar bundle 12/12, other accounts
 58/58. The whole suite runs in CI on the pull request.
+
+#### CI on PR #10593 (first run)
+- [BLOCKER] Linux 3/3 and Windows: the Meta arm asserted the Muse sentence, but Meta is offered only where
+  musestatus enables it (a Mac). On Linux and Windows the create refuses it as "pick a provider from the list", and
+  the check said the same. Fixed: the arm still requires the create's own sentence everywhere, and the Muse words only
+  where Meta is offered.
+- [BLOCKER] Windows: four arms compare with a real create that runs fake-tmux.sh by its shebang line, so it refused
+  early there. They skip on Windows under skipOnWin32's owed-arm exception, naming kosmos#10594, filed for the arms.
+- Windows shard 4: remote.win32-connector-4597 EPERM on a temp folder; not in this change and green on main 2a6801e2e.
