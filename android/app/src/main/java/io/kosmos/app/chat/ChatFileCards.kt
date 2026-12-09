@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatFiles.CardState
 
@@ -49,15 +50,18 @@ internal fun FileCards(
      *  the words bubble): each card stays its own button that opens its own file, so the menu is reached from whichever
      *  card has focus. */
     menuActions: List<CustomAccessibilityAction> = emptyList(),
+    /** What TalkBack says first on the first card, for a row with no words drawn: who sent the files and when
+     *  (Chat.filesRowSpoken). Null when the words bubble says it. */
+    lead: String? = null,
 ) {
     val states by opener.states.collectAsState()
     val notes by opener.notes.collectAsState()
     val busy = !ChatFiles.mayOpen(states)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         // Every entry draws, so a row that names one file twice still draws two cards.
-        files.forEach { f ->
+        files.forEachIndexed { i, f ->
             val state = states[f.id] ?: CardState.READY
-            FileCard(
+            FileCard(lead = if (i == 0) lead else null,
                 file = f, state = state, note = notes[f.id], here = opener.opensHere(f),
                 waiting = busy && state != CardState.LOADING, mine = mine, p = p, maxWidth = maxWidth,
                 open = { opener.open(f) }, menuActions = menuActions,
@@ -82,6 +86,7 @@ internal fun cardBadge(a: ChatFiles.Attachment): String {
 private fun FileCard(
     file: ChatFiles.Attachment, state: CardState, note: String?, here: Boolean, waiting: Boolean, mine: Boolean,
     p: ChatPalette, maxWidth: Dp, open: () -> Unit, menuActions: List<CustomAccessibilityAction> = emptyList(),
+    lead: String? = null,
 ) {
     val meta = ChatFiles.attachmentMeta(file)
     val under = when {
@@ -104,7 +109,7 @@ private fun FileCard(
             .clearAndSetSemantics {
                 // The tap is set here as well, so clearing the card's semantics never drops it.
                 if (tappable) { role = Role.Button; onClick(label = "Open") { open(); true } }
-                contentDescription = file.name + ", " + meta
+                contentDescription = Chat.fileCardSpoken(lead, file.name, meta)
                 under?.let { stateDescription = it }
                 // Set inside the cleared semantics, so clearing never drops them.
                 if (menuActions.isNotEmpty()) customActions = menuActions

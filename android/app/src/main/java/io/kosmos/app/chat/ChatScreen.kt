@@ -91,6 +91,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
@@ -1149,10 +1150,15 @@ private fun MessageRow(
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 // What it answers, on a message with files too (the iPhone's FilesBubble row, kosmos#7083). Its own TalkBack
-                // stop, as on any message here: the iPhone puts these words in the files bubble's one label, and Android's
-                // file cards have no one label (each card is its own stop).
+                // stop, as on any message here (a text row's too): the iPhone puts these words in the files bubble's one
+                // label, and Android keeps the reply line out of its files label (Chat.filesRowSpoken) as it does for text.
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 val words = ChatFiles.wordsShown(r.text, r.files)
+                // Who sent them and when, as the iPhone's files bubble label: on the words when they are drawn, else
+                // first on the first card (each card stays its own stop with its own actions; see the plan).
+                val saidAt = r.at?.let(time)
+                val spoken = remember(mine, name, saidAt, words, r.files.size, r.notSent, r.because) {
+                    Chat.filesRowSpoken(mine, name, saidAt, words, r.files.size, r.notSent, r.because) }
                 // E1's follow-up: one long-press menu for the words and the cards together, as the iPhone's FilesBubble
                 // sheet: the quick reactions and Reply on the agent's own, then Copy text of the words shown (none for files
                 // alone). A long press on a card opens the menu, never the file (longPressFirst takes the rest of the
@@ -1161,20 +1167,26 @@ private fun MessageRow(
                 CopyMenu(r.id, Chat.copyTextOfFiles(r), p, reply, react, r.reactions, atPress = true,
                     links = remember(words) { ChatMarkdown.tableMessageLinks(words) }) { actions, cardActions ->
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                        if (words.isNotEmpty()) {
-                            Bubble(words, mine, p, maxWidth, lastOfRun = false, actions = Modifier.menuActions(actions))
+                        // Words of only spaces draw no bubble (an empty one would be a stop with nothing in it).
+                        if (words.isNotBlank()) {
+                            Bubble(words, mine, p, maxWidth, lastOfRun = false,
+                                actions = Modifier.menuActions(actions), spoken = spoken)
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
-                        FileCards(r.files, files, mine, p, maxWidth, cardActions)
+                        FileCards(r.files, files, mine, p, maxWidth, cardActions, lead = if (words.isBlank()) spoken else null)
                     }
                 }
                 // Its reactions under the cards, as the iPhone's FilesBubble row (a tap toggles on the agent's own).
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
-                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp)) }
+                // Said in the label above (on the words or the first card), so not read again.
+                if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
+                    // The tag only lets a test find the cleared line; TalkBack is given nothing for it.
+                    modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { testTag = ChatFiles.timeLineTag }) }
+                // Said in the label too (the not-sent words and why), as the iPhone hides this line, so heard once.
                 r.notSent?.let { w ->
                     Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp))
+                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { testTag = ChatFiles.notSentLineTag })
                 }
             }
         }
@@ -1351,9 +1363,11 @@ private fun CopyMenu(
         }
         // A table message's links, last (after Copy text), on the element that reads its words (slice H): one action
         // that opens them all in the chat's sheet, however many there are (tablelinks-8046). Given here whatever the
-        // menu offers, so the bubble never sets actions of its own over the menu's.
+        // menu offers, so the bubble never sets actions of its own over the menu's. Card actions only for file cards
+        // ([atPress]); a text row has no cards and drops them (filemenu review NIT).
         val own = actionsOf(if (atPress) Chat.filesWordsOrder(items) else Chat.actionOrder(items))
-        content(own + linksAction(links, openLinks) { keyboard?.hide(); focusManager.clearFocus() }, actionsOf(Chat.cardItems(items)))
+        content(own + linksAction(links, openLinks) { keyboard?.hide(); focusManager.clearFocus() },
+            if (atPress) actionsOf(Chat.cardItems(items)) else emptyList())
         // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         if (offered) {
             val shownMenu: @Composable () -> Unit = {

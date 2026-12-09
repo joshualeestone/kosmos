@@ -391,4 +391,52 @@ class ChatLogicTest {
         assertEquals(Chat.bubbleSpoken(true, "Dana", "4:02 AM", "**Thanks**"),
             Chat.pendingSpoken(p.copy(state = Chat.PendingState.Taken), time))
     }
+
+    // kosmos#8046 (the bubble read's follow-up): the iPhone's Board.filesRowSpoken shape for a message with files.
+    @Test fun filesRowSpokenSaysWhoWhenTheWordsAndHowManyFiles() {
+        assertEquals("Dana, 3:14 AM: Draft ready, 2 files", Chat.filesRowSpoken(false, "Dana", "3:14 AM", "Draft ready", 2, null))
+        assertEquals("You, 9:00 AM: 1 file", Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, null))
+        // The iPhone keeps the colon with no words; so does this.
+        assertEquals("Dana: 3 files", Chat.filesRowSpoken(false, "Dana", null, "  ", 3, null))
+        // The words as drawn, marks off, as bubbleSpoken reads them.
+        assertEquals("Dana: see the notes, 1 file", Chat.filesRowSpoken(false, "Dana", null, "see [the notes](https://example.com/n)", 1, null))
+        // A row that did not send says so, lowercased, as the iPhone.
+        assertEquals("You, 9:00 AM: 1 file, not sent", Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, "Not sent"))
+        // Words and not sent together, with the reason after it (the line under the cards is then not read).
+        assertEquals("You: hi, 1 file, message failed to deliver. The agent is offline",
+            Chat.filesRowSpoken(true, "Dana", null, "hi", 1, Chat.failedWords, "The agent is offline"))
+        // A reason with nothing not sent is not said (review round 3).
+        assertEquals("Dana: 1 file", Chat.filesRowSpoken(false, "Dana", null, "", 1, null, "The agent is offline"))
+        // Words that end in a stop take no comma after it, and a blank reason is not said (review 5).
+        assertEquals("Dana: Can you check these? 2 files", Chat.filesRowSpoken(false, "Dana", null, "Can you check these? ", 2, null))
+        assertEquals("Dana: Done. 1 file", Chat.filesRowSpoken(false, "Dana", null, "Done.", 1, null))
+        assertEquals("You: 1 file, not sent", Chat.filesRowSpoken(true, "Dana", null, "", 1, "Not sent", "  "))
+        // An ellipsis or a stop inside a closing quote counts as a stop too (review 6).
+        assertEquals("Dana: Wait\u2026 1 file", Chat.filesRowSpoken(false, "Dana", null, "Wait\u2026", 1, null))
+        assertEquals("Dana: He said \"ok.\" 1 file", Chat.filesRowSpoken(false, "Dana", null, "He said \"ok.\"", 1, null))
+        assertEquals("You: Done. 1 file, not sent. Offline",
+            Chat.filesRowSpoken(true, "Dana", null, "Done.", 1, "Not sent", "Offline"))
+        // A colon, semicolon or comma at the end takes no comma after it; blank not-sent words are not said (post-rebase 2).
+        assertEquals("Dana: Files below: 2 files", Chat.filesRowSpoken(false, "Dana", null, "Files below:", 2, null))
+        assertEquals("Dana: one; 1 file", Chat.filesRowSpoken(false, "Dana", null, "one;", 1, null))
+        assertEquals("You: 1 file", Chat.filesRowSpoken(true, "Dana", null, "", 1, "  ", "Offline"))
+        // A table above the cards is read by its rows, the same words its bubble's label says (slice H).
+        val table = "| a |\n|---|\n| 1 |"
+        assertEquals("Dana: Table: a. a: 1, 1 file", Chat.filesRowSpoken(false, "Dana", null, table, 1, null))
+        assertEquals(Chat.bubbleSpoken(false, "Dana", null, table) + ", 1 file", Chat.filesRowSpoken(false, "Dana", null, table, 1, null))
+    }
+
+    // fileslabel review 4: the first card says the message's label before its own words, with one stop between.
+    @Test fun fileCardSpokenPutsTheLabelFirstWithOneStop() {
+        assertEquals("notes.pdf, PDF 2 MB", Chat.fileCardSpoken(null, "notes.pdf", "PDF 2 MB"))
+        assertEquals("Dana: 1 file. notes.pdf, PDF 2 MB", Chat.fileCardSpoken("Dana: 1 file", "notes.pdf", "PDF 2 MB"))
+        assertEquals("You: 1 file, not sent. Offline. notes.pdf, PDF 2 MB",
+            Chat.fileCardSpoken("You: 1 file, not sent. Offline.", "notes.pdf", "PDF 2 MB"))
+        assertEquals("You: 1 file, not sent. Offline! notes.pdf, PDF 2 MB",
+            Chat.fileCardSpoken("You: 1 file, not sent. Offline! ", "notes.pdf", "PDF 2 MB"))
+        assertEquals("notes.pdf, PDF 2 MB", Chat.fileCardSpoken("  ", "notes.pdf", "PDF 2 MB"))
+        // As the screen composes them: the files label of a message with no words, then the first card (review 6).
+        assertEquals("You, 9:00 AM: 1 file, not sent. Offline. notes.pdf, PDF 2 MB",
+            Chat.fileCardSpoken(Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, "Not sent", "Offline."), "notes.pdf", "PDF 2 MB"))
+    }
 }

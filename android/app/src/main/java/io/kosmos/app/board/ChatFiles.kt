@@ -112,6 +112,10 @@ object ChatFiles {
         listOf(fileWord(a.type, a.name, a.kind), sizeText(a.size), if (a.incomplete) incompleteWords else "")
             .filter { it.isNotEmpty() }.joinToString(" · ")
 
+    /** Test tags for the lines under a files row's cards, which the label says and TalkBack is not given (fileslabel). */
+    const val timeLineTag = "files-time-line"
+    const val notSentLineTag = "files-not-sent-line"
+
     /** Board.wordsShown (pjWords): a post made with no words carries the file names as its text; the cards say them, so
      *  the text is not drawn too. */
     fun wordsShown(text: String, files: List<Attachment>): String =
