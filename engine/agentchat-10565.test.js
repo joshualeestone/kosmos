@@ -170,7 +170,8 @@ test('the shim cannot run (its node fails): no --settings and no --channels, and
   assert.match(r.said, /leo: its chat settings could not be worked out/, 'the failed shim was not logged');
 });
 
-test('with no permission hook to copy (a node path the hook cannot be run from), the agent\'s file holds the plugin key alone', () => {
+// On Windows the hook is the exec form, which takes any node path (agentpermission.hookEntry), so this arm cannot occur there.
+test('with no permission hook to copy (a node path the hook cannot be run from), the agent\'s file holds the plugin key alone', { skip: process.platform === 'win32' && 'on Windows every node path rides in the exec-form hook, so there is always one to copy' }, () => {
   const file = path.join(SB, 'nohook.settings.json');
   const r = chat.launchFor({ session: 'echo', home: homeWith(null), node: '/no$such/node', file });
   assert.equal(perm.settingsText({ node: '/no$such/node' }), null, 'fixture: this node path still yields a hook; the arm under test never runs');
@@ -202,7 +203,10 @@ test('an agent with its own bot on a vendor account: the -u joins the vendor arm
 });
 
 test('its own settings file cannot be written: the shared file stands in, and the shim says so for the log', () => {
-  const r = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: '/dev/null/cannot/leo.settings.json' });
+  // A folder under a plain file cannot be made on any system (/dev/null is an ordinary folder name on Windows).
+  const plain = path.join(SB, 'a-plain-file');
+  fs.writeFileSync(plain, 'x');
+  const r = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: path.join(plain, 'cannot', 'leo.settings.json') });
   assert.equal(r.settings, perm.settingsPath());
   assert.equal(r.fallback, 'write');
   const ok = chat.launchFor({ session: 'leo', home: homeWith('leo', true), file: path.join(SB, 'ok.settings.json') });
