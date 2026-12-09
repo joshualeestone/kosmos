@@ -721,3 +721,151 @@ test('kosmos#8764: the successor and the agents come from escrowd\'s record, and
     }
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
+
+test('kosmos#8738: a manifest whose grant was answered but whose upload failed is kept and sent again, the same bytes', async () => {
+  const w = world();
+  try {
+    let clock = 1000;
+    const p0 = part({ id: 'hkeep' }, 0);
+    let rowsNow = [p0];
+    const sealed = Buffer.alloc(5000, 7);
+    const chunks = [{ key: 'handover/org1/hkeep/c1', lockedUntilMs: null }];
+    const sends = [];
+    let sendAnswer = { ok: false, because: 'S3 did not answer' };
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: async () => ({ ok: false, grantSpent: true, because: 'the manifest could not be uploaded: no answer', resend: { bytes: sealed, bucket: 'b.s3.us-east-2.amazonaws.com/', chunks } }),
+      uploadManifest: async (deps, bytes, o) => { sends.push({ bytes: Buffer.from(bytes), o, mac: typeof deps.macRequest }); return sendAnswer; } });
+    const st = hs.newSendState();
+    await hs.tick(st, d);
+    assert.equal(hs.notice(st).stopped, undefined, 'not final: the manifest is kept');
+    const dir = path.join(w.base, 'data', 'handover');
+    assert.ok(fs.readFileSync(path.join(dir, 'send-hkeep.manifest')).equals(sealed));
+    // The coordinator moved the record to packed. Before SOFT_RETRY_MS nothing is sent.
+    rowsNow = [Object.assign({}, p0, { state: 'packed' })];
+    await hs.tick(st, d);
+    assert.equal(sends.length, 0, 'waits SOFT_RETRY_MS');
+    clock += hs.SOFT_RETRY_MS + 1;
+    await hs.tick(st, d);
+    assert.equal(sends.length, 1);
+    assert.ok(sends[0].bytes.equals(sealed), 'the same sealed bytes, so the same hash');
+    assert.deepEqual(sends[0].o, { bucket: 'b.s3.us-east-2.amazonaws.com/', chunks, handover: { id: 'hkeep', prefix: 'handover/org1/hkeep/' } });
+    assert.equal(sends[0].mac, 'function');
+    clock += hs.SOFT_RETRY_MS + 1;
+    sendAnswer = { ok: true, key: 'handover/org1/hkeep/manifest' };
+    const r = await hs.tick(st, d);
+    assert.equal(r.ok, true);
+    assert.equal(sends.length, 2);
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /hkeep/.test(n)), [], 'nothing kept once sent');
+    clock += hs.SOFT_RETRY_MS + 1;
+    await hs.tick(st, d);
+    assert.equal(sends.length, 2, 'sent once');
+    // CONTROL: the same failure without `resend` keeps nothing and never sends a manifest on its own.
+    const w2 = world();
+    try {
+      let rows2 = [part({ id: 'hnone' }, 0)];
+      let sent2 = 0;
+      const d2 = depsFor(w2, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rows2 } }),
+        takeSnapshot: async () => ({ ok: false, grantSpent: true, because: 'the manifest could not be uploaded: no answer' }),
+        uploadManifest: async () => { sent2++; return { ok: true }; } });
+      const s2 = hs.newSendState();
+      await hs.tick(s2, d2);
+      rows2 = [Object.assign({}, rows2[0], { state: 'packed' })];
+      clock += hs.RETRY_MS + 1;
+      await hs.tick(s2, d2);
+      assert.equal(sent2, 0);
+      assert.equal(fs.existsSync(path.join(w2.base, 'data', 'handover', 'send-hnone.manifest')), false);
+    } finally { fs.rmSync(w2.base, { recursive: true, force: true }); }
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738: a kept manifest is sent at most MAX_RESEND times, never for another part, and a final refusal ends it', async () => {
+  const w = world();
+  try {
+    let clock = 1000;
+    const p0 = part({ id: 'hgive' }, 0);
+    let rowsNow = [p0];
+    let sends = 0;
+    let answer = { ok: false, because: 'S3 did not answer' };
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: async () => ({ ok: false, grantSpent: true, because: 'no answer', resend: { bytes: Buffer.alloc(5000, 1), bucket: 'b/', chunks: [{ key: 'handover/org1/hgive/c1', lockedUntilMs: null }] } }),
+      uploadManifest: async () => { sends++; return answer; } });
+    const st = hs.newSendState();
+    await hs.tick(st, d);
+    rowsNow = [Object.assign({}, p0, { state: 'packed' })];
+    for (let i = 0; i < hs.MAX_RESEND + 2; i++) { clock += hs.SOFT_RETRY_MS + 1; await hs.tick(st, d); }
+    assert.equal(sends, hs.MAX_RESEND);
+    assert.match(hs.notice(st).stopped, /last part of the pack could not be sent/);
+    assert.equal(fs.existsSync(path.join(w.base, 'data', 'handover', 'send-hgive.manifest')), false, 'dropped once given up');
+
+    // A refusal no retry can change ends it at once.
+    const w2 = world();
+    try {
+      const q = part({ id: 'hshut' }, 0);
+      let r2 = [q];
+      let n2 = 0;
+      const d2 = Object.assign({}, depsFor(w2), { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: r2 } }),
+        takeSnapshot: d.takeSnapshot, uploadManifest: async () => { n2++; return { ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)' }; } });
+      const s2 = hs.newSendState();
+      await hs.tick(s2, d2);
+      r2 = [Object.assign({}, q, { state: 'packed' })];
+      for (let i = 0; i < 3; i++) { clock += hs.SOFT_RETRY_MS + 1; await hs.tick(s2, d2); }
+      assert.equal(n2, 1);
+      assert.match(hs.notice(s2).stopped, /last part of the pack could not be sent/);
+    } finally { fs.rmSync(w2.base, { recursive: true, force: true }); }
+
+    // A part under the same id with another key (or other agents) never gets the kept manifest.
+    const w3 = world();
+    try {
+      const q = part({ id: 'hother' }, 0);
+      let r3 = [q];
+      let n3 = 0;
+      const d3 = Object.assign({}, depsFor(w3), { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: r3 } }),
+        takeSnapshot: d.takeSnapshot, uploadManifest: async () => { n3++; return { ok: true }; } });
+      const s3 = hs.newSendState();
+      await hs.tick(s3, d3);
+      r3 = [Object.assign({}, q, { state: 'packed', seal_pub: sealPub() })];
+      clock += hs.SOFT_RETRY_MS + 1;
+      await hs.tick(s3, d3);
+      assert.equal(n3, 0);
+      assert.equal(fs.existsSync(path.join(w3.base, 'data', 'handover', 'send-hother.manifest')), false, 'dropped');
+      // CONTROL: the same key is sent.
+      const w4 = world();
+      try {
+        const q4 = part({ id: 'hsame' }, 0);
+        let r4 = [q4];
+        let n4 = 0;
+        const d4 = Object.assign({}, depsFor(w4), { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: r4 } }),
+          takeSnapshot: d.takeSnapshot, uploadManifest: async () => { n4++; return { ok: true }; } });
+        const s4 = hs.newSendState();
+        await hs.tick(s4, d4);
+        r4 = [Object.assign({}, q4, { state: 'packed' })];
+        clock += hs.SOFT_RETRY_MS + 1;
+        await hs.tick(s4, d4);
+        assert.equal(n4, 1);
+      } finally { fs.rmSync(w4.base, { recursive: true, force: true }); }
+    } finally { fs.rmSync(w3.base, { recursive: true, force: true }); }
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738: a kept manifest survives a restart, and the sweep removes it with its decision file', async () => {
+  const w = world();
+  try {
+    let clock = 1000;
+    const p0 = part({ id: 'hboot' }, 0);
+    let rowsNow = [p0];
+    let sends = 0;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: async () => ({ ok: false, grantSpent: true, because: 'no answer', resend: { bytes: Buffer.alloc(5000, 2), bucket: 'b/', chunks: [{ key: 'handover/org1/hboot/c1', lockedUntilMs: null }] } }),
+      uploadManifest: async () => { sends++; return { ok: true }; } });
+    await hs.tick(hs.newSendState(), d);
+    rowsNow = [Object.assign({}, p0, { state: 'packed' })];
+    await hs.tick(hs.newSendState(), d);   // a new state: the board restarted, so no wait is remembered
+    assert.equal(sends, 1, 'a restart sends the kept manifest');
+    const dir = path.join(w.base, 'data', 'handover');
+    for (const n of ['send-hx.json', 'send-hx.manifest', 'send-hx.resend.json', 'send-hy.manifest']) fs.writeFileSync(path.join(dir, n), 'x');
+    const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    for (const n of ['send-hx.json', 'send-hx.manifest', 'send-hx.resend.json']) fs.utimesSync(path.join(dir, n), old, old);
+    hs.sweepSends(new Set(['hy']), Date.now(), path.join(w.base, 'data'));
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /hx|hy/.test(n)).sort(), ['send-hy.manifest']);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
