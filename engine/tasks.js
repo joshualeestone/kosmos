@@ -2760,7 +2760,7 @@ function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
 const REVIEW_OUTCOMES = ['approved', 'changes', 'finding'];
 const REVIEW_SCOPE_MAX = 200;
 const REVIEW_VERSION_MAX = 120;
-function review(projectId, n, { by = null, outcome = '', note = '', scope = '', version = '', fingerprint = null } = {}) {
+function review(projectId, n, { by = null, outcome = '', note = '', scope = '', version = '', fingerprint = null, sameAgent = null } = {}) {
   const who = doneWhenSetter(by);
   if (!who || !who.trim()) throw new Error('a review names its reviewer');
   if (!REVIEW_OUTCOMES.includes(outcome)) throw new Error('the outcome is one of ' + REVIEW_OUTCOMES.join(', '));
@@ -2775,6 +2775,8 @@ function review(projectId, n, { by = null, outcome = '', note = '', scope = '', 
   if (what.length > REVIEW_SCOPE_MAX) throw new Error(`keep the scope to ${REVIEW_SCOPE_MAX} characters or fewer` + wasLong(what.length));
   if (ref.length > REVIEW_VERSION_MAX) throw new Error(`keep the version to ${REVIEW_VERSION_MAX} characters or fewer` + wasLong(ref.length));
   if (/[\r\n]/.test(what) || /[\r\n]/.test(ref)) throw new Error('the scope and the version are one line each');
+  // As setBuilt (kosmos#8067): the guide's command copied with a placeholder unfilled is no review.
+  if ([said, what, ref].some((x) => /^<[^<>]*>$/.test(x))) throw new Error('that is still the placeholder; say in your own words what you reviewed and found');
   if (fingerprint != null && !(typeof fingerprint === 'string' && FINGERPRINT_RE.test(fingerprint))) {
     throw new Error('a fingerprint is "sha256:" or "pdf-normalized:" followed by 64 lowercase hex characters');
   }
@@ -2784,7 +2786,8 @@ function review(projectId, n, { by = null, outcome = '', note = '', scope = '', 
   const task = byNumber(p, n);
   if (!task) throw new Error('there is no task by that number on this project');
   // The agent whose built mark the task carries is not a second look at that work (the latest marker, by name).
-  if (task.builtByPerson !== true && typeof task.builtBy === 'string' && task.builtBy === who) {
+  const same = typeof sameAgent === 'function' ? sameAgent : (a, b) => a === b;
+  if (task.builtByPerson !== true && typeof task.builtBy === 'string' && same(task.builtBy, who)) {
     throw new Error('you marked it built, so a review by you is not a second look; say what you found with kosmos task message');
   }
   const row = { kind: 'reviewed', by: who, outcome, ...(what ? { scope: what } : {}), ...(ref ? { version: ref } : {}),

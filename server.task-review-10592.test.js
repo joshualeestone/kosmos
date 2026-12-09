@@ -204,3 +204,32 @@ test('the agent whose built mark the task carries cannot review it (409); anothe
   const other = await review(id, n, { outcome: 'approved' }, { 'x-kosmos-agent-token': tok.leo });
   assert.equal(other.status, 200, 'CONTROL: another agent is recorded');
 });
+
+test('a reviewer named by its pane (no token) is recorded; a placeholder copied from the guide is refused', async (t) => {
+  const { id, n } = freshTask();
+  agents(t);
+  const h = { 'x-kosmos-board-token': BOARD };
+  const byPane = await review(id, n, { outcome: 'finding', note: 'the export drops a row', from_pane: 'leo-discord:0.0' }, h);
+  assert.equal(byPane.status, 200, JSON.stringify(byPane.json));
+  assert.equal(reviews(id, n).at(-1).by, 'leo', 'the pane named leo');
+  const nobody = await review(id, n, { outcome: 'finding', from_pane: 'nobody-here:9.9' }, h);
+  assert.equal(nobody.status, 403, 'CONTROL: a pane naming nobody is refused');
+  for (const field of ['note', 'scope', 'version']) {
+    const r = await review(id, n, { outcome: 'approved', [field]: '<what you reviewed>', from_pane: 'leo-discord:0.0' }, h);
+    assert.equal(r.status, 400, field + ': ' + JSON.stringify(r.json));
+    assert.match(r.json.error, /still the placeholder/);
+  }
+  const filled = await review(id, n, { outcome: 'approved', scope: '<b> tags in the export', from_pane: 'leo-discord:0.0' }, h);
+  assert.equal(filled.status, 200, 'CONTROL: words that only contain angle brackets are words');
+  assert.equal(reviews(id, n).length, 2);
+});
+
+test('a finding review is new input since built, as a changes review is', async (t) => {
+  const { id, n } = freshTask();
+  const tok = agents(t);
+  tasks.setBuilt(id, n, { by: 'mara', note: 'done' });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal((await review(id, n, { outcome: 'finding', note: 'one row short' }, { 'x-kosmos-agent-token': tok.leo })).status, 200);
+  const at = taskchat.read(id, n).filter((r) => r.kind === 'reviewed')[0].at;
+  assert.equal(tasks.builtInputSinceOf(taskOf(id, n), taskchat.read(id, n)), at);
+});
