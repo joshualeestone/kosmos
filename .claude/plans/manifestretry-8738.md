@@ -88,3 +88,11 @@ The pack index (whole pack per try) and folderBytes yielding.
 - [NIT] a pack final on the same try (its last attempt) stopped a kept manifest from finishing a packed hand-over: FIXED, only the resend's own give-up (resendFinal) stops it.
 - [NIT] a failed removal of an old kept manifest, then a restart, can send it and show a false notice: LEFT, needs two disk errors in a row; the coordinator refuses the other hash, nothing is written.
 - [NIT] a kept bytes file that disappears gives no notice on the leaving side: LEFT, the receiver ends it at its hour and the company sees that.
+
+## Review 8 (Sonnet, last under the 8-round cap): no BLOCKER, no WARNING. Converged.
+- [NIT] a give-up by a final code shows the generic sentence, not FINAL_CODES': LEFT, the part is then normally no longer listed.
+- [NIT] the 192 MiB read blocks the tick: LEFT (as review 6).
+- [NIT] the sender's 5xx test fakes the snapshot: covered by backupsnapshot-handover-8710.test.js (504 kept, 429 not).
+
+## Validation
+yarn test:pre-pr on 02ebf67983, 16:06 CST: 65 guards, 87 test files, 1137 tests, 0 failures. Perturbations as recorded per round.
