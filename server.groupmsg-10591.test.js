@@ -227,3 +227,28 @@ test('kosmos#10591 slice 2 control: another agent asking for the group, by its i
   // The sender, same request: found (so the refusal above is about who asks).
   assert.equal((await postStatus(gid)).body.found, true);
 });
+
+/* kosmos#10591 slice 2b: `corrects` on /api/msg (messages.correctAsync), through the real route. */
+test('kosmos#10591 slice 2b: corrects on the route resends to the group\'s agents, and refuses names or an answer beside it', async () => {
+  worker('raph2'); recordRow('raph2', 60 * 60 * 1000);
+  roster.name = 'raph2'; roster.visibleAt = 0;
+  const r = await post({ to: ['mara', 'raph2'], text: 'the release is at 3pm' });
+  assert.equal(r.status, 200, r.raw);
+  const gid = JSON.parse(r.raw).group.id;
+  const before = rows().length;
+  const c = await post({ corrects: gid, text: 'the release is at 4pm' });
+  assert.equal(c.status, 200, c.raw);
+  const group = JSON.parse(c.raw).group;
+  assert.ok(group && group.id && group.id !== gid, c.raw);
+  const added = rows().slice(before);
+  assert.deepEqual(added.filter((x) => x.kind === 'group').map((x) => x.corrects), [gid]);
+  assert.deepEqual(added.filter((x) => x.kind === 'message').map((x) => x.to).sort(), ['mara', 'raph2']);
+  for (const [extra, words] of [[{ to: 'mara' }, /takes no names/], [{ to: ['mara', 'raph2'] }, /takes no names/], [{ in_reply_to: gid }, /cannot also answer one/]]) {
+    const n = rows().length;
+    const bad = await post({ corrects: gid, text: 'x', ...extra });
+    const delivery = JSON.parse(bad.raw).delivery;
+    assert.equal(delivery.state, 'could_not', bad.raw);
+    assert.match(delivery.because, words);
+    assert.equal(rows().slice(n).filter((x) => x.kind === 'message' || x.kind === 'group').length, 0);
+  }
+});

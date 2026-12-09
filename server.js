@@ -23827,6 +23827,30 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, { delivery: { state: 'could_not', because: tokenSender.because } });
           return;
         }
+        /* kosmos#10591 slice 2b: `corrects` is new words for a message the sender sent, to the agents it went to
+           (messages.correctAsync). It names no one and answers nothing, so a `to` or an in_reply_to with it is refused.
+           An older board has no `corrects` and reads the missing `to` as no agent named, so nothing is sent. */
+        if ('corrects' in body) {
+          const named = (Array.isArray(body.to) && body.to.length) || (typeof body.to === 'string' && body.to.trim());
+          const answers = body.in_reply_to != null && body.in_reply_to !== '';
+          const because = typeof body.corrects !== 'string' ? 'corrects must be a message id like m12'
+            : named ? 'a correction goes to the agents the message went to, so --corrects takes no names'
+              : answers ? 'a correction cites the message it corrects, so it cannot also answer one' : null;
+          if (because) {
+            if (tokenSender && tokenSender.ok) messages.logRefusedSend(tokenSender.card.sessionName, String(body.corrects).slice(0, 64) || '(no message named)', because);
+            sendJson(res, 200, { delivery: { state: 'could_not', because, id: null, at: new Date().toISOString() } });
+            return;
+          }
+          sendJson(res, 200, await messages.correctAsync({
+            fromPane: body.from_pane,
+            sender: tokenSender,
+            corrects: body.corrects,
+            text: body.text,
+            replyExpected: body.reply_expected,
+            sendId: body.send_id,
+          }, roster));
+          return;
+        }
         /* kosmos#10591: `to` as a list of names is one message to several agents (messages.sendGroupAsync). An older
            board reads the list as one name and refuses it, so a newer CLI never half-delivers to one. */
         if (Array.isArray(body.to)) {

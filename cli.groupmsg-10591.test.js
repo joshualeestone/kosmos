@@ -246,3 +246,37 @@ test('kosmos#10591 slice 2: a group the board never answered prints its send id,
     assert.ok(posts >= 1);
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
+
+/* kosmos#10591 slice 2b: kosmos msg --corrects <id> <words>. */
+test('kosmos#10591 slice 2b: --corrects sends the id and the words, and no agent', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', ['mara: placed (m51)', 'raph: placed (m52)']), async (port, seen) => {
+    const out = await runCli(['msg', '--corrects', 'm40', 'the release is at 4pm'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.equal(seen[0].corrects, 'm40');
+    assert.equal(seen[0].text, 'the release is at 4pm');
+    assert.equal('to' in seen[0], false);
+    assert.match(out.stdout + out.stderr, /One message, m40, to everyone m40 went to:/);
+  }));
+
+test('kosmos#10591 slice 2b: --corrects for one agent, and with --stdin and --no-reply', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"delivery":{"state":"placed","id":"m12"}}', async (port, seen) => {
+    const out = await runCli(['msg', '--no-reply', '--corrects=m9', '--stdin'], envFor(port), 'meet at 4\n');
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.equal(seen[0].corrects, 'm9');
+    assert.equal(seen[0].text, 'meet at 4');
+    assert.equal(seen[0].reply_expected, false);
+    assert.match(out.stdout + out.stderr, /Placed with everyone m9 went to\./);
+  }));
+
+test('kosmos#10591 slice 2b: --corrects refuses a bad id and --in-reply-to beside it, and sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', []), async (port, seen) => {
+    const bad = await runCli(['msg', '--corrects', 'yesterday', 'x'], envFor(port));
+    assert.equal(bad.code, 2);
+    assert.match(bad.stdout + bad.stderr, /--corrects needs a message id, like m12/);
+    const both = await runCli(['msg', '--in-reply-to', 'm3', '--corrects', 'm40', 'x'], envFor(port));
+    assert.equal(both.code, 2);
+    assert.match(both.stdout + both.stderr, /cannot also answer one/);
+    const late = await runCli(['msg', 'mara', 'x', '--corrects', 'm40'], envFor(port));
+    assert.equal(late.code, 2);
+    assert.equal(seen.length, 0);
+  }));

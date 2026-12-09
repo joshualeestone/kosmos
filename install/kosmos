@@ -3087,7 +3087,7 @@ cmd_msg() {
   # #2909: --stdin (leading, or alone after the agent: kosmos#8769) reads the message from standard input, so backticks and $ reach the
   # agent as written; the shared _read_piped_message does the read. from_stdin also arms
   # _keep_piped, so every failure after the read keeps the message in a private file.
-  local from_stdin=0 _orig="" _trimmed _keep in_reply_to="" no_reply=0 _tip=""
+  local from_stdin=0 _orig="" _trimmed _keep in_reply_to="" no_reply=0 _tip="" corrects=""
   # #7893: --no-reply (leading) marks it an FYI (reply_expected:false): the envelope says no reply is requested.
   # #7886 item 3: --in-reply-to <id> (leading, in any order with --stdin) answers a direct message: the board checks
   # the sender was part of it and the recipient's envelope then says "answers <id>".
@@ -3098,9 +3098,22 @@ cmd_msg() {
       --in-reply-to) in_reply_to="${2:-}"; shift 2 2>/dev/null || { say "Usage: --in-reply-to needs a message id, like m12"; exit 2; }; case "$in_reply_to" in ''|--*) say "Usage: --in-reply-to needs a message id, like m12"; exit 2 ;; esac ;;
       --in-reply-to=*) in_reply_to="${1#--in-reply-to=}"; case "$in_reply_to" in ''|--*) say "Usage: --in-reply-to needs a message id, like m12"; exit 2 ;; esac; shift ;;
       --status|--status=*) say "--status is its own command, with nothing before it: kosmos msg --status <message id>"; exit 2 ;;   # kosmos#8961
+      # kosmos#10591 slice 2b: --corrects <id> sends new words to the agents that message went to (the board finds them).
+      --corrects) corrects="${2:-}"; shift 2 2>/dev/null || { say "Usage: --corrects needs a message id, like m12"; exit 2; } ;;
+      --corrects=*) corrects="${1#--corrects=}"; shift ;;
       *) break ;;
     esac
   done
+  case "$corrects" in
+    '') ;;
+    m[123456789]*)
+      case "${corrects#m}" in *[!0123456789]*) say "Usage: --corrects needs a message id, like m12"; exit 2 ;; esac
+      if [ -n "$in_reply_to" ]; then say "A correction cites the message it corrects, so it cannot also answer one: drop --in-reply-to."; exit 2; fi
+      # It names no agent: the words that follow are all the message. The board sends it to whoever the message went
+      # to; this phrase stands in for the agent in what this command prints, and never reaches the board.
+      set -- "everyone $corrects went to" "$@" ;;
+    *) say "Usage: --corrects needs a message id, like m12"; exit 2 ;;
+  esac
   to="${1:-}"
   case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$to" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
@@ -3110,7 +3123,7 @@ cmd_msg() {
   for _a in "$@"; do
     case "$_a" in
       --) break ;;
-      --no-reply|--in-reply-to|--in-reply-to=*)
+      --no-reply|--in-reply-to|--in-reply-to=*|--corrects|--corrects=*)
         # With --stdin (leading or late) the words after the agent are never message text, so the -- tip would lead
         # to a second refusal.
         if [ "$from_stdin" = 1 ] || printf '%s\n' "$@" | grep -qx -- '--stdin'; then _tip=""; else _tip="  (to say ${_a%%=*} in the message, put -- before it)"; fi
@@ -3143,6 +3156,7 @@ cmd_msg() {
   if [ -z "$to" ] || [ -z "$text" ]; then
     say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)"   # kosmos#8961, #10591
+    say "   or: kosmos msg [--no-reply] --corrects <id> [--stdin] <the new words>  (new words for a message you sent, to everyone it went to)"   # kosmos#10591
     exit 2
   fi
   # kosmos#10591: names joined by commas (leo,raph,april) are one message to each; an answer goes to one agent.
@@ -3231,12 +3245,14 @@ cmd_msg() {
     local esc_irt; esc_irt=$(printf '%s' "$in_reply_to" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
     _data="{\"to\":\"$esc_to\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"in_reply_to\":\"$esc_irt\"}"
   fi
+  # kosmos#10591 slice 2b: a correction names the message, never an agent.
+  [ -n "$corrects" ] && _data="{\"corrects\":\"$corrects\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"}"
   [ "$no_reply" -eq 1 ] && _data="${_data%\}},\"reply_expected\":false}"   # #7893
   # kosmos#9637: this message's send id (the same one if it is being sent again), so the board keeps one copy of it.
   local _sid="" _sid_file="" _sid_line
   # kosmos#9637 review 1: with no agent token the board names the sender by its pane, so the pane is in the key too:
   # two agents on the board token sending the same words to the same name keep two ids, not one.
-  local _sid_minutes=""; [ "$_group" = 1 ] && _sid_minutes=25   # a little under the board's 30, so a kept id is never one the board has stopped reusing
+  local _sid_minutes=""; { [ "$_group" = 1 ] || [ -n "$corrects" ]; } && _sid_minutes=25   # a little under the board's 30, so a kept id is never one the board has stopped reusing
   # kosmos#10591: a group's kept id is reused for 25 minutes (the board reuses a group for 30), so the same words to
   # the same agents later are a new message.
   _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" "$_sid_minutes")"
@@ -3313,14 +3329,16 @@ cmd_msg() {
   case "$body" in
     '{"group":{"id"'*'"outcome":"all"'*|'{"group":{"refused"'*) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;;
     '{"group":'*) ;;
-    '{"wrongWorld":true'*) if [ "$_group" = 1 ] && [ -n "$_sid_file" ]; then rm -f "$_sid_file" 2>/dev/null || true; fi ;;
+    '{"wrongWorld":true'*) if { [ "$_group" = 1 ] || [ -n "$corrects" ]; } && [ -n "$_sid_file" ]; then rm -f "$_sid_file" 2>/dev/null || true; fi ;;
     *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;;
   esac
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   # kosmos#10591: a message to several agents is not kept for later: the outbox delivers to one agent each.
-  if [ "$_group" = 1 ]; then
+  # kosmos#10591 slice 2b: nor is a correction (the outbox delivers to a named agent, and a correction names none).
+  if [ "$_group" = 1 ] || [ -n "$corrects" ]; then
     case "$body" in '{"wrongWorld":true'*)
-      say "Nothing was sent: this board is serving another Kosmos, and a message to several agents is not kept for later. Send it again once your own Kosmos is running."
+      if [ -n "$corrects" ]; then say "Nothing was sent: this board is serving another Kosmos, and a correction is not kept for later. Send it again once your own Kosmos is running."
+      else say "Nothing was sent: this board is serving another Kosmos, and a message to several agents is not kept for later. Send it again once your own Kosmos is running."; fi
       _keep_piped
       exit 1 ;;
     esac
