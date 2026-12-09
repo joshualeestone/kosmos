@@ -32,5 +32,8 @@ a wrong pass.
 A CI run where the test still fails "an older message could not be reached" with the new helper.
 
 ## Verification
-Local: the test alone three times on a fresh simulator (ios/tools-style xcodebuild, direct simctl). CI: the ios
-workflow's "ui tests (sample board) 2/2" job on the hosted Macs, in the UI line.
+Before Splinter's standing rule (12-09 05:14: no simulator on the fleet Mac), the first version passed the test alone
+3 of 3 on a fresh iOS 27 simulator here (about 200 s each); a forced-overshoot A/B run was withdrawn unfinished when
+the rule was posted. From then on: CI only, the ios workflow's "ui tests (sample board) 2/2" job on the hosted Macs,
+in the UI line. The review-round guards (a row with an empty frame is treated as not found; a drag under 20 points
+becomes half a step) are not run locally.

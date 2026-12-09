@@ -216,7 +216,11 @@ final class TextSizeUITests: XCTestCase {
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
         for _ in 0..<40 where !m.isHittable {
-            let dy = m.exists ? max(-step, min(step, win.midY - m.frame.midY)) : step
+            // A row with no frame yet is treated as not found; one already at the middle but not hittable (under
+            // something) is moved half a step, so no drag is a bare press that moves nothing.
+            let placed = m.exists && !m.frame.isEmpty
+            var dy = placed ? max(-step, min(step, win.midY - m.frame.midY)) : step
+            if abs(dy) < 20 { dy = step / 2 }
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
