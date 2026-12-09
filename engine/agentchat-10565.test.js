@@ -68,8 +68,8 @@ function launch(session, home, node) {
   const name = `c${++n}`;
   const out = path.join(SB, `${name}.out`);
   const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(-e ${JSON.stringify('KOSMOS_TEST_OUT=' + out)})\nSESSION=${JSON.stringify(session)}\n`
-    + `_eng=${JSON.stringify(__dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=()\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\n`
-    + `launch_pane() { tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} "$@"; }\n${BLOCK}\n${LAUNCH}\n`;
+    + `_eng=${JSON.stringify(__dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=()\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\nSECRET_ENV=(DISCORD_BOT_TOKEN=door-token OTHER_KEY=k)\n`
+    + `launch_pane() { printf '%s\\n' "\${SECRET_ENV[@]%%=*}" > ${JSON.stringify(out + '.secrets')}; tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} "$@"; }\n${BLOCK}\n${LAUNCH}\n`;
   execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, AGENT_WORKFORCE_DATA: DATA } });
   const until = Date.now() + 5000;
   while (Date.now() < until) {
@@ -77,7 +77,8 @@ function launch(session, home, node) {
       const lines = fs.readFileSync(out, 'utf8').split('\n').slice(0, -1);
       const argv = lines.slice(1);
       const i = argv.indexOf('--settings'); const c = argv.indexOf('--channels');
-      return { state: lines[0], argv, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
+      const secrets = fs.readFileSync(out + '.secrets', 'utf8').split('\n').filter(Boolean);
+      return { state: lines[0], argv, secrets, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
     }
     spawnSync('/bin/sleep', ['0.1']);
   }
@@ -109,6 +110,8 @@ test('an agent with its own chat folder: that folder in its pane, --channels, an
   // Both before the autonomy flag, in the command the pane really ran.
   assert.ok(r.argv.indexOf('--channels') < r.argv.indexOf('--dangerously-skip-permissions') && r.argv.indexOf('--settings') >= 0, r.argv.join(' '));
   assert.deepEqual(r.argv.slice(-3), ['--dangerously-skip-permissions', '--model', 'm-1']);
+  // The Discord door's token is not handed to it (it would win over the folder's own .env); other launch secrets are.
+  assert.deepEqual(r.secrets, ['OTHER_KEY']);
 });
 
 test('an agent with no chat folder: the plugin off, no --channels, and no folder in its pane (not the server\'s)', { skip: SKIP }, () => {
@@ -118,6 +121,7 @@ test('an agent with no chat folder: the plugin off, no --channels, and no folder
   assert.equal(r.settings, chat.agentSettingsPath('echo'));
   assert.equal(plugins(r.settings)[chat.PLUGIN], false);
   assert.ok(hasHook(r.settings), 'the plugin-off file dropped the permission hook');
+  assert.deepEqual(r.secrets, ['DISCORD_BOT_TOKEN', 'OTHER_KEY'], 'CONTROL: an agent with no bot of its own lost the door token');
 });
 
 test('a chat folder with no .env (no bot token) counts as none, and another agent\'s folder is never used', { skip: SKIP }, () => {
