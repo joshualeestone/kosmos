@@ -19,7 +19,9 @@
  * modelled on render-update-abort-2055.js.
  *
  * kosmos#10380: the same box carries a second quiet line (#set-boardmem), the board's own size in words when it is large
- * (resident memory of 1 GiB or more, from /api/status's boardMemory, injected the same way). Its arms: shown at both sizes
+ * (the larger of resident memory and the macOS footprint, 1 GiB or more, from /api/status's boardMemory, injected the
+ * same way; review 1: on 12-07 rss read 0.4 GiB while the footprint was 5.4). Its arms: a compressed board said by its
+ * footprint, shown at both sizes
  * and schemes with the GB worded, the threshold both sides (1023 MiB hidden, 1024 shown), and CONTROLS that the real
  * board (small) and a board that does not say (no boardMemory) show nothing.
  *
@@ -180,6 +182,11 @@ const LINE_AT = 'settings&sec=mac';
         JSON.stringify(g));
     }
   }
+  // Review 1, the 12-07 board: macOS had compressed most of it, so rss read 0.4 GiB while the footprint was 5.4 GiB.
+  const squeezed = await lookMem({ ...big, rss: 410, footprint: 5530 }, SIZES[0][1], 'light');
+  check('a compressed board (rss 410 MiB, footprint 5.4 GiB) is said by its footprint', !!squeezed.line && squeezed.line.text === "Kosmos itself is using 5.4 GB of this computer's memory, more than it usually needs." && squeezed.line.shown, JSON.stringify(squeezed.line));
+  const smallFp = await lookMem({ ...big, rss: 300, footprint: 600 }, SIZES[0][1], 'light');
+  check('a footprint under the threshold with a small rss shows nothing', !!smallFp.line && smallFp.line.text === '' && smallFp.line.hidden, JSON.stringify(smallFp.line));
   const edgeIn = await lookMem({ ...big, rss: 1024 }, SIZES[0][1], 'light');
   check('at the threshold (1024 MiB) the line shows, as 1.0 GB', !!edgeIn.line && edgeIn.line.text === "Kosmos itself is using 1.0 GB of this computer's memory, more than it usually needs." && edgeIn.line.shown, JSON.stringify(edgeIn.line));
   const edgeOut = await lookMem({ ...big, rss: 1023 }, SIZES[0][1], 'light');

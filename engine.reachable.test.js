@@ -351,6 +351,9 @@ const SEAMS_5548 = {
   // kosmos#10380: engine/selfmemory-10380.test.js stands in a fixed memoryUsage(), so the MiB rounding and the
   // could-not-read line are tested with known numbers. Production reads process.memoryUsage().
   setUsageForTests: 'engine/selfmemory.js',
+  // kosmos#10380 review 1: the same file stands in the footprint tool and the platform, so the minute's cache, a failed
+  // read and the log line's footprint are tested without a child process. Production runs /usr/bin/footprint on macOS.
+  setFootprintForTests: 'engine/selfmemory.js',
   // kosmos#10227: engine/agyversion-10227.test.js stands in a temp folder for the record, a clock it steps past the minute,
   // and a timer it fires by hand for the look after an agy run. Production leaves all three alone.
   setDirForTests: 'engine/agyversion.js',
