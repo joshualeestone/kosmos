@@ -3,8 +3,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#10624 (feedback: a shared task read as finished to the agent whose own part was still open; only the idle
- * reminder told it otherwise): one project's task list read on an agent's own token (GET /api/tasks?project=, what
- * `kosmos task show` and `kosmos task list <project>` read) marks a row whose mark does not cover that agent, as the
+ * reminder told it otherwise): one project's task list read on an agent's own token with no order or state
+ * (GET /api/tasks?project=, what `kosmos task show` reads; the lists send order=state and are not marked) marks a row whose mark does not cover that agent, as the
  * agent's --mine list does (#9177), and `kosmos task show` says so beside the state, with the command that records its
  * own part. Harness as server.tasks-mine-built-9177.test.js.
  *
@@ -75,26 +75,28 @@ function withProject(t) {
         doneWhen: ['the file opens'] },
       { number: 6, sentence: 'unmarked', parts: both() },
       { number: 8, sentence: 'nameless mark', parts: both(), builtAt: AT },
+      { number: 9, sentence: 'legacy mark by name only', parts: both(), builtAt: AT, builtBy: 'other-agent' },
+      { number: 10, sentence: 'blank name in the mark', parts: both(), builtAt: AT, builtWho: [''] },
       { number: 7, sentence: 'held, delivered by other', parts: both(), onHold: true, builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
     ] },
   ];
   t.after(() => { projectsEngine.readAll = realAll; });
 }
-const marked = (text) => (JSON.parse(text).tasks || []).filter((x) => x.builtForCaller === false).map((x) => x.number).sort();
+const marked = (text) => (JSON.parse(text).tasks || []).filter((x) => x.builtForCaller === false).map((x) => x.number).sort((a, b) => a - b);
 const show = (text, n) => tasklist.showLines(JSON.parse(text), n, 'projS').lines;
 
 test('#10624: one project\'s list on an agent\'s token marks the rows whose mark does not cover that agent', async (t) => {
   withProject(t);
   const mine = await get('/api/tasks?project=projS', { 'x-kosmos-agent-token': readerToken });
   assert.equal(mine.code, 200, mine.text.slice(0, 300));
-  assert.equal((JSON.parse(mine.text).tasks || []).length, 8, 'fixture: the eight tasks are listed');
-  assert.deepEqual(marked(mine.text), [1, 5, 7, 8], mine.text.slice(0, 400));
+  assert.equal((JSON.parse(mine.text).tasks || []).length, 10, 'fixture: the ten tasks are listed');
+  assert.deepEqual(marked(mine.text), [1, 5, 7, 8, 9, 10], mine.text.slice(0, 400));
   // What both CLIs send: the board token AND the agent's own token. The agent's token names the reader.
   const pair = await get('/api/tasks?project=projS', { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': readerToken });
   assert.equal(pair.code, 200, pair.text.slice(0, 300));
-  assert.deepEqual(marked(pair.text), [1, 5, 7, 8]);
+  assert.deepEqual(marked(pair.text), [1, 5, 7, 8, 9, 10]);
   // The lists (order=state, and a state) are not marked: their rows read as before.
-  for (const q of ['&order=state', '&order=state&state=built', '&order=state&state=open', '&quietDays=1']) {
+  for (const q of ['&order=state', '&order=state&state=built', '&order=state&state=open', '&quietDays=1']) {   // quietDays cannot fail today (the stale list keeps only open rows; these group built): kept to pin the guard
     const l = await get('/api/tasks?project=projS' + q, { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': readerToken });
     assert.equal(l.code, 200, q + ': ' + l.text.slice(0, 300));
     assert.deepEqual(marked(l.text), [], q);
@@ -102,7 +104,7 @@ test('#10624: one project\'s list on an agent\'s token marks the rows whose mark
   // The other holder sees the mirror image: its own mark covers it, the reader's does not.
   const other = await get('/api/tasks?project=projS', { 'x-kosmos-agent-token': otherToken });
   assert.equal(other.code, 200, other.text.slice(0, 300));
-  assert.deepEqual(marked(other.text), [3, 8], "a nameless mark covers neither agent");
+  assert.deepEqual(marked(other.text), [3, 8, 9, 10], 'a mark naming nobody covers neither agent');
   // The person (the board token alone) names no reader: no row is marked, as before.
   const person = await get('/api/tasks?project=projS', { 'x-kosmos-board-token': BOARD });
   assert.equal(person.code, 200, person.text.slice(0, 300));
@@ -123,6 +125,11 @@ test('#10624: kosmos task show puts the reader\'s open part beside the state, wi
   const eight = show(mine.text, 8);
   assert.ok(eight.includes("Your part: the mark carries no name, so it covers nobody. If your part is done, mark it again from your own session: kosmos task built projS 8 '<what you finished>'"), eight.join('\n'));
   assert.ok(!eight.some((l) => l.includes('another holder')), eight.join('\n'));
+  // As the reminder: a name is read from builtWho only, so a legacy builtBy alone, or a blank name, is a mark with no name.
+  for (const n of [9, 10]) {
+    const lines = show(mine.text, n);
+    assert.ok(lines.some((l) => l.startsWith('Your part: the mark carries no name')), 'task ' + n + ':\n' + lines.join('\n'));
+  }
   for (const n of [2, 3, 4, 6]) {
     const lines = show(mine.text, n);
     assert.ok(!lines.some((l) => l.startsWith('Your part:') || l.includes('not for you')), 'task ' + n + ':\n' + lines.join('\n'));
