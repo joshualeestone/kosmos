@@ -5032,7 +5032,7 @@
     },
     {
       "title": "A window you confirmed stays trusted",
-      "line": "After you type a code in a window opened from another of your computers, that browser is not asked again for 30 days from its last use.",
+      "line": "After you type a code in a window opened from another of your computers, that browser stays trusted for 30 days after its last use.",
       "icon": "shield",
       "rank": 200,
       "since": "0.8.54",
@@ -5040,7 +5040,7 @@
     },
     {
       "title": "Joining a shared project is clearer",
-      "line": "Setup now asks whether you were invited to a project, and an invitation says that joining needs a Kosmos+ account.",
+      "line": "Setup now has an I was invited to a project choice, and an invitation says that joining needs a Kosmos+ account.",
       "icon": "chat",
       "rank": 201,
       "since": "0.8.54",
@@ -5048,7 +5048,7 @@
     },
     {
       "title": "See which code history stays behind",
-      "line": "Download your Kosmos in Settings now lists the code folders whose history of changes is only on this computer.",
+      "line": "Download your Kosmos in Settings now lists code folders whose history is only on this computer, or may have changes not sent yet.",
       "icon": "spark",
       "rank": 202,
       "since": "0.8.54",
