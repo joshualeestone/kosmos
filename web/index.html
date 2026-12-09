@@ -29432,7 +29432,8 @@ function macNoticeNew(seenIds, notices) {
 function macNoticeTargetOnScreen(target) {
   if (target.startsWith('project:')) {
     const panel = document.getElementById('panel-projects');
-    return PJ_CURRENT === target.slice(8) && PJ_VIEW === 'one' && !!(panel && !panel.hidden);   // either layout
+    const room = document.getElementById('pj-one-view');   // hidden under a takeover (takeOverDisplayColumn) too
+    return PJ_CURRENT === target.slice(8) && PJ_VIEW === 'one' && !!(panel && !panel.hidden) && !!(room && !room.hidden);
   }
   const who = macNoticeAgentOf(target);
   return who ? macNoticeOnScreen(who) : false;
@@ -29455,8 +29456,9 @@ function macNoticeListRings(f) {
   if (f.kind !== 'posted') return true;
   if (!f.projectId || !projectSoundOn(f.projectId)) return false;
   const p = pjById(f.projectId);
-  const panel = document.getElementById('panel-projects');
-  const pagePolls = !document.hidden && !!(panel && !panel.hidden);
+  const shown = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
+  // The same pauses as the projects poll's own (its setInterval): window hidden, panel hidden, adding, confirming.
+  const pagePolls = !document.hidden && shown('panel-projects') && !shown('pj-add-view') && !shown('pj-one-confirm');
   return !(pagePolls && p && p.id !== PJ_CURRENT && pjNotifyLevel(p) === 'all');
 }
 function macNoticeTell(agents, notices) {
@@ -29539,7 +29541,8 @@ function kosmosOpenFromNotice(session) {
     const id = session.slice(8);
     if (!id) return false;
     if (!PJ_LOADED_ONCE) {
-      MAC_NOTICE.pendingOpen = { session, at: Date.now() };
+      const was = MAC_NOTICE.pendingOpen;   // the first click's time, so a re-ask cannot stretch the 60 s hold
+      MAC_NOTICE.pendingOpen = { session, at: was && was.session === session ? was.at : Date.now() };
       Promise.resolve().then(() => loadProjects()).catch(() => {});
       return false;
     }

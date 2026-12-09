@@ -83,3 +83,9 @@ project target opens the room. Each guard perturbed.
 - Settings no longer promises "each rings once"; it says sounds follow the Sounds switch.
 - A second click while the extra projects read is out keeps waiting for it. Board and page both cut ids at 190.
 - Not changed: a newer projects read superseding the extra one can let the retry run a poll early (60 s expiry bounds it).
+
+## Review round 8 decisions
+- A room is on screen only while its own view (#pj-one-view) shows: a side-by-side takeover (Settings, Tasks, an agent)
+  hides it. Round 7's change had dropped the tab test without this.
+- The post sound mirrors all four of the projects poll's pauses (window, panel, adding a project, confirming a removal).
+- A click asked again before the projects load keeps the first click's time, as the agent arm does.

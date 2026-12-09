@@ -84,10 +84,11 @@ const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNo
 const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd', 'PJ_CURRENT', 'PJ_VIEW',
   'LAST', 'pjById', 'projectSoundOn', 'pjNotifyLevel'];
 function tellWith(ids, notices, { tab = 'projects', pj = null, view = 'one', sound = true, dnd = false, level = 'all', roomSound = true,
-  projects = { 'p-spring': { id: 'p-spring' } }, panelHidden = false, pageHidden = false } = {}) {
+  projects = { 'p-spring': { id: 'p-spring' } }, panelHidden = false, pageHidden = false, roomHidden = false, adding = false, confirming = false } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
-  const doc = { hidden: pageHidden, getElementById: (id) => (id === 'panel-projects' ? { hidden: panelHidden } : null) };
+  const els = { 'panel-projects': panelHidden, 'pj-one-view': roomHidden, 'pj-add-view': !adding, 'pj-one-confirm': !confirming };
+  const doc = { hidden: pageHidden, getElementById: (id) => (id in els ? { hidden: els[id] } : null) };
   const state = { seen: null, ids };
   new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;')(window, null, state, tab, doc, () => sound, () => dnd,
     pj, view, [], (id) => projects[id] || null, () => roomSound, () => level)([], notices);
@@ -114,6 +115,8 @@ test('#10611: a post is silent only where the page\'s projects poll runs and rin
   assert.equal(ringOf({}), false, 'a room at "all", not open, projects showing: the page rings for it');
   assert.equal(ringOf({ panelHidden: true }), true, 'projects panel hidden: the page\'s projects poll is not running');
   assert.equal(ringOf({ pageHidden: true }), true, 'the window hidden: nothing in the page polls');
+  assert.equal(ringOf({ adding: true }), true, 'a project being added: the projects poll pauses');
+  assert.equal(ringOf({ confirming: true }), true, 'a removal being confirmed: the projects poll pauses');
   assert.equal(ringOf({ pj: 'p-spring' }), true, 'the open room, which the page leaves out');
   assert.equal(ringOf({ level: 'mentions' }), true, 'a room below "all", whose posts the page does not ring for');
   assert.equal(ringOf({ level: 'mentions', roomSound: false }), false, 'the room\'s sound switched off');
@@ -131,6 +134,7 @@ test('#10611: a project post is "open" only while that project\'s room is the on
   assert.equal(openOf({ pj: 'p-spring', view: 'task' }), false, 'one of its tasks, not the room');
   assert.equal(openOf({ pj: 'p-spring', panelHidden: true }), false, 'the projects panel hidden (another tab)');
   assert.equal(openOf({ pj: 'p-spring', tab: 'agents' }), true, 'the side-by-side layout: the room beside the agents, URL_TAB still agents');
+  assert.equal(openOf({ pj: 'p-spring', tab: 'agents', roomHidden: true }), false, 'side by side, with Settings, Tasks or an agent over the room');
 });
 
 test('#10611: the poll hands the board\'s list to macNoticeTell', () => {
@@ -156,6 +160,13 @@ test('#10611: a project target opens that project\'s room', () => {
   const r = clickWith('project:p-spring');
   assert.equal(r.ok, true);
   assert.deepEqual(r.did, ['tab:projects', 'project:p-spring']);
+});
+
+test('#10611: a click asked again before the projects load keeps the first click\'s time', () => {
+  const r = clickWith('project:p-spring', { loaded: false, pendingOpen: { session: 'project:p-spring', at: 5 } });
+  assert.equal(r.pending.at, 5);
+  assert.notEqual(clickWith('project:p-spring', { loaded: false, pendingOpen: { session: 'project:other', at: 5 } }).pending.at, 5,
+    'CONTROL: another target starts its own hold');
 });
 
 test('#10611: before the projects have loaded the click is held, and the projects are asked for', async () => {
