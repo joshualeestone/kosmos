@@ -37,7 +37,7 @@ final class GuestMembersUITests: XCTestCase {
                                  "KOSMOS_SAMPLE_JOINED": "1"]
         app.launch()
         let info = app.buttons["room-info"]
-        XCTAssertTrue(info.waitForExistence(timeout: 20), "the sample room \(id) did not open")
+        XCTAssertTrue(info.waitForExistence(timeout: 30), "the sample room \(id) did not open")
         info.tap()
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         return app

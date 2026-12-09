@@ -29,3 +29,12 @@ yet." in an empty Members card instead of "No agents on this project yet.".
   sharedRoom:true as the real answer does. NIT taken: the `"shared":true` row is named a shape the server never sends,
   not a control. Left: shard 2/2 grows by two cold launches (about 1 to 2 min); the owner's description (#5287) is not
   shown on the phone (out of scope).
+- 2 (Sonnet 5.5, blind): no BLOCKER or MAJOR. Verified both lines match the board for every shape the server sends,
+  and the room wording character for character. Taken: the launch wait is 30 s, as sibling UI tests use. Checked:
+  ProjectRow is built only by parseProjects and one logic-test helper (both compile in the runners). Left: the UI test
+  has never been seen red (only the logic suite's mutations); "Add a member" on a guest's Members card is unchanged, as
+  the board's is. Converged.
+
+## PR
+Not opened on 12-08: Splinter's CI line (17:59, PigeonPete m12640) runs no iPhone UI tests tonight for a PR not already
+mid-test. Open it when PigeonPete says iPhone runs are back.
