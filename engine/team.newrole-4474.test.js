@@ -178,6 +178,9 @@ test('#4474: every field create reads is either one an agent may send or one it 
     'carryImports',
     // carryModel (kosmos#9916): only setProvider passes it, to setAccount; createAgent never reads it.
     'carryModel',
+    // probe (kosmos#10588): only create.teamCanStart sets it, to a module-private Symbol; an agent's member, a request
+    // body or any JSON cannot carry a Symbol, so a string sent under this name is never the probe.
+    'probe',
     // community (kosmos#6908): only the person's create route passes it (the promote gate's test agents). An agent
     // must not opt the agents it makes out of the community the person's Community switch has them in.
     'community',

@@ -76,3 +76,11 @@ Blind review (Sonnet, the whole branch): CLEAN. Its one note, that a throw insid
 create asks again, and a project would be left in that case), is the deliberate fail-open recorded under Decisions.
 Also run: render-marketplace-10403 185/185; CI's selector picks guided setup and the team step (changed), plus
 render-allagents-4812, render-avatar-bundle-9672 and render-otheraccounts-6178 for server.js.
+
+#### Validation (after iteration 4)
+The 241 test files that load engine/create, as one queued heavy run: 4,301 tests, 4,231 pass, 69 skipped, 1 fail.
+The fail was engine/team.newrole-4474.test.js's guard that every option create reads is sorted into "an agent may
+send it" or not: `probe` was new. Listed as never from an agent (a Symbol, which no JSON carries); the file then
+22 of 22. The 33 other test files that read create.js as text: all pass. Browser checks run locally, both engines:
+guided setup 69/69, team step 407/407, marketplace 185/185, all-agents 64/64, avatar bundle 12/12, other accounts
+58/58. The whole suite runs in CI on the pull request.
