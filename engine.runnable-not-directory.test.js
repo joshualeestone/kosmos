@@ -398,6 +398,11 @@ const KNOWN_WEAK_CALLS = [
   // warning remains in installedCheck, exactly as connect.js and devicedoor.js
   // keep one. Its runnability is still exercised by the behavioural arm below.
   { file: 'engine/machine.js', call: 'accessSync(bin, X_OK', fn: 'installedCheck' },
+  /* kosmos#10274: NOT a "can it run" question. cannotEnter asks X_OK of a path
+     the walk already opened as a DIRECTORY, where X_OK means "may Kosmos go
+     inside it" (search permission). Succeeding on a directory is the answer it
+     wants, so the #1592 trap does not apply: no file is ever judged runnable here. */
+  { file: 'engine/projects.js', call: 'accessSync(abs, fs.constants.X_OK', fn: 'cannotEnter' },
   /* #570: the call did not change, its ENCLOSING FUNCTION did. isRunnable now
      walks the win32 PATHEXT candidates and asks this one question about each,
      so the assertion moved down into runnableExactly. Same single definition of
