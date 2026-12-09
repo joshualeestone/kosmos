@@ -910,7 +910,7 @@ step "== 1c. the signing key answers, before anything is bumped or built (#3579)
 # here costs about a second and mutates nothing, so a refusal leaves no pushed bump. It also
 # checks the Installer identity and the notary key that 3c's pkg rebuild needs (#3647).
 kosmos_sign_preflight || exit 1
-# #5137: step 4 notarises kosmos-app, kosmos-tunnel and kosmos-se (#7116). The local-test opt-out and the test seams for
+# #5137: step 4 notarises kosmos-app, kosmos-tunnel, kosmos-se (#7116) and kosmos-kc (#10228). The local-test opt-out and the test seams for
 # notarytool and codesign must not reach a cut: a leftover export would ship binaries Gatekeeper
 # rejects, or "notarise" through a stub that never contacted Apple, and print one line about it.
 # KOSMOS_NOTARY_PROBE_BIN is deliberately NOT refused: like KOSMOS_CODESIGN_BIN it replaces only
@@ -1875,13 +1875,23 @@ else
   SE_SHA=""
 fi
 rm -f "$_se_tmp"
+# kosmos#10228: kosmos-kc's checksum, the same way. Empty when the bundle carries none: the comparator's demanded set
+# then names it missing whenever the tree's build script builds it.
+_kc_tmp="$(mktemp)"
+if tar -xzOf "$REPO/dist/kosmos-arm64.tar.gz" app/bin/kosmos-kc > "$_kc_tmp" 2>/dev/null && [ -s "$_kc_tmp" ]; then
+  KC_SHA="$(shasum -a 256 "$_kc_tmp" | awk '{print $1}')"
+  echo "   keychain lock check: kosmos-kc $KC_SHA"
+else
+  KC_SHA=""
+fi
+rm -f "$_kc_tmp"
 # 🛑 BEFORE THE FIRST COPY TOWARD THE SITE (#609): the bundle just built carries
 # every file the tree and the app need, and each present file equals the
 # tree's. The same comparator runs at 9b on the SERVED bytes; here it runs on
 # the built ones, so a file the build forgot (#731: the codex bridge, absent
 # from every served bundle for ten versions) stops the cut with nothing
 # published, instead of being caught after step 8 has deployed it.
-_cmp_rc=0; release_bundle_matches_tree "$REPO/dist/kosmos-arm64.tar.gz" "$BUILD" "$TUNNEL_SHA" "$NATIVE_APP_SHA" sealed "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[subject.OU] = \"${KOSMOS_SIGN_TEAM_ID:?signing-identity.sh was not sourced}\"" "$SE_SHA" || _cmp_rc=$?   # sealed: #5896; a cut is Developer ID signed by construction (step 1c's preflight)
+_cmp_rc=0; release_bundle_matches_tree "$REPO/dist/kosmos-arm64.tar.gz" "$BUILD" "$TUNNEL_SHA" "$NATIVE_APP_SHA" sealed "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[subject.OU] = \"${KOSMOS_SIGN_TEAM_ID:?signing-identity.sh was not sourced}\"" "$SE_SHA" "$KC_SHA" || _cmp_rc=$?   # sealed: #5896; a cut is Developer ID signed by construction (step 1c's preflight)
 if [ "$_cmp_rc" -eq 0 ]; then
   echo "   the built bundle carries everything the tree and the app need, and every file in it is the tree's"
 else
@@ -2479,7 +2489,7 @@ for i in 1 2 3 4 5 6; do
     echo "   (attempt $i: $_bundle_cause; waiting)"; sleep 10; continue
   fi
   # `|| _m=$?` keeps this set -e safe AND captures the code the combined `&&` threw away.
-  _m=0; release_bundle_matches_tree "$_served_tgz" "$BUILD" "$TUNNEL_SHA" "$NATIVE_APP_SHA" sealed "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[subject.OU] = \"${KOSMOS_SIGN_TEAM_ID:?signing-identity.sh was not sourced}\"" "$SE_SHA" || _m=$?   # #5896, as at step 4b
+  _m=0; release_bundle_matches_tree "$_served_tgz" "$BUILD" "$TUNNEL_SHA" "$NATIVE_APP_SHA" sealed "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[subject.OU] = \"${KOSMOS_SIGN_TEAM_ID:?signing-identity.sh was not sourced}\"" "$SE_SHA" "$KC_SHA" || _m=$?   # #5896, as at step 4b
   if [ "$_m" = 0 ]; then _bundle_ok=1; break; fi
   if [ "$_m" = 2 ]; then _bundle_cause="the served tarball is unreadable, malformed, or missing an app/ or bin/ member (see the reason above) - NOT a per-file content mismatch"
   else _bundle_cause="the served bundle's contents differ from the frozen tree (see the per-file diffs above)"; fi
@@ -2487,7 +2497,7 @@ for i in 1 2 3 4 5 6; do
 done
 rm -f "$_served_tgz"
 if [ "$_bundle_ok" = 1 ]; then
-  echo "   the served kosmos-$V-arm64.tar.gz is ${SHA:0:12}: every tree file (app/ and bin/kosmos) matches, the connector is ${TUNNEL_SHA:0:12}, and the native app is ${NATIVE_APP_SHA:0:12}${SE_SHA:+, and the Secure Enclave admin signer is ${SE_SHA:0:12}}"
+  echo "   the served kosmos-$V-arm64.tar.gz is ${SHA:0:12}: every tree file (app/ and bin/kosmos) matches, the connector is ${TUNNEL_SHA:0:12}, and the native app is ${NATIVE_APP_SHA:0:12}${SE_SHA:+, and the Secure Enclave admin signer is ${SE_SHA:0:12}}${KC_SHA:+, and the keychain lock check is ${KC_SHA:0:12}}"
 else
   echo "THE SERVED BUNDLE DID NOT VERIFY AGAINST THE TREE THAT WAS TESTED (${SHA:0:12}) AFTER SIX READS: $_bundle_cause"; exit 1
 fi

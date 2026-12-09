@@ -158,10 +158,13 @@ out="$(release_bundle_matches_tree "$T/nokcnobin.tgz" "$BUILD")" && bad "with ko
 rm -f "$BUILD/engine/paths.js" "$T/bundle/app/engine/paths.js"
 printf 'KC_SRC="$REPO/native-kc/main.swift"\nswiftc -O \\\n  "$KC_SRC" -o "$STAGE/app/bin/kosmos-kc"\n' > "$BUILD/tools/build-kosmos-bundle.sh"   # wrapped, through a variable
 out="$(release_bundle_matches_tree "$T/nokc.tgz" "$BUILD")" && bad "a bundle without kosmos-kc was called matching though the build script compiles native-kc" || { printf '%s' "$out" | grep -q "missing from the bundle.*app/bin/kosmos-kc" && ok "once the build script compiles native-kc, a bundle without kosmos-kc is refused (#10228)" || bad "refused, but not naming app/bin/kosmos-kc: $out"; }
-# A built kosmos-kc in the bundle is refused until slice 2c teaches the bundle walk about it (as kosmos-se): pinned so
-# 2c changes this arm on purpose. It is never in the tree (the build compiles and signs it).
-mkdir -p "$T/bundle/app/bin"; echo 'kc' > "$T/bundle/app/bin/kosmos-kc"; bundle withkc.tgz
-out="$(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")" && bad "a bundle carrying kosmos-kc was called matching before the bundle walk knows it" || { printf '%s' "$out" | grep -q "not in the tree: app/bin/kosmos-kc" && ok "until slice 2c, a bundle carrying kosmos-kc is refused by the bundle walk, naming it (#10228)" || bad "refused, but not naming app/bin/kosmos-kc: $out"; }
+# Slice 2c (changed on purpose; until then a bundle carrying kosmos-kc was refused "not in the tree"): the bundle walk
+# checks kosmos-kc by its signature, never the tree. An unsigned one is refused by that signature, not as a tree file...
+mkdir -p "$T/bundle/app/bin"; echo 'kc' > "$T/bundle/app/bin/kosmos-kc"; chmod 755 "$T/bundle/app/bin/kosmos-kc"; bundle withkc.tgz
+out="$(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")" && bad "an unsigned kosmos-kc was called matching" || { printf '%s' "$out" | grep -q "not in the tree: app/bin/kosmos-kc" && bad "kosmos-kc is still compared with the tree: $out" || { printf '%s' "$out" | grep -q "keychain lock check's signature does not verify" && ok "a bundle carrying an unsigned kosmos-kc is refused by its signature, not as a tree file (#10228 slice 2c)" || bad "refused, but not for kosmos-kc's signature: $out"; }; }
+# ...and a signed, executable one (identifier kosmos-kc) matches.
+cp /usr/bin/true "$T/bundle/app/bin/kosmos-kc"; chmod 755 "$T/bundle/app/bin/kosmos-kc"; codesign --force -s - -i kosmos-kc "$T/bundle/app/bin/kosmos-kc" >/dev/null 2>&1; bundle withkc.tgz
+release_bundle_matches_tree "$T/withkc.tgz" "$BUILD" >/dev/null && ok "a bundle carrying a signed kosmos-kc matches once the build compiles it (#10228 slice 2c)" || bad "a signed kosmos-kc was refused: $(release_bundle_matches_tree "$T/withkc.tgz" "$BUILD")"
 rm -f "$BUILD/engine/kcpath.js" "$T/bundle/app/engine/kcpath.js" "$T/bundle/app/bin/kosmos-kc" "$BUILD/tools/build-kosmos-bundle.sh"; rmdir "$BUILD/tools" 2>/dev/null || true
 # The source folder in a variable (no "native-kc/" on any line) still re-arms the demand, by the output name.
 printf "const path = require('path'); module.exports = path.join(__dirname, '..', 'bin', 'kosmos-kc');\n" > "$BUILD/engine/kcpath.js"

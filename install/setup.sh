@@ -394,8 +394,8 @@ sealed_requirement() {
 # signing team, read from the installed copy, so no Team ID is spelled here (runtime/bin/node is Node's own team, the
 # rest are ours). Runs BEFORE anything in the stage is run. A part the installed copy does not have is not checked
 # (the stage's own gates refuse a missing node or connector, and the app falls back to wrapping kosmos-app, which is;
-# kosmos#7116: kosmos-se is missing from every install before the release that first ships it, so that first update's
-# copy is held to no installed signer, only to the signed manifest that covers its bytes).
+# kosmos#7116: kosmos-se, and kosmos#10228: kosmos-kc, are missing from every install before the release that first
+# ships each, so that first update's copy is held to no installed signer, only to the signed manifest that covers its bytes).
 # An installed part that is ad-hoc signed (a local or test build) or unsigned has no release signer to hold the new one
 # to, so it is not checked and the run says so once; an installed part whose signature cannot be READ is a refusal.
 # A folder on a part's path that is a symlink is refused too (codesign would follow it to the installed files).
@@ -409,8 +409,9 @@ sealed_requirement() {
 # removed leaves those parts missing, and the rerun holds only the runtime to its signer.
 update_signer_ok() {
   local stage="$1" dest="$2" part req deep d desc unheld=""
-  # kosmos#7116: and kosmos-se, which signs admin approvals; skipped like the others where it is not installed.
-  for part in app/Kosmos.app runtime/bin/node app/bin/kosmos-tunnel app/bin/kosmos-app app/bin/kosmos-se; do
+  # kosmos#7116: and kosmos-se, which signs admin approvals; kosmos#10228: and kosmos-kc, the keychain lock check.
+  # Each is skipped like the others where it is not installed.
+  for part in app/Kosmos.app runtime/bin/node app/bin/kosmos-tunnel app/bin/kosmos-app app/bin/kosmos-se app/bin/kosmos-kc; do
     [ -e "$dest/$part" ] || [ -L "$dest/$part" ] || continue
     if [ -L "$dest/$part" ]; then unheld="$unheld $part"; continue; fi
     # Matched on codesign's own lines, never on the whole output (which carries the path).

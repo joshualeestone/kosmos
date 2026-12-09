@@ -465,10 +465,11 @@ function crateComponent(p, relayCommit, crateRef, members) {
 // be code this SBOM does not list, so it refuses; so does an npm dependency in package.json at the app commit.
 // Native code is where a third-party addition would most likely land, so app/bin/ and the Mac app are exact: scripts
 // by extension, and the binaries by name (kosmos-se: kosmos#7116, the Secure Enclave admin signer, compiled from
-// native-se/main.swift and checked below like the Mac app); inside Kosmos.app only its own executable, plist, icon and
+// native-se/main.swift and checked below like the Mac app; kosmos-kc: kosmos#10228, the keychain lock check, from
+// native-kc/main.swift, the same way); inside Kosmos.app only its own executable, plist, icon and
 // signature.
 const FIRST_PARTY_FILES = new Set(['VERSION', 'bin/kosmos', 'runtime/bin/node', 'runtime/LICENSE', 'app/server.js', 'app/package.json',
-  'app/bin/kosmos-app', 'app/bin/kosmos-tunnel', 'app/bin/kosmos-se', 'app/Kosmos.app/Contents/Info.plist', 'app/Kosmos.app/Contents/CodeResources',
+  'app/bin/kosmos-app', 'app/bin/kosmos-tunnel', 'app/bin/kosmos-se', 'app/bin/kosmos-kc', 'app/Kosmos.app/Contents/Info.plist', 'app/Kosmos.app/Contents/CodeResources',
   'app/Kosmos.app/Contents/MacOS/Kosmos', 'app/Kosmos.app/Contents/_CodeSignature/CodeResources']);
 const FIRST_PARTY_DIRS = ['app/engine/', 'app/web/', 'app/assets/'];
 // Inside those, text and image files only: a prebuilt addon (.node), a library or a binary with no extension refuses.
@@ -560,6 +561,15 @@ function checkSeHelper(manifest, show, repo, appCommit, target, readImports = sw
   }
   checkSwiftSource('native-se/main.swift', swift, target, readImports);
 }
+/* kosmos#10228: the keychain lock check, when the release ships it, held to the same rule as kosmos-se. */
+function checkKcHelper(manifest, show, repo, appCommit, target, readImports = swiftcImports) {
+  if (!manifest.files.some((f) => f.path === 'app/bin/kosmos-kc')) return;
+  let swift;
+  try { swift = show(repo, appCommit, 'native-kc/main.swift'); } catch {
+    throw new Error('the manifest ships app/bin/kosmos-kc, but native-kc/main.swift is not in the app commit');
+  }
+  checkSwiftSource('native-kc/main.swift', swift, target, readImports);
+}
 
 const MANIFEST_KEYS = new Set(['manifest', 'version', 'arch', 'artifact', 'sha256', 'app', 'node', 'connector', 'native_app', 'built',
   'pinned_keys', 'setup_sha256', 'tmux_sha256', 'files']);
@@ -623,6 +633,7 @@ function build(manifest, { repo, relay, tmux, show = gitShow, workspace = cargoW
   if (!/^[0-9]+(\.[0-9]+)*$/.test(floor)) throw new Error(`tools/macos-floor at the app commit is not a macOS version (${floor})`);
   checkNativeApp(manifest, show(repo, appCommit, 'native-app/main.swift'), `arm64-apple-macos${floor}`, readImports);
   checkSeHelper(manifest, show, repo, appCommit, `arm64-apple-macos${floor}`, readImports);
+  checkKcHelper(manifest, show, repo, appCommit, `arm64-apple-macos${floor}`, readImports);
   const pins = tmuxPins(show(repo, appCommit, 'tools/build-tmux-from-source.sh')).map((p) => p.name);
   for (const name of pins) {
     if (!tmux.versions[name]) throw new Error(`the build script fetches ${name}, but the tmux bundle's VERSION does not name it (linked statically and unrecorded?)`);
@@ -695,7 +706,7 @@ function uuidFrom(seed) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-module.exports = { SELF_SHA, gitShow, gitEntry, cargoWorkspace, lockMatchesCargo, tmuxCpeFor: cpe, parseLock, closure, tmuxPins, parseTmuxVersion, readTmuxBundle, readSignedManifest, swiftcImports, checkSeHelper, build };
+module.exports = { SELF_SHA, gitShow, gitEntry, cargoWorkspace, lockMatchesCargo, tmuxCpeFor: cpe, parseLock, closure, tmuxPins, parseTmuxVersion, readTmuxBundle, readSignedManifest, swiftcImports, checkSeHelper, checkKcHelper, build };
 
 // A path as the file system resolves it (following a symlink), or as written when it does not exist yet.
 function realish(p) { try { return fs.realpathSync(p); } catch { return require('path').resolve(p); } }
