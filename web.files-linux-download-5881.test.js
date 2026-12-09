@@ -47,13 +47,14 @@ test('#5881 review 1: run as the page runs them, the project file rows download 
     const body = SCRIPT.slice(at + anchor.length, SCRIPT.indexOf('\n});', at) + 2);
     const make = (linux, seen) => new Function('document', 'fetch', 'PJ_CURRENT', 'pjSentence', 'asSentence',
       'PJ_DOCS_VIEW_PARTIAL', 'PJ_DOCS_PARTIAL', 'PJ_DOCS_RAIL_PARTIAL', 'kplusRemote', 'filesPvOpen', 'onLinux',
-      'kplusDownload', 'kplusSayer', 'return ' + body)(
+      'kplusDownload', 'kplusSayer', 'PJ_DOCS_VIEW_UNREAD', 'PJ_DOCS_RAIL_UNREAD', 'return ' + body)(
       { getElementById: () => ({ textContent: '' }) },
       async (url) => { seen.fetched.push(url); return { ok: true, json: async () => ({ ok: true }) }; },
       'proj', (s) => s, (s) => s, false, 'PARTIAL NOTE', false,
       () => false, () => false, () => linux,
       (...args) => { seen.downloaded.push(args.slice(0, 3)); },
       () => () => {},
+      '', '',   // kosmos#10274: no unreadable folders
     );
     const click = { target: { closest: () => ({ dataset: { doc: 'notes.pdf', ref: 'notes.pdf' } }) } };
     const lx = { fetched: [], downloaded: [] };

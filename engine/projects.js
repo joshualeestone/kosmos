@@ -1956,6 +1956,8 @@ function revealFile(file, opts) {
    build/ or dist/ is not listed; the plan records that trade. */
 const LIST_MAX_DEPTH = 3;
 const LIST_MAX_SCAN = 2000;
+/* kosmos#10274: at most this many unreadable subfolders are named in a list's answer; the count is always whole. */
+const UNREAD_FOLDERS_SENT = 20;
 const LIST_SKIP_DIRS = new Set(['node_modules', 'venv', 'env', '__pycache__', 'dist', 'build', 'target', 'Pods', 'DerivedData']);
 
 /**
@@ -2038,6 +2040,11 @@ function listFiles(folder, limit, opts) {
   let notWalked = 0;   // kosmos#9488: folders left out because they were too deep or could not be read
   const readInFull = [];   // kosmos#10274: folders whose every entry was read (rel; '' is the folder itself)
   const dirsSeen = [];     // kosmos#10274: every subfolder entry met, walked or not, so a folder that is gone is known
+  /* kosmos#10274 (the unreadable-subfolder case): subfolders the walk reached but could not open (EACCES, EPERM and the
+     like). The files in them are on disk and not listed, so the answer names these folders (unreadFolders) for the list
+     to say so. A folder that vanished between being met and being opened (ENOENT, ENOTDIR) is not unreadable, it is
+     gone, and is left out of this list. */
+  const unreadDirs = [];
   /* BREADTH-FIRST, so shallower files are reached before deeper ones when the budget runs out. */
   const queue = [{ abs: state.real, rel: '', depth: 0 }];
   const take = (ent, abs, rel, depth) => {
@@ -2077,7 +2084,8 @@ function listFiles(folder, limit, opts) {
     try { dir = fs.opendirSync(abs); } catch (err) {
       if (err instanceof TypeError || err instanceof ReferenceError) throw err;
       notWalked += 1;
-      continue; // unreadable subfolder: skipped
+      if (!(err && (err.code === 'ENOENT' || err.code === 'ENOTDIR'))) unreadDirs.push(rel);   // kosmos#10274
+      continue; // unreadable subfolder: skipped, and named in the answer
     }
     try {
       let ended = false;
@@ -2129,7 +2137,8 @@ function listFiles(folder, limit, opts) {
   if (opts && opts.fingerprint) for (const f of files.slice(0, cap)) f.st = exactPathStat(f.st, f.abs, false);   // review 6: only when fingerprinted
   const shown = files.slice(0, cap).map((f) => rowOf(f, opts && opts.fingerprint));
   const stamp = crypto.createHash('sha1')
-    .update(files.map((f) => JSON.stringify([f.name, f.size, f.modified])).join('\n') + (truncated ? '\ntruncated' : '') + fingerprintStampPart(shown)).digest('hex').slice(0, 16);
+    .update(files.map((f) => JSON.stringify([f.name, f.size, f.modified])).join('\n') + (truncated ? '\ntruncated' : '') + fingerprintStampPart(shown)
+      + (unreadDirs.length ? '\nunread:' + JSON.stringify(unreadDirs) : '')).digest('hex').slice(0, 16);   // kosmos#10274: a folder becoming readable repaints
   /* ⚠️ `names` IS EVERY FILE, not the capped view, and it is here rather than
      behind a second route because the two answers must come from ONE read of
      the folder. A message body's path citations are matched against this list,
@@ -2140,6 +2149,9 @@ function listFiles(folder, limit, opts) {
      documents list built off the wrong field. */
   const out = { ok: true, total: files.length, files: shown, names: files.map((f) => f.name), stamp };
   if (truncated) out.truncated = true;
+  /* kosmos#10274: the subfolders that could not be opened, by their path relative to the project folder (the shape a
+     file's name has), at most UNREAD_FOLDERS_SENT of them in walk order (shallowest first), with the full count. */
+  if (unreadDirs.length) { out.unreadFolders = unreadDirs.slice(0, UNREAD_FOLDERS_SENT); out.unreadFolderCount = unreadDirs.length; }
   if (opts && opts.sayNotWalked) out.notWalked = notWalked;
   return out;
 }
