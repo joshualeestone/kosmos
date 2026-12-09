@@ -2471,8 +2471,8 @@ async function groupSendLogged(input, sender, roster) {
    sender correcting in a loop instead. */
 const CORRECTIONS_MAX = 3;
 /* Corrections being sent now, by sender and the message they correct, so several sent at once count against the cap
-   before any of their rows is written. Each entry is the send's own send id (or a fresh token), so the same send again
-   is not counted twice. */
+   before any of their rows is written: one entry per call (its own token), holding the call's send id or null; calls
+   sharing a send id are one correction. */
 const CORRECTIONS_IN_FLIGHT = new Map();
 /**
  * kosmos#10591 slice 2b: `kosmos msg --corrects <id> <words>`: new words for a message the sender sent, to the agents
@@ -2525,27 +2525,32 @@ async function correctAsync(input, roster) {
     if (!reached(target)) return refuse(wanted + ' never reached ' + String(target.to).slice(0, 64) + ', so there is nothing to correct; send it again instead');
     names = [target.to];
   }
-  const cites = (name) => firstCopy.get(name) || (target.kind === 'message' && !target.group ? root : null);
+  // The id each agent's envelope cites: its own copy of the first message, or the message itself when it went to that
+  // one agent. An agent with neither on record (only an edited log does that) is left out: a group's own id is never
+  // shown to its agents, so citing it would name a message they never saw.
+  const cites = (name) => firstCopy.get(name) || (target.kind === 'message' && !target.group && !owner ? root : null);
+  names = names.filter((n) => cites(n));
+  if (!names.length) return refuse(wanted + ' has no copy on record for any of its agents, so nothing was sent');
   const sid = sendIdOk(input.sendId) ? input.sendId : null;
   const key = from + '\u0000' + root;
-  const flying = CORRECTIONS_IN_FLIGHT.get(key) || new Set();
+  const flying = CORRECTIONS_IN_FLIGHT.get(key) || new Map();
   const made = rows.filter((r) => mine(r) && r.corrects === root
     && (r.kind === 'group' || (r.kind === 'message' && !r.group)) && !(sid && r.send_id === sid)).length
-    + [...flying].filter((t) => t !== sid).length;
+    + new Set([...flying.entries()].filter(([, v]) => !(sid && v === sid)).map(([t, v]) => v || t)).size;   // one per send id
   if (made >= CORRECTIONS_MAX) {
     return refuse(root + ' has been corrected ' + CORRECTIONS_MAX + ' times already, so nothing was sent; to change it again, send a new message');
   }
-  const token = sid || Symbol('correction');
-  flying.add(token);
+  const token = Symbol('correction');
+  flying.set(token, sid);
   CORRECTIONS_IN_FLIGHT.set(key, flying);
   try {
     const base = { fromPane: input.fromPane, sender, text: input.text, replyExpected: input.replyExpected, sendId: input.sendId, corrects: root };
     if (names.length >= 2) {
       const citeFor = {};
-      for (const n of names) citeFor[n] = cites(n) || root;
+      for (const n of names) citeFor[n] = cites(n);
       return { group: await sendGroupAsync({ ...base, to: names, citeFor }, roster) };
     }
-    const one = cites(names[0]) || root;
+    const one = cites(names[0]);
     return { delivery: await sendAsync({ ...base, to: names[0], ...(one !== root ? { cites: one } : {}) }, roster) };
   } finally {
     flying.delete(token);
