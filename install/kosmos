@@ -3195,6 +3195,8 @@ cmd_msg() {
   # refused. Only a transport failure gets the unreachable sentence.
   local _bt; _bt="$(agent_board_token || true)"   # #1946: board token for an enforcing board; inert (omitted) when empty
   # kosmos#10591: a group's names go as a JSON list (each one escaped as esc_to is; names hold no comma).
+  # A group's names are split on commas after esc_to's JSON escaping, which is safe because no agent name holds a comma
+  # or a character esc_to rewrites into one.
   local _to_json="\"$esc_to\"" _n _rest
   if [ "$_group" = 1 ]; then
     _to_json="" _rest="$esc_to,"

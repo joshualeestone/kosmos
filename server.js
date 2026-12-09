@@ -23823,10 +23823,10 @@ const server = http.createServer(async (req, res) => {
           /* kosmos#8658, as for one agent: named agents that have only just started are waited for (all at once), for a
              sender its token identified, then the roster is read again. One that never arrives gets its own line in
              the report, as no agent of that name. */
-          /* Only for a set the engine would not refuse at once (two to GROUP_MAX names in the envelope charset), so a
-             bad set is never held open by the wait. */
+          /* Only for a set the engine would not refuse for its size (two to GROUP_MAX names), so a bad set is never
+             held open by the wait. Any name may be waited for: a display name with an apostrophe resolves like any. */
           const plausible = body.to.length >= 2 && body.to.length <= messages.GROUP_MAX
-            && body.to.every((n) => typeof n === 'string' && /^[A-Za-z0-9._ -]*$/.test(n));
+            && body.to.every((n) => typeof n === 'string');
           if (plausible && tokenSender && tokenSender.ok && typeof body.text === 'string' && !chat.messageProblem(body.text)) {
             const starting = body.to
               .filter((n) => typeof n === 'string' && n.trim() && !knownAgent(n.trim()) && startingAgent(n.trim()));
