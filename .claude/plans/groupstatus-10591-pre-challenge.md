@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: groupstatus-10591
-diff_hash: 8ba55db24c653e517df4b11ead85d9c979beecaced14484828fd0dba19ec1036
+diff_hash: c3510fe73f799cf9ab3a92cb5098912f10f865e94fa52a0c8dc01a285b651e93
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T17:15:47Z
+timestamp: 2026-12-09T17:53:43Z
 iterations: 4
 converged: true
 ---
@@ -87,3 +87,5 @@ branch's ledger, and none were raised. Final gate (6j) on HEAD ac0d9a80c0: PASSE
 - The sender-only rule gives the same refusal as a missing id, at the engine and through the real route, by group id and send id.
 - Copies come from rows tagged with the group's id, so "refused, or still being sent" is stated from what was recorded.
 - The CLI reuses slice 1's line-splitting pattern, with a one-line control showing the old output unchanged.
+
+Restamped 2026-12-09T17:53:43Z: rebased onto main after #10597 merged (ab70a887f4); patch id 433dc794d720 unchanged.
