@@ -2039,9 +2039,8 @@ if [ -z "$adopt" ]; then
     # kosmos#10565: a per-agent copy of that file, with this agent's chat bot decided from its own chat folder at every
     # launch (never from this job's plist, so no writer of the plist can drop it; engine/agentchat.js). Its own
     # folder: the pane gets DISCORD_STATE_DIR for it, the settings file turns the plugin on, and the launch gets
-    # --channels. None: the
-    # settings file turns the plugin off and the pane gets DISCORD_STATE_DIR set to empty, so a folder left in the tmux
-    # server's own environment (a server first started by an old launcher) never reaches it.
+    # --channels. None: the settings file turns the plugin off and the pane gets DISCORD_STATE_DIR set to empty, so a
+    # folder left in the tmux server's own environment (a server first started by an old launcher) never reaches it.
     PERM_ARGS=()
     CHAT_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-chat-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
