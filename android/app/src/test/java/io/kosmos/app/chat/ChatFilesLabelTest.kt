@@ -106,6 +106,13 @@ class ChatFilesLabelTest {
         assertEquals(labels.toString(), 1, labels.size)
         val first = ChatFiles.parse(mapOf("attachments" to attachments)).first()
         assertEquals(Chat.fileCardSpoken("Dana, ${timeIn(labels[0])}: 3 files", first.name, ChatFiles.attachmentMeta(first)), labels[0])
+        // The card that leads keeps every card's actions, the reactions and Reply (an unsent row of the person's own
+        // offers neither, on the menu or on its cards).
+        val leadCard = rule.onAllNodes(SemanticsMatcher("the lead card") { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Dana") } },
+            useUnmergedTree = true).fetchSemanticsNodes().single()
+        val cardActions = leadCard.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+        assertTrue(cardActions.toString(), Chat.replyAction in cardActions && cardActions.size > 1)
         // The other cards say only their own.
         assertEquals(1, said { it.startsWith("preview.html") }.size)
         assertEquals(1, said { it.startsWith("installer.apk") }.size)
@@ -120,6 +127,21 @@ class ChatFilesLabelTest {
         assertEquals(labels.toString(), 1, labels.size)
         assertTrue(labels[0], labels[0].endsWith(": Here are the files. 3 files, " +
             Chat.failedWords.lowercase(java.util.Locale.ROOT) + ". The agent is offline"))
+        assertEquals(1, said { "The agent is offline" in it }.size)
+        drawnButSilent(ChatFiles.notSentLineTag)
+    }
+
+    @Test fun aFilesOnlyRowThatDidNotSendSaysItOnTheFirstCard() {
+        // No words drawn: the first card is the only place the not-sent words and why are heard.
+        show("Newsletter December.pdf, preview.html, installer.apk",
+            mapOf("delivery" to mapOf("state" to "could_not", "because" to "The agent is offline")))
+        val lead = rule.onAllNodes(SemanticsMatcher("the lead card") { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(Chat.selfName) } },
+            useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(1, lead.size)
+        val said = lead[0].config[SemanticsProperties.ContentDescription].single()
+        assertTrue(said, said.contains(": 3 files, " + Chat.failedWords.lowercase(java.util.Locale.ROOT) +
+            ". The agent is offline. Newsletter December.pdf, "))
         assertEquals(1, said { "The agent is offline" in it }.size)
         drawnButSilent(ChatFiles.notSentLineTag)
     }

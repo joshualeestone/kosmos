@@ -92,6 +92,13 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
   that check them fail. Two NITs fixed: words ending in a colon, semicolon or comma take no comma after them, and blank
   not-sent words are not said. Deferred: lowercasing the whole not-sent phrase (the iPhone's parity).
 
+- **Post-rebase review, round 3 (no BLOCKER or WARNING; 1 CONVENTION fixed):** the test-tag constants had split
+  `wordsShown` from its KDoc; moved above it. Tests added from its NITs: a files-only row that did not send says it and
+  why on the first card, once; the agent's lead card keeps the reactions and Reply. Measured on the way: the person's own
+  unsent files row offers no actions on its cards, as its menu offers none (no Reply or reactions on an unsent message),
+  so that is the menu's rule, not a loss. Deferred NITs: full-width stops (。！？) not counted as a stop (Latin only, as
+  the iPhone); tag constants in the board package (one place beside wordsShown is easier to find than a test-only copy).
+
 ## Weakest part
 
 That TalkBack reads a Compose Text node with a contentDescription once and does not also read its text. The bubble read
