@@ -12653,7 +12653,7 @@ const server = http.createServer(async (req, res) => {
            name problem is still the one said. The check itself failing never blocks (the lead's create asks again). */
         if (body.check === true) {
           let can = { ok: true };
-          try { can = await create.teamCanStart({ provider: body.provider, accountDir: body.account }); } catch { can = { ok: true }; }
+          try { can = await create.teamCanStart({ provider: body.provider, accountDir: body.account, model: body.model }); } catch { can = { ok: true }; }
           if (!can.ok) { sendJson(res, 400, { error: can.because, ...(can.code ? { code: can.code } : {}) }); return; }
         }
         /* kosmos#10405: the answers file goes into the project folder when there is one, and only on the call that
