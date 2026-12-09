@@ -10,8 +10,7 @@
  * keeps somewhere else are outside it.
  *
  * WHICH TOOLS. Codex and Grok (their sign-ins are files in their home folders), the Gemini CLI (slice 2a), and
- * Antigravity with a home of its own (slice 2c, below). Kosmos
- * hands a Gemini agent an API key in its environment when the person gave Kosmos one, but the tool's own settings
+ * Antigravity with a home of its own (slice 2c, below). Kosmos hands a Gemini agent an API key in its environment when the person gave Kosmos one, but the tool's own settings
  * are kept as the person left them (engine/geminisettings.js never overwrites a chosen sign-in type), so a Gemini
  * agent can still be signed in some other way, with a key or sign-in the tool keeps in the keychain; behind the wall
  * that cannot be read, and the agent's log says so when the wall is on. Measured 2026-12-06 on Gemini CLI 0.72.0
@@ -365,7 +364,7 @@ function ownHomeFor(name, runner, seams) {
   const r = decideHome(name, runner, seams);
   return { home: r.home, stop: Boolean(r.stop), why: String(r.why).replace(/[\r\n]+/g, ' ') };
 }
-function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), tighten = (d) => fs.chmodSync(d, 0o700), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, plainDir = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } }, present = (d) => { try { fs.lstatSync(d); return true; } catch { return false; } }, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
+function decideHome(name, runner, { platform = process.platform, run = runTool, exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), tighten = (d) => fs.chmodSync(d, 0o700), helper = kcHelper(), helperOk = helperRunnable, dirFor = ownHomeDir, plainDir = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } }, present = (d) => { try { fs.lstatSync(d); return true; } catch { return false; } }, spelled = (d) => { try { return path.basename(fs.realpathSync.native(d)); } catch { return path.basename(d); } }, real = (p) => { try { return fs.realpathSync(p); } catch { return p; } } } = {}) {
   if (!OWN_HOME_RUNNERS.includes(runner)) return { home: '', why: '' };
   const wall = readWall();
   if (wall.damaged) {
@@ -403,6 +402,9 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   try { mkdir(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   const linked = chain.find(notPlain);
   if (linked) return stop('the folder ' + linked + ' is not a plain folder (a link, or something else)');
+  /* On a Mac's case-insensitive disk an agent named FOO would be handed foo's folder, and so foo's keychain. The disk's
+     own spelling of the folder must be this agent's name. */
+  if (spelled(home) !== path.basename(home)) return stop('its home\'s folder is spelled ' + spelled(home) + ' on disk, another agent\'s name that differs only in letter case');
   try { tighten(path.dirname(home)); tighten(home); tighten(path.join(home, 'Library')); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
     const made = run(SECURITY, ['create-keychain', '-p', '', path.join(kcDir, 'login.keychain')], env);
