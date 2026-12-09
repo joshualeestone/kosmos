@@ -30,6 +30,10 @@ their code checkouts first, and today nothing tells them which ones need it. Whe
   .git named with --git-dir), shown as "could not be checked (it belongs to another account on this computer)".
 - The whole .git is walked for links (git reads loose objects), at the cost of refusing a .git over 200000 entries.
 - Residual, stated in the code: an agent writing in a checkout between the check and git's reads.
+- git is the first absolute git on the board's own PATH. That PATH is trusted: it is what starts every agent and
+  tool on the board, so a writer to a folder on it already controls the board. Weakest premise: nothing here checks
+  who can write to those folders.
+- The tests use real git, as 33 other test files in this repo do; a machine without git is not a supported test host.
 - The safety argument rests on a list: every file git reads as a path for rev-parse, remote, for-each-ref and
   rev-list. As known, checked against git 2.53: a .git file (gitdir:), commondir, objects/info/alternates, config
   include/includeIf and core.worktree, reftable/tables.list, and links anywhere in .git. Each is resolved inside the
