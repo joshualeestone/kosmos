@@ -6856,11 +6856,11 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
      header; the empty-state message (non-empty) is unaffected. */
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-msg:empty { min-height: 0; margin: 0; }
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-docs { grid-column: 1 / -1; grid-row: 3; overflow-y: auto; min-height: 0; align-self: stretch; scrollbar-width: none; -ms-overflow-style: none; }
+  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread { grid-column: 1 / -1; grid-row: 4; }   /* kosmos#10274: the unread-folders line under the list */
+  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread:empty { min-height: 0; margin: 0; }
   /* #6994: the records sit under the list, in a row of their own. The card is a fixed half of the column with
      overflow hidden, so the records scroll inside a capped height rather than squeezing the file list to nothing
      and then being clipped. */
-  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread { grid-column: 1 / -1; grid-row: 4; }   /* kosmos#10274 */
-  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread:empty { min-height: 0; margin: 0; }
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-records { grid-column: 1 / -1; grid-row: 5; max-height: 30vh; overflow-y: auto; min-height: 0; }
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-docs::-webkit-scrollbar { display: none; }
   html[data-layout="consolidated"] body.consolidated #pj-remove-member { display: none; }
