@@ -152,7 +152,8 @@ jobs:
       # #2854: the app's JVM unit tests. A test task that runs zero tests exits 0 and reads
       # green, so the step also reads every report and fails unless every suite named below is
       # among them (the security suites, the #4109 warmup decision, the #4151 icon guard and the
-      # four #8046 text size suites, and the one-chrome-client guard),
+      # four #8046 text size suites, the one-chrome-client guard, and the chat's TalkBack table links (the only test of
+      # that path, and the only Compose test rule here, so a rule that fails to load must not pass as a missing suite),
       # every suite ran at least one test, and none failed, errored or was skipped.
       - name: Unit tests
         working-directory: android
@@ -160,7 +161,8 @@ jobs:
           ./gradlew :app:testDebugUnitTest --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
           dir=app/build/test-results/testDebugUnitTest
           for suite in AddressChoiceTest OpenAddressActivityTest KosmosLauncherActivityTest BrowserWarmupTest IconResourceTest \
-            TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest; do
+            TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest \
+            chat.ChatTableLinksTest; do
             test -f "$dir/TEST-io.kosmos.app.$suite.xml" || { echo "no $suite report in $dir: the suite did not run"; exit 1; }
           done
           for r in "$dir"/TEST-*.xml; do

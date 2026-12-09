@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import io.kosmos.app.board.Chat
+import io.kosmos.app.board.ChatEmoji
 import io.kosmos.app.board.ChatMarkdown
 import io.kosmos.app.board.ChatPoller
 import org.junit.Assert.assertEquals
@@ -101,6 +102,19 @@ class ChatTableLinksTest {
         rule.onAllNodes(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).fetchSemanticsNodes().let { assertEquals(0, it.size) }
     }
 
+    @Test fun doneClosesTheSheetAndOpensNothing() {
+        show(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
+            mapOf("at" to "2026-12-05T10:40:00Z", "from" to "dana", "text" to tableText(3)))), 0)))
+        openSheet()
+        rule.onNode(hasText(ChatEmoji.done), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(emptyList<String>(), opened)
+        // And it opens again, as new.
+        openSheet()
+        rule.onNode(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).assertExists()
+    }
+
     @Test fun aTableStillSendingOffersItsLinksTheSameWay() {
         show(ChatPoller.State(thread = Chat.Thread(emptyList(), 0), pending = listOf(
             Chat.Pending("t1", tableText(40), now - 30_000, Chat.PendingState.Sending))))
@@ -132,6 +146,10 @@ class ChatTableLinksTest {
         // A plain message's links stay their own entries on its text (unchanged here): it gets no sheet action.
         show(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
             mapOf("at" to "2026-12-05T10:40:00Z", "from" to "dana", "text" to "See https://notes.example/a"))), 0)))
+        // The control: the message is drawn (its one stop says who and the words), so a missing action means something.
+        assertEquals(1, rule.onAllNodes(SemanticsMatcher("the message") { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Dana") && "notes.example" in it }
+        }, useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodes(hasLinksAction, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }
