@@ -120,9 +120,15 @@ python3 - "$OUT/tablesending.xml" "$OUT/wrong" <<'PY2'
 import sys,re,html
 try: x=open(sys.argv[1]).read()
 except OSError: x=''
-ns=[n for n in re.findall(r'<node [^>]*>',x) if 'Table: Day' in html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1))]
-ok = len(ns)==1 and 'long-clickable="true"' in ns[0]
-print("  nodes saying the sending table: %d, long-pressable %s (expect 1, True)%s" % (len(ns), bool(ns) and 'long-clickable="true"' in ns[0], "" if ok else "  WRONG"))
+# Compose puts a merging node's description on a stand-in child with the same bounds (SemanticsNode.emitFakeNodes), which
+# TalkBack reads as the parent's: so the words are on the long-pressable Box itself or on a child exactly its size.
+nodes=re.findall(r'<node [^>]*>',x)
+bounds=lambda n: re.search(r'bounds="([^"]+)"',n).group(1)
+ns=[n for n in nodes if 'Table: Day' in html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1))]
+press=[bounds(n) for n in nodes if 'long-clickable="true"' in n]
+on_box = len(ns)==1 and ('long-clickable="true"' in ns[0] or bounds(ns[0]) in press)
+ok = on_box
+print("  nodes saying the sending table: %d, on the long-pressable Box %s (expect 1, True)%s" % (len(ns), on_box, "" if ok else "  WRONG"))
 if not ok: open(sys.argv[2],'a').write("tablesending: one long-pressable stop\n")
 PY2
 # Six maximum-size tables (10,000 characters each): the launch time to first draw against the same launch of the two

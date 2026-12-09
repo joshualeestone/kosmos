@@ -170,9 +170,9 @@ class ChatMarkdownTest {
     }
 
     @Test fun linksFitAndroidsActionLimit() {
-        // Android takes 32 custom actions on one element and crashes past it: links fill only the room left.
-        assertEquals(32, ChatMarkdown.linkRoom(0))
-        assertEquals(26, ChatMarkdown.linkRoom(6))
+        // Compose crashes once one element has 32 custom actions: links fill only the room left under that.
+        assertEquals(31, ChatMarkdown.linkRoom(0))
+        assertEquals(25, ChatMarkdown.linkRoom(6))
         assertEquals(0, ChatMarkdown.linkRoom(40))
     }
 
@@ -229,6 +229,11 @@ class ChatMarkdownTest {
         // Control: an italic around a code span is italic, the code inside it code.
         assertEquals(listOf(Chat.Span.Text("a ", italic = true), Chat.Span.Text("b", code = true, italic = true), Chat.Span.Text(" c", italic = true)),
             Chat.spans("*a `b` c*"))
+        // A long line that opens a star or underscore and never closes it reads as typed, without the matcher walking
+        // it a character at a time (a message holds 10,000 characters; round 10).
+        val long = "x ".repeat(5_000)
+        assertEquals(listOf(Chat.Span.Text("* " + long)), Chat.spans("* " + long))
+        assertEquals(listOf(Chat.Span.Text("_" + long)), Chat.spans("_" + long))
         // Control: a single star or underscore with no partner stays as typed.
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }

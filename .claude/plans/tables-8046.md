@@ -84,7 +84,10 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 - Held local on 2026-12-08 at a35f68a33b by Liu Kang's order (m9043: Johnny's filemenu-8046, then Kano's pendread,
   then this); the PR opens only after both merge into android-shell-8046 and this is rebased onto them. A run recorded
   above is valid only for a sha still in this branch after that rebase.
-- Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic); a column is one
+- Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic, bold or struck
+  through: a link carries no style of its own here; before this slice the whole run was styled and the link was plain
+  text, so `**[docs](url)**` now links and loses its bold); a message's text pieces are read as drawn (marks gone),
+  where the iPhone's messageSpoken reads them raw; a column is one
   pixel wider than its widest cell (the measured wrap fix), so a table that fits to the pixel narrows a pixel early.
   `5 * 3 * 2` italicises " 3 " (the board's rule; the iPhone's CommonMark reader keeps it literal). The column cap grows
   with the font scale linearly, while Android 14's text grows less past 1.3x, so at the largest sizes a column holds a
@@ -100,6 +103,8 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 - Android takes at most 32 custom actions on one element and crashes past it when anything reads the screen (the
   device run's six maximum-size tables, about sixty links each, crashed the fixture at 5a43fe3590). Link actions fill
   only the room the menu's own actions leave (ChatMarkdown.linkRoom); links past that are not offered as actions.
+  Compose 1.7.3 throws once a list reaches 32 (its check is size < 32), so the room is 31 (the run at 123d5fce3b
+  crashed with exactly 32).
 - Cost (round 5): a message's pieces, spoken words and links are read once and kept by text, as the iPhone's
   keptBlocks (kosmos#9639 measured 470 ms to speak and 260 ms to draw a maximum-size table without them), and a
   table's column floors are kept by table, text size and style. run.sh records the launch time and scrolling frame

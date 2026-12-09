@@ -191,9 +191,10 @@ object ChatMarkdown {
         } }
     }
 
-    /** The most custom actions Android takes on one element: Compose throws past it ("Can't have more than 32 custom
-     *  actions for one widget") whenever anything reads the screen, TalkBack or a layout dump. */
-    const val maxCustomActions = 32
+    /** The most custom actions Android takes on one element: Compose 1.7.3 has 32 action ids and throws ("Can't have
+     *  more than 32 custom actions for one widget") once a list reaches 32 (its check is size < 32), whenever anything
+     *  reads the screen, TalkBack or a layout dump. So 31 (the device run at 123d5fce3b crashed at exactly 32). */
+    const val maxCustomActions = 31
 
     /** How many link actions fit beside [others] actions on one element; a table message's links past that are not
      *  offered (the device run's maximum-size tables hold about sixty). */
