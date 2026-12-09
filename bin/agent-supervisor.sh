@@ -2036,9 +2036,10 @@ if [ -z "$adopt" ]; then
     # settings file with one PermissionRequest hook that answers allow (engine/agentpermission.js), passed with
     # --settings and merged with the person's own settings, which are never written. Only a path to an existing file
     # is passed on (a missing --settings file stops claude); none means the agent launches as before.
-    # kosmos#10565: the same file, plus this agent's chat bot, decided from its own chat folder at every launch (never
-    # from this job's plist, so no writer of the plist can drop it; engine/agentchat.js). Its own folder: the pane gets
-    # DISCORD_STATE_DIR for it, the settings file turns the plugin on, and the launch gets --channels. None: the
+    # kosmos#10565: a per-agent copy of that file, with this agent's chat bot decided from its own chat folder at every
+    # launch (never from this job's plist, so no writer of the plist can drop it; engine/agentchat.js). Its own
+    # folder: the pane gets DISCORD_STATE_DIR for it, the settings file turns the plugin on, and the launch gets
+    # --channels. None: the
     # settings file turns the plugin off and the pane gets DISCORD_STATE_DIR set to empty, so a folder left in the tmux
     # server's own environment (a server first started by an old launcher) never reaches it.
     PERM_ARGS=()
@@ -2053,6 +2054,17 @@ if [ -z "$adopt" ]; then
         esac
       done < <("$NODE_BIN" "$_eng/agent-chat-config.js" "$SESSION" 2>/dev/null || true)
       PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_state")
+      # The chat plugin takes DISCORD_BOT_TOKEN from its environment before its folder's .env, so a token pasted
+      # into Kosmos's Discord door (secrets/env, every pane's launch secrets) would run this agent as the door's bot.
+      # An agent with its own folder is handed no door token.
+      if [ -n "$_chat_state" ]; then
+        _kept=()
+        for _s in ${SECRET_ENV[@]+"${SECRET_ENV[@]}"}; do
+          case "$_s" in DISCORD_BOT_TOKEN=*) ;; *) _kept+=("$_s") ;; esac
+        done
+        SECRET_ENV=(${_kept[@]+"${_kept[@]}"})
+        unset _kept _s
+      fi
       unset _line _perm _chat_state
     elif [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _perm="$("$NODE_BIN" "$_eng/agent-permission-config.js" 2>/dev/null || true)"

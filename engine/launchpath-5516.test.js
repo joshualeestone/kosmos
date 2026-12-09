@@ -292,6 +292,10 @@ test('#5516 review 3 (W3b): the folders of the programs the supervisor starts by
   const perm = require('./agentpermission').settingsPath();
   assert.ok(s.permissions.deny.includes(`Edit(${ruleAbs(realOrLeafT(perm))})`), 'no Edit deny for the --settings file');
   assert.ok(s.sandbox.filesystem.denyWrite.includes(realOrLeafT(perm)), 'no denyWrite for the --settings file');
+  // kosmos#10565: and the folder of each claude agent's own --settings file (its chat plugin on or off), covered whole.
+  const chatDir = path.join(store.ROOT, 'agent-chat');
+  assert.ok(s.sandbox.filesystem.denyWrite.includes(realOrLeafT(chatDir)), 'no denyWrite for the agent chat settings folder');
+  assert.ok(s.permissions.deny.includes(`Edit(${ruleAbs(realOrLeafT(chatDir))}/**)`), 'no Edit deny for the agent chat settings folder');
 });
 
 test('#5516 review 5: a PATH folder reached through a link is named both ways in the file-tool rules', { skip: POSIX_GUARD }, () => {
