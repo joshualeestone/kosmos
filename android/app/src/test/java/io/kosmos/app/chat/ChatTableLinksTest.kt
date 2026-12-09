@@ -118,6 +118,16 @@ class ChatTableLinksTest {
         assertEquals(0, rule.onAllNodes(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
+    @Test fun aTableSentBeforeAnyConversationLoadedOffersItsLinksToo() {
+        // No thread yet (loading, or the Mac not reached): the phone-sent bubbles are drawn outside the conversation.
+        show(ChatPoller.State(pending = listOf(Chat.Pending("t1", tableText(3), now - 30_000, Chat.PendingState.Sending))))
+        assertEquals(1, rule.onAllNodes(hasLinksAction, useUnmergedTree = true).fetchSemanticsNodes().size)
+        openSheet()
+        rule.onNode(hasContentDescription("Open link 4 to x.example"), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("https://x.example/2"), opened)
+    }
+
     @Test fun aMessageWithNoTableKeepsItsLinksAsTheirOwnStops() {
         // A plain message's links are their own entries on its text, as before: no sheet action.
         show(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(

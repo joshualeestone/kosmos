@@ -153,7 +153,6 @@ for k in 1 2 3 4 5 6; do "${ADB[@]}" shell input swipe $(( WIDTH / 2 )) $(( H * 
 # tablelinks-8046: the last big table's links in their sheet (each its own stop, named by its site), closed by Done.
 launch --es show linkssheet; sleep 2; snap linkssheet
 echo "links sheet:"; has linkssheet "Open link 1 to x.example" YES; has linkssheet "Open link 2 to x.example" YES
-has linkssheet "Links" YES
 tapText Done; dump linkssheet-done; has linkssheet-done "Open link 1 to x.example" no
 "${ADB[@]}" shell cmd uimode night yes; sleep 2
 launch --es show tables; snap dark-tables

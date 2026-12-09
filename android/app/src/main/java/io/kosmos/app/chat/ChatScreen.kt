@@ -345,6 +345,12 @@ fun ChatScreen(
             // new message (a false "New messages" capsule, or a jump). ChatView settles at the end on start and end too.
             val shown = remember(state, name, query, searchMode) { ChatSearch.view(state, name, query, searchMode) }
             val thread = shown.state.thread
+            // tablelinks-8046: the chat's one sheet of a table message's links, held here, over the conversation and the
+            // phone-sent bubbles drawn before one has loaded alike, so a table still sending has its links either way,
+            // and a message leaving the screen, or a read replacing its row, cannot take the sheet away.
+            val linksSheet = remember { mutableStateOf<List<String>?>(null) }
+            linksSheet.value?.let { urls -> key(urls) { TableLinks(urls, p, close = { linksSheet.value = null }) } }
+            CompositionLocalProvider(LocalOpenLinks provides linksSheet) {
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
@@ -368,6 +374,7 @@ fun ChatScreen(
                         }
                     }
                 }
+            }
             }
             val read = state.thread
             if (read != null && read.rows.isEmpty() && state.pending.isEmpty()) Empty(name, p)
@@ -857,15 +864,11 @@ private fun Conversation(
     // More's one sheet in this chat, held here (as the iPhone's MessageActionsHost holds its target), so a new message
     // moving its message off the screen, or a read replacing the row, cannot take it away mid-choice.
     val moreSheet = remember { mutableStateOf<MoreTarget?>(null) }
-    // tablelinks-8046: the chat's one sheet of a table message's links, held here for the same reason.
-    val linksSheet = remember { mutableStateOf<List<String>?>(null) }
     // One message menu at a time in the chat, as the iPhone shows one sheet at a time (kosmos#8046 slice C); unlike its
     // sheet, a menu goes with its message (see LocalOpenMenu). A press that catches the list moving opens none.
     CompositionLocalProvider(LocalOpenMenu provides remember { mutableStateOf<Any?>(null) },
-        LocalListMoving provides remember(list) { { list.isScrollInProgress } }, LocalOpenMore provides moreSheet,
-        LocalOpenLinks provides linksSheet) {
+        LocalListMoving provides remember(list) { { list.isScrollInProgress } }, LocalOpenMore provides moreSheet) {
     moreSheet.value?.let { t -> key(t) { MoreReactions(t.mine, p, close = { moreSheet.value = null }, pick = t.react) } }
-    linksSheet.value?.let { urls -> key(urls) { TableLinks(urls, p, close = { linksSheet.value = null }) } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
@@ -1501,7 +1504,8 @@ private val LocalOpenMore = compositionLocalOf<MutableState<MoreTarget?>?> { nul
 private val LocalOpenLinks = compositionLocalOf<MutableState<List<String>?>?> { null }
 
 /** The one TalkBack action that opens a table message's [links] in the chat's sheet ([TableLinks]), after [before] (the
- *  keyboard put down); none for a message with no links, or outside a chat. One action however many links there are:
+ *  keyboard put down); none for a message with no links, or outside ChatScreen
+ *  (which holds the sheet, over a loaded conversation and over bubbles sent before one has loaded). One action however many links there are:
  *  an action each passed Android's limit of custom actions on one element (ChatMarkdown.maxCustomActions) at about
  *  thirty, and the links past it could not be reached with TalkBack at all. */
 private fun linksAction(links: List<String>, open: MutableState<List<String>?>?, before: () -> Unit): List<CustomAccessibilityAction> =
@@ -1539,7 +1543,7 @@ internal fun TableLinks(urls: List<String>, p: ChatPalette, close: () -> Unit) {
                     }
                 }
                 LazyColumn(Modifier.fillMaxWidth()) {
-                    items(urls.indices.toList()) { i ->
+                    items(urls.size) { i ->
                         val url = urls[i]
                         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .clickable(role = Role.Button) { act { try { uris.openUri(url) } catch (e: Exception) { } } }
