@@ -131,7 +131,8 @@ test('#10611: the poll hands the board\'s list to macNoticeTell', () => {
 });
 
 /* The click. A real card from the fleet (fixture discipline), whose session the agent target names. */
-const [BO] = fleet.install([fleet.agent('bo', { state: 'idle' })]).agents;
+// MIXED: a session the board's file key (store.safeKey) would spell differently (a stranger's pane keeps its own name).
+const [BO, MIXED] = fleet.install([fleet.agent('bo', { state: 'idle' }), fleet.agent('Bo.Smith', { state: 'idle', ours: false })]).agents;
 function clickWith(target, { loaded = true, projects = { 'p-spring': { id: 'p-spring' } }, last = [BO] } = {}) {
   const did = [];
   const MAC_NOTICE = { pendingOpen: null };
@@ -171,8 +172,9 @@ test('#10611: an agent target opens that agent, as a direct message\'s does', ()
 });
 
 test('#10611: an agent the board named by its file key (lower case, a-z 0-9 _ - only) still opens', () => {
-  const MIXED = { ...BO, sessionName: 'Bo.Smith' };
-  assert.deepEqual(clickWith('needs:bosmith', { last: [MIXED] }).did, ['detail:Bo.Smith']);
+  const fileKey = MIXED.sessionName.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  assert.notEqual(fileKey, MIXED.sessionName, 'CONTROL: the fixture really is spelled differently by the file key');
+  assert.deepEqual(clickWith('needs:' + fileKey, { last: [MIXED] }).did, ['detail:' + MIXED.sessionName]);
   // CONTROL: a key that is no agent's is held, not opened.
   const r = clickWith('needs:nobody', { last: [MIXED] });
   assert.deepEqual(r.did, []);
