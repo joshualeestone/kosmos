@@ -20,7 +20,7 @@ says so; match the Android final shape and wording.
    its full address as the value, showing host and address; a tap closes the sheet and opens the link. The keyboard
    goes first. ChatBubble, PendingBubble (sending or failed) and MessageTableView (a room post's table) use it. This is
    the Android chat's final shape (kosmos#10608, tablelinks-8046). Where it is offered: ChatBubble and PendingBubble
-   (sending or failed); a message with files, on each card (its words are hidden from VoiceOver there; it
+   (sending or failed); a message with files, on its first card (its words are hidden from VoiceOver there; it
    draws no preview card, so none is offered); a room post, one action for the whole post (text, tables and card, replacing the card's own action),
    its tables adding none (`messageLinksOwnedAbove`). Anywhere with no host (the task page's detail), each link stays
    its own action as on main, so no link is left unreachable. The link opens once the sheet has gone.
@@ -44,6 +44,12 @@ says so; match the Android final shape and wording.
 - Not tested by a UI test: that a hosted cell gets the Links action and not the per-link fallback. Mortals has no iOS
   simulator to write and run one against; the A11yActionsUITests sample (ChatList.sampleA11yActions) could carry it
   with a sample action name, as a follow-up once a simulator run is possible.
+
+- The list is built from the message's whole text, as the chat bubble's per-link actions were on main; a room post
+  draws with room: true, whose fence rules differ, so a link inside a room fence could be listed though not drawn as
+  a link. Not changed: the address is still the person's to open, and the chat bubble has always done the same.
+- Link names now carry a port when the address has one ("x.example:8443"), as the sheet shows it; main's said the
+  bare host.
 
 ## Rejected
 
