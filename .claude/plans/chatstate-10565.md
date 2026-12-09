@@ -70,9 +70,8 @@ old launcher had a bot folder but no --channels.
   flag on an account without the plugin is still unmeasured; every account on the fleet Mac has it installed.
 
 ## Review iteration 4 decisions
-- Residual, named: the plugin prefers DISCORD_BOT_TOKEN from its environment, and an empty value blocks its .env, so a
-  token left in the tmux server's own environment cannot be cleared from the pane and would reach an agent with its own
-  folder. Measured 23:57 on the fleet Mac: the server's global environment holds no DISCORD_BOT_TOKEN (and no
+- (Superseded in iteration 7.) The plugin prefers DISCORD_BOT_TOKEN from its environment, and an empty value blocks
+  its .env, so a token left in the tmux server's own environment would reach an agent with its own folder. Measured 23:57 on the fleet Mac: the server's global environment holds no DISCORD_BOT_TOKEN (and no
   DISCORD_STATE_DIR), and no old launcher exports one (the token lives in each folder's .env).
 - Residual, named: the launch now reads whether ~/.claude/channels/discord-<name>/.env exists; the token-only guard does
   not cover that folder. An agent that wrote one would need a bot token to put in it, and an agent holding a bot token
@@ -97,3 +96,13 @@ old launcher had a bot folder but no --channels.
 - The door token is dropped with the supervisor's own remove_launch_secret, not a second copy of its loop.
 - Left: two agents whose names differ only by case share a settings file on a case-insensitive disk; agent names are
   plain lowercase on every path that creates one.
+
+## Review iteration 7 decisions
+- Iteration 4's "cannot be cleared" was wrong: the supervisor already removes server-global variables with
+  /usr/bin/env -u (COMPAT_PREFIX). An agent with its own folder now launches with DISCORD_BOT_TOKEN removed outright, so
+  the plugin reads its folder's .env. Test: the private tmux server also holds a token; the own-bot pane sees none, the
+  no-bot pane still sees it (control), and the test fails with the removal line deleted.
+- The card's per-writer test is replaced by a guard: the supervisor forwards no DISCORD_* variable from its own
+  environment (the job's), so no plist writer can enter the decision. Weakest premise: a future writer could still put
+  a Discord variable into the pane some other way than the forwarded list.
+- The agent-chat folder is created 0700.

@@ -41,7 +41,7 @@ assert.ok(SOCK.length < 100, `the socket path is too long for a Unix socket: ${S
 fs.writeFileSync(TMUX, `#!/bin/sh\nunset TMUX TMUX_PANE\nexec ${realTmux} -S '${SOCK}' -f /dev/null "$@"\n`, { mode: 0o755 });
 // The server is started with ANOTHER bot's folder in its own environment, as a server first started by a launcher was.
 const LEAK = '/leak/.claude/channels/discord-otherbot';
-test.before(() => { if (!SKIP) priv(['new-session', '-d', '-s', 'hold', '/bin/sleep', '600'], { ...CLEAN, DISCORD_STATE_DIR: LEAK }); });
+test.before(() => { if (!SKIP) priv(['new-session', '-d', '-s', 'hold', '/bin/sleep', '600'], { ...CLEAN, DISCORD_STATE_DIR: LEAK, DISCORD_BOT_TOKEN: 'leaked-token' }); });
 test.after(() => {
   if (realTmux) { try { killServerAt(realTmux, SOCK, { env: CLEAN, stdio: 'ignore', timeout: 10000 }); } catch (e) { if (/refusing/.test(e.message)) throw e; } }
   fs.rmSync(SB, { recursive: true, force: true });
@@ -62,7 +62,7 @@ function homeWith(name, envFile) {
 // the private server, and CLAUDE a stand-in that writes its DISCORD_STATE_DIR (or UNSET) and its argv, one per line.
 const LAUNCH = (SUP.match(/\n\s+(launch_pane \$\{COMPAT_PREFIX[^\n]*"\$CLAUDE" \$\{MCP_ARGS[^\n]*--model "\$MODEL" \|\| exit 1)\n/) || [, ''])[1];
 const FAKE = path.join(SB, 'fake-claude');
-fs.writeFileSync(FAKE, '#!/bin/sh\nout="$KOSMOS_TEST_OUT"\n{ printf "%s\\n" "${DISCORD_STATE_DIR-UNSET}"; for a in "$@"; do printf "%s\\n" "$a"; done; } > "$out.tmp" && mv "$out.tmp" "$out"\n', { mode: 0o755 });
+fs.writeFileSync(FAKE, '#!/bin/sh\nout="$KOSMOS_TEST_OUT"\n{ printf "%s\\n" "${DISCORD_STATE_DIR-UNSET}" "${DISCORD_BOT_TOKEN-UNSET}"; for a in "$@"; do printf "%s\\n" "$a"; done; } > "$out.tmp" && mv "$out.tmp" "$out"\n', { mode: 0o755 });
 
 // Runs the supervisor's block for <session> under <home> (node: the node it runs the shim with), then its launch line.
 // Returns { state, argv, settings, chatArgs }.
@@ -78,10 +78,10 @@ function launch(session, home, node, eng) {
   while (Date.now() < until) {
     if (fs.existsSync(out)) {
       const lines = fs.readFileSync(out, 'utf8').split('\n').slice(0, -1);
-      const argv = lines.slice(1);
+      const argv = lines.slice(2);
       const i = argv.indexOf('--settings'); const c = argv.indexOf('--channels');
       const secrets = fs.readFileSync(out + '.secrets', 'utf8').split('\n').filter(Boolean);
-      return { state: lines[0], argv, secrets, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
+      return { state: lines[0], token: lines[1], argv, secrets, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
     }
     spawnSync('/bin/sleep', ['0.1']);
   }
@@ -116,6 +116,8 @@ test('an agent with its own chat folder: that folder in its pane, --channels, an
   assert.deepEqual(r.argv.slice(-3), ['--dangerously-skip-permissions', '--model', 'm-1']);
   // The Discord door's token is not handed to it (it would win over the folder's own .env); other launch secrets are.
   assert.deepEqual(r.secrets, ['OTHER_KEY']);
+  // Nor the token in the tmux server's own environment: removed, not emptied, so the folder's .env is read.
+  assert.equal(r.token, 'UNSET', 'the server\'s token reached an agent with its own bot');
 });
 
 test('an agent with no chat folder: the plugin off, no --channels, and Kosmos\'s empty folder in its pane (not the server\'s)', { skip: SKIP }, () => {
@@ -127,6 +129,7 @@ test('an agent with no chat folder: the plugin off, no --channels, and Kosmos\'s
   assert.equal(plugins(r.settings)[chat.PLUGIN], false);
   assert.ok(hasHook(r.settings), 'the plugin-off file dropped the permission hook');
   assert.deepEqual(r.secrets, ['DISCORD_BOT_TOKEN', 'OTHER_KEY'], 'CONTROL: an agent with no bot of its own lost the door token');
+  assert.equal(r.token, 'leaked-token', 'CONTROL: the private server holds no token, so the removal above proves nothing');
 });
 
 test('a chat folder with no .env (no bot token) counts as none, and another agent\'s folder is never used', { skip: SKIP }, () => {
@@ -180,4 +183,10 @@ test('the chat shim fails but the permission shim runs: the launch still gets th
   assert.equal(r.settings, perm.settingsPath(), 'the permission hook was lost when the chat shim gave nothing');
   assert.equal(r.chatArgs, '');
   assert.equal(r.state, '');
+});
+
+test('no Discord setting rides in the launch job: the supervisor forwards none from its own environment', () => {
+  const fwd = (SUP.match(/\n  for _var in ([^;]+); do\n/) || [])[1];
+  assert.ok(fwd && fwd.includes('CLAUDE_CONFIG_DIR'), 'the forwarded-variable list moved; this guard reads nothing');
+  assert.ok(!/DISCORD/.test(fwd), 'a Discord variable is forwarded from the job, so a plist writer decides the chat bot again');
 });
