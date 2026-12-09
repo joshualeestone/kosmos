@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: emptyproj-10588
-diff_hash: ba1c4c70bc61629c209396f6a3cf8cc6babcb80fc540ea1e2b68b320df05aac7
+diff_hash: 1e65ccb2a8f94b53b32a9c67c54b9370313bce67c5d0701bf69b2d726373f98d
 validation: on this head (main 2a6801e2e2): the 241 test files that load engine/create (4,301 tests; the one red, the #4474 option guard, fixed and 22 of 22), the 33 more that read create.js as text, server.test.js 370 of 370, the five neighbouring team route tests, the tree guards; browser checks both engines: guided setup 69, team step 407 (with the new #10588 arm), marketplace 185, all-agents 64, avatar bundle 12, other accounts 58. The whole suite runs in CI on the pull request.
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-09T15:20:06Z
+timestamp: 2026-12-09T15:44:28Z
 iterations: 4
 converged: true
 ---
@@ -43,3 +43,6 @@ converged: true
 
 #### After convergence
 - The #4474 option guard flagged `probe` as unsorted: listed as never from an agent.
+
+#### After CI run 1
+- Meta arm made platform-aware; four real-create arms skip on Windows, owed on kosmos#10594.
