@@ -16,8 +16,14 @@ folder (the per-agent --settings copies), not the plugin's state folder.
   writer's own, so a per-agent rule leaves it open.
 
 **Tests:** `engine/launchpath-5516.test.js` (the W3b test, next to #10565's asserts): both rules are written for the
-folder, and no per-agent `discord-` rule is. Removing the one guard line reds it (measured); restored, green. Every test
+folder (made first, holding another agent's `discord-` folder), and that other agent's folder sits under a denied
+folder. Removing the one guard line reds it, and the other-agent assert alone reds too (both measured); restored,
+green. Every test
 file that names setup-assistant, agentchat or guardTokenOnly (55 files): 1,386 pass, 0 fail.
+
+**Which home:** the guard's `kosmosHome()` (`AGENT_WORKFORCE_HOME || os.homedir()`). The launch reads the folder from
+`os.homedir()` inside the agent's launchd job, and that job sets `HOME` to `create.homeDir()`, the same expression
+(engine/create.js:307 and :4454). So the two name one folder.
 
 **Cost, said:** a token-only agent can no longer write its own chat state with its file tools or shell, and that
 includes APPROVING a pairing: the plugin's `/discord:access` skill approves with the agent's own Write tool
