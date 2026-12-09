@@ -255,7 +255,7 @@ test('kosmos#10591 slice 2b: --corrects sends the id and the words, and no agent
     assert.equal(seen[0].corrects, 'm40');
     assert.equal(seen[0].text, 'the release is at 4pm');
     assert.equal('to' in seen[0], false);
-    assert.match(out.stdout + out.stderr, /One message, m40, to everyone m40 went to:/);
+    assert.match(out.stdout + out.stderr, /One message, m40, to whoever m40 went to:/);
   }));
 
 test('kosmos#10591 slice 2b: --corrects for one agent, and with --stdin and --no-reply', { skip: SKIP_POSIX_SHELL }, () =>
@@ -265,7 +265,7 @@ test('kosmos#10591 slice 2b: --corrects for one agent, and with --stdin and --no
     assert.equal(seen[0].corrects, 'm9');
     assert.equal(seen[0].text, 'meet at 4');
     assert.equal(seen[0].reply_expected, false);
-    assert.match(out.stdout + out.stderr, /Placed with everyone m9 went to\./);
+    assert.match(out.stdout + out.stderr, /Placed with whoever m9 went to\./);
   }));
 
 test('kosmos#10591 slice 2b: --corrects refuses a bad id and --in-reply-to beside it, and sends nothing', { skip: SKIP_POSIX_SHELL }, () =>
