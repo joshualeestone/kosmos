@@ -35,13 +35,18 @@ test('kosmos#10274: both lists set their note from the answer, say it when paint
   assert.match(SCRIPT, /PJ_DOCS_VIEW_PARTIAL = body\.truncated === true;\n\s*PJ_DOCS_VIEW_UNREAD = pjDocsUnreadSays\(body\);/);
   assert.match(SCRIPT, /PJ_DOCS_RAIL_PARTIAL = body\.truncated === true;\n\s*PJ_DOCS_RAIL_UNREAD = pjDocsUnreadSays\(body\);/);
   // Each paint that wrote the partial note now writes the unread note too: an empty list and a full one.
-  const joins = SCRIPT.match(/\[(?:PJ_DOCS_VIEW_PARTIAL \? pjDocsPartialHere\(\)|body\.truncated === true \? pjDocsPartialHere\(\)) : '', PJ_DOCS_(?:VIEW|RAIL)_UNREAD\]\.filter\(Boolean\)\.join\(' '\)/g) || [];
-  assert.equal(joins.length, 5, 'View All: empty, full and the download; the rail: empty and full');
-  // Every place a failed read clears the partial flag clears the note too.
+  const joins = SCRIPT.match(/\[(?:PJ_DOCS_(?:VIEW|RAIL)_PARTIAL \? pjDocsPartialHere\(\)|body\.truncated === true \? pjDocsPartialHere\(\)) : '', PJ_DOCS_(?:VIEW|RAIL)_UNREAD\]\.filter\(Boolean\)\.join\(' '\)/g) || [];
+  assert.equal(joins.length, 6, 'View All: empty, full and the download; the rail: empty, full and the download (review 1)');
+  // Every place a failed read clears the partial flag clears the note right beside it (review 1: paired, not counted).
   for (const [flag, note] of [['PJ_DOCS_VIEW_PARTIAL', 'PJ_DOCS_VIEW_UNREAD'], ['PJ_DOCS_RAIL_PARTIAL', 'PJ_DOCS_RAIL_UNREAD']]) {
-    const resets = SCRIPT.split(flag + ' = false;').length - 1;
-    const cleared = SCRIPT.split(note + " = '';").length - 1;
-    assert.ok(resets >= 1 && cleared === resets, `${flag} is cleared ${resets} times but ${note} ${cleared}`);
+    let resets = 0;
+    for (let i = SCRIPT.indexOf(flag + ' = false;'); i !== -1; i = SCRIPT.indexOf(flag + ' = false;', i + 1)) {
+      if (SCRIPT.slice(i - 4, i) === 'let ') continue;   // the declaration, not a reset
+      resets += 1;
+      const near = SCRIPT.slice(i, i + 160);
+      assert.ok(near.includes(note + " = '';"), `${flag} is cleared without ${note} beside it: ` + near.slice(0, 120));
+    }
+    assert.ok(resets >= 1, flag + ' is never cleared');
   }
 });
 

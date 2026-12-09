@@ -2040,10 +2040,11 @@ function listFiles(folder, limit, opts) {
   let notWalked = 0;   // kosmos#9488: folders left out because they were too deep or could not be read
   const readInFull = [];   // kosmos#10274: folders whose every entry was read (rel; '' is the folder itself)
   const dirsSeen = [];     // kosmos#10274: every subfolder entry met, walked or not, so a folder that is gone is known
-  /* kosmos#10274 (the unreadable-subfolder case): subfolders the walk reached but could not open (EACCES, EPERM and the
-     like). The files in them are on disk and not listed, so the answer names these folders (unreadFolders) for the list
-     to say so. A folder that vanished between being met and being opened (ENOENT, ENOTDIR) is not unreadable, it is
-     gone, and is left out of this list. */
+  /* kosmos#10274 (the unreadable-subfolder case): subfolders the walk reached but whose permissions refused it (EACCES,
+     EPERM only). The files in them are on disk and not listed, so the answer names these folders (unreadFolders) and the
+     page says their permissions are why. Any other failure is not named: a vanished folder (ENOENT, ENOTDIR) is gone,
+     a passing one (PASSING_READ_CODES: EMFILE and the like) may not repeat a moment later, and an I/O error is not a
+     permission, so naming either would give a cause nobody checked (review 1). */
   const unreadDirs = [];
   /* BREADTH-FIRST, so shallower files are reached before deeper ones when the budget runs out. */
   const queue = [{ abs: state.real, rel: '', depth: 0 }];
@@ -2084,7 +2085,7 @@ function listFiles(folder, limit, opts) {
     try { dir = fs.opendirSync(abs); } catch (err) {
       if (err instanceof TypeError || err instanceof ReferenceError) throw err;
       notWalked += 1;
-      if (!(err && (err.code === 'ENOENT' || err.code === 'ENOTDIR'))) unreadDirs.push(rel);   // kosmos#10274
+      if (err && (err.code === 'EACCES' || err.code === 'EPERM')) unreadDirs.push(rel);   // kosmos#10274
       continue; // unreadable subfolder: skipped, and named in the answer
     }
     try {
