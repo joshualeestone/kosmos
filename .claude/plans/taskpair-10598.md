@@ -28,7 +28,7 @@ The person can raise it with the same setting.
 ## Tests
 server.task-pair-cap-10598.test.js: pair held past the cap both ways; third assignee, the person and another task not
 held; limit off not held; pairSaidCount counts only the pair's agent notes in the window. Control: against main's
-server.js all three fail ("the note past the limit still woke bob").
+server.js all three fail ("the note past the limit still woke bob"; measured again after round 3, 0 pass 3 fail). Mutant: with the held branch's `continue` removed, the test fails ("the held note was also delivered to bob").
 
 ## Calls made during review (round 1)
 - Held notes keep counting. A pair that keeps writing stays held, and reopens an hour after its notes stop. The
@@ -50,3 +50,8 @@ server.js all three fail ("the note past the limit still woke bob").
 - The reason starts with the recipient's name, so the CLI summary prints it once ("Not told: bob is held on this
   task: ...").
 - Left as is: "in the last hour" is written out, as the direct messages' valve writes it for the same window.
+
+## Calls made during review (round 3)
+- Not tested, deliberately: a recipient added with --to (it is in the same recipient list and takes the same branch),
+  and a paneless sender whose stored name differs from its key (the count folds every name by store.safeKey, the
+  key agents are filed under; two different agents cannot share one).

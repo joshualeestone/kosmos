@@ -81,6 +81,8 @@ test('two agents on one task stop waking each other past the pair limit; a third
   // One past it: not typed into the other, told why, and still on the task for the person.
   const over = await say('amy', loopTask, 'still blocked, one more');
   assert.equal(capped(over, 'bob'), true, 'the note past the limit still woke bob');
+  // Held means not typed: bob has one entry, the hold, and no delivery after it.
+  assert.equal(over.filter((x) => x.agent === 'bob').length, 1, 'the held note was also delivered to bob');
   const toBob = over.find((x) => x.agent === 'bob');
   assert.equal(toBob.state, 'could_not');
   assert.match(toBob.because, new RegExp(`^bob is held on this task: you and bob have written more than ${cap} notes on it between you in the last hour, so this one stays on the task for the person\\.`));
