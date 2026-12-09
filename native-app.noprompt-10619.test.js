@@ -34,7 +34,7 @@ test('#10619: a message notice asks macOS only while Kosmos is in front', () => 
   assert.ok(nd >= 0 && denied > nd, 'CONTROL: the .notDetermined arm is gone');
   const arm = said.slice(nd, denied);
   const mainAt = arm.indexOf('DispatchQueue.main.async {');
-  const guardAt = arm.indexOf('guard NSApp.isActive else { self.noticeAskOwed = true; self.tellPageNoticeSetting(); return }');
+  const guardAt = arm.indexOf('guard self.noticeQuestionSeen else { self.noticeAskOwed = true; self.tellPageNoticeSetting(); return }');
   const askAt = arm.indexOf('self.askNoticePermissionOnce(from: "a message")');
   assert.ok(askAt >= 0, 'CONTROL: the message notice no longer asks at all');
   assert.ok(guardAt >= 0 && guardAt < askAt, 'the message notice asks macOS while Kosmos may be behind other windows, or drops it without owing the question');
@@ -43,12 +43,16 @@ test('#10619: a message notice asks macOS only while Kosmos is in front', () => 
 
 test('#10619: a question owed from behind other windows is asked when Kosmos next comes to the front', () => {
   assert.match(code, /var noticeAskOwed = false/, 'no record that a question is owed');
-  assert.match(code, /func applicationDidBecomeActive\(_ notification: Notification\) \{ askOwedNoticePermission\(\) \}/, 'coming to the front does not ask the owed question');
+  assert.match(code, /@objc func applicationDidBecomeActive\(_ notification: Notification\) \{ askOwedNoticePermission\(\) \}/, 'coming to the front does not ask the owed question (or the delegate method is not visible to the runtime)');
+  assert.match(code, /func windowDidBecomeKey\(_ notification: Notification\) \{ windowClosedByPerson = false; askOwedNoticePermission\(\) \}/, 'restoring a minimised window does not ask the owed question');
+  // Round 2: an active app with its window minimised or behind shows nothing, so "seen" is the notice path's own `front`.
+  assert.match(code, /var noticeQuestionSeen: Bool \{ NSApp\.isActive && \(window\?\.isKeyWindow \?\? false\) && !\(window\?\.isMiniaturized \?\? true\) \}/, 'the question counts as seen with the window minimised or not key');
+  assert.match(code, /let front = NSApp\.isActive && \(window\?\.isKeyWindow \?\? false\) && !\(window\?\.isMiniaturized \?\? true\)/, 'CONTROL: the notice path\'s own front test changed; keep noticeQuestionSeen the same');
   const owed = bodyFrom(code, 'func askOwedNoticePermission()');
   assert.match(owed, /guard noticeAskOwed, macNoticesOn, Bundle\.main\.bundleIdentifier != nil else \{ return \}/, 'asks with nothing owed, or with the switch off');
   const main = owed.indexOf('DispatchQueue.main.async {');
   const nd = owed.indexOf('guard st.authorizationStatus == .notDetermined else { self.noticeAskOwed = false; return }');
-  const front = owed.indexOf('guard NSApp.isActive else { return }');
+  const front = owed.indexOf('guard self.noticeAskOwed, self.noticeQuestionSeen else { return }');
   const clear = owed.indexOf('self.noticeAskOwed = false\n');
   const ask = owed.indexOf('self.askNoticePermissionOnce(from: "a message")');
   assert.ok(main >= 0 && main < nd, 'the owed ask reads its state off the main thread');

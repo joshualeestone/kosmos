@@ -37,3 +37,11 @@ native-app.applog-5481.test.js caller count 11 -> 12 with the new line pinned.
   applicationDidBecomeActive asks it when Kosmos next comes to the front, if macOS has still not asked.
 - The comment no longer states how macOS shows its question as fact (round 1: unmeasured).
 - Tests pin the in-front check on the main thread, the owed ask's order, and require tmpscope first (#9104).
+
+## Review round 2 decisions
+- NSApp.isActive is true with the window minimised, so the ask uses noticeQuestionSeen: active, window key and not
+  minimised, the same test the notice path already uses for `front`. The owed question is asked on becoming active and
+  on the window becoming key (a restored minimised window), and the owed ask re-checks the flag on the main thread.
+- applicationDidBecomeActive is marked @objc: it sits in an extension, and the runtime must find it.
+- Not measured, and owed to a person on a real Mac: that the owed question appears once Kosmos comes forward. The fleet
+  Mac cannot test it (a macOS question on Josh's own screen there).
