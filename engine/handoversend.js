@@ -351,7 +351,7 @@ async function tick(state, deps) {
         if (!state.failed.has(part.id)) { const rec = readSend(part.id, d.root); if (rec.key === key && typeof rec.final === 'string') state.failed.set(part.id, { key, because: rec.final, stopped: true }); }
         continue;
       }
-      if (kept.key !== key) { dropResend(part.id, d.root); continue; }   // another part under the same id: never its manifest
+      if (kept.key !== key || kept.org !== org) { dropResend(part.id, d.root); continue; }   // another part, or company: never its manifest
       if ((state.retryAt.get(part.id) || 0) > now) continue;
       // The last send's time, kept on disk: a restart waits out the rest of SOFT_RETRY_MS rather than spend a send.
       if (kept.tries > 0 && Number.isSafeInteger(kept.at) && kept.at <= now && now - kept.at < SOFT_RETRY_MS) { state.retryAt.set(part.id, kept.at + SOFT_RETRY_MS); continue; }
@@ -376,7 +376,7 @@ async function tick(state, deps) {
         state.failed.set(part.id, { key, because, stopped: true });
         writeSend(part.id, d.root, Object.assign({}, readSend(part.id, d.root), { key, final: because, stopped: true }));
       } else {
-        saveResend(part.id, d.root, { key, bucket: kept.bucket, chunks: kept.chunks, tries, at: now });
+        saveResend(part.id, d.root, { key, org, bucket: kept.bucket, chunks: kept.chunks, tries, at: now });
         state.retryAt.set(part.id, now + SOFT_RETRY_MS);
       }
       return { ok: false, id: part.id, because: (r && r.because) || 'the manifest could not be sent again' };   // one send per tick
@@ -435,6 +435,9 @@ async function tick(state, deps) {
         // Noted before the upload: a board that quits part way leaves `inflight`, which the next run reads as a try that
         // counted and may have been granted bytes (it cannot know it was not).
         writeSend(part.id, d.root, { key, attempts: state.attempts.get(part.id) || 0, soft: state.soft.get(part.id) || 0, tieSoft: 0, spent: state.spent.has(part.id), inflight: true });
+        // kosmos#8738: a new try makes a new manifest, so one kept from an earlier try (its grant's answer lost, the record
+        // still packing) is never the one to send any more.
+        dropResend(part.id, d.root);
         r = await take(p.input, { macRequest: mac });
         if (!r || typeof r !== 'object') r = { ok: false, because: 'the pack failed unexpectedly' };
       }
@@ -458,7 +461,10 @@ async function tick(state, deps) {
         let final = null;
         // kosmos#8738: the manifest grant was answered (the record is `packed` now) but its upload did not land: keep the
         // sealed manifest and send it again (the loop above), rather than a new try that the coordinator would refuse.
-        if (r.resend && Buffer.isBuffer(r.resend.bytes) && saveResend(part.id, d.root, { key, bucket: r.resend.bucket, chunks: r.resend.chunks, tries: 0 }, r.resend.bytes)) {
+        // Only when the grant was certainly answered does this skip the decisions below. A grant whose answer was lost keeps
+        // the manifest too (it may be `packed` now), but goes through the usual retryLater wait and MAX_SOFT ceiling.
+        const kept = r.resend && Buffer.isBuffer(r.resend.bytes) && saveResend(part.id, d.root, { key, org, bucket: r.resend.bucket, chunks: r.resend.chunks, tries: 0 }, r.resend.bytes);
+        if (kept && r.grantSpent === true) {
           state.retryAt.delete(part.id);   // the first send at the next tick: the receiver's hour is already running
           if (grantedNow) state.spent.add(part.id);
           writeSend(part.id, d.root, { key, attempts: tries, soft: state.soft.get(part.id) || 0, tieSoft: state.tieSoft.get(part.id) || 0, spent: state.spent.has(part.id) });
