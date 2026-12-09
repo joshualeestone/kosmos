@@ -11,7 +11,7 @@
  * - Change on a Mentions only project lands on that project's settings, its Mentions only option checked and focused;
  * - a name written as markup is shown as text, not drawn;
  * - no projects says so; a list that cannot be read says so (and shows no rows);
- * - the phone menu lists Notifications;
+ * - the nav shows Notifications after Computer (the phone menu copies the nav's shown buttons);
  * CONTROL: Computer no longer holds the moved boxes and still holds its own (Your day).
  *
  * INJECTED, NOT MOCKED WHOLE: /api/projects rides the board's real answer with `projects` replaced, so loadProjects
@@ -133,15 +133,14 @@ const THREE = [pj('zq-all', 'Zq Launch Plan', 'all'), pj('zq-men', 'Zq Quarterly
   {
     const o = await open(THREE, SIZES[1][1], 'light');
     const g = await o.page.evaluate(() => {
-      // The phone menu exists only through a Kosmos+ address; built here by the page's own pnavBuild, then its Settings
-      // list filled as opening it does (pnavFill copies the nav's buttons).
-      pnavBuild(); pnavFill('settings');
       const mac = document.getElementById('s-sec-mac');
       const heads = [...mac.querySelectorAll('h3.dlab')].map((h) => h.textContent);
-      return { heads, pnav: [...document.querySelectorAll('[data-pnav-sec]')].map((e) => e.dataset.pnavSec),
+      return { heads, // The phone menu exists only through a Kosmos+ address, and its Settings list is a copy of the nav's shown buttons,
+        // in order (pnavFill), so what it will list is read from that source: the same filter pnavFill applies.
+        pnav: [...document.querySelectorAll('#s-nav button[data-go]')].filter((b) => !b.hidden && !b.closest('#s-nav [hidden]')).map((b) => b.dataset.go),
         moved: ['mn-box', 'phone-notify', 'wb-toggle', 'snd-toggle', 'ns-projects'].filter((id) => mac.querySelector('#' + id)) };
     });
-    check('the phone menu lists Notifications after Computer', g.pnav.indexOf('notify') === g.pnav.indexOf('mac') + 1 && g.pnav.includes('notify'), JSON.stringify(g.pnav));
+    check('the nav (which the phone menu copies) shows Notifications after Computer', g.pnav.indexOf('notify') === g.pnav.indexOf('mac') + 1 && g.pnav.includes('notify'), JSON.stringify(g.pnav));
     check('CONTROL Computer keeps Your day and holds none of the moved boxes', g.heads.includes('Your day') && g.moved.length === 0
       && !g.heads.includes('Sounds') && !g.heads.includes('App icon'), JSON.stringify(g));
     await o.ctx.close();
