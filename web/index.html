@@ -29355,7 +29355,7 @@ function paintMyAgents() {
    zero (which would make the next reading look like a rise), and its last known count is kept. The Guide is left out, as in the Messages tally (dmTotal).
    Each notice says whether that agent's conversation is the one open (`open`); the app, which knows whether its window
    is in front, posts nothing for it then. Never a message's words: the poll carries none. */
-const MAC_NOTICE = { seen: null, pendingOpen: null };
+const MAC_NOTICE = { seen: null, ids: null, pendingOpen: null };
 function macNoticeRises(seen, agents) {
   const next = new Map();
   const rises = [];
@@ -29375,12 +29375,46 @@ function macNoticeRises(seen, agents) {
   if (seen) for (const [k, v] of seen) if (!next.has(k)) next.set(k, v);
   return { next, rises };
 }
-function macNoticeTell(agents) {
+/* kosmos#10611 (Josh 12-09: a click should land where he talks to an agent OR a project): the board's own list of the
+   project, needs-you and ready pushes it just sent (server.js, the Mac app's poll only). Each id new since the last
+   reading is one notice; the first reading after a load only records, as for direct messages. A poll with no list (an
+   older board) keeps the last ids. The target a click hands back: "project:<id>" for a project post, "agent:<session>"
+   otherwise. Never the bare session a direct message uses: the app names its notice by that string (a needs-you notice
+   would replace the agent's message notice) and reports it shown, which drops that agent's held message pushes. */
+function macNoticeNew(seenIds, notices) {
+  if (!Array.isArray(notices)) return { next: seenIds, fresh: [] };
+  const kinds = ['posted', 'needs_you', 'ready'];
+  const next = new Set();
+  const fresh = [];
+  for (const n of notices) {
+    if (!n || typeof n.id !== 'string' || !n.id || !kinds.includes(n.kind)) continue;
+    const target = n.kind === 'posted' && typeof n.projectId === 'string' && n.projectId ? 'project:' + n.projectId
+      : (typeof n.session === 'string' && n.session ? 'agent:' + n.session
+        : (typeof n.projectId === 'string' && n.projectId ? 'project:' + n.projectId : null));
+    if (!target) continue;
+    next.add(n.id);
+    if (seenIds && !seenIds.has(n.id)) fresh.push({ kind: n.kind, target, agent: typeof n.agent === 'string' ? n.agent : '' });
+  }
+  return { next, fresh };
+}
+// Whether a notice's target is what the window shows now: the project's room open, or the agent's conversation.
+function macNoticeTargetOnScreen(target) {
+  if (target.startsWith('project:')) {
+    const panel = document.getElementById('panel-projects');
+    return URL_TAB === 'projects' && PJ_CURRENT === target.slice(8) && PJ_VIEW !== 'list' && !!(panel && !panel.hidden);
+  }
+  return target.startsWith('agent:') ? macNoticeOnScreen(target.slice(6)) : false;
+}
+function macNoticeTell(agents, notices) {
   const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify;
   if (!h) return;
   const { next, rises } = macNoticeRises(MAC_NOTICE.seen, agents);
   MAC_NOTICE.seen = next;
   for (const r of rises) h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: macNoticeOnScreen(r.session), ring: macNoticeRings(r.session) });
+  const got = macNoticeNew(MAC_NOTICE.ids, notices);
+  MAC_NOTICE.ids = got.next;
+  // Silent: the board's own sounds for these are the page's, as for every agent but the open one (macNoticeRings).
+  for (const f of got.fresh) h.postMessage({ kind: f.kind, session: f.target, agent: f.agent, open: macNoticeTargetOnScreen(f.target), ring: false });
 }
 /* kosmos#9827 slice 2: ask the app, each poll, whether this Mac is in use and can show Kosmos's own notice. It answers with
    the kosmos-notice-presence event, and the next poll carries it (macNoticeUseQuery). Outside the Mac app, nothing. */
@@ -29444,7 +29478,27 @@ function macNoticeOnScreen(session) {
    Kosmos arrives before the first poll has listed any agent, so it is held for a minute and opened by the poll that
    lists the agent (macNoticeOpenPending). */
 function kosmosOpenFromNotice(session) {
-  if (typeof session !== 'string' || !session || !Array.isArray(LAST)) return false;
+  if (typeof session !== 'string' || !session) return false;
+  /* kosmos#10611: a project post's notice opens that project's room. Before the first projects read has landed the
+     click is held (and that read asked for), as an agent's is before the first poll; an archived or unknown project is
+     dropped, since there is no room to open. */
+  if (session.startsWith('project:')) {
+    const id = session.slice(8);
+    if (!id) return false;
+    if (!PJ_LOADED_ONCE) {
+      MAC_NOTICE.pendingOpen = { session, at: Date.now() };
+      Promise.resolve().then(() => loadProjects()).catch(() => {});
+      return false;
+    }
+    MAC_NOTICE.pendingOpen = null;
+    const proj = pjById(id);
+    if (!proj || proj.archived) return false;
+    showTab('projects');
+    openProject(id);
+    return PJ_CURRENT === id;
+  }
+  if (session.startsWith('agent:')) session = session.slice(6);   // a needs-you or ready notice (macNoticeNew)
+  if (!session || !Array.isArray(LAST)) return false;
   if (!LAST.some((x) => x && x.sessionName === session)) {
     MAC_NOTICE.pendingOpen = { session, at: Date.now() };
     return false;
@@ -29464,7 +29518,7 @@ function macNoticeOpenPending() {
   const p = MAC_NOTICE.pendingOpen;
   if (!p) return;
   if (Date.now() - p.at > 60000) { MAC_NOTICE.pendingOpen = null; return; }
-  if (LAST.some((x) => x && x.sessionName === p.session)) kosmosOpenFromNotice(p.session);
+  if (p.session.startsWith('project:') ? PJ_LOADED_ONCE : LAST.some((x) => x && x.sessionName === p.session)) kosmosOpenFromNotice(p.session);
 }
 
 async function tick() {
@@ -29549,7 +29603,7 @@ async function tick() {
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */
     // Only the newest answer: polls overlap, and an older one answering late would reset a count and notice it twice.
-    if (!(tick.answeredSeq > pollSeq)) { try { macNoticeTell(data.agents); } catch { /* not in the Mac app, or no window (a test) */ } }
+    if (!(tick.answeredSeq > pollSeq)) { try { macNoticeTell(data.agents, data.macNotices); } catch { /* not in the Mac app, or no window (a test) */ } }
     if (MAC_NOTICE.pendingOpen) setTimeout(() => { try { macNoticeOpenPending(); } catch {} }, 0);   // after this tick paints
     try { macNoticeAskPresence(); } catch { /* kosmos#9827 slice 2: not in the Mac app, or no window (a test) */ }
     /* #3559: the Tasks view prints agents by the board's names; repaint it once when the roster

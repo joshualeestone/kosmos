@@ -92,8 +92,8 @@ const OPEN_TAB = (() => {
   assert.ok(m, 'openDetail no longer sets URL_TAB to a literal');
   return m[1];
 })();
-const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNoticeRings'];
-const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd'];
+const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNoticeRings', 'macNoticeNew', 'macNoticeTargetOnScreen'];
+const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd', 'PJ_CURRENT', 'PJ_VIEW'];
 function tellWith(current, seen, agents, { tab = OPEN_TAB, laidOut = true, panelHidden = false, sound = true, dnd = false } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
@@ -162,7 +162,7 @@ test('#9827: a Don\'t Allow keeps the Dock badge; permission is asked once', () 
 /* The poll's own order: the notice reads the counts before paintTalk zeroes the open conversation's. */
 function orderOk(script) {
   const tick = page.lift(script, 'tick');
-  const call = tick.indexOf('macNoticeTell(data.agents)');
+  const call = tick.indexOf('macNoticeTell(data.agents, data.macNotices)');
   const paint = tick.indexOf('paintTalk(CURRENT.sessionName');
   const store = tick.indexOf('LAST = data.agents;');
   return call > -1 && paint > -1 && store > -1 && store < call && call < paint;
@@ -171,7 +171,7 @@ function orderOk(script) {
 test('#9827: the poll tells the app BEFORE paintTalk zeroes the open conversation\'s count', () => {
   assert.ok(orderOk(SCRIPT), 'macNoticeTell must run after LAST = data.agents and before paintTalk');
   // CONTROL: the call moved after paintTalk (where it first was) must fail this check.
-  const line = SCRIPT.match(/^ *if \(!\(tick\.answeredSeq > pollSeq\)\) \{ try \{ macNoticeTell\(data\.agents\);[^\n]*\n/m);
+  const line = SCRIPT.match(/^ *if \(!\(tick\.answeredSeq > pollSeq\)\) \{ try \{ macNoticeTell\(data\.agents, data\.macNotices\);[^\n]*\n/m);
   assert.ok(line, 'the call line is where this test looks for it');
   const moved = SCRIPT.replace(line[0], '').replace(/(\n *paintTalk\(CURRENT\.sessionName[^\n]*\n)/, '$1' + line[0]);
   assert.notEqual(moved, SCRIPT, 'the control copy changed nothing');
@@ -268,7 +268,7 @@ test('#9827: the app holds a click made while the page loads and opens it when t
   assert.match(fin, /if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{\s*openFromNotice\(session: p\.session, origin: p\.origin, pageJustLoaded: true\)/);
   assert.doesNotMatch(fin.slice(0, fin.indexOf('openFromNotice(')), /pendingNoticeOpen = nil/,
     'didFinish must not drop the held click before asking: a first page that is not the one that asked keeps it');
-  const t = SCRIPT.indexOf('try { macNoticeTell(data.agents); }');
+  const t = SCRIPT.indexOf('try { macNoticeTell(data.agents, data.macNotices); }');
   assert.match(SCRIPT.slice(t, t + 300), /if \(MAC_NOTICE\.pendingOpen\) setTimeout\(\(\) => \{ try \{ macNoticeOpenPending\(\); \} catch \{\} \}, 0\);/);
 });
 
@@ -339,7 +339,7 @@ test('#9827 review 12: an agent missing from one poll keeps its count, so its re
 });
 
 test('#9827 review 12: only the newest poll answer tells the app (an older one answering late is skipped)', () => {
-  const at = SCRIPT.indexOf('macNoticeTell(data.agents)');
+  const at = SCRIPT.indexOf('macNoticeTell(data.agents, data.macNotices)');
   assert.ok(at > 0);
   const line = SCRIPT.slice(SCRIPT.lastIndexOf('\n', at), SCRIPT.indexOf('\n', at));
   assert.match(line, /if \(!\(tick\.answeredSeq > pollSeq\)\)/, 'the call is gated on this being the newest answer');
