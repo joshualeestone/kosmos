@@ -917,10 +917,17 @@ struct MessageActionsHost: ViewModifier {
 // .openMessageLinks; held here, not by the row, so a lazy list dropping the row, or a sending row replaced by its kept
 // row, cannot close it while VoiceOver is in it. The keyboard goes first, as for the actions sheet (#7530).
 private struct MessageLinksOpenKey: EnvironmentKey { static let defaultValue: (([Board.LinkChoice]) -> Void)? = nil }
+// Review 3: set by a room post, which offers one Links action for the whole post (its text, its tables and its card),
+// so a table inside it adds none of its own (two tables would be two same-named actions, each with half the links).
+private struct MessageLinksOwnedKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var openMessageLinks: (([Board.LinkChoice]) -> Void)? {
         get { self[MessageLinksOpenKey.self] }
         set { self[MessageLinksOpenKey.self] = newValue }
+    }
+    var messageLinksOwnedAbove: Bool {
+        get { self[MessageLinksOwnedKey.self] }
+        set { self[MessageLinksOwnedKey.self] = newValue }
     }
 }
 struct MessageLinksTarget: Identifiable {
@@ -929,6 +936,7 @@ struct MessageLinksTarget: Identifiable {
 }
 struct MessageLinksHost: ViewModifier {
     @State private var target: MessageLinksTarget?
+    @State private var chosen: URL?   // review 3: opened once the sheet has gone, so nothing it presents meets the sheet
     @Environment(\.openURL) private var openURL
     func body(content: Content) -> some View {
         content
@@ -936,14 +944,15 @@ struct MessageLinksHost: ViewModifier {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 target = MessageLinksTarget(choices: choices)
             }
-            .sheet(item: $target) { t in
-                MessageLinksSheet(choices: t.choices, open: { openURL($0) })
+            .sheet(item: $target, onDismiss: { if let u = chosen { chosen = nil; openURL(u) } }) { t in
+                MessageLinksSheet(choices: t.choices, open: { chosen = $0 })
                     .modifier(LinksSheetGround())
                     .appTextSize()
             }
     }
 }
-// The app's sheet surface (SheetGround) where the system offers it, iOS 16.4 and later.
+// The app's sheet surface where the system offers it, iOS 16.4 and later: SheetGround's background, without its
+// small-height interaction, which belongs to the actions sheet's two heights.
 private struct LinksSheetGround: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 16.4, *) { content.presentationBackground(Palette.ground) } else { content }

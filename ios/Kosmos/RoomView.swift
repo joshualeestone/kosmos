@@ -2539,6 +2539,8 @@ struct RoomBubble: View {
             }
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
         }
+        // kosmos#10605 review 3: the post's links are one action below, so a table in it adds none of its own.
+        .environment(\.messageLinksOwnedAbove, true)
         .accessibilityElement(children: .combine)
         // kosmos#7101 review 2: a reply's double-tap goes to the post it answers, as its label says. Only on a reply,
         // so every other post keeps the double-tap it had.
@@ -2577,9 +2579,11 @@ struct RoomBubble: View {
             ForEach(Array(row.attachments.enumerated()), id: \.offset) { _, f in
                 Button(fileActionName(f)) { openFile(f) }
             }
-            // kosmos#7864 slice 2: the preview card is merged into the post, so its address is an action, named from the
-            // address's own host (never the page's site name), as in a chat.
-            if let p = row.preview { Button("Open link to \(Board.linkHost(p.url))") { openURLHere(p.url) } }
+            // kosmos#10605 (review 3): the post's links, its text's and its tables' and the preview card's (kosmos#7864
+            // slice 2, named from the address's own host, never the page's site name), as one Links action, as in a chat.
+            // An outside post's words are drawn as plain text, so only its card is a link.
+            MessageLinksSheet.action(Board.messageLinkChoices(row.kind == .external ? "" : words, preview: row.preview),
+                                     open: openLinks, each: { openURLHere($0) })
         }
     }
 
@@ -2714,6 +2718,7 @@ struct RoomBubble: View {
     // kosmos#7864 slice 2: the picture of the post's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
     @Environment(\.openURL) private var openURLHere
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the room's Links sheet
 
     // The VoiceOver action for one file, carrying the state its card shows (review 3).
     private func fileActionName(_ f: Board.Attachment) -> String {

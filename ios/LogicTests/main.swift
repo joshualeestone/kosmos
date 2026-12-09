@@ -1588,6 +1588,9 @@ do {
           "review 1: a message link keeps its port in its name, as the sheet shows its host")
     check(Board.linkChoices([URL(string: "https://t.example/1")!, URL(string: "https://t.example/2")!]).map(\.name)
           == ["Open link 1 to t.example", "Open link 2 to t.example"], "a room table's links are named the same way")
+    check(Board.linkChoices([]).isEmpty, "review 3: a table with no link offers no choice")
+    check(names("", card("https://c.example/x")) == ["Open link to c.example"],
+          "review 3: an outside room post (no linked words) still offers its card")
     check(Board.linksActionName == "Links in this message" && Board.linksTitle == "Links", "the Android chat's words")
     let table = (1...60).map { "| row \($0) | https://t\($0).example |" }.joined(separator: "\n")
     let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)

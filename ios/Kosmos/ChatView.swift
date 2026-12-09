@@ -2178,7 +2178,8 @@ struct ChatView: View {
                                                            react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                                            reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                                                            text: Board.wordsShown(row.text, files: row.attachments),
-                                                           delete: Board.canDelete(row) ? { deleteMine(row) } : nil))
+                                                           delete: Board.canDelete(row) ? { deleteMine(row) } : nil),
+                                preview: row.preview)   // kosmos#10605 review 3: its card's address joins the Links list
                         // kosmos#7083: Reply and the reactions on an agent's message with files too, from its bubble; kosmos#7419:
                         // through the long-press sheet, with Copy text for any message.
                         .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)),
@@ -3522,12 +3523,12 @@ struct MessageLinksSheet: View {
         NavigationStack {
             List(Array(choices.enumerated()), id: \.offset) { _, c in
                 Button {
+                    open(c.url)   // the host opens it once the sheet has gone
                     dismiss()
-                    open(c.url)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Board.linkHost(c.url)).foregroundColor(Palette.link)
-                        Text(c.url.absoluteString).font(.caption).foregroundColor(Palette.secondary).lineLimit(2)
+                        Text(c.url.absoluteString).font(.caption).foregroundColor(Palette.secondary).lineLimit(2)   // heard whole, as the value
                     }
                 }
                 .accessibilityLabel(c.name)
@@ -3788,6 +3789,7 @@ struct MessageBody: View {
 struct MessageTableView: View {
     @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's or room's Links sheet
     @Environment(\.openURL) private var openURL   // review 2: each link's own action where no Links sheet is above
+    @Environment(\.messageLinksOwnedAbove) private var ownedAbove   // review 3: a room post offers them for the whole post
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
     @Environment(\.legibilityWeight) private var legibility   // kosmos#9696: Bold Text draws every word heavier
     let table: Board.MessageTable
@@ -3828,7 +3830,7 @@ struct MessageTableView: View {
         // own, so the cells' links are offered here, as one action that opens the room's Links sheet (kosmos#10605: an
         // action per link put sixty ahead of everything else on a sixty-link table). A chat bubble ignores its children,
         // so there this is dropped and its own action (from the whole message) is the one heard.
-        .accessibilityActions { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks, each: { openURL($0) }) }
+        .accessibilityActions { if !ownedAbove { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks, each: { openURL($0) }) } }
     }
 
     // kosmos#9696: each column's floor (Board.tableColumnFloors), its words measured in the fonts SwiftUI draws them in:
