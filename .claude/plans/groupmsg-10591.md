@@ -68,3 +68,18 @@ room or a higher limit (Settings), not this card.
   has it is not sent a second copy. After a maybe it says not to send the same command again, and that an agent marked
   not delivered can be sent it on its own.
 - Left as is: two spellings of a name that is no agent are two lines in the report (harmless; no copy goes to either).
+
+## Review iterations 4 and 5 calls
+- The CLI decodes an escaped backslash before line breaks, so a backslash before n never splits a line.
+- Same sender and send id in flight: the second gets the first's answer (GROUPS_IN_FLIGHT). Today the repeat lookup and
+  the row's write are one synchronous step, so the map only matters if an await ever lands between them; the test is
+  red with such a gap and no map (measured).
+- A group copy folds only into the same group's copy: the group id is in the repeat check and the in-flight key, so a
+  new group with the same words names every agent it reached in its own record.
+- A repeat matches on the names as typed (row.asked), so a name that resolves only on the retry is the same group.
+- Each copy starts inside a promise, so a synchronous throw in one copy is that copy's line, never the group's.
+- A resolved sessionName outside the envelope charset is never written into "also to".
+- Left as is: "also to" lists a resolved agent whose own copy was then held or refused (it names who it was sent to;
+  the sender's report says what happened). The setup-guide mask logs once for the group and once per copy.
+- Not tested: the route's group branch itself (in_reply_to refusal, the starting wait). The engine test serializes
+  the real answer and reads it with the CLI's own patterns, which pins the key order the CLI depends on.
