@@ -293,7 +293,7 @@ function appCopy() {
   return (APP_COPY = app);
 }
 for (const [label, env, name] of [['with a store folder set', ENV, 'agythree'], ['with the store derived from HOME, as on a person\'s Mac', ENV_NO_DATA, 'agyfour']]) {
-test(`the supervisor (${label}): a listed agy agent whose keychain is ready starts with its own home, once, still finds your board, and nothing else changes`, { skip: SKIP_POSIX_SUPERVISOR || !MAC }, () => {
+test(`the supervisor (${label}): a listed agy agent whose keychain is ready starts with its own home, once, still finds your board, and nothing else changes`, { skip: SKIP_POSIX_SUPERVISOR || (!MAC && 'a home of its own is built for the Mac only') }, () => {
   // The real /usr/bin/security makes the keychain inside this test's own store.
   const list = ask('require(process.argv[1]).wallFile()', env);
   setList(null, list);
@@ -352,7 +352,7 @@ for (const [label, name, body, said] of [
   // Words with no reason after them: an answer cut short part-way, so half a wall must not be used.
   ['is cut short', 'agynine', "module.exports.launchPrefix = () => ({ words: ['/usr/bin/sandbox-exec', '-p'], why: '' });", /the answer about the keychain wall for this agent was cut short; it starts without it/],
 ]) {
-test(`the supervisor: a listed agy agent whose wall check ${label} starts with its own home, no wall, and says so`, { skip: SKIP_POSIX_SUPERVISOR || !MAC }, () => {
+test(`the supervisor: a listed agy agent whose wall check ${label} starts with its own home, no wall, and says so`, { skip: SKIP_POSIX_SUPERVISOR || (!MAC && 'a home of its own is built for the Mac only') }, () => {
   const list = ask('require(process.argv[1]).wallFile()');
   const app = nodePath.join(SANDBOX, 'app-wall-' + name);
   fs.cpSync(appCopy(), app, { recursive: true });

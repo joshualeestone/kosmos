@@ -70,7 +70,9 @@
  *
  * WHAT IT DOES NOT DO. It refuses the read to the tool and to every command the tool starts. It does not stop a
  * process that asks a helper OUTSIDE the wall to do the read for it (measured: `tmux run-shell` from inside the
- * wall still read the entry, because the tmux server is outside). So this is a wall against a tool's own habits
+ * wall still read the entry, because the tmux server is outside). The same holds for a file: a walled tool cannot
+ * hard-link another agent's keychain into a folder it may read (measured: refused), but a process outside the wall
+ * can, and the walled tool then reads it (measured). So this is a wall against a tool's own habits
  * and an agent's ordinary commands, not against an agent that sets out to go round it. Do not describe it as more.
  * Besides the Keychains folder it refuses the FILES of the system's log store and power log (kosmos#10260). The
  * live log stream is a system service the profile does not refuse: `log stream` and `log show` stop behind any
@@ -409,8 +411,8 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   if (linked) return stop('the folder ' + linked + ' is not a plain folder (a link, or something else)');
   /* On a Mac's case-insensitive disk an agent named FOO would be handed foo's folder, and so foo's keychain. The disk's
      own spelling of the folder must be this agent's name. If the disk cannot be asked, `spelled` answers the name
-     itself, so this one check passes: the folder was just made and checked above, and the wall's own path check
-     (decide, the native realpath) still refuses a home spelled otherwise. */
+     itself, so this one check passes: the folder was just made and checked above. The agent would then start with
+     that home and no wall (decide's own native-realpath check withholds the wall), not be stopped. */
   if (spelled(home) !== path.basename(home)) return stop('its home\'s folder is spelled ' + spelled(home) + ' on disk, another agent\'s name that differs only in letter case');
   try { tighten(path.dirname(home)); tighten(home); tighten(path.join(home, 'Library')); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {
