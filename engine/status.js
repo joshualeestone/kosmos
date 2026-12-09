@@ -3510,7 +3510,10 @@ function limitMarkersFor(tail) {
        footer keeps its old reading, since that agent stopped and waits for a person. */
     if (AUTO_CONTINUE_ROW.test(rows[f])) {
       const after = rows.slice(f + 1);
-      if (after.some((r) => TURN_FOOTER.test(r)) || hasLiveInterruptLine(after.join('\n'))) return false;
+      /* Review 2: only a finished turn's footer ("✻ <Verb> for <t>") proves it ran on; the "Waiting for N background
+         agents" row can sit under a capped agent too, so it does not end the limit. This rests on the captures above (no
+         ✻ footer under the auto-continue row while capped); a renderer that drew one there would read idle again. */
+      if (after.some((r) => /^✻ (?!Waiting for )\S+ for \d/.test(r)) || hasLiveInterruptLine(after.join('\n'))) return false;
     }
     return true;
   });
