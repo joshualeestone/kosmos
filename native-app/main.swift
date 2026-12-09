@@ -2667,8 +2667,12 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                 /* Asked here, the first time a notice is due, and never at launch (a system dialog nobody asked for).
                    .badge too: an app that has asked WITHOUT it reads badgeSetting .disabled, and badgesAllowed would
                    then hide the Dock badge that shows today. Asked once: notices due while the question is open are
-                   dropped (the next message after an answer posts as usual). */
+                   dropped (the next message after an answer posts as usual).
+                   kosmos#10619 (Josh 12-09: never shown the question, yet macOS says not allowed): asked only while Kosmos
+                   is the app in front, so macOS's question appears where the person is looking. Behind other windows it
+                   is a corner banner that goes away by itself; the notice is dropped and the next one asks. */
                 DispatchQueue.main.async {
+                    guard NSApp.isActive else { self.tellPageNoticeSetting(); return }
                     self.askNoticePermissionOnce(from: "a message") { granted in
                         self.tellPageNoticeSetting()   // review 4: Settings, if open, shows the answer at once
                         if granted { self.postMacNotice(notice, from: origin) }
@@ -2765,10 +2769,16 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     func askNoticePermissionOnce(from: String, then: @escaping (Bool) -> Void) {
         guard !noticeAskOpen else { return }
         noticeAskOpen = true
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             DispatchQueue.main.async {
                 self.noticeAskOpen = false
-                logLine("#9827: macOS notification permission \(granted ? "given" : "not given") (asked from \(from))")
+                /* kosmos#10619: in macOS's own log, so a person's Mac keeps the answer (logLine writes only the test
+                   harness's file). Fixed words, and an error's domain and code only. */
+                let answer: String = granted ? "given" : "not given"
+                let asker: String = from == "Settings" ? "Settings" : "a message"
+                var failure = ""
+                if let ns = error as NSError? { failure = ", error " + logSafeDomain(ns.domain) + " " + String(ns.code) }
+                logToSystem("#10619: macOS notification permission " + answer + " (asked from " + asker + failure + ")")
                 then(granted)
             }
         }
