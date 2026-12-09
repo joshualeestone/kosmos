@@ -8,12 +8,16 @@ is not on the project's Files list, and nothing says why. The card's done-when: 
 on disk either shows, or is listed with a plain reason it cannot be shown".
 
 ## Change
-1. engine/projects.js listFiles: a subfolder whose opendir fails with anything but ENOENT or ENOTDIR is recorded
-   (relative path, walk order). The answer carries unreadFolders (at most UNREAD_FOLDERS_SENT = 20) and
+1. engine/projects.js listFiles: a subfolder whose opendir fails with EACCES or EPERM, or that opens but cannot be
+   entered (accessSync X_OK refuses, not on win32), is named once (relative path, walk order) and walked no further,
+   and is not recorded as read in full. The answer carries unreadFolders (at most UNREAD_FOLDERS_SENT = 20) and
    unreadFolderCount when there is any; the stamp includes the list, so a page that polls repaints when a folder opens.
-2. web/index.html: pjDocsUnreadSays(body) gives the sentence. View All (PJ_DOCS_VIEW_UNREAD) and the rail
-   (PJ_DOCS_RAIL_UNREAD) set it from the answer beside the partial flag. Every paint and open path that wrote the
-   partial note writes the pair, partial first. Every failed read that clears the partial flag clears the note.
+2. web/index.html: pjDocsUnreadSays(body) gives the sentence ("Kosmos is not allowed to open the folder X, so the
+   files in it are not listed"; no cause named, since EPERM is also macOS's privacy controls). View All
+   (PJ_DOCS_VIEW_UNREAD, beside its partial flag) says it in its message under the list, partial first, kept after an
+   open. The project page's Files box says it in its own line under the list (#pj-docs-unread, grid row 4 in both
+   layouts, Mona's review), which an open never touches; an empty list says it in the message above instead. Every
+   failed read and every project switch clears it.
 3. Tests: server.unreaddir-10274.test.js (mode 000 arms with readable controls, ENOENT/ENOTDIR vs EACCES/EPERM, the
    20 cap) and web.unreaddir-10274.test.js (sentences, paint and reset pins, the open handlers keep the note). The
    handler tests web.files-linux-download-5881 and web.win32-board-copy pass the two new free variables.
@@ -50,3 +54,9 @@ to walk (a limit, said by the partial-list note's family, not a refusal); a read
 - Round 4 (Sonnet, blind, whole branch): no blocker, no warning. Converged. Nits accepted as is: a folder name is
   printed raw (a name with ", " or " and " reads ambiguously); the rail's note keeps the previous project's value
   until the next answer, exactly as the partial flag does.
+- Round 5 (Opus, blind, whole branch incl. shot screens and trailers): no blocker, no warning; both trailers true. N1 EPERM
+  is also macOS privacy controls, so "its permissions" named an unchecked cause: reworded to "is not allowed to open".
+  N2 this Change section was stale: rewritten. Then Mona's design review moved the Files box line under its list (its
+  own element). Found while doing it: web.project-page.test.js lifts pjLoadDocs and was red on the branch since round 1
+  (pjDocsUnreadSays not in its helper list); no round and none of my runs included it. Fixed, and every test naming the
+  Files lists or the project grid now runs: 130 of 130.
