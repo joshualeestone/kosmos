@@ -2550,7 +2550,8 @@ enum NoticeClick: Equatable { case open, hold, frontOnly }
 extension AppDelegate: UNUserNotificationCenterDelegate {
     /* The words are the phone's (relay coordinator/src/push.rs notice_text and KIND_VERBS): "<Agent> <verb>", an empty
        name reads "An agent". A kind outside this list is refused here rather than given the phone's catch-all. The page
-       sends only `replied` today; the other three are the phone's words, kept for slice 2 (rooms, needs-you, ready). */
+       sends `replied` for a direct message, and since kosmos#10611 the other three for the board's project, needs-you
+       and ready pushes, whose session is "project:<id>" or "agent:<session>" (web/index.html macNoticeNew). */
     static let macNoticeVerbs: [String: String] = ["replied": "replied", "needs_you": "needs you", "posted": "posted",
                                                    "ready": "has work ready for you"]
     static func macNoticeSessionOK(_ s: String) -> Bool {
