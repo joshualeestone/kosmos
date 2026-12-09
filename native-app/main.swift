@@ -8908,8 +8908,8 @@ if CommandLine.arguments.contains("--kosmos-app-applast-selftest") {
     _ = live.start()
     Thread.sleep(forTimeInterval: 0.5)
     print("live main held 0.5 s: main=\(field("main")) sinceWake=\(field("sinceWake"))")
-    Thread.sleep(forTimeInterval: 5.5)
-    print("live main held 6 s: main=\(field("main"))")
+    Thread.sleep(forTimeInterval: 8.5)   // held well past the 5 s bucket, so a slow CI Mac cannot read it as ok
+    print("live main held 9 s: main=\(field("main"))")
     clock.lock.lock(); clock.skew = 100; clock.lock.unlock()
     Thread.sleep(forTimeInterval: 0.6)
     print("live wall clock stepped 100 s: sinceWake=\(field("sinceWake"))")
