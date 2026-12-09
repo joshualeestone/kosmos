@@ -1581,6 +1581,14 @@ do {
           "the preview card's address is offered, named by its host and port, never the page's site name")
     check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link to www.c.example"],
           "no second choice for a card whose site a message link already opens (case and www. aside)")
+    check(names("[a](https://a.example) and http://b.example", card("https://c.example/x"))
+          == ["Open link 1 to a.example", "Open link 2 to b.example", "Open link 3 to c.example"],
+          "review 1: the card is numbered on after the message's links, one list")
+    check(names("see https://x.example:8443/a", nil) == ["Open link to x.example:8443"],
+          "review 1: a message link keeps its port in its name, as the sheet shows its host")
+    check(Board.linkChoices([URL(string: "https://t.example/1")!, URL(string: "https://t.example/2")!]).map(\.name)
+          == ["Open link 1 to t.example", "Open link 2 to t.example"], "a room table's links are named the same way")
+    check(Board.linksActionName == "Links in this message" && Board.linksTitle == "Links", "the Android chat's words")
     let table = (1...60).map { "| row \($0) | https://t\($0).example |" }.joined(separator: "\n")
     let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)
     check(many.count == 60 && many.first?.name == "Open link 1 to t1.example" && many.last?.name == "Open link 60 to t60.example",

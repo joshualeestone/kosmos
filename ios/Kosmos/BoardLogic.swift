@@ -2154,9 +2154,10 @@ enum Board {
         return head + ". " + (words.count > 160 ? String(words.prefix(160)) + "\u{2026}" : words)
     }
     // kosmos#10605: the links VoiceOver can open from one message, in order, each with the name its button says: the
-    // message's own links (numbered when there is more than one, named by the address's host), then the preview card's
-    // address unless one of the message's links already opens that site. Built here so the names are tested, and so the
-    // sent bubble and a sending or failed one offer the same list.
+    // message's own links, then the preview card's address unless one of the message's links already opens that site.
+    // Numbered when there is more than one, named by the address's host and port (linkHost, as the sheet shows it).
+    // Built here so the names are tested, and so a sent bubble, a sending or failed one and a room's table offer the
+    // same list.
     struct LinkChoice: Equatable {
         let name: String
         let url: URL
@@ -2165,17 +2166,15 @@ enum Board {
     // one action per link; and the heading of the sheet it opens. The Android chat's words (kosmos#8046, tablelinks-8046).
     static let linksActionName = "Links in this message"
     static let linksTitle = "Links"
+    static func linkChoices(_ urls: [URL]) -> [LinkChoice] {
+        urls.enumerated().map { i, url in LinkChoice(name: "Open link \(urls.count > 1 ? "\(i + 1) " : "")to \(linkHost(url))", url: url) }
+    }
     static func messageLinkChoices(_ text: String, preview: LinkPreview?) -> [LinkChoice] {
         let links = messageLinks(text)
         let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
-        var out = links.enumerated().map { i, url in
-            LinkChoice(name: "Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)", url: url)
-        }
         // Named from the address it opens, never from the page's own site name, which a page can make up.
-        if let p = preview, !links.contains(where: { hostKey($0) == hostKey(p.url) }) {
-            out.append(LinkChoice(name: "Open link to \(linkHost(p.url))", url: p.url))
-        }
-        return out
+        let card = preview.flatMap { p in links.contains { hostKey($0) == hostKey(p.url) } ? nil : p.url }
+        return linkChoices(links + (card.map { [$0] } ?? []))
     }
 
     // An address's own host, with its port when it has one.

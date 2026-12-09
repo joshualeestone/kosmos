@@ -389,6 +389,7 @@ struct ChatView: View {
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
         .hidesTabBarInOneColumn()
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
+        .messageLinksHost()   // kosmos#10605: the one Links sheet of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
         .background(GeometryReader { g in
             Color.clear.onAppear { contentWidth = g.size.width }.onChange(of: g.size.width) { contentWidth = $0 }
@@ -3424,7 +3425,7 @@ struct ChatBubble: View {
     // kosmos#7864: the picture of the row's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
     @Environment(\.openURL) private var openURL
-    @State private var linksListed = false   // kosmos#10605: the list of this message's links, for VoiceOver
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's Links sheet
 
     private var mine: Bool { row.who == .person }
 
@@ -3469,7 +3470,6 @@ struct ChatBubble: View {
         // (kosmos#10605: an action per link put 60 actions ahead of Reply on a 60-link table).
         .accessibilityActions { linkActions }
         .accessibilityActions { replyActions }
-        .messageLinksList(linkChoices, shown: $linksListed, open: { openURL($0) })
     }
 
     // Reply and each reaction, as VoiceOver actions on the one element the bubble is.
@@ -3500,7 +3500,7 @@ struct ChatBubble: View {
     // kosmos#7864: the preview card is inside this one element, so its address is a choice here too (Board.messageLinkChoices).
     private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(row.text, preview: row.preview) }
 
-    private var linkActions: some View { messageLinkActions(linkChoices, shown: $linksListed) }
+    private var linkActions: some View { MessageLinksSheet.action(linkChoices, open: openLinks) }
 
     // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
     // a pending one too, review 2).
@@ -3509,23 +3509,10 @@ struct ChatBubble: View {
     }
 }
 
-// kosmos#10605: a message's links as one VoiceOver action, Board.linksActionName, however many there are (the Android
-// chat's tablelinks-8046 shape), so Reply and the reactions are not pushed under an action per link. A @ViewBuilder of
-// Buttons, as replyActions is, for .accessibilityActions.
-@ViewBuilder func messageLinkActions(_ choices: [Board.LinkChoice], shown: Binding<Bool>) -> some View {
-    if !choices.isEmpty { Button(Board.linksActionName) { shown.wrappedValue = true } }
-}
-
-extension View {
-    // The sheet messageLinkActions opens.
-    func messageLinksList(_ choices: [Board.LinkChoice], shown: Binding<Bool>, open: @escaping (URL) -> Void) -> some View {
-        sheet(isPresented: shown) { MessageLinksSheet(choices: choices, open: open) }
-    }
-}
-
 // kosmos#10605: a message's links, each its own VoiceOver stop named as its action was ("Open link 3 to x.example"),
-// showing the site and the full address, as the Android chat's links sheet does: a "Links" heading and Done. A tap opens
-// the link and closes the sheet.
+// showing the site and the full address (heard as the value), as the Android chat's links sheet does: a "Links" heading
+// and Done. A tap closes the sheet and opens the link. Presented once per chat or room (MessageLinksHost), never by a
+// row, which a lazy list can drop or a sending row's kept row can replace while the sheet is up.
 struct MessageLinksSheet: View {
     let choices: [Board.LinkChoice]
     let open: (URL) -> Void
@@ -3544,18 +3531,29 @@ struct MessageLinksSheet: View {
                     }
                 }
                 .accessibilityLabel(c.name)
+                // Review 1: sixty links to one site would otherwise all sound alike; the address tells them apart.
+                .accessibilityValue(c.url.absoluteString)
+                .listRowBackground(Palette.ground)
             }
+            .scrollContentBackground(.hidden)
+            .background(Palette.ground.ignoresSafeArea())
             .navigationTitle(Board.linksTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            // Review 1: Done where the app's other Done-only sheet has it (WebFileView).
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
         }
+    }
+
+    // The one VoiceOver action, Board.linksActionName, on a message with any link. A @ViewBuilder of Buttons, as
+    // replyActions is, for .accessibilityActions.
+    @ViewBuilder static func action(_ choices: [Board.LinkChoice], open: (([Board.LinkChoice]) -> Void)?) -> some View {
+        if !choices.isEmpty, let open { Button(Board.linksActionName) { open(choices) } }
     }
 }
 
 // A message the person sent from this chat, until the conversation holds the row the Mac kept for it.
 struct PendingBubble: View {
-    @Environment(\.openURL) private var openURL
-    @State private var linksListed = false   // kosmos#10605: a sending or failed message's links, for VoiceOver
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's Links sheet
     let item: Board.PendingSend
     let widthShare: CGFloat
     // The not-sent line as it reads now (it follows the agent's status, so a retry opens once it runs again).
@@ -3627,11 +3625,10 @@ struct PendingBubble: View {
         .accessibilityIdentifier("pending-send")
         .accessibilityAction { if item.failed && line.canRetry { retry() } }
         // kosmos#10605: its links too, as the sent bubble offers them (sending or failed, a link was not reachable at all).
-        .accessibilityActions { messageLinkActions(linkChoices, shown: $linksListed) }
+        .accessibilityActions { MessageLinksSheet.action(linkChoices, open: openLinks) }
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
         .accessibilityActions { dropReplyAction }
-        .messageLinksList(linkChoices, shown: $linksListed, open: { openURL($0) })
     }
 
     private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(words, preview: nil) }
@@ -3782,7 +3779,7 @@ struct MessageBody: View {
 // sideways inside the bubble. No ViewThatFits; no column width or row height is read from the width a layout pass offers
 // (FitWidth reads it only to size the bubble).
 struct MessageTableView: View {
-    @Environment(\.openURL) private var openURL
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's or room's Links sheet
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
     @Environment(\.legibilityWeight) private var legibility   // kosmos#9696: Bold Text draws every word heavier
     let table: Board.MessageTable
@@ -3820,13 +3817,10 @@ struct MessageTableView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Board.tableSpoken(drawn, cell: { $0 }))
         // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
-        // own, so each link in a cell is offered here as an action, as a chat bubble names them. A chat bubble ignores its
-        // children, so there these are dropped and its own list (from the whole message) is the one heard.
-        .accessibilityActions {
-            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
-                Button("Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)") { openURL(url) }
-            }
-        }
+        // own, so the cells' links are offered here, as one action that opens the room's Links sheet (kosmos#10605: an
+        // action per link put sixty ahead of everything else on a sixty-link table). A chat bubble ignores its children,
+        // so there this is dropped and its own action (from the whole message) is the one heard.
+        .accessibilityActions { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks) }
     }
 
     // kosmos#9696: each column's floor (Board.tableColumnFloors), its words measured in the fonts SwiftUI draws them in:
