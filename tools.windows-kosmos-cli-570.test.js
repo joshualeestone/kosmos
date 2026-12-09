@@ -27,7 +27,7 @@ const hookStub = { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () =>
 
 /* Run one command against a scripted board. `answer(route, init)` returns
    { status, body } (an object is sent as JSON) or throws to simulate a failure. */
-async function run(argv, answer, env, readStdin) {
+async function run(argv, answer, env, readStdin, cwd) {
   const calls = [];
   const out = [];
   const err = [];
@@ -35,6 +35,7 @@ async function run(argv, answer, env, readStdin) {
     env: env || { KOSMOS_AGENT_TOKEN: AGENT },
     hook: hookStub,
     readStdin,
+    ...(cwd ? { cwd } : {}),
     /* kosmos#8227: every drive is this computer's own here. These arms are about the fingerprint and the note; the real
        drive-kind read (a PowerShell call) is tested in cli.task-files-win32-8227, so a slow one cannot add a line here. */
     driveInfo: () => ({ kind: 'local', share: null }),
@@ -1288,4 +1289,17 @@ test('kosmos#10592 Windows task review refuses wrong words before sending, and s
   const refused = await run(['task', 'review', 'p1', '3', 'approved'], () => ({ status: 403, body: { error: 'that agent is not on this project, so it cannot review its tasks.' } }));
   assert.equal(refused.code, 1);
   assert.match(refused.err, /^Kosmos did not record that review: that agent is not on this project, so it cannot review its tasks\.$/m);
+});
+
+test('kosmos#10592 Windows task review reads a relative --file from the CLI\'s folder, as task built does', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-review10592-rel-'));
+  fs.writeFileSync(path.join(dir, 'report.txt'), 'hello\n');
+  const r = await run(['task', 'review', 'p1', '3', 'approved', '--file', 'report.txt'], () => ({ body: { ok: true, task: 3 } }), undefined, undefined, () => dir);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.calls[0].body.fingerprint, 'sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03');
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-review10592-none-'));
+  const missing = await run(['task', 'review', 'p1', '3', 'approved', '--file', 'report.txt'], () => { throw new Error('nothing should be sent'); }, undefined, undefined, () => other);
+  assert.equal(missing.code, 2, 'CONTROL: from a folder without it, the same name is not found');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(other, { recursive: true, force: true });
 });

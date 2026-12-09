@@ -76,3 +76,10 @@ engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-
   builder's row lights as it does for a message; an approval is not (it asks the builder for nothing).
 - The route names its caller with processCaller (task check's: token first, else the pane; never throws), so the
   pane path is the shared, tested one.
+- The agent whose built mark the task carries (its latest marker) cannot review it: a 409 saying a review by the
+  builder is not a second look, and to say it with task message. Rejected: recording it with a "self" mark (the
+  history would still read as a review). Weakest premise: only the latest marker is compared, so an earlier builder
+  can review after someone else re-marked it. What would change my mind: a builder needing to record a self-check
+  as a review, which would be a new outcome word, not this one.
+- Membership is notOnProjectRefusal (task check's rule, including a process's empty project), and a review at the
+  message limit is told "reviews count with task messages" without the screen tail (the screen records no review).
