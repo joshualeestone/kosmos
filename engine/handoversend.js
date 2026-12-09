@@ -128,7 +128,8 @@ function readResend(id, root) {
     return rec;
   } catch { return null; }
 }
-function readResendBytes(id, root) { try { return fs.readFileSync(resendFiles(id, root).bytes); } catch { return null; } }
+/* The kept bytes; null when the file is gone, false when it is there but could not be read now (counted as a failed send). */
+function readResendBytes(id, root) { try { return fs.readFileSync(resendFiles(id, root).bytes); } catch (e) { return e && e.code === 'ENOENT' ? null : false; } }
 function dropResend(id, root) { const f = resendFiles(id, root); for (const x of [f.meta, f.bytes]) { try { fs.rmSync(x, { force: true }); } catch { /* left */ } } }
 /* A decision file whose hand-over Kosmos+ no longer lists, a day after it was last written: removed. */
 function sweepSends(open, now, root) {
@@ -365,14 +366,16 @@ async function tick(state, deps) {
         continue;
       }
       if (kept.key !== key || kept.org !== org) { dropResend(part.id, d.root); continue; }   // another part, or company: never its manifest
+      // Given up before a restart, its files left (their removal failed): never sent again.
+      { const rec = readSend(part.id, d.root); if (rec.key === key && typeof rec.final === 'string') { state.failed.set(part.id, { key, because: rec.final, stopped: true }); dropResend(part.id, d.root); continue; } }
       if ((state.retryAt.get(part.id) || 0) > now) continue;
       // The last send's time, kept on disk: a restart waits out the rest of SOFT_RETRY_MS rather than spend a send.
       if (Number.isSafeInteger(kept.at) && kept.at <= now && now - kept.at < SOFT_RETRY_MS) { state.retryAt.set(part.id, kept.at + SOFT_RETRY_MS); continue; }
       const bytes = readResendBytes(part.id, d.root);
-      if (!bytes) { dropResend(part.id, d.root); continue; }
+      if (bytes === null) { dropResend(part.id, d.root); continue; }
       const put = d.uploadManifest || require('./backupupload').uploadManifest;
-      let r = null;
-      try { r = await put({ macRequest: mac }, bytes, { bucket: kept.bucket, chunks: kept.chunks, handover: { id: part.id, prefix: `handover/${org}/${part.id}/` } }); } catch { r = null; }
+      let r = bytes === false ? { ok: false, because: 'the kept manifest could not be read on this computer' } : null;
+      if (bytes !== false) try { r = await put({ macRequest: mac }, bytes, { bucket: kept.bucket, chunks: kept.chunks, handover: { id: part.id, prefix: `handover/${org}/${part.id}/` } }); } catch { r = null; }
       // A 412: the manifest key (write-once, granted for this hash only) already holds it, so the earlier upload landed.
       if (r && (r.ok || r.httpStatus === 412)) {
         dropResend(part.id, d.root); dropSend(part.id, d.root);
@@ -477,7 +480,9 @@ async function tick(state, deps) {
         // sealed manifest and send it again (the loop above), rather than a new try that the coordinator would refuse.
         // Only when the grant was certainly answered does this skip the decisions below. A grant whose answer was lost keeps
         // the manifest too (it may be `packed` now), but goes through the usual retryLater wait and MAX_SOFT ceiling.
-        const kept = r.resend && Buffer.isBuffer(r.resend.bytes) && saveResend(part.id, d.root, { key, org, bucket: r.resend.bucket, chunks: r.resend.chunks, tries: 0 }, r.resend.bytes);
+        // A lost answer goes through the retryLater wait below, so its time is kept (a restart then waits too); a certain
+        // grant is sent at the next tick.
+        const kept = r.resend && Buffer.isBuffer(r.resend.bytes) && saveResend(part.id, d.root, Object.assign({ key, org, bucket: r.resend.bucket, chunks: r.resend.chunks, tries: 0 }, r.grantSpent === true ? {} : { at: now }), r.resend.bytes);
         if (kept && r.grantSpent === true) {
           state.retryAt.delete(part.id);   // the first send at the next tick: the receiver's hour is already running
           if (grantedNow) state.spent.add(part.id);
