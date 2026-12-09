@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
@@ -174,6 +175,9 @@ class ChatPalette(val dark: Boolean) {
     /** A choice button's fill (AgentsView.swift's Palette.card) and edge (ChatChoices.swift's optionStroke, 3:1). */
     val card = pair(0xffffff, 0x17191c)
     val optionStroke = pair(0x82878f, 0x6e7278)
+    /** kosmos#8046: a way-through pill's hairline edge, as ChatView.swift's Palette.pillStroke: light mode only (white on
+     *  the white ground barely shows without it), none in dark, where the card already stands off the black ground. */
+    val pillStroke: Color? = if (dark) null else Color(0xFFE3E1DC)
     /** A permission's detail box (ChatChoices.swift's Palette.sunk): the ink at 5% (light) or the paper at 6% (dark). */
     val sunk = if (dark) Color(0xf5f5f4 or 0x0F000000) else Color(0x14161a or 0x0D000000)
 }
@@ -343,7 +347,8 @@ fun ChatScreen(
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
-                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact) }
+                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
+                    onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -574,6 +579,8 @@ private fun Conversation(
     files: ChatFileOpener? = null,
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
+    /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
+    onOpenBoard: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -871,7 +878,7 @@ private fun Conversation(
                                 headHidden = it.row.id in headsHidden,
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
-                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files)
+                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files, onOpenBoard = onOpenBoard)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
@@ -1119,6 +1126,8 @@ private fun MessageRow(
     /** kosmos#8046 slice C2 part 3: toggles a reaction, where the message takes them (the agent's own); null elsewhere. */
     react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
+    /** kosmos#8046: opens this agent's chat on the computer's board, for a way-through row that is a button. */
+    onOpenBoard: () -> Unit,
 ) {
     val r = item.row
     val top = if (item.firstOfRun) 8.dp else 2.dp
@@ -1162,9 +1171,37 @@ private fun MessageRow(
         r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
         // A question or permission with no buttons says where to answer while the agent waits on it (Chat.askingNow).
-        r.wayThrough != null -> Text(Chat.wayThroughLine(if (asking) Chat.askedWay(r.wayThrough, approval) else r.wayThrough, name, open = asking),
-            color = p.secondary, fontSize = 13.sp,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+        // kosmos#8046: a file or unsent words is a button that opens this agent's chat on the computer's board (the
+        // iPhone's WayThroughRow), named for TalkBack in the iPhone's words; a question or permission opens nothing.
+        r.wayThrough != null -> {
+            val way = Chat.wayShown(r.wayThrough, asking, approval)
+            val line = Chat.wayThroughLine(way, name, open = asking)
+            val spoken = Chat.wayThroughSpoken(way, name)
+            if (spoken != null) {
+                // The iPhone's pill: the card fill with its hairline edge (light only), the words, then an arrow for "opens
+                // elsewhere" (the iPhone's board icon). TalkBack hears only `spoken`, once, as a button: the arrow is not
+                // read. One element in Material's IconButton order: the minimum size first reserves a 48dp tap area and
+                // centres the pill in it, so the pill and its press highlight keep the pill's size. (Where TalkBack draws
+                // its focus box, the pill or the 48dp area, was not seen on a device.)
+                val shape = RoundedCornerShape(12.dp)
+                val edge = p.pillStroke
+                Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.minimumInteractiveComponentSize()
+                        .clip(shape).background(p.card)
+                        .then(if (edge != null) Modifier.border(0.5.dp, edge, shape) else Modifier)
+                        .clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpenBoard)
+                        // The tap is set inside as well (as ChatFileCards), so clearing the semantics never drops it for TalkBack.
+                        .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick(label = "Open") { onOpenBoard(); true } }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(WayThroughText.drawn(way, line, name, SpanStyle(fontWeight = FontWeight.SemiBold, color = p.askedWord)),
+                            color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Start)
+                    }
+                }
+            } else {
+                Text(line, color = p.secondary, fontSize = 13.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
+            }
+        }
         else -> {
             val mine = r.who == Chat.Who.PERSON
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),

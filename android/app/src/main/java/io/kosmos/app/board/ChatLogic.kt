@@ -319,13 +319,42 @@ object Chat {
         }
     }
 
+    /** The start of the unsent-words line, before the agent's name (one string, so [wayThroughNameAt] cannot drift). */
+    const val draftLinePrefix = "Words sat unsent in "
+
     /** The plain line a way-through row shows in place of what this piece does not draw. */
     fun wayThroughLine(way: WayThrough, name: String, open: Boolean): String = when (way) {
         WayThrough.QUESTION -> if (open) "$name asked you something. Reply here or on your computer." else "$name asked you something."
         WayThrough.PERMISSION -> if (open) "$name needs your permission. Answer it on your computer." else "$name asked for your permission."
         WayThrough.ATTACHMENT -> "A file. Open it on your computer's board"
-        WayThrough.DRAFT -> "Words sat unsent in $name's input box. See them on your computer's board"
+        WayThrough.DRAFT -> "$draftLinePrefix$name's input box. See them on your computer's board"
     }
+
+    /** kosmos#8046: the way a row is shown as: while the agent waits on it, a question may be shown as the permission it
+     *  waits on ([askedWay]); otherwise as it came. */
+    fun wayShown(way: WayThrough, asking: Boolean, approval: Boolean): WayThrough = if (asking) askedWay(way, approval) else way
+
+    /** kosmos#8046: whether a way-through row is a button that opens this agent's chat on the computer's board (the
+     *  iPhone's WayThroughRow, given openOnBoard only when the row is not asked). A file or unsent words do; a question
+     *  or a permission never does (kosmos#8952: the board has no buttons for them either). */
+    fun wayThroughOpensBoard(way: WayThrough): Boolean = way == WayThrough.ATTACHMENT || way == WayThrough.DRAFT
+
+    /** kosmos#8046: what TalkBack says for a way-through button, the iPhone's words for VoiceOver (ChatView's wayWords):
+     *  the line without its arrow. Null where the row is not a button. */
+    fun wayThroughSpoken(way: WayThrough, name: String): String? =
+        if (wayThroughOpensBoard(way)) wayThroughLine(way, name, open = false) else null
+
+    /** kosmos#8046: where the agent's name sits in a way-through button's line, drawn semibold in the asked colour (the
+     *  iPhone's wayText: unsent words name the agent; a file's line has no name). Null when there is none to mark. */
+    fun wayThroughNameAt(way: WayThrough, line: String, name: String): IntRange? {
+        if (way != WayThrough.DRAFT || name.isEmpty()) return null
+        if (!line.startsWith(draftLinePrefix + name)) return null
+        return draftLinePrefix.length until draftLinePrefix.length + name.length
+    }
+
+    /** kosmos#8046: drawn after a way-through button's words, for "opens elsewhere" (the iPhone's board icon,
+     *  arrow.up.forward.square). Never spoken: the button's name is [wayThroughSpoken]. */
+    const val opensElsewhereMark = "\u2197\uFE0E"   // U+FE0E: always the text arrow, never a colour emoji
 
     // MARK: answering a question (kosmos#7016; the iPhone's "Answering a question" in BoardLogic.swift, the board's
     // dmChoicesFrom, dmChoicesHtml, dmPermissionHtml and dmChoicePress): a question's buttons (slice A1), a permission's
