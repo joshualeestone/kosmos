@@ -32,9 +32,10 @@ final class A11yScrollUITests: XCTestCase {
         // y0 <n>, target <n>, height <n>, content <n>, onscreen <bool>, moves <n>, up <n>, content2 <n>, onscreen2 <bool>,
         // events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are for reading a failure;
         // nothing here asserts them). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
-        // askgone (the ask let go with no move), mv:<o|f|w|a|n> for the first 6 moves (the list's own, a finger's, a window
-        // already open, an ask waiting so it opens, no ask), open, lapse, finger, end:<how>[:kept][:dragged], newest, goto,
-        // rowsabove, dropped; "none" when nothing was logged. Every failure message below prints the whole label.
+        // askgone (the ask let go with no move), mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying
+        // out), mv:<f|w|a|n> for the first 6 other moves (a finger's, a window already open, an ask waiting so it opens, no
+        // ask), open, grace, lapse, lapse:finger, finger, end:<how>[:kept][:person], newest, goto, rowsabove, dropped,
+        // rowsreset; "none" when nothing was logged. Every failure message below prints the whole label.
         let label = marker.label
         let words = label.replacingOccurrences(of: ",", with: "").split(separator: " ").map(String.init)
         func after(_ key: String) -> String? { words.firstIndex(of: key).flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil } }

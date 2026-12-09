@@ -15,9 +15,14 @@ DEBUG-only, in ios/Kosmos/ChatList.swift Coordinator: a bounded log (24 entries)
 watched (debugPinsUntil) and only after the a11y scroll sample started it (debugDragT0 > 0, so the goto/focus samples
 that share debugPinsUntil write nothing). Entries "<what>@<ms since the ask>":
 - ask (personScrollStarted), askgone (its timer let it go), open (personScrollOpened), lapse (window let go);
-- mv:<o|f|w|a|n> for the first 6 moves seen by scrollViewDidScroll: own, finger, window open, ask waiting, no ask;
-- finger (scrollViewWillBeginDragging), end:<how>[:kept][:dragged] (scrolled), newest (toNewest stop),
-  goto, rowsabove, dropped (the other places that reset dragged).
+- mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying out), and mv:<f|w|a|n> for the first 6
+  other moves (finger, window open, ask waiting, no ask), capped apart so own moves cannot use up the slots of the move
+  that decides; the letter and the open check share one clock read;
+- grace (stall grace), lapse and lapse:finger (the window closed, a finger holding the list);
+- finger (scrollViewWillBeginDragging), end:<how>[:kept][:person] (scrolled; person = the end counted as the person's),
+  newest (toNewest stop), goto, rowsabove and dropped (logged where the ask and window are cleared, before the layout's
+  own moves), rowsreset (the drag let go after rows landed above).
+
 Reported as one word "events a/b/c" (or "events none") placed before "newest shown", since the test reads the last
 word as "from the end" and finds keys by their first occurrence. No spaces or commas inside it ("to top" -> "to-top").
 
@@ -33,3 +38,11 @@ the whole label, so no assertion changes.
 - The iPhone UI line (Pete's), ui-ready by Baron: the A11yScroll tests stay green and their UI-NOTE lines show the
   events field filled (a passing run must read e.g. "ask@0/mv:a@..@/open@.."), which is the control that the log
   writes at all.
+
+## Review round 1 (blind, Opus), all taken
+- [WARNING] own moves used up the 6-move cap: now capped apart.
+- [WARNING] "o" merged pinning/applying/laying: now o:p/o:a/o:l.
+- [NIT] rowsabove/dropped logged after the moves they cause: moved to where the window is cleared.
+- [NIT] lapse with a finger and stall grace unlogged: logged.
+- [NIT] :dragged after the reset said nothing beyond :kept: replaced by :person (the value before).
+- [NIT] letter and check read the clock apart: one read.
