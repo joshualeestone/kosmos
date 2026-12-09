@@ -740,13 +740,16 @@ test('kosmos#8738: a manifest whose grant was answered but whose upload failed i
     assert.equal(hs.notice(st).stopped, undefined, 'not final: the manifest is kept');
     const dir = path.join(w.base, 'data', 'handover');
     assert.ok(fs.readFileSync(path.join(dir, 'send-hkeep.manifest')).equals(sealed));
-    // The coordinator moved the record to packed. Before SOFT_RETRY_MS nothing is sent.
+    // The coordinator moved the record to packed: the first send is at the next tick (the receiver's hour is running).
     rowsNow = [Object.assign({}, p0, { state: 'packed' })];
     await hs.tick(st, d);
-    assert.equal(sends.length, 0, 'waits SOFT_RETRY_MS');
+    assert.equal(sends.length, 1);
+    // That one failed: the next waits SOFT_RETRY_MS.
+    await hs.tick(st, d);
+    assert.equal(sends.length, 1, 'waits SOFT_RETRY_MS');
     clock += hs.SOFT_RETRY_MS + 1;
     await hs.tick(st, d);
-    assert.equal(sends.length, 1);
+    assert.equal(sends.length, 2);
     assert.ok(sends[0].bytes.equals(sealed), 'the same sealed bytes, so the same hash');
     assert.deepEqual(sends[0].o, { bucket: 'b.s3.us-east-2.amazonaws.com/', chunks, handover: { id: 'hkeep', prefix: 'handover/org1/hkeep/' } });
     assert.equal(sends[0].mac, 'function');
@@ -754,11 +757,11 @@ test('kosmos#8738: a manifest whose grant was answered but whose upload failed i
     sendAnswer = { ok: true, key: 'handover/org1/hkeep/manifest' };
     const r = await hs.tick(st, d);
     assert.equal(r.ok, true);
-    assert.equal(sends.length, 2);
+    assert.equal(sends.length, 3);
     assert.deepEqual(fs.readdirSync(dir).filter((n) => /hkeep/.test(n)), [], 'nothing kept once sent');
     clock += hs.SOFT_RETRY_MS + 1;
     await hs.tick(st, d);
-    assert.equal(sends.length, 2, 'sent once');
+    assert.equal(sends.length, 3, 'sent once');
     // CONTROL: the same failure without `resend` keeps nothing and never sends a manifest on its own.
     const w2 = world();
     try {
@@ -868,4 +871,44 @@ test('kosmos#8738: a kept manifest survives a restart, and the sweep removes it 
     hs.sweepSends(new Set(['hy']), Date.now(), path.join(w.base, 'data'));
     assert.deepEqual(fs.readdirSync(dir).filter((n) => /hx|hy/.test(n)).sort(), ['send-hy.manifest']);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738 review 1: sent while the successor is receiving; a 412 means it landed; a give-up survives a restart; no bucket keeps nothing', async () => {
+  const take = (id, bucket) => async () => ({ ok: false, grantSpent: true, because: 'no answer', resend: { bytes: Buffer.alloc(5000, 3), bucket, chunks: [{ key: `handover/org1/${id}/c1`, lockedUntilMs: null }] } });
+  const run = async (id, { bucket = 'b/', answer, state: later = 'receiving', ticks = 1 } = {}) => {
+    const w = world();
+    let clock = 1000;
+    const p0 = part({ id }, 0);
+    let rowsNow = [p0];
+    let sends = 0;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: take(id, bucket), uploadManifest: async () => { sends++; return answer; } });
+    const st = hs.newSendState();
+    await hs.tick(st, d);
+    rowsNow = [Object.assign({}, p0, { state: later })];
+    for (let i = 0; i < ticks; i++) { await hs.tick(st, d); clock += hs.SOFT_RETRY_MS + 1; }
+    return { w, st, d, sends, dir: path.join(w.base, 'data', 'handover'), rows: () => rowsNow };
+  };
+  // Receiving (the successor already looked): sent, and done.
+  let x = await run('hrecv', { answer: { ok: true } });
+  try { assert.equal(x.sends, 1); assert.equal(x.st.packed.has('hrecv'), true); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
+  // CONTROL: a part in another state (done or failed parts are not listed; `packing` goes to a new try) is not sent to.
+  x = await run('hpk', { answer: { ok: true }, state: 'keyed' });
+  try { assert.equal(x.sends, 0); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
+  // A 412 on the manifest key: the earlier upload landed. CONTROL: a 403 is a failed send.
+  x = await run('h412', { answer: { ok: false, grantSpent: true, httpStatus: 412, because: 'the bucket refused the manifest (HTTP 412)' } });
+  try { assert.equal(x.sends, 1); assert.equal(x.st.packed.has('h412'), true); assert.equal(fs.existsSync(path.join(x.dir, 'send-h412.manifest')), false); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
+  x = await run('h403', { answer: { ok: false, grantSpent: true, httpStatus: 403, because: 'the bucket refused the manifest (HTTP 403)' } });
+  try { assert.equal(x.st.packed.has('h403'), false); assert.equal(fs.existsSync(path.join(x.dir, 'send-h403.manifest')), true); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
+  // Given up after MAX_RESEND, then the board restarts: the notice still says why.
+  x = await run('hgone', { answer: { ok: false, because: 'S3 did not answer' }, ticks: hs.MAX_RESEND + 1 });
+  try {
+    assert.equal(x.sends, hs.MAX_RESEND);
+    const fresh = hs.newSendState();
+    await hs.tick(fresh, x.d);
+    assert.match(hs.notice(fresh).stopped, /last part of the pack could not be sent/);
+  } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
+  // A resend with no bucket (the coordinator moved the store) keeps nothing, and the try fails as any other would.
+  x = await run('hnob', { bucket: null, answer: { ok: true } });
+  try { assert.equal(x.sends, 0); assert.equal(fs.existsSync(path.join(x.dir, 'send-hnob.manifest')), false); } finally { fs.rmSync(x.w.base, { recursive: true, force: true }); }
 });

@@ -795,7 +795,8 @@ async function uploadManifestInner(deps, bytes, o, st) {
         if (!reached) return { ok: false, retryLater: true, grantSpent: true, because: 'S3 said the manifest grant had expired on the first attempt that reached it: its clock and the coordinator\'s disagree; try again later' };
         cleanRanOut = !troubled; break;
       }
-      if (r.kind === 'refused') return Object.assign({ ok: false, grantSpent: true, because: `the bucket refused the manifest (${r.status ? 'HTTP ' + r.status : 'locally'}${r.code ? ' ' + r.code : ''}); a new grant would not change that` }, troubled ? { unsure: [{ key: up.key }] } : {});
+      // kosmos#8738: httpStatus, so a hand-over sender sending a kept manifest again can tell a 412 (already there) apart.
+      if (r.kind === 'refused') return Object.assign({ ok: false, grantSpent: true, httpStatus: r.status || null, because: `the bucket refused the manifest (${r.status ? 'HTTP ' + r.status : 'locally'}${r.code ? ' ' + r.code : ''}); a new grant would not change that` }, troubled ? { unsure: [{ key: up.key }] } : {});
       // The chunk worker in uploadInner carries the same rules: change both together.
       if (r.preconnect) { preOnly = true; } else { reached = true; if (!r.nothingCommitted) { troubled = true; st.unsureKey = up.key; } }
       await sleep(Math.min(BACKOFF_MAX_MS, 500 * 2 ** attempt) * (0.5 + Math.random() / 2));
