@@ -9580,7 +9580,8 @@ const server = http.createServer(async (req, res) => {
     let input;
     try { input = exportInputs(); } catch { input = null; }
     if (!input) { sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }); return; }
-    if (!EXPORT_SUMMARY) EXPORT_SUMMARY = require('./engine/dataexport').summary(input).finally(() => { EXPORT_SUMMARY = null; });
+    // A click's look already walking: the summary starts when it ends, so two walks never run at once (cl-2).
+    if (!EXPORT_SUMMARY) EXPORT_SUMMARY = Promise.resolve(EXPORT_LOOK).catch(() => {}).then(() => require('./engine/dataexport').summary(input)).finally(() => { EXPORT_SUMMARY = null; });
     EXPORT_SUMMARY
       .then((s) => sendJson(res, s.ok ? 200 : 409, s))
       .catch(() => sendJson(res, 500, { ok: false, because: 'this computer\u2019s folders could not be read' }));

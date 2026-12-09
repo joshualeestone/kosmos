@@ -77,7 +77,6 @@ function gitEnv() {
   // HOME and XDG_CONFIG_HOME too, for an older git (not on Windows, where git finds its home differently; unmeasured
   // there, stated).
   const away = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
-  // On Windows a folder that is never made stands in for /dev/null (review 10: an older git reads %USERPROFILE%'s).
   // A FILE stands in for the home folder, so no .gitconfig can be under it: /dev/null, or on Windows node.exe itself
   // (review 11: a folder in %TEMP% could be made by an agent and hold one). Unmeasured on Windows, stated.
   const nowhere = process.platform === 'win32' ? process.execPath : '/dev/null';
@@ -108,7 +107,7 @@ function defaultRun(gitDir, args, waitMs) {
   });
 }
 
-const stopped = (r) => r.missing || r.outOfTime || r.aborted;
+const halted = (r) => r.missing || r.outOfTime || r.aborted;
 
 const OUT_OF_TIME = Symbol('out of time');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
@@ -222,6 +221,9 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   gitDir = real;
   const top = lstat(gitDir);
   if (!top || top.isSymbolicLink()) return 'its .git is a link';
+  // git skips its own ownership check (safe.directory) for a .git it is named with --git-dir (review cl-2, measured),
+  // so it is done here: a checkout another account owns is never opened. POSIX only; Windows has no uid.
+  if (typeof process.getuid === 'function' && top.uid !== process.getuid()) return 'it belongs to another account on this computer';
   let dir = gitDir;
   if (top.isFile()) {
     const text = read(gitDir, 4096);
@@ -336,9 +338,8 @@ function defaultDevTools() {
    with no remote, the commits on all branches together, each counted once. */
 async function checkOne(dir, ask, seen) {
   const common = await ask(['rev-parse', '--git-common-dir']);
-  if (common.out === undefined) return stopped(common) ? common : { error: 'git could not read it, perhaps because it belongs to another account on this computer' };
-  // Relative to the .git it was asked about (git answers "." or a relative path for a plain checkout); the last line,
-  // so nothing an older git prints before it is taken for the path.
+  if (common.out === undefined) return halted(common) ? common : { error: 'git could not read it' };
+  // The last line, so nothing an older git prints before it is taken for the path.
   const lines = common.out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
   let key = path.resolve(dir, lines.length ? lines[lines.length - 1] : '.');
   try { key = fs.realpathSync.native(key); } catch { /* as resolved */ }
@@ -346,15 +347,15 @@ async function checkOne(dir, ask, seen) {
   if (seen && seen.has(key)) return { same: true };
   if (seen) seen.add(key);
   const remotes = await ask(['remote']);
-  if (remotes.out === undefined) return stopped(remotes) ? remotes : { error: 'git could not read it, perhaps because it belongs to another account on this computer' };
+  if (remotes.out === undefined) return halted(remotes) ? remotes : { error: 'git could not read it' };
   const hasRemote = remotes.out.split('\n').some((l) => l.trim());
   const refs = await ask(['for-each-ref', '--format=%(refname)', 'refs/heads/']);
-  if (refs.out === undefined) return stopped(refs) ? refs : { error: 'git could not read it, perhaps because it belongs to another account on this computer' };
+  if (refs.out === undefined) return halted(refs) ? refs : { error: 'git could not read it' };
   const all = refs.out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('refs/heads/'));
   const names = all.slice(0, MAX_BRANCHES);
   const count = async (args) => {
     const got = await ask(['rev-list', '--count', ...args]);
-    if (got.out === undefined) return stopped(got) ? got : { error: 'git could not count its commits' };
+    if (got.out === undefined) return halted(got) ? got : { error: 'git could not count its commits' };
     const n = Number(got.out.trim());
     return Number.isInteger(n) ? { n } : { error: 'git could not count its commits' };
   };
