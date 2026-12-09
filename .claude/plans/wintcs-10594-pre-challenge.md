@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wintcs-10594
-diff_hash: 6a4fe0d4426d91cc274979210a4f382408b89b9bc2daad6f53493c8f14e3d77a
+diff_hash: d0098dcbdd16ac2bb98fdff3ed700b16248bc2245f237af67f771f10e4519129
 validation: passed (engine/create.teamcanstart-10588.test.js 10/10 with none skipped and engine/windows-tests-1777.test.js 31/31 on macOS; the Windows runner proves the four arms on the PR)
 subdir_audit: passed
 timestamp: 2026-12-09T16:08:23Z
@@ -12,9 +12,10 @@ converged: true
 
 ## [CHALLENGE-LOOP] Summary
 
-kosmos#10594: the four create.teamCanStart arms skipped on Windows run there too. Stacked on #10593 (emptyproj-10588,
-Mona Lisa's, reviewed in its own loop): the hash above is against origin/main as the gate computes it, so it covers
-#10593's commits as well; this loop reviewed only the one commit on top (status.setPaneSource on win32, skips removed).
+kosmos#10594: the four create.teamCanStart arms skipped on Windows run there too. Was stacked on #10593 (emptyproj-10588,
+Mona Lisa's); that merged, and this branch was rebased onto main with only its own commits (the code commit
+unchanged), so the hash above now covers this branch alone. The loop reviewed the one code commit (status.setPaneSource
+on win32, skips removed).
 
 ### Final Ledger
 
