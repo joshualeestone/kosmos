@@ -28,6 +28,11 @@ struct FilesBubble: View {
     // would never be), through the chat's one sheet.
     var sheet: MessageActionTarget? = nil
     @Environment(\.openMessageActions) private var openSheet
+    // kosmos#10605 review 3: the words above the cards are hidden from VoiceOver (the bubble's label says them), so their
+    // links are an action on each card, as Reply is, through the chat's Links sheet.
+    var preview: Board.LinkPreview? = nil
+    @Environment(\.openMessageLinks) private var openLinks
+    @Environment(\.openURL) private var openURL
 
     // One file at a time: while one is on its way, the others are drawn off.
     private var busy: Bool { states.values.contains(.loading) }
@@ -47,6 +52,7 @@ struct FilesBubble: View {
                     .accessibilityActions {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, a in Button(a.name, action: a.run) }
                         if let sheet, let openSheet { Button("Message actions") { openSheet(sheet) } }
+                        MessageLinksSheet.action(Board.messageLinkChoices(text, preview: preview), open: openLinks, each: { openURL($0) })
                     }
             }
         }

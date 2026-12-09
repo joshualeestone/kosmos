@@ -19,8 +19,11 @@ says so; match the Android final shape and wording.
    heading `Board.linksTitle` ("Links") and Done, each link its own button stop named "Open link 3 to x.example" with
    its full address as the value, showing host and address; a tap closes the sheet and opens the link. The keyboard
    goes first. ChatBubble, PendingBubble (sending or failed) and MessageTableView (a room post's table) use it. This is
-   the Android chat's final shape (kosmos#10608, tablelinks-8046). The task page hosts it too (a table in a task's
-   detail); anywhere with no host, each link stays its own action as before, so no link is left unreachable.
+   the Android chat's final shape (kosmos#10608, tablelinks-8046). Where it is offered: ChatBubble and PendingBubble
+   (sending or failed); a message with files, on each card (its words are hidden from VoiceOver there), with its
+   preview card; a room post, one action for the whole post (text, tables and card, replacing the card's own action),
+   its tables adding none (`messageLinksOwnedAbove`). Anywhere with no host (the task page's detail), each link stays
+   its own action as on main, so no link is left unreachable. The link opens once the sheet has gone.
 3. LogicTests: the names (host and port), numbering across links and card, order, the card rule, a room table's
    names, the words, a 60-link table.
 
@@ -30,6 +33,9 @@ says so; match the Android final shape and wording.
   the iPhone every bubble is one VoiceOver element, so every message with a link gets the action.
 - The iPhone's list includes the link preview card's address (kosmos#7864), unless a message link already opens that
   site; Android's links sheet lists the message's own links.
+
+- A task's detail keeps main's action per link: it is not a message, and two tables there would be two same-named
+  Links actions; not in this card's scope.
 
 ## Rejected
 
