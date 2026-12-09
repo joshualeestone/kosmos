@@ -16235,7 +16235,7 @@ window.kosmosMeasureScrollbarWidth();
              the flush-left gold mark, the Next/Back bar, and transitions.
              Primary button label (shell parameter): "Get Started"
              Gate: none.  Screen-internal CSS namespace: s1-*
-             Dynamic: #fr-work-org (kosmos#8938); #fr-invited ends setup and opens Join a project (kosmos#10540).
+             Dynamic: #fr-work-org (kosmos#8938); #fr-invited ends setup and opens Join a project (kosmos#10540), or the Kosmos+ sign-in on a "both" computer, where Josh made it the last step (#4356).
              Copy is Josh's, verbatim (2026-09-05), except "I was invited to a project", which is Mona Lisa's
              proposed wording (kosmos#10540) for Josh to confirm. Uses the existing first-run
              typography (.fc-eyebrow / <h2> / .fr-body p) so it renders native.
@@ -92778,12 +92778,13 @@ document.getElementById('plus-gate-close').addEventListener('click', hidePlusGat
 document.getElementById('plus-gate-go').addEventListener('click', () => { hidePlusGate(); fedPlusSignupGo(); });
 /* kosmos#10537: to Settings' Kosmos+ section, at its email step as its own "Already a member? Sign in" does. The email
    step opens only when /api/remote, read now, says this computer is not signed in: a signed-in computer (a lapsed
-   account, say) keeps its section as it is, since the next paint would take the email step away again. */
+   account, say) keeps its section as it is, since the next paint would take the email step away again. Nor does it
+   open if the person has left the section while the read was out. */
 function plusGateSignIn() {
   hidePlusGate();
   fedPlusSignupGo();
   return fetch('/api/remote', { cache: 'no-store' }).then((res) => res.json()).catch(() => null)
-    .then((r) => { if (r) PLUS_ENROLLED = r.enrolled === true; if (!r || r.enrolled !== true) plusSiEnter(); });
+    .then((r) => { if (SETTINGS_SEC === 'plus' && (!r || r.enrolled !== true)) plusSiEnter(); });
 }
 document.getElementById('plus-gate-signin').addEventListener('click', plusGateSignIn);
 (() => { const b = document.getElementById('plus-gate-modal'); if (b) b.addEventListener('click', (e) => { if (e.target === b) hidePlusGate(); }); })();
