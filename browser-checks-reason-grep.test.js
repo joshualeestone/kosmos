@@ -456,6 +456,7 @@ const SITE_COUNTS = {
   'render-needsyou-dealarm-2808.js': [2, 2],
   'render-newagent-paths-4556.js': [3, 2],
   'render-no-conflict-3729.js': [2, 1],
+  'render-notifysec-10618.js': [1, 0],
   'render-open-terminal-0644.js': [1, 1],
   'render-openai-devicecode-3436.js': [1, 1],
   'render-openai-install-refusal.js': [2, 2],
