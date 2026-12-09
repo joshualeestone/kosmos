@@ -388,7 +388,7 @@ struct ChatView: View {
         .background(Palette.chatGround.ignoresSafeArea())
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
         .hidesTabBarInOneColumn()
-        // These two go together wherever a chat's bubbles are drawn: without the links host a bubble with more than three
+        // These two go together wherever a ChatBubble or PendingBubble is drawn: without the links host one with more than three
         // links falls back to one action per link (kosmos#10605).
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
         .messageLinksHost()   // kosmos#10605: the one VoiceOver links list of this chat
@@ -3555,7 +3555,7 @@ extension View {
     func messageLinksHost() -> some View { modifier(MessageLinksHost()) }
 }
 
-// The list: one button per link, named as its action would be, with the full address as its hint.
+// The list: one button per link, named by its words and site (LinkChoice.listName), with the full address as its hint.
 struct MessageLinksList: View {
     let choices: [Board.LinkChoice]
     let pick: (URL) -> Void
@@ -3563,7 +3563,7 @@ struct MessageLinksList: View {
     var body: some View {
         NavigationStack {
             List(Array(choices.enumerated()), id: \.offset) { _, c in
-                Button(c.name) { pick(c.url) }
+                Button(c.listName.isEmpty ? c.name : c.listName) { pick(c.url) }
                     .accessibilityHint(c.url.absoluteString)
             }
             .accessibilityIdentifier("message-links-list")

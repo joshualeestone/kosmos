@@ -1951,16 +1951,31 @@ enum Board {
        unless a link of the message already opens that site (#7864). Up to linkActionsMax of them are offered as actions
        on their own; past that, one action opens a list with each as its own stop, so a long table of links does not push
        Reply and the reactions to the bottom of the actions. */
-    struct LinkChoice: Equatable { let name: String; let url: URL }
+    // listName: what the link list (past linkActionsMax) calls it: the link's own words and its site, so links to one
+    // site (a table of issues) can be told apart by more than their number; the action name when the words are only the
+    // address itself.
+    struct LinkChoice: Equatable { let name: String; let url: URL; var listName: String = "" }
     static let linkActionsMax = 3
     static func messageLinkChoices(_ text: String, preview: URL?) -> [LinkChoice] {
-        let links = messageLinks(text)
+        let worded = linkWords(in: messageTextKept(text))
+        let links = worded.map(\.url)
         let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
-        var out = links.enumerated().map { i, url in
-            LinkChoice(name: "Open link " + (links.count > 1 ? "\(i + 1) " : "") + "to " + (url.host ?? url.absoluteString), url: url)
+        var out = worded.enumerated().map { i, w in
+            let url = w.url
+            let name = "Open link " + (links.count > 1 ? "\(i + 1) " : "") + "to " + (url.host ?? url.absoluteString)
+            let words = w.words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let bare = words.isEmpty || url.absoluteString.hasSuffix(words) || words.hasSuffix(url.absoluteString)
+                || words == url.host || "https://" + words == url.absoluteString || "http://" + words == url.absoluteString
+            let said = words.count > 80 ? String(words.prefix(80)) + "\u{2026}" : words
+            // Numbered as the actions are, so rows whose words repeat (a table's "site" on every row) stay apart.
+            let number = links.count > 1 ? "\(i + 1). " : ""
+            return LinkChoice(name: name, url: url, listName: bare ? name : number + said + ", " + (url.host ?? url.absoluteString))
         }
         // Named from the address it opens, never from the page's own site name, which a page can make up.
-        if let card = preview, !links.contains(where: { hostKey($0) == hostKey(card) }) { out.append(LinkChoice(name: "Open link to " + linkHost(card), url: card)) }
+        if let card = preview, !links.contains(where: { hostKey($0) == hostKey(card) }) {
+            let name = "Open link to " + linkHost(card)
+            out.append(LinkChoice(name: name, url: card, listName: name))
+        }
         return out
     }
     // Whether they are one list action rather than an action each (the preview card counts as one of them).
@@ -1970,6 +1985,19 @@ enum Board {
 
     // One link split into runs by its styling counts once. Foundation's Markdown leaves addresses and link words
     // unstyled today (measured), so no message reaches this yet; it holds if that changes.
+    // Each link with the words it is written as (its runs joined), in order, as links(in:) counts them.
+    static func linkWords(in text: AttributedString) -> [(url: URL, words: String)] {
+        var out: [(url: URL, words: String)] = []
+        var last: URL?
+        for run in text.runs {
+            if let url = run.link {
+                let piece = String(text[run.range].characters)
+                if url != last { out.append((url, piece)) } else { out[out.count - 1].words += piece }
+            }
+            last = run.link
+        }
+        return out
+    }
     static func links(in text: AttributedString) -> [URL] {
         var out: [URL] = []
         var last: URL?

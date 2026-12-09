@@ -1590,6 +1590,14 @@ do {
           && Board.linkActionsAsList(Board.messageLinkChoices(three, preview: URL(string: "https://d.example")).count),
           "a preview card for another site counts toward the four")
     check(Board.linkActionsAsList(many.count), "the 60-link table is one list action")
+    check(many[6].listName == "7. site, s7.example", "a list row is its number, the link's own words and its site (words repeated on every row stay apart)")
+    let issues = Board.messageLinkChoices("[#12](https://gh.example/i/12) [#13](https://gh.example/i/13) [the **full** plan](https://gh.example/p) https://gh.example/raw", preview: nil)
+    check(issues.map(\.listName) == ["1. #12, gh.example", "2. #13, gh.example", "3. the full plan, gh.example", "Open link 4 to gh.example"],
+          "links to one site are told apart by their words; a styled link's words are joined; a bare address keeps the action name")
+    check(Board.messageLinkChoices("[the plan](https://gh.example/p)", preview: nil).map(\.listName) == ["the plan, gh.example"],
+          "one link: its words, not numbered")
+    check(issues.map(\.name) == ["Open link 1 to gh.example", "Open link 2 to gh.example", "Open link 3 to gh.example", "Open link 4 to gh.example"],
+          "CONTROL: the action names are unchanged")
     check(Board.linkListActionName(60) == "Links in this message, 60", "the one action names how many links it opens")
 }
 

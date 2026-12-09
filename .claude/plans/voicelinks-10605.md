@@ -18,6 +18,9 @@ link as its own stop. A message still sending, or failed, offers its links the s
   the picked link opens once the sheet has gone. Where no chat
   hosts it (none does today: the text-size sample bubble is hidden from VoiceOver), each link stays its own
   action, as a guard.
+- A row in the list is named by its number, the link's own words and its site ("7. #1234, github.com"), so links to one
+  site (a table of issues) can be told apart; a link written as its bare address keeps the action's name. The actions
+  themselves (up to three) keep exactly today's names.
 - The cap is 3 (Board.linkActionsMax): a message with one or two links keeps exactly the actions it has today, so the
   common case does not gain a step.
 - The choices (names, numbering, preview dedupe) moved from ChatBubble into Board.messageLinkChoices, so LogicTests
