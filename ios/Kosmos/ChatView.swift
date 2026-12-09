@@ -3424,6 +3424,7 @@ struct ChatBubble: View {
     // kosmos#7864: the picture of the row's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
     @Environment(\.openURL) private var openURL
+    @State private var linksListed = false   // kosmos#10605: the list of this message's links, for VoiceOver
 
     private var mine: Bool { row.who == .person }
 
@@ -3464,10 +3465,12 @@ struct ChatBubble: View {
         .accessibilityAction { if failed?.canRetry == true { sendAgain() } }
         // The board keeps the Mac's reason to the line's tooltip; here it is heard after the message.
         .accessibilityHint(failed?.because ?? "")
-        // The bubble is read as one element, so its links are offered as actions (one per link, named by its site, and
-        // numbered when there is more than one).
+        // The bubble is read as one element, so its links are offered as an action: a single link as its own Open action,
+        // more than one as one action listing them, each its own stop (kosmos#10605: a 60-link table was 60 actions, with
+        // Reply under them all).
         .accessibilityActions { linkActions }
         .accessibilityActions { replyActions }
+        .messageLinksList(linkChoices, shown: $linksListed, open: { openURL($0) })
     }
 
     // Reply and each reaction, as VoiceOver actions on the one element the bubble is.
@@ -3495,21 +3498,10 @@ struct ChatBubble: View {
         return said
     }
 
-    private var linkActions: some View {
-        let links = Board.messageLinks(row.text)
-        // kosmos#7864: the preview card is inside this one element, so its address is an action here too, named from the
-        // card, unless one of the message's own links already opens that site.
-        let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
-        let card = row.preview.flatMap { p in links.contains { hostKey($0) == hostKey(p.url) } ? nil : p }
-        return Group {
-            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
-                let number = links.count > 1 ? "\(i + 1) " : ""
-                Button("Open link \(number)to \(url.host ?? url.absoluteString)") { openURL(url) }
-            }
-            // Named from the address it opens, never from the page's own site name, which a page can make up.
-            if let card { Button("Open link to \(Board.linkHost(card.url))") { openURL(card.url) } }
-        }
-    }
+    // kosmos#7864: the preview card is inside this one element, so its address is a choice here too (Board.messageLinkChoices).
+    private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(row.text, preview: row.preview) }
+
+    private var linkActions: some View { messageLinkActions(linkChoices, shown: $linksListed, open: { openURL($0) }) }
 
     // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
     // a pending one too, review 2).
@@ -3518,8 +3510,30 @@ struct ChatBubble: View {
     }
 }
 
+// kosmos#10605: a message's links as VoiceOver actions. One link is its own Open action; more than one is one action,
+// Board.linksActionName, that lists them, so Reply and the reactions stay near the top of the actions. A @ViewBuilder
+// of Buttons, as replyActions is, for .accessibilityActions.
+@ViewBuilder func messageLinkActions(_ choices: [Board.LinkChoice], shown: Binding<Bool>, open: @escaping (URL) -> Void) -> some View {
+    if choices.count == 1, let only = choices.first {
+        Button(only.name) { open(only.url) }
+    } else if choices.count > 1 {
+        Button(Board.linksActionName) { shown.wrappedValue = true }
+    }
+}
+
+extension View {
+    // The list messageLinkActions opens: each link its own button, so VoiceOver stops on each one.
+    func messageLinksList(_ choices: [Board.LinkChoice], shown: Binding<Bool>, open: @escaping (URL) -> Void) -> some View {
+        confirmationDialog(Board.linksActionName, isPresented: shown, titleVisibility: .visible) {
+            ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { open(c.url) } }
+        }
+    }
+}
+
 // A message the person sent from this chat, until the conversation holds the row the Mac kept for it.
 struct PendingBubble: View {
+    @Environment(\.openURL) private var openURL
+    @State private var linksListed = false   // kosmos#10605: a sending or failed message's links, for VoiceOver
     let item: Board.PendingSend
     let widthShare: CGFloat
     // The not-sent line as it reads now (it follows the agent's status, so a retry opens once it runs again).
@@ -3590,10 +3604,15 @@ struct PendingBubble: View {
         .accessibilityLabel(spokenLabel)
         .accessibilityIdentifier("pending-send")
         .accessibilityAction { if item.failed && line.canRetry { retry() } }
+        // kosmos#10605: its links too, as the sent bubble offers them (sending or failed, a link was not reachable at all).
+        .accessibilityActions { messageLinkActions(linkChoices, shown: $linksListed, open: { openURL($0) }) }
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
         .accessibilityActions { dropReplyAction }
+        .messageLinksList(linkChoices, shown: $linksListed, open: { openURL($0) })
     }
+
+    private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(words, preview: nil) }
 
     @ViewBuilder private var menu: some View {
         Button { UIPasteboard.general.string = item.text } label: { Label("Copy", systemImage: "doc.on.doc") }

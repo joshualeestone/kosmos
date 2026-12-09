@@ -2153,6 +2153,30 @@ enum Board {
         guard let words = p.description else { return head }
         return head + ". " + (words.count > 160 ? String(words.prefix(160)) + "\u{2026}" : words)
     }
+    // kosmos#10605: the links VoiceOver can open from one message, in order, each with the name its button says: the
+    // message's own links (numbered when there is more than one, named by the address's host), then the preview card's
+    // address unless one of the message's links already opens that site. Built here so the names are tested, and so the
+    // sent bubble and a sending or failed one offer the same list.
+    struct LinkChoice: Equatable {
+        let name: String
+        let url: URL
+    }
+    // The one VoiceOver action that lists a message's links when it has more than one (one link keeps its own Open action),
+    // so Reply and the reactions are not pushed under one action per link. The Android chat's words (kosmos#8046).
+    static let linksActionName = "Links in this message"
+    static func messageLinkChoices(_ text: String, preview: LinkPreview?) -> [LinkChoice] {
+        let links = messageLinks(text)
+        let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
+        var out = links.enumerated().map { i, url in
+            LinkChoice(name: "Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)", url: url)
+        }
+        // Named from the address it opens, never from the page's own site name, which a page can make up.
+        if let p = preview, !links.contains(where: { hostKey($0) == hostKey(p.url) }) {
+            out.append(LinkChoice(name: "Open link to \(linkHost(p.url))", url: p.url))
+        }
+        return out
+    }
+
     // An address's own host, with its port when it has one.
     static func linkHost(_ url: URL) -> String {
         let host = url.host ?? url.absoluteString

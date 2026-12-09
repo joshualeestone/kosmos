@@ -1567,6 +1567,26 @@ do {
     check(links("[site](https://example.com) and http://b.example/x") == ["https://example.com", "http://b.example/x"], "links in order")
 }
 
+section("native chat: the links VoiceOver can open from a message (kosmos#10605)")
+do {
+    let names = { (s: String, p: Board.LinkPreview?) in Board.messageLinkChoices(s, preview: p).map(\.name) }
+    let card = { (u: String) in Board.LinkPreview(url: URL(string: u)!, site: "Made Up", title: "T", description: nil, image: nil) }
+    check(names("no links here", nil).isEmpty, "a message with no link offers none")
+    check(names("see https://example.com/q3", nil) == ["Open link to example.com"], "one link is not numbered")
+    check(names("[a](https://a.example) then http://b.example/x", nil) == ["Open link 1 to a.example", "Open link 2 to b.example"],
+          "two links are numbered, in order, named by host")
+    check(Board.messageLinkChoices("[a](https://a.example/p)", preview: nil).map(\.url.absoluteString) == ["https://a.example/p"],
+          "each choice opens its own address")
+    check(names("plain words", card("https://c.example:8443/x")) == ["Open link to c.example:8443"],
+          "the preview card's address is offered, named by its host and port, never the page's site name")
+    check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link to www.c.example"],
+          "no second choice for a card whose site a message link already opens (case and www. aside)")
+    let table = (1...60).map { "| row \($0) | https://t\($0).example |" }.joined(separator: "\n")
+    let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)
+    check(many.count == 60 && many.first?.name == "Open link 1 to t1.example" && many.last?.name == "Open link 60 to t60.example",
+          "a 60-link table gives all 60 choices, numbered")
+}
+
 section("native chat: a question's buttons and a permission card (kosmos#7016)")
 do {
     func thread(_ json: String) -> Board.Thread? { Board.parseThread(Data(json.utf8)) }
