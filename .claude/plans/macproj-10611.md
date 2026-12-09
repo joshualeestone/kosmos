@@ -89,3 +89,13 @@ project target opens the room. Each guard perturbed.
   hides it. Round 7's change had dropped the tab test without this.
 - The post sound mirrors all four of the projects poll's pauses (window, panel, adding a project, confirming a removal).
 - A click asked again before the projects load keeps the first click's time, as the agent arm does.
+
+## Perturbations measured (each guard broken by hand, the named test file then run; every one went red)
+- 12-09 15:1x, first commit: board record removed, replied kept too, page-own-fetch check removed, record moved before
+  the gates (server.macproj-10611.test.js); bare session target, first reading telling (native-app.macproj-10611).
+- 12-09 15:47, after round 8 (native-app.macproj-10611.test.js): the open-room term in the post sound, the room view
+  check, the adding pause, the per-kind prefix, the duplicate-id skip, the file-key match, the wait for its own read.
+
+## Review round 9: accepted, not changed
+- A post that rang through the Mac notice while Projects was hidden can pop again in the page when Projects next loads
+  (ringNewMessages sees the same rise). A first projects read that fails leaves a held project click to expire at 60 s.
