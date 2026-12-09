@@ -69,13 +69,14 @@ test('#10537 CONTROL: a member told "coming soon" gets neither Sign up nor the s
   assert.equal(e.row.hidden, false);
 });
 
-async function signIn(answer) {
+async function signIn(answer, sec = 'plus') {
   const calls = [];
   const stubs = {
     hidePlusGate: () => calls.push('close'),
     fedPlusSignupGo: () => calls.push('settings'),
     plusSiEnter: () => calls.push('email step'),
     fetch: async (url) => { calls.push('read ' + url); if (answer instanceof Error) throw answer; return { json: async () => answer }; },
+    SETTINGS_SEC: sec,
   };
   await new Function(...Object.keys(stubs), lift('plusGateSignIn') + '\nreturn plusGateSignIn();')(...Object.values(stubs));
   return calls;
@@ -91,6 +92,8 @@ test('#10537: the sign-in closes the prompt, opens Settings\' Kosmos+, and the e
 test('#10537 CONTROL: a computer already signed in keeps its Kosmos+ section; an unreadable answer still offers the email step', async () => {
   assert.deepEqual(await signIn({ enrolled: true }), ['close', 'settings', 'read /api/remote']);
   assert.deepEqual(await signIn(new Error('offline')), ['close', 'settings', 'read /api/remote', 'email step']);
+  // Left the section while the read was out: no email step opens (and no focus moves) in a tab they are not on.
+  assert.deepEqual(await signIn({ enrolled: false }, 'you'), ['close', 'settings', 'read /api/remote']);
 });
 
 test('#10537: the prompt hides the sign-in when the Kosmos+ section last read this computer as signed in', () => {

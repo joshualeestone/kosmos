@@ -44,3 +44,9 @@ combined review is asked to look at exactly those joins.
   .plus-signin-link class stays on the button for its focus ring (outline width and style); the id rule only
   recolours it. Repeats: the relay steps line (Splinter 16:32), the "both" computer ending at sign-in (Josh #4356,
   to be stated in the PR), focus during the sign-in's read (settingsGo focuses the section).
+- Round 5: the sign-in's own read no longer writes PLUS_ENROLLED (only paintPlus's newest answer does, which the
+  section paints on arrival anyway), and it opens the email step only if the person is still on the Kosmos+ section.
+  The Welcome header names the "both" computer exception. The note that the button wording awaits Josh stays in the
+  header beside the copy it qualifies, because the header otherwise calls the screen's copy his verbatim. Repeats:
+  PLUS_ENROLLED unknown before Settings is opened (round 2; the status poll carries standing, not enrolment), and the
+  relay steps line (Splinter 16:32).
