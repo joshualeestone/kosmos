@@ -1,0 +1,138 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#10591: `kosmos msg leo,raph,april "..."` sends one message to several agents. The CLI sends the names as a JSON
+ * list and prints the board's own lines, one per agent, with an exit code from the board's outcome. Same harness as
+ * cli.msg-stdin-2909.test.js; the stub answers in the route's shape, made by JSON.stringify, so the parsing is tested
+ * against real JSON escaping (a quote and a line break inside the lines).
+ *
+ *   node --test cli.groupmsg-10591.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const os = require('node:os');
+// A fresh data root, so the live board's token never travels to this test's stub board (#4796).
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-cli-groupmsg-10591-'));
+process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+const CLI = path.join(__dirname, 'install', 'kosmos');
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+
+function runCli(args, env, input) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(CLI, args, { env, timeout: 20000 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + ')')); return; }
+      resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
+    });
+    child.stdin.end(input === undefined ? '' : input);
+  });
+}
+
+function withStubBoard(reply, fn) {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url.startsWith('/api/msg')) {
+      const chunks = [];
+      req.on('data', (d) => chunks.push(d));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        try { seen.push(JSON.parse(raw)); } catch { seen.push({ _unparsable: raw }); }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(typeof reply === 'string' ? reply : JSON.stringify(reply));
+      });
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<title>Kosmos</title>Agent Workforce');
+  });
+  return new Promise((resolve, reject) => {
+    server.listen(0, '127.0.0.1', async () => {
+      let failure = null;
+      try { await fn(server.address().port, seen); } catch (e) { failure = e; }
+      server.close(() => (failure ? reject(failure) : resolve()));
+    });
+  });
+}
+
+const envFor = (port) => ({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42' });
+/* The route's answer: { group: { id, at, results, outcome, report } }, report last (the CLI reads it from the end). */
+const groupReply = (outcome, lines) => ({ group: { id: 'm40', at: '2026-12-09T15:00:00.000Z', results: [{ to: 'mara', state: 'placed', id: 'm41' }], outcome, report: lines.join('\n') }});
+
+test('kosmos#10591: names joined by commas go as a list, and the board\'s lines are printed one per agent', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', ['mara: placed (m41)', 'raph: placed (m42)', 'april: queued, it is mid-task (m43)']), async (port, seen) => {
+    const out = await runCli(['msg', 'mara,raph,april', 'the 3pm release is held'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen[0].to, ['mara', 'raph', 'april']);
+    assert.equal(seen[0].text, 'the 3pm release is held');
+    const said = out.stdout + out.stderr;
+    assert.match(said, /One message, m40, to mara,raph,april:/);
+    assert.match(said, /\n\s+mara: placed \(m41\)\n\s+raph: placed \(m42\)\n\s+april: queued, it is mid-task \(m43\)/);
+  }));
+
+test('kosmos#10591: spaces around the names are dropped, and an empty name between commas is skipped', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', ['mara: placed (m41)']), async (port, seen) => {
+    const out = await runCli(['msg', 'mara, raph,,april ', 'held'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen[0].to, ['mara', 'raph', 'april']);
+  }));
+
+test('kosmos#10591 control: one name still goes as one name, not a list', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"delivery":{"state":"placed","id":"m9"}}', async (port, seen) => {
+    const out = await runCli(['msg', 'mara', 'held'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.equal(seen[0].to, 'mara');
+  }));
+
+test('kosmos#10591: a quote inside a line arrives as a quote, not an escape', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('some', ['mara: placed (m41)', 'nobody: not delivered, we cannot see an agent by exactly this name; the closest agent name is "mara"']), async (port) => {
+    const out = await runCli(['msg', 'mara,nobody', 'held'], envFor(port));
+    const said = out.stdout + out.stderr;
+    assert.match(said, /nobody: not delivered, we cannot see an agent by exactly this name; the closest agent name is "mara"/);
+    assert.doesNotMatch(said, /\\"/);
+  }));
+
+test('kosmos#10591: the exit code follows the outcome: some 1 (safe to send again), maybe 3 (do not), none 1', { skip: SKIP_POSIX_SHELL }, async () => {
+  await withStubBoard(groupReply('some', ['mara: placed (m41)', 'raph: not delivered, x']), async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.match(out.stdout + out.stderr, /Sending the same command again is safe/);
+  });
+  await withStubBoard(groupReply('maybe', ['mara: not confirmed, y (m41)', 'raph: placed (m42)']), async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 3);
+    assert.match(out.stdout + out.stderr, /Do not send it again/);
+  });
+  await withStubBoard(groupReply('none', ['mara: not delivered, x', 'raph: not delivered, x']), async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.doesNotMatch(out.stdout + out.stderr, /Sending the same command again is safe/);
+  });
+});
+
+test('kosmos#10591: the board refusing the set is said in its words, with nothing sent', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard({ group: { refused: 'that is 21 agents, and one message reaches at most 20 (for more, post in a project room)' } }, async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.match(out.stdout + out.stderr, /Nothing was sent: that is 21 agents, and one message reaches at most 20/);
+  }));
+
+test('kosmos#10591: --in-reply-to with a list of names is refused before anything is sent', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', ['x']), async (port, seen) => {
+    const out = await runCli(['msg', '--in-reply-to', 'm12', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 2);
+    assert.match(out.stdout + out.stderr, /--in-reply-to answers the one agent/);
+    assert.equal(seen.length, 0);
+  }));
+
+test('kosmos#10591: an older board that reads the list as one name refuses it, and the CLI says the board may be older', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"delivery":{"state":"could_not","because":"we cannot see an agent by exactly this name","id":null}}', async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.match(out.stdout + out.stderr, /This Kosmos may be older than one message to several agents/);
+  }));
