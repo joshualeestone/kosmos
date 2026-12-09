@@ -269,9 +269,9 @@ test("a Mac with only the developer-tools placeholder git counts as no git, and 
   const stub = await check([{ path: 'work/x/.git', why: 'git internals' }], 0, ROOTS, { run, platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => false });
   assert.deepEqual([stub.why, ran], [['git is not installed on this computer, so no repository could be checked'], 0]);
   // CONTROL: the same placeholder with the tools installed, and a git elsewhere, both run it.
-  assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => true }), true);
-  assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/opt/homebrew/bin/git', devToolsThere: async () => false }), true);
-  assert.equal(await rh.gitHere({ platform: 'linux' }), true);
+  assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/usr/bin/git', devToolsThere: async () => true }), '/usr/bin/git');
+  assert.equal(await rh.gitHere({ platform: 'darwin', whichGit: () => '/opt/homebrew/bin/git', devToolsThere: async () => false }), '/opt/homebrew/bin/git');
+  assert.equal(await rh.gitHere({ platform: 'linux' }), 'git');
 });
 
 test('linked worktrees are merged before any commit is counted (review 3: 20 worktrees of one repository cost 20 counts)', async () => {
@@ -566,7 +566,7 @@ test('cl-5: a .git too large for its share of the time is said as not checked, a
   };
   const got = await check(skippedFor(...names), 0, ROOTS, deps);
   assert.deepEqual(seen, names, 'a repository after the large one was never checked');
-  assert.match(got.repos[0].error, /too large to check in the time there was/);
+  assert.match(got.repos[0].error, /there was not time to check it/);
   assert.ok(clock < 3000, `the large .git spent ${clock} of 3000 ms`);
 });
 
@@ -577,4 +577,40 @@ test('cl-5: the partial-clone refusal reads the key names only; a branch named w
   assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'a branch named promisor-fix was refused');
   git(co, 'config', 'extensions.partialClone', 'origin');
   assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), 'it is a partial clone (part of its history is fetched when needed)');
+});
+
+test('cl-6: a folder in .git that cannot be listed is refused (git still opens a file in it by name); the same folder readable is not (CONTROL)', { skip: typeof process.getuid !== 'function' || process.getuid() === 0 }, async () => {
+  const roots = [path.join(BASE, 'root')];
+  const co = repo('cl6-noread', 1);
+  const d = path.join(co, '.git', 'objects', 'zz');
+  fs.mkdirSync(d);
+  fs.chmodSync(d, 0o111);
+  try {
+    assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), 'its .git holds a folder that could not be read');
+  } finally { fs.chmodSync(d, 0o755); }
+  assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: a readable folder was refused');
+});
+
+test('cl-6: a repository whose walk ran out of time is said once, not once more for each of its worktrees', async () => {
+  const main = repo('cl6-slow', 1);
+  const names = ['cl6-slow'];
+  for (let i = 0; i < 3; i++) { git(main, 'worktree', 'add', '-q', '-b', 's' + i, path.join(BASE, 'root', 'cl6-slow-' + i)); names.push('cl6-slow-' + i); }
+  let clock = 0;
+  const realReaddir = fs.promises.readdir;
+  fs.promises.readdir = async (d, ...o) => { clock += 1000; return realReaddir.call(fs.promises, d, ...o); };   // every folder read is slow
+  try {
+    const got = await check(skippedFor(...names), 0, ROOTS, { now: () => clock, budgetMs: 8000 });
+    const lines = got.repos.filter((r) => /there was not time/.test(r.error || ''));
+    assert.equal(lines.length, 1, `said ${lines.length} times: ${JSON.stringify(got)}`);
+  } finally { fs.promises.readdir = realReaddir; }
+});
+
+test('cl-6: git is run from the very path that was judged, not found again on PATH', { skip: process.platform === 'win32' }, async () => {
+  repo('cl6-bin', 1);
+  const d = path.join(BASE, 'cl6-bin-tool'); fs.mkdirSync(d, { recursive: true });
+  const mark = path.join(d, 'ran');
+  const bin = path.join(d, 'judged-git');
+  fs.writeFileSync(bin, `#!/bin/sh\necho x > '${mark}'\nexit 1\n`); fs.chmodSync(bin, 0o755);
+  await check(skippedFor('cl6-bin'), 0, ROOTS, { platform: 'darwin', whichGit: () => bin });
+  assert.ok(fs.existsSync(mark), 'the judged git never ran');
 });

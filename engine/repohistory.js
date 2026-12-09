@@ -35,6 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
+const WALK_FLOOR_MS = 500;
 const MAX_REPOS = 100;
 const MAX_BRANCHES = 200;
 const GIT_WAIT_MS = 3 * 1000;
@@ -94,11 +95,11 @@ function invocation(gitDir, args) {
 }
 
 /* Resolves { out } or { missing: true } (no git on this computer) or { failed: true }. */
-function defaultRun(gitDir, args, waitMs) {
+function defaultRun(gitDir, args, waitMs, bin = 'git') {
   return new Promise((resolve) => {
     const inv = invocation(gitDir, args);
     // A fixed working folder (review 11: on Windows the current folder is searched for git first): Node's own.
-    execFile('git', inv.argv, { cwd: path.dirname(process.execPath),
+    execFile(bin, inv.argv, { cwd: path.dirname(process.execPath),
       timeout: Math.max(1, Math.min(GIT_WAIT_MS, waitMs)), maxBuffer: 1024 * 1024, windowsHide: true, env: inv.env,
     }, (err, stdout) => {
       // EINVAL: a Windows git.cmd shim Node will not start (review 10); for this check that is no usable git.
@@ -111,6 +112,7 @@ function defaultRun(gitDir, args, waitMs) {
 const halted = (r) => r.missing || r.outOfTime || r.aborted;
 
 const OUT_OF_TIME = Symbol('out of time');
+const SAID_OUT_OF_TIME = Symbol('out of time, already said for its main checkout');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
 const MAX_GIT_ENTRIES = 200000;
 /* Why this checkout's .git is not opened, or null. Review 5 found seven ways around reading git's own syntax for paths
@@ -223,7 +225,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   const top = lstat(gitDir);
   if (!top || top.isSymbolicLink()) return 'its .git is a link';
   // git skips its own ownership check (safe.directory) for a .git it is named with --git-dir (review cl-2, measured),
-  // so it is done here: a checkout another account owns is never opened. POSIX only; Windows has no uid.
+  // so it is done here, on POSIX. Residual, stated: on Windows there is no uid and nothing replaces git's check.
   const foreign = (st) => typeof process.getuid === 'function' && !!st && st.uid !== process.getuid();
   if (foreign(top)) return 'it belongs to another account on this computer';
   let dir = gitDir;
@@ -258,8 +260,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
       // A partial clone fetches what it lacks from its remote, and a git before 2.44 touches a local-path remote's URL
       // before the protocol block refuses it (review 13): refused outright.
       // The key names only (remote.<name>.promisor, extensions.partialClone), on a line of their own or after a header,
-    // as WORKTREE_KEY reads keys, so a branch or remote named with the word is not refused (cl-5).
-    if (/(^|\])[ \t]*(promisor|partialclone)[ \t]*(=|$)/im.test(text)) return 'it is a partial clone (part of its history is fetched when needed)';
+      // as WORKTREE_KEY reads keys, so a branch or remote named with the word is not refused (cl-5).
+      if (/(^|\])[ \t]*(promisor|partialclone)[ \t]*(=|$)/im.test(text)) return 'it is a partial clone (part of its history is fetched when needed)';
       for (const line of text.split('\n')) {
         if (!WORKTREE_KEY.test(line)) continue;
         const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
@@ -280,7 +282,10 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     const here = lstat(d);
     if (!here || !home || here.dev !== home.dev) return 'its .git reaches onto another drive';
     let list;
-    try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); } catch { return null; }
+    // A folder that cannot be listed is not judged safe (cl-6): git still opens a file in it by name, and follows a
+    // link there. Only a folder that is not there at all is passed over.
+    try { list = await fsImpl.promises.readdir(d, { withFileTypes: true }); }
+    catch (e) { return e && e.code === 'ENOENT' ? null : 'its .git holds a folder that could not be read'; }
     for (const e of list) {
       if (top && e.name === 'hooks') continue;   // none of these commands runs a hook, and a linked hook is ordinary (review 9)
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
@@ -294,8 +299,14 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   // A shared .git (the main checkout of many linked worktrees) is walked once per check (review 11: 167 worktrees of one
   // repository walked it 167 times and spent the budget).
   let shared;
-  if (walked && walked.has(common)) shared = walked.get(common);
-  else { shared = await walk(common, true); if (walked && shared !== OUT_OF_TIME) walked.set(common, shared); }
+  if (walked && walked.has(common)) {
+    shared = walked.get(common);
+    // Its main checkout already ran out of time and was said once; its other worktrees add nothing (cl-6).
+    if (shared === OUT_OF_TIME) return SAID_OUT_OF_TIME;
+  } else {
+    shared = await walk(common, true);
+    if (walked && !(shared === OUT_OF_TIME && stopped())) walked.set(common, shared);
+  }
   if (shared) return shared;
   if (common !== dir) { const own = await walk(dir, true); if (own) return own; }
   return contents();
@@ -303,17 +314,18 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
 
 /* Is there a git here that runs without asking? On a Mac without the command line developer tools, /usr/bin/git is a
    placeholder that raises an install dialog on every call (review 3), so it counts as missing; xcode-select -p says
-   whether the tools are there without raising anything. */
+   whether the tools are there without raising anything. Answers the git to run (cl-6: the one judged, not a second
+   PATH search), or null. */
 async function gitHere(deps = {}) {
   const platform = deps.platform || process.platform;
-  if (platform !== 'darwin') return true;
+  if (platform !== 'darwin') return 'git';
   const which = (deps.whichGit || defaultWhichGit)();
   // A git elsewhere that is only a link to the placeholder is the placeholder (review 13).
   let real = which;
   try { real = which && fs.realpathSync(which); } catch { /* as found */ }
-  if (which && which !== '/usr/bin/git' && real !== '/usr/bin/git') return true;
-  if (!which) return false;
-  return (deps.devToolsThere || defaultDevTools)();
+  if (which && which !== '/usr/bin/git' && real !== '/usr/bin/git') return which;
+  if (!which) return null;
+  return (await (deps.devToolsThere || defaultDevTools)()) ? which : null;
 }
 function defaultWhichGit() {
   for (const d of String(process.env.PATH || '').split(path.delimiter)) {
@@ -389,7 +401,7 @@ async function checkOne(dir, ask, seen) {
    reasons in why, when the skipped list was cut short, a bound was reached, or the time ran out. A linked worktree and
    its main checkout share one repository, so it is named once, under the first folder found. */
 async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
-  const run = deps.run || defaultRun;
+  let run = deps.run;
   const now = deps.now || Date.now;
   const until = now() + (deps.budgetMs || BUDGET_MS);
   const found = reposIn(skipped, roots);
@@ -405,7 +417,9 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     for (const [as, real] of rootPairs) if (g === as || g.startsWith(as + path.sep)) return real + g.slice(as.length);
     return g;
   };
-  if (found.length && !(await gitHere(deps))) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
+  const bin = found.length ? await gitHere(deps) : null;
+  if (!run) run = (g, a, w) => defaultRun(g, a, w, bin || 'git');
+  if (found.length && !bin) return { repos, incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] };
   if (skippedExtra > 0) why.push('more folders were left out than this download names');
   // A .git the export left out for another reason (a link, a file with more than one name) is never checked: said, so
   // the list is not read as complete (review 13).
@@ -419,7 +433,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     const r = Object.assign({}, r0, { gitDir: onRealRoot(r0.gitDir) });
     // Each .git walk gets a fair share of the time left (cl-5): one very large .git is said as not checked, and the
     // repositories after it are still checked, instead of it spending the whole budget.
-    const walkEnd = Math.min(until, now() + Math.max(0, until - now()) / (list.length - i));
+    // At least WALK_FLOOR_MS, so an ordinary large .git is not cut off by a long list (cl-6: 40 ms each for 100).
+    const walkEnd = Math.min(until, now() + Math.max(WALK_FLOOR_MS, Math.max(0, until - now()) / (list.length - i)));
     const ask = async (args) => {
       if (deps.aborted && deps.aborted()) return { aborted: true };
       const left = until - now();
@@ -429,7 +444,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => walkEnd - now(), realRoots, walked, () => !!(deps.aborted && deps.aborted()));
     if (odd === OUT_OF_TIME && deps.aborted && deps.aborted()) { why.push('the download stopped before the check finished'); break; }
     if (odd === OUT_OF_TIME && until - now() <= 0) { why.push('the check ran out of time'); break; }
-    if (odd === OUT_OF_TIME) { repos.push({ stored: r.stored, error: 'its .git is too large to check in the time there was, so it was not opened' }); continue; }
+    if (odd === SAID_OUT_OF_TIME) continue;
+    if (odd === OUT_OF_TIME) { repos.push({ stored: r.stored, error: 'there was not time to check it, so it was not opened' }); continue; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     // git is handed the .git at its real path (review 10); for a .git file, git reads that file again and resolves its
     // gitdir the same way the check did (relative to the file, through the real folders), so both reach one place.
