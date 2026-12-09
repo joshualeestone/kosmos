@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#5036: Claude Code's auto-continue row counts as the footer under its own limit line.
 
    Since about 2.1.3xx, the row under a limit line is not the "✻ Cooked for 0s" turn footer #5029 gated on, but Claude
