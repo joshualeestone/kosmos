@@ -671,3 +671,24 @@ test('cl-12: defaultRun marks a git stopped at its time limit as slow', { skip: 
   const bin = path.join(d, 'sleepy-git'); fs.writeFileSync(bin, '#!/bin/sh\nsleep 5\n'); fs.chmodSync(bin, 0o755);
   assert.deepEqual(await rh.defaultRun(path.join(BASE, 'x'), ['remote'], 200, bin), { failed: true, slow: true });
 });
+
+test('cl-14: a reftable repository is refused, so a tables.list line that climbs out of .git is never opened (CONTROL: the plain repo beside it is not)', async () => {
+  const roots = [path.join(BASE, 'root')];
+  const plainRepo = repo('cl14-plain', 1);
+  assert.equal(await rh.unsafeToOpen(path.join(plainRepo, '.git'), fs, () => 1, roots), null, 'CONTROL: a plain repo was refused');
+  const d = path.join(BASE, 'root', 'cl14-reftable');
+  fs.mkdirSync(d, { recursive: true });
+  let made = true;
+  try { execFileSync('git', ['init', '-q', '--ref-format=reftable', d], { env: ENV, stdio: 'ignore' }); } catch { made = false; }
+  if (made) {
+    assert.match(String(await rh.unsafeToOpen(path.join(d, '.git'), fs, () => 1, roots)), /reftable/, 'a real reftable repo was let through');
+  }
+  // Without git's help: the folder alone, and the setting alone, are each refused.
+  const f = repo('cl14-folder', 1);
+  fs.mkdirSync(path.join(f, '.git', 'reftable'));
+  fs.writeFileSync(path.join(f, '.git', 'reftable', 'tables.list'), '../../../elsewhere/x.ref\n');
+  assert.match(String(await rh.unsafeToOpen(path.join(f, '.git'), fs, () => 1, roots)), /reftable/);
+  const c = repo('cl14-config', 1);
+  fs.appendFileSync(path.join(c, '.git', 'config'), '[extensions]\n\trefStorage = reftable\n');
+  assert.match(String(await rh.unsafeToOpen(path.join(c, '.git'), fs, () => 1, roots)), /reftable/);
+});
