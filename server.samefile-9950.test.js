@@ -221,3 +221,20 @@ test('kosmos#9976: the real Windows report hook (engine/kosmos-report-hook.js) p
   assert.equal(got.hookSpecificOutput.hookEventName, 'PreToolUse');
   assert.match(got.hookSpecificOutput.additionalContext, /^Kosmos: another agent, amy, wrote "plan\.md" in this project/);
 });
+
+/* kosmos#10629: the same answer for an agent ADDING a file beside one another agent wrote moments ago, through the route
+   the hook calls; editing a file that is there says nothing. */
+test('kosmos#10629: the second agent adding a new file beside the first one\'s gets the notice naming it; an edit does not', async () => {
+  const folder = project();
+  assert.equal((await writeAs(amy, path.join(folder, 'summary.md'), 'amy\'s summary')).text, '');
+  const second = await writeAs(bob, path.join(folder, 'summary-v2.md'), 'bob\'s summary');
+  assert.equal(second.status, 200);
+  const got = JSON.parse(second.text);
+  assert.equal(got.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.match(got.hookSpecificOutput.additionalContext, /^Kosmos: another agent, amy, wrote "summary\.md" in this project's folder less than a minute ago, and you are adding "summary-v2\.md" beside it\./);
+  assert.ok(!second.text.includes('\n'), 'one line for the hook');
+  const other = project();
+  fs.writeFileSync(path.join(other, 'notes.md'), 'there already');
+  assert.equal((await writeAs(amy, path.join(other, 'summary.md'), 'amy')).text, '');
+  assert.equal((await writeAs(bob, path.join(other, 'notes.md'), 'bob edits')).text, '', 'CONTROL: an edit of a file that is there was told');
+});
