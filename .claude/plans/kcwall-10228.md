@@ -56,5 +56,9 @@ Profile: the shipped rules plus `(deny file-read* file-write* (subpath AGENT_HOM
 - The tmux route round the wall (module header) still stands: the wall is against a tool's habits, not an agent that
   sets out to go round it.
 
+- That `fs.realpathSync.native` gives a folder's name as the disk spells it on macOS (measured 2026-12-09, and pinned
+  by a Mac-only test arm). If a later macOS or Node gave it as typed, the wall's own check would pass a name that
+  differs only in letter case; the own-home step's own check (`spelled`, the same call) would then pass it too.
+
 ## What would change my mind
 - A signed-in agy that cannot sign in behind the wall: then agy keeps only its own home, unwalled, until measured.
