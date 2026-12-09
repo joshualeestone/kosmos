@@ -267,7 +267,7 @@ struct RoomView: View {
         .navigationBarTitleDisplayMode(.inline)
         .kosmosSolidTopBar(fade: false, ground: Palette.chatGround)   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar; its fade is on the conversation
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this room, around its posts
-        .messageLinksHost()   // kosmos#10605: the one Links sheet of this room (a table's links)
+        .messageLinksHost()   // kosmos#10605: the one Links sheet of this room (each post's Links action)
         .measuresPaneWidth()   // kosmos#9002: its bubbles are sized to the pane, not the screen
         .toolbar {
             ToolbarItem(placement: .principal) {

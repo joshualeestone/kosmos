@@ -20,8 +20,8 @@ says so; match the Android final shape and wording.
    its full address as the value, showing host and address; a tap closes the sheet and opens the link. The keyboard
    goes first. ChatBubble, PendingBubble (sending or failed) and MessageTableView (a room post's table) use it. This is
    the Android chat's final shape (kosmos#10608, tablelinks-8046). Where it is offered: ChatBubble and PendingBubble
-   (sending or failed); a message with files, on each card (its words are hidden from VoiceOver there), with its
-   preview card; a room post, one action for the whole post (text, tables and card, replacing the card's own action),
+   (sending or failed); a message with files, on each card (its words are hidden from VoiceOver there; it
+   draws no preview card, so none is offered); a room post, one action for the whole post (text, tables and card, replacing the card's own action),
    its tables adding none (`messageLinksOwnedAbove`). Anywhere with no host (the task page's detail), each link stays
    its own action as on main, so no link is left unreachable. The link opens once the sheet has gone.
 3. LogicTests: the names (host and port), numbering across links and card, order, the card rule, a room table's

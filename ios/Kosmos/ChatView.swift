@@ -2178,8 +2178,7 @@ struct ChatView: View {
                                                            react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                                            reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                                                            text: Board.wordsShown(row.text, files: row.attachments),
-                                                           delete: Board.canDelete(row) ? { deleteMine(row) } : nil),
-                                preview: row.preview)   // kosmos#10605 review 3: its card's address joins the Links list
+                                                           delete: Board.canDelete(row) ? { deleteMine(row) } : nil))
                         // kosmos#7083: Reply and the reactions on an agent's message with files too, from its bubble; kosmos#7419:
                         // through the long-press sheet, with Copy text for any message.
                         .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)),
