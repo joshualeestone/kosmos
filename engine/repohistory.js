@@ -257,7 +257,9 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
       if (INCLUDE_SECTION.test(text)) return 'its git settings point at other folders';
       // A partial clone fetches what it lacks from its remote, and a git before 2.44 touches a local-path remote's URL
       // before the protocol block refuses it (review 13): refused outright.
-      if (/\b(promisor|partialclone)\b/i.test(text)) return 'it is a partial clone (part of its history is fetched when needed)';
+      // The key names only (remote.<name>.promisor, extensions.partialClone), on a line of their own or after a header,
+    // as WORKTREE_KEY reads keys, so a branch or remote named with the word is not refused (cl-5).
+    if (/(^|\])[ \t]*(promisor|partialclone)[ \t]*(=|$)/im.test(text)) return 'it is a partial clone (part of its history is fetched when needed)';
       for (const line of text.split('\n')) {
         if (!WORKTREE_KEY.test(line)) continue;
         const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
@@ -411,16 +413,23 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     && !(typeof x.why === 'string' && /^git internals/.test(x.why))).length;
   if (unchecked) why.push(`${unchecked === 1 ? 'a .git was' : unchecked + ' .git folders were'} left out for another reason (such as being a link) and not checked`);
   if (found.length > MAX_REPOS) why.push(`only the first ${MAX_REPOS} repositories were checked`);
-  for (const r0 of found.slice(0, MAX_REPOS)) {
+  const list = found.slice(0, MAX_REPOS);
+  for (let i = 0; i < list.length; i++) {
+    const r0 = list[i];
     const r = Object.assign({}, r0, { gitDir: onRealRoot(r0.gitDir) });
+    // Each .git walk gets a fair share of the time left (cl-5): one very large .git is said as not checked, and the
+    // repositories after it are still checked, instead of it spending the whole budget.
+    const walkEnd = Math.min(until, now() + Math.max(0, until - now()) / (list.length - i));
     const ask = async (args) => {
       if (deps.aborted && deps.aborted()) return { aborted: true };
       const left = until - now();
       if (left <= 0) return { outOfTime: true };
       return run(r.gitDir, args, left);
     };
-    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => until - now(), realRoots, walked, () => !!(deps.aborted && deps.aborted()));
-    if (odd === OUT_OF_TIME) { why.push(deps.aborted && deps.aborted() ? 'the download stopped before the check finished' : 'the check ran out of time'); break; }
+    const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => walkEnd - now(), realRoots, walked, () => !!(deps.aborted && deps.aborted()));
+    if (odd === OUT_OF_TIME && deps.aborted && deps.aborted()) { why.push('the download stopped before the check finished'); break; }
+    if (odd === OUT_OF_TIME && until - now() <= 0) { why.push('the check ran out of time'); break; }
+    if (odd === OUT_OF_TIME) { repos.push({ stored: r.stored, error: 'its .git is too large to check in the time there was, so it was not opened' }); continue; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     // git is handed the .git at its real path (review 10); for a .git file, git reads that file again and resolves its
     // gitdir the same way the check did (relative to the file, through the real folders), so both reach one place.
@@ -470,4 +479,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { OUT_OF_TIME, defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
