@@ -1,7 +1,9 @@
 # TalkBack says who and when on a message with files (kosmos#8046, fileslabel)
 
 Taken 2026-12-09 04:09 to 04:13 CST at 5cfc7d5175 on a read-only boot of the `moto-g-play-2024-api35` AVD
-(Android 15, port 5600, no account signed in), through queued-heavy, with the debug ChatFixtureActivity:
+(Android 15, port 5600, no account signed in), through queued-heavy, with the debug ChatFixtureActivity.
+5cfc7d5175 was on the branch before its rebase onto the shell tip 4ef8187ad7 and is no longer an ancestor; the
+read was not repeated after it, and ChatFilesLabelTest checks the same placement on the rebased code. Cases:
 `--es show files` (Dana's message "Here are the files." with three cards) and `--es show filesonly` (the same three
 cards, no words). TalkBack 15.0, turned on with `settings put secure enabled_accessibility_services`, its focus moved
 by a held touch and a right swipe sent through the emulator console (`event mouse`), as in

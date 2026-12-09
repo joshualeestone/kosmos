@@ -1,6 +1,6 @@
 # fileslabel-8046: TalkBack says who and when on a message with files (kosmos#8046, the bubble read's follow-up)
 
-Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Johnny Cage (m9089): nothing of his open.
+Base: android-shell-8046 at f5af530cba (filemenu #10492 merged); rebased 2026-12-09 onto 4ef8187ad7 (see Decisions). Cleared with Johnny Cage (m9089): nothing of his open.
 
 ## The iPhone, measured from source
 
