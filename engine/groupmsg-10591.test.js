@@ -325,3 +325,15 @@ test('kosmos#10591: a malformed group row is dropped by the reader, a well-forme
   const kept = messages.record().rows.filter((r) => r.kind === 'group').map((r) => r.id);
   assert.deepEqual(kept, ['m2']);
 });
+
+test('kosmos#10591: the same send arriving twice at once is one group and one copy each', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const input = { fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID };
+    const [a, b] = await Promise.all([messages.sendGroupAsync(input, agents), messages.sendGroupAsync(input, agents)]);
+    assert.equal(a.id, b.id);
+    assert.equal(rows().filter((r) => r.kind === 'group').length, 1);
+    assert.equal(tmux.pasted().length, 2, 'an agent was typed the message twice');
+  });
+});

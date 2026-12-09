@@ -151,3 +151,12 @@ test('kosmos#10591: a refusal with an escaped quote in it is printed whole, as a
     assert.equal(out.code, 1);
     assert.match(out.stdout + out.stderr, /Nothing was sent: the name "ra\?ph" has characters no agent name has, so nothing was sent\./);
   }));
+
+test('kosmos#10591: a backslash in a line is printed as one, and a backslash before n is not a line break', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', ['mara: placed, see C:\\new\\path (m41)', 'raph: placed (m42)']), async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    const said = out.stdout + out.stderr;
+    assert.ok(said.includes('mara: placed, see C:\\new\\path (m41)'), said);
+    assert.match(said, /\n\s+raph: placed \(m42\)/);
+  }));
