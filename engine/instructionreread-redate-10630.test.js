@@ -63,3 +63,19 @@ test('#10630: a mark an older Kosmos wrote (dates in its print) still matches th
   const changed = rulesFile(doctrine.birthLine(DAY1), [{ text: '## Working rules\n\nSomething else.' }]);
   assert.deepEqual(ir.trueSections(['rules'], changed, old), ['rules'], 'CONTROL: a change under an old mark went unnamed');
 });
+
+/* Review 1: words a person typed into the frame comment, and a provenance-shaped line in the policy's own words, are
+   real changes. */
+test('#10630 review 1: a person\'s words inside the rules frame comment are named', () => {
+  const frame = doctrine.birthLine(DAY1);
+  const before = rulesFile(frame);
+  const typed = rulesFile(frame.replace(' -->', ' Also: never delete files. -->'));
+  assert.deepEqual(ir.trueSections(['rules'], typed, told(before, ['rules'])), ['rules']);
+});
+test('#10630 review 1: a provenance-shaped line in the policy\'s own words still counts, in both shapes', () => {
+  const words = (d) => 'Rules from HR.\nFrom HR, fetched ' + d + '.';
+  const one = (d) => policyFile(policy.blockBody(pol('2026-12-08T10:00:00Z', words(d)), 'personal'));
+  assert.deepEqual(ir.trueSections(['policy'], one('2027-01-01'), told(one('2026-01-01'), ['policy'])), ['policy'], 'single');
+  const two = (d) => policyFile(policy.stackedBody([pol('2026-12-08T10:00:00Z', words(d)), { ...pol('2026-12-08T10:00:00Z', 'Be kind.'), id: 'p2', name: 'Tone' }], 'personal'));
+  assert.deepEqual(ir.trueSections(['policy'], two('2027-01-01'), told(two('2026-01-01'), ['policy'])), ['policy'], 'stacked');
+});

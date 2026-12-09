@@ -620,4 +620,4 @@ function rulesBehind(sessionName, profile) {
   }
 }
 
-module.exports = { RULES_FAR_BEHIND, rulesBehind, START, END, spanBody, clickDate, autoLine, planFor, status, refresh, refreshUnedited, refreshFleet, decline, hashOf, atBirth, birthLine, pastBlockIn, FLEET_LEAVES_REPLACE, FLEET_LEAVES_EDITED, fleetLeaves };
+module.exports = { isKosmosFrame, RULES_FAR_BEHIND, rulesBehind, START, END, spanBody, clickDate, autoLine, planFor, status, refresh, refreshUnedited, refreshFleet, decline, hashOf, atBirth, birthLine, pastBlockIn, FLEET_LEAVES_REPLACE, FLEET_LEAVES_EDITED, fleetLeaves };
