@@ -62,7 +62,7 @@ function check(name, pass, detail) {
     // start clean
     try { window.localStorage.removeItem('kosmos.sound.master'); } catch (e) { /* probed above */ }
 
-    // The toggle lives in the This computer settings section (#3138), hidden on load; unhide
+    // The toggle lives in the Notifications settings section (#3138, then kosmos#10618), hidden on load; unhide
     // its ancestors so paint/visibility reflects the switch's own drawing.
     for (let n = tog; n; n = n.parentElement) {
       if (n.removeAttribute) n.removeAttribute('hidden');

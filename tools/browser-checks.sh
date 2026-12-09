@@ -1817,10 +1817,13 @@ if boot_board_rich "$sbr" "$P11"; then
   # kosmos#9217/#9543: a heavy job injected into the real /api/status draws nothing over any view, and one hidden-when-empty
   # line in Settings, Computer names who and since when; control: none running hides the line.
   run_one "render-heavy-9217" env HEADED=0 node docs/browser-checks/render-heavy-9217.js "http://127.0.0.1:$P11"
+  # kosmos#10618: Settings, Notifications: the moved boxes, and each project's level with a Change that opens its settings.
+  # Injects its own /api/projects list into the board's real answer, so the board's projects do not matter.
+  run_one "render-notifysec-10618" env HEADED=0 node docs/browser-checks/render-notifysec-10618.js "http://127.0.0.1:$P11"
   seed_survival_rich "$sbr"   # #6714: last on this board, so nothing above sees these agents
   run_one "render-survival"    env KOSMOS_URL="http://127.0.0.1:$P11" node docs/browser-checks/render-survival.js "$sbr/shots-survival"
 else
-  FAILED+=("render-org-chart render-not-running render-list-row render-fields render-board-signin-403-2023 render-device-signed-out-401-718 render-detail-signedout-8662 render-update-abort-2055 render-heavy-9217 render-survival (rich board did not boot)")
+  FAILED+=("render-org-chart render-not-running render-list-row render-fields render-board-signin-403-2023 render-device-signed-out-401-718 render-detail-signedout-8662 render-update-abort-2055 render-heavy-9217 render-notifysec-10618 render-survival (rich board did not boot)")
 fi
 
 # --- the dense org board (#1870): its OWN board, because it needs a static
