@@ -168,3 +168,12 @@ test('kosmos#10591: a group refused for another reason (a token) does not say th
     assert.match(out.stdout + out.stderr, /Not delivered: this agent token is not yours/);
     assert.doesNotMatch(out.stdout + out.stderr, /may be older/);
   }));
+
+test('kosmos#10591: an agent named error in a group answer is a line, not a refused request', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard({ group: { id: 'm40', at: '2026-12-09T15:00:00.000Z', results: [{ to: 'mara', state: 'placed', id: 'm41' }, { to: 'error', state: 'placed', id: 'm42' }], outcome: 'all', report: 'mara: placed (m41)\nerror: placed (m42)' } }, async (port) => {
+    const out = await runCli(['msg', 'mara,error', 'held'], envFor(port));
+    const said = out.stdout + out.stderr;
+    assert.equal(out.code, 0, said);
+    assert.doesNotMatch(said, /refused that request/);
+    assert.match(said, /error: placed \(m42\)/);
+  }));

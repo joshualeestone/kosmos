@@ -3244,8 +3244,11 @@ cmd_msg() {
   # same send inside five minutes (engine/messages.js), so asking once more is safe, and turns "maybe"
   # into the board's real receipt.
   local _retried=0
-  case "$rc" in
-    18|28|52|56)
+  # kosmos#10591: a group with no send id is not asked again: the board could not tell the second ask from a new group,
+  # so every agent would get it twice. It is a maybe (rc 28: may have been delivered, no id to check).
+  case "$_group${_sid:+k}:$rc" in
+    1:18|1:28|1:52|1:56) rc=28 ;;
+    *:18|*:28|*:52|*:56)
       _retried=1
       printf '%sKosmos did not answer; asking once more (the board keeps one copy of a repeat)...\n' "${KOSMOS_SAY_INDENT:-  }" >&2
       sleep 1   # not straight back into the same busy moment
@@ -3305,6 +3308,7 @@ cmd_msg() {
   fi
   case "$body" in '{"wrongWorld":true'*) keep_in_outbox msg "$_data" ;; esac
   case "$body" in
+    '{"group":'*) ;;   # kosmos#10591: a group's answer repeats each typed name, and "error" is a possible agent name
     *'"error"'*)
       because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
       say "Kosmos refused that request: ${because:-it did not say why}."

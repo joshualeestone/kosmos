@@ -23817,7 +23817,12 @@ const server = http.createServer(async (req, res) => {
            board reads the list as one name and refuses it, so a newer CLI never half-delivers to one. */
         if (Array.isArray(body.to)) {
           if (body.in_reply_to != null && body.in_reply_to !== '') {
-            sendJson(res, 200, { group: { refused: 'an answer goes to the one agent who sent the message, so --in-reply-to takes one name' } });
+            const because = 'an answer goes to the one agent who sent the message, so --in-reply-to takes one name';
+            // Every attributed refusal is an event (as the engine logs a refused group).
+            if (tokenSender && tokenSender.ok) {
+              messages.logRefusedSend(tokenSender.card.sessionName, body.to.filter((n) => typeof n === 'string').map((n) => n.trim()).filter(Boolean).join(', ') || '(nobody named)', because);
+            }
+            sendJson(res, 200, { group: { refused: because } });
             return;
           }
           /* kosmos#8658, as for one agent: named agents that have only just started are waited for (all at once), for a

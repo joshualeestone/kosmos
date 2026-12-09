@@ -2456,6 +2456,11 @@ async function groupSendLogged(input, sender, roster) {
   }
   return out;
 }
+/* kosmos#10591: the agent a group name reaches now, as the router resolves one (case, then a display name), or null. */
+function groupNameNow(typed, roster, from) {
+  const card = chat.resolveCard(roster, typed);
+  return card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
+}
 async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, roster) {
   if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
   const from = sender.card.sessionName;
@@ -2468,8 +2473,7 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
     const typed = raw.trim();
     if (!typed) continue;
     asked.push(typed);
-    const card = chat.resolveCard(roster, typed);
-    let resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
+    const resolved = groupNameNow(typed, roster, from);
     /* Only a resolved session name is ever written into another copy's envelope ("also to"), so only it must keep to
        the envelope's charset; a display name with an apostrophe resolves like any other. A typed name that is no
        agent is never written into an envelope: its own copy is refused in its own line. */
@@ -2504,11 +2508,15 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
   const since = Date.now() - GROUP_REUSE_MS;
   let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
     && Date.parse(r.at) >= since && r.text === cleanedText && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
+  let reached = named;
   if (!row) {
     row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
     appendLog(row);
+  } else {
+    // A reused group sends to its own names (row.to), so "also to" names the agents those reach now, never this pass's.
+    reached = [...new Set(row.to.map((n) => groupNameNow(n, roster, from)).filter((n) => n && ENVELOPE_NAME.test(n)))];
   }
-  const group = { id: row.id, named };
+  const group = { id: row.id, named: reached };
   const pending = [];
   for (const name of row.to) {
     // One copy per turn of the event loop, so the board answers other requests between them (#4765 review 1).
