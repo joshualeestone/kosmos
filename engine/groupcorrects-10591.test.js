@@ -231,3 +231,39 @@ test('kosmos#10591: a message that never reached its agent is not corrected, and
     assert.equal(tmux.pasted().length, 0);
   });
 });
+
+test('kosmos#10591: in-flight corrections sharing a send id count once, and neither frees the other\'s place early', async () => {
+  await withFleet(['leo', 'mara'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const d = await messages.sendAsync({ fromPane: '%7', to: 'mara', text: 'meet at 3' }, agents);
+    const A = 'a'.repeat(32);
+    const B = 'b'.repeat(32);
+    const C = 'c'.repeat(32);
+    const D = 'd'.repeat(32);
+    const all = await Promise.all([A, A, B, C, D].map((sid) => messages.correctAsync({ fromPane: '%7', corrects: d.id, text: 'meet at ' + sid[0], sendId: sid }, agents)));
+    const refused = all.map((x, i) => [i, x.delivery.state]).filter(([, st]) => st === 'could_not').map(([i]) => i);
+    // A (twice, one correction), B and C fill the cap; only D is refused.
+    assert.deepEqual(refused, [4], JSON.stringify(all));
+    assert.equal(rows().filter((r) => r.corrects === d.id).length, 3);
+    assert.equal(tmux.pasted().length, 1 + 3);
+  });
+});
+
+test('kosmos#10591: an agent with no copy of the first message on record is left out, never shown the group id', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'the release is at 3pm' }, agents);
+    const c1 = await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'at 4pm' }, agents);
+    // Edit the log so raph's copy of the first message is gone; correcting the correction must not cite g.id to raph.
+    const kept = rows().filter((r) => !(r.kind === 'message' && r.group === g.id && r.to === 'raph'));
+    fs.writeFileSync(messages.LOG, kept.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const before = tmux.pasted().length;
+    const c2 = await messages.correctAsync({ fromPane: '%7', corrects: c1.group.id, text: 'at 5pm' }, agents);
+    const sent = tmux.pasted().slice(before);
+    assert.equal(sent.length, 1, JSON.stringify(c2));
+    assert.ok(sent[0].target.startsWith('=mara-'), sent[0].target);
+    for (const s of tmux.pasted()) assert.doesNotMatch(s.text, new RegExp('corrects ' + g.id + ' '));
+  });
+});
