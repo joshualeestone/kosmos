@@ -1,4 +1,4 @@
-// Browser-check-surface: set-heavy
+// Browser-check-surface: set-heavy set-boardmem
 /**
  * kosmos#9217, reworked by kosmos#9543. Josh's screenshot (2026-11-30): the "A heavy job is running" box floated over
  * the message he was reading. Now nothing about heavy jobs is drawn over any page; who is running a long job, and since
@@ -17,6 +17,11 @@
  *
  * INJECTED, NOT MOCKED WHOLE: the field rides the board's REAL /api/status 200, so tick() runs its real success path,
  * modelled on render-update-abort-2055.js.
+ *
+ * kosmos#10380: the same box carries a second quiet line (#set-boardmem), the board's own size in words when it is large
+ * (resident memory of 1 GiB or more, from /api/status's boardMemory, injected the same way). Its arms: shown at both sizes
+ * and schemes with the GB worded, the threshold both sides (1023 MiB hidden, 1024 shown), and CONTROLS that the real
+ * board (small) and a board that does not say (no boardMemory) show nothing.
  *
  * Run: NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-heavy-9217.js http://127.0.0.1:PORT
  */
@@ -48,6 +53,35 @@ const LINE_AT = 'settings&sec=mac';
   // `inject === undefined` leaves the real board's heavyJobs untouched (the board under test runs none).
   // `plant` (the scans' own control) adds a box carrying the agent's name before the scans run: 'fixed' a positioned box
   // with the name split across children, 'flow' an in-flow element holding the name in its own text.
+  /* kosmos#10380: Settings, Computer, with boardMemory set to `mem` (undefined: the board's own; null: removed). Returns
+     the size line as the person sees it. Waits for the poll to have painted the heavy line, which the same tick paints. */
+  async function lookMem(mem, viewport, colorScheme) {
+    const ctx = await browser.newContext({ viewport, colorScheme, locale: 'en-US' });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+    await page.route('**/api/status*', async (route) => {
+      try {
+        const resp = await route.fetch();
+        const json = await resp.json().catch(() => null);
+        if (!json) return await route.fulfill({ response: resp });
+        if (mem === null) delete json.boardMemory; else if (mem !== undefined) json.boardMemory = mem;
+        await route.fulfill({ response: resp, json });
+      } catch { await route.abort().catch(() => {}); }
+    });
+    await page.goto(BASE + '/?tab=' + LINE_AT, { waitUntil: 'load' });
+    const painted = await page.waitForFunction(() => !!document.getElementById('set-heavy') && document.getElementById('set-heavy').dataset.k !== undefined, null, { timeout: 15000 }).then(() => true, () => false);
+    await page.waitForTimeout(500);
+    const line = await page.evaluate(() => {
+      const e = document.getElementById('set-boardmem');
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent || '', hidden: e.hidden, shown: r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden',
+        sameBox: !!e.closest('.dbox') && e.closest('.dbox') === (document.getElementById('set-heavy') || {}).closest?.('.dbox') };
+    });
+    await ctx.close();
+    return { painted, line, errs };
+  }
+
   async function look(inject, tab, viewport, colorScheme, plant) {
     // en-US: the day the page prints and the one this check expects are worded in one locale, whatever LANG says.
     const ctx = await browser.newContext({ viewport, colorScheme, locale: 'en-US' });
@@ -135,6 +169,25 @@ const LINE_AT = 'settings&sec=mac';
   check('CONTROL nothing running: the Settings line is hidden and empty', !!clean.line && clean.line.text === '' && !clean.line.shown && clean.line.hidden, JSON.stringify(clean.line));
   const ended = await look([], LINE_AT, SIZES[1][1], 'dark');
   check('CONTROL an empty list (the job ended): the line goes', !!ended.line && ended.line.text === '' && !ended.line.shown, JSON.stringify(ended.line));
+
+  // kosmos#10380: the board's own size, said only when it is large.
+  const big = { rss: 1450, heapUsed: 300, heapTotal: 340, external: 40, arrayBuffers: 12 };
+  for (const [size, viewport] of SIZES) {
+    for (const scheme of SCHEMES) {
+      const g = await lookMem(big, viewport, scheme);
+      check(`${size} ${scheme} settings, Computer: a large board says its size in words, in the same box`,
+        g.painted && !!g.line && g.line.text === "Kosmos itself is using 1.4 GB of this computer's memory, more than it usually needs." && g.line.shown && g.line.sameBox && g.errs.length === 0,
+        JSON.stringify(g));
+    }
+  }
+  const edgeIn = await lookMem({ ...big, rss: 1024 }, SIZES[0][1], 'light');
+  check('at the threshold (1024 MiB) the line shows, as 1.0 GB', !!edgeIn.line && edgeIn.line.text === "Kosmos itself is using 1.0 GB of this computer's memory, more than it usually needs." && edgeIn.line.shown, JSON.stringify(edgeIn.line));
+  const edgeOut = await lookMem({ ...big, rss: 1023 }, SIZES[0][1], 'light');
+  check('just under the threshold (1023 MiB) the line is hidden and empty', edgeOut.painted && !!edgeOut.line && edgeOut.line.text === '' && edgeOut.line.hidden && !edgeOut.line.shown, JSON.stringify(edgeOut.line));
+  const own = await lookMem(undefined, SIZES[1][1], 'dark');
+  check('CONTROL the real board (a fresh one, far under 1 GiB) shows no size line', own.painted && !!own.line && own.line.text === '' && own.line.hidden, JSON.stringify(own.line));
+  const unsaid = await lookMem(null, SIZES[0][1], 'light');
+  check('CONTROL a board that does not say its memory (an older one) shows no size line, and no page error', unsaid.painted && !!unsaid.line && unsaid.line.text === '' && unsaid.line.hidden && unsaid.errs.length === 0, JSON.stringify(unsaid));
 
   await browser.close();
   const failed = results.filter((r) => !r.pass);
