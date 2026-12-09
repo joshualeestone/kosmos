@@ -276,7 +276,7 @@ test('#5516 review 3: a PATH entry not created yet is resolved through a symlink
 
 test('#5516 review 3 (W3b): the folders of the programs the supervisor starts by absolute path are covered too', { skip: POSIX_GUARD }, () => {
   const dir = agentDir('lp-own');
-  const r = setup.guardTokenOnlyFolder(dir, 'lp-own', { ...BASE, panePath: '/usr/bin', ownProgramDirs: undefined, launchFiles: undefined });
+  const r = setup.guardTokenOnlyFolder(dir, 'lp-own', { ...BASE, panePath: '/usr/bin', ownProgramDirs: undefined, launchFiles: undefined, launchConfigDirs: undefined });
   assert.deepEqual(r, { ok: true });
   const s = readSettings(dir);
   // Review 5: the INSTALLED supervisor's folder (what launchd and the pane run), named from create, not this tree's bin.
