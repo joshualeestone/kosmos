@@ -378,6 +378,10 @@ class ChatLogicTest {
             Chat.filesRowSpoken(true, "Dana", null, "hi", 1, Chat.failedWords, "The agent is offline"))
         // A reason with nothing not sent is not said (review round 3).
         assertEquals("Dana: 1 file", Chat.filesRowSpoken(false, "Dana", null, "", 1, null, "The agent is offline"))
+        // Words that end in a stop take no comma after it, and a blank reason is not said (review 5).
+        assertEquals("Dana: Can you check these? 2 files", Chat.filesRowSpoken(false, "Dana", null, "Can you check these? ", 2, null))
+        assertEquals("Dana: Done. 1 file", Chat.filesRowSpoken(false, "Dana", null, "Done.", 1, null))
+        assertEquals("You: 1 file, not sent", Chat.filesRowSpoken(true, "Dana", null, "", 1, "Not sent", "  "))
     }
 
     // fileslabel review 4: the first card says the message's label before its own words, with one stop between.

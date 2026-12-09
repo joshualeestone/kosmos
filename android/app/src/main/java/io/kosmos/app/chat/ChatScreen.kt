@@ -1128,8 +1128,8 @@ private fun MessageRow(
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top),
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 // What it answers, on a message with files too (the iPhone's FilesBubble row, kosmos#7083). Its own TalkBack
-                // stop, as on any message here: the iPhone puts these words in the files bubble's one label, and Android's
-                // file cards have no one label (each card is its own stop).
+                // stop, as on any message here (a text row's too): the iPhone puts these words in the files bubble's one
+                // label, and Android keeps the reply line out of its files label (Chat.filesRowSpoken) as it does for text.
                 head?.let { ReplyHeadLine(it, hidden = headHidden, p, maxWidth) }
                 val words = ChatFiles.wordsShown(r.text, r.files)
                 // Who sent them and when, as the iPhone's files bubble label: on the words when they are drawn, else
