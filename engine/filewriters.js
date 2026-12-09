@@ -78,7 +78,7 @@ function projectRoots(now) {
   rootsCache = { at: now, roots: rootsOf(require('./projects').readAll()) };
   return rootsCache.roots;
 }
-function resetForTests() { rootsCache = { at: 0, roots: [] }; membersCache = { at: 0, byId: new Map() }; }
+function resetForTests() { rootsCache = { at: 0, roots: [] }; membersCache = { at: 0, byId: new Map() }; besideSaid = new Map(); }
 
 /* The project whose folder holds `file` (the deepest one, when one project's folder sits inside another's), and the
    file's name relative to it ('/'-joined), or null. */
@@ -287,6 +287,68 @@ function recentOtherText({ name, agent, ago }) {
 function recentOtherHook(found) {
   if (!found) return '';
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: recentOtherText(found) } });
+}
+
+/* kosmos#10629 (feedback, 0.8.55): two agents finished the same piece of work and each wrote a file, under two different
+   names, into the same project folder within the same minute; neither was told, and the person was left with two
+   near-identical files. recentOther (#9950) speaks only when the SAME file was written. This one speaks when an agent is
+   about to CREATE a file (it is not there yet) in a folder where another member agent wrote a different file within
+   RECENT_OTHER_MS: the newest such write, named with who and when. Editing a file that exists is ordinary work and says
+   nothing, nor does another folder of the project. At most once per writer, other agent and folder in RECENT_OTHER_MS
+   (besideSaid, kept in memory: a board restart may say it once more; resetForTests empties it), so a writer adding several files hears it once.
+   The same checks as recentOther: both are members, the other is a session name and not the writer, and the other file's
+   modification time agrees with its record. Never throws. */
+let besideSaid = new Map();
+function recentBeside(file, who, { now = Date.now(), projects } = {}) {
+  try {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || /[\x00-\x1f\x7f]/.test(file)) return null;
+    const abs = resolved(file);
+    try { fs.lstatSync(abs); return null; } catch (e) { if (!e || e.code !== 'ENOENT') return null; }   // only a new file
+    const at = projectOfResolved(abs, Array.isArray(projects) ? rootsOf(projects) : projectRoots(now));
+    if (!at || at.name === NOTICES_KEY) return null;
+    const folder = path.posix.dirname(at.name);
+    const rec = readRecord(at.projectId);
+    let found = null;
+    for (const name of Object.keys(rec)) {
+      if (name === NOTICES_KEY || name === at.name || path.posix.dirname(name) !== folder) continue;
+      const entry = rec[name];
+      if (!entry || typeof entry !== 'object' || typeof entry.agent !== 'string' || !SESSION_NAME_RE.test(entry.agent)) continue;
+      const since = now - Date.parse(entry.at);
+      if (!(since >= 0 && since <= RECENT_OTHER_MS)) continue;
+      if (!found || since < found.ago) found = { name, agent: entry.agent, at: entry.at, ago: since };
+    }
+    if (!found) return null;
+    if (typeof who === 'function') who = who();
+    if (typeof who !== 'string' || !who || who === found.agent) return null;
+    if (!onProject(at.projectId, who, now) || !onProject(at.projectId, found.agent, now)) return null;
+    const st = fs.lstatSync(path.join(rootOf(at.projectId, projects, now), ...found.name.split('/')));
+    if (!st.isFile() || !writerOf(rec[found.name], new Date(st.mtimeMs).toISOString())) return null;
+    const key = [at.projectId, who, found.agent, folder].join('\u0000');
+    const last = besideSaid.get(key);
+    if (Number.isFinite(last) && now - last >= 0 && now - last < RECENT_OTHER_MS) return null;
+    for (const [k, t] of besideSaid) if (!(now - t >= 0 && now - t < RECENT_OTHER_MS)) besideSaid.delete(k);
+    besideSaid.set(key, now);
+    return { projectId: at.projectId, folder, name: found.name, agent: found.agent, at: found.at, ago: found.ago, adding: at.name };
+  } catch { return null; }
+}
+function rootOf(projectId, projects, now) {
+  const hit = (Array.isArray(projects) ? rootsOf(projects) : projectRoots(now)).find((r) => r.id === projectId);
+  if (!hit) throw new Error('no root');
+  return hit.root;
+}
+/* kosmos#10629: what the writer is told, in #9950's voice. */
+function recentBesideText({ folder, name, agent, ago, adding }) {
+  const mins = Math.floor(ago / 60000);
+  const when = mins < 1 ? 'less than a minute ago' : mins === 1 ? '1 minute ago' : mins + ' minutes ago';
+  const where = folder === '.' ? 'in this project\'s folder' : 'in the folder ' + quotedName(folder) + ' of this project';
+  return 'Kosmos: another agent, ' + agent + ', wrote ' + quotedName(path.posix.basename(name)) + ' ' + where + ' ' + when
+    + ', and you are adding ' + quotedName(path.posix.basename(adding)) + ' beside it. If you are both doing the same piece '
+    + 'of work, the person would be left with two copies: read ' + quotedName(path.posix.basename(name)) + ' and check with '
+    + agent + ' (kosmos msg ' + agent + ') before you go on. A notice, not a lock: Kosmos did not stop your write.';
+}
+function recentBesideHook(found) {
+  if (!found) return '';
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: recentBesideText(found) } });
 }
 
 /* The file's name is an agent's choice (or an archive's), so it is quoted, cut, its brackets (fullwidth and CJK ones too)
@@ -509,4 +571,5 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
 }
 
 module.exports = { AFTER_WRITE_MAX_MS, about, owned /* kosmos#9843 */, lookBefore /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
-  recentOther, recentOtherText, recentOtherHook, RECENT_OTHER_MS /* kosmos#9950 */ };
+  recentOther, recentOtherText, recentOtherHook, RECENT_OTHER_MS /* kosmos#9950 */,
+  recentBeside, recentBesideText, recentBesideHook /* kosmos#10629 */ };

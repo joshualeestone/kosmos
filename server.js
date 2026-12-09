@@ -14631,7 +14631,12 @@ const server = http.createServer(async (req, res) => {
         try { asHook = new URL(req.url, ROUTING_BASE).searchParams.get('as') === 'hook'; } catch { asHook = false; }
         if (asHook) {
           let line = '';
-          try { const fwr = require('./engine/filewriters'); line = fwr.recentOtherHook(fwr.recentOther(body.path, writerOnce)); } catch { line = ''; }
+          try {
+            const fwr = require('./engine/filewriters');
+            line = fwr.recentOtherHook(fwr.recentOther(body.path, writerOnce));
+            // kosmos#10629: a NEW file beside one another agent wrote minutes ago, when nobody wrote this one.
+            if (!line) line = fwr.recentBesideHook(fwr.recentBeside(body.path, writerOnce));
+          } catch { line = ''; }
           sendText(res, 200, line);
         } else sendJson(res, 200, kept);
         setImmediate(() => {
