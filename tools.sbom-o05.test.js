@@ -1189,3 +1189,14 @@ test('#7116: a release that ships app/bin/kosmos-se is built only from a native-
   // CONTROL: the same broken source is never read for a release that does not ship kosmos-se.
   assert.doesNotThrow(() => sbom(MANIFEST, se('import SomePackage\n')));
 });
+
+/* kosmos#10228 slice 2c: the same for kosmos-kc, the keychain lock check, so dropping checkKcHelper from build() fails here. */
+test('#10228: a release that ships app/bin/kosmos-kc is built only from a native-kc source that imports Apple frameworks', () => {
+  const withKc = { ...MANIFEST, files: [...MANIFEST.files, { path: 'app/bin/kosmos-kc', sha256: SHA('6') }] };
+  const kc = (src) => ({ ...files(), [`K:${'a'.repeat(40)}:native-kc/main.swift`]: src });
+  assert.doesNotThrow(() => sbom(withKc, kc('import Foundation\nimport Security\n')));
+  assert.throws(() => sbom(withKc, kc('import Foundation\nimport SomePackage\n')), /native-kc\/main\.swift imports SomePackage/);
+  assert.throws(() => sbom(withKc, files()), /native-kc\/main\.swift is not in the app commit/);
+  // CONTROL: the same broken source is never read for a release that does not ship kosmos-kc.
+  assert.doesNotThrow(() => sbom(MANIFEST, kc('import SomePackage\n')));
+});

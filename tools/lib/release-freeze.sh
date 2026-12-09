@@ -337,6 +337,9 @@ release_bundle_matches_tree() {
       [ "$(shasum -a 256 "$tmp/app/bin/kosmos-kc" | awk '{print $1}')" = "$want_kc_sha" ] \
         || { echo "   the keychain lock check is not the one this release built: app/bin/kosmos-kc"; bad=1; }
     fi
+  elif [ -L "$tmp/app/bin/kosmos-kc" ] || [ -e "$tmp/app/bin/kosmos-kc" ]; then
+    # The walk above visits regular files only, so a link (or anything else) by that name never reaches the checks.
+    echo "   the keychain lock check is not a regular file: app/bin/kosmos-kc"; bad=1
   fi
   # THE OTHER DIRECTION (#609): every file the tree and the app say the bundle
   # must carry is in it. The loop above walks what IS in the bundle, so a file

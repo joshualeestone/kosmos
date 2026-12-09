@@ -46,7 +46,7 @@ TREE="$T/tree"; mk_tree "$TREE"
 # 1. RED: a bundle without kosmos-kc, from a tree whose build compiles it, is refused for it, by name.
 mk_stage "$T/s1"; mk_tar "$T/s1" "$T/b1.tgz"
 out="$(run "$T/b1.tgz" "$TREE")"
-printf '%s' "$out" | grep -q "$MISSING" && ok "a bundle missing kosmos-kc is refused, by name" || no "a bundle missing kosmos-kc passed: $out"
+grep -q "$MISSING" <<<"$out" && ok "a bundle missing kosmos-kc is refused, by name" || no "a bundle missing kosmos-kc passed: $out"
 
 # 2. CONTROL: the same bundle WITH a signed, executable kosmos-kc has no kosmos-kc complaint.
 mk_stage "$T/s2"; make_helper "$T/s2/app/bin/kosmos-kc"; mk_tar "$T/s2" "$T/b2.tgz"
@@ -79,6 +79,11 @@ case "$out" in *"not the one this release built"*) no "its own build was refused
 out="$(run "$T/b2.tgz" "$TREE" "$(printf 'x' | shasum -a 256 | awk '{print $1}')")"
 case "$out" in *"keychain lock check is not the one this release built"*) ok "a kosmos-kc from another build is refused" ;; *) no "another build's kosmos-kc passed: $out" ;; esac
 
+# 7b. A link by that name (here to a signed kosmos-se) is refused, not passed unchecked.
+mk_stage "$T/s7b"; make_helper "$T/s7b/app/bin/kosmos-se" kosmos-se; ln -s kosmos-se "$T/s7b/app/bin/kosmos-kc"; mk_tar "$T/s7b" "$T/b7b.tgz"
+out="$(run "$T/b7b.tgz" "$TREE")"
+case "$out" in *"keychain lock check is not a regular file"*) ok "a link named kosmos-kc is refused" ;; *) no "a link named kosmos-kc passed: $out" ;; esac
+
 # 8. A tree whose build does not compile it (an older tree) does not demand it, and a sealed bundle without it has no complaint.
 OLD="$T/old"; mk_tree "$OLD" no-kc
 out="$(run "$T/b1.tgz" "$OLD")"
@@ -104,18 +109,25 @@ if [ -z "$_cmd" ]; then no "the swiftc line for kosmos-kc was not found in build
 fi
 
 # 11. The probe expects kosmos-kc's usage exit, 1 (kosmos-se's is 2): a helper exiting 1 passes it, one exiting 2 or
-#     crashing does not. The two probe lines are run from the script's own text against stand-in helpers.
-_probe="$(grep -E '^(perl -e .alarm 15; exec @ARGV; exit 127. "\$STAGE/app/bin/kosmos-kc"|\[ "\$_kc_rc" -eq 1 \])' "$_build")"
+#     crashing does not, and nor does one that exits 1 without its usage line. The two probe lines are run from the
+#     script's own text against stand-in helpers.
+_probe="$(grep -E '^(_kc_err="\$\(perl -e .alarm 15; exec @ARGV; exit 127. "\$STAGE/app/bin/kosmos-kc"|\{ \[ "\$_kc_rc" -eq 1 \])' "$_build")"
 if [ "$(printf '%s\n' "$_probe" | wc -l | tr -d ' ')" != 2 ]; then no "the two kosmos-kc probe lines were not found in build-kosmos-bundle.sh"; else
   printf '%s\necho PROBED\n' "$_probe" > "$T/probe.sh"
-  for want in 1:pass 2:fail 139:fail; do
-    code="${want%%:*}"; mkdir -p "$T/p$code/app/bin"
-    printf '#!/bin/sh\nexit %s\n' "$code" > "$T/p$code/app/bin/kosmos-kc"; chmod 755 "$T/p$code/app/bin/kosmos-kc"
-    _out="$(STAGE="$T/p$code" bash -euo pipefail "$T/probe.sh" 2>&1)"
+  for want in 1u:pass 1:fail 2u:fail 139:fail; do
+    tag="${want%%:*}"; code="${tag%u}"; mkdir -p "$T/p$tag/app/bin"
+    if [ "$tag" != "$code" ]; then
+      printf '#!/bin/sh\necho "usage: kosmos-kc status <keychain file>" >&2\nexit %s\n' "$code" > "$T/p$tag/app/bin/kosmos-kc"
+    else
+      printf '#!/bin/sh\necho "no keychain at x" >&2\nexit %s\n' "$code" > "$T/p$tag/app/bin/kosmos-kc"
+    fi
+    chmod 755 "$T/p$tag/app/bin/kosmos-kc"
+    _out="$(STAGE="$T/p$tag" bash -euo pipefail "$T/probe.sh" 2>&1)"
     case "${want#*:}:$_out" in
-      pass:*PROBED*) ok "the probe accepts a kosmos-kc that exits 1 (its usage exit)" ;;
-      fail:*"does not run (exit $code"*) ok "the probe refuses a kosmos-kc that exits $code" ;;
-      *) no "the probe on exit $code: $_out" ;;
+      pass:*PROBED*) ok "the probe accepts a kosmos-kc that prints its usage line and exits 1" ;;
+      fail:*PROBED*) no "the probe passed a kosmos-kc that exits $code (usage line: $([ "$tag" != "$code" ] && echo yes || echo no))" ;;
+      fail:*"does not run (exit $code"*) ok "the probe refuses a kosmos-kc that exits $code (usage line: $([ "$tag" != "$code" ] && echo yes || echo no))" ;;
+      *) no "the probe on $tag: $_out" ;;
     esac
   done
 fi
