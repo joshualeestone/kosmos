@@ -2436,7 +2436,7 @@ async function sendGroupAsync(input, roster) {
   if (!sender.ok) return { refused: sender.because };
   const key = sendIdOk(input.sendId)
     ? JSON.stringify([sender.card.sessionName, input.sendId, String(input.text), input.replyExpected === false,
-      Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)) : null])
+      Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)).filter((n) => n !== '') : null])
     : null;
   // Within the same window as one message's in-flight twin (inFlightTwin), so a copy that never settles holds nothing past it.
   const held = key ? GROUPS_IN_FLIGHT.get(key) : null;
@@ -2518,8 +2518,17 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
   const askedKey = asked.join('\u0000');
   // A group row with no `asked` (written by hand, or by an older build) is never reused: the send makes a new group.
   const since = Date.now() - GROUP_REUSE_MS;
-  let row = sid ? rec.rows.findLast((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
-    && Date.parse(r.at) >= since && r.text === cleanedText && (r.replyExpected === false) === (replyExpected === false) && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) : null;
+  // Newest first, stopping at the first row older than the window (rows are appended in time order), so a first send
+  // walks only the last half hour, never the whole log.
+  let row = null;
+  for (let i = rec.rows.length - 1; sid && i >= 0; i--) {
+    const r = rec.rows[i];
+    if (!r) continue;
+    const t = Date.parse(r.at);
+    if (Number.isFinite(t) && t < since) break;
+    if (r.kind === 'group' && r.from === from && r.send_id === sid && t >= since && r.text === cleanedText
+      && (r.replyExpected === false) === (replyExpected === false) && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) { row = r; break; }
+  }
   let reached = named;
   if (!row) {
     row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(replyExpected === false ? { replyExpected: false } : {}), ...(sid ? { send_id: sid } : {}) };
@@ -2549,7 +2558,8 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
    'some'. Made here once, so the Mac and Windows CLIs print the same lines without parsing the list. */
 function groupReport(results) {
   const lines = results.map((r) => {
-    const tail = (r.id ? ' (' + r.id + ')' : '') + (r.duplicate ? ', it had arrived the first time and was not sent twice' : '');
+    const tail = (r.id ? ' (' + r.id + ')' : '')
+      + (r.duplicate ? (r.heldBy === 'limit' ? ', it was already kept the first time and is not kept twice' : ', it had arrived the first time and was not sent twice') : '');
     if (r.heldBy === 'limit') return r.to + ': ' + String(r.because || 'held: Kosmos types it later').replace(/^held: /, 'held, ') + '; do not send it again' + tail;
     if (r.state === chat.DELIVERY.PLACED) return r.to + (r.queued ? ': queued, it is mid-task' : ': placed') + tail;
     if (r.state === chat.DELIVERY.UNCONFIRMED) return r.to + ': not confirmed, ' + (r.because || 'it may already be in their input box') + tail;
@@ -5974,7 +5984,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
   suspectedMisrouteCount, confirmedNewPostCount,
-  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, GROUP_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
+  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, groupNamesForLog, GROUP_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
   setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };

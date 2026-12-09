@@ -479,3 +479,32 @@ test('kosmos#10591: the same send id with the reply flag flipped is a new group'
     assert.equal(rows().find((r) => r.kind === 'group' && r.id === b.id).replyExpected, false);
   });
 });
+
+test('kosmos#10591: a held copy that comes back as a repeat is not said to have arrived', () => {
+  const r = messages.groupReport([
+    { to: 'mara', state: 'could_not', heldBy: 'limit', because: 'held: the hourly limit', id: 'm2', duplicate: true },
+    { to: 'raph', state: 'placed', id: 'm3', duplicate: true },
+  ]);
+  const [mara, raph] = r.report.split('\n');
+  assert.doesNotMatch(mara, /had arrived/);
+  assert.match(mara, /already kept the first time/);
+  assert.match(raph, /had arrived the first time/);
+});
+
+test('kosmos#10591: the repeat search stops at the first row older than the window', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    // An old group with this send id, words and names, then a recent unrelated row after it: the old one is past the
+    // window, so the send makes a new group (and the search never needs to reach it).
+    const old = new Date(Date.now() - 40 * 60 * 1000).toISOString();
+    fs.mkdirSync(path.dirname(messages.LOG), { recursive: true });
+    fs.writeFileSync(messages.LOG, [
+      JSON.stringify({ kind: 'group', id: 'm1', from: 'leo', to: ['mara', 'raph'], asked: ['mara', 'raph'], text: 'held', at: old, send_id: SID }),
+    ].join('\n') + '\n');
+    messages.resetForTests();
+    armSender('leo-discord');
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
+    assert.notEqual(g.id, 'm1');
+  });
+});

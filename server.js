@@ -23820,7 +23820,7 @@ const server = http.createServer(async (req, res) => {
             const because = 'an answer goes to the one agent who sent the message, so --in-reply-to takes one name';
             // Every attributed refusal is an event (as the engine logs a refused group).
             if (tokenSender && tokenSender.ok) {
-              messages.logRefusedSend(tokenSender.card.sessionName, body.to.slice(0, messages.GROUP_MAX).filter((n) => typeof n === 'string').map((n) => n.trim()).filter(Boolean).join(', ') || '(nobody named)', because);
+              messages.logRefusedSend(tokenSender.card.sessionName, messages.groupNamesForLog(body.to) || '(nobody named)', because);
             }
             sendJson(res, 200, { group: { refused: because } });
             return;

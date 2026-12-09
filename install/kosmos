@@ -3136,8 +3136,18 @@ cmd_msg() {
     exit 2
   fi
   # kosmos#10591: names joined by commas (leo,raph,april) are one message to each; an answer goes to one agent.
-  local _group=0
-  case "$to" in *,*) _group=1 ;; esac
+  local _group=0 _n_names _rest_names _one _only=""
+  # kosmos#10591: a list is two or more names; a stray comma around one name (leo,) is that one agent, so an older board
+  # and a newer one both send it as a message to one.
+  case "$to" in *,*)
+    _n_names=0; _rest_names="$to,"
+    while [ -n "$_rest_names" ]; do
+      _one="${_rest_names%%,*}"; _rest_names="${_rest_names#*,}"
+      _one="${_one#"${_one%%[![:space:]]*}"}"; _one="${_one%"${_one##*[![:space:]]}"}"
+      [ -n "$_one" ] && { _n_names=$((_n_names + 1)); _only="$_one"; }
+    done
+    if [ "$_n_names" -ge 2 ]; then _group=1; elif [ "$_n_names" = 1 ]; then to="$_only"; fi ;;
+  esac
   if [ "$_group" = 1 ] && [ -n "$in_reply_to" ]; then
     say "--in-reply-to answers the one agent who sent the message, so give one name, not a list."
     _keep_piped
