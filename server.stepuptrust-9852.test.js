@@ -62,7 +62,7 @@ test('kosmos#9852: a new window from the same browser is not asked again, after 
   assert.equal(remoteStepUpRefusal(req({ ...win('c'), cookie: pair }), '/api/update/rollback', now(), CAPS), null, 'a second new window');
   // The file is the browser's hash, mode 600, with no cookie in it.
   const file = stepup.trustedFile();
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600); // win32 has no POSIX mode
   assert.ok(!fs.readFileSync(file, 'utf8').includes(pair.split('=')[1]), 'the cookie itself was written to disk');
 });
 
