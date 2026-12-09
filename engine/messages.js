@@ -2471,8 +2471,8 @@ async function groupSendLogged(input, sender, roster) {
    sender correcting in a loop instead. */
 const CORRECTIONS_MAX = 3;
 /* Corrections being sent now, by sender and the message they correct, so several sent at once count against the cap
-   before any of their rows is written: one entry per call (its own token), holding the call's send id or null; calls
-   sharing a send id are one correction. */
+   before any of their rows is written: one entry per call (its own token), holding the call's send id and words, or
+   null; calls sharing both are one correction. */
 const CORRECTIONS_IN_FLIGHT = new Map();
 /**
  * kosmos#10591 slice 2b: `kosmos msg --corrects <id> <words>`: new words for a message the sender sent, to the agents
@@ -2533,15 +2533,22 @@ async function correctAsync(input, roster) {
   if (!names.length) return refuse(wanted + ' has no copy on record for any of its agents, so nothing was sent');
   const sid = sendIdOk(input.sendId) ? input.sendId : null;
   const key = from + '\u0000' + root;
+  const words = typeof input.text === 'string' ? chat.cleanMessage(filteredText(from, input.text)) : null;
   const flying = CORRECTIONS_IN_FLIGHT.get(key) || new Map();
+  const mineInFlight = sid ? sid + '\u0000' + words : null;
+  // The send this one would fold into is not one more: a message to one agent folds into any earlier row with its send
+  // id (sentWithId), a group only into a row groupSend would reuse (the same words, reply flag and names, in its window).
+  const sameSend = (r) => sid && r.send_id === sid && (r.kind === 'message' || (r.text === words
+    && (r.replyExpected === false) === (input.replyExpected === false) && Array.isArray(r.asked) && r.asked.join('\u0000') === names.join('\u0000')
+    && Date.parse(r.at) >= Date.now() - GROUP_REUSE_MS));
   const made = rows.filter((r) => mine(r) && r.corrects === root
-    && (r.kind === 'group' || (r.kind === 'message' && !r.group)) && !(sid && r.send_id === sid)).length
-    + new Set([...flying.entries()].filter(([, v]) => !(sid && v === sid)).map(([t, v]) => v || t)).size;   // one per send id
+    && (r.kind === 'group' || (r.kind === 'message' && !r.group)) && !sameSend(r)).length
+    + new Set([...flying.entries()].filter(([, v]) => !(v && v === mineInFlight)).map(([t, v]) => v || t)).size;   // one per send id and words
   if (made >= CORRECTIONS_MAX) {
     return refuse(root + ' has been corrected ' + CORRECTIONS_MAX + ' times already, so nothing was sent; to change it again, send a new message');
   }
   const token = Symbol('correction');
-  flying.set(token, sid);
+  flying.set(token, mineInFlight);
   CORRECTIONS_IN_FLIGHT.set(key, flying);
   try {
     const base = { fromPane: input.fromPane, sender, text: input.text, replyExpected: input.replyExpected, sendId: input.sendId, corrects: root };

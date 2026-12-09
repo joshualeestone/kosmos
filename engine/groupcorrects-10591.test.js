@@ -280,3 +280,22 @@ test('kosmos#10591: group corrections sent at the same moment each count once, s
     assert.equal(tmux.pasted().length, 2 + 6);
   });
 });
+
+test('kosmos#10591: one send id with new words is a new group correction, counted, so the fourth is refused', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'the release is at 3pm' }, agents);
+    const sid = 'e'.repeat(32);
+    for (const t of ['4pm', '5pm', '6pm']) {
+      const c = await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'at ' + t, sendId: sid }, agents);
+      assert.equal(c.group && c.group.outcome, 'all', JSON.stringify(c));
+    }
+    const fourth = await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'at 7pm', sendId: sid }, agents);
+    assert.equal(fourth.delivery && fourth.delivery.state, 'could_not', JSON.stringify(fourth));
+    // Control: the third sent again, same words and send id, is that correction, not refused.
+    const again = await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'at 6pm', sendId: sid }, agents);
+    assert.ok(again.group, JSON.stringify(again));
+    assert.equal(tmux.pasted().length, 2 + 6);
+  });
+});
