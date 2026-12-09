@@ -15,9 +15,11 @@ uses in testTheRowSettlesAtTheNearestPlaceAndThenHolds), never a fling. Once the
 the drag is aimed by its own frame, toward the screen's middle, so an overshoot that leaves the row in the
 list's tree is undone by the next drag. A row lost after it had a frame is looked for on the side it was last seen
 on; one never seen is looked for toward older messages. On failure the helper prints the last frame it saw. Until it
-exists (or while its frame is empty), each drag goes toward older messages. A row already within 20 points of the
+has never had a frame, each drag goes toward older messages. A row already within 20 points of the
 middle but not hittable gets a half-second wait and a second look, not a drag. 25 drags at most (230 is about 23
-single-line messages above the opening place, an estimate of a handful of third-screen drags, not measured).
+single-line messages above the opening place, about 5 or 6 third-screen drags; an estimate, not measured).
+Worst case, reached only on a failing run: 25 passes of roughly 3 to 6 s each per call, four calls, under about 10
+minutes, inside the job's 75-minute limit.
 
 ## Rejected
 - Swiping back up after an overshoot while keeping flings: the fling distance is still unbounded, so the search can
