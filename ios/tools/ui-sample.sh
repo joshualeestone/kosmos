@@ -263,8 +263,8 @@ lazyopener="AIPoliciesUITests"
 # KeyboardSlideUITests (7.5 min there) and TextSizeUITests (9.9 min) moved to 1/2: about 49.5 and 48.2 minutes each
 # (KeyboardSlideUITests moved back below).
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
-# median of each class's test time over those five, 1/2 held 46.1 minutes and 2/2 held 38.6. KeyboardSlideUITests
-# (median 5.6 min) moved back to 2/2: about 40.5 and 44.2.
+# median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
+# 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
