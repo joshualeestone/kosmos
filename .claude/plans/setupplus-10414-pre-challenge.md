@@ -34,3 +34,4 @@ PASSED, and web.pluslead-10414.test.js passed 2 of 2.
 - [NIT] No arm covers TC ordering when Kosmos+ is lost mid-flight. Left.
 
 Browser-check-surface note: render-marketplace-10403.js run on 7272b1bbc0 on this Mac ended 121 PASS, exit 0 (the gate flagged it for the plusLead token).
+The first trailer named the check without .js, which the gate does not match; the next commit names it with .js.
