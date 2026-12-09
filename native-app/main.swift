@@ -2668,11 +2668,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                    .badge too: an app that has asked WITHOUT it reads badgeSetting .disabled, and badgesAllowed would
                    then hide the Dock badge that shows today. Asked once: notices due while the question is open are
                    dropped (the next message after an answer posts as usual).
-                   kosmos#10619 (Josh 12-09: never shown the question, yet macOS says not allowed): asked only while Kosmos
-                   is the app in front. Behind other windows the notice is dropped and the question is owed, asked when
-                   Kosmos next comes to the front (askOwedNoticePermission). */
+                   kosmos#10619 (Josh 12-09: never shown the question, yet macOS says not allowed): asked only while
+                   Kosmos's window is on screen in front (noticeQuestionSeen). Otherwise the notice is dropped and the
+                   question is owed, asked when Kosmos or its window next comes to the front (askOwedNoticePermission). */
                 DispatchQueue.main.async {
-                    guard NSApp.isActive else { self.noticeAskOwed = true; self.tellPageNoticeSetting(); return }
+                    guard self.noticeQuestionSeen else { self.noticeAskOwed = true; self.tellPageNoticeSetting(); return }
                     self.askNoticePermissionOnce(from: "a message") { granted in
                         self.tellPageNoticeSetting()   // review 4: Settings, if open, shows the answer at once
                         if granted { self.postMacNotice(notice, from: origin) }
@@ -2763,15 +2763,20 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         askNoticePermissionOnce(from: "Settings") { _ in self.tellPageNoticeSetting() }
     }
 
-    /// kosmos#10619: Kosmos came to the front; ask the question a message notice could not ask from behind other windows.
-    func applicationDidBecomeActive(_ notification: Notification) { askOwedNoticePermission() }
+    /// kosmos#10619: Kosmos is the active app, its window key and not minimised (the same test as a notice's `front`).
+    var noticeQuestionSeen: Bool { NSApp.isActive && (window?.isKeyWindow ?? false) && !(window?.isMiniaturized ?? true) }
 
+    /// kosmos#10619: Kosmos came to the front (its window becoming key, windowDidBecomeKey, asks too); ask the question
+    /// a message notice could not ask while Kosmos's window was not in front.
+    @objc func applicationDidBecomeActive(_ notification: Notification) { askOwedNoticePermission() }
+
+    /// Main thread. With the switch off the question stays owed, asked once the switch is on again.
     func askOwedNoticePermission() {
         guard noticeAskOwed, macNoticesOn, Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().getNotificationSettings { st in
             DispatchQueue.main.async {
                 guard st.authorizationStatus == .notDetermined else { self.noticeAskOwed = false; return }
-                guard NSApp.isActive else { return }
+                guard self.noticeAskOwed, self.noticeQuestionSeen else { return }
                 self.noticeAskOwed = false
                 self.askNoticePermissionOnce(from: "a message") { _ in self.tellPageNoticeSetting() }
             }
@@ -8327,7 +8332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /// kosmos#10116 review 6: the window was closed (kept running) and has not been shown since.
     private var windowClosedByPerson = false
-    func windowDidBecomeKey(_ notification: Notification) { windowClosedByPerson = false }
+    func windowDidBecomeKey(_ notification: Notification) { windowClosedByPerson = false; askOwedNoticePermission() }
     func windowDidChangeOcclusionState(_ notification: Notification) {
         if let w = notification.object as? NSWindow, w.occlusionState.contains(.visible) { windowClosedByPerson = false }
     }
