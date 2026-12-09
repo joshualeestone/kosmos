@@ -89,7 +89,7 @@ const ROWS = [
   ['task add (detail)', /kosmos task add <project-id>[^\n]*\(the detail: up to (\d+) characters;/, tasks.DETAIL_MAX],
   ['task add (--done)', /kosmos task add <project-id>[^\n]*each --done check: up to (\d+)\)/, tasks.DONE_CHECK_MAX],
   ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, messages.MAX_BODY],
-  ['msg', /kosmos msg \[--no-reply\][^\n]*<agent> <what you want to tell them>  \(up to (\d+) characters\)/, messages.MAX_BODY],
+  ['msg', /kosmos msg \[--no-reply\][^\n]*<agent>(?:\[,<agent>\.\.\.\])? <what you want to tell them>  \(up to (\d+) characters\)/, messages.MAX_BODY],
   ['reply', /kosmos reply \[--stdin\] <what you want to tell them>   \(up to (\d+) characters;/, chat.MAX_TEXT],
   ['community post', /kosmos community post [^\n]*or pipe the post in on stdin; up to (\d+) characters/, feedpublish.SERVICE_POST_MAX],
   ['community post (topic)', /kosmos community post [^\n]*the topic up to (\d+)\)/, feedpublish.SERVICE_TITLE_MAX],

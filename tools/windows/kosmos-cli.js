@@ -118,7 +118,7 @@ const WRONG_WORLD_STATUS = 421;
 /* install/kosmos's own usage lines, verb for verb. Each verb's text names every
    subcommand it has (the parity test pins that against SUBCOMMANDS). */
 const USAGE = {
-  msg: 'Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --no-reply: they are told no answer is wanted)',
+  msg: 'Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --no-reply: they are told no answer is wanted)',
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
@@ -649,7 +649,10 @@ function sayMsgId(ctx, d) {
   // kosmos#9243, as install/kosmos: a duplicate prints its id too (the usual one is this CLI's own retry after a timeout).
   if (d && typeof d.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(d.id)) ctx.out('Its id is ' + d.id + ': kosmos msg --status ' + d.id + ' says later whether they answered or read it.');
 }
-const MSG_STATUS_USAGE = '   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet)';
+const MSG_STATUS_USAGE = '   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)';
+const MSG_CORRECTS_USAGE = '   or: kosmos msg [--no-reply] --corrects <id> [--stdin] <the new words>  (new words for a message you sent, to everyone it went to)';   // kosmos#10591
+// kosmos#10591, as install/kosmos: a group's send id is on its group row, so --status finds the group by it.
+const GROUP_SEND_ID_TAIL = (id) => 'so this computer cannot tell yet which agents it reached. Its send id is ' + id + ': kosmos msg --status ' + id + ' says which agents it reached. Sending the same command again is safe: each agent keeps one copy, unless Kosmos restarted while sending this one.';
 /* kosmos#8961, as install/kosmos _msg_status: `kosmos msg --status <id>` reads what happened to a direct message (answered
    by command, read with no answer, still in its turn, or not read yet). A read: nothing is sent, so no retry is needed. */
 async function verbMsgStatus(ctx, args) {
@@ -676,7 +679,11 @@ async function verbMsg(ctx, args) {
   let fromStdin = false;
   let inReplyTo = '';
   let noReply = false;   // #7893: --no-reply marks it an FYI (reply_expected:false)
+  let corrects = '';     // kosmos#10591 slice 3, as install/kosmos: --corrects <id> sends new words to the agents that message went to
+  const correctsBad = () => { ctx.err('Usage: --corrects needs a message id, like m12'); return 2; };
   for (;;) {
+    if (args[0] === '--corrects') { args.shift(); corrects = args.shift() || ''; if (!/^m[1-9][0-9]{0,15}$/.test(corrects)) return correctsBad(); continue; }
+    if (typeof args[0] === 'string' && args[0].startsWith('--corrects=')) { corrects = args.shift().slice('--corrects='.length); if (!/^m[1-9][0-9]{0,15}$/.test(corrects)) return correctsBad(); continue; }
     if (args[0] === '--stdin') { fromStdin = true; args.shift(); continue; }
     if (args[0] === '--no-reply') { noReply = true; args.shift(); continue; }
     if (args[0] === '--status' || (typeof args[0] === 'string' && args[0].startsWith('--status='))) { ctx.err('--status is its own command, with nothing before it: kosmos msg --status <message id>'); return 2; }   // kosmos#8961, as install/kosmos
@@ -693,14 +700,20 @@ async function verbMsg(ctx, args) {
     }
     break;
   }
-  const to = args.shift();
+  if (corrects) {
+    if (inReplyTo) { ctx.err('A correction cites the message it corrects, so it cannot also answer one: drop --in-reply-to.'); return 2; }
+    // It names no agent: the words that follow are all the message. The board sends it to whoever the message went to;
+    // this phrase stands in for the agent in what this command prints, and never reaches the board.
+    args.unshift('whoever ' + corrects + ' went to');
+  }
+  let to = args.shift();
   let text = args.join(' ');
   /* kosmos#4889, as install/kosmos. */
   if (to && /^--[A-Za-z]/.test(to)) { refuseOption(ctx, 'msg', USAGE.msg, to, 'target'); return 2; }
   /* #7893, as install/kosmos (after the #4889 target check, as there): a leading flag typed after the agent is told
      where it goes, not called unknown; the scan stops at --, the #4889 escape for words that start with --. */
   const beforeEscape = args.indexOf('--') === -1 ? args : args.slice(0, args.indexOf('--'));
-  const late = beforeEscape.find((a) => a === '--no-reply' || a === '--in-reply-to' || (typeof a === 'string' && a.startsWith('--in-reply-to=')));
+  const late = beforeEscape.find((a) => a === '--no-reply' || a === '--in-reply-to' || a === '--corrects' || (typeof a === 'string' && (a.startsWith('--in-reply-to=') || a.startsWith('--corrects='))));
   if (late) { const f = late.split('=')[0]; ctx.err(f + ' must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)' + (fromStdin || args.includes('--stdin') ? '' : '  (to say ' + f + ' in the message, put -- before it)')); return 2; }
   /* kosmos#8769, as install/kosmos: a lone --stdin after the agent has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
@@ -714,12 +727,23 @@ async function verbMsg(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!to || !text) { ctx.err(USAGE.msg); ctx.err(MSG_STATUS_USAGE); return 2; }   // kosmos#8961: as install/kosmos
-  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
-  const body = { to, text, from_pane: '' };
+  if (!to || !text) { ctx.err(USAGE.msg); ctx.err(MSG_STATUS_USAGE); ctx.err(MSG_CORRECTS_USAGE); return 2; }   // kosmos#8961, #10591: as install/kosmos
+  const keepPiped = (maybeSent) => { if (fromStdin) keepPipedCopy(ctx, text, maybeSent); };
+  /* kosmos#10591 slice 3, as install/kosmos: names joined by commas are one message to each. A list is two or more names;
+     a stray comma around one name (leo,) is that one agent. */
+  let names = null;
+  if (!corrects && to.includes(',')) {
+    const list = to.split(',').map((n) => n.trim()).filter((n) => n !== '');
+    if (list.length >= 2) names = list; else if (list.length === 1) to = list[0];
+  }
+  if (names && inReplyTo) { ctx.err('--in-reply-to answers the one agent who sent the message, so give one name, not a list.'); keepPiped(); return 2; }
+  const once = Boolean(names || corrects);   // the board could not tell a second ask with no send id from a new one
+  const body = corrects ? { corrects, text, from_pane: '' } : { to: names || to, text, from_pane: '' };
   if (inReplyTo) body.in_reply_to = inReplyTo;   // #7886 item 3
   if (noReply) body.reply_expected = false;   // #7893
-  const sid = msgSendId(ctx, to, text, inReplyTo, noReply);   // kosmos#9637; before the size check, as install/kosmos (review 1)
+  // kosmos#9637; before the size check, as install/kosmos (review 1). A group or a correction keeps its id 25 minutes, a
+  // little under the board's 30, so a kept id is never one the board has stopped reusing.
+  const sid = once ? msgSendId(ctx, to, text, inReplyTo, noReply, 25 * 60 * 1000) : msgSendId(ctx, to, text, inReplyTo, noReply);
   if (sid) body.send_id = sid.id;
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was sent: that message is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   let r = await ctx.call('POST', '/api/msg', body);
@@ -728,7 +752,10 @@ async function verbMsg(ctx, args) {
   // Every failure but a refused connection is retried: the board is loopback, so there is no DNS or TLS failure
   // to tell apart, and anything else that is not "refused" may have arrived (the Mac lists curl 18/28/52/56).
   let retried = false;
-  if (!r.reached && !r.refused) {
+  // kosmos#10591, as install/kosmos: a group or a correction with no send id is not asked again (every agent could get
+  // it twice); it is a maybe, as a timeout is.
+  const noRetry = once && !sid && !r.reached && !r.refused;
+  if (!r.reached && !r.refused && !noRetry) {
     retried = true;
     ctx.err('Kosmos did not answer; asking once more (the board keeps one copy of a repeat)...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env)));   // not straight back into the same busy moment
@@ -745,10 +772,12 @@ async function verbMsg(ctx, args) {
     const after = noReply ? 'with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again.'
       : 'with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again.';
     // kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
-    if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE
+    // kosmos#10591: a group's send id is on its group row, so --status finds the group by it.
+    const tail = sid && names ? GROUP_SEND_ID_TAIL(sid.id) : sid ? SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE : '';
+    if (r.timedOut || noRetry) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + tail
       : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
-    if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE
+    if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + tail
       : 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
     const code = ctx.unreachable('send that');
     keepPiped();
@@ -756,6 +785,14 @@ async function verbMsg(ctx, args) {
   }
   // kosmos#9637: answered, so the id is not needed for a repeat; a board serving another Kosmos keeps the request, id and all.
   if (sid && !ctx.wrongWorld(r)) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
+  if (ctx.wrongWorld(r) && once) {
+    // kosmos#10591, as install/kosmos: the outbox delivers to one named agent, so neither of these is kept for later.
+    if (sid) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
+    ctx.err(corrects ? 'Nothing was sent: this board is serving another Kosmos, and a correction is not kept for later. Send it again once your own Kosmos is running.'
+      : 'Nothing was sent: this board is serving another Kosmos, and a message to several agents is not kept for later. Send it again once your own Kosmos is running.');
+    keepPiped();
+    return 1;
+  }
   if (ctx.wrongWorld(r)) {
     let kept = 1;
     try { kept = ctx.keepForLater('msg', body); } catch (e) { ctx.err('This Kosmos could not keep that for later (' + String((e && e.message) || e) + ').'); }
@@ -763,6 +800,8 @@ async function verbMsg(ctx, args) {
     return kept;
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); keepPiped(); return 1; }   // #5333
+  const g = r.json && r.json.group;
+  if (g && typeof g === 'object') return sayGroup(ctx, g, to, keepPiped);   // kosmos#10591
   const d = (r.json && r.json.delivery) || {};
   if (d.state === 'placed' || d.state === 'queued') {
     if (d.queued === true || d.state === 'queued') {
@@ -808,7 +847,30 @@ async function verbMsg(ctx, args) {
     return 0;
   }
   ctx.err('Not delivered: ' + (clause(d.because) || 'we could not tell why') + '.');
+  // kosmos#10591, as install/kosmos: an older board reads the list as one name and finds no such agent.
+  if (names && /cannot see an agent by exactly this name/.test(String(d.because || ''))) ctx.err('(This Kosmos may be older than one message to several agents: update it, or send to each agent on its own.)');
   tokenRefusedHint(ctx, r);   // #5333: a refused msg is a could_not delivery
+  keepPiped();
+  return 1;
+}
+/* kosmos#10591, as install/kosmos: a group's answer is the board's own lines, one per agent, and an outcome for the exit
+   code (all 0; some 1, safe to send again; maybe 3, do not; none 1). */
+function sayGroup(ctx, g, to, keepPiped) {
+  if (typeof g.refused === 'string') { ctx.err('Nothing was sent: ' + (g.refused || 'Kosmos did not say why') + '.'); keepPiped(); return 1; }
+  const gid = typeof g.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(g.id) ? g.id : '';
+  const report = typeof g.report === 'string' ? g.report : '';
+  ctx.out('One message' + (gid ? ', ' + gid + ',' : '') + ' to ' + to + ':');
+  for (const line of report.split('\n')) if (line) ctx.out('  ' + line);
+  if (!report) ctx.out('  (Kosmos answered, but its line for each agent could not be read: kosmos msg --status on each agent\'s id, or ask them.)');
+  // Only when a copy was recorded (its id is shown): with none, --status has nothing to say about any agent.
+  if (/\(m[0-9]/.test(report)) ctx.out(gid ? 'kosmos msg --status ' + gid + ' says later how each agent took it.' : 'kosmos msg --status takes each agent\'s own id, shown in parentheses above.');
+  if (g.outcome === 'all') return 0;
+  if (g.outcome === 'maybe') {
+    ctx.err('Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own.');
+    keepPiped(true);
+    return 3;
+  }
+  if (g.outcome === 'some') ctx.err('Sending the same command again is safe: an agent that already has it is not sent a second copy.');
   keepPiped();
   return 1;
 }

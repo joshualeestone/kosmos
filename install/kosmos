@@ -3117,7 +3117,7 @@ cmd_msg() {
     *) say "Usage: --corrects needs a message id, like m12"; exit 2 ;;
   esac
   to="${1:-}"
-  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$to" target ;; esac   # kosmos#4889
+  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)" "$to" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # #7893 round 3: a leading flag typed after the agent is told where it goes; called an unknown option, it would read
   # as "this flag does not exist" while the usage lists it. It stops at --, the #4889 escape for words that start with
@@ -3152,11 +3152,11 @@ cmd_msg() {
         exit 2
       fi
     done
-    _text_args msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args msg "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$to" ] || [ -z "$text" ]; then
-    say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
+    say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)"   # kosmos#8961, #10591
     say "   or: kosmos msg [--no-reply] --corrects <id> [--stdin] <the new words>  (new words for a message you sent, to everyone it went to)"   # kosmos#10591
     exit 2
