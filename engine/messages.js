@@ -2384,8 +2384,10 @@ function sendAsync(input, roster) {
 
 /* kosmos#10591: one message to several agents. At most GROUP_MAX names; a bigger set is a room's job. */
 const GROUP_MAX = 20;
-/* The names in a group other than `toName`, for that copy's envelope: only names that reached an agent of ours
-   (resolved to its sessionName), so a name that is no agent is never typed into anybody's envelope. */
+/* The names in a group other than `toName`, for that copy's envelope: only names that resolved to an agent of ours
+   (its sessionName), so a name that is no agent is never typed into anybody's envelope. A resolved agent whose own copy
+   is then held or refused is still listed: the envelope names who it was sent to, and the sender's report says what
+   happened to each. */
 function groupOthers(group, toName) {
   const others = group.named.filter((n) => n !== toName);
   return others.length ? others.join(', ') : 'nobody else';
@@ -2422,13 +2424,14 @@ async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, repl
     if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
     const typed = raw.trim();
     if (!typed) continue;
-    if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name "' + typed.replace(/[^A-Za-z0-9._ -]/g, '?') + '" has characters no agent name has, so nothing was sent' };
+    if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name ' + typed.replace(/[^A-Za-z0-9._ -]/g, '?') + ' has characters no agent name has, so nothing was sent' };
     const card = chat.resolveCard(roster, typed);
     const resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
     const key = resolved || typed;
+    if (key === from) continue;   // naming yourself adds nobody: a note to yourself does not need the wire
     if (names.includes(key)) continue;   // the same agent named twice (or by two spellings) is one copy
     names.push(key);
-    if (resolved && resolved !== from) named.push(resolved);
+    if (resolved) named.push(resolved);
   }
   if (names.length < 2) return { refused: 'name at least two agents for one message to several (for one, kosmos msg <agent>)' };
   if (names.length > GROUP_MAX) return { refused: 'that is ' + names.length + ' agents, and one message reaches at most ' + GROUP_MAX + ' (for more, post in a project room)' };
@@ -2443,9 +2446,13 @@ async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, repl
   const sid = sendIdOk(sendId) ? sendId : null;
   const rec = record();
   if (!rec.ok) return { refused: 'we could not read the message record, so nothing was sent' };
-  let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid) : null;
+  /* The same send again is the same sender, send id, words and names; a send id that comes back with other words or
+     names is a new group, never the old one's names with the new words. */
+  const cleanedText = chat.cleanMessage(text);
+  let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid
+    && r.text === cleanedText && Array.isArray(r.to) && r.to.join('\u0000') === names.join('\u0000')) : null;
   if (!row) {
-    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, text: chat.cleanMessage(text), at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
+    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, text: cleanedText, at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
     appendLog(row);
   }
   const group = { id: row.id, named };

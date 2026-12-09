@@ -268,3 +268,26 @@ test('kosmos#10591: the report says held, not confirmed and not delivered in wor
   assert.equal(none.outcome, 'none');
   assert.equal(none.report, 'mara: not delivered, x\nraph: not delivered, y');
 });
+
+test('kosmos#10591: naming yourself adds nobody, and does not count toward the two agents', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const lone = await messages.sendGroupAsync({ fromPane: '%7', to: ['leo', 'mara'], text: 'held' }, agents);
+    assert.match(String(lone.refused), /at least two agents/);
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['leo', 'mara', 'raph'], text: 'held' }, agents);
+    assert.deepEqual(g.results.map((r) => r.to), ['mara', 'raph']);
+    assert.ok(tmux.pasted().every((x) => !x.target.startsWith('=leo-discord:')), 'the sender was typed a copy');
+  });
+});
+
+test('kosmos#10591: a send id that comes back with other words is a new group, not the old names with new words', async () => {
+  await withFleet(['leo', 'mara', 'raph', 'april'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const first = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
+    const other = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'april'], text: 'released', sendId: SID }, agents);
+    assert.notEqual(other.id, first.id);
+    assert.deepEqual(rows().find((r) => r.kind === 'group' && r.id === other.id).to, ['mara', 'april']);
+  });
+});

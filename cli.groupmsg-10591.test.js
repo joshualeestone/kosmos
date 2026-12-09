@@ -144,3 +144,10 @@ test('kosmos#10591: on a board serving another Kosmos, a group is not kept in th
     assert.match(out.stdout + out.stderr, /a message to several agents is not kept for later/);
     assert.equal(fs.existsSync(path.join(DATA, 'outbox')) && fs.readdirSync(path.join(DATA, 'outbox')).length > 0, false, 'the group was kept in the outbox');
   }));
+
+test('kosmos#10591: a refusal with an escaped quote in it is printed whole, as a quote', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard({ group: { refused: 'the name "ra?ph" has characters no agent name has, so nothing was sent' } }, async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.match(out.stdout + out.stderr, /Nothing was sent: the name "ra\?ph" has characters no agent name has, so nothing was sent\./);
+  }));
