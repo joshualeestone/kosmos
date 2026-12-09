@@ -38,3 +38,9 @@ combined review is asked to look at exactly those joins.
   email step, hidden when signed in) and 11 (first run's invited link, with and without Kosmos+); each was turned red
   by breaking the page (trap without the sign-in; the link's action removed) and green again on the restored page.
   The iPhone line is #10542 (Renet's), not this branch.
+- Round 4, deferred with reasons: (a) PLUS_ENROLLED can stay true after this computer is signed out elsewhere until
+  the Kosmos+ section next paints; the prompt then hides only the sign-in shortcut, and "Sign up for Kosmos+" lands on
+  the same section, painted on arrival, with its own "Already a member? Sign in", so nobody is stuck. (b) The
+  .plus-signin-link class stays on the button for its focus ring (outline width and style); the id rule only
+  recolours it. Repeats: the relay steps line (Splinter 16:32), the "both" computer ending at sign-in (Josh #4356,
+  to be stated in the PR), focus during the sign-in's read (settingsGo focuses the section).
