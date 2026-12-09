@@ -225,7 +225,7 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
       storeRoot: require(path.join(path.dirname(${JSON.stringify(WALL)}), 'store.js')).ROOT,
       // A home on disk as "foo" and an agent listed as "FOO": with the real (native) realpath the names differ.
-      agyOtherCase: (() => { fs.mkdirSync(path.join(k.ownHomeDir('foo'), 'Library'), { recursive: true }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['FOO'] })); const r = k.launchPrefix('FOO', 'antigravity', { platform: 'darwin', starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
+      agyOtherCase: (() => { fs.mkdirSync(path.join(k.ownHomeDir('foo'), 'Library'), { recursive: true }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['FOO'] })); const r = k.launchPrefix('FOO', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/k' : fs.realpathSync.native(p), starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
     };
     process.stdout.write(JSON.stringify(out));`;
   const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
@@ -255,7 +255,8 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.deepEqual(out.agyElsewhere.words, [], 'an own home that resolves elsewhere is not given back'); assert.match(out.agyElsewhere.why, /not where Kosmos keeps it/);
   assert.deepEqual(out.agyInKeychains.words, [], 'giving back a home inside the Keychains folder would reopen it'); assert.match(out.agyInKeychains.why, /sits inside, or holds, a folder the wall refuses/);
   assert.deepEqual(out.agyOtherCase.words, [], 'an agent whose name differs only in case from the home on disk is not given that home');
-  // On a case-insensitive disk (a Mac's default) FOO resolves to foo's folder, spelled foo; elsewhere it is not there at all.
+  // Only the Keychains folder and sandbox-exec are stand-ins; the store is real. On a case-insensitive disk (a Mac's
+  // default, and Windows) FOO resolves to foo's folder, spelled foo; on a case-sensitive one it is not there at all.
   assert.match(out.agyOtherCase.why, /not where Kosmos keeps it|has none yet/);
   assert.deepEqual(out.agyBadName.words, [], 'a name that cannot be a folder gets no wall'); assert.match(out.agyBadName.why, /name cannot be a folder/);
   assert.equal(out.noHomesFolder, 'TypeError', 'wordsFor refuses to build a wall without the agents\' homes folder');
@@ -340,6 +341,23 @@ test('an engine that cannot answer leaves the launch as it was and says so once,
   const said = r.out.split('\n').filter((l) => /keychain wall/.test(l));
   assert.equal(said.length, 1, r.out);
   assert.match(said[0], /could not check whether this agent is behind the keychain wall \(boom\); it starts without it$/);
+});
+
+/* The engine's own realpath (no stand-in) gives a folder's name as the disk spells it, so on a Mac an agent listed as FOO
+   is not handed foo's home inside the wall. Mac only: its disk is case-insensitive by default. */
+test('on a Mac the engine\'s own path check tells an agent from another whose name differs only in letter case', { skip: MAC ? false : 'a Mac\'s case-insensitive disk is what this is about' }, () => {
+  const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'case-'));
+  const code = `
+    process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(dir)};
+    const k = require(${JSON.stringify(WALL)});
+    const fs = require('fs'), path = require('path');
+    fs.mkdirSync(path.join(k.ownHomeDir('foo'), 'Library'), { recursive: true });
+    fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['FOO', 'foo'] }));
+    process.stdout.write(JSON.stringify({ upper: k.launchPrefix('FOO', 'antigravity', { starts: () => '' }), lower: k.launchPrefix('foo', 'antigravity', { starts: () => '' }) }));`;
+  const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
+  assert.equal(out.lower.words.length, 9, 'CONTROL: the agent the folder belongs to is walled with it given back: ' + out.lower.why);
+  assert.deepEqual(out.upper.words, [], 'FOO is not handed foo\'s home');
+  assert.match(out.upper.why, /not where Kosmos keeps it/);
 });
 
 /* Arms 2 and 3. Skipped, with the reason shown, where a sandbox cannot be started at all: off the Mac, and inside
