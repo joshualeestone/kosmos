@@ -53,3 +53,18 @@ room or a higher limit (Settings), not this card.
 - The CLI keeps no group in the outbox (it delivers to one agent each) and its "maybe" line for a group points at
   sending the same command again, not at --status (which finds copies, not groups, until slice 2).
 - Left as is: the CLI unescapes only \\" and \\n in the board's lines; the lines carry no other escapes today.
+
+## Review iterations 2 and 3 calls
+- The group row keeps every name as typed, a name that is no agent included: it records what was asked. Slice 2's
+  --corrects re-resolves each name when it sends (a name that was no agent then is refused again, in its own line).
+- Naming yourself adds nobody and does not count toward the two agents.
+- The same send id only reuses a group with the same words and names; each copy's send id includes the group's id, so a
+  new group never folds into an older group's copy to the same agent.
+- A set naming no agent of ours is refused before the row is written. A set whose every pair is at its hourly limit
+  still writes the row (each copy is refused in its own line); the limit is per pair and is checked per copy.
+- A whole set refused is logged once as a refused event (the every-refusal-is-an-event rule).
+- The route waits for starting agents (all at once) only for a set the engine would not refuse at once.
+- The CLI keeps the send id when some copies did not go, so the same command again reuses the group and each agent that
+  has it is not sent a second copy. After a maybe it says not to send the same command again, and that an agent marked
+  not delivered can be sent it on its own.
+- Left as is: two spellings of a name that is no agent are two lines in the report (harmless; no copy goes to either).
