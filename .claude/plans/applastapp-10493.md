@@ -1,0 +1,48 @@
+# applastapp-10493: the Mac app writes how its last run ended (kosmos#10493, slice 3 of 3)
+
+## Why
+#10445: a force quit of the Kosmos app just after a wake left nothing that says what the app was doing. Slice 1
+(#10494) made the board send `appLast` from `<Kosmos home>/app-last.json`; slice 2 (kosmos-relay) keeps it; the
+off check-in follow-up (#10552) sends it while remote access is off too. Nothing writes the file yet: this slice does.
+
+## Change (native-app/main.swift)
+- Two files in the Kosmos home, so the board always reads a FINISHED run:
+  - `app-run.json`: this run. Written at launch and every 10 s with `exit: running`, and at a clean quit with
+    `exit: clean`.
+  - `app-last.json`: written once at launch from the `app-run.json` the run before left. `running` becomes
+    `unclean` (the run never quit cleanly), `clean` stays. No file, no valid exit, an over-size file or text that is
+    not a JSON object removes `app-last.json`, so the board never resends a record older than the run before.
+- Fields, from the board's own lists (`APP_LAST_VALUES`): `main` (how long a no-op sent to the main thread waited:
+  ok / stalled-5s / -30s / -120s), `page` (a script ping to the page unanswered for 10 s: stalled), `window` (own, or
+  other when the window shows another computer, `isOnAnotherComputer()`), `sinceWake` (awake time since the last
+  wake: under-1m / under-10m / later / none), `at` (when the run last wrote, a whole minute, an integer).
+- `AppRunRecorder`: one serial queue does every write and the 10 s tick, so the clean write at quit (queue.sync) is
+  never overtaken by a running write, and nothing writes after it. The stall is timed FROM that queue, so a stuck main
+  thread is recorded while it is stuck, which is the case the record exists for.
+- Started in applicationDidFinishLaunching right after the single-instance check, so a duplicate that defers and
+  quits never rotates the running app's record (its quit finds no recorder). Written clean first thing in
+  applicationWillTerminate, in every computer mode.
+- Both files are written atomically (`.atomic`: a temp file, then a rename). The run before's file is read with
+  O_NOFOLLOW | O_NONBLOCK, a regular file only, at most 4096 + 1 bytes (the board's cap).
+- The home is `resolveInstall(...).kosmosHome`. A missing home folder starts no record (nothing is created).
+
+## Tests
+- `--kosmos-app-applast-selftest`: every bucket edge, the minute rounding, and the launch rotation (running,
+  clean, off-list values, a boolean `at`, an off-list exit, an array, not JSON, no file, over the cap).
+  `tools/test-scan-hatch-symlink-2125b.sh` (CI's Mac compiles the app there) diffs the table and feeds each record the
+  app makes to the board's `appLastFrom`, which must read it unchanged.
+- `native-app.applast-10493.test.js`: the file name, size cap and value lists equal the board's; the start is after
+  the duplicate check; the clean write is first in applicationWillTerminate; atomic writes on one queue; the CI Mac
+  wiring.
+- Measured on this Mac: compiled at the floor (macOS 13.5), the script passes; a mutant (the 30 s edge moved to 31)
+  fails it by name; 33 test files (every native-app test plus fixture-discipline and tmpscope-first): 299 of 299.
+
+## Rejected
+- Writing live state into `app-last.json`: a relaunch would erase the answer the moment it is needed.
+- Timing the stall on the main thread itself: a stuck main thread could never record that it is stuck.
+- Keeping `app-last.json` when the run before left nothing readable: the board would resend an older run as the last.
+
+## Weakest premise
+That `applicationWillTerminate` runs on every quit a person makes (Cmd-Q, Quit from the Dock, logout, an update's
+relaunch). A path that exits without it reads as `unclean`, an over-report rather than a miss. Not measured with a
+real force quit on this Mac: the app's live behaviour is unobserved until someone runs the built app.

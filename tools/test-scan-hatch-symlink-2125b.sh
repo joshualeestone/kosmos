@@ -107,3 +107,47 @@ printf '%s\n' "$_home_all" | grep -q '^offer: Kosmos on this computer is not ans
 printf '%s\n' "$_home_all" | grep -q '^busy: .*View > Back to This Computer (Cmd-Shift-H)' \
   || { echo "home-probe: FAIL, the busy words no longer name the way to try again"; exit 1; }
 echo "home-probe: PASS (an answer goes home, a down board is started, only two silences offer a restart)"
+
+# kosmos#10493: the Mac app's run record. The buckets and what launch makes of the run before, every arm, from this
+# compile. Then each record the app makes is read back by the board's own reader (engine/remote-report.js appLastFrom),
+# so the two sides cannot drift apart: a record the board would drop fails here, by name.
+_applast_expected='main stalledFor=0.0 -> ok
+main stalledFor=4.9 -> ok
+main stalledFor=5.0 -> stalled-5s
+main stalledFor=29.9 -> stalled-5s
+main stalledFor=30.0 -> stalled-30s
+main stalledFor=119.9 -> stalled-30s
+main stalledFor=120.0 -> stalled-120s
+sinceWake=nil -> none
+sinceWake=-1.0 -> none
+sinceWake=0.0 -> under-1m
+sinceWake=59.9 -> under-1m
+sinceWake=60.0 -> under-10m
+sinceWake=599.9 -> under-10m
+sinceWake=600.0 -> later
+minute 1796000039.9 -> 1795999980
+run {"exit":"running","main":"stalled-30s","page":"stalled","window":"other","sinceWake":"under-1m","at":1796000040} -> last {"exit":"unclean","main":"stalled-30s","page":"stalled","window":"other","sinceWake":"under-1m","at":1796000040}
+run {"exit":"clean","main":"ok","page":"ok","window":"own","sinceWake":"none","at":1796000040} -> last {"exit":"clean","main":"ok","page":"ok","window":"own","sinceWake":"none","at":1796000040}
+run {"exit":"running","main":"slow","window":7,"at":1796000041} -> last {"exit":"unclean","main":"unknown","page":"unknown","window":"unknown","sinceWake":"unknown","at":null}
+run {"exit":"running","at":true} -> last {"exit":"unclean","main":"unknown","page":"unknown","window":"unknown","sinceWake":"unknown","at":null}
+run {"exit":"unclean"} -> last none
+run [1,2] -> last none
+run not json -> last none
+run missing -> last none
+run over 4096 bytes -> last none'
+_applast_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$BIN" --kosmos-app-applast-selftest 2>/dev/null)" || { echo "applast: the app's --kosmos-app-applast-selftest did not finish (kosmos#10493)"; exit 1; }
+[ "$_applast_actual" = "$_applast_expected" ] || { printf '%s\n' "applast: FAIL, the run record table drifted (kosmos#10493). Expected:" "$_applast_expected" "Got:" "$_applast_actual"; exit 1; }
+if command -v node >/dev/null 2>&1; then
+  _applast_board="$(printf '%s\n' "$_applast_actual" | sed -n 's/^run .* -> last \({.*}\)$/\1/p' | node -e '
+    const { appLastFrom } = require(process.argv[1]);
+    const now = Date.UTC(2026, 11, 1);
+    for (const line of require("fs").readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+      const want = JSON.parse(line); const got = appLastFrom(line, now);
+      console.log(got && JSON.stringify(got) === JSON.stringify(want) ? "same" : "DIFFERS: " + line + " -> " + JSON.stringify(got));
+    }' "$REPO/engine/remote-report.js")" || { echo "applast: FAIL, the board's reader did not run"; exit 1; }
+  [ "$_applast_board" = "$(printf 'same\nsame\nsame\nsame')" ] || { printf '%s\n' "applast: FAIL, the board reads a record the app makes differently (kosmos#10493):" "$_applast_board"; exit 1; }
+  echo "applast: the board's reader takes all 4 records the app makes, unchanged"
+else
+  echo "applast: no node on this host, so the board's reader was not run (the table above still was)"
+fi
+echo "applast: PASS (stall and wake buckets, running becomes unclean, nothing for no valid run)"
