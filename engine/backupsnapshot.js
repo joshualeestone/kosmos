@@ -351,6 +351,27 @@ const UNNAMED_ROOT = 'a session folder';   // how an optional root with an unusa
    A name restore refuses (a Windows device name such as con or aux) would store files that can never come back; a name
    the deny-list refuses as a folder (secrets) would have every file read and then dropped; every stored path starts
    with the name, and every other name in a manifest is masked when it is secret-shaped. */
+/* kosmos#10517 slice 2: a root's keepKeys, { file: [key, ...] }: that JSON file is stored with only those keys, so
+   the rest of it never leaves this computer. Anything malformed is dropped. */
+function keepKeysOf(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out = {};
+  for (const [file, keys] of Object.entries(v)) {
+    if (typeof file === 'string' && file && Array.isArray(keys)) out[file] = keys.filter((k) => typeof k === 'string' && k);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/* kosmos#10517 slice 2: `buf` (a JSON object) with only `keys`, or null when it is not a JSON object. */
+function keptKeys(buf, keys) {
+  let o;
+  try { o = JSON.parse(buf.toString('utf8')); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const kept = {};
+  for (const k of keys) if (Object.prototype.hasOwnProperty.call(o, k)) kept[k] = o[k];
+  return Buffer.from(JSON.stringify(kept, null, 2));
+}
+
 /* kosmos#10517: whether `rel` (inside its root) is one of the root's lineBlocks: a path, or a folder ending in '/'. */
 function lineBlocked(list, rel) {
   return Array.isArray(list) && typeof rel === 'string' && list.some((x) => (x.endsWith('/') ? rel.startsWith(x) && rel.length > x.length : rel === x));
@@ -425,7 +446,7 @@ function rootsOf(input) {
     if (r.only !== undefined && new Set(r.only).size > MAX_FILES && !r.optional) return `the root ${r.name} names more than ${MAX_FILES} files, more than one snapshot can list`;
     return null;
   };
-  const take = (r) => { names.push(r.name); out.push({ name: r.name, path: r.path, exclude: r.exclude, optional: r.optional === true, refused: r.refused, only: r.only === undefined ? undefined : [...new Set(r.only)], lineBlocks: Array.isArray(r.lineBlocks) ? r.lineBlocks.filter((x) => typeof x === 'string' && x) : undefined }); };
+  const take = (r) => { names.push(r.name); out.push({ name: r.name, path: r.path, exclude: r.exclude, optional: r.optional === true, refused: r.refused, only: r.only === undefined ? undefined : [...new Set(r.only)], lineBlocks: Array.isArray(r.lineBlocks) ? r.lineBlocks.filter((x) => typeof x === 'string' && x) : undefined, keepKeys: keepKeysOf(r.keepKeys) }); };
   for (const r of required) {
     if (!r) return 'each root needs a name';
     const p = problem(r);
@@ -565,7 +586,7 @@ async function listRoots(roots, fs, budgets, opts) {
       const near = roots[i].name ? nearOf(reals[i]) : '';
       const d = near ? pathDecision(near + f.path, f.compressedOk ? { compressedOk: true } : undefined) : { include: true };
       if (!d.include) { mySkips.push({ path: stored, why: d.why }); continue; }
-      mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }, lineBlocked(roots[i].lineBlocks, f.path) ? { lineBlocks: true } : {}));
+      mine.push(Object.assign({}, f, { rel: f.path, path: stored, rootReal: reals[i], near }, lineBlocked(roots[i].lineBlocks, f.path) ? { lineBlocks: true } : {}, roots[i].keepKeys && Object.prototype.hasOwnProperty.call(roots[i].keepKeys, f.path) ? { keepKeys: roots[i].keepKeys[f.path] } : {}));
     }
     for (const x of got.skipped) mySkips.push(Object.assign({}, x, { path: pre(roots[i].name, x.path) }));
     const c = budgets ? budgets.cost(mine, mySkips) : null;
@@ -971,6 +992,11 @@ async function snapshotInner(input, deps, added, state, fail) {
     }
     // Grown since the walk: its reserve was sized from the walk's size, and it is being written to.
     if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
+    if (f.keepKeys) {
+      const kept = keptKeys(got.buf, f.keepKeys);
+      if (!kept) { skip({ path: f.path, why: 'it is not a settings file Kosmos can read' }); continue; }
+      got.buf = kept;
+    }
     let d;
     if (got.buf.length > maxText && looksLikeText(got.buf)) {
       // kosmos#10517: a room log (a .jsonl its root names in lineBlocks) is never rotated, so it outgrows the cap; it is

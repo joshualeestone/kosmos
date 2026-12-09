@@ -57,6 +57,14 @@ const DAY = 24 * HOUR;
    case-insensitive, so /users/me/library and /Users/me/Library are one folder that a string comparison calls two. The
    native form returns the true spelling, so every comparison here (protection, nesting) is between true spellings. */
 function real(p) { try { return fs.realpathSync.native(p); } catch { return null; } }
+/* kosmos#10517 review 4: what a board root holds, in the words a left-out line uses: only the groups it was given. */
+function boardWhat(only) {
+  const b = require('./backupboard');
+  const list = Array.isArray(only) ? only : [];
+  const rooms = list.some((x) => !b.isSettings(x)), settings = list.some((x) => b.isSettings(x));
+  if (rooms && settings) return 'the rooms, direct messages and settings';
+  return settings ? 'the settings' : 'the rooms and direct messages';
+}
 function inside(child, parent) {
   if (!child || !parent) return false;
   const rel = path.relative(parent, child);
@@ -139,10 +147,10 @@ function rootsFor(input) {
       const b = require('./backupboard');
       const only = Array.isArray(input.board.only) ? input.board.only.filter((x) => b.allowed(x)) : [];
       if (input.board.name === b.ROOT_NAME && typeof input.board.path === 'string' && path.isAbsolute(input.board.path) && only.length) {
-        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: [...b.LINE_BLOCKS] });
-        if (input.board.cut) left.push({ what: 'some of the rooms, direct messages and settings', why: 'there were more files than one backup takes' });
+        roots.push({ name: b.ROOT_NAME, path: input.board.path, optional: true, only, lineBlocks: [...b.LINE_BLOCKS], keepKeys: { 'settings.json': [...b.SETTINGS_KEYS] } });
+        if (input.board.cut) left.push({ what: 'some of ' + boardWhat(only), why: 'there were more files than one backup takes' });
       }
-    } catch { left.push({ what: 'the rooms, direct messages and settings', why: 'they could not be listed' }); }
+    } catch { left.push({ what: boardWhat(input.board && input.board.only), why: 'they could not be listed' }); }
   }
   // Transcript roots (`only` lists) last, against every folder root (review 2): a provider folder may be a link, so its
   // real path can sit inside, or hold, a root added after it was listed, and the snapshot would drop both. Inside one:
@@ -156,7 +164,7 @@ function rootsFor(input) {
     const outer = roots.find((o) => !o.only && inside(rp, o.path));
     const holds = roots.find((o) => !o.only && inside(o.path, rp));
     if (outer) roots.splice(i, 1);
-    else if (holds) { roots.splice(i, 1); left.push({ what: r.name === 'board' ? 'the rooms, direct messages and settings' : 'an agent\'s transcripts', why: 'their folder holds another folder being backed up' }); }
+    else if (holds) { roots.splice(i, 1); left.push({ what: r.name === 'board' ? boardWhat(r.only) : 'an agent\'s transcripts', why: 'their folder holds another folder being backed up' }); }
   }
   return { roots, left };
 }
