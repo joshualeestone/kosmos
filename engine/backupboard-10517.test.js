@@ -441,9 +441,13 @@ function restored({ list = [{ id: 'r1', folder: '/Users/x/Kosmos/Projects/Spring
 
 test('a finish that stopped before the rooms\' list landed points the rooms home again from the same text', () => {
   const w = restored();
-  fs.chmodSync(w.dataDir, 0o500);   // the list cannot be written: the finish stops there
-  let first;
-  try { first = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world); } finally { fs.chmodSync(w.dataDir, 0o700); }
+  /* The list cannot be written: the finish stops there. kosmos#9689: the write fails by the store refusing it, not by a
+     read-only folder, since Windows ignores a folder's mode bits and the write would land there (nightly windows-rest). */
+  const store = require('./store'), save = store.saveFlushed;
+  let first, refused = 0;
+  store.saveFlushed = (file, ...rest) => { if (path.basename(file) === 'projects.json') { refused++; throw Object.assign(new Error('EACCES: refused'), { code: 'EACCES' }); } return save.call(store, file, ...rest); };
+  try { first = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world); } finally { store.saveFlushed = save; }
+  assert.equal(refused, 1, 'the rooms\' list was never written, so this did not test a failed write');
   assert.match(first.because, /could not be written/);
   assert.equal(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')), false, 'posts moved with no rooms to show them');
   const again = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
