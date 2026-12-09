@@ -58,7 +58,7 @@ test.before(async () => {
 });
 
 const say = async (who, task, text, screen = false) => {
-  const headers = { 'content-type': 'application/json', ...(screen ? { 'sec-fetch-site': 'same-origin', origin: base } : { 'x-kosmos-agent-token': tok[who] }) };
+  const headers = { 'content-type': 'application/json', ...(screen ? { 'sec-fetch-site': 'same-origin', origin: base } : who ? { 'x-kosmos-agent-token': tok[who] } : {}) };
   const r = await fetch(`${base}/api/project/${encodeURIComponent(projectId)}/task/${task}/message`, { method: 'POST', headers, body: JSON.stringify({ text }) });
   assert.equal(r.status, 200, `${who}'s note was refused: ${r.status}`);
   return (await r.json()).delivered;
@@ -83,7 +83,7 @@ test('two agents on one task stop waking each other past the pair limit; a third
   assert.equal(capped(over, 'bob'), true, 'the note past the limit still woke bob');
   const toBob = over.find((x) => x.agent === 'bob');
   assert.equal(toBob.state, 'could_not');
-  assert.match(toBob.because, new RegExp(`you and bob have written ${cap} notes on this task in the last hour, so bob was not told \\(the note is on the task for the person\\)`));
+  assert.match(toBob.because, new RegExp(`^bob was not told: you two have written more than ${cap} notes on this task in the last hour, so this one stays on the task for the person\\.`));
   const kept = require('./engine/taskchat').read(projectId, loopTask).filter((r) => r.kind === 'said' && r.text === 'still blocked, one more');
   assert.equal(kept.length, 1, 'the held note is not on the task');
   // The other way round too.
@@ -93,6 +93,9 @@ test('two agents on one task stop waking each other past the pair limit; a third
   // The person is never held, and the person's notes count for no pair.
   const person = await say(null, loopTask, 'from the person', true);
   assert.equal(capped(person, 'amy') || capped(person, 'bob'), false, 'the person was held');
+  // A sender nobody could name (no token, no screen) is no pair, so is not held either.
+  const unnamed = await say(null, loopTask, 'from a terminal');
+  assert.equal(capped(unnamed, 'amy') || capped(unnamed, 'bob'), false, 'a sender nobody could name was held');
   // Per task: the same two on another task still reach each other.
   assert.equal(capped(await say('amy', otherTask, 'on the other task'), 'bob'), false, 'the limit on one task held another');
 });
@@ -108,14 +111,17 @@ test('with the limit turned off, the pair is not held (the same setting as direc
   assert.equal(capped(await say('amy', loopTask, 'with the limit back on'), 'bob'), true, 'the limit did not come back');
 });
 
-test('pairSaidCount counts the two agents\' notes on that task only, and none of the person\'s', () => {
+test('pairSaidCounts counts each pair\'s agent notes on that task only, none of the person\'s or an unnamed sender\'s', () => {
   const since = Date.now() - limits.caps().windowMs;
-  const pair = tasks.pairSaidCount(projectId, loopTask, 'amy', 'bob', since);
+  const counts = tasks.pairSaidCounts(projectId, loopTask, 'amy', ['bob', 'cleo'], since);
   const rows = require('./engine/taskchat').read(projectId, loopTask).filter((r) => r.kind === 'said');
-  assert.equal(pair, rows.filter((r) => r.person !== true && (r.by === 'amy' || r.by === 'bob')).length);
+  const by = (n) => rows.filter((r) => r.person !== true && r.by === n).length;
+  assert.equal(counts.get('bob'), by('amy') + by('bob'));
+  assert.equal(counts.get('cleo'), by('amy') + by('cleo'));
   assert.ok(rows.some((r) => r.person === true), 'the fixture has no note from the person, so this proves nothing about them');
-  assert.equal(tasks.pairSaidCount(projectId, loopTask, 'amy', 'bob', Date.now() + 60000), 0, 'a note older than the window was counted');
-  assert.equal(tasks.pairSaidCount(projectId, loopTask, 'amy', '', since), 0);
+  assert.ok(rows.some((r) => r.person !== true && !r.by), 'the fixture has no unnamed note, so this proves nothing about one');
+  assert.equal(tasks.pairSaidCounts(projectId, loopTask, 'amy', ['bob'], Date.now() + 60000).get('bob'), 0, 'a note older than the window was counted');
+  assert.equal(tasks.pairSaidCounts(projectId, loopTask, '', ['bob'], since).get('bob'), 0, 'a sender with no name was counted');
 });
 
 test.after(() => { win32job.setRunner(null); try { server.close(); } catch { /* already down */ } });

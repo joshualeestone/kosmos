@@ -29,3 +29,14 @@ The person can raise it with the same setting.
 server.task-pair-cap-10598.test.js: pair held past the cap both ways; third assignee, the person and another task not
 held; limit off not held; pairSaidCount counts only the pair's agent notes in the window. Control: against main's
 server.js all three fail ("the note past the limit still woke bob").
+
+## Calls made during review (round 1)
+- Held notes keep counting. A pair that keeps writing stays held, and reopens an hour after its notes stop. The
+  direct messages differ (a refused message is never recorded, so it is not counted); here the note is recorded for
+  the person, and a loop that keeps going should stay stopped. That is the case the report describes.
+- Not built: a record of the hold that the screens show (one row per pair per window, as the direct messages' valve
+  row). That is the card's item 3 (a visible flag), dropped by Splinter 10:24. It would also need a new activity kind
+  on the board and on the iPhone (the phone's parity test compares every kind), so it would take a UI-line turn.
+  The held notes themselves are on the task. Reopen as its own card if the person needs to see the hold.
+- Names are matched by store key (store.safeKey), as the route matches agents, so a paneless agent's notes count.
+- The transcript is read once per note, before any delivery is awaited.
