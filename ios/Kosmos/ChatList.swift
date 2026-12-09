@@ -234,6 +234,17 @@ struct ChatList: UIViewRepresentable {
         var debugGraced = false   // kosmos#8442 review 3: whether a lapse check gave the stall grace during the sample scroll
         var debugMoves = 0                      // kosmos#9726: scrollViewDidScroll calls while the sample is watched
         var debugLowY: CGFloat = .greatestFiniteMagnitude   // kosmos#9726: the lowest offset y (the highest point) reached
+        // kosmos#9726 step 2: the person's-scroll events while the sample is watched, each "<what>@<ms since the scroll was
+        // asked for>", so a "window never opened, dragged false" failure tells an ask never seen, an ask let go before the
+        // first move, a first move read as the list's own or a finger's, and a window opened then closed apart.
+        var debugDragLog: [String] = []
+        var debugDragT0: CFTimeInterval = 0
+        var debugDragMoves = 0   // the moves logged: only the first few, the ones that can open the window
+        func debugDrag(_ what: String) {
+            let now = CACurrentMediaTime()
+            guard now < debugPinsUntil, debugDragT0 > 0, debugDragLog.count < 24 else { return }
+            debugDragLog.append("\(what)@\(Int(((now - debugDragT0) * 1000).rounded()))")
+        }
         func sampleA11yScroll(_ report: ((String) -> Void)?) {
             guard !ChatList.sampleA11yDone, let list else { return }
             ChatList.sampleA11yDone = true
@@ -259,6 +270,9 @@ struct ChatList: UIViewRepresentable {
             debugWindowOpened = false
             debugGraced = false
             debugPinsUntil = CACurrentMediaTime() + watch
+            debugDragLog = []
+            debugDragMoves = 0
+            debugDragT0 = CACurrentMediaTime()
             // Not list.accessibilityScroll(.up) itself: on the simulator with VoiceOver off it scrolls nothing (measured 11-09:
             // moved 0 on both arms). This is what that call does with VoiceOver on, through the list's own entry point: the
             // person is scrolling (personScrolls), then the scroll itself.
@@ -293,7 +307,7 @@ struct ChatList: UIViewRepresentable {
             ChatView.trace("uikit list: debug accessibility scroll up, from the end \(wasAtEnd)", ring: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in
                 guard let self, let list = self.list else { return }
-                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
             }
         }
 
@@ -549,6 +563,14 @@ struct ChatList: UIViewRepresentable {
             // kosmos#8221 slice 11: the first move of a scroll the person asked for without a finger opens its window, and
             // each later move keeps it open a little longer, so it closes only once the moves stop, however long they take.
             let fingerless = !(sv.isTracking || sv.isDragging || sv.isDecelerating)
+            #if DEBUG
+            // kosmos#9726 step 2: o the list's own write, f a finger's (tracking, dragging or decelerating), w a window already
+            // open, a an ask still waiting (this move opens the window), n no ask waiting.
+            if CACurrentMediaTime() < debugPinsUntil, debugDragMoves < 6 {
+                debugDragMoves += 1
+                debugDrag("mv:" + (own ? "o" : !fingerless ? "f" : fingerlessScrolling() ? "w" : CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk ? "a" : "n"))
+            }
+            #endif
             if !own, fingerless, !fingerlessScrolling(), CACurrentMediaTime() - personAskedAt < ChatList.personScrollAsk { personScrollOpened() }
             if !own, fingerlessScrolling() {
                 personUntil = max(personUntil, CACurrentMediaTime() + ChatList.personScrollQuiet)
@@ -602,12 +624,18 @@ struct ChatList: UIViewRepresentable {
             // scroll's first move, the ask is still there to open the next one.
             let asked = CACurrentMediaTime()
             personAskedAt = asked
+            #if DEBUG
+            debugDrag("ask")
+            #endif
             // An ask whose scroll never moves (an arrow key that only moves focus) is let go once its time is up. It counts as
             // the person's drag only once its scroll moves (personScrollOpened), so until then a scroll nobody asked for is
             // still not taken for the person's (slice 4).
             DispatchQueue.main.asyncAfter(deadline: .now() + ChatList.personScrollAsk + 0.05) { [weak self] in
                 guard let self, self.personAskedAt == asked else { return }
                 self.personAskedAt = 0
+                #if DEBUG
+                self.debugDrag("askgone")
+                #endif
             }
         }
         func personScrollOpened() {
@@ -617,6 +645,7 @@ struct ChatList: UIViewRepresentable {
             windowCount += 1
             #if DEBUG
             debugWindowOpened = true
+            debugDrag("open")
             #endif
             let window = windowCount
             lapseCheck(window, after: ChatList.personScrollQuiet + 0.05)
@@ -654,11 +683,19 @@ struct ChatList: UIViewRepresentable {
             personUntil = 0   // an ask made during the window is left to open the next one (its own timer lets it go)
             guard let list, !(list.isTracking || list.isDragging || list.isDecelerating) else { return }   // a finger took over: its end decides
             dragged = false
+            #if DEBUG
+            debugDrag("lapse")
+            #endif
             ChatView.trace("uikit list: a scroll with no end reported let go, at end \(atEnd) (\(geometry(list)))", ring: false)
             if !atEnd { place = top() }
             laidOut()
         }
-        func scrollViewWillBeginDragging(_ sv: UIScrollView) { dragged = true }
+        func scrollViewWillBeginDragging(_ sv: UIScrollView) {
+            dragged = true
+            #if DEBUG
+            debugDrag("finger")
+            #endif
+        }
         func scrollViewDidEndDecelerating(_ sv: UIScrollView) { scrolled(sv, how: "deceleration") }
         func scrollViewDidEndDragging(_ sv: UIScrollView, willDecelerate: Bool) { if !willDecelerate { scrolled(sv, how: "drag") } }
         func scrollViewDidEndScrollingAnimation(_ sv: UIScrollView) { scrolled(sv, how: "animation") }
@@ -675,6 +712,9 @@ struct ChatList: UIViewRepresentable {
             if !keep { personUntil = 0; personAskedAt = 0 }
             let byPerson = dragged, wasAtEnd = atEnd
             dragged = keep && fingerlessScrolling()   // a window still open keeps its drag; a pending ask has none yet
+            #if DEBUG
+            debugDrag("end:" + how.replacingOccurrences(of: " ", with: "-") + (keep ? ":kept" : "") + (dragged ? ":dragged" : ""))
+            #endif
             // kosmos#8221 slice 4 (CI runs 42533329564 to 42540464401): on a slow device, as a chat opens, an animated scroll
             // nobody asked for moved the list 50 pt up from its end, and the list stopped following the newest message, so the
             // keyboard covered it. A person's scroll comes with a drag, or through List.personScrolls (assistive technology, a
@@ -770,6 +810,9 @@ struct ChatList: UIViewRepresentable {
             personUntil = 0; personAskedAt = 0
             // A fling stopped that way never reports its end, so its drag would count for the next scroll nobody made.
             if !(list.isTracking || list.isDragging) { dragged = false }
+            #if DEBUG
+            debugDrag("newest")
+            #endif
             list.setNeedsLayout()
             if !(list.isTracking || list.isDragging) { pin() }
         }
@@ -805,6 +848,9 @@ struct ChatList: UIViewRepresentable {
             guard list.layoutAttributesForItem(at: ip) != nil else { ChatView.trace("uikit list: go to a row dropped, its place is not known", ring: false); return false }
             list.setContentOffset(list.contentOffset, animated: false)
             personUntil = 0; personAskedAt = 0; dragged = false
+            #if DEBUG
+            debugDrag("goto")
+            #endif
             // VoiceOver puts its focus on something on screen after the list moves under it; that is not the person moving,
             // so a focus within a second of a go-to is left alone, as after a jump to the newest (focusFollow). Not tried
             // with VoiceOver on.
@@ -1185,6 +1231,9 @@ struct ChatList: UIViewRepresentable {
                 // Review 2: writing the offset can end a fling or its bounce without the end being reported, which would
                 // leave the person's drag counted for the next scroll nobody made (as the fling stopped in updateUIView).
                 if !(list.isTracking || list.isDragging || list.isDecelerating) { dragged = false }
+                #if DEBUG
+                debugDrag("rowsabove")
+                #endif
             } else if pagesDropped, !atEnd, !shown.isEmpty, !shown.contains(where: kept.contains), !ChatList.sampleNoDropFix, let list {
                 // kosmos#8221 slice 14 (found in slice 7's review, round 3): the earlier pages were dropped with every row on
                 // screen in them, so no row is left to hold and the old offset would land the reader in an unrelated part of
@@ -1203,6 +1252,9 @@ struct ChatList: UIViewRepresentable {
                 pinning = false
                 readTop(list)
                 if !(list.isTracking || list.isDragging || list.isDecelerating) { dragged = false }
+                #if DEBUG
+                debugDrag("dropped")
+                #endif
                 ChatView.trace("uikit list: earlier pages dropped under the reader, put at the top of what remains (\(geometry(list)))", ring: false)
             }
             // kosmos#8221 slice 16: the chat holds its requests for earlier pages from the moment a page's rows land
