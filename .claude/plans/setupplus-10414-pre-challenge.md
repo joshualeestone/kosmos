@@ -32,3 +32,5 @@ PASSED, and web.pluslead-10414.test.js passed 2 of 2.
   in finally; the three-question CONTROL rules out a page that never loads.
 - [NIT] web/index.html guidedSetupOpen: "Loading the team..." shows for a moment before Settings. Left.
 - [NIT] No arm covers TC ordering when Kosmos+ is lost mid-flight. Left.
+
+Browser-check-surface note: render-marketplace-10403.js run on 7272b1bbc0 on this Mac ended 121 PASS, exit 0 (the gate flagged it for the plusLead token).
