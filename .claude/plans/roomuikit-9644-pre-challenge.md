@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomuikit-9644
-diff_hash: 914773aef3dbcd6806a02c28a6fcedc572780bb8fe9ababa6f19c40a70071654
+diff_hash: ca805dd15fb29a40bcb5e8f4b52142cf217823eab13481eb8e4a855762f69894
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-09T17:01:36Z
@@ -213,3 +213,5 @@ None.
 
 
 **Re-hashed 12-05 15:04 after a second TEST-ONLY change** (ios/KosmosUITests/RoomQuickSendsUITests.swift): the first time an agent's words read left of where they started, the quick-sends test keeps the screen, the element read (label and frame) and the tree. Its check is unchanged. Type-checked with the other UI tests against the simulator SDK; unrun. No app code changed.
+
+**Re-hashed 12-09 14:58 CST after a TEST-ONLY change** (ios/KosmosUITests/RoomListUITests.swift, 06ed098b47 and cfbc2c98f3). Run 48356467006 failed testRoomOnTheNewListReadsEarlierPagesInPlace on both tries, from the test. The slow swipes carried about 7 rows, so the recording shows post 101 passing between looks. And post 101, read at the top edge, had the earlier page land in place above it, where post 100 was not drawn. Now: held drags of a third of the list, and one short drag after 3 s to bring the row above 101 into view. One blind round (Sonnet): no BLOCKER. 1 WARNING: the extra drag might be what asks for the page. Answered in the test's comment from ChatList.readTop, which reports "at the top" only on a change, and a drag at the top does not change it. 3 NITs left as they are. No app code changed. Type-checked; run only on the hosted Macs.
