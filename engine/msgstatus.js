@@ -80,7 +80,8 @@ function status(id, o) {
   if (SEND_ID_RE.test(key)) {
     if (!(o && typeof o.asker === 'string')) return { found: false, because: 'a send id can only be checked by the agent that sent it' };
     let hit = null;
-    for (const r of rows) if (r && r.kind === 'message' && r.from === o.asker && r.send_id === key && typeof r.id === 'string') hit = r;
+    // kosmos#10591 slice 2: a group's send id is on its group row (its copies carry ids derived from it, never printed).
+    for (const r of rows) if (r && (r.kind === 'message' || r.kind === 'group') && r.from === o.asker && r.send_id === key && typeof r.id === 'string') hit = r;
     if (!hit) return { found: false, sendId: key, because: 'Kosmos has no message from you with send id ' + key + ', so it has not arrived (or is still being sent). Sending it again is safe' };
     sendId = key;
     key = hit.id;
@@ -93,9 +94,19 @@ function status(id, o) {
     try { n = (o && typeof o.sessionOf === 'function' && o.sessionOf(name)) || name; } catch { n = name; }
     return String(n == null ? '' : n).trim().toLowerCase();
   };
+  const asked = o && typeof o.asker === 'string';
+  /* kosmos#10591 slice 2: a group message is one `kind:'group'` row and one ordinary copy per agent, tagged with the
+     group's id. It is answered copy by copy, each read exactly as a direct message on its own, and, like one, only for
+     its sender, with the same refusal as a missing id. */
+  const grp = rows.find((r) => r && r.kind === 'group' && r.id === key);
+  if (grp) {
+    if (asked && o.asker !== grp.from) return { found: false, because: 'there is no direct message ' + key + ' sent by you' };
+    const copies = rows.filter((r) => r && r.kind === 'message' && r.group === key && typeof r.id === 'string' && typeof r.to === 'string');
+    return { found: true, group: true, id: key, ...(sendId ? { sendId } : {}), from: grp.from, at: grp.at,
+      copies: copies.map((c) => status(c.id, { ...o, rows })) };
+  }
   // A direct message only: a room post has many readers and its own answered/unanswered tracking (#4612).
   const msg = rows.find((r) => r && r.kind === 'message' && r.id === key && typeof r.to === 'string');
-  const asked = o && typeof o.asker === 'string';
   /* With an asker, only the sender is answered (every sentence is written to the sender), and with one refusal for
      "no such message" and "not yours", so an agent cannot tell another message's id from a missing one. */
   // Exactly: the asker is the caller's own session name, as a row's `from` is, so two names differing in case stay apart.
@@ -221,8 +232,17 @@ function status(id, o) {
 function sentence(s) {
   if (!s || s.found !== true) return (s && s.because) || 'we could not read that message';
   // kosmos#9637: asked by send id, the answer first says which message that is, so the agent can use its id after.
-  if (s.sendId) return 'Send id ' + s.sendId + ' is message ' + s.id + '. ' + sentenceOf(s);
-  return sentenceOf(s);
+  const said = s.group === true ? groupSentence(s) : sentenceOf(s);
+  if (s.sendId) return 'Send id ' + s.sendId + ' is message ' + s.id + '. ' + said;
+  return said;
+}
+/* kosmos#10591 slice 2: one line per copy, after a first line. The lines are joined with a line break, which both CLIs
+   print as separate lines (the bash CLI splits the JSON's \n). */
+function groupSentence(s) {
+  const copies = Array.isArray(s.copies) ? s.copies : [];
+  if (!copies.length) return 'Message ' + s.id + ' was sent to several agents, but Kosmos has no copy of it recorded for any of them.';
+  const lines = copies.map((c) => (c && c.found === true ? c.id + ': ' + sentenceOf(c) : 'one copy could not be read: ' + ((c && c.because) || 'no reason was given')));
+  return 'Message ' + s.id + ' went to ' + copies.length + (copies.length === 1 ? ' agent' : ' agents') + ' as one copy each, with its own id:\n' + lines.join('\n');
 }
 function sentenceOf(s) {
   const who = String(s.to).replace(/["\\]/g, '');   // the name as typed: never a quote or backslash in the sentence

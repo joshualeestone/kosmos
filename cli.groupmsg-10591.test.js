@@ -189,3 +189,31 @@ test('kosmos#10591: a stray comma around one name sends to that one agent, not a
     await runCli(['msg', 'leo, ', 'held'], envFor(port));
     assert.equal(seen[0].to, 'leo');
   }));
+
+/* kosmos#10591 slice 2: --status on a group id. The route answers with the engine's sentence (engine/msgstatus.js),
+   its lines joined by a line break, which JSON.stringify writes as \n; the CLI prints one line each. */
+test('kosmos#10591 slice 2: --status on a group id prints the board\'s lines one per copy', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard({ found: true, group: true, id: 'm40', from: 'leo', copies: [], sentence: 'Message m40 went to 2 agents as one copy each, with its own id:\nm41: mara started a turn after your message arrived (x) and finished it at y.\nm42: Message m42 has not been typed to kai (its record reads held).' }, async (port, seen) => {
+    const out = await runCli(['msg', '--status', 'm40'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.equal(seen[0].id, 'm40');
+    const said = out.stdout + out.stderr;
+    assert.match(said, /Message m40 went to 2 agents as one copy each, with its own id:\n\s*m41: mara started a turn .*\n\s*m42: Message m42 has not been typed to kai/);
+    assert.doesNotMatch(said, /\\n/);
+  }));
+
+test('kosmos#10591 slice 2 control: a one-line --status answer prints as before', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard({ found: true, id: 'm41', status: 'not_yet', sentence: 'mara has not started or finished a turn since your message arrived, so it has not read it yet.' }, async (port) => {
+    const out = await runCli(['msg', '--status', 'm41'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.equal((out.stdout + out.stderr).trim(), 'mara has not started or finished a turn since your message arrived, so it has not read it yet.');
+  }));
+
+test('kosmos#10591 slice 2: after a group send, the group\'s id is the one --status takes', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', ['mara: placed (m41)', 'raph: placed (m42)']), async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    const said = out.stdout + out.stderr;
+    assert.match(said, /kosmos msg --status m40 says later how each agent took it\./);
+    assert.doesNotMatch(said, /takes each agent's own id/);
+  }));

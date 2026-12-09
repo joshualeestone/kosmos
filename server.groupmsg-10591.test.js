@@ -177,3 +177,33 @@ test('kosmos#10591 CONTROL: with the wait off, the starting agent\'s copy is not
   const g = JSON.parse(r.raw).group;
   assert.equal(g.outcome, 'some', r.raw);
 });
+
+/* kosmos#10591 slice 2: the status route reads the whole message log (msgStatusReaders), so a group row and its copies
+   reach engine/msgstatus.js through the real route, by the group's id and by its send id. */
+async function postStatus(id) {
+  const res = await fetch(`${base}/api/msg/status`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': token },
+    body: JSON.stringify({ id }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+test('kosmos#10591 slice 2: --status on a group id, and on its send id, answers for each copy through the route', async () => {
+  worker('raph2'); recordRow('raph2', 60 * 60 * 1000);
+  roster.name = 'raph2'; roster.visibleAt = 0;
+  const sid = 'c'.repeat(32);
+  const r = await post({ to: ['mara', 'raph2'], text: 'the release is held', send_id: sid });
+  assert.equal(r.status, 200, r.raw);
+  const gid = JSON.parse(r.raw).group.id;
+  const byId = await postStatus(gid);
+  assert.equal(byId.status, 200);
+  assert.equal(byId.body.found, true, JSON.stringify(byId.body));
+  assert.equal(byId.body.group, true);
+  assert.deepEqual(byId.body.copies.map((c) => c.to).sort(), ['mara', 'raph2']);
+  assert.match(byId.body.sentence, new RegExp('^Message ' + gid + ' went to 2 agents as one copy each, with its own id:\\nm\\d+: .*\\nm\\d+: '));
+  const bySid = await postStatus(sid);
+  assert.equal(bySid.body.found, true, JSON.stringify(bySid.body));
+  assert.equal(bySid.body.id, gid);
+  assert.match(bySid.body.sentence, new RegExp('^Send id ' + sid + ' is message ' + gid + '\\. Message ' + gid + ' went to 2 agents'));
+});

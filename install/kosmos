@@ -3021,7 +3021,16 @@ _msg_status() {
   esac
   sentence=$(printf '%s' "$body" | sed -n 's/.*"sentence":"\([^"]*\)".*/\1/p')
   case "$body" in
-    *'"found":true'*) say "${sentence:-Kosmos answered, but not in a shape this command can read.}" ;;
+    *'"found":true'*)
+      # kosmos#10591 slice 2: a group message is answered in several lines, joined by the JSON's \n; the sentences
+      # carry no other backslash (engine/msgstatus.js).
+      if [ -z "$sentence" ]; then say "Kosmos answered, but not in a shape this command can read."; return; fi
+      local _sline
+      while IFS= read -r _sline; do [ -n "$_sline" ] && say "$_sline"; done <<KOSMOS_STATUS_LINES
+${sentence//\\n/
+}
+KOSMOS_STATUS_LINES
+      ;;
     *) say "${sentence:-Kosmos could not read that message.}"; token_refused_hint "$_tok" "$body"; exit 1 ;;
   esac
 }
@@ -3276,9 +3285,9 @@ cmd_msg() {
   [ "$no_reply" -eq 1 ] && _after="with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again."
   # kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
   local _sid_tail="so this computer cannot tell yet whether the message was delivered. Its send id is $_sid: kosmos msg --status $_sid says whether it arrived. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one."
-  # kosmos#10591: a group's copies each carry their own id, so --status cannot look it up by this send id; sending the
-  # same command again is what is safe (each agent keeps one copy).
-  [ "$_group" = 1 ] && _sid_tail="so this computer cannot tell yet which agents it reached. Sending the same command again is safe: each agent keeps one copy, unless Kosmos restarted while sending this one."
+  # kosmos#10591: a group's send id is on its group row, so --status finds the group by it (slice 2); sending the same
+  # command again is safe too (each agent keeps one copy).
+  [ "$_group" = 1 ] && _sid_tail="so this computer cannot tell yet which agents it reached. Its send id is $_sid: kosmos msg --status $_sid says which agents it reached. Sending the same command again is safe: each agent keeps one copy, unless Kosmos restarted while sending this one."
   if [ "$rc" -eq 28 ]; then
     if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
     else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi
@@ -3351,7 +3360,9 @@ ${_grep//\\n/
 }
 KOSMOS_GROUP_LINES
       [ -n "$_grep" ] || say "  (Kosmos answered, but its line for each agent could not be read: kosmos msg --status on each agent's id, or ask them.)"
-      case "$_grep" in *'(m'[0-9]*) say "kosmos msg --status takes each agent's own id, shown in parentheses above." ;; esac
+      # kosmos#10591 slice 2: the group's id answers for every copy; each agent's own id still answers for one.
+      if [ -n "$_gid" ]; then say "kosmos msg --status $_gid says later how each agent took it."
+      else case "$_grep" in *'(m'[0-9]*) say "kosmos msg --status takes each agent's own id, shown in parentheses above." ;; esac; fi
       case "$_gout" in
         all) exit 0 ;;
         maybe) say "Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own."; _keep_piped maybe; exit 3 ;;
