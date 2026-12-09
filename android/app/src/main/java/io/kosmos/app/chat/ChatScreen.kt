@@ -91,6 +91,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
@@ -1180,11 +1181,12 @@ private fun MessageRow(
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 // Said in the label above (on the words or the first card), so not read again.
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { }) }
+                    // The tag only lets a test find the cleared line; TalkBack is given nothing for it.
+                    modifier = Modifier.padding(top = 3.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { testTag = ChatFiles.timeLineTag }) }
                 // Said in the label too (the not-sent words and why), as the iPhone hides this line, so heard once.
                 r.notSent?.let { w ->
                     Text(w + (r.because?.let { ": $it" } ?: ""), color = p.secondary, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { })
+                        modifier = Modifier.padding(top = 2.dp, start = 6.dp, end = 6.dp).clearAndSetSemantics { testTag = ChatFiles.notSentLineTag })
                 }
             }
         }

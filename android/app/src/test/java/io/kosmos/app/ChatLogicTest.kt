@@ -416,6 +416,10 @@ class ChatLogicTest {
         assertEquals("Dana: He said \"ok.\" 1 file", Chat.filesRowSpoken(false, "Dana", null, "He said \"ok.\"", 1, null))
         assertEquals("You: Done. 1 file, not sent. Offline",
             Chat.filesRowSpoken(true, "Dana", null, "Done.", 1, "Not sent", "Offline"))
+        // A colon, semicolon or comma at the end takes no comma after it; blank not-sent words are not said (post-rebase 2).
+        assertEquals("Dana: Files below: 2 files", Chat.filesRowSpoken(false, "Dana", null, "Files below:", 2, null))
+        assertEquals("Dana: one; 1 file", Chat.filesRowSpoken(false, "Dana", null, "one;", 1, null))
+        assertEquals("You: 1 file", Chat.filesRowSpoken(true, "Dana", null, "", 1, "  ", "Offline"))
         // A table above the cards is read by its rows, the same words its bubble's label says (slice H).
         val table = "| a |\n|---|\n| 1 |"
         assertEquals("Dana: Table: a. a: 1, 1 file", Chat.filesRowSpoken(false, "Dana", null, table, 1, null))

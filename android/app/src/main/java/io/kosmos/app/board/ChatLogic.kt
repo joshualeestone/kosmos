@@ -1185,12 +1185,13 @@ object Chat {
                        because: String? = null): String {
         val words = spokenWords(text)
         var said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "") + ": "
-        // Words that end in a stop of their own take no comma after it (review 5).
+        // Words that end in a stop of their own, or in a colon, semicolon or comma, take no comma after it (reviews 5
+        // and post-rebase 2).
         val w = words.trim()
-        if (w.isNotEmpty()) said += if (endsInStop(w)) "$w " else "$w, "
+        if (w.isNotEmpty()) said += if (endsInStop(w) || w.last() in ":;,") "$w " else "$w, "
         said += if (count == 1) "1 file" else "$count files"
         val why = because?.trim()?.takeIf { it.isNotEmpty() }
-        notSent?.let { said += ", " + it.lowercase(java.util.Locale.ROOT) + (why?.let { b -> ". $b" } ?: "") }
+        notSent?.trim()?.takeIf { it.isNotEmpty() }?.let { said += ", " + it.lowercase(java.util.Locale.ROOT) + (why?.let { b -> ". $b" } ?: "") }
         return said
     }
 

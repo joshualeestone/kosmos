@@ -84,6 +84,14 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
   exactly the table test fails (no node says who), so the test sees this path. A NIT deferred: words ending in a colon
   get a comma after it ("Here you go:, 1 file"); TalkBack reads it as one pause.
 
+- **Post-rebase review, round 2 (2 WARNINGs, 1 CONVENTION, fixed):** the Compose test's time-line check could not
+  tell a cleared line from one never drawn, and nothing tested the not-sent line on screen. The two lines under the
+  cards now carry a test tag inside their cleared semantics (TalkBack is still given nothing for them), and the test
+  checks each is drawn and silent, plus a not-sent row whose reason is said once, in the label. The files-only case
+  asserts the exact first-card description. Negative control: with both lines left readable, exactly the three tests
+  that check them fail. Two NITs fixed: words ending in a colon, semicolon or comma take no comma after them, and blank
+  not-sent words are not said. Deferred: lowercasing the whole not-sent phrase (the iPhone's parity).
+
 ## Weakest part
 
 That TalkBack reads a Compose Text node with a contentDescription once and does not also read its text. The bubble read
