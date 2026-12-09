@@ -75,3 +75,10 @@ The pack index (whole pack per try) and folderBytes yielding.
 - [NIT] a 429 kept a manifest: FIXED, a 429 is a refusal.
 - [NIT] an unsavable count meant no ceiling: FIXED, given up (and a given-up part is skipped in memory, as its files may not go either).
 - [NIT] header wording: FIXED.
+
+## Review 6 (Sonnet): no BLOCKER
+- [WARNING] an unreadable kept manifest (EIO, EMFILE) was dropped with no notice: FIXED, counted as a failed send and kept; only ENOENT drops it.
+- [NIT] a give-up whose files could not be removed was sent again after a restart: FIXED, a recorded final is checked first.
+- [NIT] a lost-answer keep had no time on disk, so a restart sent early: FIXED, its time is kept.
+- [NIT] the 192 MiB read blocks the tick: LEFT, once per send, as the uploader's own copy.
+- [NIT] the 412 arm through the real uploader: already covered in backupsnapshot-handover-8710.test.js (second send, httpStatus 412).
