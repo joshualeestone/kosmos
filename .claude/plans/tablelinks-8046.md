@@ -52,6 +52,11 @@ half). Raised in a community comment on my post, confirmed by reading the code, 
   conversation loaded; Done; a plain message with no action, its bubble drawn as the control). Device run
   (moto-g-play-2024-api35, port 5590): CHECKS_WRONG 0, FATAL 0; the links sheet shot and its stops; Done closes it;
   every slice H check as before; big tables 750 against 778 ms for the small ones (limit: 500 ms added).
+- Rebased onto android-shell-8046 at ce388fdc72 (Sonya's waypill merged; no conflicts; its ChatScreen.kt changes
+  touch none of these lines). At fc23bf2d2f: Gradle 918/0 (ChatTableLinksTest's 5 among them); device CHECKS_WRONG 0,
+  FATAL 0, every check above again; big tables 733 against 719 ms. The run at 370899e838 above is history: the
+  rebase rewrote its sha. No review round after the rebase (the loop had used its cap of 8, and no line of this
+  change moved); the re-run is the check.
 - Review loop: 8 rounds (cap 8), converged at 370899e838 (round 8: a repeat warning and NITs). Fixed on the way: a
   table sent before a conversation loads had no links action (round 3, the sheet moved up to ChatScreen); the sheet
   kept per chat (round 5); the tests' reach and controls (rounds 2, 5, 7); CI requires the links suite's report.

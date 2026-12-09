@@ -1,8 +1,8 @@
 # tables-8046: Markdown tables and italics in the chat bubbles (kosmos#8046 slice H)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture's
-`tables`, `tablesending`, `bigtable` and `linkssheet` shows. Built at 370899e838 (tablelinks-8046, on
-android-shell-8046 at bd84aee1fa; Gradle 900/0, ChatTableLinksTest's 5 among them). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
+`tables`, `tablesending`, `bigtable` and `linkssheet` shows. Built at fc23bf2d2f (tablelinks-8046, on
+android-shell-8046 at ce388fdc72, Sonya's waypill; Gradle 918/0, ChatTableLinksTest's 5 among them). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
 (CHECKS_WRONG, a missing dump counted wrong).
 
 | Shot | What it shows |
@@ -23,9 +23,9 @@ Checks, all as expected (CHECKS_WRONG 0, FATAL EXCEPTION 0):
 - A table message still sending is one stop: its words are on the long-pressable row (on Compose's stand-in child of
   exactly the row's bounds, which TalkBack reads as the row's), and its words start with who ("You: ...", or
   "You, 4:02 AM: ..." once it has failed), as Kano's sending label does for a plain message.
-- Six maximum-size tables add nothing measurable to the first draw over the two small tables (750 against 778 ms,
-  fastest of three launches each; the check allows them to add at most 500 ms). Scrolling through them and back: 558
-  frames, 50th percentile 21 ms, 90th 38 ms. They hold about sixty links each, more than Android's 31 custom actions for one
+- Six maximum-size tables add 14 ms to the first draw over the two small tables (733 against 719 ms, fastest of three
+  launches each; the check allows them to add at most 500 ms). Scrolling through them and back: 557 frames, 50th
+  percentile 22 ms, 90th 34 ms. They hold about sixty links each, more than Android's 31 custom actions for one
   element (the run at 123d5fce3b crashed at exactly 32): since tablelinks-8046 they are one action, "Links in this
   message", whatever their number.
 - tablelinks-8046: the links sheet lists the table's links, each its own stop ("Open link 1 to x.example", "Open link
