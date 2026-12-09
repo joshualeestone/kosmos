@@ -29377,12 +29377,14 @@ function macNoticeRises(seen, agents) {
 }
 /* kosmos#10611 (Josh 12-09: a click should land where he talks to an agent OR a project): the board's own list of the
    project, needs-you and ready pushes it just sent (server.js, the Mac app's poll only). Each id new since the last
-   reading is one notice; the first reading after a load only records, as for direct messages. A poll with no list (an
-   older board) keeps the last ids. The target a click hands back: "project:<id>" for a project post, "needs:<session>" or
-   "ready:<session>" for an agent's. Never the bare session a direct message uses: the app names its notice by that string
-   (a needs-you notice would replace the agent's message notice) and reports it shown, which drops that agent's held
-   message pushes. One prefix per kind, so an agent's ready notice does not replace its needs-you one. Each part is cut
-   to 190 characters, so the whole stays within the 200 the app accepts. */
+   reading is one notice; the first reading after a load only records, as for direct messages. The list comes only once
+   the app has said its notice state (macNoticeUseQuery), so pushes in those first seconds are recorded without a
+   notice. A poll with no list (an older board) keeps the last ids. The target a click hands back: "project:<id>" for a
+   project post, "needs:<session>" or "ready:<session>" for an agent's (one with no agent opens its project). Never the
+   bare session a direct message uses: the app names its notice by that string (a needs-you notice would replace the
+   agent's message notice) and reports it shown, which drops that agent's held message pushes. One prefix per kind, so
+   an agent's ready notice does not replace its needs-you one. Each part is cut to 190 characters, so the whole stays
+   within the 200 the app accepts. */
 function macNoticeNew(seenIds, notices) {
   if (!Array.isArray(notices)) return { next: seenIds, fresh: [] };
   const kinds = ['posted', 'needs_you', 'ready'];
@@ -29404,7 +29406,7 @@ function macNoticeNew(seenIds, notices) {
 function macNoticeTargetOnScreen(target) {
   if (target.startsWith('project:')) {
     const panel = document.getElementById('panel-projects');
-    return URL_TAB === 'projects' && PJ_CURRENT === target.slice(8) && PJ_VIEW !== 'list' && !!(panel && !panel.hidden);
+    return URL_TAB === 'projects' && PJ_CURRENT === target.slice(8) && PJ_VIEW === 'one' && !!(panel && !panel.hidden);
   }
   const who = macNoticeAgentOf(target);
   return who ? macNoticeOnScreen(who) : false;

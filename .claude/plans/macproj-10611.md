@@ -53,3 +53,9 @@ project target opens the room. Each guard perturbed.
   there; it would show in the existing project-room browser checks, which call openProject the same way.
 - Accepted: the first list after a page load can come one poll late (the app's state answer), so a push in those
   seconds is recorded without a notice.
+
+## Review round 2 decisions
+- "On screen" for a project is the room itself (PJ_VIEW 'one'); its settings or a task page is not the room.
+- Deferred: a needs-you and a direct message from one agent both showing. A needs-you comes from the agent's status
+  report, not a message, so it does not raise the unread count; two notices appear only when the agent also sends a
+  message, which the phone shows as two pushes too.
