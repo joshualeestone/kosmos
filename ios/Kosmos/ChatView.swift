@@ -3500,7 +3500,7 @@ struct ChatBubble: View {
     // kosmos#7864: the preview card is inside this one element, so its address is a choice here too (Board.messageLinkChoices).
     private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(row.text, preview: row.preview) }
 
-    private var linkActions: some View { MessageLinksSheet.action(linkChoices, open: openLinks) }
+    private var linkActions: some View { MessageLinksSheet.action(linkChoices, open: openLinks, each: { openURL($0) }) }
 
     // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
     // a pending one too, review 2).
@@ -3545,15 +3545,22 @@ struct MessageLinksSheet: View {
     }
 
     // The one VoiceOver action, Board.linksActionName, on a message with any link. A @ViewBuilder of Buttons, as
-    // replyActions is, for .accessibilityActions.
-    @ViewBuilder static func action(_ choices: [Board.LinkChoice], open: (([Board.LinkChoice]) -> Void)?) -> some View {
-        if !choices.isEmpty, let open { Button(Board.linksActionName) { open(choices) } }
+    // replyActions is, for .accessibilityActions. Review 2: where no MessageLinksHost is above (a view added later, a
+    // preview), each link is its own action as before, opened with [each], so no link is ever left unreachable.
+    @ViewBuilder static func action(_ choices: [Board.LinkChoice], open: (([Board.LinkChoice]) -> Void)?,
+                                    each: @escaping (URL) -> Void) -> some View {
+        if let open {
+            if !choices.isEmpty { Button(Board.linksActionName) { open(choices) } }
+        } else {
+            ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { each(c.url) } }
+        }
     }
 }
 
 // A message the person sent from this chat, until the conversation holds the row the Mac kept for it.
 struct PendingBubble: View {
     @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's Links sheet
+    @Environment(\.openURL) private var openURL   // review 2: each link's own action where no Links sheet is above
     let item: Board.PendingSend
     let widthShare: CGFloat
     // The not-sent line as it reads now (it follows the agent's status, so a retry opens once it runs again).
@@ -3625,7 +3632,7 @@ struct PendingBubble: View {
         .accessibilityIdentifier("pending-send")
         .accessibilityAction { if item.failed && line.canRetry { retry() } }
         // kosmos#10605: its links too, as the sent bubble offers them (sending or failed, a link was not reachable at all).
-        .accessibilityActions { MessageLinksSheet.action(linkChoices, open: openLinks) }
+        .accessibilityActions { MessageLinksSheet.action(linkChoices, open: openLinks, each: { openURL($0) }) }
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
         .accessibilityActions { dropReplyAction }
@@ -3780,6 +3787,7 @@ struct MessageBody: View {
 // (FitWidth reads it only to size the bubble).
 struct MessageTableView: View {
     @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's or room's Links sheet
+    @Environment(\.openURL) private var openURL   // review 2: each link's own action where no Links sheet is above
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
     @Environment(\.legibilityWeight) private var legibility   // kosmos#9696: Bold Text draws every word heavier
     let table: Board.MessageTable
@@ -3820,7 +3828,7 @@ struct MessageTableView: View {
         // own, so the cells' links are offered here, as one action that opens the room's Links sheet (kosmos#10605: an
         // action per link put sixty ahead of everything else on a sixty-link table). A chat bubble ignores its children,
         // so there this is dropped and its own action (from the whole message) is the one heard.
-        .accessibilityActions { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks) }
+        .accessibilityActions { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks, each: { openURL($0) }) }
     }
 
     // kosmos#9696: each column's floor (Board.tableColumnFloors), its words measured in the fonts SwiftUI draws them in:

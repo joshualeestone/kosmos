@@ -95,6 +95,7 @@ struct TaskPageView: View {
             .navigationTitle("Task \(ref.number)")
             .navigationBarTitleDisplayMode(.inline)
             .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar
+            .messageLinksHost()   // kosmos#10605 review 2: a table in the task's detail opens its links in a Links sheet
             .background(subLink)
             .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) { Group { editSheet }.appTextSize() }
             .sheet(isPresented: Binding(get: { undoOpen }, set: { if !$0 { undoOpen = false; model.leaveUndo() } }), onDismiss: {

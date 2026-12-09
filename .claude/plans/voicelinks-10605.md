@@ -19,7 +19,8 @@ says so; match the Android final shape and wording.
    heading `Board.linksTitle` ("Links") and Done, each link its own button stop named "Open link 3 to x.example" with
    its full address as the value, showing host and address; a tap closes the sheet and opens the link. The keyboard
    goes first. ChatBubble, PendingBubble (sending or failed) and MessageTableView (a room post's table) use it. This is
-   the Android chat's final shape (kosmos#10608, tablelinks-8046).
+   the Android chat's final shape (kosmos#10608, tablelinks-8046). The task page hosts it too (a table in a task's
+   detail); anywhere with no host, each link stays its own action as before, so no link is left unreachable.
 3. LogicTests: the names (host and port), numbering across links and card, order, the card rule, a room table's
    names, the words, a 60-link table.
 
