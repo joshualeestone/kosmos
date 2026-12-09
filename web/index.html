@@ -45651,7 +45651,7 @@ const PLUS_GATE_JOIN_NOTE = 'If someone invited you and you do not have a Kosmos
    activeElement is only the fallback, which the radio-driven 'join' case does satisfy. A new sibling
    does not inherit the aria-modal focus guard by sitting beside one (see the updconfirm note). */
 let PLUS_GATE_OPENER = null;
-// kosmos#10537: what the Kosmos+ section last read from /api/remote (null until it has read): true when this computer
+// kosmos#10537: the newest /api/remote answer the Kosmos+ section painted (null until one): true when this computer
 // is already signed in, so the prompt's "I already have Kosmos+, sign in" would be false there.
 let PLUS_ENROLLED = null;
 function showPlusGate(kind, opener) {
@@ -61352,8 +61352,8 @@ async function paintPlus() {
   const epoch = (PLUS_EPOCH += 1);
   let r = null;
   try { r = await (await fetch('/api/remote', { cache: 'no-store' })).json(); } catch { r = null; }
-  if (r) PLUS_ENROLLED = r.enrolled === true;   // kosmos#10537: the Kosmos+ prompt reads it
   if (epoch !== PLUS_EPOCH) return;
+  if (r) PLUS_ENROLLED = r.enrolled === true;   // kosmos#10537: the Kosmos+ prompt reads it; only the newest answer
   // kosmos#7598: the account-only sign-up on this board's own coordinator (an unread answer keeps the last one).
   if (r && typeof r.signupUrl === 'string') PLUS_SIGNUP_URL = plusSignupUrl(r.signupUrl);
   /* #1615: gate the connected flow on `enrolled`, NOT `configured`. `configured` is
@@ -92724,7 +92724,7 @@ function plusGateSignIn() {
   hidePlusGate();
   fedPlusSignupGo();
   return fetch('/api/remote', { cache: 'no-store' }).then((res) => res.json()).catch(() => null)
-    .then((r) => { if (!r || r.enrolled !== true) plusSiEnter(); });
+    .then((r) => { if (r) PLUS_ENROLLED = r.enrolled === true; if (!r || r.enrolled !== true) plusSiEnter(); });
 }
 document.getElementById('plus-gate-signin').addEventListener('click', plusGateSignIn);
 (() => { const b = document.getElementById('plus-gate-modal'); if (b) b.addEventListener('click', (e) => { if (e.target === b) hidePlusGate(); }); })();

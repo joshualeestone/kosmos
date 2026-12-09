@@ -101,7 +101,8 @@ test('#10537: the prompt hides the sign-in when the Kosmos+ section last read th
     new Function('document', 'let PLUS_ENROLLED = ' + JSON.stringify(enrolled) + ';\n' + src + '\nshowPlusGate("join", null);')(document);
     assert.equal(e.row.hidden, hidden, 'enrolled ' + enrolled);
   }
-  assert.match(SCRIPT, /if \(r\) PLUS_ENROLLED = r\.enrolled === true;/);
+  // Written only after paintPlus's stale-answer check, so an older answer landing last cannot hide or show it wrongly.
+  assert.match(SCRIPT, /if \(epoch !== PLUS_EPOCH\) return;\n  if \(r\) PLUS_ENROLLED = r\.enrolled === true;/);
 });
 
 test('#10537: Tab from the sign-in wraps to Not now, and the sign-in is skipped while hidden', () => {
