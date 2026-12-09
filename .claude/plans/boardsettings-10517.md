@@ -7,3 +7,24 @@
 **Design:** the same `board` root as slice 1 (one data-root root, since two roots on one folder conflict), its `only` list built from the groups the words name (backupboard.rootFor(dataRoot, { rooms, settings })). Rejected: agent profiles, because each names its folder, provider account folders and this install's id, so a restored one is wrong on a new computer.
 
 Stacked on boardbackup-10517 (#10526); opened against main once that merges.
+
+
+## Review decisions after the rebase onto main (#10526 merged)
+Round 4 (opus, blind):
+- WARNING settings.json left the computer whole; only restore kept SETTINGS_KEYS. FIXED: the snapshot stores it with
+  SETTINGS_KEYS only (backupsnapshot keepKeys, set by backuptick for the board root), and restore still filters.
+  Tested on what left the computer (the sealed chunks opened as restore opens them), with a control: without the filter
+  the test fails on showDiagnostics.
+- WARNING a settings-only backup is refused whole by a Kosmos that already has rooms. DEFERRED, by design: rooms there
+  mean that Kosmos is in use (restoreworld's comment above finishBoard), and old settings are not put into a Kosmos in
+  use either. The reason given names the rooms, which is what it checked.
+- WARNING the left-out lines named rooms, direct messages and settings whatever the backup held. FIXED: backuptick's
+  boardWhat names only the groups in the root's list; tested for all three.
+- NIT the "no list of rooms" reason named settings even when none came back. FIXED: it names settings only when the
+  backup has some.
+- NIT two picture.* files inside one backup could both come back. Left: you.savePicture keeps one, so it needs a stray
+  file on the old computer.
+- NIT setupAssistant's "asked" comes back with it. Left: the person already answered that question; the restore keeps it.
+- NIT wordsNameSettings matches any line with "settings". Left: the same rule as rooms; the words are Kosmos's own.
+- CONVENTION this plan still listed instruction-adds as backed up. Review 1 removed it (backupboard.js, tested as
+  refused); this line records that.

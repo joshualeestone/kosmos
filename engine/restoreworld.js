@@ -495,7 +495,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
       const held = files.filter((rel) => !bb.directOnly(rel));
       left += held.length;
       files.splice(0, files.length, ...files.filter((rel) => bb.directOnly(rel)));
-      if (held.length) because = 'this backup holds no list of rooms, so only the direct messages and settings were restored';
+      if (held.length) because = 'this backup holds no list of rooms, so only the direct messages' + (files.some((rel) => bb.isSettings(rel)) ? ' and settings were' : ' were') + ' restored';
     }
   }
   const restoredHere = new Set();

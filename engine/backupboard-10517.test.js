@@ -115,7 +115,7 @@ async function backUp(a, { withBoard = true, maxText, fsDep, groups } = {}) {
     protect: [a.root], board: withBoard ? boardOf(a, groups) : null });
   const nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   const ctx = { ...pair, epoch: '1', period: PERIOD, snapshot: SNAP_ID };
-  const objects = new Map();
+  const objects = new Map(), sealed = new Map();   // sealed: chunk name -> object, to read what left the computer
   let n = 0, mkey = null;
   const r = await snap.takeSnapshot({ roots: built.roots, memberPk: member.pk, namingKey: nk, namingKeyId: backupkeys.namingKeyId(nk), deviceKey: dev.privateKey, ctx, proofKey: fmt.memberProofKey(member.sk) }, {
     now: () => NOW,
@@ -123,7 +123,7 @@ async function backUp(a, { withBoard = true, maxText, fsDep, groups } = {}) {
     ...(fsDep ? { fs: fsDep } : {}),
     uploadChunks: async (d, batch) => {
       const keys = new Map(), lockedUntil = new Map();
-      for (const { name, object } of batch) { n += 1; const k = `${pair.org}/${pair.member}/1/${PERIOD}/${String(n).padStart(64, '0')}`; objects.set(k, Buffer.from(object)); keys.set(name, k); lockedUntil.set(name, NOW + 40 * 86400000); }
+      for (const { name, object } of batch) { sealed.set(name, Buffer.from(object)); n += 1; const k = `${pair.org}/${pair.member}/1/${PERIOD}/${String(n).padStart(64, '0')}`; objects.set(k, Buffer.from(object)); keys.set(name, k); lockedUntil.set(name, NOW + 40 * 86400000); }
       return { ok: true, keys, lockedUntil, bucket: 'bucket/' };
     },
     uploadManifest: async (d, bytes) => { mkey = `${pair.org}/${pair.member}/1/${PERIOD}/${'f'.repeat(64)}`; objects.set(mkey, Buffer.from(bytes)); return { ok: true, key: mkey, lockedUntilMs: NOW + 40 * 86400000 }; },
@@ -144,7 +144,9 @@ async function backUp(a, { withBoard = true, maxText, fsDep, groups } = {}) {
     return b ? new Response(b, { status: 200 }) : new Response('', { status: 404 });
   };
   const personalbackup = { restoreRecord: () => ({ state: 'on', rec: { org: { id: pair.org }, world: 'w' } }) };
-  return { built, row, opts: { macRequest, fetch, personalbackup, base: worlds.baseRoot(process.env), maxTotalBytes: 2 ** 30 } };
+  // What left the computer, opened as restore opens it.
+  const stored = () => [...sealed].map(([name, object]) => fmt.openVerifiedChunk(member.sk, nk, name, object)).filter(Boolean).map((b) => b.toString('utf8'));
+  return { built, row, stored, opts: { macRequest, fetch, personalbackup, base: worlds.baseRoot(process.env), maxTotalBytes: 2 ** 30 } };
 }
 
 /* Computer B: the snapshot restored into a new Kosmos, and that Kosmos's rooms read back by the board's own modules. */
@@ -658,6 +660,27 @@ test('slice 2: the person\'s settings and picture come back on a second computer
     assert.equal(fs.existsSync(path.join(dataDir, n)), false, `${n} came back`);
   }
   assert.ok(fs.existsSync(path.join(dataDir, 'projects.json')), 'the rooms came back too');
+});
+
+test('slice 2: settings.json leaves the computer with the person\'s choices only (review 4)', async () => {
+  const a = withSettings(makeA());
+  const b = await backUp(a, { groups: { rooms: false, settings: true } });
+  const text = b.stored().join('\n');
+  assert.ok(text.includes('"timezone"') && text.includes('America/Chicago'), 'premise: the stored settings could be read back');
+  for (const k of ['showDiagnostics', 'tasksTabShown', 'laterMachineKey', 'updatedAt']) assert.ok(!text.includes(k), `${k} left the computer`);
+});
+
+test('slice 2: a left-out line names only what that backup holds (review 4)', () => {
+  const a = withSettings(makeA());
+  const said = (groups) => {
+    const bo = board.rootFor(a.root, groups);
+    const built = tick.rootsFor({ workersDir: a.roots.AGENT_WORKFORCE_WORKERS, projectsDir: a.roots.AGENT_WORKFORCE_PROJECTS, agents: [], projects: [],
+      protect: [a.root], board: { ...bo, cut: true } });
+    return (built.left.find((x) => /^some of /.test(x.what)) || {}).what;
+  };
+  assert.equal(said({ rooms: false, settings: true }), 'some of the settings');
+  assert.equal(said({ rooms: true, settings: false }), 'some of the rooms and direct messages');
+  assert.equal(said({ rooms: true, settings: true }), 'some of the rooms, direct messages and settings');
 });
 
 test('slice 2: each line brings only what it names', () => {

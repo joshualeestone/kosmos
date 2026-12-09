@@ -68,7 +68,7 @@ const FOLDERS = Object.freeze([
 ]);
 /* kosmos#10517 slice 2: the person's settings, read in #10517 for a secret (none is stored there by Kosmos; you.json and
    policy.json hold text the person typed, which the snapshot scans like any file). settings.json comes back with
-   SETTINGS_KEYS only. Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
+   SETTINGS_KEYS only, both when stored and when restored. Each is put back only into a Kosmos that does not have it yet. Considered and kept: limits.json
    with the brake off comes back off, the person's own choice; restored agents stay stopped until they are turned on.
    Left out (review 1): instruction-adds.json, which is not a setting: it holds proposals one agent wrote for another
    and an Undo copy of an agent's earlier instructions, keyed by agent name, so a new agent of the same name would
@@ -83,8 +83,9 @@ const SETTINGS_FILES = Object.freeze([
   'limits.json',            // usage limits (engine/limits.js)
 ]);
 const SETTINGS_FOLDERS = Object.freeze(['you-avatar']);   // the person's picture (engine/you.js AVATAR_DIR)
-/* settings.json comes back with only these keys (review 2: an allowlist, so a key added later for this computer's own
-   state never rides along): the person's choices POST /api/settings takes. Not showDiagnostics, which server.js keeps
+/* settings.json is stored with only these keys (backuptick's keepKeys; the rest never leaves this computer), and
+   restore takes only these again (review 2: an allowlist, so a key added later for this computer's own state never
+   rides along): the person's choices POST /api/settings takes. Not showDiagnostics, which server.js keeps
    as this computer's, nor tasksTabShown(At), the onboarding flag engine/tasks.js writes, nor updatedAt. */
 const SETTINGS_KEYS = Object.freeze(['timezone', 'autohandoff', 'setupAssistant', 'waitingBadge', 'yourDay', 'textSize']);
 function isSettings(rel) {
