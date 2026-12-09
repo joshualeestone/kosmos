@@ -3447,7 +3447,7 @@ function safeguardsMenu(tail) {
 const RATE_LIMIT_MARKERS = [
   /reached your .{0,40}limit/i,   // observed 2026-08-21
   /\/usage-credits\b/,            // observed 2026-08-21
-  /^[\s⎿]*You['’]ve hit your (?!fast limit).{0,40}limit/, // observed 2026-10-02 (#5029); anchored, see above
+  /^[\s⎿]*You(?:['’]ve hit your (?!fast limit).{0,40}limit|['’]re out of usage credits\b)/, // observed 2026-10-02 (#5029); credits: #5036, see below
 ];
 
 /* #5029 review 2: the 2026-10-02 sentence sits under ⎿, and so does every tool result, so a healthy agent that
@@ -3476,7 +3476,15 @@ if (!HIT_YOUR_LIMIT) throw new Error('status.js: no "hit your" marker in RATE_LI
    gets a column-0 row under a tool result when its turn ends, which is the turn-ends-on-a-tool-call residual above.
    What it must NOT take is the mid-turn spinner, which also uses the ✻ frame ("✻ Improvising… (35s · thought for 8s)"):
    a healthy agent that cats a capture mid-turn has that spinner right under the tool result. */
-const TURN_FOOTER = /^✻ (?:\S+ for \d[\d.dhms ]*(?: · |\s*$)|Waiting for \d+ .* to finish)/;
+/* kosmos#5036: and Claude Code's own auto-continue row, which takes the footer slot under a limit when it will resume by
+   itself: "⏺ Usage limit reached · continuing automatically at 3am · esc to cancel" (four fleet panes, live 2026-11-30, the
+   #9572 capture) and "∷ Usage limit reached · set to continue automatically at 6:02pm" (2.1.341, drawn by the real binary
+   against a fake API sending the vendor's rate-limit headers, 2026-12-09). With only the ✻ form, every such screen read
+   idle unless the bottom notice happened to wrap a "/usage-credits" onto its own line, which a team or credits account
+   never prints. The same gate now also admits "You're out of usage credits" (2.1.341's wording for the card's credits
+   case; its "team's shared budget" line is gone from that binary). Weakest premise: headers stand in for a real team
+   account; the renderer is real, the account state is not. */
+const TURN_FOOTER = /^(?:✻ (?:\S+ for \d[\d.dhms ]*(?: · |\s*$)|Waiting for \d+ .* to finish)|[∷⏺] Usage limit reached · (?:set to continue|continuing) automatically at )/;
 /* The index of the turn footer that makes rows[i] Claude Code's own limit row, or -1: the first non-blank column-0 row
    within six after it (#5029 review 7). Shared by limitMarkersFor and #5031's retireResetLimits so the two cannot
    disagree about which rows are the vendor's. */
