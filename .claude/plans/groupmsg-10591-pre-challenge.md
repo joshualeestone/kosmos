@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: groupmsg-10591
-diff_hash: dc5761a8225c43a356010954ca681ea5e09e43fa86d0fc2767e7ab1539536334
+diff_hash: 545ec82fea1d033e2e27f7c4543c50719579f0a8870e50cbf0557873406c7b51
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T16:18:50Z
-iterations: 14
+timestamp: 2026-12-09T16:53:11Z
+iterations: 15
 converged: true
 ---
 
@@ -158,6 +158,19 @@ being trusted; the controls are listed per iteration.
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0
 **Duplicates of prior findings:** 2 WARNINGs (group id and --status: resolved in iteration 5 by the CLI's per-agent --status line, slice 2 adds group --status; usage text: slice 3 per plan)
+**Converged** - no new actionable findings.
+
+#### Iteration 15 (after CI: windows shard 1 failed the file whose every test skips; e12489e135 lists cli.groupmsg-10591.test.js in ALL_SKIP_OK)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs after dedup, 2 NITs
+**Self-generated:** 0
+- [WARNING] install/kosmos --in-reply-to rebuild uses the raw comma string --> DEFERRED: the list-with---in-reply-to refusal runs first and its CLI test fails if that guard goes, so the rebuild never sees a list
+- [WARNING] engine/messages.js group row written before copies --> DEFERRED: the plan's record-what-was-asked call; slice 2a --status reads the copies' states, not row.to
+- [WARNING] server.js group refusal logged only with an agent token --> DEFERRED: an unattributed sender has no name to log the refusal under
+- [WARNING] install/kosmos sed parse of the group answer --> DEFERRED: names are JSON-escaped, so no line can forge the outcome key; effect bounded to the sender's own exit code (same class as ledger #6)
+- [CONVENTION] usage text --> duplicate of #9; [CONVENTION] proof file in diff --> by design
+- [NIT] fromPane unused in groupSend; [NIT] rowShaped does not check asked
+Validation 15 on e12489e135: 6517 pass, 0 fail.
 **Converged** - no new actionable findings.
 
 ### Final Ledger (deferrals and open items)
