@@ -1592,13 +1592,18 @@ do {
     check(Board.linkActionsAsList(many.count), "the 60-link table is one list action")
     check(many[6].listName == "7. site, s7.example", "a list row is its number, the link's own words and its site (words repeated on every row stay apart)")
     let issues = Board.messageLinkChoices("[#12](https://gh.example/i/12) [#13](https://gh.example/i/13) [the **full** plan](https://gh.example/p) https://gh.example/raw", preview: nil)
-    check(issues.map(\.listName) == ["1. #12, gh.example", "2. #13, gh.example", "3. the full plan, gh.example", "Open link 4 to gh.example"],
-          "links to one site are told apart by their words; a styled link's words are joined; a bare address keeps the action name")
+    check(issues.map(\.listName) == ["1. #12, gh.example", "2. #13, gh.example", "3. the full plan, gh.example", "4. gh.example/raw"],
+          "links to one site are told apart by their words; a styled link's words are joined; a bare address says its site and path")
     check(Board.messageLinkChoices("[the plan](https://gh.example/p)", preview: nil).map(\.listName) == ["the plan, gh.example"],
           "one link: its words, not numbered")
     check(Board.messageLinkChoices("[a](https://x.example/a) [com](https://x.example.com) [www.Y.example/](https://y.example)", preview: nil).map(\.listName)
-          == ["1. a, x.example", "2. com, x.example.com", "Open link 3 to y.example"],
+          == ["1. a, x.example", "2. com, x.example.com", "3. y.example"],
           "words that only end the address are words; the address itself (case, www. and a slash aside) is bare")
+    check(Board.linkPlace(URL(string: "https://www.GitHub.com/org/repo/issues/1234?x=1#y")!) == "github.com/org/repo/issues/1234",
+          "an address row: site and path, no scheme, www., query or fragment")
+    check(Board.linkPlace(URL(string: "https://gh.example/a-rather-long-organisation-name/a-rather-long-repository-name/issues/1234")!)
+          == "gh.example/\u{2026}/issues/1234", "a long address keeps its site and the last two parts of its path")
+    check(Board.linkPlace(URL(string: "http://localhost:4317/")!) == "localhost:4317", "CONTROL: a short address with a port is whole")
     check(issues.map(\.name) == ["Open link 1 to gh.example", "Open link 2 to gh.example", "Open link 3 to gh.example", "Open link 4 to gh.example"],
           "CONTROL: the action names are unchanged")
     check(Board.linkListActionName(60) == "Links in this message, 60", "the one action names how many links it opens")

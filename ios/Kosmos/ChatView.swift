@@ -3466,10 +3466,10 @@ struct ChatBubble: View {
         .accessibilityAction { if failed?.canRetry == true { sendAgain() } }
         // The board keeps the Mac's reason to the line's tooltip; here it is heard after the message.
         .accessibilityHint(failed?.because ?? "")
-        // kosmos#10605: Reply and the reactions first, then the links (Board.messageLinkChoices): each its own action up
-        // to Board.linkActionsMax, past that one action opening a list of them, so a long table of links does not bury Reply.
-        .accessibilityActions { replyActions }
+        // kosmos#10605: the links (Board.messageLinkChoices), then Reply and the reactions: each link its own action up to
+        // Board.linkActionsMax, past that one action opening a list of them, so a long table of links does not bury Reply.
         .modifier(MessageLinkActions(choices: Board.messageLinkChoices(row.text, preview: row.preview?.url)))
+        .accessibilityActions { replyActions }
     }
 
     // Reply and each reaction, as VoiceOver actions on the one element the bubble is.
@@ -3648,9 +3648,9 @@ struct PendingBubble: View {
         .accessibilityAction { if item.failed && line.canRetry { retry() } }
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
-        .accessibilityActions { dropReplyAction }
         // kosmos#10605: its links too, as a sent bubble offers them, so they open while it is sending or has failed.
         .modifier(MessageLinkActions(choices: Board.messageLinkChoices(words, preview: nil)))
+        .accessibilityActions { dropReplyAction }
     }
 
     @ViewBuilder private var menu: some View {

@@ -1974,9 +1974,11 @@ enum Board {
             }
             let bare = words.isEmpty || plain(words) == plain(url.absoluteString)
             let said = words.count > 80 ? String(words.prefix(80)) + "\u{2026}" : words
+            // A bare address is named by its site and path, so a table of addresses on one site differs row to row.
+            let place = linkPlace(url)
             // Numbered as the actions are, so rows whose words repeat (a table's "site" on every row) stay apart.
             let number = links.count > 1 ? "\(i + 1). " : ""
-            return LinkChoice(name: name, url: url, listName: bare ? name : number + said + ", " + (url.host ?? url.absoluteString))
+            return LinkChoice(name: name, url: url, listName: number + (bare ? place : said + ", " + (url.host ?? url.absoluteString)))
         }
         // Named from the address it opens, never from the page's own site name, which a page can make up.
         if let card = preview, !links.contains(where: { hostKey($0) == hostKey(card) }) {
@@ -1987,11 +1989,21 @@ enum Board {
     }
     // Whether they are one list action rather than an action each (the preview card counts as one of them).
     static func linkActionsAsList(_ count: Int) -> Bool { count > linkActionsMax }
+    // An address as a list row says it: its site and path, no scheme, www., query or trailing slash; past 60 characters
+    // the site, an ellipsis and the last two parts of the path ("github.com/\u{2026}/issues/1234").
+    static func linkPlace(_ url: URL) -> String {
+        var site = (url.host ?? "").lowercased()
+        if site.hasPrefix("www.") { site.removeFirst(4) }
+        if site.isEmpty { return url.absoluteString }
+        if let port = url.port { site += ":\(port)" }
+        let parts = url.path.split(separator: "/").map(String.init)
+        let full = ([site] + parts).joined(separator: "/")
+        if full.count <= 60 || parts.count <= 2 { return full }
+        return site + "/\u{2026}/" + parts.suffix(2).joined(separator: "/")
+    }
     // The one action that stands for them all past linkActionsMax.
     static func linkListActionName(_ count: Int) -> String { "Links in this message, \(count)" }
 
-    // One link split into runs by its styling counts once. Foundation's Markdown leaves addresses and link words
-    // unstyled today (measured), so no message reaches this yet; it holds if that changes.
     // Each link with the words it is written as (its runs joined), in order, as links(in:) counts them.
     static func linkWords(in text: AttributedString) -> [(url: URL, words: String)] {
         var out: [(url: URL, words: String)] = []
@@ -2005,6 +2017,8 @@ enum Board {
         }
         return out
     }
+    // One link split into runs by its styling counts once. Foundation's Markdown leaves addresses and link words
+    // unstyled today (measured), so no message reaches this yet; it holds if that changes.
     static func links(in text: AttributedString) -> [URL] {
         var out: [URL] = []
         var last: URL?
@@ -4414,7 +4428,7 @@ extension Board {
     // kosmos#9639 item 1, measured: a maximum-size table took about 470 ms to speak and 260 ms to draw, on every body
     // evaluation, because every cell went through messageText (0.26 ms each). The results depend only on the text, so
     // they are kept by text: a message's table pieces, its spoken label, and the drawn text of its cells and of every
-    // bubble (messageLinks reads it for each chat row's link actions). An entry's cost is its text's length in UTF-16
+    // bubble (messageLinkChoices reads it for each chat row's link actions). An entry's cost is its text's length in UTF-16
     // units times 20 plus 256 for the entry itself, a rough proxy for what the kept value and its key hold, so neither one
     // 10,000-character message nor thousands of short cells take much more memory than the limit says; NSCache treats the
     // limit as a hint and drops entries under memory pressure.

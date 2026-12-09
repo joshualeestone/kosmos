@@ -25,8 +25,12 @@ link as its own stop. A message still sending, or failed, offers its links the s
   common case does not gain a step.
 - The choices (names, numbering, preview dedupe) moved from ChatBubble into Board.messageLinkChoices, so LogicTests
   pin them on this Mac without a simulator; Board.linkActionsAsList decides actions versus list, so the boundary (3 and 4, the card counting) is tested too.
-- Reply and the reactions now come before the links in the actions, as the card asks. That holds for one or two links too, so
-  a single link is now after Reply and the reactions rather than first: the card's order, accepted for the common case.
+- The links stay first in the actions, as before this change (rejected: Reply first for every bubble, which pushed a
+  single link behind eight or more actions). Past three links they are one list action, so Reply is second, not 61st.
+- A link written as its bare address is named in the list by its site and path ("7. github.com/org/repo/issues/1234",
+  the middle of a long path shortened), so a table of bare addresses on one site still differs row to row.
+- The wiring no Board test can see (the chat's links host, the value carried into hosted cells, both bubbles' actions)
+  is checked against the source in LogicTests/room, as #9619 checks its table wiring.
 - A pending bubble's links come from the words shown (no preview: a pending send has none yet).
 
 ## Rejected

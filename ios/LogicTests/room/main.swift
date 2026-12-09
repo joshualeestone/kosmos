@@ -2441,6 +2441,13 @@ do {
     let chatSrc7 = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
     check(chatSrc7.contains("Board.tableSpoken(drawn, cell: { $0 })") && !chatSrc7.contains("Board.messageLinks($0)"),
           "#9619 review 7: the table reads each cell once (drawing, links and words from one reading)")
+    // kosmos#10605: the wiring the links list needs. Without the host or the value carried into hosted cells a bubble
+    // falls back to one action per link (60 actions for a 60-link table), which no Board test can see.
+    let listSrc10605 = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatList.swift"), encoding: .utf8)) ?? ""
+    check(chatSrc7.contains("        .messageLinksHost()"), "#10605: the chat hosts the links list")
+    check(listSrc10605.contains(".environment(\\.openMessageLinks, env.openMessageLinks)"), "#10605: hosted cells carry the links list")
+    check(chatSrc7.components(separatedBy: ".modifier(MessageLinkActions(choices: Board.messageLinkChoices(").count == 3,
+          "#10605: a sent bubble and a sending one both offer their links")
     let taskSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/TaskPageView.swift"), encoding: .utf8)) ?? ""
     check(taskSrc.contains("MessageBody(text: detail") && !taskSrc.contains("Text(Board.messageText(detail))"), "#9619 review 4: a task's detail draws tables")
     check(chatSource.contains("MessageTableView(table: t, format: prose"), "#9619 review 4: a table's cells use the bubble's prose reader (a room's mentions)")
