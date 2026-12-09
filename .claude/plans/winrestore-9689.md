@@ -42,3 +42,11 @@ object), is restored in a finally, the test is synchronous so nothing interleave
 It flagged two other spots in the file as Windows risks (fs.symlinkSync arms, a '/board/messages.jsonl' suffix).
 Measured instead of reasoned: the Windows run's log shows exactly one red arm in this file, the one fixed here; the
 symlink arms passed on the hosted runner. Not changed.
+
+#### Iteration 2 (Opus, blind, the tmux skip)
+The skip is legitimate and not the #8378 exception: a Windows board does call tmux (permgrow's tick, paneSession), finds
+none (Kosmos neither ships nor uses it there), and since #10529 the stderr is piped anyway. Taken:
+- [IMPORTANT] The new ALL_SKIP_OK entry sat between kosmos#10274's comment and its entry, so that comment read as this
+  file's. Moved above it.
+- [NIT] "a Windows board has no tmux" was loose: reworded to "finds no tmux when it asks (Kosmos neither ships nor uses
+  tmux there)", the same string in the test and in ALL_SKIP_OK (engine/windows-tests-1777 requires the match; 31 pass).
