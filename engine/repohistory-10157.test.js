@@ -30,7 +30,7 @@ function repo(rel, commits = 1) {
 function pushedTo(dir, name, ...branches) {
   const bare = path.join(BASE, 'remotes', name + '.git');
   fs.mkdirSync(path.dirname(bare), { recursive: true });
-  execFileSync('git', ['init', '-q', '--bare', bare]);
+  execFileSync('git', ['init', '-q', '--bare', bare], { env: ENV });
   git(dir, 'remote', 'add', 'origin', bare);
   git(dir, 'push', '-q', 'origin', ...(branches.length ? branches : ['main']));
   return bare;
