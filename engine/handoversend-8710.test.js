@@ -1029,3 +1029,45 @@ test('kosmos#8738 review 5: with no company readable, only a kept manifest a wee
     assert.deepEqual(fs.readdirSync(dir).sort(), ['send-hday.manifest', 'send-hday.resend.json', 'send-hwk.json']);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
+
+test('kosmos#8738 review 6: an unreadable kept manifest counts as a failed send; a recorded give-up is never sent again', async () => {
+  const w = world();
+  try {
+    let clock = 1000;
+    const p0 = part({ id: 'hio' }, 0);
+    let rowsNow = [p0];
+    let sends = 0;
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: rowsNow } }),
+      takeSnapshot: async () => ({ ok: false, grantSpent: true, because: 'no answer', resend: { bytes: Buffer.alloc(5000, 9), bucket: 'b/', chunks: [{ key: 'handover/org1/hio/c1', lockedUntilMs: null }] } }),
+      uploadManifest: async () => { sends++; return { ok: false, because: 'S3 did not answer' }; } });
+    const st = hs.newSendState();
+    await hs.tick(st, d);
+    rowsNow = [Object.assign({}, p0, { state: 'packed' })];
+    const dir = path.join(w.base, 'data', 'handover');
+    const m = path.join(dir, 'send-hio.manifest');
+    const saved = fs.readFileSync(m);
+    fs.rmSync(m); fs.mkdirSync(m);   // there, but unreadable as a file (EISDIR)
+    await hs.tick(st, d);
+    assert.equal(sends, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'send-hio.resend.json'), 'utf8')).tries, 1, 'counted, and kept');
+    fs.rmSync(m, { recursive: true }); fs.writeFileSync(m, saved);
+    clock += hs.SOFT_RETRY_MS + 1;
+    await hs.tick(st, d);
+    assert.equal(sends, 1, 'readable again: sent');
+    // CONTROL: a file that is gone drops the record, and nothing is counted or sent.
+    fs.rmSync(m);
+    clock += hs.SOFT_RETRY_MS + 1;
+    await hs.tick(st, d);
+    assert.equal(sends, 1);
+    assert.equal(fs.existsSync(path.join(dir, 'send-hio.resend.json')), false);
+    // A give-up on record (its files left behind): after a restart, not sent again.
+    fs.writeFileSync(m, saved);
+    fs.writeFileSync(path.join(dir, 'send-hio.resend.json'), JSON.stringify({ key: `${p0.seal_pub}|Ledger`, org: 'org1', bucket: 'b/', chunks: [{ key: 'handover/org1/hio/c1', lockedUntilMs: null }], tries: 2 }));
+    fs.writeFileSync(path.join(dir, 'send-hio.json'), JSON.stringify({ key: `${p0.seal_pub}|Ledger`, final: 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one', stopped: true }));
+    const fresh = hs.newSendState();
+    clock += hs.SOFT_RETRY_MS + 1;
+    await hs.tick(fresh, d);
+    assert.equal(sends, 1);
+    assert.match(hs.notice(fresh).stopped, /last part of the pack could not be sent/);
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
