@@ -28,3 +28,21 @@ birthLine/autoLine, policy.blockBody and stackedBody) between the real markers. 
 re-dated policy in both shapes, an older mark); the fourth (a date in the policy's own words is still named) is a
 control that passes on both. Neighbours pass: instructionreread, instructionreread-changes-7149, orgenroll-print-5532,
 defaults, engine.reachable, node-platform-10135, the doctrine and policy tests, and the three tree guards.
+
+#### Iteration 1 (Opus, blind, whole branch)
+- [IMPORTANT, fixed] The rules filter dropped every line starting with the frame prefix, so words a person typed into
+  that comment (doctrine.js FRAME_TAILS / isKosmosFrame exist for exactly that) went unnamed. Now a frame line is
+  masked only when doctrine.isKosmosFrame says Kosmos wrote it word for word but its date (newly exported); any other
+  line counts. Kosmos's own wording changes between frames (birth to refresh) stay masked.
+- [IMPORTANT, fixed] The policy regex ran over the whole block, so a provenance-shaped line in the policy's own words
+  had its date masked. Now only the first non-empty line under a ## or ### heading is masked: the provenance line in
+  both blockBody and stackedBody.
+- Checked fine: the regex matches every real fromLine output (continuation, unknown date, commas, a source containing
+  "fetched", the undated company line); CRLF; the heading fallback; the older-mark fallback cannot hide a change and
+  markRead writes the new prints; no other section writes a computed date (projects blockBody's until is a stored ISO
+  date, you, reports, connections, dmfiles, communityblock, personlanguage, messages); nothing else reads printOf or
+  the marks file.
+- [NIT, accepted] When a real change elsewhere is noticed, the changes file can still quote a re-dated line (the saved
+  copy keeps the old date); it sends no notice by itself.
+- Tests: two review tests added (typed words in the frame; a provenance-shaped policy line, both shapes). 6/6, with
+  instructionreread, changes-7149, orgenroll-print-5532, engine.reachable and the doctrine tests green.

@@ -884,15 +884,28 @@ function blockOf(text, section) {
    words do not: the working rules' opening frame ("Kosmos added the working rules below on 9 Dec 2026, ...", doctrine.js)
    and a policy's provenance ("Added by the person you work for on 2026-12-09." or "From X, fetched 2026-12-09.",
    policy.js fromLine; re-saving the same words moves it). A notice for that alone cost an agent a whole turn to find
-   nothing. The print leaves out those dates only, so such a refresh is unchanged and owes no notice; any other byte,
-   a date in the policy's own words included, still counts. */
-const DOCTRINE_FRAME_PREFIX = '<!-- Kosmos added the working rules below on ';
-const POLICY_PROVENANCE = /^(Added by the person you work for on |From [^\n]*, fetched )(?:\d{4}-\d{2}-\d{2}|an unknown date)\./gm;
+   nothing. The print masks those dates only, so such a refresh is unchanged and owes no notice; any other byte, a date
+   in the policy's own words included, still counts. */
+/* Review 1: a rules frame line is masked only when it is one Kosmos wrote, word for word but its date
+   (doctrine.isKosmosFrame, which the rules refresh trusts the same way), so words a person typed into the comment
+   still count; and in a policy only the provenance line Kosmos writes (the first line under the block's heading, or under each policy's
+   own ### heading when several are stacked), never a line of the same shape in the policy's own words. */
+const POLICY_PROVENANCE = /^(Added by the person you work for on |From .*, fetched )(?:\d{4}-\d{2}-\d{2}|an unknown date)\./;
 function withoutDates(t, sec) {
-  const s = String(t).replace(/\r\n?/g, '\n');
-  if (sec === 'rules') return s.split('\n').filter((line) => !line.startsWith(DOCTRINE_FRAME_PREFIX)).join('\n');
-  if (sec === 'policy') return s.replace(POLICY_PROVENANCE, '$1<date>.');
-  return s;
+  const lines = String(t).replace(/\r\n?/g, '\n').split('\n');
+  if (sec === 'rules') {
+    let isFrame = () => false;
+    try { isFrame = require('./doctrine').isKosmosFrame; } catch { /* unreadable: every frame line counts, as before */ }
+    return lines.map((line) => (isFrame(line) ? '<!-- Kosmos frame -->' : line)).join('\n');
+  }
+  if (sec !== 'policy') return lines.join('\n');
+  let afterHeading = false;
+  return lines.map((line) => {
+    if (/^#{2,3} /.test(line)) { afterHeading = true; return line; }
+    if (!afterHeading || !line.trim()) return line;
+    afterHeading = false;
+    return line.replace(POLICY_PROVENANCE, '$1<date>.');
+  }).join('\n');
 }
 /* `raw` (kosmos#10630): the print as it was before, dates and all, which marks written by an older Kosmos hold. */
 function printOf(text, sec, raw = false) {
