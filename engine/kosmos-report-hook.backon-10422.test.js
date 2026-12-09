@@ -158,3 +158,22 @@ test('kosmos#10422: when the missed startup summary (#9601) is said at the same 
   assert.equal(second.additionalContext, hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE);
   assert.equal(marked(dir), false);
 });
+
+/* kosmos#10627: the mark names the session on line 1 and says why on line 2, so the board can tell a restart's
+   "could not be reached" from a refusal; the hook's own back-on check still reads line 1. */
+test('kosmos#10627: an unreachable board marks "unreachable", a refusal "refused"; line 1 is the session', async () => {
+  const body = (dir) => fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff'))), 'utf8');
+  const down = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', down, DOWN, 'startup', 'sess-down');
+  assert.equal(body(down), 'sess-down\nunreachable');
+  const REFUSE = async (u) => (String(u).includes('/api/report') ? reply('{"recorded":false,"because":"no such agent"}', 403) : reply('', 204));
+  const refused = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  const said = told(await run('SessionStart', refused, REFUSE, 'startup', 'sess-ref'));
+  assert.ok(said && /reporting is OFF/.test(said.additionalContext), 'premise: the refusal said OFF: ' + JSON.stringify(said));
+  assert.equal(body(refused), 'sess-ref\nrefused');
+  // The back-on check reads line 1: the same session is told reporting is on; another session drops it unsaid.
+  const h = told(await run('UserPromptSubmit', down, UP, undefined, 'sess-down'));
+  assert.ok(h && h.additionalContext.endsWith(hook.BACK_ON_SENTENCE), 'the same session was not told reporting is on');
+  await run('UserPromptSubmit', refused, UP, undefined, 'sess-other');
+  assert.equal(marked(refused), false, 'another session\'s prompt left the mark');
+});

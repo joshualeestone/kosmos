@@ -168,30 +168,51 @@ test('kosmos#10422 END TO END: the card shows the fallback from the hook\'s OFF 
   }
 });
 
-/* kosmos#10627: after a computer restart the sessions start before the board, so each run's mark predates this board. */
+/* kosmos#10627: after a computer restart the sessions start before the board, so each was told the board could not be
+   reached, and its mark predates this board. */
 const ss = require('./win32streamstate');
 const { spawnSync } = require('node:child_process');
-const runRecord = (name, pid, startedAtMs) => {
+const runRecord = (name, pid, startedAtMs, sessionId) => {
   fs.mkdirSync(path.dirname(ss.statePath(name)), { recursive: true });
-  fs.writeFileSync(ss.statePath(name), JSON.stringify({ v: 1, state: 'idle', pid, sessionId: 'sess-' + name, startedAt: new Date(startedAtMs).toISOString() }));
+  fs.writeFileSync(ss.statePath(name), JSON.stringify({ v: 1, state: 'idle', pid, sessionId: sessionId || ('sess-' + name), startedAt: new Date(startedAtMs).toISOString() }));
 };
-const beforeBoard = (dir, token) => { const t = (Date.now() - process.uptime() * 1000 - 60000) / 1000; fs.utimesSync(hook.reportOffMarkFor(token, dir), t, t); };
-const deadPid = () => { const r = spawnSync(process.execPath, ['-e', '0']); assert.ok(Number.isInteger(r.pid), 'premise: a child ran'); return r.pid; };
+const markAs = (dir, run, body) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(hook.reportOffMarkFor(run.token, dir), body); };
+const unreachable = (dir, run) => markAs(dir, run, 'sess-' + run.name + '\nunreachable');
+const beforeBoard = (dir, run) => { const t = (Date.now() - process.uptime() * 1000 - 60000) / 1000; fs.utimesSync(hook.reportOffMarkFor(run.token, dir), t, t); };
+const deadPid = () => {
+  const r = spawnSync(process.execPath, ['-e', '0']);
+  assert.ok(Number.isInteger(r.pid) && !ss.processAlive(r.pid), 'premise: a pid with no process');
+  return r.pid;
+};
 
-test('kosmos#10627: a mark from before this board on a run that is up no longer reads Not reporting; CONTROLS keep it', () => {
+test('kosmos#10627: a restart leftover (unreachable, before this board, this session, alive) no longer reads Not reporting', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
-  const up = launched(); markIn(dir, up.token); beforeBoard(dir, up.token);
+  const up = launched(); unreachable(dir, up); beforeBoard(dir, up);
   assert.deepEqual(status.reportsOffFields(up.name, NONE, dir), { reportsOff: true }, 'premise: no run record, still marked');
   runRecord(up.name, process.pid, Date.now());
   assert.deepEqual(status.reportsOffFields(up.name, NONE, dir), {}, 'a restart\'s leftover mark on a live run still reads Not reporting');
-  // CONTROL: the same run, its mark written since this board started (the board really could not be reached since).
-  const fresh = launched(); markIn(dir, fresh.token); runRecord(fresh.name, process.pid, Date.now());
-  assert.deepEqual(status.reportsOffFields(fresh.name, NONE, dir), { reportsOff: true }, 'a mark written since this board started was cleared');
-  // CONTROL: the run's process is gone.
-  const dead = launched(); markIn(dir, dead.token); beforeBoard(dir, dead.token); runRecord(dead.name, deadPid(), Date.now());
+});
+
+test('kosmos#10627 CONTROLS: each condition missing keeps Not reporting', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const fresh = launched(); unreachable(dir, fresh); runRecord(fresh.name, process.pid, Date.now());
+  assert.deepEqual(status.reportsOffFields(fresh.name, NONE, dir), { reportsOff: true }, 'a mark written since this board began answering was cleared');
+  const refused = launched(); markAs(dir, refused, 'sess-' + refused.name + '\nrefused'); beforeBoard(dir, refused); runRecord(refused.name, process.pid, Date.now());
+  assert.deepEqual(status.reportsOffFields(refused.name, NONE, dir), { reportsOff: true }, 'a refusal was cleared');
+  const old = launched(); markAs(dir, old, 'sess-' + old.name); beforeBoard(dir, old); runRecord(old.name, process.pid, Date.now());
+  assert.deepEqual(status.reportsOffFields(old.name, NONE, dir), { reportsOff: true }, 'a mark that says no reason was cleared');
+  const other = launched(); unreachable(dir, other); beforeBoard(dir, other); runRecord(other.name, process.pid, Date.now(), 'another-session');
+  assert.deepEqual(status.reportsOffFields(other.name, NONE, dir), { reportsOff: true }, 'another session\'s record cleared it');
+  const dead = launched(); unreachable(dir, dead); beforeBoard(dir, dead); runRecord(dead.name, deadPid(), Date.now());
   assert.deepEqual(status.reportsOffFields(dead.name, NONE, dir), { reportsOff: true }, 'a dead run was read as up');
-  // CONTROL: a record from before this computer started, whose process number is now someone else's.
-  const stale = launched(); markIn(dir, stale.token); beforeBoard(dir, stale.token);
-  runRecord(stale.name, process.pid, Date.now() - os.uptime() * 1000 - 3600000);
-  assert.deepEqual(status.reportsOffFields(stale.name, NONE, dir), { reportsOff: true }, 'a record from before the restart was read as up');
+  const stale = launched(); unreachable(dir, stale); beforeBoard(dir, stale); runRecord(stale.name, process.pid, Date.now() - os.uptime() * 1000 - 3600000);
+  assert.deepEqual(status.reportsOffFields(stale.name, NONE, dir), { reportsOff: true }, 'a record from before this computer started was read as up');
+});
+
+test('kosmos#10627: a mark written after the process started but before the board listened is a leftover too', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  const gap = launched(); unreachable(dir, gap); runRecord(gap.name, process.pid, Date.now());
+  assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), { reportsOff: true }, 'premise: before listening is known, the process start is the line');
+  status.noteBoardListening(Date.now() + 60000);
+  assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), {}, 'a mark from before the board listened still reads Not reporting');
 });

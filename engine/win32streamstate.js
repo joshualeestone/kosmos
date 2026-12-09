@@ -712,6 +712,15 @@ function stateFor(name, live, nowMs, opts) {
  * a session appearing in `agents --json`. Only the pid and id are exposed; the
  * busy/idle token stays `stateFor`'s to interpret.
  */
+/* kosmos#10627: { pid, sessionId, startedAt (ms) } from the agent's state file in one read, or null when any is missing. */
+function runRecord(name) {
+  let rec;
+  try { rec = JSON.parse(fs.readFileSync(statePath(name), 'utf8')); } catch { return null; }
+  if (!rec || typeof rec !== 'object' || rec.v !== STATE_FILE_VERSION) return null;
+  const startedAtMs = Date.parse(rec.startedAt);
+  if (!Number.isInteger(rec.pid) || typeof rec.sessionId !== 'string' || !rec.sessionId || !Number.isFinite(startedAtMs)) return null;
+  return { pid: rec.pid, sessionId: rec.sessionId, startedAt: startedAtMs };
+}
 function liveIdentity(name) {
   let rec;
   try { rec = JSON.parse(fs.readFileSync(statePath(name), 'utf8')); } catch { return null; }
@@ -1402,4 +1411,4 @@ function publisher(name, opts) {
   };
 }
 
-module.exports = { statePath /* kosmos#9087 */, processAlive /* kosmos#10627 */, restartWhy, restartedFor, exitCodeText, RESTART_TEXT_MAX, limitAfterEvent, startedAt, STEP_CLOCK_MS, START_DEADLINE_MS, LOST_WINDOW_MS, REPORT_HOLD_MS, MSGS_MAX, TRACE_MAX, traceFor, traceShapeOf, tracePath, unstartedFor, BUSY, IDLE, STREAM_IDLE, STATE_FILE_VERSION, lineReader, parseEvent, publisher, stateFor, turnFor, liveIdentity, liveNames, isLimitToken, isAuthToken, isStreamIdleToken, streamIdleToken, streamIdleSince, usageOfEvent, claudeAccountDirFor };
+module.exports = { statePath /* kosmos#9087 */, processAlive /* kosmos#10627 */, runRecord /* kosmos#10627 */, restartWhy, restartedFor, exitCodeText, RESTART_TEXT_MAX, limitAfterEvent, startedAt, STEP_CLOCK_MS, START_DEADLINE_MS, LOST_WINDOW_MS, REPORT_HOLD_MS, MSGS_MAX, TRACE_MAX, traceFor, traceShapeOf, tracePath, unstartedFor, BUSY, IDLE, STREAM_IDLE, STATE_FILE_VERSION, lineReader, parseEvent, publisher, stateFor, turnFor, liveIdentity, liveNames, isLimitToken, isAuthToken, isStreamIdleToken, streamIdleToken, streamIdleSince, usageOfEvent, claudeAccountDirFor };

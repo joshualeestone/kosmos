@@ -8,26 +8,31 @@ restart, so the report hook tells each at its start that reporting is off and wr
 report from that run clears it, and an idle agent sends none.
 
 **Change:**
-- `engine/status.js`: `BOARD_STARTED_MS` (this board's process start) and `runUpSinceBoot(name)`. A mark written BEFORE
-  this board started, on a run whose supervisor record (`win32streamstate`: `liveIdentity` pid, `startedAt`) names a
-  process that is alive and began since this computer started, no longer marks the card. The card then shows its
-  ordinary idle reading.
-- `engine/win32streamstate.js`: exports `processAlive` (it already existed).
+- `engine/kosmos-report-hook.js`: the mark keeps the session on line 1 and adds why on line 2: `unreachable` (no answer
+  from the board) or `refused` (an answer that did not record). The hook's own back-on check reads line 1.
+- `engine/status.js`: `restartLeftover` clears the card's reporting-off reading only when ALL hold: line 2 is
+  `unreachable`; the mark is older than when this board began answering (`noteBoardListening`, called from server.js's
+  `listening` handler; the process start until then); the supervisor's state record (`win32streamstate.runRecord`) names
+  the same session as line 1; that process is alive; and it began since this computer started.
+- `engine/win32streamstate.js`: `runRecord` (pid, session, start in one read) and `processAlive` exported.
 
 **Rejected:** typing "are you there" into each session at board start (the card's literal ask): one model turn per
 agent per restart, written into every conversation, can cut into a queued task, and a non-Claude runner may not answer.
 The board needs to know the run is up, not to start a conversation; the supervisor already records that.
 
-**Kept "Not reporting":** a mark written since this board started (the board really was unreachable for that run); a
-run whose process is gone; a record from before this computer started (its process number can be reused); no record.
+**Kept "Not reporting":** a refusal (the board answered and did not record, which a restart does not fix); a mark
+written since this board began answering; another session's record; a dead process; a record that began before this
+computer's boot line; a mark with no reason (written by an older hook); no record.
 
-**Weakest premise:** the board's process start stands for "board start". A board restarted while the computer stays up
-also clears marks from before it, which is right when the run is up (it reports at its next turn) but also hides a run
-whose hook still cannot reach this board for another reason until its next turn tries. **What would change my mind:**
-a hook that keeps failing to reach a board that is up.
+**Weakest premise:** the boot line is `os.uptime()`, which on Windows counts from the last full boot (Fast Startup skips
+it) and moves with a clock step, as `liveNames` already says. The session match carries most of the weight there: a
+leftover record names its old session. **What would change my mind:** a supervisor that relaunches with the same
+session id (`--resume`) before it rewrites the state record, leaving an old pid under the current session's id.
 
-**Tests:** `engine/reportsoff.win32-10422.test.js`: the leftover mark on a live run is cleared, and four controls keep it
-(no record, a mark since board start, a dead process, a record from before boot). Each condition removed reds its
-control (measured). The 32 test files naming reportsOff, win32streamstate or liveIdentity: 549 pass, 0 fail.
+**Tests:** `engine/reportsoff.win32-10422.test.js`: the leftover is cleared; six controls keep it (a mark since the board
+began answering, a refusal, no reason, another session, a dead process, a record from before boot); a mark written after
+the process started but before the board listened is cleared. `engine/kosmos-report-hook.backon-10422.test.js`: the
+hook writes `unreachable` and `refused` with the session on line 1, and its back-on check still reads line 1. Removing
+the reason check, the session check, the listening time, or the line-1 read each reds a test (measured).
 
 **Windows:** an engine change read on Windows cards; told to Homer.

@@ -975,7 +975,10 @@ async function main(io) {
     /* kosmos#10422: the session is told OFF just below, so mark it, and the first later prompt whose report the board takes says it is
        on again. Not for a cut-off answer: that said "could not confirm", not off. */
     if (event === 'SessionStart' && !verdict.cutOff) {
-      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(field(evt, 'session_id') || '').trim()); }
+      /* kosmos#10627: line 1 names the session, line 2 says why: 'unreachable' (no answer, as at a computer restart, when
+         sessions can start before the board) or 'refused' (an answer that did not record). The board clears only the first. */
+      const why = verdict.error && !verdict.notProven ? 'unreachable' : 'refused';
+      try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(field(evt, 'session_id') || '').trim() + '\n' + why); }
       catch { /* best effort */ }
     }
     stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
@@ -1019,7 +1022,7 @@ async function main(io) {
     let backOn = '';
     if (verdict.ok) {
       let offSession = null;
-      try { offSession = String(fs.readFileSync(off, 'utf8')).trim(); } catch { offSession = null; }
+      try { offSession = String(fs.readFileSync(off, 'utf8')).split('\n')[0].trim(); } catch { offSession = null; }   // kosmos#10627: line 1
       /* The key is the same for every conversation of an agent with a token, so the mark names the conversation that was
          told OFF: another one (a resume of a different conversation) drops it unsaid. An unnamed side is told. */
       const here = String(field(evt, 'session_id') || '').trim();
