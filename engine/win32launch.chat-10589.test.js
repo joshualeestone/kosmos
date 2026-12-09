@@ -83,7 +83,8 @@ test('kosmos#10589 the own-bot arm is never taken on Windows: a discord-<name> f
   const own = path.join(process.env.AGENT_WORKFORCE_HOME, '.claude', 'channels', 'discord-chatown');
   fs.mkdirSync(own, { recursive: true });
   fs.writeFileSync(path.join(own, '.env'), 'DISCORD_BOT_TOKEN=x\n');
-  /* The likeliest regression is copying the Mac call (agent-chat-config.js passes os.homedir()), whose folder this
+  /* The planted folder cannot be read while launchFor gets no home; it is here so a regression that passes the
+     sandbox's home is caught by the folder as well. The likeliest regression is copying the Mac call (agent-chat-config.js passes os.homedir()), whose folder this
      sandbox cannot plant; so the options launchFor is given are read too: no home at all. */
   const real = agentchat.launchFor;
   const given = [];
@@ -130,13 +131,16 @@ test('kosmos#10589 an injected agentChat is what the launch uses, settings and f
   } finally { handle.stop(); launcher.setSpawn(null); sup.setLiveReader(null); }
 });
 
-test('kosmos#10589 chatFor: Claude only, and a chat step that throws or gives no folder leaves the launch as before', () => {
+test('kosmos#10589 chatFor: Claude only, none without a step, and a step that fails still names Kosmos\'s folder', () => {
   const c = { settings: 's.json', paneState: 'p' };
   assert.deepEqual(launcher.chatFor({ runner: 'claude', agentChat: () => c }), c);
   assert.deepEqual(launcher.chatFor({ agentChat: () => c }), c, 'no runner is a Claude launch, as argvFor reads it');
   assert.equal(launcher.chatFor({ runner: 'codex', agentChat: () => c }), null, 'not for codex');
-  assert.equal(launcher.chatFor({ runner: 'claude', agentChat: () => { throw new Error('x'); } }), null);
-  assert.equal(launcher.chatFor({ runner: 'claude', agentChat: () => ({ settings: 's.json' }) }), null);
+  /* A step that ran and failed still keeps the plugin off the default folder (round 2): the settings fall back to the
+     permission file at the call site, and the folder is Kosmos's empty one. */
+  assert.deepEqual(launcher.chatFor({ runner: 'claude', agentChat: () => { throw new Error('x'); } }), { settings: null, paneState: agentchat.noBotDir() });
+  assert.deepEqual(launcher.chatFor({ runner: 'claude', agentChat: () => ({ settings: 's.json' }) }), { settings: 's.json', paneState: agentchat.noBotDir() });
+  assert.deepEqual(launcher.chatFor({ runner: 'claude', agentChat: () => null }), { settings: null, paneState: agentchat.noBotDir() });
   assert.equal(launcher.chatFor({ runner: 'claude' }), null);
 });
 

@@ -146,6 +146,10 @@ function usageDirFor(spec) {
  *   'started'   none was live, so we launched
  *   'waiting'   we could not ask the runner -- do NOTHING, ask again later
  *   'refused'   the launch itself was refused (trust, a bad folder, a dead spawn)
+ *
+ * kosmos#10589: its launch carries no agentChat (nor permissionSettings or mcpConfig): a Claude agent started here would
+ * run a chat plugin the account turns on in the default chat folder. Nothing in production selects this path today;
+ * one that does must pass the spec main() builds.
  */
 function ensureRunning(spec) {
   const s = spec || {};
