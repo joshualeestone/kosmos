@@ -38,3 +38,12 @@ to walk (a limit, said by the partial-list note's family, not a refusal); a read
   (mode 444) dropped its files silently: now named once (stat EACCES/EPERM under a subfolder), arm with control;
   removing the rule turns exactly that arm red. N2 the many-folders arm left a temp folder: removed in its finally.
   Left as is and named: a read error partway through a folder keeps what it read and says nothing (unchanged).
+- Round 3 (Opus, blind, whole branch): no blocker. W1 the round-2 per-file rule named a non-enterable folder's
+  readable children (opendir EACCES through the parent) and missed the folder when it held no file. W2 that folder
+  was still pushed to readInFull, so firstseen dropped its files' first-seen times. Both fixed by one check: after a
+  subfolder opens, accessSync X_OK; EACCES/EPERM names the folder, walks none of it, and does not record it read in
+  full (not on win32, no execute bit). The per-file rule is gone. Arm: the reviewer's a/c/e tree names exactly a, c, e
+  and readInFull holds neither a nor c; removing the check turns the r2 and r3 arms red. N1 "showing the newest N"
+  dropped "the newest" only for a cut-short walk: now also when folders were skipped (8627 pin updated). N2 no
+  non-permission stat arm: moot, the stat path no longer names anything. N3 a folder named "x and y" reads as two in
+  the sentence: accepted, cosmetic, textContent.
