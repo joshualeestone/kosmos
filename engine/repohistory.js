@@ -112,6 +112,7 @@ function defaultRun(gitDir, args, waitMs, bin = 'git') {
 const halted = (r) => r.missing || r.outOfTime || r.aborted;
 
 const OUT_OF_TIME = Symbol('out of time');
+const PARTIAL = 'it is a partial clone (part of its history is fetched when needed)';
 const SAID_OUT_OF_TIME = Symbol('out of time, already said for its main checkout');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
 const MAX_GIT_ENTRIES = 200000;
@@ -261,7 +262,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
       // before the protocol block refuses it (review 13): refused outright.
       // The key names only (remote.<name>.promisor, extensions.partialClone), on a line of their own or after a header,
       // as WORKTREE_KEY reads keys, so a branch or remote named with the word is not refused (cl-5).
-      if (/(^|\])[ \t]*(promisor|partialclone)[ \t]*(=|$)/im.test(text)) return 'it is a partial clone (part of its history is fetched when needed)';
+      if (/(^|\])[ \t]*(promisor|partialclone|partialclonefilter)[ \t]*(=|$)/im.test(text)) return PARTIAL;
       for (const line of text.split('\n')) {
         if (!WORKTREE_KEY.test(line)) continue;
         const m = PLAIN_WORKTREE_LINE.exec(line.replace(/\r$/, ''));
@@ -290,6 +291,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
       if (isTop && e.name === 'hooks') continue;   // none of these commands runs a hook, and a linked hook is ordinary (review 9)
       if (++seen > MAX_GIT_ENTRIES) return 'its .git holds too many files to check safely';
       if (e.isSymbolicLink()) return 'its .git holds a link';
+      // A promisor pack marks a partial clone even when no setting says so (cl-11).
+      if (/\.promisor$/i.test(e.name)) return PARTIAL;
       if (e.isDirectory()) { const w = await walk(path.join(d, e.name)); if (w) return w; }
       // A pipe or a device would hold git until its timeout; a socket (git's own file watcher keeps one) is never read.
       else if (!e.isFile() && !e.isSocket()) return 'its .git holds something that is not a file';

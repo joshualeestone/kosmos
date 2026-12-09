@@ -626,3 +626,22 @@ test('cl-9: a relative PATH entry is passed over when finding git (CONTROL: the 
     assert.equal(rh.defaultWhichGit(), path.join(d, 'git'), 'CONTROL: the absolute entry was not found');
   } finally { process.env.PATH = was; }
 });
+
+test('cl-11: a partial clone is refused by its filter setting or a promisor pack, not only by the promisor key (CONTROL: a plain repo is not)', async () => {
+  const roots = [path.join(BASE, 'root')];
+  const a = repo('cl11-filter', 1);
+  assert.equal(await rh.unsafeToOpen(path.join(a, '.git'), fs, () => 1, roots), null, 'CONTROL: a plain repo was refused');
+  git(a, 'config', 'remote.origin.partialclonefilter', 'blob:none');
+  assert.match(String(await rh.unsafeToOpen(path.join(a, '.git'), fs, () => 1, roots)), /partial clone/);
+  const b = repo('cl11-pack', 1);
+  fs.mkdirSync(path.join(b, '.git', 'objects', 'pack'), { recursive: true });
+  fs.writeFileSync(path.join(b, '.git', 'objects', 'pack', 'pack-0.promisor'), '');
+  assert.match(String(await rh.unsafeToOpen(path.join(b, '.git'), fs, () => 1, roots)), /partial clone/);
+});
+
+test('cl-11: git is only ever asked the four read-only commands (rev-parse, remote, for-each-ref, rev-list)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'repohistory.js'), 'utf8');
+  const asked = [...src.matchAll(/\bask\(\[\s*'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(asked.length >= 4, `CONTROL: found only ${asked.length} git calls`);
+  assert.deepEqual([...new Set(asked)].sort(), ['for-each-ref', 'remote', 'rev-list', 'rev-parse']);
+});
