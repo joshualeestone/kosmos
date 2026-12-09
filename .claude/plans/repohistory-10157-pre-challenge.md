@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: repohistory-10157
-diff_hash: 7ddd479bab68e7f1fee8f03bfb1670eff4192e78388df82ac97cdb30c1834193
+diff_hash: f747775c4899ea1a2a24eb99743d5b6166580515ddf86dd09f3e6ce20ed9581e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T02:26:01Z
-iterations: 21
+timestamp: 2026-12-09T03:00:04Z
+iterations: 24
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 21 (iteration 1 is the 6.0 validation pass; blind reviewers ran iterations 2 to 21; iterations 20 and 21 ran after the PR's Windows CI went red). After iteration 17 converged, the design review (Mona Lisa) changed the page and zip wording (21a2058d35), so the loop resumed for iterations 18 and 19.
+**Iterations:** 24 (iteration 1 is the 6.0 validation pass; blind reviewers ran iterations 2 to 24; iterations 20 and 21 ran after the PR's first Windows CI red, 22 to 24 after its second, Windows CI run 48213237970). After iteration 17 converged, the design review (Mona Lisa) changed the page and zip wording (21a2058d35), so the loop resumed for iterations 18 and 19.
 **Converged:** Yes
-**Total findings:** 43 (4 BLOCKERs, 30 WARNINGs, 2 CONVENTIONs, 7 NITs recorded in the ledger)
-**Fixed:** 36 | **Deferred:** 7 | **Asked (awaiting user):** 0
+**Total findings:** 56 (5 BLOCKERs, 36 WARNINGs, 2 CONVENTIONs, 13 NITs recorded in the ledger)
+**Fixed:** 41 | **Deferred:** 15 | **Asked (awaiting user):** 0
 
 Before the loop, 14 informal blind rounds (my own prompt) ran on this branch; they are recorded in the commit messages and not counted here.
 
@@ -187,6 +187,31 @@ Mona Lisa: two must-fix items on the page line (each folder on its own line; pla
 - [NIT] the Windows git environment in defaultRun is unmeasured (see #8), kept
 **Converged** -- no new actionable findings.
 
+#### Iteration 22
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 1 (the BLOCKER is in my own fix 0a64b5df1b, which answered Windows run 48213237970)
+- [BLOCKER] engine/repohistory-10157.test.js:353 - the commondir case climbed one level too few (a commondir is read from the .git folder), so it named a folder that does not exist and was refused without reaching the /net link; 0a64b5df1b's Windows "measurement" was of that, not of /net. FIXED 1e0d02e48b: path climbs two levels, a CONTROL with the link pointed inside must return null (shown to fail with the old path), Windows expectation back to OUTSIDE
+- [WARNING] engine/repohistory-10157.test.js:356 - the /net spy covered only the gitdir case. FIXED 1e0d02e48b
+
+#### Iteration 23
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 3
+- [WARNING] test:44 - comment claimed a Windows measurement for the commondir that is only reasoned. FIXED f4c4270f09 (comment says measured for the gitdir, reasoned for the commondir; the next Windows CI run measures it)
+- [WARNING] test:360 - the /net spy check would pass with an empty record. FIXED f4c4270f09: sawLink() CONTROL before each /net check (shown to fail when aimed at a name the walk never visits)
+- [WARNING] test:340,361 - on POSIX the /net sentence equals a missing folder's; only the controls tie each case to the link. FIXED by the same sawLink() assertions
+- [NIT] spy wraps lstatSync only, kept (read() and safeReal lstat first) / [NIT] startsWith('/net/') is inert on win32, kept / [NIT] local name cd, kept
+
+#### Iteration 24
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0
+- [WARNING] test:344,366 - the no-/net-touched check is redundant with two engine guards, so it cannot isolate either. DEFERRED: it asserts the property (another computer is never touched) whatever stops the walk, which is what matters; the result assertion (NET_* differs from OUTSIDE on POSIX) pins the stopping rule
+- [WARNING] test:45 - the Windows commondir expectation is reasoned. No change: the comment already says so, and the reviewer's trace agrees; the PR's next Windows CI run measures it
+- [NIT] sawLink suffix match, correct on win32, kept / [NIT] control message wording, kept / [NIT] no outside-the-export commondir variant, kept
+**Converged** -- no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -234,6 +259,19 @@ Mona Lisa: two must-fix items on the page line (each folder on its own line; pla
 | 41 | 20 | BLOCKER | engine/repohistory.js:166 | BRANCH | ".." after a link: Windows git opens another folder | FIXED | 154f775d50 |
 | 42 | 20 | WARNING | engine/repohistory-10157.test.js:386 | SELF | review 8 skipped whole on Windows | FIXED | 154f775d50 |
 | 43 | 20 | WARNING | engine/repohistory.js:159 | BRANCH | comment "as git does" false on Windows | FIXED | 154f775d50 |
+| 44 | 22 | BLOCKER | engine/repohistory-10157.test.js:353 | SELF | commondir path one level short, never reached the link | FIXED | 1e0d02e48b |
+| 45 | 22 | WARNING | engine/repohistory-10157.test.js:356 | SELF | /net spy only on gitdir | FIXED | 1e0d02e48b |
+| 46 | 23 | WARNING | engine/repohistory-10157.test.js:44 | SELF | comment: commondir on Windows reasoned, not measured | FIXED | f4c4270f09 |
+| 47 | 23 | WARNING | engine/repohistory-10157.test.js:360 | SELF | spy check passes with empty record | FIXED | f4c4270f09 |
+| 48 | 23 | WARNING | engine/repohistory-10157.test.js:340 | SELF | POSIX /net sentence equals missing-folder sentence | FIXED | f4c4270f09 |
+| 49 | 24 | WARNING | engine/repohistory-10157.test.js:366 | SELF | /net check redundant with two guards | DEFERRED | property assertion, kept |
+| 50 | 24 | WARNING | engine/repohistory-10157.test.js:45 | SELF | Windows commondir reasoned | DEFERRED | comment says so; CI measures |
+| 51 | 23 | NIT | engine/repohistory-10157.test.js:339 | SELF | spy wraps lstatSync only | DEFERRED | kept |
+| 52 | 23 | NIT | engine/repohistory-10157.test.js:362 | SELF | /net prefix inert on win32 | DEFERRED | kept |
+| 53 | 23 | NIT | engine/repohistory-10157.test.js:353 | SELF | local name cd | DEFERRED | kept |
+| 54 | 24 | NIT | engine/repohistory-10157.test.js:341 | SELF | sawLink suffix match | DEFERRED | kept |
+| 55 | 24 | NIT | engine/repohistory-10157.test.js:343 | SELF | control message wording | DEFERRED | kept |
+| 56 | 24 | NIT | engine/repohistory-10157.test.js:353 | SELF | no outside commondir variant | DEFERRED | kept |
 
 ### Outstanding questions
 None.
