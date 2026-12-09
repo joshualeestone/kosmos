@@ -40,3 +40,9 @@ openTeamCreate read the board's /api/teams/seeded/<key>, which serves a module) 
 - Not changed: guided setup and the team step say "team" for a module ("Loading the team..."). That is copy, and it is
   noted for the next copy pass on the card.
 render-marketplace-10403: 213 of 213, chromium and webkit.
+
+#### Iteration 2
+Blind review (Sonnet, whole branch): CLEAN. Traced every order of marketplace, Team screen and switch moves (a module
+can go stale only as long as a team can); a failed read retries and every reader guards a null MARKET_MODULES; catalogue
+text goes through esc on every new path; both new arms prove their labels. Its one note (no arm for Team screen first,
+then marketplace) was traced in the code and holds; not added.
