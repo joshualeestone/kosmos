@@ -1716,7 +1716,7 @@ const closeAll = (page) => page.evaluate(() => {
       // kosmos#10538: who to ask is stated per case: the name alone, else "whoever sent you this" (never an address).
       + '   Joining needs a Kosmos+ account. If you have one, sign in to Kosmos+. If not, ask ' + (ASK[who] ?? (() => { throw new Error('ASK has no key for ' + who); })())
       + ' whether they have a sign-up code for you before you sign up.\n'
-      + '   Signing up asks for a six-digit code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one.\n'
+      + '   Signing up asks for a six-digit code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one. That is not the invite code below.\n'
       + '2. Go to Projects, press + Add Project, then Join a project.\n'
       + '3. Paste the invite code below and press Verify:\n'
       + '\n'
