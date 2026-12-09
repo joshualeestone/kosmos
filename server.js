@@ -31541,8 +31541,11 @@ const server = http.createServer(async (req, res) => {
       try {
         t = tasks.review(id, taskReview[2], {
           by: reviewer, outcome: body.outcome,
+          // #4733, as a message: the setup guide's words are masked in every field a person reads.
           note: typeof body.note === 'string' ? guideMasked(reviewer, body.note) : body.note,
-          scope: body.scope, version: body.version, fingerprint: body.fingerprint ?? null,
+          scope: typeof body.scope === 'string' ? guideMasked(reviewer, body.scope) : body.scope,
+          version: typeof body.version === 'string' ? guideMasked(reviewer, body.version) : body.version,
+          fingerprint: body.fingerprint ?? null,
         });
       } catch (e) {
         const msg = (e && e.message) || 'we could not record that review';

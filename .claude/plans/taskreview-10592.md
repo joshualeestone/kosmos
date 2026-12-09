@@ -60,7 +60,7 @@ taskactphrase parity test; CLI shell test for the verb's usage and refusals; Win
 
 ## Tests
 
-server.task-review-10592.test.js (5), cli.task-review-10592.test.js (2, Mac end to end against the real board; in
+server.task-review-10592.test.js (7: recorded, built mark kept, refusals, bad bodies, day view, valve, new input since built), cli.task-review-10592.test.js (2, Mac end to end against the real board; in
 ALL_SKIP_OK, as every Mac-CLI file), tools.windows-kosmos-cli-570.test.js (+2, and the unknown-verb list is twenty),
 engine/taskactphrase.test.js (+4 events), docs/browser-checks/render-taskreview-10592.js (R1-R4).
 

@@ -9176,7 +9176,7 @@ KOSMOS_PIECES
           if (e.KOSMOS_RV_FP) b.fingerprint = e.KOSMOS_RV_FP;
           process.stdout.write(JSON.stringify(b));' \
         | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/review" \
-          -H 'content-type: application/json' --data @- 2>/dev/null) || rc=$?
+          -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "record that review" "$rc" write; exit 1; }
       case "$body" in
         '{"ok":true'*)
