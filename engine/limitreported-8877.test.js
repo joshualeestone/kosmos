@@ -42,7 +42,9 @@ const OTHER = { state: 'blocked', auto: true, on: 'provider api (an api error)',
 
 test('kosmos#8877: a card blocked by the usage-limit report says so as a field; another provider error does not', () => {
   const limited = cardWith(LIMIT);
-  assert.equal(limited.state, 'blocked', 'CONTROL: the limit report blocks the card');
+  /* kosmos#5036: this screen's auto-continue row now makes its limit line Claude Code's own, so the card reads the
+     limit itself (rate_limited, which #5805 means the screen to win with that report) and still carries the field. */
+  assert.equal(limited.state, 'rate_limited', 'CONTROL: the screen reads the limit under the limit report');
   assert.equal(limited.limitReported, true, 'the card does not say it is blocked by a usage limit');
   const other = cardWith(OTHER);
   assert.equal(other.state, 'blocked', 'CONTROL: an api error blocks the card too');
