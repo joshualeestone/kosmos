@@ -522,3 +522,30 @@ test('cl-2: a checkout another account owns is refused before git opens it (git 
   assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), spy, () => 1, roots), 'it belongs to another account on this computer');
   assert.equal(await rh.unsafeToOpen(path.join(co, '.git'), fs, () => 1, roots), null, 'CONTROL: this account\'s own checkout was refused');
 });
+
+test('cl-4: a linked worktree whose .git file is ours but whose git folder another account owns is refused; ours is not (CONTROL)', { skip: typeof process.getuid !== 'function' }, async () => {
+  const roots = [path.join(BASE, 'root')];
+  const main = repo('cl4-main', 1);
+  const wt = path.join(BASE, 'root', 'cl4-wt');
+  git(main, 'worktree', 'add', '-q', '-b', 'cl4', wt);
+  const gd = path.join(main, '.git', 'worktrees', 'cl4-wt');
+  assert.ok(fs.statSync(gd).isDirectory(), 'CONTROL: the worktree\'s git folder is where git put it');
+  const other = (q, st) => Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: st.uid + 1 });
+  const spy = Object.assign({}, fs, { lstatSync: (q, ...o) => { const st = fs.lstatSync(q, ...o); return String(q) === gd ? other(q, st) : st; } });
+  assert.equal(await rh.unsafeToOpen(path.join(wt, '.git'), spy, () => 1, roots), 'it belongs to another account on this computer');
+  assert.equal(await rh.unsafeToOpen(path.join(wt, '.git'), fs, () => 1, roots), null, 'CONTROL: our own worktree was refused');
+});
+
+test('cl-4: a repository with no remote and more than 200 branches is counted whole, not said as cut; with a remote it is (CONTROL)', async () => {
+  const refs = Array.from({ length: 201 }, (_, i) => 'refs/heads/b' + i).join('\n');
+  const ask = (remote) => async (args) => {
+    if (args[0] === 'rev-parse') return { out: '/x/.git\n' };
+    if (args[0] === 'remote') return { out: remote ? 'origin\n' : '' };
+    if (args[0] === 'for-each-ref') return { out: refs };
+    return { out: '3\n' };
+  };
+  const none = await rh.checkOne('/x/.git', ask(false), new Set());
+  assert.equal(none.cut, false, 'a no-remote repository was said as cut, though its total covers every branch');
+  const some = await rh.checkOne('/x/.git', ask(true), new Set());
+  assert.equal(some.cut, true, 'CONTROL: with a remote, the per-branch counts are cut at 200');
+});
