@@ -153,7 +153,7 @@ test('the engine: off for every agent not listed and every runner but agy; liste
   assert.equal(out.unreadableUnlisted.stop, true, 'and any other agy agent too: nothing says the list does not name it');
   assert.equal(out.unreadableOtherRunner.stop, false, 'but never an agent on another runner');
   assert.equal(out.ready.home, '/store/agent-homes/a'); assert.equal(out.ready.stop, false);
-  assert.match(out.ready.why, /kept there and not in your keychain \(it still runs as you, so it is not a wall\)/);
+  assert.match(out.ready.why, /kept there and not in your keychain \(it still runs as you; the next line says whether the keychain wall stands around it\)/);
   // First start: the keychain is made with an empty password under the own home, set to stay unlocked, then checked.
   assert.deepEqual(out.readyCalls.map((c) => [nodePath.basename(c[0]), c[1][0], c[2]]), [
     ['security', 'create-keychain', '/store/agent-homes/a'],
@@ -313,9 +313,26 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
     assert.ok(fs.existsSync(nodePath.join(own, 'Library', 'Keychains', 'login.keychain-db')), 'the own keychain was made in the own home');
     // The copy's own paths stand where the tree's did; apart from those, only HOME differs from the control launch.
     const here = (w) => w.split(app).join(__dirname);
-    assert.deepEqual(withoutHome(r.words).map(here), withoutHome(control.words), 'apart from HOME and the pinned Kosmos paths, nothing differs from the control launch');
+    // kosmos#10228 slice 2c: and behind the wall, with its own home given back, where a sandbox can start in this run.
+    const at = r.words.indexOf('/usr/bin/sandbox-exec');
+    const wallOk = MAC && spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']).status === 0;
+    let launched = r.words;
+    if (wallOk) {
+      const { PROFILE, OWN_HOME_RULE } = require('./engine/keychainwall');
+      const homes = nodePath.join(fs.realpathSync(nodePath.dirname(list)), 'agent-homes');
+      assert.ok(at > 0, 'the wall is in the launch: ' + r.out);
+      assert.deepEqual(r.words.slice(at, at + 8), ['/usr/bin/sandbox-exec', '-p', PROFILE + OWN_HOME_RULE, '-D', 'OWN_HOME=' + fs.realpathSync(own), '-D', 'AGENT_HOMES=' + homes, '-D']);
+      assert.equal(r.words[at + 8], 'KEYCHAINS=' + fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')));
+      assert.equal(r.words[at + 9], FAKE_AGY, 'the wall comes right before agy');
+      assert.match(r.out, /keychain wall is on: .* its own home \(.*\) and its keychain stay its own/);
+      launched = r.words.slice(0, at).concat(r.words.slice(at + 9));
+    } else {
+      assert.equal(at, -1, 'no sandbox here, so no wall');
+      assert.match(r.out, /keychain wall did not start here/);
+    }
+    assert.deepEqual(withoutHome(launched).map(here), withoutHome(control.words), 'apart from HOME, the pinned Kosmos paths and the wall, nothing differs from the control launch');
     // The kosmos CLI in the pane finds your board, workers and projects where the control pane does.
-    assert.deepEqual(paneRoots(r.words.map(here)), paneRoots(control.words), 'the pane resolves the same store, workers and projects folders');
+    assert.deepEqual(paneRoots(launched.map(here)), paneRoots(control.words), 'the pane resolves the same store, workers and projects folders');
     assert.match(r.out, /starts with a home and keychain of its own/);
     // agy's settings (the pre-launch trust answer) follow HOME, and the person's own agy settings are not written.
     assert.ok(fs.existsSync(nodePath.join(own, '.gemini', 'antigravity-cli', 'settings.json')), 'the trust answer is in the own home');
