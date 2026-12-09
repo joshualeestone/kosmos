@@ -127,8 +127,10 @@ bounds=lambda n: re.search(r'bounds="([^"]+)"',n).group(1)
 ns=[n for n in nodes if 'Table: Day' in html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1))]
 press=[bounds(n) for n in nodes if 'long-clickable="true"' in n]
 on_box = len(ns)==1 and ('long-clickable="true"' in ns[0] or bounds(ns[0]) in press)
-ok = on_box
-print("  nodes saying the sending table: %d, on the long-pressable Box %s (expect 1, True)%s" % (len(ns), on_box, "" if ok else "  WRONG"))
+# And it says who first, as its kept row will (Chat.pendingSpoken, Kano's #10578): "You: The rooms: ...".
+said = html.unescape(re.search(r'content-desc="([^"]*)"',ns[0]).group(1)) if ns else ''
+ok = on_box and said.startswith('You')
+print("  nodes saying the sending table: %d, on the long-pressable Box %s, first words %r (expect 1, True, 'You')%s" % (len(ns), on_box, said[:20], "" if ok else "  WRONG"))
 if not ok: open(sys.argv[2],'a').write("tablesending: one long-pressable stop\n")
 PY2
 # Six maximum-size tables (10,000 characters each): the launch time to first draw against the same launch of the two

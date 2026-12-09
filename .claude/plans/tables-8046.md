@@ -103,7 +103,8 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
 - Accepted differences from the iPhone: a link inside emphasis draws as an ordinary link (not italic, bold or struck
   through: a link carries no style of its own here; before this slice the whole run was styled and the link was plain
   text, so `**[docs](url)**` now links and loses its bold); a message's text pieces are read as drawn (marks gone),
-  where the iPhone's messageSpoken reads them raw; a column is one
+  where the iPhone's messageSpoken reads them raw; an italic around a link whose words hold its own mark
+  (`_see [my_doc](url)_`) stays literal (the board holds links first and italicises it); a column is one
   pixel wider than its widest cell (the measured wrap fix), so a table that fits to the pixel narrows a pixel early.
   `5 * 3 * 2` italicises " 3 " (the board's rule; the iPhone's CommonMark reader keeps it literal). The column cap grows
   with the font scale linearly, while Android 14's text grows less past 1.3x, so at the largest sizes a column holds a

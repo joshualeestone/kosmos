@@ -1562,7 +1562,8 @@ private fun SentRow(
     val tableLinks = remember(pending.text, uris) {
         val links = ChatMarkdown.tableMessageLinks(pending.text)
         ChatMarkdown.linkActionLabels(links).zip(links) { label, url -> CustomAccessibilityAction(label) { try { uris.openUri(url) } catch (e: Exception) { }; true } }
-            .take(ChatMarkdown.linkRoom(2))
+            // The Box's click and long press are standard actions, not custom ones: the links have all the room.
+            .take(ChatMarkdown.linkRoom(0))
     }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current

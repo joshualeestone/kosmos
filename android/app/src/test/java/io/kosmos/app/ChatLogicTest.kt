@@ -366,6 +366,15 @@ class ChatLogicTest {
         assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
     }
 
+    @Test fun pendingSpokenReadsATableByItsRows() {
+        // kosmos#8046 slice H: a table message still sending says who (and when, once shown as sent) and then the table
+        // by its rows, the label SentRow's Box carries for it.
+        val time = { _: Long -> "4:02 AM" }
+        val p = Chat.Pending("p", "| a |\n|---|\n| 1 |", at = 1L)
+        assertEquals("You: Table: a. a: 1", Chat.pendingSpoken(p, time))
+        assertEquals("You, 4:02 AM: Table: a. a: 1", Chat.pendingSpoken(p.copy(state = Chat.PendingState.Taken), time))
+    }
+
     @Test fun pendingSpokenSaysTheTimeOnlyOnceShownAsSent() {
         val time = { _: Long -> "4:02 AM" }
         val p = Chat.Pending("p1", "**Thanks**", at = 1L)
