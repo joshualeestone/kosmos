@@ -8779,7 +8779,10 @@ function myOpenTasks(caller, everyProject) {
     'open', (n) => heldByCaller(n, caller));
 }
 /* The person's direct messages newer than the agent's own last reply: `kosmos inbox --unanswered`'s rule (#7155), also
-   the restart greeting's count (kosmos#9239). messages: the thread's rows with Kosmos's own notices already left out. */
+   the restart greeting's count (kosmos#9239). messages: the thread's rows with Kosmos's own notices already left out.
+   kosmos#10626: a row sent automatically (`automatic: true`: the board's wake hello, or a script on this computer such as
+   a listener forwarding the person's outside chats) is not the person's to answer here, as the day summary already
+   reads it (#8864). An unmarked forwarded line still counts: Kosmos cannot tell it from a typed one. */
 function unansweredOf(messages, me) {
   const timeOf = (m) => (typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) ? Date.parse(m.at) : null);
   let lastYou = null;
@@ -8788,6 +8791,7 @@ function unansweredOf(messages, me) {
     if (m.from === me && t !== null && (lastYou === null || t > lastYou)) lastYou = t;
   }
   return messages.filter((m) => !(typeof m.from === 'string' && m.from) && !(typeof m.wire === 'string' && m.wire)
+    && m.automatic !== true
     && (lastYou === null || timeOf(m) === null || timeOf(m) > lastYou));
 }
 
