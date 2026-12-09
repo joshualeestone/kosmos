@@ -3974,7 +3974,7 @@ const SCREENS = [
   } },
   /* kosmos#10274: a subfolder Kosmos could not open is said under the Files list, in View All and on the project page.
      The documents answer is stubbed (two files, one unreadable folder), so the shot shows the sentence the page makes. */
-  { name: 'project-docs-unread-10274', owner: 'Ice Cream Kitty', go: async (page, data) => {
+  { name: 'project-docs-unread-10274', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page, data) => {
     await page.route((u) => new URL(u).pathname === '/api/project/' + data.projectId + '/documents', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNREAD_DOCS_10274) }));
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
@@ -3983,7 +3983,7 @@ const SCREENS = [
     await page.waitForSelector('#pj-docs-view', { state: 'visible', timeout: 8000 });
     await page.waitForFunction(() => /not allowed to open the folder/.test((document.getElementById('docs-msg') || {}).textContent || ''), null, { timeout: 8000 });
   } },
-  { name: 'project-files-unread-10274', owner: 'Ice Cream Kitty', go: async (page, data) => {
+  { name: 'project-files-unread-10274', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page, data) => {
     await page.route((u) => new URL(u).pathname === '/api/project/' + data.projectId + '/documents', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNREAD_DOCS_10274) }));
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
