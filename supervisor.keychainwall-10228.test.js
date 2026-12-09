@@ -412,12 +412,24 @@ test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own
   assert.equal(cat(open, nodePath.join(theirs, 'Library', 'Keychains', 'f')), 'theirs', 'CONTROL: outside the wall another agent\'s home reads');
   assert.equal(cat(open, nodePath.join(keychains, 'f')), 'person', 'CONTROL: and the Keychains stand-in reads');
   assert.equal(cat(codex, nodePath.join(mine, 'Library', 'Keychains', 'f')), '', 'a walled Codex cannot read an agy agent\'s keychain folder');
+  assert.equal(run(open, `/bin/ls '${homes}'`).status, 0, 'CONTROL: outside the wall the agents\' homes list');
   assert.notEqual(run(codex, `/bin/ls '${homes}'`).status, 0, 'nor list the agents\' homes');
+  // The profile matches the path as the disk spells it: another case of the same path is refused too (a Mac's disk).
+  const shout = homes.slice(0, homes.lastIndexOf(nodePath.sep) + 1) + nodePath.basename(homes).toUpperCase();
+  if (fs.existsSync(shout)) {
+    assert.equal(cat(open, nodePath.join(shout, 'agytwo', 'Library', 'Keychains', 'f')), 'theirs', 'CONTROL: the other spelling reads outside the wall');
+    assert.equal(cat(codex, nodePath.join(shout, 'agytwo', 'Library', 'Keychains', 'f')), '', 'and is refused behind it');
+    assert.equal(run(agy, `echo y > '${nodePath.join(shout, 'agyone', 'u')}' && /bin/cat '${nodePath.join(shout, 'agyone', 'u')}'`).stdout, 'y\n', 'and the agy agent\'s own home works by either spelling');
+  }
+  // A walled tool cannot hard-link another agent's keychain into a folder it may read.
+  assert.notEqual(run(agy, `/bin/ln '${nodePath.join(theirs, 'Library', 'Keychains', 'f')}' '${nodePath.join(mine, 'l')}'`).status, 0, 'a walled agy agent cannot link another agent\'s keychain into its home');
+  assert.equal(fs.existsSync(nodePath.join(mine, 'l')), false, 'the refused link left nothing');
   assert.equal(cat(agy, nodePath.join(mine, 'Library', 'Keychains', 'f')), 'mine', 'the agy agent reads its own home');
   assert.equal(run(agy, `echo x > '${nodePath.join(mine, 'Library', 'w')}' && /bin/cat '${nodePath.join(mine, 'Library', 'w')}'`).stdout, 'x\n', 'and writes there');
   assert.equal(cat(agy, nodePath.join(theirs, 'Library', 'Keychains', 'f')), '', 'it cannot read another agent\'s home');
   // A tool that goes to its home or resolves its path looks at agent-homes itself: allowed, listing still is not.
   assert.equal(run(agy, `cd '${mine}' && /bin/pwd -P`).stdout, mine + '\n', 'the agy agent can go to its own home and resolve its path');
+  assert.equal(run(open, `/usr/bin/stat -f %N '${theirs}'`).stdout, theirs + '\n', 'CONTROL: outside the wall another agent\'s home can be looked at');
   assert.equal(run(agy, `/usr/bin/stat -f %N '${theirs}'`).stdout, '', 'but cannot look at another agent\'s home');
   const { OWN_HOME_RULE } = require('./engine/keychainwall');
   const META = '(allow file-read-metadata (literal (param "AGENT_HOMES")))';
