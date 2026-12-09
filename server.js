@@ -31493,7 +31493,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       taskMessageValveRecord(1, reviewer);
-      sendJson(res, 200, { ok: true, task: t.number, outcome: body.outcome, state: tasks.taskState(t) });
+      sendJson(res, 200, { ok: true, number: t.number, outcome: body.outcome, state: tasks.taskState(t) });   // the number, never the task (#8318)
     }).catch((e) => {
       // readBody's own failure (too large, aborted) carries its status; anything else is a request we could not read.
       if (!res.headersSent) sendJson(res, (e && e.status) || 400, { error: (e && e.status && e.message) || 'we could not read that request, so that review was not recorded' });

@@ -18,6 +18,7 @@
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const fs = require('node:fs');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const os = require('node:os');
 const path = require('node:path');
 
@@ -61,7 +62,6 @@ const SHA = '0123456789abcdef0123456789abcdef01234567';
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
-  const clearFirstRun = async (page) => { if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
   const openTask = async (page, n, want) => {
     await page.evaluate(async ([pid, num]) => { if (await tskGoToProject(pid)) openTaskPage(num); }, [proj.id, n]);
     await page.waitForFunction((w) => { const h = document.getElementById('tk-activity'); return h && new RegExp(w).test(h.textContent); }, want, { timeout: 6000 }).catch(() => {});
@@ -76,7 +76,7 @@ const SHA = '0123456789abcdef0123456789abcdef01234567';
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
       await page.goto(URL, { waitUntil: 'networkidle' });
-      await clearFirstRun(page);
+      await pastFirstRun(page);
 
       const one = await openTask(page, 1, 'reviewed it');
       chk(new RegExp('(Leo|leo) reviewed it: changes asked \\(the export step, ' + SHA + '\\): the totals are off').test(one),

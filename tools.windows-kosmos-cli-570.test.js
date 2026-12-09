@@ -1254,7 +1254,7 @@ test('kosmos#10592 Windows task review sends the outcome, note, scope, version a
   const file = path.join(dir, 'report.txt');
   fs.writeFileSync(file, 'hello\n');
   const r = await run(['task', 'review', 'p1', '3', 'changes', 'the', 'totals are off', '--scope', 'the export step', '--version', 'abc1234', '--file', file],
-    () => ({ body: { ok: true, task: 3, outcome: 'changes', state: 'built' } }));
+    () => ({ body: { ok: true, number: 3, outcome: 'changes', state: 'built' } }));
   assert.equal(r.code, 0, r.err);
   assert.equal(r.calls.length, 1);
   assert.equal(r.calls[0].route, '/api/project/p1/task/3/review');
@@ -1262,10 +1262,10 @@ test('kosmos#10592 Windows task review sends the outcome, note, scope, version a
     fingerprint: 'sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03' });
   assert.match(r.out, /Recorded your review of task 3 on p1: changes asked\. The task is as it was: your review did not mark it built or change its checks/);
   assert.match(r.out, /Kosmos told nobody\. To tell whoever holds it, run: kosmos task message p1 3/);
-  const bare = await run(['task', 'review', 'p1', '3', 'approved'], () => ({ body: { ok: true, task: 3 } }));
+  const bare = await run(['task', 'review', 'p1', '3', 'approved'], () => ({ body: { ok: true, number: 3 } }));
   assert.equal(bare.code, 0, bare.err);
   assert.deepEqual(bare.calls[0].body, { outcome: 'approved', from_pane: '' }, 'CONTROL: no option, no field');
-  const dashed = await run(['task', 'review', 'p1', '3', 'finding', '--', '--scope', 'is a word here'], () => ({ body: { ok: true, task: 3 } }));
+  const dashed = await run(['task', 'review', 'p1', '3', 'finding', '--', '--scope', 'is a word here'], () => ({ body: { ok: true, number: 3 } }));
   assert.deepEqual(dashed.calls[0].body, { outcome: 'finding', from_pane: '', note: '--scope is a word here' }, 'after --, an option is words');
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -1294,7 +1294,7 @@ test('kosmos#10592 Windows task review refuses wrong words before sending, and s
 test('kosmos#10592 Windows task review reads a relative --file from the CLI\'s folder, as task built does', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-review10592-rel-'));
   fs.writeFileSync(path.join(dir, 'report.txt'), 'hello\n');
-  const r = await run(['task', 'review', 'p1', '3', 'approved', '--file', 'report.txt'], () => ({ body: { ok: true, task: 3 } }), undefined, undefined, () => dir);
+  const r = await run(['task', 'review', 'p1', '3', 'approved', '--file', 'report.txt'], () => ({ body: { ok: true, number: 3 } }), undefined, undefined, () => dir);
   assert.equal(r.code, 0, r.err);
   assert.equal(r.calls[0].body.fingerprint, 'sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03');
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-review10592-none-'));

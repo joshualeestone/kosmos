@@ -83,7 +83,7 @@ test('an agent on the project records a review with its own token: one row namin
   const w = await review(id, n, { outcome: 'changes', note: 'the totals are off', scope: 'the export step', version: 'abc1234', fingerprint: FP },
     { 'x-kosmos-agent-token': tok.leo });
   assert.equal(w.status, 200, JSON.stringify(w.json));
-  assert.deepEqual([w.json.ok, w.json.task, w.json.outcome], [true, n, 'changes']);
+  assert.deepEqual([w.json.ok, w.json.number, w.json.outcome], [true, n, 'changes']);
   const rows = reviews(id, n);
   assert.equal(rows.length, 1);
   const { at, ...row } = rows[0];

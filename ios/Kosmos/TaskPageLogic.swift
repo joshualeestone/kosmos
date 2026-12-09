@@ -467,6 +467,16 @@ extension Board {
             return who + " says done-when check " + check + (ev["met"] as? Bool == true ? " is met" : " is not met")
                 + (s("how").map { ": " + $0 } ?? "")
                 + (isFalse(ev["met"]) ? integer(ev["movedTo"]).flatMap { $0 > 0 ? (s("how").flatMap(\.last).map { ".!?".contains($0) } == true ? " " : ". ") + "Moved to task \($0)" : nil } ?? "" : "")
+        // kosmos#10592: a review recorded as its own event, in the page's words (tkActPhrase's reviewed case).
+        case "reviewed":
+            let who = nameOf("by") ?? "An agent"
+            let out = ["approved": "approved", "changes": "changes asked", "finding": "a finding"][s("outcome") ?? ""] ?? ""
+            var of: [String] = [s("scope"), s("version")].compactMap { $0 }
+            if let fp = s("fingerprint"), let colon = fp.firstIndex(of: ":"), colon > fp.startIndex {
+                of.append("file " + String(fp[...colon]) + String(fp[fp.index(after: colon)...].prefix(8)))
+            }
+            return who + " reviewed it" + (out.isEmpty ? "" : ": " + out) + (of.isEmpty ? "" : " (" + of.joined(separator: ", ") + ")")
+                + (s("note").map { ": " + $0 } ?? "")
         case "edited":
             let who = person ? "You" : nameOf("by")
             var bits: [String] = []
