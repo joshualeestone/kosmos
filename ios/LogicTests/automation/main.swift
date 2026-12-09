@@ -161,6 +161,7 @@ func engineWords(_ name: String) -> String {
 let heldOn = engineWords("RESTORE_HOLD_WORDS"), heldOff = engineWords("RESTORE_HOLD_WORDS_OFF")
 check(heldOn.contains("backup") && heldOff.contains("backup") && heldOn.contains("Start again") && heldOn != heldOff,
       "the engine's two restore sentences were read")
+check(heldOn.hasSuffix(".") && heldOff.hasSuffix("."), "each restore sentence was read to its end (a cut read would end mid-sentence)")
 func communityJSON(on: Bool, stopped: String?, restore: String?) -> String {
     let q = { (v: String?) in v.map { "\"\($0)\"" } ?? "null" }
     return #"{"on":\#(on),"ok":true,"share":null,"stopped":\#(q(stopped)),"restore":\#(q(restore))}"#
@@ -253,6 +254,7 @@ let stepUp = server.range(of: "const REMOTE_STEP_UP_EXACT = new Set([").flatMap 
     server.range(of: "]);", range: start.upperBound..<server.endIndex).map { String(server[start.upperBound..<$0.lowerBound]) }
 } ?? ""
 check(stepUp.contains("'POST /api/update/rollback'"), "the step-up list was found (control: it holds POST /api/update/rollback)")
+check(server.contains("restore: communityRestore("), "kosmos#10514: the computer still sends the community answer's restore field the phone reads")
 for b in Automation.Box.allCases {
     check(server.contains("pathname === '\(b.path)' && req.method === '\(b.writeMethod)'"), "\(b.rawValue): the computer has \(b.writeMethod) \(b.path)")
     check(!stepUp.contains(" \(b.path)'"), "\(b.rawValue): not a step-up route, so a phone session can change it")
