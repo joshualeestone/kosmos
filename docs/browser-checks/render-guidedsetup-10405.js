@@ -42,6 +42,14 @@ const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGE
 const playwright = require('playwright');
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
+const create = require('../../engine/create');
+/* kosmos#10588: the board's name check (specs with check:true) now also asks create.teamCanStart whether an agent could
+   start on this computer, before the team's project is made. This sandbox has no AI account and no runner, so the real
+   answer would refuse every Create; here it answers yes, as on a computer that can run agents (the creates themselves
+   are intercepted). An arm that wants the refusal sets CAN_START; server.team-nothing-left-10588.test.js and
+   engine/create.teamcanstart-10588.test.js prove the real answer. */
+let CAN_START = null;
+create.teamCanStart = async () => CAN_START || { ok: true };
 const projects = require('../../engine/projects');
 const teamseed = require('../../engine/teamseed');
 /* kosmos#10414: a workflow team comes with Kosmos+, so this sandboxed computer is made a subscriber, through engine/remote's
