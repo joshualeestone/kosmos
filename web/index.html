@@ -20488,7 +20488,7 @@ window.kosmosMeasureScrollbarWidth();
          is one control per choice; each row opens it. Painted from the project list (notifyProjectsPaint). -->
     <section class="dbox" id="ns-projects">
       <h3 class="dlab">Projects</h3>
-      <p class="dhint" style="margin:6px 0 0;">Each project can notify you about every post, only posts that name you, or nothing. Choose on the project's settings.</p>
+      <p class="dhint" style="margin:6px 0 0;">What each project sends you: All, Mentions only (an agent that needs you, a post that names you, and work waiting for your check), or Muted. Change it in the project's settings.</p>
       <div id="ns-projects-rows" style="margin-top:8px;"></div>
       <p class="dhint" id="ns-projects-msg" role="status" style="margin:8px 0 0;"></p>
     </section>
@@ -20506,9 +20506,11 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dhint" id="wb-note" role="status" tabindex="-1"></p>
     </section>
     <!-- #2436 (Josh, 2026-09-07): the master on/off for the #2407 new-message sound.
-         #3138 (Josh, 6.68): MOVED here to This computer (from Automations), LAST in the
+         #3138 (Josh, 6.68): MOVED to This computer (from Automations), LAST in the
          section -- whether YOU hear the pop is a property of this machine, so it belongs
          with the other per-device controls, not with the board-read Automation switches.
+         kosmos#10618 (Josh 12-09): moved again, with the other notification boxes, to
+         Notifications, still last and still a setting of this device.
          🔑 A PER-VIEWER PREFERENCE, NOT A SERVER SETTING. It lives in localStorage
          (soundMasterOn), so the toggle shows its known state immediately rather than hiding
          until a status read (paintSwitch is called with a real boolean, never null).
@@ -51539,11 +51541,14 @@ function centreSettingsPill() {
    that project's settings, where the choice is made (one control per choice). Read on arrival: the project list is a
    fetch (loadProjects), and a person who never opened Projects has none loaded. Built with text nodes, never markup,
    because a project's name is the person's own words. */
-const NS_LEVEL_WORDS = { all: 'Every post', mentions: 'Only posts that name you', muted: 'Nothing' };
+/* The same words as the project's own choice (pjs-notify's options), so Change lands on the word the row showed. */
+const NS_LEVEL_WORDS = { all: 'All', mentions: 'Mentions only', muted: 'Muted' };
 async function notifyProjectsKick() {
-  /* loadProjects says a failed read in PJ_READ_FAILED, not in what it returns (false means a newer read took over). */
+  /* loadProjects returns false when its read failed or a newer read took over, and says which in PJ_READ_FAILED. A read
+     taken over leaves PROJECTS as it was (empty on a first visit), so read again once, the page's usual pattern, and
+     only then believe the flag (review 1). */
   let ok = true;
-  try { await loadProjects(); ok = !PJ_READ_FAILED; } catch { ok = false; }
+  try { if (!(await loadProjects())) await loadProjects(); ok = !PJ_READ_FAILED; } catch { ok = false; }
   notifyProjectsPaint(ok);
 }
 function notifyProjectsPaint(readOk) {
@@ -51551,7 +51556,8 @@ function notifyProjectsPaint(readOk) {
   const msg = document.getElementById('ns-projects-msg');
   if (!rows || !msg) return;
   rows.replaceChildren();
-  const list = Array.isArray(PROJECTS) ? PROJECTS.filter((p) => p && p.id) : [];
+  // Archived projects send nothing that matters here and are left out; the order is the Projects list's own (PJ_SORT).
+  const list = Array.isArray(PROJECTS) ? sortProjects(PROJECTS.filter((p) => p && p.id && !p.archived), PJ_SORT) : [];
   if (!list.length) {
     msg.textContent = readOk === false ? 'Your projects could not be read just now. Open this again in a moment.' : 'You are not on a project yet.';
     return;

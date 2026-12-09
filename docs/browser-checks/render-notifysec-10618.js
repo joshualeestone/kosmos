@@ -7,7 +7,8 @@
  *
  * 🔑 WHAT CAN RETURN THE DANGEROUS ANSWER:
  * - at desktop and phone widths, light and dark: the section shows on ?sec=notify with its pill marked, the Projects rows
- *   carry each project's name and its level in words, every row fits the width (nothing cut off on a phone);
+ *   carry each project's name and its level in the project's own words (All, Mentions only, Muted), in the Projects
+ *   list's order, an archived project left out, and every row fits the width (nothing cut off on a phone);
  * - Change on a Mentions only project lands on that project's settings, its Mentions only option checked and focused;
  * - a name written as markup is shown as text, not drawn;
  * - no projects says so; a list that cannot be read says so (and shows no rows);
@@ -33,8 +34,11 @@ function check(name, pass, detail) {
 
 const SIZES = [['desktop', { width: 1280, height: 1000 }], ['phone', { width: 390, height: 844 }]];
 const SCHEMES = ['light', 'dark'];
-const pj = (id, name, notify) => ({ id, name, notify, description: '', members: [], agents: [], parent: null, createdAt: 1 });
-const THREE = [pj('zq-all', 'Zq Launch Plan', 'all'), pj('zq-men', 'Zq Quarterly Numbers', 'mentions'), pj('zq-mut', 'Zq Old Archive', 'muted')];
+const pj = (id, name, notify, createdAt = '2026-12-01T10:00:00Z') => ({ id, name, notify, description: '', members: [], agents: [], parent: null, createdAt });
+// Given oldest first, with one archived: the rows come in the Projects list's order (newest first by default, PJ_SORT),
+// the archived one left out.
+const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:00:00Z'), pj('zq-mut', 'Zq Old Archive', 'muted', '2026-12-02T10:00:00Z'),
+  pj('zq-all', 'Zq Launch Plan', 'all', '2026-12-03T10:00:00Z'), Object.assign(pj('zq-arc', 'Zq Retired Thing', 'all', '2026-12-04T10:00:00Z'), { archived: true })];
 
 (async () => {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
@@ -81,11 +85,11 @@ const THREE = [pj('zq-all', 'Zq Launch Plan', 'all'), pj('zq-men', 'Zq Quarterly
       const o = await open(THREE, viewport, scheme);
       const g = await read(o.page);
       check(`${size} ${scheme}: ?sec=notify shows Notifications with its pill marked`, o.painted && g.secShown && g.pillOn && g.boxShown, JSON.stringify({ painted: o.painted, secShown: g.secShown, pillOn: g.pillOn }));
-      check(`${size} ${scheme}: each project with its level in words, a named Change button, fitting the width`,
+      check(`${size} ${scheme}: each project (archived left out, in the list's order) with its level, a named Change button, fitting the width`,
         JSON.stringify(g.rows.map((r) => [r.name, r.level, r.btn, r.aria])) === JSON.stringify([
-          ['Zq Launch Plan', 'Every post', 'Change', 'Change notifications for Zq Launch Plan'],
-          ['Zq Quarterly Numbers', 'Only posts that name you', 'Change', 'Change notifications for Zq Quarterly Numbers'],
-          ['Zq Old Archive', 'Nothing', 'Change', 'Change notifications for Zq Old Archive']]) && g.rows.every((r) => r.fits) && g.msg === '' && o.errs.length === 0,
+          ['Zq Launch Plan', 'All', 'Change', 'Change notifications for Zq Launch Plan'],
+          ['Zq Old Archive', 'Muted', 'Change', 'Change notifications for Zq Old Archive'],
+          ['Zq Quarterly Numbers', 'Mentions only', 'Change', 'Change notifications for Zq Quarterly Numbers']]) && g.rows.every((r) => r.fits) && g.msg === '' && o.errs.length === 0,
         JSON.stringify(g) + ' errs ' + JSON.stringify(o.errs));
       await o.ctx.close();
     }
