@@ -29,3 +29,20 @@ Computer keeps everything else. No behaviour changes: every moved box keeps its 
 - "Your day" stays in Computer: it is a Tasks band, not a notice.
 - Projects rows open the project's own settings rather than repeating the All / Mentions only / Muted control here:
   one control per choice, so two places cannot disagree. Rejected: an inline segmented control per project.
+
+#### Iteration 1 (Opus, blind, whole branch)
+- [IMPORTANT, fixed] The row words misdescribed #7210's levels: "Only posts that name you" left out that Mentions only
+  still sends an agent that needs you and work waiting for your check, and "Every post" ignored the phone's per-kind
+  switches. The rows now use the project's own words (All, Mentions only, Muted), so Change lands on the word the row
+  showed, and the box's line spells out Mentions only.
+- [IMPORTANT, fixed] A read taken over by a newer one (the 5 s poll, or showTab) left PROJECTS empty on a first visit,
+  so the box could say "You are not on a project yet." The kick reads again once, the page's pattern
+  (`if (!(await loadProjects())) await loadProjects();`), then believes PJ_READ_FAILED.
+- [NIT, fixed] Archived projects are left out, and the rows follow the Projects list's order (PJ_SORT). The check gives
+  its projects oldest first with one archived, and expects newest first without it.
+- [NIT, fixed] The Sounds comment said it lives in This computer; it now records the second move.
+- [NIT, accepted] Back from a project's settings goes to that project, not back to Settings. That is the project view's
+  own Back, and it is where the change was made.
+- Checked fine: the move is byte-identical; nothing ties a painter to the Computer section; the boot deep link runs
+  after PROJECTS, PJ_READ_FAILED and PJ_GEN exist; Windows and Linux keep Projects and Sounds; no Swift or server link.
+- Follow-on: render-notifysec-10618 14/14 at ee53598523.
