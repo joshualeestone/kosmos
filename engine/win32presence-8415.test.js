@@ -292,6 +292,7 @@ test('kosmos#8415: main() starts the presence record for its agent and its stop 
     hostAlive: () => true,
     agentBrowser: () => 'b.json',
     agentPermission: () => 'p.json',
+    agentChat: null,   // kosmos#10589: no chat step here
     presence: (name, opts) => { calls.push({ name, opts }); return { stop() { stopped.push(name); } }; },
   });
   try {

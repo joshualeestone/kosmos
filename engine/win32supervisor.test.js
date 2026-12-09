@@ -1480,6 +1480,7 @@ test('#570 7c-2 THE TASK SUPERVISES THE STREAMING AGENT -- the detached one cann
     hostAlive: () => { hostChecks += 1; return true; },
     agentBrowserModule: { launchConfig: (o) => { browserAsks.push(o); return 'browser-config.json'; } },   // kosmos#8928: main()'s own default, faked one level down
     agentPermission: () => 'perm.json',   // #5406
+    agentChat: null,   // kosmos#10589: no chat step here (win32launch.chat-10589.test.js holds it)
     presence: () => ({ stop() {} }),   // kosmos#8415: no real presence pipe from this test
     onProcess: (ev, fn) => procListeners.push([ev, fn]),   // kosmos#9737 item 13: never on this test runner's own process
   });

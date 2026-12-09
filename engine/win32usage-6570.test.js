@@ -291,7 +291,7 @@ test('#6570 main(), the one production wiring: a Claude agent stream records int
   const { line, week } = capturedShiftedToNow();
   const handle = sup.main(['usage-main', cwd, '-', named, 'claude'], {
     watchHost: () => ({ stop() {} }), exitLater: () => {}, hostAlive: () => true,
-    agentBrowser: () => 'browser-config.json', agentPermission: () => 'perm.json',
+    agentBrowser: () => 'browser-config.json', agentPermission: () => 'perm.json', agentChat: null,
     presence: () => ({ stop() {} }),   // kosmos#8415: no real presence pipe from this test
   });
   try {

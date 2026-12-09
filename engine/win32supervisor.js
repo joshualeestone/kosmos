@@ -307,10 +307,10 @@ function main(argv, deps) {
     /* kosmos#10589: the chat plugin decided for this agent at every launch, as the Mac pane does (engine/agentchat.js):
        its own settings file with the plugin OFF and DISCORD_STATE_DIR on Kosmos's empty chat folder. No home is passed,
        so the own-bot arm (a ~/.claude/channels/discord-<name> folder, and --channels) is never taken here: no Windows
-       agent has its own chat bot, and the streaming launch has no way to deliver chat messages as turns. A test that
-       injects agentPermission without agentChat gets no chat step, so it writes nothing new. */
-    if (d.agentChat) spec.agentChat = d.agentChat;
-    else if (!d.agentPermission) spec.agentChat = () => require('./agentchat').launchFor({ session: spec.name });
+       agent has its own chat bot, and the streaming launch has no way to deliver chat messages as turns. A caller turns
+       the step off only by saying so (agentChat: null), never as a side effect of another seam. */
+    if (!('agentChat' in d)) spec.agentChat = () => require('./agentchat').launchFor({ session: spec.name });
+    else if (typeof d.agentChat === 'function') spec.agentChat = d.agentChat;
   }
   /* Gemini and Grok are per-turn on Windows too (engine/win32keyed.js), so they take the
      codex loop, which picks their turn by `spec.runner`. */
