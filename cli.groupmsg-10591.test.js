@@ -136,3 +136,11 @@ test('kosmos#10591: an older board that reads the list as one name refuses it, a
     assert.equal(out.code, 1);
     assert.match(out.stdout + out.stderr, /This Kosmos may be older than one message to several agents/);
   }));
+
+test('kosmos#10591: on a board serving another Kosmos, a group is not kept in the outbox (it delivers to one agent each)', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"wrongWorld":true}', async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.match(out.stdout + out.stderr, /a message to several agents is not kept for later/);
+    assert.equal(fs.existsSync(path.join(DATA, 'outbox')) && fs.readdirSync(path.join(DATA, 'outbox')).length > 0, false, 'the group was kept in the outbox');
+  }));

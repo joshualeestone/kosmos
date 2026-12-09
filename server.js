@@ -23820,6 +23820,24 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 200, { group: { refused: 'an answer goes to the one agent who sent the message, so --in-reply-to takes one name' } });
             return;
           }
+          /* kosmos#8658, as for one agent: a named agent that has only just started is waited for, for a sender its
+             token identified, then the roster is read again. One that never arrives is refused in its own line. */
+          if (tokenSender && tokenSender.ok && typeof body.text === 'string' && !chat.messageProblem(body.text)) {
+            let waited = false;
+            for (const n of body.to.slice(0, messages.GROUP_MAX + 1)) {
+              if (typeof n === 'string' && n.trim() && !knownAgent(n.trim()) && startingAgent(n.trim())) {
+                waited = true;
+                await awaitRosterRow(n.trim());
+              }
+            }
+            if (waited) {
+              roster = safeRoster();
+              if (roster === null) {
+                sendJson(res, 200, { group: { refused: 'we could not check which agents are running, so nothing was sent' } });
+                return;
+              }
+            }
+          }
           const group = await messages.sendGroupAsync({
             fromPane: body.from_pane,
             sender: tokenSender,

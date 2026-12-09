@@ -3259,6 +3259,9 @@ cmd_msg() {
   [ "$no_reply" -eq 1 ] && _after="with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again."
   # kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
   local _sid_tail="so this computer cannot tell yet whether the message was delivered. Its send id is $_sid: kosmos msg --status $_sid says whether it arrived. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one."
+  # kosmos#10591: a group's copies each carry their own id, so --status cannot look it up by this send id; sending the
+  # same command again is what is safe (each agent keeps one copy).
+  [ "$_group" = 1 ] && _sid_tail="so this computer cannot tell yet which agents it reached. Sending the same command again is safe: each agent keeps one copy, unless Kosmos restarted while sending this one."
   if [ "$rc" -eq 28 ]; then
     if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
     else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi
@@ -3279,6 +3282,14 @@ cmd_msg() {
   # A board serving another Kosmos (below) keeps the request, id and all, in the outbox, so the id is kept for that one.
   case "$body" in '{"wrongWorld":true'*) ;; *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;; esac
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
+  # kosmos#10591: a message to several agents is not kept for later: the outbox delivers to one agent each.
+  if [ "$_group" = 1 ]; then
+    case "$body" in '{"wrongWorld":true'*)
+      say "Nothing was sent: this board is serving another Kosmos, and a message to several agents is not kept for later. Send it again once your own Kosmos is running."
+      _keep_piped
+      exit 1 ;;
+    esac
+  fi
   case "$body" in '{"wrongWorld":true'*) keep_in_outbox msg "$_data" ;; esac
   case "$body" in
     *'"error"'*)
