@@ -153,8 +153,9 @@ class ChatFixtureActivity : ComponentActivity() {
                 Chat.Pending("t1", "The rooms:\n| Day | Room |\n|---|---|\n| Mon | 4 |\n| Tue | 6 |", now - 30_000, Chat.PendingState.Sending)))
             // Maximum-size tables (a whole message's 10,000 characters each), several in one thread, to time drawing and
             // scrolling them (the iPhone measured 470 ms to speak and 260 ms to draw one before keeping its readings).
-            "bigtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + bigTableRows + mapOf("at" to "2026-12-05T10:50:00Z",
-                "from" to "dana", "text" to "* " + "an unclosed star, ".repeat(550))), 0))
+            // The long unclosed line comes before the tables, so the screen opens on a table.
+            "bigtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + mapOf("at" to "2026-12-05T10:39:00Z",
+                "from" to "dana", "text" to "* " + "an unclosed star, ".repeat(550)) + bigTableRows), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
