@@ -2528,7 +2528,7 @@ async function correctAsync(input, roster) {
   // The id each agent's envelope cites: its own copy of the first message, or the message itself when it went to that
   // one agent. An agent with neither on record (only an edited log does that) is left out: a group's own id is never
   // shown to its agents, so citing it would name a message they never saw.
-  const cites = (name) => firstCopy.get(name) || (target.kind === 'message' && !target.group && !owner ? root : null);
+  const cites = (name) => firstCopy.get(name) || (target.kind === 'message' && !target.group && !owner && !groupRow(root) ? root : null);
   names = names.filter((n) => cites(n));
   if (!names.length) return refuse(wanted + ' has no copy on record for any of its agents, so nothing was sent');
   const sid = sendIdOk(input.sendId) ? input.sendId : null;
@@ -2548,13 +2548,17 @@ async function correctAsync(input, roster) {
     if (names.length >= 2) {
       const citeFor = {};
       for (const n of names) citeFor[n] = cites(n);
-      return { group: await sendGroupAsync({ ...base, to: names, citeFor }, roster) };
+      const pending = sendGroupAsync({ ...base, to: names, citeFor }, roster);
+      // groupSend writes the group row before its first await, so from here the row holds this correction's place in
+      // the cap; keeping the in-flight entry too would count it twice.
+      flying.delete(token);
+      return { group: await pending };
     }
     const one = cites(names[0]);
     return { delivery: await sendAsync({ ...base, to: names[0], ...(one !== root ? { cites: one } : {}) }, roster) };
   } finally {
     flying.delete(token);
-    if (!flying.size) CORRECTIONS_IN_FLIGHT.delete(key);
+    if (!flying.size && CORRECTIONS_IN_FLIGHT.get(key) === flying) CORRECTIONS_IN_FLIGHT.delete(key);
   }
 }
 /* kosmos#10591: the agent a group name reaches now, as the router resolves one (case, then a display name), or null. */
