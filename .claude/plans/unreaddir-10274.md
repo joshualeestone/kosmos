@@ -28,3 +28,9 @@ to walk (a limit, said by the partial-list note's family, not a refusal); a read
 - Rail open handler without the note: only the open-handler arm fails, naming pj-docs.
 
 ## Review log
+- Round 1 (Opus, blind): no blocker. W1 every opendir failure was named as a permission: now only EACCES and EPERM
+  (passing codes, I/O errors and a gone folder are not), with arms for ENOTDIR, EMFILE, EAGAIN, EIO. W2 the stamp
+  assertion could not fail (files changed too): new arm with an EMPTY locked folder, same names both ways; removing
+  the stamp part turns exactly that arm red. N1 the rail's download line was not pinned: the pin now counts 6, and
+  dropping the note from that line turns it red. N2 clears were counted, not paired: each reset must have the note's
+  clear within 160 characters (declarations skipped).
