@@ -18,12 +18,12 @@ sentences (engine, route, web and the render browser check); the agent-facing wo
 
 ## Decisions
 - Kept "Kosmos+" in the one sentence an agent receives when it tries to act (RESTORE_HOLD_AGENT_WORDS); the people's
-  sentences and the short readiness/status words drop it (the page's section already names the community). Weakest premise: an agent may quote the sentence to the person verbatim.
+  sentences and the readiness/status words (which agents also read) drop it; the page's section already names the community. Weakest premise: an agent may quote the sentence to the person verbatim.
   What would change it: a person reading "Kosmos+" in an agent's reply and asking what it is.
 - No new style class: the notice reuses the page's existing pnotice style (the panel's notice, with its ! mark), as the
   card's third note asked ("the panel's notice style if there is one"), so no other notice changes look.
-- The notice's words are filled a frame after it appears, so its live region exists before it speaks; a paint counter
-  keeps a late fill from writing an older paint's words over a newer one.
+- The notice's words and Start again are filled in the same paint that shows the notice (review 2: a frame-late fill
+  let the button be heard before the words).
 - The live region is the never-hidden wrapper around the notice (the #3923 project-notice pattern), not the words inside
   a hidden box, so it is heard the first time; the Start again error line sits outside the notice, so it is seen and
   heard even when a repaint hides the notice (review 1).
