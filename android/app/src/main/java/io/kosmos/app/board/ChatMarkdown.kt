@@ -70,10 +70,40 @@ object ChatMarkdown {
         return t.length >= open && t.all { it == '`' }
     }
 
+    /** Readings kept by text, as the iPhone keeps them (BoardLogic's keptBlocks, kosmos#9639 item 1, which measured about
+     *  470 ms to speak and 260 ms to draw a maximum-size table when every evaluation read it again). A row leaving the
+     *  list and coming back, and each caller of one message (its pieces, its spoken words, its links), then read it once.
+     *  The least recently used go first once the kept texts' cost passes [limit], counted as the iPhone counts it: the
+     *  text's length in UTF-16 units times 20, plus 256 for the entry. Safe from any thread. */
+    private class Kept<V : Any>(private val limit: Int) {
+        private val map = LinkedHashMap<String, V>(16, 0.75f, true)
+        private var cost = 0
+        private fun costOf(k: String) = k.length * 20 + 256
+        @Synchronized fun get(k: String, read: (String) -> V): V {
+            map[k]?.let { return it }
+            val v = read(k); readings.incrementAndGet()
+            map[k] = v; cost += costOf(k)
+            val it = map.entries.iterator()
+            while (cost > limit && map.size > 1 && it.hasNext()) { val e = it.next(); if (e.key == k) continue; cost -= costOf(e.key); it.remove() }
+            return v
+        }
+    }
+    private val keptBlocks = Kept<List<Block>>(20_000_000)
+    private val keptSpoken = Kept<String>(20_000_000)
+    private val keptLinks = Kept<List<String>>(5_000_000)
+
+    /** How many real readings the kept readings have done (a test reads it to see that a second reading of a text adds
+     *  none, as the iPhone's logic suite does). */
+    private val readings = java.util.concurrent.atomic.AtomicInteger()
+    val keptReadings: Int get() = readings.get()
+
     /** The message as pieces in order. A message with no table is one [Block.Text] holding it exactly as given, so it
-     *  draws as it always has. */
-    fun blocks(s: String): List<Block> {
-        if ('|' !in s) return listOf(Block.Text(s))   // most messages have no pipe, so no table
+     *  draws as it always has. Kept by text (above). */
+    fun blocks(s: String): List<Block> =
+        if ('|' !in s) listOf(Block.Text(s))   // most messages have no pipe, so no table, and nothing to keep
+        else keptBlocks.get(s, ::readBlocks)
+
+    private fun readBlocks(s: String): List<Block> {
         val parts = s.split('\n')
         // A line that ended at a \n loses one \r before it, as /\r?\n/ splits; the last line keeps its own.
         val lines = parts.mapIndexed { n, part -> if (n < parts.size - 1 && part.endsWith("\r")) part.dropLast(1) else part }
@@ -139,7 +169,9 @@ object ChatMarkdown {
 
     /** A message as TalkBack reads it where it has a table: its text pieces as drawn and each table as its rows, never
      *  pipe by pipe (the iPhone's messageSpoken). A message with no table is its text as drawn. */
-    fun messageSpoken(s: String): String = blocks(s).joinToString("\n") { b ->
+    fun messageSpoken(s: String): String = keptSpoken.get(s) { readSpoken(it) }
+
+    private fun readSpoken(s: String): String = blocks(s).joinToString("\n") { b ->
         when (b) {
             is Block.Text -> cellSpoken(b.text)
             is Block.TableBlock -> tableSpoken(b.table)
@@ -148,7 +180,9 @@ object ChatMarkdown {
 
     /** The links of a message with a table, in order (text pieces and cells alike), for the bubble's actions; none for a
      *  message without one, whose links keep their own stops (the iPhone's messageLinks, for the one-item bubble). */
-    fun tableMessageLinks(s: String): List<String> {
+    fun tableMessageLinks(s: String): List<String> = if ('|' !in s) emptyList() else keptLinks.get(s, ::readLinks)
+
+    private fun readLinks(s: String): List<String> {
         val b = blocks(s)
         if (b.none { it is Block.TableBlock }) return emptyList()
         return b.flatMap { when (it) {
@@ -189,9 +223,11 @@ object ChatMarkdown {
         }
         // Words between white space, as the iPhone's Character.isWhitespace splits them; by Char.isWhitespace, never a
         // regex `\s`, which is ASCII on the desktop JVM and Unicode on Android's ICU (the tests would not see a device's).
+        // Kotlin's isWhitespace already takes the no-break spaces (U+00A0, U+2007, U+202F, as isSpaceChar); U+0085 (next
+        // line) is white space to Swift and not to it, so it is added.
         fun words(text: String): List<String> {
             val out = ArrayList<String>(); val w = StringBuilder()
-            for (c in text) if (c.isWhitespace() || c == '\u00A0' || c == '\u2007' || c == '\u202F') { if (w.isNotEmpty()) { out.add(w.toString()); w.clear() } } else w.append(c)
+            for (c in text) if (c.isWhitespace() || c == '\u0085') { if (w.isNotEmpty()) { out.add(w.toString()); w.clear() } } else w.append(c)
             if (w.isNotEmpty()) out.add(w.toString())
             return out
         }

@@ -88,7 +88,15 @@ widths are the iPhone's rule, but measured with Android's fonts, so a table wrap
   pixel wider than its widest cell (the measured wrap fix), so a table that fits to the pixel narrows a pixel early.
   `5 * 3 * 2` italicises " 3 " (the board's rule; the iPhone's CommonMark reader keeps it literal). The column cap grows
   with the font scale linearly, while Android 14's text grows less past 1.3x, so at the largest sizes a column holds a
-  few more words a line than on the iPhone.
-- A message still sending, or the words above a message's files, offers its table message's links as the bubble's own
-  actions (no CopyMenu there); unit-tested through the link list, not driven on the emulator (the fixture has no
-  pending table message).
+  few more words a line than on the iPhone. Columns run left to right in a right-to-left language too (cells placed
+  absolutely; the iPhone's layout flips them). `*a**` stays literal (a closing star never stands before another, so
+  `*a **b** c*` reads as the board draws it; the board itself makes `*a**` italic "a" and a star).
+- On Johnny's #10492 (file messages got the long-press menu): CopyMenu offers a table message's links with whatever
+  the menu offers, on text bubbles and on the words above file cards, so a bubble's own set never replaces the menu's
+  actions. A message still sending has no CopyMenu: its bubble gives its label and links to the row's clickable Box,
+  which is its one TalkBack stop with the long press and retry (round 5; the fixture's "tablesending" and run.sh's
+  check).
+- Cost (round 5): a message's pieces, spoken words and links are read once and kept by text, as the iPhone's
+  keptBlocks (kosmos#9639 measured 470 ms to speak and 260 ms to draw a maximum-size table without them), and a
+  table's column floors are kept by table, text size and style. run.sh records the launch time and scrolling frame
+  times of six maximum-size tables (the fixture's "bigtable").

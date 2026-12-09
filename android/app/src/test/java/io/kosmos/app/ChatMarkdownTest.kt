@@ -163,6 +163,28 @@ class ChatMarkdownTest {
         assertEquals(emptyList<Double>(), floors(tbl(emptyList(), emptyList()), tbl(emptyList(), emptyList())))
         // A no-break space separates words as the iPhone's isWhitespace does.
         assertEquals(listOf(72.0), floors(tbl(listOf("A"), listOf(listOf("ab cd"))), tbl(listOf("A"), listOf(listOf("ab cd")))))
+        // So does U+0085 (next line), white space to Swift though not to Kotlin's isWhitespace: two ten-letter words, not one
+        // twenty-letter word held at the cap (102 + 16, not 120 + 16).
+        val nel = tbl(listOf("A"), listOf(listOf("abcdefghij\u0085abcdefghij")))
+        assertEquals(listOf(118.0), floors(nel, nel))
+    }
+
+    @Test fun aMessageIsReadOnceAndKeptByText() {
+        // The iPhone's keptBlocks: reading a text again adds no reading, its pieces, spoken words and links alike.
+        val text = "Kept " + System.nanoTime() + ":\n| A | B |\n|---|---|\n| [x](https://x.example/k) | 2 |"
+        val before = ChatMarkdown.keptReadings
+        val first = Triple(ChatMarkdown.blocks(text), ChatMarkdown.messageSpoken(text), ChatMarkdown.tableMessageLinks(text))
+        val read = ChatMarkdown.keptReadings - before
+        assertEquals(3, read)   // control: the first reading is counted (pieces, spoken words, links)
+        val again = ChatMarkdown.keptReadings
+        assertEquals(first, Triple(ChatMarkdown.blocks(text), ChatMarkdown.messageSpoken(text), ChatMarkdown.tableMessageLinks(text)))
+        assertEquals(again, ChatMarkdown.keptReadings)
+        assertEquals(listOf("https://x.example/k"), first.third)
+        // A message with no pipe has no table and keeps nothing for its pieces or links.
+        val plain = "no table " + System.nanoTime()
+        val p0 = ChatMarkdown.keptReadings
+        ChatMarkdown.blocks(plain); ChatMarkdown.tableMessageLinks(plain)
+        assertEquals(p0, ChatMarkdown.keptReadings)
     }
 
     // MARK: italics (the audit's "no italics"), by the board's pjInline rules.

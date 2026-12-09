@@ -148,6 +148,12 @@ class ChatFixtureActivity : ComponentActivity() {
             "replyfilesunder" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow + ("replyTo" to "2026-12-05T10:30:00Z"))), 0))
             // kosmos#8046 slice H: Markdown tables (a narrow one, and one too wide for the bubble) and italics.
             "tables" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + tableRows), 0))
+            // A table message still sending: its row's clickable Box is its one TalkBack stop (review round 5).
+            "tablesending" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), 0), pending = listOf(
+                Chat.Pending("t1", "The rooms:\n| Day | Room |\n|---|---|\n| Mon | 4 |\n| Tue | 6 |", now - 30_000, Chat.PendingState.Sending)))
+            // Maximum-size tables (a whole message's 10,000 characters each), several in one thread, to time drawing and
+            // scrolling them (the iPhone measured 470 ms to speak and 260 ms to draw one before keeping its readings).
+            "bigtable" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + bigTableRows), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
@@ -255,6 +261,18 @@ class ChatFixtureActivity : ComponentActivity() {
             "| Intro | Cut to two lines, keeping the welcome and the date | Dana | Monday | drafted |\n" +
             "| Events | Moved to the top, with the venue for each one spelled out | Sam | Tuesday | waiting |"),
     )
+
+    private val bigTableRows = (0 until 6).map { n ->
+        val head = "| Item | Owner | Due | State | Notes |\n|---|---|---|---|---|\n"
+        val body = StringBuilder(head)
+        var i = 0
+        while (true) {
+            val line = "| Item ${n}-${i} | Dana Sam | Monday 12 | **waiting** | a few _words_ about this one, with [a link](https://x.example/${i}) |\n"
+            if (body.length + line.length > 10_000) break
+            body.append(line); i++
+        }
+        mapOf("at" to "2026-12-05T10:4${n}:00Z", "from" to "dana", "text" to body.toString().trimEnd('\n'))
+    }
 
     private val filesRow = mapOf("at" to "2026-12-05T10:31:00Z", "from" to "dana", "text" to "Here are the files.",
         "attachments" to listOf(

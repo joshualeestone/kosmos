@@ -1275,7 +1275,7 @@ private fun CopyMenu(
     // Where the long press was, for [atPress]: the menu is anchored to a point there (below).
     var pressAt by remember(menu) { mutableStateOf<Offset?>(null) }
     val uris = LocalUriHandler.current
-    val openLink = { url: String -> try { uris.openUri(url) } catch (e: Exception) { } }
+    val openLink = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
     // Rebuilt with each composition, so a menu left open while a read changes the row copies the text shown now.
     val copy = { if (text != null) { clipboard.setText(AnnotatedString(text)); copied(context) } }
     // Keyed on the menu (its message), so a slot given another message never opens the old one's. [moving] is remembered
@@ -1565,7 +1565,7 @@ private fun SentRow(
                 Chat.pendingSpoken(pending, time)
             }
             Bubble(pending.text, mine = true, p = p, maxWidth = maxWidth, lastOfRun = true,
-                actions = Modifier.semantics { contentDescription = spoken })
+                actions = Modifier.semantics { contentDescription = spoken }, stop = false)
             // The menu is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
             MessageMenu(menu.shown, menu::close, p) {
                 DropdownMenuItem(text = { Text(Chat.copyAction, color = p.primary) }, onClick = { clipboard.setText(AnnotatedString(pending.text)); copied(context); menu.close() })
@@ -1604,7 +1604,11 @@ private fun SentRow(
 
 @Composable
 private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, lastOfRun: Boolean,
-                   actions: Modifier = Modifier, spoken: String? = null, linkActions: Boolean = true) {
+                   actions: Modifier = Modifier, spoken: String? = null, linkActions: Boolean = true,
+                   /** Whether a table bubble is a TalkBack stop of its own (merging its pieces). False inside a parent that
+                    *  is the stop (a message still sending, whose clickable Box merges it): a child that merges its own is
+                    *  not merged into that parent, so it would be a second stop and leave the parent's actions unlabelled. */
+                   stop: Boolean = true) {
     val shape = RoundedCornerShape(
         topStart = 18.dp, topEnd = 18.dp,
         bottomStart = if (!mine && lastOfRun) 4.dp else 18.dp,
@@ -1625,8 +1629,8 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
         return
     }
     val cellText = remember(p, open) { { s: String -> messageText(s, p, open) } }
-    val own = remember(text) { ChatMarkdown.messageSpoken(text) }
-    val said = spoken ?: own
+    // Read only when the caller gives no label (ChatMarkdown keeps it by text, as the iPhone).
+    val said = remember(text, spoken) { spoken ?: ChatMarkdown.messageSpoken(text) }
     // Its links as actions, here only when the caller has no CopyMenu (a message still sending); inside a CopyMenu they
     // come with the menu's actions ([linkActions] false), since a second set here would replace those.
     val links = remember(text) { ChatMarkdown.tableMessageLinks(text) }
@@ -1636,8 +1640,9 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     // caller's label when it gives one, Chat.bubbleSpoken's who and when), never pipe by pipe, and keeps its actions. The
     // pieces are cleared on a node of their own inside it, so the bubble's node carries one label and its actions
     // untouched. Its links are the bubble's actions (CopyMenu's links), since the pieces' link stops are cleared.
-    // Merging makes it a TalkBack stop in its own right, not by TalkBack's fallback for a labelled node with a child.
-    Column(frame.semantics(mergeDescendants = true) { contentDescription = said; if (linkActs.isNotEmpty()) customActions = linkActs }) {
+    // Merging makes it a TalkBack stop in its own right, not by TalkBack's fallback for a labelled node with a child;
+    // with [stop] false its label and links go up into the parent that is the stop.
+    Column(frame.semantics(mergeDescendants = stop) { contentDescription = said; if (linkActs.isNotEmpty()) customActions = linkActs }) {
         Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in blocks) when (b) {
                 is ChatMarkdown.Block.Text -> Text(messageText(b.text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)

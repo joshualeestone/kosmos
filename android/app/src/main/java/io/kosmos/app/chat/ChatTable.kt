@@ -54,19 +54,7 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
     // came out a letter short and a word split across lines (the first device run: "Sectio n", "Tuesda y").
     val drawnStyle = LocalTextStyle.current.merge(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
     val floors = remember(t, drawn, scale, density.density, drawnStyle) {
-        val base = drawnStyle
-        val styles = mapOf(
-            ChatMarkdown.WordStyle.REGULAR to base,
-            ChatMarkdown.WordStyle.SEMIBOLD to base.copy(fontWeight = FontWeight.SemiBold),
-            // Italic words are measured upright: their advances are within the 2 dp slack and the one pixel (as on the
-            // iPhone, which does not measure italics either).
-            // Bold is drawn SemiBold here (messageText), so it is measured SemiBold too (the iPhone draws it bold).
-            ChatMarkdown.WordStyle.STRONG to base.copy(fontWeight = FontWeight.SemiBold),
-            ChatMarkdown.WordStyle.CODE to base.copy(fontFamily = FontFamily.Monospace),
-        )
-        ChatMarkdown.columnFloors(drawn, t, measure = { word, st ->
-            ceil(measurer.measure(word, styles[st] ?: base, softWrap = false).size.width / density.density.toDouble())
-        }, floor = 72.0 * scale, wordCap = capDp * 0.6, inset = cellInset.toDouble(), slack = 2.0)
+        keptFloors(FloorsKey(t, drawn, scale, density.density, drawnStyle)) { readFloors(t, drawn, drawnStyle, measurer, scale, density.density.toDouble(), capDp) }
     }
     val border = p.primary.copy(alpha = 0.18f)
     // The iPhone's Palette.ringTrack, behind the header's cells.
@@ -119,3 +107,30 @@ internal fun MessageTable(t: ChatMarkdown.Table, p: ChatPalette, budget: Dp, cel
 
 /** A cell's space on each side of its words, in dp (the iPhone's cellInset). */
 private const val cellInset = 8
+
+/** A table's column floors, kept across the row leaving the list and coming back, as the iPhone keeps them (keptFloors,
+ *  kosmos#9639): each word is measured in up to three styles, the costliest part of a table. Keyed on everything they
+ *  depend on; the 64 most recently used are kept. Composition reads it from one thread, the lock is for safety only. */
+private data class FloorsKey(val raw: ChatMarkdown.Table, val drawn: ChatMarkdown.Table, val scale: Float, val density: Float, val style: TextStyle)
+private val keptFloorsMap = object : LinkedHashMap<FloorsKey, List<Double>>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FloorsKey, List<Double>>?) = size > 64
+}
+private fun keptFloors(k: FloorsKey, read: () -> List<Double>): List<Double> =
+    synchronized(keptFloorsMap) { keptFloorsMap[k] } ?: read().also { synchronized(keptFloorsMap) { keptFloorsMap[k] = it } }
+
+private fun readFloors(t: ChatMarkdown.Table, drawn: ChatMarkdown.Table, drawnStyle: TextStyle,
+                       measurer: androidx.compose.ui.text.TextMeasurer, scale: Float, px: Double, capDp: Double): List<Double> {
+    val base = drawnStyle
+    val styles = mapOf(
+        ChatMarkdown.WordStyle.REGULAR to base,
+        ChatMarkdown.WordStyle.SEMIBOLD to base.copy(fontWeight = FontWeight.SemiBold),
+        // Italic words are measured upright: their advances are within the 2 dp slack and the one pixel (as on the
+        // iPhone, which does not measure italics either).
+        // Bold is drawn SemiBold here (messageText), so it is measured SemiBold too (the iPhone draws it bold).
+        ChatMarkdown.WordStyle.STRONG to base.copy(fontWeight = FontWeight.SemiBold),
+        ChatMarkdown.WordStyle.CODE to base.copy(fontFamily = FontFamily.Monospace),
+    )
+    return ChatMarkdown.columnFloors(drawn, t, measure = { word, st ->
+        ceil(measurer.measure(word, styles[st] ?: base, softWrap = false).size.width / px)
+    }, floor = 72.0 * scale, wordCap = capDp * 0.6, inset = cellInset.toDouble(), slack = 2.0)
+}

@@ -113,6 +113,28 @@ N=$(box tables-again "Table: Draft"); if [ "$N" != NONE ]; then set -- ${=N}; Y=
   raw narrow-after; snap narrow-swiped
   expect "the same swipe on the narrow table moves nothing" $(same narrow-before narrow-after $1 $2 $3 $4) same
 else echo "narrow" >> $OUT/wrong; fi
+# A table message still sending: one TalkBack stop, the row's long-pressable Box, carrying the table's words (round 5).
+launch --es show tablesending; snap tablesending
+echo "sending:"
+python3 - "$OUT/tablesending.xml" "$OUT/wrong" <<'PY2'
+import sys,re,html
+try: x=open(sys.argv[1]).read()
+except OSError: x=''
+ns=[n for n in re.findall(r'<node [^>]*>',x) if 'Table: Day' in html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1))]
+ok = len(ns)==1 and 'long-clickable="true"' in ns[0]
+print("  nodes saying the sending table: %d, long-pressable %s (expect 1, True)%s" % (len(ns), bool(ns) and 'long-clickable="true"' in ns[0], "" if ok else "  WRONG"))
+if not ok: open(sys.argv[2],'a').write("tablesending: one long-pressable stop\n")
+PY2
+# Six maximum-size tables (10,000 characters each): the launch time to first draw, then frame times while scrolling
+# through them and back. Recorded, not judged: the iPhone's own bad case was 260 ms to draw one, before it kept readings.
+"${ADB[@]}" shell am force-stop io.kosmos.app
+echo "bigtable: $("${ADB[@]}" shell am start -W -n $FIX --es show bigtable | grep -E 'TotalTime' | tr -d '\r')"; sleep 4
+snap bigtable; has bigtable "Table: Item, Owner, Due, State, Notes" YES
+"${ADB[@]}" shell dumpsys gfxinfo io.kosmos.app reset >/dev/null
+H=$("${ADB[@]}" shell wm size | grep -o 'x[0-9]*' | head -1 | tr -d x)
+for k in 1 2 3 4 5 6; do "${ADB[@]}" shell input swipe $(( WIDTH / 2 )) $(( H / 3 )) $(( WIDTH / 2 )) $(( H * 3 / 4 )) 300; sleep 0.7; done
+for k in 1 2 3 4 5 6; do "${ADB[@]}" shell input swipe $(( WIDTH / 2 )) $(( H * 3 / 4 )) $(( WIDTH / 2 )) $(( H / 3 )) 300; sleep 0.7; done
+"${ADB[@]}" shell dumpsys gfxinfo io.kosmos.app | grep -E 'Total frames rendered|Janky frames|50th percentile|90th percentile|99th percentile' | head -5 | sed 's/^/  /'
 "${ADB[@]}" shell cmd uimode night yes; sleep 2
 launch --es show tables; snap dark-tables
 "${ADB[@]}" shell cmd uimode night no
