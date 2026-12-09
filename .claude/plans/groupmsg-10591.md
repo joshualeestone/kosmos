@@ -119,3 +119,12 @@ room or a higher limit (Settings), not this card.
 - A group answer whose report the CLI cannot read prints a line saying so (tested, with a control).
 - The doc comment says which checks refuse the whole set; a copy refused on its own (its pair's limit) is its own line
   and the row records the group either way.
+
+## Review iteration 13 calls
+- The repeat search walks newest first and stops at the first row older than the reuse window.
+- A held copy that comes back as a repeat says it was already kept, not that it arrived.
+- The route's refused event names the set through the engine's groupNamesForLog (one shape for both).
+- A stray comma around one name (leo,) is a message to that one agent, on an older board and a newer one alike.
+- The in-flight key drops empty names, as the reuse match does.
+- Left as is: after a maybe the CLI says not to send the same command again (more cautious than a timeout's "safe",
+  because a copy that was not confirmed may be sitting typed in an input box; the cost is a resend the sender skips).
