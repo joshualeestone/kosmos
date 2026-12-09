@@ -1660,8 +1660,10 @@ private fun SentRow(
     val isTable = remember(pending.text) { ChatMarkdown.blocks(pending.text).any { it is ChatMarkdown.Block.TableBlock } }
     val openLinks = LocalOpenLinks.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val tableLinks = remember(pending.text, openLinks) {
-        linksAction(ChatMarkdown.tableMessageLinks(pending.text), openLinks) { keyboard?.hide() }
+    val focusManager = LocalFocusManager.current
+    // The keyboard put down first, as CopyMenu and More do.
+    val tableLinks = remember(pending.text, openLinks, keyboard, focusManager) {
+        linksAction(ChatMarkdown.tableMessageLinks(pending.text), openLinks) { keyboard?.hide(); focusManager.clearFocus() }
     }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current

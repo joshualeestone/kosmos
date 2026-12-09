@@ -78,7 +78,7 @@ class ChatTableLinksTest {
     @Test fun aTableOfSixtyLinksIsOneActionThatReachesEveryLink() {
         show(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
             mapOf("at" to "2026-12-05T10:40:00Z", "from" to "dana", "text" to tableText(60)))), 0)))
-        // No element is near Android's limit, and no link is an action of the bubble's own any more.
+        // Guards against the old shape coming back: no element near Android's limit, no link an action of its own.
         val lists = everyActionList()
         assertTrue("an element past the limit: ${lists.maxOf { it.size }}", lists.all { it.size <= ChatMarkdown.maxCustomActions })
         assertTrue("a link left as its own action", lists.flatten().none { it.label.startsWith("Open link") })
@@ -107,7 +107,10 @@ class ChatTableLinksTest {
         assertTrue(everyActionList().flatten().none { it.label.startsWith("Open link") })
         openSheet()
         sheetList.performScrollToNode(hasContentDescription("Open link 41 to x.example"))
-        rule.onNode(hasContentDescription("Open link 41 to x.example"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasContentDescription("Open link 41 to x.example"), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("https://x.example/39"), opened)
+        assertEquals(0, rule.onAllNodesWithText(ChatMarkdown.linksTitle, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test fun aMessageWithNoTableKeepsItsLinksAsTheirOwnStops() {
