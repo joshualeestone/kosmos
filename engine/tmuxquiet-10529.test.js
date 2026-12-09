@@ -15,6 +15,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
+// kosmos#9689: the nightly windows-rest run on main read both arms red (the fake tmux never ran).
+const NO_TMUX = skipOnWin32('it runs a fake tmux that is a shell script, by its shebang line, which Windows cannot do; and a Windows board has no tmux (its agents run under win32roster), so tmux\'s "no server running" cannot reach its log');
 
 const ENGINE = __dirname;
 const NO_SERVER = 'no server running on /private/tmp/tmux-501/default';
@@ -42,7 +45,7 @@ function inChild(code) {
   return { stderr: r.stderr || '', answer, calls, status: r.status };
 }
 
-test('the board\'s polls ask tmux with no server and write nothing of its answer to the board\'s log', () => {
+test('the board\'s polls ask tmux with no server and write nothing of its answer to the board\'s log', { skip: NO_TMUX }, () => {
   const got = inChild(`
     const status = require(E + '/status'), permgrow = require(E + '/permgrow'), messages = require(E + '/messages');
     status.tmuxPanes();
@@ -64,7 +67,7 @@ test('the board\'s polls ask tmux with no server and write nothing of its answer
   assert.deepEqual(got.answer, { said: true });
 });
 
-test('control: the same tmux asked the old way does reach the log, so the check above can see it', () => {
+test('control: the same tmux asked the old way does reach the log, so the check above can see it', { skip: NO_TMUX }, () => {
   const got = inChild(`
     try { require('node:child_process').execFileSync(process.env.AGENT_WORKFORCE_TMUX_BIN, ['list-panes', '-a'], { encoding: 'utf8', timeout: 5000 }); } catch {}
     return null;`);
