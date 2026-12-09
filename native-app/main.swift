@@ -2551,7 +2551,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /* The words are the phone's (relay coordinator/src/push.rs notice_text and KIND_VERBS): "<Agent> <verb>", an empty
        name reads "An agent". A kind outside this list is refused here rather than given the phone's catch-all. The page
        sends `replied` for a direct message, and since kosmos#10611 the other three for the board's project, needs-you
-       and ready pushes, whose session is "project:<id>" or "agent:<session>" (web/index.html macNoticeNew). */
+       and ready pushes, whose session is "project:<id>", "needs:<session>" or "ready:<session>" (web/index.html macNoticeNew). */
     static let macNoticeVerbs: [String: String] = ["replied": "replied", "needs_you": "needs you", "posted": "posted",
                                                    "ready": "has work ready for you"]
     static func macNoticeSessionOK(_ s: String) -> Bool {

@@ -129,6 +129,8 @@ test('#10611: only the Mac app\'s own poll carries the list', async () => {
   assert.equal((await poll()).macNotices.length, 1, 'CONTROL: the Mac app\'s poll has it');
   assert.equal('macNotices' in (await poll('')), false, 'a poll with no ?macnotice= reads as before');
   assert.equal('macNotices' in (await poll('?macnotice=allowed', {})), false, 'a request that is not the page\'s own fetch gets none');
+  assert.equal('macNotices' in (await poll('?macnotice=allowed', { ...PAGE, 'x-kosmos-agent-token': 'kat_x' })), false,
+    'an agent\'s request, even claiming to be the page, gets none');
 });
 
 test('#10611: a listed push is forgotten after 10 minutes', async () => {
