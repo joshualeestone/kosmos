@@ -179,6 +179,11 @@ function keyProblem(key, ctx) {
 
 /* kosmos#8710: a hand-over pack. Its context follows from the hand-over, so both computers know it without the
    coordinator carrying it: unique per hand-over, so another hand-over's pack cannot pass as this one's. */
+/* kosmos#8738: a failed manifest grant whose answer may have been lost: no status (and not refused on this board) or a 5xx. */
+function lostAnswer(m) {
+  const status = require('./backupupload').refusalOf(m.because).status;
+  return status === null ? m.retryLater === true : status >= 500;
+}
 function handoverContext(org, id) { return { org, member: id, epoch: 'handover', period: 'handover', snapshot: id }; }
 const plainSegment = (x) => typeof x === 'string' && /^[A-Za-z0-9._:-]+$/.test(x) && x !== '.' && x !== '..';
 /* input.handover checked against the context: undefined when absent (a backup), a sentence when unusable, else
@@ -1101,9 +1106,10 @@ async function snapshotInner(input, deps, added, state, fail) {
       // kosmos#8738: a hand-over's manifest grant moves the record to `packed`, so once it was granted no new try can
       // replace this manifest (a new naming key gives a new hash; the coordinator re-grants the same hash only). What
       // the sender needs to send THIS manifest again: its sealed bytes and the chunks it names (all stored by now).
-      // Also when the grant's answer was lost (no status, no refusal code: it may have been granted): if the record stayed
-      // `packing`, the next try replaces the kept files or removes them when it finishes. Never after a refusal.
-      ho && m && (m.grantSpent === true || (m.grantSpent === undefined && m.retryLater === true && !m.code)) && !m.otherBucket && state.bucket ? { resend: { bytes: sealed, bucket: state.bucket, chunks } } : {}));
+      // Also when the grant's answer was lost (it may have been granted): no refusal code, and no status at all or a 5xx
+      // (a gateway that timed out after the coordinator granted it). Never after a refusal (a 4xx, a 429). If the record
+      // stayed `packing`, the next try removes the kept files first.
+      ho && m && (m.grantSpent === true || (m.grantSpent === undefined && !m.code && lostAnswer(m))) && !m.otherBucket && state.bucket ? { resend: { bytes: sealed, bucket: state.bucket, chunks } } : {}));
   }
   // The manifest's key must be this context's: Monday 00:00 UTC can pass between the check above and the
   // coordinator signing the grant, and uploadManifest checks only the owner. A key in another period files the manifest
