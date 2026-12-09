@@ -129,8 +129,8 @@ old launcher had a bot folder but no --channels.
 ## Review iteration 10 decisions
 - Every path that leaves the plugin as the account sets it now logs why: the own file could not be written
   (fallback=write), the name is not plain (fallback=name), or the settings file was gone between the shim and the
-  launch. The door token is not dropped on these paths: they are rare, and an agent with no bot of its own may use the
-  door for other work. Weakest premise: an account with the plugin on and a door token runs the door's bot on these
+  launch. For an agent with no folder of its own the door token is not dropped on these paths: they are rare, and it
+  may use the door for other work. (An agent with its own folder still gets --channels there, so its token is dropped.) Weakest premise: an account with the plugin on and a door token runs the door's bot on these
   paths, visible only in the supervisor log.
 
 ## Review iteration 11 decisions
@@ -153,3 +153,11 @@ old launcher had a bot folder but no --channels.
   handoff (prepare_secret_entry) is stood in for, so "the door token never reaches the pane" is tested up to that
   handoff.
 - The customer release note repeats iteration 1; it goes in the PR body.
+
+## Review iteration 13 decisions
+- Customers (raised again): kept as decided in iteration 1. The Kosmos beta has no outside users today (Josh,
+  2026-08-19), the change is one commit to reverse, and the PR body carries the release-note line.
+- The main bot's plain default folder (weakest premise 1) is noted on #9535, the card that decides moves, so whoever
+  moves Splinter to a Kosmos job sees that this rule gives it no --channels.
+- agentchat.js joins the #5434 owner-only writer inventory; /var/empty is described as a folder the agent cannot write
+  or create (it does not exist on most Linux).

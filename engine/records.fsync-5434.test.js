@@ -90,7 +90,8 @@ test('#5434: every listed writer saves flushed, with no hand-made temp renamed',
     'filewriters.js',   // #5812
     'limitqueue.js',    // #5805 slice 2a
     'roomarchive.js',   // kosmos#7365 slice 3
-    'firstseen.js'];    // kosmos#10274
+    'firstseen.js',     // kosmos#10274
+    'agentchat.js'];    // kosmos#10565
   for (const f of files) {
     const src = fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     assert.match(src, /(?:saveFlushed|writeSecret)\(/, f + ': no flushed save');

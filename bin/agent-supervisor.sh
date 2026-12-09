@@ -2024,8 +2024,8 @@ if [ -z "$adopt" ]; then
     # folder: the pane gets DISCORD_STATE_DIR for it, the settings file turns the plugin on (when it could be written),
     # and the launch gets --channels. None: the settings file turns the plugin off and DISCORD_STATE_DIR names Kosmos's
     # empty chat folder. Either way the -e overrides a folder left in the tmux server's own environment (a server first
-    # started by an old launcher). When the shim gives no folder it names /var/empty, which holds no token and cannot
-    # be written, so a plugin the account leaves on cannot keep its files anywhere (not in its own install folder).
+    # started by an old launcher). When the shim gives no folder it names /var/empty, which holds no token and which the
+    # agent cannot write or create, so a plugin the account leaves on cannot keep its files anywhere (not in its own install folder).
     PERM_ARGS=()
     CHAT_ARGS=()
     _chat_pane=/var/empty
