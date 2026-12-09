@@ -416,6 +416,10 @@ class ChatLogicTest {
         assertEquals("Dana: He said \"ok.\" 1 file", Chat.filesRowSpoken(false, "Dana", null, "He said \"ok.\"", 1, null))
         assertEquals("You: Done. 1 file, not sent. Offline",
             Chat.filesRowSpoken(true, "Dana", null, "Done.", 1, "Not sent", "Offline"))
+        // A table above the cards is read by its rows, the same words its bubble's label says (slice H).
+        val table = "| a |\n|---|\n| 1 |"
+        assertEquals("Dana: Table: a. a: 1, 1 file", Chat.filesRowSpoken(false, "Dana", null, table, 1, null))
+        assertEquals(Chat.bubbleSpoken(false, "Dana", null, table) + ", 1 file", Chat.filesRowSpoken(false, "Dana", null, table, 1, null))
     }
 
     // fileslabel review 4: the first card says the message's label before its own words, with one stop between.
