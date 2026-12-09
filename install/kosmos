@@ -7876,8 +7876,8 @@ cmd_task() {
       say "      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)"
       say "      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes"
       say "  kosmos task review <project-id> <task-number> approved|changes|finding [\"<what you found>\"]  record your review of another agent's work; the task stays as it is (not marked built)"
-      say "      --scope \"<what you reviewed>\"                             which part you reviewed"
-      say "      --version \"<commit or version>\"                           which version you reviewed"
+      say "      --scope \"<what you reviewed>\"                            which part you reviewed"
+      say "      --version \"<commit or version>\"                          which version you reviewed"
       say "      --file <path>                                            the file you reviewed: its fingerprint is recorded, as task built --file sends it"
       say "  kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]  fix a task's title or detail"
       say "  kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]  say what finished means for it, or --check <number> \"<wording>\" to change one"
@@ -9185,6 +9185,7 @@ KOSMOS_PIECES
           say "Kosmos told nobody. To tell whoever holds it, run: kosmos task message ${project:-<project-id>} $num \"<what to say>\"" ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          because="${because%.}"
           say "Kosmos did not record that review: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when recording that review. Nothing is known to be recorded: see kosmos task activity ${project:-<project-id>} $num before you run it again."; exit 1 ;;
       esac

@@ -34,7 +34,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start, server, boardAuthState } = require('./server');
+const { start, server, boardAuthState, setTaskMsgCapForTests } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const sendertoken = require('./engine/sendertoken');
@@ -66,12 +66,12 @@ function freshTask(fields = {}) {
 }
 const BOARD = 'BOARDTOKEN_test_10592_review_0123456789abcd';
 function agents(t) {
-  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('leo', { state: 'idle' }), fleet.agent('otto', { state: 'idle' })]);
+  const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('leo', { state: 'idle' }), fleet.agent('otto', { state: 'idle' }), fleet.agent('kai', { state: 'idle' })]);
   const was = { on: boardAuthState.on, token: boardAuthState.token };
   boardAuthState.on = true;
   boardAuthState.token = BOARD;
   t.after(() => { boardAuthState.on = was.on; boardAuthState.token = was.token; board.restore(); });
-  return { mara: sendertoken.mint('mara').token, leo: sendertoken.mint('leo').token, otto: sendertoken.mint('otto').token };
+  return { mara: sendertoken.mint('mara').token, leo: sendertoken.mint('leo').token, otto: sendertoken.mint('otto').token, kai: sendertoken.mint('kai').token };
 }
 const SCREEN = { 'sec-fetch-site': 'same-origin' };
 const FP = 'sha256:' + 'ab'.repeat(32);
@@ -160,4 +160,33 @@ test('the day view lists a review-only day with its outcome; a message on the sa
   assert.equal((await review(id, n, { outcome: 'approved' }, { 'x-kosmos-agent-token': tok.leo })).status, 200);
   assert.equal((await review(id, n, { outcome: 'changes' }, { 'x-kosmos-agent-token': tok.leo })).status, 200);
   assert.deepEqual(changes(), [{ project: id, number: n, kinds: ['reviewed: approved', 'reviewed: changes asked'] }]);
+});
+
+test('reviews spend the task-message valve: past the agent\'s cap a review is a 429 and writes no row', async (t) => {
+  const { id, n } = freshTask();
+  projects.mutate(id, (x) => ({ ...x, agents: [...x.agents, 'kai'] }));
+  const tok = agents(t);
+  setTaskMsgCapForTests(2);
+  t.after(() => setTaskMsgCapForTests());
+  const h = { 'x-kosmos-agent-token': tok.kai };   // kai sends nothing in any other test, so its count starts at 0
+  for (const i of [0, 1]) {
+    const r = await review(id, n, { outcome: 'finding', note: 'pass ' + i }, h);
+    assert.equal(r.status, 200, 'CONTROL: under the cap is recorded: ' + JSON.stringify(r.json));
+  }
+  const third = await review(id, n, { outcome: 'finding', note: 'pass 2' }, h);
+  assert.equal(third.status, 429, JSON.stringify(third.json));
+  assert.deepEqual(reviews(id, n).map((r) => r.note), ['pass 0', 'pass 1'], 'the refused review wrote no row');
+});
+
+test('a review that asks for changes is new input since built; an approval is not', async (t) => {
+  const { id, n } = freshTask();
+  const tok = agents(t);
+  tasks.setBuilt(id, n, { by: 'mara', note: 'done' });
+  const since = () => tasks.builtInputSinceOf(taskOf(id, n), taskchat.read(id, n));
+  assert.equal(since(), null, 'CONTROL: nothing since the mark');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal((await review(id, n, { outcome: 'approved' }, { 'x-kosmos-agent-token': tok.leo })).status, 200);
+  assert.equal(since(), null, 'an approval asks the builder for nothing');
+  assert.equal((await review(id, n, { outcome: 'changes', note: 'fix the totals' }, { 'x-kosmos-agent-token': tok.leo })).status, 200);
+  assert.equal(since(), reviews(id, n)[1] ? taskchat.read(id, n).filter((r) => r.kind === 'reviewed')[1].at : 'missing', 'the changes review is the new input');
 });

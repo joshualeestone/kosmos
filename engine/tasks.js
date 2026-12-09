@@ -2794,7 +2794,7 @@ function pairSaidCounts(projectId, n, sender, others, sinceMs) {
    day of review read as empty and a finished review read as finished work. One `reviewed` row, and nothing else
    changes: no built mark, no state, no checks. It names its reviewer, an agent's session name: a review with no
    reviewer is no record, so the caller must say who (the route refuses the screen and anyone it cannot identify).
-   Each field is refused when it is too long or the wrong shape, never cut. */
+   The note, scope and version are refused when too long or the wrong shape, never cut. */
 const REVIEW_OUTCOMES = ['approved', 'changes', 'finding'];
 const REVIEW_SCOPE_MAX = 200;
 const REVIEW_VERSION_MAX = 120;
@@ -3536,7 +3536,8 @@ function lastActivityOf(projectId, task, readAlready) {
  * or any other word makes it content, so "Thanks, looks good" is new input). A task that is not marked built, or is
  * closed, has none.
  */
-const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared']);
+/* kosmos#10592: another agent's review asking for changes, or with a finding, is new input for the builder too. */
+const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared', 'reviewed']);
 function builtInputSinceOf(task, events) {
   if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
   const markMs = Date.parse(task.builtAt);
@@ -3552,6 +3553,7 @@ function builtInputSinceOf(task, events) {
   let newestMs = markMs;
   for (const e of Array.isArray(events) ? events : []) {
     if (!e || !BUILT_INPUT_KINDS.has(e.kind)) continue;
+    if (e.kind === 'reviewed' && e.outcome === 'approved') continue;   // kosmos#10592: an approval asks the builder for nothing
     const byPerson = e.person === true;
     const byAgent = !byPerson && typeof e.by === 'string' && e.by ? e.by : null;
     if (!byPerson && !byAgent) continue;                                   // unknown writer
