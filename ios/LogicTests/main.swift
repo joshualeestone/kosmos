@@ -1567,6 +1567,26 @@ do {
     check(links("[site](https://example.com) and http://b.example/x") == ["https://example.com", "http://b.example/x"], "links in order")
 }
 
+section("native chat: VoiceOver's link actions on a bubble (kosmos#10605)")
+do {
+    let names = { (s: String, p: String?) in Board.messageLinkChoices(s, preview: p.flatMap { URL(string: $0) }).map(\.name) }
+    check(names("see https://a.example/x", nil) == ["Open link to a.example"], "one link: not numbered")
+    check(names("[a](https://a.example) [b](https://b.example)", nil) == ["Open link 1 to a.example", "Open link 2 to b.example"],
+          "two links: numbered, in order")
+    check(names("see https://a.example/x", "https://www.A.example/page") == ["Open link to a.example"],
+          "a preview card for a site a link already opens adds nothing (case and www. aside)")
+    check(names("see https://a.example/x", "https://c.example:8443/p") == ["Open link to a.example", "Open link to c.example:8443"],
+          "a preview card for another site is its own choice, named from its address with its port")
+    check(names("no links here", nil).isEmpty, "no links: no choices")
+    check(Board.messageLinkChoices("[a](https://a.example/q)", preview: nil).map(\.url.absoluteString) == ["https://a.example/q"],
+          "each choice opens its own address")
+    let table = (1...60).map { "| row \($0) | [site](https://s\($0).example) |" }.joined(separator: "\n")
+    let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)
+    check(many.count == 60 && many.count > Board.linkActionsMax, "CONTROL: a 60-link table really is past the cap")
+    check(Board.linkActionsMax == 3, "up to three links are actions of their own; past that, one action opens the list")
+    check(Board.linkListActionName(60) == "Links in this message, 60", "the one action names how many links it opens")
+}
+
 section("native chat: a question's buttons and a permission card (kosmos#7016)")
 do {
     func thread(_ json: String) -> Board.Thread? { Board.parseThread(Data(json.utf8)) }

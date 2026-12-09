@@ -1946,6 +1946,25 @@ enum Board {
 
     // The links a message's bubble shows, in order, for VoiceOver's actions.
     static func messageLinks(_ s: String) -> [URL] { links(in: messageTextKept(s)) }   // kosmos#9639: kept by text
+    /* kosmos#10605: what VoiceOver offers for a message's links. The bubble is read as one element, so each link is an
+       action on it, named by its site (numbered when there is more than one), and the preview card's address is one too
+       unless a link of the message already opens that site (#7864). Up to linkActionsMax of them are offered as actions
+       on their own; past that, one action opens a list with each as its own stop, so a long table of links does not push
+       Reply and the reactions to the bottom of the actions. */
+    struct LinkChoice: Equatable { let name: String; let url: URL }
+    static let linkActionsMax = 3
+    static func messageLinkChoices(_ text: String, preview: URL?) -> [LinkChoice] {
+        let links = messageLinks(text)
+        let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
+        var out = links.enumerated().map { i, url in
+            LinkChoice(name: "Open link " + (links.count > 1 ? "\(i + 1) " : "") + "to " + (url.host ?? url.absoluteString), url: url)
+        }
+        // Named from the address it opens, never from the page's own site name, which a page can make up.
+        if let card = preview, !links.contains(where: { hostKey($0) == hostKey(card) }) { out.append(LinkChoice(name: "Open link to " + linkHost(card), url: card)) }
+        return out
+    }
+    // The one action that stands for them all past linkActionsMax.
+    static func linkListActionName(_ count: Int) -> String { "Links in this message, \(count)" }
 
     // One link split into runs by its styling counts once. Foundation's Markdown leaves addresses and link words
     // unstyled today (measured), so no message reaches this yet; it holds if that changes.

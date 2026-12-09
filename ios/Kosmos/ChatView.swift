@@ -3464,10 +3464,10 @@ struct ChatBubble: View {
         .accessibilityAction { if failed?.canRetry == true { sendAgain() } }
         // The board keeps the Mac's reason to the line's tooltip; here it is heard after the message.
         .accessibilityHint(failed?.because ?? "")
-        // The bubble is read as one element, so its links are offered as actions (one per link, named by its site, and
-        // numbered when there is more than one).
-        .accessibilityActions { linkActions }
+        // kosmos#10605: Reply and the reactions first, then the links (Board.messageLinkChoices): each its own action up
+        // to Board.linkActionsMax, past that one action opening a list of them, so a long table of links does not bury Reply.
         .accessibilityActions { replyActions }
+        .modifier(MessageLinkActions(choices: Board.messageLinkChoices(row.text, preview: row.preview?.url)))
     }
 
     // Reply and each reaction, as VoiceOver actions on the one element the bubble is.
@@ -3495,26 +3495,48 @@ struct ChatBubble: View {
         return said
     }
 
-    private var linkActions: some View {
-        let links = Board.messageLinks(row.text)
-        // kosmos#7864: the preview card is inside this one element, so its address is an action here too, named from the
-        // card, unless one of the message's own links already opens that site.
-        let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
-        let card = row.preview.flatMap { p in links.contains { hostKey($0) == hostKey(p.url) } ? nil : p }
-        return Group {
-            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
-                let number = links.count > 1 ? "\(i + 1) " : ""
-                Button("Open link \(number)to \(url.host ?? url.absoluteString)") { openURL(url) }
-            }
-            // Named from the address it opens, never from the page's own site name, which a page can make up.
-            if let card { Button("Open link to \(Board.linkHost(card.url))") { openURL(card.url) } }
-        }
-    }
-
     // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
     // a pending one too, review 2).
     static func spoken(who: String, at: Date?, text: String) -> String {
         who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + Board.messageSpoken(text)
+    }
+}
+
+/* kosmos#10605: a message's links as VoiceOver actions on the one element its bubble is: each on its own up to
+   Board.linkActionsMax, past that one action that opens a list of them, each link its own stop there. */
+struct MessageLinkActions: ViewModifier {
+    let choices: [Board.LinkChoice]
+    @State private var listing = false
+    @Environment(\.openURL) private var openURL
+    func body(content: Content) -> some View {
+        content
+            .accessibilityActions {
+                if choices.count <= Board.linkActionsMax {
+                    ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { openURL(c.url) } }
+                } else {
+                    Button(Board.linkListActionName(choices.count)) { listing = true }
+                }
+            }
+            .sheet(isPresented: $listing) { MessageLinksList(choices: choices) }
+    }
+}
+
+// The list that action opens: one button per link, named as its action would be, with the full address as its hint.
+struct MessageLinksList: View {
+    let choices: [Board.LinkChoice]
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List(Array(choices.enumerated()), id: \.offset) { _, c in
+                Button(c.name) { dismiss(); openURL(c.url) }
+                    .accessibilityHint(c.url.absoluteString)
+            }
+            .accessibilityIdentifier("message-links-list")
+            .navigationTitle("Links in this message")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }
 
@@ -3593,6 +3615,8 @@ struct PendingBubble: View {
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
         .accessibilityActions { dropReplyAction }
+        // kosmos#10605: its links too, as a sent bubble offers them, so they open while it is sending or has failed.
+        .modifier(MessageLinkActions(choices: Board.messageLinkChoices(words, preview: nil)))
     }
 
     @ViewBuilder private var menu: some View {
