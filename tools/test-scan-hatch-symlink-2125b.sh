@@ -148,6 +148,6 @@ if command -v node >/dev/null 2>&1; then
   [ "$_applast_board" = "$(printf 'same\nsame\nsame\nsame')" ] || { printf '%s\n' "applast: FAIL, the board reads a record the app makes differently (kosmos#10493):" "$_applast_board"; exit 1; }
   echo "applast: the board's reader takes all 4 records the app makes, unchanged"
 else
-  echo "applast: no node on this host, so the board's reader was not run (the table above still was)"
+  echo "applast: FAIL, no node on this host, so the board's reader could not read the app's records (kosmos#10493)"; exit 1
 fi
-echo "applast: PASS (stall and wake buckets, running becomes unclean, nothing for no valid run)"
+echo "applast: PASS (stall and wake buckets, running becomes unclean, nothing for no valid run, the board reads all 4)"

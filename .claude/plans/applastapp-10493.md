@@ -25,6 +25,12 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
 - Both files are written atomically (`.atomic`: a temp file, then a rename). The run before's file is read with
   O_NOFOLLOW | O_NONBLOCK, a regular file only, at most 4096 + 1 bytes (the board's cap).
 - The home is `resolveInstall(...).kosmosHome`. A missing home folder starts no record (nothing is created).
+- An update's relaunch starts the fresh copy BEFORE this one quits, and the fresh copy rotates the record at its
+  launch, so `relaunch()` ends the record (clean) before `openApplication`, and resumes it (running) if the fresh copy
+  does not start. Ending it only in applicationWillTerminate would read every update as unclean, and this run's late
+  clean write would land on the fresh run's file (review round 1).
+- When `app-last.json` cannot be written, or the run before left nothing readable, the old `app-last.json` is
+  unlinked (a file only), so the board never resends a run older than the one before.
 
 ## Tests
 - `--kosmos-app-applast-selftest`: every bucket edge, the minute rounding, and the launch rotation (running,
@@ -35,7 +41,7 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
   the duplicate check; the clean write is first in applicationWillTerminate; atomic writes on one queue; the CI Mac
   wiring.
 - Measured on this Mac: compiled at the floor (macOS 13.5), the script passes; a mutant (the 30 s edge moved to 31)
-  fails it by name; 33 test files (every native-app test plus fixture-discipline and tmpscope-first): 299 of 299.
+  fails it by name; 33 test files (every native-app test plus fixture-discipline and tmpscope-first): 299 of 299 (round 0).
 
 ## Rejected
 - Writing live state into `app-last.json`: a relaunch would erase the answer the moment it is needed.
@@ -43,6 +49,6 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
 - Keeping `app-last.json` when the run before left nothing readable: the board would resend an older run as the last.
 
 ## Weakest premise
-That `applicationWillTerminate` runs on every quit a person makes (Cmd-Q, Quit from the Dock, logout, an update's
-relaunch). A path that exits without it reads as `unclean`, an over-report rather than a miss. Not measured with a
+That `applicationWillTerminate` runs on every quit a person makes (Cmd-Q, Quit from the Dock, logout); an update's
+relaunch ends the record itself, before the fresh copy starts. A path that exits without it reads as `unclean`, an over-report rather than a miss. Not measured with a
 real force quit on this Mac: the app's live behaviour is unobserved until someone runs the built app.

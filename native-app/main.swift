@@ -1312,7 +1312,8 @@ final class AppRunRecorder {
     // under lock
     private var mainPendingSince: TimeInterval?   // uptime a no-op was sent to main that has not run yet
     private var worstMain: TimeInterval = 0       // the longest wait main finished since the last write
-    private var pagePendingSince: TimeInterval?   // uptime a script ping went to the page that has not answered yet
+    private var pagePendingSince: TimeInterval?   // uptime a script ping went to the page that has not answered yet (its
+                                                  // answer also needs main, so a stuck main thread reads as a stuck page too)
     private var window = "own"
     private var wakeUptime: TimeInterval?
     // on queue only
@@ -1326,19 +1327,27 @@ final class AppRunRecorder {
     private func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// At launch, AFTER the single-instance check: a duplicate that defers must not touch the running app's record.
-    func start() {
-        queue.sync {
+    /// false, and nothing started, when the Kosmos home is not a folder.
+    func start() -> Bool {
+        let started: Bool = queue.sync {
             var isDir: ObjCBool = false
-            guard !armed, FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return }
+            guard !armed, FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return false }
             let last = dir.appendingPathComponent(APP_LAST_FILE)
+            var kept = false
             if let record = appLastFromRun(appRecordRead(dir.appendingPathComponent(APP_RUN_FILE))) {
-                do { try record.write(to: last, options: .atomic) } catch { logLine("kosmos#10493: could not write \(APP_LAST_FILE): \(error.localizedDescription)") }
-            } else {
-                try? FileManager.default.removeItem(at: last)
+                do { try record.write(to: last, options: .atomic); kept = true }
+                catch { logLine("kosmos#10493: could not write \(APP_LAST_FILE): \(error.localizedDescription)") }
             }
+            if !kept { unlink(last.path) }   // a file only (unlink never removes a folder); a stale record never stays
             armed = true
             write(exit: "running")
+            return true
         }
+        if started { startTimer() }
+        return started
+    }
+
+    private func startTimer() {
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + APP_RUN_EVERY, repeating: APP_RUN_EVERY)
         t.setEventHandler { [weak self] in self?.tick() }
@@ -1346,10 +1355,23 @@ final class AppRunRecorder {
         t.resume()
     }
 
-    /// At a clean quit. Waits for the write, so the process does not exit before it lands.
+    /// At a clean quit, and before an update's relaunch starts the fresh copy (which reads this record at its launch).
+    /// Waits for the write, so the process does not exit before it lands. Nothing writes after it unless resume().
     func quit() {
         timer?.cancel()
+        timer = nil
         queue.sync { write(exit: "clean") }
+    }
+
+    /// When an update's relaunch failed and this run goes on: the record says running again.
+    func resume() {
+        let again: Bool = queue.sync {
+            guard armed, ended else { return false }
+            ended = false
+            write(exit: "running")
+            return true
+        }
+        if again { startTimer() }
     }
 
     private func tick() {   // on queue
@@ -4789,8 +4811,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             guard let self else { return (false, nil, nil) }
             return (self.isOnAnotherComputer(), self.lastWakeUptime, self.webView)
         }
-        r.start()
-        appRun = r
+        if r.start() { appRun = r }
     }
     private var connectWakeObserver: NSObjectProtocol?
     /// review 4: why the loop last waited, so the log says it once per reason.
@@ -7775,6 +7796,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         conf.environment = relaunchEnv
             .merging([kRelaunchHandoffEnvKey: String(Date().timeIntervalSince1970)]) { _, new in new }
         writeRelaunchHandoffToken()
+        // kosmos#10493: the fresh copy starts BEFORE this one quits, and reads this run's record at its launch, so the
+        // record is ended here, clean; resumed below if the fresh copy does not start.
+        appRun?.quit()
         NSWorkspace.shared.openApplication(at: target, configuration: conf) { app, err in
             DispatchQueue.main.async {
                 if app != nil, err == nil {
@@ -7791,6 +7815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     return
                 }
                 logLine("relaunch FAILED: \(err?.localizedDescription ?? "no app handle"); staying open")
+                self.appRun?.resume()   // kosmos#10493: still running, so the record says so again
                 // kosmos#9901: otherwise the unified log's last word is "restart now", and a retry's identical line is dropped.
                 let tellsPerson = asked || self.silentRelaunchFailures + 1 >= Self.silentRelaunchFailureLimit   // as decided below
                 self.noteRelaunch(mine: mine, theirs: theirs, step: tellsPerson ? .giveUp : .wait, page: nil, dialogOpen: false,
