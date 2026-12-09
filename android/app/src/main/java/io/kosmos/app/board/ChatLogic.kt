@@ -1190,6 +1190,14 @@ object Chat {
         return said
     }
 
+    /** kosmos#8046 (fileslabel review 4): a file card's TalkBack description, with the message's label ([lead]) before
+     *  it on the first card of a message with no words. One stop between them, not two when the lead ends in one. */
+    fun fileCardSpoken(lead: String?, name: String, meta: String): String {
+        val l = lead?.trimEnd()?.takeIf { it.isNotEmpty() }
+        val head = when { l == null -> ""; l.last() in ".?!" -> "$l "; else -> "$l. " }
+        return head + name + ", " + meta
+    }
+
     /** A message's words as its bubble draws them, for TalkBack: no Markdown marks, a link by its words, a table by its
      *  rows ([ChatMarkdown.messageSpoken]). One place, so a bubble and a files row read the same words the same way. */
     private fun spokenWords(text: String): String = ChatMarkdown.messageSpoken(text)

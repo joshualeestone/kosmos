@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatFiles.CardState
 
@@ -108,7 +109,7 @@ private fun FileCard(
             .clearAndSetSemantics {
                 // The tap is set here as well, so clearing the card's semantics never drops it.
                 if (tappable) { role = Role.Button; onClick(label = "Open") { open(); true } }
-                contentDescription = (lead?.let { it.trimEnd().removeSuffix(".") + ". " } ?: "") + file.name + ", " + meta
+                contentDescription = Chat.fileCardSpoken(lead, file.name, meta)
                 under?.let { stateDescription = it }
                 // Set inside the cleared semantics, so clearing never drops them.
                 if (menuActions.isNotEmpty()) customActions = menuActions

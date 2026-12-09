@@ -408,4 +408,15 @@ class ChatLogicTest {
         // A reason with nothing not sent is not said (review round 3).
         assertEquals("Dana: 1 file", Chat.filesRowSpoken(false, "Dana", null, "", 1, null, "The agent is offline"))
     }
+
+    // fileslabel review 4: the first card says the message's label before its own words, with one stop between.
+    @Test fun fileCardSpokenPutsTheLabelFirstWithOneStop() {
+        assertEquals("notes.pdf, PDF 2 MB", Chat.fileCardSpoken(null, "notes.pdf", "PDF 2 MB"))
+        assertEquals("Dana: 1 file. notes.pdf, PDF 2 MB", Chat.fileCardSpoken("Dana: 1 file", "notes.pdf", "PDF 2 MB"))
+        assertEquals("You: 1 file, not sent. Offline. notes.pdf, PDF 2 MB",
+            Chat.fileCardSpoken("You: 1 file, not sent. Offline.", "notes.pdf", "PDF 2 MB"))
+        assertEquals("You: 1 file, not sent. Offline! notes.pdf, PDF 2 MB",
+            Chat.fileCardSpoken("You: 1 file, not sent. Offline! ", "notes.pdf", "PDF 2 MB"))
+        assertEquals("notes.pdf, PDF 2 MB", Chat.fileCardSpoken("  ", "notes.pdf", "PDF 2 MB"))
+    }
 }
