@@ -382,7 +382,7 @@ async function checkOne(dir, ask, seen) {
   const branches = [];
   // With no remote only the total is said, so the branches are not counted one by one (review 5: 200 calls each).
   for (const ref of hasRemote ? names : []) {
-    const c = await count(hasRemote ? [ref, '--not', '--remotes', '--'] : [ref, '--']);
+    const c = await count([ref, '--not', '--remotes', '--']);
     if (c.n === undefined) return c;
     if (c.n > 0) branches.push({ name: ref.slice('refs/heads/'.length), commits: c.n });
   }
