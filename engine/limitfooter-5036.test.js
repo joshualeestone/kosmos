@@ -145,3 +145,14 @@ test('#5036 review 1: the auto-continue row is matched whole (no footer below, s
   ].join('\n');
   assert.notEqual(status.classify(pane, text).state, 'rate_limited');
 });
+
+test('#5036 review 2: a "Waiting for background agents" row under a capped auto-continue screen keeps it rate_limited', () => {
+  const r = status.classify(pane, [
+    '❯ hi',
+    "  ⎿  You've hit your 5-hour limit · resets 6:04pm (America/Chicago)",
+    AUTO_341,
+    '✻ Waiting for 1 background agent to finish',
+    ...box,
+  ].join('\n'));
+  assert.equal(r.state, 'rate_limited');
+});
