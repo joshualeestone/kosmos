@@ -3392,8 +3392,9 @@ KOSMOS_GROUP_LINES
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
       say "Not delivered: ${because:-we could not tell why}."
       token_refused_hint "$_tok" "$body"   # #5333: a refused msg is a could_not delivery, not "error"
-      # kosmos#10591: a board from before group messages reads the list as one name and refuses it.
-      [ "$_group" = 1 ] && say "(This Kosmos may be older than one message to several agents: update it, or send to each agent.)"
+      # kosmos#10591: a board from before group messages reads the list as one name and refuses it as no such agent
+      # (only that refusal: a refused token, say, is not about the board's age).
+      [ "$_group" = 1 ] && case "$because" in *"cannot see an agent by exactly this name"*) true ;; *) false ;; esac && say "(This Kosmos may be older than one message to several agents: update it, or send to each agent.)"
       _keep_piped
       exit 1
       ;;
