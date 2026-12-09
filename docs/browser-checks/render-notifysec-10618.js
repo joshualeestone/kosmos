@@ -133,7 +133,9 @@ const THREE = [pj('zq-all', 'Zq Launch Plan', 'all'), pj('zq-men', 'Zq Quarterly
   {
     const o = await open(THREE, SIZES[1][1], 'light');
     const g = await o.page.evaluate(() => {
-      pnavFill('settings');   // the phone menu's Settings list is built when it opens, from the nav's buttons
+      // The phone menu exists only through a Kosmos+ address; built here by the page's own pnavBuild, then its Settings
+      // list filled as opening it does (pnavFill copies the nav's buttons).
+      pnavBuild(); pnavFill('settings');
       const mac = document.getElementById('s-sec-mac');
       const heads = [...mac.querySelectorAll('h3.dlab')].map((h) => h.textContent);
       return { heads, pnav: [...document.querySelectorAll('[data-pnav-sec]')].map((e) => e.dataset.pnavSec),
