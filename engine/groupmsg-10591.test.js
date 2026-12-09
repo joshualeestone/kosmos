@@ -394,3 +394,16 @@ test('kosmos#10591: the same send again matches on the names as typed, so a name
     assert.ok(tmux.pasted().every((x) => !x.target.startsWith('=mara-discord:')));
   });
 });
+
+test('kosmos#10591: a send id arriving at once with other words is a second group, not the first one\'s answer', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const [a, b] = await Promise.all([
+      messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents),
+      messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'released', sendId: SID }, agents),
+    ]);
+    assert.notEqual(a.id, b.id);
+    assert.deepEqual(rows().filter((r) => r.kind === 'group').map((r) => r.text).sort(), ['held', 'released']);
+  });
+});

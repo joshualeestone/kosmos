@@ -2408,28 +2408,32 @@ function copySendId(sid, groupId, name) {
 /* The envelope's own charset (sendWithDelivery's rule for the sender's name): a name outside it could close the
    envelope's bracket inside "also to" and forge a marker in every other copy. */
 const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
+/* kosmos#10591: a group send in flight, by sender, send id, words and names as typed (the same send), so the same send arriving again before the first has
+   finished gets the first one's answer, never a second group (whose copies would not fold into the first's). Today the
+   repeat lookup and the group row's write run in one synchronous step, so a second send already finds the row; this
+   keeps that true if an await ever lands between them (the concurrent-send test fails with such a gap and no map).
+   A send id that comes with other words or names is a different send, and waits for nothing. */
 /**
  * kosmos#10591: one message to a named set of agents. Each agent gets an ordinary direct message (sendAsync: the same
  * checks, envelope, held queue and hourly limit per pair as a message to one agent), tagged with the group's id and
  * naming the other agents it reached. The group itself is one `kind:'group'` row {id, from, to:[names], text, at,
- * send_id?}, written once every check that would refuse all of them has passed, so a refused set leaves no row.
+ * asked, send_id?}, written once every check that would refuse all of them has passed, so a refused set leaves no group
+ * row (only one refused event).
  * Names are resolved as the router resolves one (case, then a display name) and kept once per agent; a name that is
  * no agent stays as typed and its own copy is refused, while the others still go.
- * The same send again (the same send id from the same sender) reuses that group and its id, and each copy's derived
+ * The same send again (the same sender, send id, words and names as typed) reuses that group and its id, and each copy's derived
  * send id keeps one copy per agent, so asking again after an unanswered try delivers nothing twice.
  * The copies start one per turn of the event loop and are delivered at once, as a room post's members are (#4765).
  * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
-/* kosmos#10591: a group send in flight, by sender and send id, so the same send arriving again before the first has
-   finished gets the first one's answer, never a second group (whose copies would not fold into the first's). Today the
-   repeat lookup and the group row's write run in one synchronous step, so a second send already finds the row; this
-   keeps that true if an await ever lands between them (the concurrent-send test fails with such a gap and no map).
-   Keyed on sender and send id only: the Mac CLI makes the send id from the names and the words. */
 const GROUPS_IN_FLIGHT = new Map();
 async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
-  const key = sendIdOk(input.sendId) ? sender.card.sessionName + '\u0000' + input.sendId : null;
+  const key = sendIdOk(input.sendId)
+    ? JSON.stringify([sender.card.sessionName, input.sendId, String(input.text),
+      Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)) : null])
+    : null;
   if (key && GROUPS_IN_FLIGHT.has(key)) return GROUPS_IN_FLIGHT.get(key);
   const pending = groupSendLogged(input, sender, roster);
   if (key) {

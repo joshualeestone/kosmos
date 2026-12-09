@@ -160,3 +160,11 @@ test('kosmos#10591: a backslash in a line is printed as one, and a backslash bef
     assert.ok(said.includes('mara: placed, see C:\\new\\path (m41)'), said);
     assert.match(said, /\n\s+raph: placed \(m42\)/);
   }));
+
+test('kosmos#10591: a group refused for another reason (a token) does not say the board may be older', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"delivery":{"state":"could_not","because":"this agent token is not yours","id":null}}', async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1);
+    assert.match(out.stdout + out.stderr, /Not delivered: this agent token is not yours/);
+    assert.doesNotMatch(out.stdout + out.stderr, /may be older/);
+  }));
