@@ -368,7 +368,17 @@ function showLines(body, num, project) {
     for (const l of clean(text).split('\n')) if (l.trim()) lines.push('    ' + (webhook ? '"' + q(l) + '"' : l.trim()));
   };
   lines.push('Task ' + n + ' in ' + one(project) + ': ' + titleOf(x));
-  field('State', stateWords(x));
+  const yourPartOpen = x.builtForCaller === false && !x.isClosed && typeof x.builtAt === 'string' && x.builtAt;   // kosmos#10624
+  field('State', stateWords(x) + (yourPartOpen ? ' (not for you: your part is still open)' : ''));
+  /* kosmos#10624: beside the state, what the reader still owes: another holder's mark does not cover its open part (the
+     board says so on a row read on the agent's own token), and the command that records its own. */
+  if (yourPartOpen) {
+    const at = one(project) + ' ' + n;
+    const checks = Array.isArray(x.doneWhen) && x.doneWhen.length > 0;
+    field('Your part', 'another holder\'s mark does not cover it. When your part is done, mark it yourself: '
+      + (checks ? 'kosmos task check ' + at + ' <check-number> met|unmet \'<how you checked it>\', then kosmos task built ' + at
+        : 'kosmos task built ' + at + ' \'<what you finished>\''));
+  }
   // Review 6: an agent holding an open part who is no longer on the project is named as such, as the page does.
   const off = Array.isArray(x.offProject) ? x.offProject.map((w) => String(w).trim()) : [];
   field('Held by', ownerOf(x) + (off.length ? ' (not on this project: ' + off.map(q).join(', ') + ')' : ''));
