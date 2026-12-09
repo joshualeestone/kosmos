@@ -53,3 +53,17 @@ The pack index (whole pack per try) and folderBytes yielding.
 - [NIT] retryLater counts toward the backstop: LEFT, the receiver's hour bounds it anyway.
 - [NIT] a restart sent at once: FIXED, the last send's time kept on disk.
 - [NIT] a due resend delays other parts' packing by one tick: LEFT, one leaving computer has one part in practice.
+
+## Review 3 (Opus, both repos): no BLOCKER; the relay half clean
+- [WARNING] with no company here the tick returned before the sweep, so a kept manifest could stay for good: FIXED, swept a day later.
+- [WARNING] a manifest whose grant's answer was lost was not kept: FIXED, kept when there is no status and no refusal code.
+- [NIT] the 412 arm was stub-only: FIXED, the real uploader's 412 on a second send is asserted.
+- [NIT] the 'keyed' control state does not exist; the snapshot control did not check where it failed: FIXED.
+- [NIT] deploy order: the relay half must serve first: said in the PR.
+- [NIT] a failed metadata write leaves tries unsaved: LEFT, the receiver's hour bounds it.
+
+## Review 4 (Sonnet): no BLOCKER
+- [WARNING] a lost grant answer skipped the retryLater wait and MAX_SOFT ceiling (a full repack every tick): FIXED, only a certainly answered grant skips them.
+- [WARNING] a manifest kept from an earlier try could be sent after a later try's grant (another hash): FIXED, every new try drops it first.
+- [NIT] a kept record had no company: FIXED, it names it and another drops it.
+- [NIT] a wrong_state give-up records its own sentence: LEFT, shown only while the part is listed.
