@@ -40,13 +40,13 @@ const ROOTS = [{ name: 'work', path: path.join(BASE, 'root') }];
 const check = (s, extra, roots, deps = {}) => rh.notOnARemote(s, extra, roots, Object.assign({ budgetMs: 60000 }, deps));
 const skippedFor = (...rels) => rels.map((r) => ({ path: `work/${r}/.git`, why: 'git internals' }));
 // A path under /net names another computer on a Mac (the automounter). On Windows the same path is a folder on this
-// computer's own drive, outside the folders being exported, so it is refused by that rule instead (still refused).
-// Measured in Windows CI run 48208383194 (Node there resolved the /net link and the ../net gitdir onto the C: drive):
-// both came back with the OUTSIDE sentence.
+// computer's own drive, outside the folders being exported, so a .git file's gitdir through it is refused by that rule
+// instead (still refused): measured in Windows CI run 48208383194. A commondir through the same link keeps its own
+// sentence on Windows too: measured in run 48213237970.
 const WIN = process.platform === 'win32';
 const OUTSIDE = 'its history is kept outside the folders in this download';
 const NET_GITDIR = WIN ? OUTSIDE : 'its .git file names an unusual place';
-const NET_COMMONDIR = WIN ? OUTSIDE : 'its commondir names an unusual place';
+const NET_COMMONDIR = 'its commondir names an unusual place';
 
 test('a checkout with no remote is named with its whole history, each commit once; a pushed one beside it is not (CONTROL)', async () => {
   const alone = repo('alone', 3);
