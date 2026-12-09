@@ -78,5 +78,14 @@ old launcher had a bot folder but no --channels.
   not cover that folder. An agent that wrote one would need a bot token to put in it, and an agent holding a bot token
   can already reach Discord without the plugin, so it is left uncovered rather than denying every token-only agent the
   folder the fleet edits by hand.
-- On the fallback paths (shim failed, per-agent file unwritable, an older engine) the door token is kept, as before
-  this change; the comment and this plan no longer claim the plugin exits on them.
+- On the fallback paths (shim failed, per-agent file unwritable, an older engine) the door token is kept; the comment
+  and this plan no longer claim the plugin exits on them.
+
+## Review iteration 5 decisions
+- An agent with no bot folder now gets DISCORD_STATE_DIR naming Kosmos's own empty folder (<data>/agent-chat/
+  no-chat-bot, inside the folder the token-only guard covers, never holding a .env), not "". So if a fallback leaves the
+  plugin on, its allowlist, approved and inbox files sit there, not in the plugin's install folder (shared by every
+  agent and replaced by a plugin update). Empty remains only when the shim cannot run at all.
+- The door token is dropped exactly when the launch gets --channels (the own-folder arm), keyed on CHAT_ARGS.
+- Left: a per-agent settings file that exists but cannot be read would stop claude (mode 0600, written by the same
+  user that runs claude); customers' release-note line goes in the PR body for the release notes.

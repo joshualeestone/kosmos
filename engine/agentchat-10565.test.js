@@ -55,7 +55,8 @@ function homeWith(name, envFile) {
   return home;
 }
 
-// The supervisor's own claude launch line (the one with --model), run as written with launch_pane making a real pane on
+// The supervisor's own claude launch line (the one with --model; the one without differs only by the model, and the
+// first test checks its CHAT_ARGS by text), run as written with launch_pane making a real pane on
 // the private server, and CLAUDE a stand-in that writes its DISCORD_STATE_DIR (or UNSET) and its argv, one per line.
 const LAUNCH = (SUP.match(/\n\s+(launch_pane \$\{COMPAT_PREFIX[^\n]*"\$CLAUDE" \$\{MCP_ARGS[^\n]*--model "\$MODEL" \|\| exit 1)\n/) || [, ''])[1];
 const FAKE = path.join(SB, 'fake-claude');
@@ -114,9 +115,10 @@ test('an agent with its own chat folder: that folder in its pane, --channels, an
   assert.deepEqual(r.secrets, ['OTHER_KEY']);
 });
 
-test('an agent with no chat folder: the plugin off, no --channels, and no folder in its pane (not the server\'s)', { skip: SKIP }, () => {
+test('an agent with no chat folder: the plugin off, no --channels, and Kosmos\'s empty folder in its pane (not the server\'s)', { skip: SKIP }, () => {
   const r = launch('echo', homeWith(null));
-  assert.equal(r.state, '', 'the pane got a chat folder');
+  assert.equal(r.state, chat.noBotDir(), 'the pane did not get Kosmos\'s empty chat folder');
+  assert.ok(!fs.existsSync(path.join(r.state, '.env')), 'Kosmos\'s empty chat folder holds a token');
   assert.equal(r.chatArgs, '');
   assert.equal(r.settings, chat.agentSettingsPath('echo'));
   assert.equal(plugins(r.settings)[chat.PLUGIN], false);
@@ -129,7 +131,7 @@ test('a chat folder with no .env (no bot token) counts as none, and another agen
   assert.equal(r.chatArgs, '');
   assert.equal(plugins(r.settings)[chat.PLUGIN], false);
   const other = launch('april', homeWith('leo', true));
-  assert.equal(other.state, '');
+  assert.equal(other.state, chat.noBotDir());
   assert.equal(plugins(other.settings)[chat.PLUGIN], false);
 });
 

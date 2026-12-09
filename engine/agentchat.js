@@ -27,19 +27,25 @@ function ownStateDir(session, home) {
   try { return fs.statSync(path.join(dir, '.env')).isFile() ? dir : null; } catch { return null; }
 }
 
-function agentSettingsPath(session) {
-  return path.join(require('./store').ROOT, 'agent-chat', session + '.settings.json');
-}
+// Kosmos's own folder for these files, which the token-only guard covers whole (setup-assistant.js).
+function chatDir() { return path.join(require('./store').ROOT, 'agent-chat'); }
+function agentSettingsPath(session) { return path.join(chatDir(), session + '.settings.json'); }
+// The chat folder an agent with no bot of its own is pointed at: Kosmos's, never holding a .env, so if the plugin still
+// starts (a fallback below) it keeps its files here, not in the plugin's own install folder.
+function noBotDir() { return path.join(chatDir(), 'no-chat-bot'); }
 
-// The launch's settings for this agent: { settings: <path or null>, stateDir: <path or null>, channels: <bool> }. For a
+// The launch's settings for this agent: { settings: <path or null>, stateDir: <its own folder or null>, paneState:
+// <the folder its pane is given>, channels: <bool> }. For a
 // plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
 // does not depend on what the account's own settings say (an account move changes those); with no permission hook to
 // copy, that file holds the plugin key alone. Any other name, or a file that cannot be written, gets the shared file.
 function launchFor(opts) {
   const o = opts || {};
   const perm = require('./agentpermission');
-  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, channels: false };
   const stateDir = ownStateDir(o.session, o.home);
+  let paneState = stateDir;
+  if (!paneState) { paneState = noBotDir(); try { fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ } }
+  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false };
   let base = {};
   try { const t = perm.settingsText({ node: o.node }); if (t) base = JSON.parse(t); } catch { base = {}; }
   const text = JSON.stringify(Object.assign({}, base, { enabledPlugins: Object.assign({}, base.enabledPlugins, { [PLUGIN]: !!stateDir }) }), null, 2) + '\n';
@@ -51,10 +57,10 @@ function launchFor(opts) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       require('./securewrite').writeSecret(file, text, 0o600, { atomicOnly: true });
     }
-    return { settings: file, stateDir, channels: !!stateDir };
+    return { settings: file, stateDir, paneState, channels: !!stateDir };
   } catch {
-    return { settings: perm.ensureSettings({ node: o.node }), stateDir, channels: !!stateDir };
+    return { settings: perm.ensureSettings({ node: o.node }), stateDir, paneState, channels: !!stateDir };
   }
 }
 
-module.exports = { PLUGIN, CHANNELS, ownStateDir, agentSettingsPath, launchFor };
+module.exports = { PLUGIN, CHANNELS, ownStateDir, chatDir, agentSettingsPath, noBotDir, launchFor };
