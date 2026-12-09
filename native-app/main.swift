@@ -2669,10 +2669,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                    then hide the Dock badge that shows today. Asked once: notices due while the question is open are
                    dropped (the next message after an answer posts as usual).
                    kosmos#10619 (Josh 12-09: never shown the question, yet macOS says not allowed): asked only while Kosmos
-                   is the app in front, so macOS's question appears where the person is looking. Behind other windows it
-                   is a corner banner that goes away by itself; the notice is dropped and the next one asks. */
+                   is the app in front. Behind other windows the notice is dropped and the question is owed, asked when
+                   Kosmos next comes to the front (askOwedNoticePermission). */
                 DispatchQueue.main.async {
-                    guard NSApp.isActive else { self.tellPageNoticeSetting(); return }
+                    guard NSApp.isActive else { self.noticeAskOwed = true; self.tellPageNoticeSetting(); return }
                     self.askNoticePermissionOnce(from: "a message") { granted in
                         self.tellPageNoticeSetting()   // review 4: Settings, if open, shows the answer at once
                         if granted { self.postMacNotice(notice, from: origin) }
@@ -2761,6 +2761,21 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         guard Bundle.main.bundleIdentifier != nil, !noticeAskOpen else { tellPageNoticeSetting(); return }
         NSApp.activate(ignoringOtherApps: true)   // the question shows in front of the person who asked for it
         askNoticePermissionOnce(from: "Settings") { _ in self.tellPageNoticeSetting() }
+    }
+
+    /// kosmos#10619: Kosmos came to the front; ask the question a message notice could not ask from behind other windows.
+    func applicationDidBecomeActive(_ notification: Notification) { askOwedNoticePermission() }
+
+    func askOwedNoticePermission() {
+        guard noticeAskOwed, macNoticesOn, Bundle.main.bundleIdentifier != nil else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { st in
+            DispatchQueue.main.async {
+                guard st.authorizationStatus == .notDetermined else { self.noticeAskOwed = false; return }
+                guard NSApp.isActive else { return }
+                self.noticeAskOwed = false
+                self.askNoticePermissionOnce(from: "a message") { _ in self.tellPageNoticeSetting() }
+            }
+        }
     }
 
     /// The ONE place Kosmos asks macOS for notification permission (#3996 counts it), on the main thread. .badge too: an
@@ -3269,6 +3284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var pendingNoticeOpen: (session: String, origin: String, at: TimeInterval)?
     /// kosmos#9827: the macOS permission question is on screen (main thread), so it is asked once.
     var noticeAskOpen = false
+    /// kosmos#10619: a message notice came while Kosmos was behind other windows and macOS had never asked (main thread).
+    var noticeAskOwed = false
     /// #4409: the mic's bridge, so closing or minimising the window can turn the mic off.
     var voice: VoiceBridge?
     private var isActuallyQuitting = false

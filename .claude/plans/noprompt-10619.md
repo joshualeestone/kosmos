@@ -30,3 +30,10 @@ explain the fleet Mac, where Kosmos reads "denied" yet is not in macOS's notific
 ## Tests
 native-app.noprompt-10619.test.js (guard before the ask, Settings still activates first, the log line's values);
 native-app.applog-5481.test.js caller count 11 -> 12 with the new line pinned.
+
+## Review round 1 decisions
+- A person who always has the open conversation in front was never asked: a notice for it is not posted, and every
+  other notice came while Kosmos was behind. Now a notice dropped from behind owes the question (noticeAskOwed), and
+  applicationDidBecomeActive asks it when Kosmos next comes to the front, if macOS has still not asked.
+- The comment no longer states how macOS shows its question as fact (round 1: unmeasured).
+- Tests pin the in-front check on the main thread, the owed ask's order, and require tmpscope first (#9104).
