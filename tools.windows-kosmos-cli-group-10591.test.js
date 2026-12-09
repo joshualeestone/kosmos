@@ -61,7 +61,9 @@ test('kosmos#10591 slice 3 control: one name, or one name with a stray comma, go
 test('kosmos#10591 slice 3: the exit code follows the outcome: some 1, maybe 3 (do not send again), none 1', async () => {
   const some = await run(['msg', 'mara,raph', 'x'], group('some', 'mara: placed (m41)\nraph: not delivered: busy'));
   assert.equal(some.code, 1);
-  assert.match(some.err, /Sending the same command again is safe/);
+  // No send id here (no installed home), so sending the same command again would be a new group.
+  assert.doesNotMatch(some.err, /Sending the same command again is safe/);
+  assert.match(some.err, /Send it to an agent whose line says not delivered on its own/);
   const maybe = await run(['msg', 'mara,raph', 'x'], group('maybe', 'mara: not confirmed (m41)\nraph: placed (m42)'));
   assert.equal(maybe.code, 3);
   assert.match(maybe.err, /Do not send the same command again/);
@@ -146,4 +148,19 @@ test('kosmos#10591 slice 3: --status on a group prints the board\'s lines, one p
   const r = await run(['msg', '--status', 'm40'], () => ({ body: { found: true, group: true, sentence } }));
   assert.equal(r.code, 0);
   assert.equal(r.out, sentence);
+});
+
+test('kosmos#10591 slice 3: a group answered some or maybe keeps its send id, so the same command again is the same group; all forgets it', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-wingroup-keep-10591-'));
+  fs.mkdirSync(path.join(home, 'app'));
+  const env = { ...ENV, KOSMOS_HOME: home };
+  const kept = () => fs.readdirSync(path.join(home, 'state', 'msg-pending')).filter((f) => !f.includes('.'));
+  const some = await run(['msg', 'mara,raph', 'x'], group('some', 'mara: placed (m41)\nraph: not delivered: busy'), env);
+  assert.match(some.err, /Sending the same command again is safe/);
+  assert.equal(kept().length, 1, 'the send id of a group answered some was dropped');
+  const again = await run(['msg', 'mara,raph', 'x'], group('all', 'mara: placed (m41)\nraph: placed (m43)'), env);
+  assert.equal(again.calls[0].body.send_id, some.calls[0].body.send_id, 'the same command again carried a new send id');
+  assert.equal(kept().length, 0, 'CONTROL: a group answered all forgets its send id');
+  await run(['msg', 'mara,raph', 'y'], group('maybe', 'mara: not confirmed (m51)\nraph: placed (m52)'), env);
+  assert.equal(kept().length, 1, 'the send id of a group answered maybe was dropped');
 });

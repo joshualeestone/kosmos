@@ -3392,7 +3392,11 @@ KOSMOS_GROUP_LINES
       case "$_gout" in
         all) exit 0 ;;
         maybe) say "Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own."; _keep_piped maybe; exit 3 ;;
-        some) say "Sending the same command again is safe: an agent that already has it is not sent a second copy."; _keep_piped; exit 1 ;;
+        some)
+          # Safe only while this computer keeps the send id: without one, the same command again is a new group.
+          if [ -n "$_sid" ]; then say "Sending the same command again is safe: an agent that already has it is not sent a second copy."
+          else say "Send it to an agent whose line says not delivered on its own: the same command again would give the others a second copy."; fi
+          _keep_piped; exit 1 ;;
         *) _keep_piped; exit 1 ;;
       esac ;;
   esac

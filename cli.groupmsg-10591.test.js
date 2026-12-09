@@ -99,9 +99,18 @@ test('kosmos#10591: a quote inside a line arrives as a quote, not an escape', { 
 
 test('kosmos#10591: the exit code follows the outcome: some 1 (safe to send again), maybe 3 (do not), none 1', { skip: SKIP_POSIX_SHELL }, async () => {
   await withStubBoard(groupReply('some', ['mara: placed (m41)', 'raph: not delivered, x']), async (port) => {
-    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    // Safe to send again only while a send id is kept: a home with app/ in it makes one (install/kosmos _msg_send_id).
+    const withId = path.join(DATA, 'khome-10591-some');
+    fs.mkdirSync(path.join(withId, 'app'), { recursive: true });
+    const out = await runCli(['msg', 'mara,raph', 'held'], { ...envFor(port), KOSMOS_HOME: withId });
     assert.equal(out.code, 1);
     assert.match(out.stdout + out.stderr, /Sending the same command again is safe/);
+    const noId = path.join(DATA, 'khome-10591-some-noid');
+    fs.mkdirSync(noId, { recursive: true });
+    const bare = await runCli(['msg', 'mara,raph', 'held again'], { ...envFor(port), KOSMOS_HOME: noId });
+    assert.equal(bare.code, 1);
+    assert.doesNotMatch(bare.stdout + bare.stderr, /Sending the same command again is safe/);
+    assert.match(bare.stdout + bare.stderr, /Send it to an agent whose line says not delivered on its own/);
   });
   await withStubBoard(groupReply('maybe', ['mara: not confirmed, y (m41)', 'raph: placed (m42)']), async (port) => {
     const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));

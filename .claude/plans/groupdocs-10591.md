@@ -13,7 +13,10 @@ Both usage lines show the comma list and --corrects. Tests pin each arm against 
   that one agent; a list with --in-reply-to is refused; a group or correction with no send id is not asked again
   after a dropped line (a maybe, exit 3); a kept send id lasts 25 minutes for these; neither is kept in the outbox
   on a board serving another Kosmos; an older board's "cannot see an agent by exactly this name" gets the may-be-older
-  hint, only for a list.
+  hint, only for a list; a group answered some or maybe keeps its send id (all or refused forgets it), so the same
+  command again is the same group.
+- "Sending the same command again is safe" prints for a some answer only when a send id is kept, on both CLIs: with
+  none, the same command again is a new group, so the line says to send it to the undelivered agents on their own.
 - --status needed no change on Windows: it prints the board's sentence as one string, so the board's own line
   breaks print as lines (the Mac splits them with a heredoc only because `say` indents).
 - The usage line reads `<agent>[,<agent>...]` on both CLIs, so the list is discoverable from `kosmos msg` alone;

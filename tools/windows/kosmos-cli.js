@@ -784,7 +784,11 @@ async function verbMsg(ctx, args) {
     return code;
   }
   // kosmos#9637: answered, so the id is not needed for a repeat; a board serving another Kosmos keeps the request, id and all.
-  if (sid && !ctx.wrongWorld(r)) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
+  /* kosmos#10591, as install/kosmos: a group the board answered with some copies not delivered keeps its send id, so the
+     same command again is the same group (each agent that has it keeps one copy); a whole or refused group forgets it. */
+  const gAns = r.json && r.json.group && typeof r.json.group === 'object' ? r.json.group : null;
+  const keepSid = gAns && typeof gAns.refused !== 'string' && gAns.outcome !== 'all';
+  if (sid && !ctx.wrongWorld(r) && !keepSid) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
   if (ctx.wrongWorld(r) && once) {
     // kosmos#10591, as install/kosmos: the outbox delivers to one named agent, so neither of these is kept for later.
     if (sid) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
@@ -801,7 +805,7 @@ async function verbMsg(ctx, args) {
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); keepPiped(); return 1; }   // #5333
   const g = r.json && r.json.group;
-  if (g && typeof g === 'object') return sayGroup(ctx, g, to, keepPiped);   // kosmos#10591
+  if (g && typeof g === 'object') return sayGroup(ctx, g, to, keepPiped, Boolean(sid));   // kosmos#10591
   const d = (r.json && r.json.delivery) || {};
   if (d.state === 'placed' || d.state === 'queued') {
     if (d.queued === true || d.state === 'queued') {
@@ -848,14 +852,14 @@ async function verbMsg(ctx, args) {
   }
   ctx.err('Not delivered: ' + (clause(d.because) || 'we could not tell why') + '.');
   // kosmos#10591, as install/kosmos: an older board reads the list as one name and finds no such agent.
-  if (names && /cannot see an agent by exactly this name/.test(String(d.because || ''))) ctx.err('(This Kosmos may be older than one message to several agents: update it, or send to each agent on its own.)');
+  if (names && /cannot see an agent by exactly this name/.test(String(d.because || ''))) ctx.err('(This Kosmos may be older than one message to several agents: update it, or send to each agent.)');
   tokenRefusedHint(ctx, r);   // #5333: a refused msg is a could_not delivery
   keepPiped();
   return 1;
 }
 /* kosmos#10591, as install/kosmos: a group's answer is the board's own lines, one per agent, and an outcome for the exit
    code (all 0; some 1, safe to send again; maybe 3, do not; none 1). */
-function sayGroup(ctx, g, to, keepPiped) {
+function sayGroup(ctx, g, to, keepPiped, haveSid) {
   if (typeof g.refused === 'string') { ctx.err('Nothing was sent: ' + (g.refused || 'Kosmos did not say why') + '.'); keepPiped(); return 1; }
   const gid = typeof g.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(g.id) ? g.id : '';
   const report = typeof g.report === 'string' ? g.report : '';
@@ -870,7 +874,10 @@ function sayGroup(ctx, g, to, keepPiped) {
     keepPiped(true);
     return 3;
   }
-  if (g.outcome === 'some') ctx.err('Sending the same command again is safe: an agent that already has it is not sent a second copy.');
+  // Safe only while this computer keeps the send id: without one, the same command again is a new group, and every
+  // agent that has it would get a second copy.
+  if (g.outcome === 'some') ctx.err(haveSid ? 'Sending the same command again is safe: an agent that already has it is not sent a second copy.'
+    : 'Send it to an agent whose line says not delivered on its own: the same command again would give the others a second copy.');
   keepPiped();
   return 1;
 }
