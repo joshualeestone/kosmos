@@ -101,8 +101,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -1506,8 +1506,8 @@ private val LocalOpenMore = compositionLocalOf<MutableState<MoreTarget?>?> { nul
 private val LocalOpenLinks = compositionLocalOf<MutableState<List<String>?>?> { null }
 
 /** The one TalkBack action that opens a table message's [links] in the chat's sheet ([TableLinks]), after [before] (the
- *  keyboard put down); none for a message with no links, or outside ChatScreen
- *  (which holds the sheet, over a loaded conversation and over bubbles sent before one has loaded). One action however many links there are:
+ *  keyboard put down); none for a message with no links, or outside
+ *  ChatScreen, which holds the sheet (over a loaded conversation and the bubbles sent before one has loaded). One action however many links there are:
  *  an action each passed Android's limit of custom actions on one element (ChatMarkdown.maxCustomActions) at about
  *  thirty, and the links past it could not be reached with TalkBack at all. */
 private fun linksAction(links: List<String>, open: MutableState<List<String>?>?, before: () -> Unit): List<CustomAccessibilityAction> =
@@ -1545,6 +1545,7 @@ internal fun TableLinks(urls: List<String>, p: ChatPalette, close: () -> Unit) {
                     }
                 }
                 LazyColumn(Modifier.fillMaxWidth()) {
+                    // Keyed by place, not address: a message can link the same address twice.
                     items(urls.size) { i ->
                         val url = urls[i]
                         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)
