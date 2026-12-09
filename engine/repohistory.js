@@ -498,17 +498,22 @@ function sentence(r) {
   return `${r.stored}: these branches may have changes not sent yet: ${which}. A branch GitHub already took in as one combined change shows here too; if so, it is safe`;
 }
 
+/* Whether no checkout could be checked at all (git missing, or the check failed), as against some checked and some not:
+   the page and LEFT-OUT.txt say these differently (cl-18). */
+function noneChecked(result) {
+  return !!(result && Array.isArray(result.why) && result.why.some((w) => /^git is not installed|^the check itself failed/.test(w)));
+}
+
 /* The section for LEFT-OUT.txt, ending with a blank line, or nothing when there is nothing to say. */
 function leftOutLines(result) {
   if (!result || (!result.repos.length && !result.incomplete)) return [];
   const lines = ['This download has your code folders\' files, but not their history of changes (the .git folder). If you are',
     'moving off this computer, ask the agent in each folder below to send its history to GitHub first:'];
   for (const r of result.repos) lines.push(`  ${sentence(r)}`);
-  const noneChecked = result.why.some((w) => /^git is not installed|^the check itself failed/.test(w));
-  if (!result.repos.length) lines.push(noneChecked ? '  none could be checked' : '  none found among those checked');
+  if (!result.repos.length) lines.push(noneChecked(result) ? '  none could be checked' : '  none found among those checked');
   if (result.incomplete) lines.push(`  This list may be incomplete: ${result.why.join('; ')}.`);
   lines.push('');
   return lines;
 }
 
-module.exports = { OUT_OF_TIME, defaultRun, defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { OUT_OF_TIME, defaultRun, defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, noneChecked, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };

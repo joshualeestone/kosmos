@@ -238,9 +238,14 @@ test('#10157 item 2: the repositories whose history is only here are named under
   await paint(Object.assign({}, base, { repos: { repos: seven.slice(1, 2), incomplete: false } }));
   assert.equal(h.els['export-repos'].hidden, false, 'CONTROL: a good read shows it again');
   // Review 5: nothing named but not everything checked is said, never an empty all-clear.
-  await paint(Object.assign({}, base, { repos: { repos: [], incomplete: true, why: ['git is not installed on this computer, so no repository could be checked'] } }));
+  await paint(Object.assign({}, base, { repos: { repos: [], incomplete: true, noneChecked: true, why: ['git is not installed on this computer, so no repository could be checked'] } }));
   assert.equal(h.els['export-repos'].hidden, false, 'an incomplete check with nothing named hid the line');
   assert.match(h.els['export-repos'].textContent, /could not check whether that history is kept anywhere else\. The list in the zip says why\.$/);
+  // cl-18: some checked, not all: never "could not check", which would overstate it.
+  await paint(Object.assign({}, base, { repos: { repos: [], incomplete: true, noneChecked: false, why: ['more folders were left out than this download names'] } }));
+  assert.equal(h.els['export-repos'].hidden, false);
+  assert.match(h.els['export-repos'].textContent, /None of the folders Kosmos checked has history only on this computer, but it could not check them all\. The list in the zip says why\.$/);
+  assert.doesNotMatch(h.els['export-repos'].textContent, /could not check whether/);
   await paint(Object.assign({}, base, { repos: { repos: [], incomplete: false, why: [] } }));
   assert.equal(h.els['export-repos'].hidden, true, 'CONTROL: a complete check with nothing named shows nothing');
   // CONTROL: nothing to push (or an older board with no repos field) hides it and clears the words.

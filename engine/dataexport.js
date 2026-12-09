@@ -287,7 +287,8 @@ async function summary(input, deps) {
   if (deps && deps.onWalked) deps.onWalked(base);
   // The page shows the folder and its kind only; branch names (which LEFT-OUT.txt masks) are not sent to it (cl-7).
   const h = await historyOf(c, deps);
-  const repos = Object.assign({}, h, { repos: (h.repos || []).map(({ branches, ...r }) => (branches ? Object.assign(r, { branchCount: branches.length }) : r)) });
+  const repos = Object.assign({}, h, { noneChecked: require('./repohistory').noneChecked(h),
+    repos: (h.repos || []).map(({ branches, ...r }) => (branches ? Object.assign(r, { branchCount: branches.length }) : r)) });
   return Object.assign({}, base, { repos });
 }
 
