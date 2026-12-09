@@ -323,10 +323,10 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
     let launched = r.words;
     if (wallOk) {
       const { PROFILE, OWN_HOME_RULE } = require('./engine/keychainwall');
-      const homes = nodePath.join(fs.realpathSync(nodePath.dirname(list)), 'agent-homes');
+      const homes = nodePath.join(fs.realpathSync.native(nodePath.dirname(list)), 'agent-homes');
       assert.ok(at > 0, 'the wall is in the launch: ' + r.out);
-      assert.deepEqual(r.words.slice(at, at + 8), ['/usr/bin/sandbox-exec', '-p', PROFILE + OWN_HOME_RULE, '-D', 'OWN_HOME=' + fs.realpathSync(own), '-D', 'AGENT_HOMES=' + homes, '-D']);
-      assert.equal(r.words[at + 8], 'KEYCHAINS=' + fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')));
+      assert.deepEqual(r.words.slice(at, at + 8), ['/usr/bin/sandbox-exec', '-p', PROFILE + OWN_HOME_RULE, '-D', 'OWN_HOME=' + fs.realpathSync.native(own), '-D', 'AGENT_HOMES=' + homes, '-D']);
+      assert.equal(r.words[at + 8], 'KEYCHAINS=' + fs.realpathSync.native(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')));
       assert.equal(r.words[at + 9], FAKE_AGY, 'the wall comes right before agy');
       assert.match(r.out, /keychain wall is on: .* its own home \(.*\) and its keychain stay its own/);
       launched = r.words.slice(0, at).concat(r.words.slice(at + 9));

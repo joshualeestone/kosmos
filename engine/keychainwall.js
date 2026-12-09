@@ -10,7 +10,8 @@
  * keeps somewhere else are outside it.
  *
  * WHICH TOOLS. Codex and Grok (their sign-ins are files in their home folders), the Gemini CLI (slice 2a), and
- * Antigravity with a home of its own (slice 2c, below). Kosmos hands a Gemini agent an API key in its environment when the person gave Kosmos one, but the tool's own settings
+ * Antigravity with a home of its own (slice 2c, below).
+ * Kosmos hands a Gemini agent an API key in its environment when the person gave Kosmos one, but the tool's own settings
  * are kept as the person left them (engine/geminisettings.js never overwrites a chosen sign-in type), so a Gemini
  * agent can still be signed in some other way, with a key or sign-in the tool keeps in the keychain; behind the wall
  * that cannot be read, and the agent's log says so when the wall is on. Measured 2026-12-06 on Gemini CLI 0.72.0
@@ -23,7 +24,8 @@
  * agent first gets a home and keychain of its own (ownHomeFor, slice 2), and then (slice 2c) is put behind the wall
  * with that one home given back: measured 2026-12-09 with stand-ins, behind it the own keychain is the default, reads
  * unlocked, and a secret saved to it is found again, while the person's Keychains folder and every other agent's home
- * are refused. Every walled agent is refused the agents' own homes (the AGENT_HOMES rule). NOT measured: a signed-in
+ * are refused. Every walled agent is refused the agents' own homes under the store its own world uses (the
+ * AGENT_HOMES rule); another world's agent-homes (a test board's own store) is not refused to it. NOT measured: a signed-in
  * Antigravity turn behind the wall (no real sign-in is used, Ruling 3 on the card), nor whether it keeps that sign-in
  * in the file keychain this redirects rather than one the system keeps for the account.
  * Read from the Gemini CLI 0.72.0 bundle, not measured: the key it saves itself and its Google sign-in are kept in
@@ -135,8 +137,11 @@ const PROFILE = '(version 1)(allow default)(deny file-read* file-write* (subpath
      without root). */
   + `(deny file-read* file-write* ${LOG_FOLDERS.map((f) => `(subpath "${f}")`).join(' ')})`;
 /* Last, so it wins over the AGENT_HOMES rule above for this one folder (measured 2026-12-09: the own home reads and
-   writes, another agent's home and the Keychains folder are still refused). Only in an agy agent's wall. */
-const OWN_HOME_RULE = '(allow file-read* file-write* (subpath (param "OWN_HOME")))';
+   writes, another agent's home and the Keychains folder are still refused). Only in an agy agent's wall. The first rule
+   lets the agent-homes folder itself be looked at, not listed: without it `cd` into the own home and any resolving of
+   its path (realpath, pwd -P) failed with "Operation not permitted" (measured 2026-12-09); with it, those work and
+   listing agent-homes and looking at another agent's home are still refused. */
+const OWN_HOME_RULE = '(allow file-read-metadata (literal (param "AGENT_HOMES")))(allow file-read* file-write* (subpath (param "OWN_HOME")))';
 const RUNNERS = ['codex', 'grok', 'gemini', 'antigravity'];
 
 function wallFile() { return path.join(store.ROOT, 'agent-keychain-wall.json'); }
@@ -403,7 +408,9 @@ function decideHome(name, runner, { platform = process.platform, run = runTool, 
   const linked = chain.find(notPlain);
   if (linked) return stop('the folder ' + linked + ' is not a plain folder (a link, or something else)');
   /* On a Mac's case-insensitive disk an agent named FOO would be handed foo's folder, and so foo's keychain. The disk's
-     own spelling of the folder must be this agent's name. */
+     own spelling of the folder must be this agent's name. If the disk cannot be asked, `spelled` answers the name
+     itself, so this one check passes: the folder was just made and checked above, and the wall's own path check
+     (decide, the native realpath) still refuses a home spelled otherwise. */
   if (spelled(home) !== path.basename(home)) return stop('its home\'s folder is spelled ' + spelled(home) + ' on disk, another agent\'s name that differs only in letter case');
   try { tighten(path.dirname(home)); tighten(home); tighten(path.join(home, 'Library')); tighten(kcDir); } catch (e) { return stop('its home could not be made (' + String(e && e.code || e) + ')'); }
   if (!exists(kc)) {

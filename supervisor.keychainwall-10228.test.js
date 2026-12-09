@@ -79,10 +79,10 @@ const wallWords = (words) => words.filter((w) => w === '/usr/bin/sandbox-exec' |
 /* On the Mac the engine tries the wall on a harmless program before using it, so the ON arms need a sandbox that
    can start in this run; inside another sandbox they are skipped with the reason shown. Off the Mac they run. */
 function onArmSkip() { return SKIP_POSIX_SUPERVISOR || (MAC ? sandboxUsable() : false); }
-function accountKeychains() { return fs.realpathSync(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')); }
+function accountKeychains() { return fs.realpathSync.native(nodePath.join(os.userInfo().homedir, 'Library', 'Keychains')); }   // as the engine resolves it
 /* kosmos#10228 slice 2c: the agents' own homes folder the wall refuses, as the engine resolves it (the store root
    resolved, then agent-homes). The sandbox arms below aim the profile at a folder of this test's own instead. */
-function storeHomes() { return nodePath.join(fs.realpathSync(nodePath.dirname(LIST)), 'agent-homes'); }
+function storeHomes() { return nodePath.join(fs.realpathSync.native(nodePath.dirname(LIST)), 'agent-homes'); }
 const HOMES = nodePath.join(SANDBOX, 'agent-homes-arm');
 
 test('the list lives in the store root the supervisor uses', { skip: SKIP_POSIX_SUPERVISOR }, () => {
@@ -414,6 +414,13 @@ test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own
   assert.equal(cat(agy, nodePath.join(mine, 'Library', 'Keychains', 'f')), 'mine', 'the agy agent reads its own home');
   assert.equal(run(agy, `echo x > '${nodePath.join(mine, 'Library', 'w')}' && /bin/cat '${nodePath.join(mine, 'Library', 'w')}'`).stdout, 'x\n', 'and writes there');
   assert.equal(cat(agy, nodePath.join(theirs, 'Library', 'Keychains', 'f')), '', 'it cannot read another agent\'s home');
+  // A tool that goes to its home or resolves its path looks at agent-homes itself: allowed, listing still is not.
+  assert.equal(run(agy, `cd '${mine}' && /bin/pwd -P`).stdout, mine + '\n', 'the agy agent can go to its own home and resolve its path');
+  assert.equal(run(agy, `/usr/bin/stat -f %N '${theirs}'`).stdout, '', 'but cannot look at another agent\'s home');
+  const { OWN_HOME_RULE } = require('./engine/keychainwall');
+  const META = '(allow file-read-metadata (literal (param "AGENT_HOMES")))';
+  assert.ok(OWN_HOME_RULE.includes(META), 'the rule this control takes out is in the profile');
+  assert.notEqual(run([...agy.slice(0, 2), agy[2].replace(META, ''), ...agy.slice(3)], `cd '${mine}' && /bin/pwd -P`).status, 0, 'CONTROL: without that rule the agent cannot even go to its own home');
   assert.notEqual(run(agy, `echo x > '${nodePath.join(theirs, 'w')}'`).status, 0, 'nor write there');
   assert.equal(cat(agy, nodePath.join(keychains, 'f')), '', 'and the Keychains folder is still refused to it');
   assert.equal(fs.existsSync(nodePath.join(theirs, 'w')), false, 'the refused write left nothing');
