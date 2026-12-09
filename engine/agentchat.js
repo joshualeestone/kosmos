@@ -33,6 +33,11 @@ function agentSettingsPath(session) { return path.join(chatDir(), session + '.se
 // The chat folder an agent with no bot of its own is pointed at: Kosmos's, never holding a .env, so if the plugin still
 // starts (a fallback below) it keeps its files here, not in the plugin's own install folder.
 function noBotDir() { return path.join(chatDir(), 'no-chat-bot'); }
+// Made 0700, and tightened to 0700 when it already exists (mkdirSync leaves an existing folder's mode alone).
+function privateDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') fs.chmodSync(dir, 0o700);
+}
 
 // The launch's settings for this agent: { settings: <path or null>, stateDir: <its own folder or null>, paneState:
 // <the folder its pane is given>, channels: <bool>, fallback: 'write' or 'name' when the shared file stands in,
@@ -47,7 +52,7 @@ function launchFor(opts) {
   let paneState = stateDir;
   if (!paneState) {
     paneState = noBotDir();
-    try { fs.mkdirSync(chatDir(), { recursive: true, mode: 0o700 }); fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ }
+    try { privateDir(chatDir()); privateDir(paneState); } catch { /* still named */ }
   }
   // A name that is not plain (create.js never makes one) gets the shared permission file only.
   if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false, fallback: 'name' };
@@ -59,7 +64,7 @@ function launchFor(opts) {
     let cur = null;
     try { cur = fs.readFileSync(file, 'utf8'); } catch { cur = null; }
     if (cur !== text) {
-      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      privateDir(path.dirname(file));
       require('./securewrite').writeSecret(file, text, 0o600, { atomicOnly: true });
     }
     return { settings: file, stateDir, paneState, channels: !!stateDir };
