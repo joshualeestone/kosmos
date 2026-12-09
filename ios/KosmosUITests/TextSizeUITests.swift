@@ -212,14 +212,20 @@ final class TextSizeUITests: XCTestCase {
         let m = message(app, n)
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
+        var seen: CGRect? = nil   // the last frame the row had; a row lost after it is looked for on the side it was on
         for _ in 0..<25 where !m.isHittable {
-            let f = (try? m.snapshot())?.frame ?? .zero   // one read: a reused row cannot vanish between two
-            let dy = f.isEmpty ? step : max(-step, min(step, win.midY - f.midY))
+            let f = (try? m.snapshot())?.frame ?? .zero
+            if !f.isEmpty { seen = f }
+            let lost: CGFloat = (seen.map { $0.midY > win.midY } ?? false) ? -step : step
+            let dy = f.isEmpty ? lost : max(-step, min(step, win.midY - f.midY))
             if abs(dy) < 20 { Thread.sleep(forTimeInterval: 0.5); continue }   // at the middle already: look again, no drag
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        guard m.isHittable, let shot = try? m.snapshot() else { return nil }
+        guard m.isHittable, let shot = try? m.snapshot() else {
+            print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
+            return nil
+        }
         return shot.frame.height
     }
     private func leaveChat(_ app: XCUIApplication) {

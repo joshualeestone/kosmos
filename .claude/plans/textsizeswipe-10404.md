@@ -12,10 +12,12 @@ ever went further toward older messages, so 252 (and then 230) was never hittabl
 ## Call made
 `height` moves the list with slow drags of at most a third of the screen (the press-then-drag the same file already
 uses in testTheRowSettlesAtTheNearestPlaceAndThenHolds), never a fling. Once the message exists in the list's tree,
-the drag is aimed by its own frame, toward the screen's middle, so an overshoot is undone by the next drag. Until it
+the drag is aimed by its own frame, toward the screen's middle, so an overshoot that leaves the row in the
+list's tree is undone by the next drag. A row lost after it had a frame is looked for on the side it was last seen
+on; one never seen is looked for toward older messages. On failure the helper prints the last frame it saw. Until it
 exists (or while its frame is empty), each drag goes toward older messages. A row already within 20 points of the
 middle but not hittable gets a half-second wait and a second look, not a drag. 25 drags at most (230 is about 23
-single-line messages above the opening place, roughly 6 to 8 third-screen drags).
+single-line messages above the opening place, an estimate of a handful of third-screen drags, not measured).
 
 ## Rejected
 - Swiping back up after an overshoot while keeping flings: the fling distance is still unbounded, so the search can
