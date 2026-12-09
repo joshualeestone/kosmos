@@ -31680,7 +31680,22 @@ const server = http.createServer(async (req, res) => {
         for (const m of others.filter((x) => !offHere.has(String(x)) && departed(x))) {
           delivered.push({ agent: m, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not', because: m + ' is not on this project any more, so it was not told' });
         }
+        /* kosmos#10598 (a user's report: two blocked agents on one task woke each other with task notes all night, about
+           155 an hour each, under the per-agent limit above): the direct messages' pair limit, per task. Two agents that
+           have written more than the person's per-pair number (limits.js, the same setting, on or off) on this task in
+           the last hour do not wake each other with another note: it stays on the task for the person to read, and the
+           sender is told why. The count includes this note (recorded above), so the number set is the number typed. */
+        const pairLim = require('./engine/limits').caps();
+        const pairSince = Date.now() - pairLim.windowMs;
+        const pairCapped = (m) => !viaScreen && !!senderName && pairLim.on
+          && tasks.pairSaidCount(id, t.number, senderCard.sessionName, m, pairSince) > pairLim.pairPerWindow;
         for (const one of recipients) {
+          if (pairCapped(one)) {
+            delivered.push({ agent: one, state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not',
+              because: 'you and ' + one + ' have written ' + pairLim.pairPerWindow + ' notes on this task in the last hour, so '
+                + one + ' was not told (the note is on the task for the person). Stop and surface where you are to your operator instead of another round' });
+            continue;
+          }
           let outcome;
           /* #5805: an assignee out of usage (or with messages still kept from then) is not typed into: the line is kept
              and the minute sweep types it after the reset, as for `kosmos msg`, through the automatic gate
