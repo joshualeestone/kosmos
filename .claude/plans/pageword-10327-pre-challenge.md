@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: pageword-10327
-diff_hash: a13de46e4ecfe22a960c1e37585ce435d46d8b50ffd8b4e9f0591f9a2c55e033
+diff_hash: ba745c8c966a8bc76b993a18763ca33d2f1e2ae77cbf07cda84cefa04cf980b8
 validation: local only (tools/test-page-red-watch-10327.sh 24 arms and tools/test-cut-parallel-region.sh, both exit 0 on 7c69a41ba2, rebased on main bb80bfb0f2); no browser was started and no cut was run; the full suite and the page job run on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-07T17:44:30Z
-iterations: 8
+iterations: 9
 converged: true
 ---
 
@@ -118,3 +118,10 @@ release-bump-archive shell tests plus the pipefail ratchet on the merged tree: a
 - [NIT] page-failed-list.sh:95 checks the owner each second, not each interval (negligible cost) --> residual
 - [NIT] release.sh:1387 a folder standing at the stop path stays in TMPDIR (only when something else made it) --> residual
 **Validation on this head:** test-page-red-watch-10327.sh and test-cut-parallel-region.sh exit 0; 29 node tests files naming the touched files, 500/500, run from the worktree root; shell.pipefail-ratchet-8195 3/3; 32 of 33 shell tests naming the touched files exit 0 (test-publish-r2-3725.sh was cut by my own 300 s alarm while passing; it names release.sh only in a comment; left to CI). Heavy harnesses left to CI.
+
+#### Iteration 9 (second rebase onto main, resolved by hand, 2026-12-08 20:37 CST)
+**Reviewer model:** sonnet (blind)
+**Reviewed head:** dc3e6fa1fe. Main gained 61 commits; #10534 (1e7c84ec82) changed package.json test:shell again. Resolved the same way: main's line plus ` && bash tools/test-page-red-watch-10327.sh` after test-page-failed-list-9785.sh.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs. Converged.
+- Checked: the line is main's plus exactly the entry; valid JSON; the entry obeys #10534's rule (tools.shell-shard-4317: every entry is bash [-n] <script> or node tools/<x>.js; 26/26); #10534's bundle checks read release.sh's other region and pass; browser-checks.sh and page-failed-list.sh unchanged on main since the previous base.
+**Validation on this head:** tools.every-test-runs, tools.shell-shard-4317, shell.pipefail-ratchet-8195 32/32; test-page-red-watch-10327, test-cut-parallel-region, test-shell-parallel-7100, test-shell-tally-9878 all exit 0.
