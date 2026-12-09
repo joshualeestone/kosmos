@@ -128,9 +128,55 @@ test('control: an account and Claude Code: yes, and the lead\'s create is not re
   } finally { signOut(); }
 });
 
-test('the probe writes nothing: no agent folder, and no job, after every refusal above', () => {
-  const workers = fs.existsSync(process.env.AGENT_WORKFORCE_WORKERS) ? fs.readdirSync(process.env.AGENT_WORKFORCE_WORKERS) : [];
-  assert.ok(workers.every((w) => /^lead\d+$/.test(w)), 'only the lead creates (the control) may have written: ' + workers.join(', '));
+/* Every file and folder in the sandbox (the workers, the jobs, the data store, events, the home), with its size and
+   modified time, so any write a check makes shows as a difference. */
+function snapshot(dir = SANDBOX, out = new Map()) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    const st = fs.lstatSync(p);
+    out.set(p, `${e.isDirectory() ? 'd' : 'f'}:${st.size}:${st.mtimeMs}`);
+    if (e.isDirectory()) snapshot(p, out);
+  }
+  out.set(dir, `d:${fs.lstatSync(dir).mtimeMs}`);
+  return out;
+}
+
+test('the check writes nothing anywhere: the whole sandbox is the same after refusing and passing checks', async () => {
+  signIn();   // written before the snapshot, so the account file is part of the before
+  try {
+    const before = snapshot();
+    assert.ok(before.size > 5, 'the snapshot read the sandbox');
+    const refusals = [];
+    await withBin('AGENT_WORKFORCE_MUSE_BIN', MISSING, async () => { refusals.push(await create.teamCanStart({ provider: 'meta' })); });
+    await withBin('AGENT_WORKFORCE_CLAUDE_BIN', MISSING, async () => { refusals.push(await create.teamCanStart({ provider: 'anthropic' })); });
+    refusals.push(await create.teamCanStart({ provider: 'no-such-vendor' }));
+    assert.ok(refusals.every((r) => r.ok === false), 'each of these is a refusal: ' + JSON.stringify(refusals));
+    assert.deepEqual(await create.teamCanStart({ provider: 'anthropic' }), { ok: true });
+    const after = snapshot();
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((k) => before.get(k) !== after.get(k));
+    assert.deepEqual(changed, [], 'a check wrote these');
+  } finally { signOut(); }
+});
+
+test('control for the snapshot: a real create in the same sandbox does show as a difference', async () => {
+  signIn();
+  try {
+    const before = snapshot();
+    assert.equal(await leadCreate('anthropic'), null);
+    const after = snapshot();
+    assert.ok([...after.keys()].some((k) => before.get(k) !== after.get(k)), 'the snapshot cannot see a write');
+  } finally { signOut(); }
+});
+
+test('a refusal that is not the account carries no account code', async () => {
+  signIn();
+  try {
+    await withBin('AGENT_WORKFORCE_MUSE_BIN', MISSING, async () => {
+      const r = await create.teamCanStart({ provider: 'meta' });
+      assert.equal(r.ok, false);
+      assert.equal(r.code, undefined);
+    });
+  } finally { signOut(); }
 });
 
 test('a request cannot ask for a probe: the marker is a symbol, which JSON cannot carry', () => {

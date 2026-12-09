@@ -50,3 +50,12 @@ Blind review (Opus): FINDINGS, no false refusal. Taken:
 - [NIT] The no-account arm compared the check with accountConnectable only: it now goes through the agents route's
   order (accountConnectable, then createAgent).
 Not taken: Qwen with no account (create's account block is past the probe point), recorded as the weakest premise.
+
+#### Iteration 2
+Blind review (Sonnet): no correctness defect in the engine or the route. Taken:
+- [IMPORTANT] The "writes nothing" test could not see a write (the probe's folder would be the workers root, there
+  was no before-snapshot, jobs and events were never read). Now a snapshot of the whole sandbox, every file and
+  folder with size and modified time, is taken before and after three refusing checks and one passing one; its
+  control (a real create in the same sandbox) shows a difference.
+- [NIT] Policy, quiet-hours and usage-cap refusals carried code account_unusable and dropped `capped`. Now only an
+  account refusal carries a code (accountConnectable's), and `capped` passes through the route.
