@@ -82,10 +82,17 @@ test('kosmos#10591: correcting a group sends the new words to its agents, each e
     const groupRows = rows().filter((r) => r.kind === 'group');
     assert.deepEqual(groupRows.map((r) => [r.id, r.corrects || null]), [['m1', null], [c.group.id, 'm1']]);
     assert.deepEqual(rows().filter((r) => r.kind === 'message' && r.group === c.group.id).map((r) => [r.to, r.corrects]), [['mara', 'm1'], ['raph', 'm1']]);
+    // Each agent is told which message it got: its own copy's id, the one its envelope showed (m2, m3), not the group's.
+    const firstIds = Object.fromEntries(g.results.map((r) => [r.to, r.id]));
+    assert.deepEqual(firstIds, { mara: 'm2', raph: 'm3' });
     const sent = tmux.pasted().slice(2);
     assert.equal(sent.length, 2);
-    for (const s of sent) assert.match(s.text, /^\[message from your colleague leo · m\d+ · corrects m1 · also to \w+ · to answer/);
+    for (const s of sent) {
+      const who = s.target.startsWith('=mara-') ? 'mara' : 'raph';
+      assert.match(s.text, new RegExp('^\\[message from your colleague leo · m\\d+ · corrects ' + firstIds[who] + ' · also to \\w+ · to answer'), s.text);
+    }
     assert.match(sent[0].text, /\] the release is at 4pm$/);
+    assert.deepEqual(rows().filter((r) => r.kind === 'message' && r.group === c.group.id).map((r) => r.cites), ['m2', 'm3']);
   });
 });
 
@@ -177,5 +184,50 @@ test('kosmos#10591: a malformed id is refused before anything is read', async ()
     arm();
     const c = await messages.correctAsync({ fromPane: '%7', corrects: 'yesterday', text: 'x' }, agents);
     assert.equal(c.delivery.because, '--corrects takes a message id like m12');
+  });
+});
+
+test('kosmos#10591: correcting one copy of a group goes to that agent alone, cites its copy, and counts against the group', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'the release is at 3pm' }, agents);
+    const maraCopy = g.results.find((r) => r.to === 'mara').id;
+    const c = await messages.correctAsync({ fromPane: '%7', corrects: maraCopy, text: 'mara: 4pm for you' }, agents);
+    assert.equal(c.delivery.state, 'placed', JSON.stringify(c));
+    const row = rows().find((r) => r.id === c.delivery.id);
+    assert.equal(row.to, 'mara');
+    assert.equal(row.corrects, g.id);
+    assert.match(tmux.pasted()[2].text, new RegExp('· corrects ' + maraCopy + ' · '));
+    await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'two' }, agents);
+    await messages.correctAsync({ fromPane: '%7', corrects: g.id, text: 'three' }, agents);
+    const over = await messages.correctAsync({ fromPane: '%7', corrects: maraCopy, text: 'four' }, agents);
+    assert.equal(over.delivery.state, 'could_not');
+    assert.match(over.delivery.because, new RegExp('^' + g.id + ' has been corrected 3 times'));
+  });
+});
+
+test('kosmos#10591: corrections sent at the same moment still stop at the cap', async () => {
+  await withFleet(['leo', 'mara'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const d = await messages.sendAsync({ fromPane: '%7', to: 'mara', text: 'meet at 3' }, agents);
+    const all = await Promise.all([4, 5, 6, 7, 8].map((h) => messages.correctAsync({ fromPane: '%7', corrects: d.id, text: 'meet at ' + h }, agents)));
+    assert.equal(all.filter((x) => x.delivery.state === 'could_not').length, 2, JSON.stringify(all));
+    assert.equal(tmux.pasted().length, 1 + 3);
+  });
+});
+
+test('kosmos#10591: a message that never reached its agent is not corrected, and a group copy that never arrived gets none', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    const tmux = arm();
+    const lost = await messages.sendAsync({ fromPane: '%7', to: 'nobody-here', text: 'x' }, agents);
+    assert.equal(lost.state, 'could_not');
+    // A refused send has no row a correction can name; a message row marked could_not is refused in the same words.
+    fs.appendFileSync(messages.LOG, JSON.stringify({ kind: 'message', id: 'm90', from: 'leo', to: 'mara', text: 'x', at: new Date().toISOString(), state: 'could_not' }) + '\n');
+    const c = await messages.correctAsync({ fromPane: '%7', corrects: 'm90', text: 'y' }, agents);
+    assert.equal(c.delivery.because, 'm90 never reached mara, so there is nothing to correct; send it again instead');
+    assert.equal(tmux.pasted().length, 0);
   });
 });

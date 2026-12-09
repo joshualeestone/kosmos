@@ -3099,8 +3099,10 @@ cmd_msg() {
       --in-reply-to=*) in_reply_to="${1#--in-reply-to=}"; case "$in_reply_to" in ''|--*) say "Usage: --in-reply-to needs a message id, like m12"; exit 2 ;; esac; shift ;;
       --status|--status=*) say "--status is its own command, with nothing before it: kosmos msg --status <message id>"; exit 2 ;;   # kosmos#8961
       # kosmos#10591 slice 2b: --corrects <id> sends new words to the agents that message went to (the board finds them).
-      --corrects) corrects="${2:-}"; shift 2 2>/dev/null || { say "Usage: --corrects needs a message id, like m12"; exit 2; } ;;
-      --corrects=*) corrects="${1#--corrects=}"; shift ;;
+      --corrects) corrects="${2:-}"; shift 2 2>/dev/null || { say "Usage: --corrects needs a message id, like m12"; exit 2; }
+        [ -n "$corrects" ] || { say "Usage: --corrects needs a message id, like m12"; exit 2; } ;;
+      --corrects=*) corrects="${1#--corrects=}"; shift
+        [ -n "$corrects" ] || { say "Usage: --corrects needs a message id, like m12"; exit 2; } ;;
       *) break ;;
     esac
   done
@@ -3280,8 +3282,10 @@ cmd_msg() {
   # into the board's real receipt.
   local _retried=0
   # kosmos#10591: a group with no send id is not asked again: the board could not tell the second ask from a new group,
-  # so every agent would get it twice. It is a maybe (rc 28: may have been delivered, no id to check).
-  case "$_group${_sid:+k}:$rc" in
+  # so every agent would get it twice. It is a maybe (rc 28: may have been delivered, no id to check). Nor is a
+  # correction with none, which the board may send as a group.
+  local _once="$_group"; [ -n "$corrects" ] && _once=1
+  case "$_once${_sid:+k}:$rc" in
     1:18|1:28|1:52|1:56) rc=28 ;;
     *:18|*:28|*:52|*:56)
       _retried=1

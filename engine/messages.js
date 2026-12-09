@@ -1752,7 +1752,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -2026,7 +2026,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     + ' \u00b7 ' + id
     + (replyTo ? ' \u00b7 answers ' + replyTo : '')
     // kosmos#10591: a correction names the message it corrects (correctAsync checked it is the sender's own).
-    + (corrects ? ' \u00b7 corrects ' + corrects : '')
+    + (corrects ? ' \u00b7 corrects ' + (cites || corrects) : '')
     /* kosmos#10591: a copy of one message sent to several agents names the others, so each knows who else has it. */
     + (group ? ' \u00b7 also to ' + groupOthers(group, toName) : '')
     + (replyExpected === false ? ' \u00b7 FYI, no reply requested'
@@ -2082,7 +2082,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     }
     // The printed reset while it is ahead; past it (the card still reads capped) no time is promised.
     const until = Date.parse(limitHold.limitReset) > Date.parse(at) ? limitHold.limitReset : null;
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), at, state: HELD_STATE, heldUntil: until });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), ...(corrects && cites ? { cites } : {}), at, state: HELD_STATE, heldUntil: until });
     return heldReceipt(toName, id, at, until, false, limitHold.behind === true, limitHold.heldFor === 'signin',
       { behindInput: limitHold.behind === true && waiting.some((e) => e.input === true) });   // the same rule as the flag
   }
@@ -2095,7 +2095,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
       const limitqueue = require('./limitqueue');
       const why = limitqueue.addOrWhy(qName, { id, from, envelope, at, reset: at, key: msgKey, spill: spillFile, input: true });
       if (!why) {
-        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), at, state: HELD_STATE, heldUntil: null });
+        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), ...(corrects && cites ? { cites } : {}), at, state: HELD_STATE, heldUntil: null });
         return heldReceipt(toName, id, at, null, false, false, false, { input: true });
       }
       unspill(spillFile);
@@ -2119,7 +2119,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     const isQueued = sent.queued === true;
     /* #6249: a line the board saw left in the recipient's input box, unsent, says so in the log and the answer. */
     const unsent = sent.unsubmitted === true ? { unsubmitted: true } : {};
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), ...(corrects && cites ? { cites } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
     if (sent.unsubmitted === true && Number.isInteger(sent.unsentSeq)) noteUnsent(sent.unsentSeq, { id, from, to: toName });   // #6256 item 2
     return { state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent, ...(sent.paneNote ? { paneNote: sent.paneNote } : {}), because: sent.because || null, id, at };
   };
@@ -2470,13 +2470,20 @@ async function groupSendLogged(input, sender, roster) {
    refused by the hourly limit, so a sender is never stopped from fixing what it just said; this cap is what bounds a
    sender correcting in a loop instead. */
 const CORRECTIONS_MAX = 3;
+/* Corrections being sent now, by sender and the message they correct, so several sent at once count against the cap
+   before any of their rows is written. Each entry is the send's own send id (or a fresh token), so the same send again
+   is not counted twice. */
+const CORRECTIONS_IN_FLIGHT = new Map();
 /**
  * kosmos#10591 slice 2b: `kosmos msg --corrects <id> <words>`: new words for a message the sender sent, to the agents
- * that message went to, each envelope saying "corrects <id>". A message to several agents goes again to its names
- * (resolved now, so a name that was no agent is refused again in its own line); a message to one agent, or one copy of
- * a group, goes to that one agent. A correction of a correction goes to the same agents and cites the first message,
- * whose corrections the cap counts. Only the sender's own message can be corrected, refused with the same words as an
- * id that does not exist.
+ * that got it. Every row of a correction carries `corrects` (the first message: the one a group was sent as, or the
+ * message to one agent), which the cap and the hourly limit key on; a copy whose agent saw another id carries `cites`,
+ * the id that agent's own envelope showed, and its envelope says "corrects <that id>".
+ * - A group (or a correction of one) goes to the agents with a copy of it on record, each citing its own copy of the
+ *   first message. A name that got no copy is not sent a correction of something it never had.
+ * - One copy of a group goes to that agent alone, counted against the group.
+ * - A message to one agent goes to that agent; one that never reached it (could_not) is refused: send it again instead.
+ * Only the sender's own message is corrected, refused with the same words as an id that does not exist.
  * Returns { group } (sendGroupAsync's answer) or { delivery } (sendAsync's, or a refusal).
  */
 async function correctAsync(input, roster) {
@@ -2492,20 +2499,58 @@ async function correctAsync(input, roster) {
   if (!/^m[0-9]+$/.test(wanted)) return refuse('--corrects takes a message id like m12');
   const rec = record();
   if (!rec.ok) return refuse('we could not read the message record, so nothing was sent');
-  const target = rec.rows.find((r) => r && r.id === wanted && r.from === from
-    && (r.kind === 'group' || (r.kind === 'message' && typeof r.to === 'string')));
+  const rows = rec.rows;
+  const mine = (r) => r && r.from === from;
+  const target = rows.find((r) => mine(r) && r.id === wanted && (r.kind === 'group' || (r.kind === 'message' && typeof r.to === 'string')));
   if (!target) return refuse('there is no message ' + wanted + ' sent by you to correct');
-  const root = typeof target.corrects === 'string' ? target.corrects : target.id;
-  // The same send again (its send id) is that correction, never one more.
+  const groupRow = (id) => rows.find((r) => mine(r) && r.kind === 'group' && r.id === id);
+  // The first message: a correction's own record of it, else the group a copy belongs to, else the message itself.
+  const owner = target.kind === 'message' && target.group ? groupRow(target.group) : null;
+  const root = typeof target.corrects === 'string' ? target.corrects
+    : owner ? (typeof owner.corrects === 'string' ? owner.corrects : owner.id) : target.id;
+  const reached = (r) => r.state !== chat.DELIVERY.COULD_NOT;
+  // Each agent's own copy of the first message, if it was a group: the id its envelope showed.
+  const firstCopy = new Map();
+  for (const r of rows) {
+    if (mine(r) && r.kind === 'message' && r.group === root && typeof r.to === 'string' && reached(r) && !firstCopy.has(r.to)) firstCopy.set(r.to, r.id);
+  }
+  let names;
+  if (target.kind === 'group') {
+    names = [];
+    for (const r of rows) {
+      if (mine(r) && r.kind === 'message' && r.group === target.id && typeof r.to === 'string' && reached(r) && !names.includes(r.to)) names.push(r.to);
+    }
+    if (!names.length) return refuse(wanted + ' reached none of its agents, so there is no one to correct; send it again instead');
+  } else {
+    if (!reached(target)) return refuse(wanted + ' never reached ' + String(target.to).slice(0, 64) + ', so there is nothing to correct; send it again instead');
+    names = [target.to];
+  }
+  const cites = (name) => firstCopy.get(name) || (target.kind === 'message' && !target.group ? root : null);
   const sid = sendIdOk(input.sendId) ? input.sendId : null;
-  const made = rec.rows.filter((r) => r && r.from === from && r.corrects === root
-    && (r.kind === 'group' || (r.kind === 'message' && !r.group)) && !(sid && r.send_id === sid)).length;
+  const key = from + '\u0000' + root;
+  const flying = CORRECTIONS_IN_FLIGHT.get(key) || new Set();
+  const made = rows.filter((r) => mine(r) && r.corrects === root
+    && (r.kind === 'group' || (r.kind === 'message' && !r.group)) && !(sid && r.send_id === sid)).length
+    + [...flying].filter((t) => t !== sid).length;
   if (made >= CORRECTIONS_MAX) {
     return refuse(root + ' has been corrected ' + CORRECTIONS_MAX + ' times already, so nothing was sent; to change it again, send a new message');
   }
-  const base = { fromPane: input.fromPane, sender, text: input.text, replyExpected: input.replyExpected, sendId: input.sendId, corrects: root };
-  if (target.kind === 'group') return { group: await sendGroupAsync({ ...base, to: target.to }, roster) };
-  return { delivery: await sendAsync({ ...base, to: target.to }, roster) };
+  const token = sid || Symbol('correction');
+  flying.add(token);
+  CORRECTIONS_IN_FLIGHT.set(key, flying);
+  try {
+    const base = { fromPane: input.fromPane, sender, text: input.text, replyExpected: input.replyExpected, sendId: input.sendId, corrects: root };
+    if (names.length >= 2) {
+      const citeFor = {};
+      for (const n of names) citeFor[n] = cites(n) || root;
+      return { group: await sendGroupAsync({ ...base, to: names, citeFor }, roster) };
+    }
+    const one = cites(names[0]) || root;
+    return { delivery: await sendAsync({ ...base, to: names[0], ...(one !== root ? { cites: one } : {}) }, roster) };
+  } finally {
+    flying.delete(token);
+    if (!flying.size) CORRECTIONS_IN_FLIGHT.delete(key);
+  }
 }
 /* kosmos#10591: the agent a group name reaches now, as the router resolves one (case, then a display name), or null. */
 function groupNameNow(typed, roster, from) {
@@ -2518,7 +2563,7 @@ function groupNamesForLog(to) {
   const names = to.slice(0, GROUP_MAX + 1).filter((n) => typeof n === 'string').map((n) => n.trim().slice(0, 64)).filter(Boolean);
   return names.join(', ') + (to.length > GROUP_MAX + 1 ? ', ...' : '');
 }
-async function groupSend({ fromPane, sender, to, text, replyExpected, sendId, corrects }, roster) {
+async function groupSend({ fromPane, sender, to, text, replyExpected, sendId, corrects, citeFor }, roster) {
   if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
   // A list far past the limit is refused before any name is looked up (each lookup reads the roster).
   if (to.length > GROUP_MAX * 2) return { refused: 'that is ' + to.length + ' names, and one message reaches at most ' + GROUP_MAX + ' agents (for more, post in a project room)' };
@@ -2592,7 +2637,8 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId, co
     // One copy per turn of the event loop, so the board answers other requests between them (#4765 review 1).
     await new Promise((r) => setImmediate(r));
     // Started inside a promise, so a synchronous throw is this copy's own line, never the whole group's.
-    pending.push(Promise.resolve().then(() => sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group, corrects }, roster))
+    pending.push(Promise.resolve().then(() => sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group, corrects,
+      ...(corrects && citeFor && typeof citeFor[name] === 'string' ? { cites: citeFor[name] } : {}) }, roster))
       .catch((e) => {
         console.error('kosmos#10591: a copy to ' + name + ' broke: ' + String((e && e.stack) || e));
         return { state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway, so it may have been typed', id: null, at: new Date().toISOString() };
