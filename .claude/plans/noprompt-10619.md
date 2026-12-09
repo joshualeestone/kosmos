@@ -1,0 +1,32 @@
+# kosmos#10619: Mac notifications reach "not allowed" with no question ever shown
+
+## Finished when
+A message notice never asks macOS while Kosmos is behind other windows (the question then appears only where the
+person is looking), and macOS's answer to the question is kept in macOS's own log on a person's Mac, in fixed words.
+
+## Measured before building (12-09, card #10619)
+- Josh's laptop has reported "denied" on every board report since 12-08 04:42Z, never "ask"; his System Settings shows
+  Kosmos registered with Allow notifications off.
+- The release app's permission line went through logLine, which writes only the test harness's file, so no Mac ever
+  kept it.
+
+## Design
+1. `pageSaidNotice`, `.notDetermined` arm: `guard NSApp.isActive` before `askNoticePermissionOnce(from: "a message")`.
+   Behind other windows the notice is dropped and the Settings state repainted; the next notice asks.
+2. `askNoticePermissionOnce`: keep the error, and write the answer through `logToSystem` (the #5481 route): fixed
+   words, the asker from a fixed pair, and an error's filtered domain and number only.
+3. Not changed: the Settings button already brings Kosmos forward before asking, and the "denied" line with its
+   Open System Settings button already exists (Mona Lisa's #10618 moves that box into a Notifications section).
+
+## Rejected
+- Writing logLine to a real folder: its other callers carry the board URL with its token (#1946).
+- Never asking from a message (Settings only): a new person would never be asked unless they find Settings.
+- Bringing Kosmos forward to ask on a message: it would take focus from whatever the person is doing.
+
+## Weakest premise
+That closing or ignoring macOS's corner question records "Allow notifications: off". Not measured. It also does not
+explain the fleet Mac, where Kosmos reads "denied" yet is not in macOS's notification list at all.
+
+## Tests
+native-app.noprompt-10619.test.js (guard before the ask, Settings still activates first, the log line's values);
+native-app.applog-5481.test.js caller count 11 -> 12 with the new line pinned.

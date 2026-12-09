@@ -60,11 +60,13 @@ test('#5481: logToSystem writes the unified log with a fixed format, and the har
   assert.match(body, /logLine\(s\)/, 'the harness file no longer gets the line');
 });
 
-test('#5481: only the fixed-word lines go to the unified log (voice, #5311 voice ended, tls-pin, failed download, #8121, the #9901 restart, the #10116 idle restart), and none carries a URL, title, name or path', () => {
+test('#5481: only the fixed-word lines go to the unified log (voice, #5311 voice ended, tls-pin, failed download, #8121, the #9901 restart, the #10116 idle restart, the #10619 notice permission), and none carries a URL, title, name or path', () => {
   const calls = systemCalls();
-  assert.equal(calls.length, 11, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
+  assert.equal(calls.length, 12, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: back from Settings (')), 'the return-from-Settings line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: speech permission ')), 'the speech permission answer line is not one of them');
+  // kosmos#10619: macOS's answer to the notification question; its values are pinned in native-app.noprompt-10619.test.js.
+  assert.ok(calls.some((c) => c === 'logToSystem("#10619: macOS notification permission " + answer + " (asked from " + asker + failure + ")")'), 'the #10619 notice permission line is not one of them, as written');
   /* kosmos#9901 review 1: the Settings pane comes from the page's message, so the line names it from a fixed pair, never
      the string the page sent. */
   const back = calls.find((c) => c.startsWith('logToSystem("voice: back from Settings ('));
