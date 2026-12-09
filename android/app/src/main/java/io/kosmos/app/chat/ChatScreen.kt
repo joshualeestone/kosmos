@@ -153,7 +153,6 @@ import io.kosmos.app.board.ChatEmoji
 import io.kosmos.app.board.ChatMarkdown
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
@@ -374,7 +373,7 @@ fun ChatScreen(
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
                     loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
-                    onOpenBoard = onOpenBoard, onPull = onPull) }
+                    onPull = onPull, onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
