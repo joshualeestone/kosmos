@@ -28,8 +28,8 @@ must not break the coordinator's deferred needs-you email (#7794).
    Decided in build: only the Mac app's own poll gets the list (?macnotice= and the page's own fetch), added to the
    status body's text after the sibling filter. Names and ids only.
 3. Page: `macNoticeTell` also walks `macNotices`: the first reading after a load only records ids; each later new id
-   posts {kind, session: target, agent, open, ring}. Target: posted -> "project:<projectId>"; needs_you and ready ->
-   the agent's session. `open` true when that room / conversation is the one on screen.
+   posts {kind, session: target, agent, open, ring}. Target: posted -> "project:<projectId>"; needs_you ->
+   "needs:<session>", ready -> "ready:<session>" (round 1). `open` true when that room / conversation is on screen.
 4. Page: `kosmosOpenFromNotice(target)` opens the project room for "project:<id>", else the agent as today.
 
 ## Weakest premise
@@ -60,3 +60,7 @@ project target opens the room. Each guard perturbed.
 - Deferred: a needs-you and a direct message from one agent both showing. A needs-you comes from the agent's status
   report, not a message, so it does not raise the unread count; two notices appear only when the agent also sends a
   message, which the phone shows as two pushes too.
+
+## Review round 4 decisions
+- The same id twice in one list is one notice.
+- A click for a project this page does not know reads the projects once more and retries on the next poll, then drops.
