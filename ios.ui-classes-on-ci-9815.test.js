@@ -153,9 +153,12 @@ function runsArm(block, uikit) {
 // kosmos#9889 C: main skips its iPhone run on an ios tree a green pull request run already tested, so uibuild has
 // route's skip and each arm follows uibuild's result. A listed class still ran on CI, on that pull request. Those two
 // conditions, exactly as written, are the only ones allowed: any other if: is a way for a class to run nowhere.
-// kosmos#9889 fix 5: uibuild is also skipped on a push route's ui step calls neither the pull request's first run nor
-// ready (ui-ready). A pull request still gets its UI run on its first run and on the head that carries ui-ready, which
-// the ios-tested-tree check needs before a merge; so a listed class still runs on CI before its change merges.
+// kosmos#9889 fix 5: uibuild is also skipped on a pull request push that route's ui step finds is neither the pull
+// request's first run nor ui-ready. A listed class still runs on CI: on that first run, on a ui-ready run, or on main
+// after the merge (route's ui step never skips a push to main, and main's run tests the UI unless it finds a green
+// record for that tree). A skipped head is marked ios-tested-tree failure, but whether that blocks a merge is branch
+// protection's and the merge pool's, not this repo's. What this guard cannot see is the ui step itself: that it
+// answers false only on a pull request is held by tools/test-ci-ios-uiready-9889.sh, not here.
 const ARM_IF = "if: ${{ !cancelled() && needs.uibuild.result == 'success' }}";
 const UIBUILD_IF = "if: ${{ !cancelled() && needs.route.outputs.skip != 'true' && needs.route.outputs.ui != 'false' }}";
 // An allowed line must also end the condition: the next line is the job's next key, so a continuation cannot add to it.
