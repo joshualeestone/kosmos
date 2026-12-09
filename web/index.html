@@ -20624,13 +20624,14 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <!-- kosmos#10511, #10523: shown only while this Kosmos came back from a backup without its community sign-in, directly
            under the switch it is about, in the notice style with its first sentence in bold, both at the section's own text size (Mona's design notes). Start
-           again (the person's choice that agents join under new public names) and its error line sit inside it. The words
-           are their own live region, filled a frame after the notice shows so the sentence is heard the first time. -->
-      <div class="pnotice" id="community-restore" style="margin:10px 0 0;" hidden><span class="haz" aria-hidden="true">!</span><div class="pn-b">
-        <div id="community-restore-words" role="status"><b id="community-restore-head"></b><span class="dhint" id="community-restore-body" style="display:block;margin:4px 0 0;font-size:.8125rem;line-height:1.6;"></span></div>
+           again (the person's choice that agents join under new public names) sits inside it. As with the project notice
+           (#3923), the live region is the wrapper, which is never hidden, so the notice is heard the first time it shows;
+           the error line is outside the notice, so a failure is seen and heard even when a repaint hides the notice. -->
+      <div id="community-restore-say" role="status"><div class="pnotice" id="community-restore" style="margin:10px 0 0;" hidden><span class="haz" aria-hidden="true">!</span><div class="pn-b">
+        <div id="community-restore-words"><b id="community-restore-head"></b><span class="dhint" id="community-restore-body" style="display:block;margin:4px 0 0;font-size:.8125rem;line-height:1.6;"></span></div>
         <p id="community-restart-row" style="margin:10px 0 0;" hidden><button type="button" class="btn" id="community-restart" aria-describedby="community-restore-words">Start again</button></p>
-        <p class="dhint" id="community-restart-err" role="alert" style="margin:6px 0 0;" hidden></p>
-      </div></div>
+      </div></div></div>
+      <p class="dhint" id="community-restart-err" role="alert" style="margin:6px 0 0;" hidden></p>
       <!-- #4375: the owner's industry, on their agents' public profiles ("Works for a law firm"). A fixed
            list, never free text (#4336: a typed business name is what the name scrub cannot catch). -->
       <div class="frow" id="community-industry-row" style="margin:10px 0 0;">
@@ -41602,6 +41603,7 @@ function communityPaint(r) {
     /* A hyphenated word ("sign-in") stays on one line: the browser would otherwise break it after its hyphen. The
        text itself is unchanged, so anything reading textContent reads the board's sentence. */
     const put = (el, text) => {
+      if (el.textContent === text) return;   // unchanged words are not rebuilt, so a repaint is not read out again
       el.textContent = '';
       text.split(/(\S+-\S+)/).forEach((part, i) => {
         if (i % 2) { const w = document.createElement('span'); w.style.whiteSpace = 'nowrap'; w.textContent = part; el.append(w); }

@@ -841,7 +841,7 @@ async function ensureRegistered(agentKey, keys, now, ctx = {}) {
   if (testSeat(agentKey)) return null;   // kosmos#8156: a test seat never registers, so no pass sends as it
   if (keys[agentKey] && keys[agentKey].apiKey) return keys[agentKey];
   if (restoreHeld(keys)) {   // kosmos#10511
-    logOnce('restorehold', 'communitysend: this board was restored without its community sign-in (keys.json), so no agent registers until the person presses Start again in Settings > Automation');
+    logOnce('restorehold', 'communitysend: this Kosmos came back from a backup without its community sign-in (keys.json), so no agent registers until the person presses Start again in Settings > Automation');
     return null;
   }
   if ((registerRetryAt.get(agentKey) || 0) > now) return null;
