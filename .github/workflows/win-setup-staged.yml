@@ -102,3 +102,46 @@ jobs:
           $p = $p | ConvertFrom-Json
           if ($p.sha256 -cne $env:WANT_ZIP_SHA) { "FAIL: staging moved to $($p.version) $($p.sha256) while this ran; the install may not be the zip V1 verified"; exit 1 }
           "PASS ($($env:ROUTE)): installed $v, staging named the zip V1 verified before and after, and the board answered"
+      # kosmos#10558 (from #5358): a person's NEW terminal finds kosmos after a first install. A new terminal does not
+      # inherit this runner's environment; it builds its Path from the registry (the machine Path, then the user's),
+      # so this step does the same and runs cmd.exe and PowerShell with only that Path. Kosmos.exe adds its
+      # bin\terminal folder to the user Path when it starts (#10183), and setup.ps1 starts it to install.
+      - name: Check a new terminal finds kosmos (Path built from the registry, as a new terminal builds it)
+        shell: powershell
+        run: |
+          function Read-RawPath([Microsoft.Win32.RegistryKey] $root, [string] $sub) {
+            $k = $root.OpenSubKey($sub)
+            if (-not $k) { return '' }
+            try { return [string] $k.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } finally { $k.Close() }
+          }
+          $bin = Join-Path $env:LOCALAPPDATA 'Programs\Kosmos\bin\terminal'
+          # Kosmos.exe writes the entry when it starts, which may land after the board first answers: wait up to 60 s.
+          $deadline = (Get-Date).AddSeconds(60)
+          do {
+            $machine = Read-RawPath ([Microsoft.Win32.Registry]::LocalMachine) 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+            $user = Read-RawPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment'
+            $entries = @(("$machine;$user" -split ';') | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) } | Where-Object { $_ -ne '' })
+            $mine = @($entries | Where-Object { $_.TrimEnd('\').Trim('"') -ieq $bin })
+            if ($mine.Count -eq 0) { Start-Sleep -Seconds 5 }
+          } while ($mine.Count -eq 0 -and (Get-Date) -lt $deadline)
+          if ($mine.Count -eq 0) { "FAIL: the user Path has no entry for $bin after the install. User Path: $user"; exit 1 }
+          "the user Path holds $bin"
+          function Probe([string[]] $pathEntries) {
+            $env:Path = ($pathEntries -join ';')
+            $where = (& "$env:SystemRoot\System32\cmd.exe" /d /c 'where kosmos 2>nul & kosmos --version 2>nul' | Out-String).Trim()
+            $ps = (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command '(Get-Command kosmos -ErrorAction SilentlyContinue).Source; kosmos --version 2>$null' 2>$null | Out-String).Trim()
+            return @($where, $ps)
+          }
+          $saved = $env:Path
+          try {
+            $got = Probe $entries
+            # The control: the same probe with the Kosmos entry taken out must NOT find kosmos, or this step proves nothing.
+            $ctl = Probe @($entries | Where-Object { $_.TrimEnd('\').Trim('"') -ine $bin })
+          } finally { $env:Path = $saved }
+          "cmd.exe: $($got[0])"
+          "PowerShell: $($got[1])"
+          $want = [regex]::Escape($env:WANT_VERSION)
+          if ($got[0] -notmatch [regex]::Escape($bin) -or $got[0] -notmatch "(?m)^$want\b") { "FAIL: a new cmd.exe did not find kosmos $($env:WANT_VERSION) in $bin"; exit 1 }
+          if ($got[1] -notmatch [regex]::Escape($bin) -or $got[1] -notmatch "(?m)^$want\b") { "FAIL: a new PowerShell did not find kosmos $($env:WANT_VERSION) in $bin"; exit 1 }
+          if ($ctl[0] -match 'kosmos' -or $ctl[1] -match 'kosmos') { "FAIL (control): with the Kosmos entry taken out, kosmos was still found, so this step cannot tell. cmd: $($ctl[0]) PowerShell: $($ctl[1])"; exit 1 }
+          "PASS ($($env:ROUTE)): a new cmd.exe and a new PowerShell find kosmos $($env:WANT_VERSION) in $bin; without that entry neither does"
