@@ -129,10 +129,13 @@ jobs:
           function Probe([string[]] $pathEntries) {
             $env:Path = ($pathEntries -join ';')
             $where = (& "$env:SystemRoot\System32\cmd.exe" /d /c 'where kosmos 2>nul & kosmos --version 2>nul' | Out-String).Trim()
-            $ps = (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command '(Get-Command kosmos -ErrorAction SilentlyContinue).Source; kosmos --version 2>$null' 2>$null | Out-String).Trim()
+            # Only runs kosmos when the lookup found it, so a miss (the control) writes nothing to stderr, which
+            # this step's shell ($ErrorActionPreference = 'stop') would turn into a failure of its own (run 48222503725).
+            $ps = (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command '$c = Get-Command kosmos -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $c.Source; kosmos --version }' | Out-String).Trim()
             return @($where, $ps)
           }
           $saved = $env:Path
+          $ErrorActionPreference = 'Continue'
           try {
             $got = Probe $entries
             # The control: the same probe with the Kosmos entry taken out must NOT find kosmos, or this step proves nothing.
