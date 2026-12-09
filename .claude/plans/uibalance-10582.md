@@ -1,17 +1,18 @@
 # kosmos#10582: rebalance the iPhone "ui tests (sample board)" halves
 
 ## Finished looks like
-Half 1/2 of the lazy-arm UI tests runs well inside its 75-minute job limit on main (under about 55 minutes in three runs
-in a row), and half 2/2 stays inside it too, read from the job start and end times.
+Half 1/2 of the lazy-arm UI tests runs well inside its 75-minute job limit on main (both halves at or under about 60 minutes in
+three runs in a row on main), read from the job start and end times.
 
 ## The defect
 #10351 (kosmos#10345) moved KeyboardSlideUITests and TextSizeUITests into 1/2 to unload 2/2. Since then 2/2 runs 45 to
 53 minutes, but 1/2 runs 60 to 66 (main runs 48094331669, 48215590561, 48217982331). Per-class test time from run
-48217982331's logs (summed from each test case's own seconds): 1/2 held 52.3 minutes of tests, 2/2 held 39.2. The job
-adds about 10 to 14 minutes of setup to its tests.
+48217982331's logs (summed from each test case's own seconds): 1/2 held 52.3 minutes of tests, 2/2 held 39.2. The jobs
+add about 6 to 14 minutes of setup to their tests (job time minus test time, both halves).
 
 ## The call
-Move KeyboardSlideUITests (6.4 minutes in that run) back to 2/2. Test time becomes about 45.9 and 45.6 minutes.
+Move KeyboardSlideUITests (6.4 minutes in that run) back to 2/2. Test time becomes about 45.9 and 45.6 minutes, so each
+job should run about 52 to 60 minutes with setup.
 
 ## Rejected
 - AttachMenuUITests (6.5 min): the script's own note says it must run right after the opener class, and it failed when
