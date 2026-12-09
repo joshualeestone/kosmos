@@ -58,3 +58,6 @@ scripts. Weakest premise: the card may expect one PR; reversible, the second PR 
   Security framework with no keychain made or touched. A real keychain's state under the Developer ID signature is
   still unasked at build time; if it failed, keychainwall.js refuses to start the agent with its reason (the safe
   direction), and the first install with a listed agy agent shows it.
+- Review 3: the probe strings are tied to native-kc/main.swift by a test arm. Follow-up, not this PR: the check does
+  not refuse a link named app/bin/kosmos-se in an unsealed bundle or a tree without native-se (pre-existing; the
+  kosmos-kc check now refuses a link by its name).

@@ -913,10 +913,10 @@ echo "==> compiling the keychain lock check (native-kc/main.swift)"
 swiftc -target "arm64-apple-macos$(cat "$REPO/tools/macos-floor")" -O "$REPO/native-kc/main.swift" -o "$STAGE/app/bin/kosmos-kc" 2>&1 | sed 's/^/    /' \
   || { echo "the keychain lock check failed to compile" >&2; exit 1; }
 [ -x "$STAGE/app/bin/kosmos-kc" ] || { echo "the keychain lock check failed to compile" >&2; exit 1; }
+# -i: step 4b requires identifier kosmos-kc, so it is named here rather than left to codesign's default.
 codesign_ts_retry --force --options runtime --timestamp -s "$_codesign_id" -i kosmos-kc "$STAGE/app/bin/kosmos-kc" || {
   printf '%s\n' "could not Developer ID sign the keychain lock check as \"$_codesign_id\". NOT falling back to ad-hoc." >&2; exit 1; }
 codesign -v --strict "$STAGE/app/bin/kosmos-kc" 2>&1 | sed 's/^/    /' || { echo "the keychain lock check's signature did not verify after signing" >&2; exit 1; }
-# -i: step 4b requires identifier kosmos-kc, so it is named here rather than left to codesign's default.
 # Run it: with no arguments it prints its usage line on stderr and exits 1. Exit 1 is also every other failure of this
 # helper, so the usage line is required too: together they show the signed binary reached its own code. Anything else
 # (a crash, a load failure, a hang the alarm ends with 142, an exec failure with 127) refuses the build.
@@ -929,7 +929,7 @@ _kc_err="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-kc" 2
 # -25295)". "could not open" is accepted too (also macOS answering); "no keychain at" (the file check before any
 # Security call), a crash or a hang refuses the build. A real keychain's state is not asked here.
 _kc_probe_file="$(mktemp "${TMPDIR:-/tmp}/kosmos-kc-probe.XXXXXX")" || { echo "could not make a probe file for the keychain lock check" >&2; exit 1; }
-printf 'not a keychain\n' > "$_kc_probe_file"
+printf 'not a keychain\n' > "$_kc_probe_file" || { rm -f "${_kc_probe_file:?}"; echo "could not write the probe file for the keychain lock check" >&2; exit 1; }
 _kc_err="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-kc" status "$_kc_probe_file" 2>&1 >/dev/null)" && _kc_rc=0 || _kc_rc=$?
 rm -f "${_kc_probe_file:?}"
 { [ "$_kc_rc" -eq 1 ] && case "$_kc_err" in "could not read the state of "*|"could not open "*) true ;; *) false ;; esac; } || { echo "the signed keychain lock check did not get an answer from macOS about a non-keychain file (exit $_kc_rc: $_kc_err)" >&2; exit 1; }
