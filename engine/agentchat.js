@@ -31,9 +31,10 @@ function agentSettingsPath(session) {
   return path.join(require('./store').ROOT, 'agent-chat', session + '.settings.json');
 }
 
-// The launch's settings for this agent: { settings: <path or null>, stateDir: <path or null>, channels: <bool> }. Both
-// arms write the agent's own copy of the permission file with the plugin set either way, so the answer does not depend
-// on what the account's own settings say (an account move changes those).
+// The launch's settings for this agent: { settings: <path or null>, stateDir: <path or null>, channels: <bool> }. For a
+// plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
+// does not depend on what the account's own settings say (an account move changes those); with no permission hook to
+// copy, that file holds the plugin key alone. Any other name, or a file that cannot be written, gets the shared file.
 function launchFor(opts) {
   const o = opts || {};
   const perm = require('./agentpermission');
