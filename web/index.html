@@ -45651,6 +45651,9 @@ const PLUS_GATE_JOIN_NOTE = 'If someone invited you and you do not have a Kosmos
    activeElement is only the fallback, which the radio-driven 'join' case does satisfy. A new sibling
    does not inherit the aria-modal focus guard by sitting beside one (see the updconfirm note). */
 let PLUS_GATE_OPENER = null;
+// kosmos#10537: what the Kosmos+ section last read from /api/remote (null until it has read): true when this computer
+// is already signed in, so the prompt's "I already have Kosmos+, sign in" would be false there.
+let PLUS_ENROLLED = null;
 function showPlusGate(kind, opener) {
   const back = document.getElementById('plus-gate-modal');
   const msgEl = document.getElementById('plus-gate-msg');
@@ -45670,7 +45673,8 @@ function showPlusGate(kind, opener) {
   const go = document.getElementById('plus-gate-go');
   if (go) go.hidden = member;
   const signin = document.getElementById('plus-gate-signin');   // kosmos#10537: shown and hidden with Sign up
-  if (signin) signin.closest('p').hidden = member;
+  const signinRow = signin && signin.closest('p');
+  if (signinRow) signinRow.hidden = member || (typeof PLUS_ENROLLED !== 'undefined' && PLUS_ENROLLED === true);
   back.hidden = false;
   const close = document.getElementById('plus-gate-close');
   if (close) close.focus();
@@ -61348,6 +61352,7 @@ async function paintPlus() {
   const epoch = (PLUS_EPOCH += 1);
   let r = null;
   try { r = await (await fetch('/api/remote', { cache: 'no-store' })).json(); } catch { r = null; }
+  if (r) PLUS_ENROLLED = r.enrolled === true;   // kosmos#10537: the Kosmos+ prompt reads it
   if (epoch !== PLUS_EPOCH) return;
   // kosmos#7598: the account-only sign-up on this board's own coordinator (an unread answer keeps the last one).
   if (r && typeof r.signupUrl === 'string') PLUS_SIGNUP_URL = plusSignupUrl(r.signupUrl);
@@ -92712,8 +92717,16 @@ document.getElementById('pj-mode-join').addEventListener('change', () => {
 /* #3495: the shared Plus-gate modal's own controls (Angel's behaviour calls showPlusGate to open it). */
 document.getElementById('plus-gate-close').addEventListener('click', hidePlusGate);
 document.getElementById('plus-gate-go').addEventListener('click', () => { hidePlusGate(); fedPlusSignupGo(); });
-// kosmos#10537: to Settings' Kosmos+ section at its email step, as its own "Already a member? Sign in" does.
-document.getElementById('plus-gate-signin').addEventListener('click', () => { hidePlusGate(); fedPlusSignupGo(); plusSiEnter(); });
+/* kosmos#10537: to Settings' Kosmos+ section, at its email step as its own "Already a member? Sign in" does. The email
+   step opens only when /api/remote, read now, says this computer is not signed in: a signed-in computer (a lapsed
+   account, say) keeps its section as it is, since the next paint would take the email step away again. */
+function plusGateSignIn() {
+  hidePlusGate();
+  fedPlusSignupGo();
+  return fetch('/api/remote', { cache: 'no-store' }).then((res) => res.json()).catch(() => null)
+    .then((r) => { if (!r || r.enrolled !== true) plusSiEnter(); });
+}
+document.getElementById('plus-gate-signin').addEventListener('click', plusGateSignIn);
 (() => { const b = document.getElementById('plus-gate-modal'); if (b) b.addEventListener('click', (e) => { if (e.target === b) hidePlusGate(); }); })();
 /* #3495: the plus-gate modal gets the same .rm-back machinery as its siblings (updconfirm/rm-modal):
    Escape leaves, and Tab is trapped among its buttons (three since #10537) so focus cannot leak to a control behind

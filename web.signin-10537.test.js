@@ -69,10 +69,39 @@ test('#10537 CONTROL: a member told "coming soon" gets neither Sign up nor the s
   assert.equal(e.row.hidden, false);
 });
 
-test('#10537: the sign-in closes the prompt and opens Settings\' Kosmos+ sign-in at its email step', () => {
-  assert.match(SCRIPT, /getElementById\('plus-gate-signin'\)\.addEventListener\('click', \(\) => \{ hidePlusGate\(\); fedPlusSignupGo\(\); plusSiEnter\(\); \}\);/);
+async function signIn(answer) {
+  const calls = [];
+  const stubs = {
+    hidePlusGate: () => calls.push('close'),
+    fedPlusSignupGo: () => calls.push('settings'),
+    plusSiEnter: () => calls.push('email step'),
+    fetch: async (url) => { calls.push('read ' + url); if (answer instanceof Error) throw answer; return { json: async () => answer }; },
+  };
+  await new Function(...Object.keys(stubs), lift('plusGateSignIn') + '\nreturn plusGateSignIn();')(...Object.values(stubs));
+  return calls;
+}
+
+test('#10537: the sign-in closes the prompt, opens Settings\' Kosmos+, and the email step for a computer not signed in', async () => {
+  assert.match(SCRIPT, /getElementById\('plus-gate-signin'\)\.addEventListener\('click', plusGateSignIn\);/);
+  assert.deepEqual(await signIn({ enrolled: false }), ['close', 'settings', 'read /api/remote', 'email step']);
   // The same step Settings' own "Already a member? Sign in" opens.
   assert.match(SCRIPT, /getElementById\('plus-signin-bottom'\)\.addEventListener\('click', plusSiEnter\);/);
+});
+
+test('#10537 CONTROL: a computer already signed in keeps its Kosmos+ section; an unreadable answer still offers the email step', async () => {
+  assert.deepEqual(await signIn({ enrolled: true }), ['close', 'settings', 'read /api/remote']);
+  assert.deepEqual(await signIn(new Error('offline')), ['close', 'settings', 'read /api/remote', 'email step']);
+});
+
+test('#10537: the prompt hides the sign-in when the Kosmos+ section last read this computer as signed in', () => {
+  const src = liftConst('PLUS_GATE_COPY') + liftConst('PLUS_GATE_JOIN_NOTE') + 'let PLUS_GATE_OPENER = null;\n' + lift('showPlusGate');
+  for (const [enrolled, hidden] of [[true, true], [false, false], [null, false]]) {
+    const e = els();
+    const document = { getElementById: (id) => e[id] || null, activeElement: null, body: {}, documentElement: { hasAttribute: () => false } };
+    new Function('document', 'let PLUS_ENROLLED = ' + JSON.stringify(enrolled) + ';\n' + src + '\nshowPlusGate("join", null);')(document);
+    assert.equal(e.row.hidden, hidden, 'enrolled ' + enrolled);
+  }
+  assert.match(SCRIPT, /if \(r\) PLUS_ENROLLED = r\.enrolled === true;/);
 });
 
 test('#10537: Tab from the sign-in wraps to Not now, and the sign-in is skipped while hidden', () => {

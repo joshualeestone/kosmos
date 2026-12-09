@@ -51,7 +51,8 @@ red. 30 first-run and Projects test files pass (238). Design shots: ~/work/desig
   tick() starts at script load (web/index.html, the top-level tick() call), before firstRunBoot shows the Welcome
   screen, and frInvitedJoin runs only after frFinish's POST round trip; an unknown stamp fails safe to the Kosmos+
   prompt, from which a member can still sign in. What would change my mind: a measured case of the prompt showing to a
-  member on this path. The way back to Join after sign-in is built with #10537 (the same prompt's sign-in action),
-  as said on the card.
+  member on this path. The way back to Join after sign-in is NOT built (it is not in #10537 either): it needs a
+  hook at the moment sign-in succeeds plus a wait for the next status poll, more than any of these cards asks. It stays
+  the follow-up proposed on the #10540 card.
 - Final validation: the two browser-check gates asked for trailers (no docs/browser-checks/ file changed). They name the
   17-check run at 599a85a70f; render-membertold-8938 and render-pjadd-back-2850 were in it and passed.
