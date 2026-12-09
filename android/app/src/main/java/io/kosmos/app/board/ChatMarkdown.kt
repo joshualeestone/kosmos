@@ -178,8 +178,8 @@ object ChatMarkdown {
         }
     }
 
-    /** The links of a message with a table, in order (text pieces and cells alike), for the bubble's actions; none for a
-     *  message without one, whose links keep their own stops (the iPhone's messageLinks, for the one-item bubble). */
+    /** The links of a message with a table, in order (text pieces and cells alike), for the bubble's links sheet; none
+     *  for a message without one, whose links keep their own stops (the iPhone's messageLinks, for the one-item bubble). */
     fun tableMessageLinks(s: String): List<String> = if ('|' !in s) emptyList() else keptLinks.get(s, ::readLinks)
 
     private fun readLinks(s: String): List<String> {
@@ -193,17 +193,25 @@ object ChatMarkdown {
 
     /** The most custom actions Android takes on one element: Compose 1.7.3 has 32 action ids and throws ("Can't have
      *  more than 32 custom actions for one widget") once a list reaches 32 (its check is size < 32), whenever anything
-     *  reads the screen, TalkBack or a layout dump. So 31 (the device run at 123d5fce3b crashed at exactly 32). */
+     *  reads the screen, TalkBack or a layout dump (the tables-8046 device run crashed at exactly 32). Why a table
+     *  message's links are one action ([linksAction]) and not one each: a message can hold far more. */
     const val maxCustomActions = 31
 
-    /** How many link actions fit beside [others] actions on one element; a table message's links past that are not
-     *  offered (the device run's maximum-size tables hold about sixty). */
-    fun linkRoom(others: Int): Int = maxOf(0, maxCustomActions - others)
+    /** The one TalkBack action on a table message that opens its links in a sheet, each its own stop (tablelinks-8046).
+     *  "Message", not "table": it holds the links of the words around the table too. */
+    const val linksAction = "Links in this message"
 
-    /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them. */
+    /** The heading of that sheet. */
+    const val linksTitle = "Links"
+
+    /** The site a link opens, as the iPhone names it; the address itself when it has none. */
+    fun linkHost(url: String): String =
+        (try { java.net.URI(url).host } catch (_: Exception) { null })?.takeIf { it.isNotEmpty() } ?: url
+
+    /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them: each
+     *  link's words in the links sheet. */
     fun linkActionLabels(urls: List<String>): List<String> = urls.mapIndexed { i, u ->
-        val host = try { java.net.URI(u).host } catch (_: Exception) { null }
-        "Open link " + (if (urls.size > 1) "${i + 1} " else "") + "to " + (host?.takeIf { it.isNotEmpty() } ?: u)
+        "Open link " + (if (urls.size > 1) "${i + 1} " else "") + "to " + linkHost(u)
     }
 
     // MARK: sizes (the iPhone's kosmos#9696, BoardLogic.swift on main: tableBudget, tableColumnFloors, tableColumnWidths)
