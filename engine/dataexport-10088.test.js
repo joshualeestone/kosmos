@@ -430,3 +430,17 @@ test('#10157 cl-3: a download that fails stops the repositories check it started
     assert.deepStrictEqual(c.asked.sort(), ['one', 'two'], 'CONTROL: a download that runs on checks both');
   } finally { w.done(); }
 });
+
+test('#10157 cl-7: the page summary carries no branch names (LEFT-OUT.txt masks them); the zip still lists them (CONTROL)', async () => {
+  const w = world();
+  try {
+    fs.mkdirSync(path.join(w.input.projectsDir, 'garden', 'one', '.git'), { recursive: true });
+    const deps = { repohistory: { platform: 'linux', whichGit: () => '/stand-in/git', unsafeToOpen: () => null,
+      run: async (gitDir, args) => ({ out: args[0] === 'rev-parse' ? gitDir + '\n' : args[0] === 'remote' ? 'origin\n' : args[0] === 'for-each-ref' ? 'refs/heads/secret-branch-name\n' : '2\n' }) } };
+    const s = await dataexport.summary(w.input, deps);
+    assert.equal(s.repos.repos.length, 1, 'CONTROL: the checkout is in the summary');
+    assert.ok(!JSON.stringify(s).includes('secret-branch-name'), 'a branch name reached the page summary');
+    const { files } = await zipOf(w.input, deps);
+    assert.ok(files.get('Kosmos/LEFT-OUT.txt').toString().includes('secret-branch-name'), 'CONTROL: the zip names the branch');
+  } finally { w.done(); }
+});
