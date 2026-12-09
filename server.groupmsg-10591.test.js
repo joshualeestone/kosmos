@@ -207,3 +207,23 @@ test('kosmos#10591 slice 2: --status on a group id, and on its send id, answers 
   assert.equal(bySid.body.id, gid);
   assert.match(bySid.body.sentence, new RegExp('^Send id ' + sid + ' is message ' + gid + '\\. Message ' + gid + ' was sent to several agents'));
 });
+
+test('kosmos#10591 slice 2 control: another agent asking for the group, by its id or its send id, is refused through the route', async () => {
+  worker('raph2'); recordRow('raph2', 60 * 60 * 1000);
+  roster.name = 'raph2'; roster.visibleAt = 0;
+  const sid = 'd'.repeat(32);
+  const r = await post({ to: ['mara', 'raph2'], text: 'only the sender may ask', send_id: sid });
+  assert.equal(r.status, 200, r.raw);
+  const gid = JSON.parse(r.raw).group.id;
+  const other = sendertoken.mint('mara');
+  assert.ok(other.ok, other.because);
+  for (const id of [gid, sid]) {
+    const res = await fetch(`${base}/api/msg/status`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': other.token }, body: JSON.stringify({ id }) });
+    const body = await res.json();
+    assert.equal(body.found, false, JSON.stringify(body));
+    assert.equal(body.copies, undefined);
+  }
+  // The sender, same request: found (so the refusal above is about who asks).
+  assert.equal((await postStatus(gid)).body.found, true);
+});
