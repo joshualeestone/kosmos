@@ -1618,7 +1618,7 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
     val uris = LocalUriHandler.current
     val open = remember(uris) { { url: String -> try { uris.openUri(url) } catch (e: Exception) { } } }
     val frame = Modifier.widthIn(max = maxWidth).clip(shape).background(if (mine) p.personBubble else p.agentBubble)
-        .padding(horizontal = 14.dp, vertical = 10.dp).then(actions)
+        .padding(horizontal = ChatMarkdown.bubbleInset.dp, vertical = 10.dp).then(actions)
     // kosmos#8046 slice H: a message with a Markdown table is its pieces in order, each table drawn as a table (the
     // iPhone's MessageBody); any other message is the one Text it always was.
     val blocks = remember(text) { ChatMarkdown.blocks(text) }
@@ -1646,7 +1646,7 @@ private fun Bubble(text: String, mine: Boolean, p: ChatPalette, maxWidth: androi
         Column(Modifier.clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in blocks) when (b) {
                 is ChatMarkdown.Block.Text -> Text(messageText(b.text, p, open), color = p.primary, fontSize = 16.sp, lineHeight = 21.sp)
-                is ChatMarkdown.Block.TableBlock -> MessageTable(b.table, p, budget = maxWidth - 28.dp, cellText = cellText)
+                is ChatMarkdown.Block.TableBlock -> MessageTable(b.table, p, budget = ChatMarkdown.budget(maxWidth.value.toDouble()).dp, cellText = cellText)
             }
         }
     }

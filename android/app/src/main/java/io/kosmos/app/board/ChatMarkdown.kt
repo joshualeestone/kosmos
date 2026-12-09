@@ -224,7 +224,8 @@ object ChatMarkdown {
         // Words between white space, as the iPhone's Character.isWhitespace splits them; by Char.isWhitespace, never a
         // regex `\s`, which is ASCII on the desktop JVM and Unicode on Android's ICU (the tests would not see a device's).
         // Kotlin's isWhitespace already takes the no-break spaces (U+00A0, U+2007, U+202F, as isSpaceChar); U+0085 (next
-        // line) is white space to Swift and not to it, so it is added.
+        // line) is white space to Swift and not to it, so it is added. U+001C to U+001F are the other way round, left as
+        // Kotlin has them: control characters, never typed into a table.
         fun words(text: String): List<String> {
             val out = ArrayList<String>(); val w = StringBuilder()
             for (c in text) if (c.isWhitespace() || c == '\u0085') { if (w.isNotEmpty()) { out.add(w.toString()); w.clear() } } else w.append(c)

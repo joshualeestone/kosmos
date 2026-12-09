@@ -125,10 +125,17 @@ ok = len(ns)==1 and 'long-clickable="true"' in ns[0]
 print("  nodes saying the sending table: %d, long-pressable %s (expect 1, True)%s" % (len(ns), bool(ns) and 'long-clickable="true"' in ns[0], "" if ok else "  WRONG"))
 if not ok: open(sys.argv[2],'a').write("tablesending: one long-pressable stop\n")
 PY2
-# Six maximum-size tables (10,000 characters each): the launch time to first draw, then frame times while scrolling
-# through them and back. Recorded, not judged: the iPhone's own bad case was 260 ms to draw one, before it kept readings.
-"${ADB[@]}" shell am force-stop io.kosmos.app
-echo "bigtable: $("${ADB[@]}" shell am start -W -n $FIX --es show bigtable | grep -E 'TotalTime' | tr -d '\r')"; sleep 4
+# Six maximum-size tables (10,000 characters each): the launch time to first draw against the same launch of the two
+# small tables (the control, three launches each, the fastest kept), then frame times while scrolling through them and
+# back. Judged: the big ones may add at most 500 ms to the first draw (the iPhone's own bad case was 260 ms to draw one
+# table and 470 ms to speak it, before it kept its readings, and the first draw reads both).
+total() { "${ADB[@]}" shell am force-stop io.kosmos.app; sleep 1
+  "${ADB[@]}" shell am start -W -n $FIX --es show $1 | grep -o 'TotalTime: [0-9]*' | grep -o '[0-9]*'; }
+best() { local m=999999 t; for k in 1 2 3; do t=$(total $1); [ -n "$t" ] && [ "$t" -lt "$m" ] && m=$t; sleep 2; done; echo $m; }
+SMALL=$(best tables); BIG=$(best bigtable)
+echo "  first draw: small tables ${SMALL} ms, six maximum-size tables ${BIG} ms (fastest of three each)"
+expect "maximum-size tables add at most 500 ms to the first draw" $(( BIG - SMALL <= 500 && BIG < 999999 )) 1
+sleep 3
 snap bigtable; has bigtable "Table: Item, Owner, Due, State, Notes" YES
 "${ADB[@]}" shell dumpsys gfxinfo io.kosmos.app reset >/dev/null
 H=$("${ADB[@]}" shell wm size | grep -o 'x[0-9]*' | head -1 | tr -d x)
