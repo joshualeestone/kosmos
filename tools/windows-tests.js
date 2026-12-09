@@ -271,9 +271,9 @@ const ALL_SKIP_OK = {
   'engine/win32codexsup.integration.test.js': 'needs a real Codex binary; the runner has none',
   // kosmos#10229: all 13 tests skip on the Windows runner (run 47682990364 for PR #10238).
   'engine/signinend-10229.test.js': 'the agy and Muse sign-ins run in tmux, which Windows does not have (endSession returns at once on win32)',
-  // kosmos#10274: every test sets POSIX file modes (600, 000), which Windows does not enforce.
   // kosmos#9689: both tests skip on Windows (the nightly windows-rest run of 12-09 read them red).
-  'engine/tmuxquiet-10529.test.js': 'it runs a fake tmux that is a shell script, by its shebang line, which Windows cannot do; and a Windows board has no tmux (its agents run under win32roster), so tmux\'s "no server running" cannot reach its log',
+  'engine/tmuxquiet-10529.test.js': 'it runs a fake tmux that is a shell script, by its shebang line, which Windows cannot do; and a Windows board finds no tmux when it asks (Kosmos neither ships nor uses tmux there), so tmux\'s "no server running" cannot reach its log',
+  // kosmos#10274: every test sets POSIX file modes (600, 000), which Windows does not enforce.
   'engine/projects.listfiles-modes-10274.test.js': 'it sets POSIX file modes with chmod, and Windows does not enforce them, so an owner-only file cannot be made there',
   // kosmos#9431: both tests skip on the Windows runner (run for PR #9434).
   'engine/agenttmux-9431.test.js': 'the stand-in tmux binaries are shell scripts, which a Windows host cannot run',
