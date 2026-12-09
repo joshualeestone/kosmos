@@ -932,7 +932,7 @@ function browserToolDir() { try { return require('./agentbrowser').homeDir(); } 
 function permissionSettingsFile() { try { return require('./agentpermission').settingsPath(); } catch { return null; } }
 // kosmos#10565: the folder of each claude agent's own --settings file (a copy of the permission file with its chat plugin
 // on or off), read at every start like the launchd jobs, so covered whole.
-function chatSettingsDir() { try { return path.join(store.ROOT, 'agent-chat'); } catch { return null; } }
+function chatSettingsDir() { try { return require('./agentchat').chatDir(); } catch { return null; } }
 const LINK_SCAN_MAX = 4000;
 const LINK_HOPS_MAX = 40;
 // Review 8: the folders of the claude and tmux programs the supervisor starts by absolute path (from the plist), which
