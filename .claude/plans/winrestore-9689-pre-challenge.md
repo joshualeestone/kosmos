@@ -20,6 +20,7 @@ converged: true
 - refused === 1 makes a bypassed stub red.
 - Flagged the symlink arms and a '/board/messages.jsonl' suffix as Windows risks. Measured, not changed: the Windows log
   shows exactly one red arm in that file, the one fixed here.
+- The arm's follow-on still holds: the second finish runs with the real save and repoints the room (roomsRepointed 1).
 
 #### Iteration 2 (Opus, blind, the tmux skip)
 - The skip is legitimate, not the #8378 exception. A Windows board asks tmux and finds none; since #10529, stderr is piped.
