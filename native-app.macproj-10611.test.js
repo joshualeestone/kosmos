@@ -17,11 +17,13 @@
  *   node --test native-app.macproj-10611.test.js
  */
 require('./test-support/tmpscope');
+process.env.AGENT_WORKFORCE_LAUNCH = require('node:path').join(require('node:os').tmpdir(), 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs (this file's own temp folder)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const nodePath = require('node:path');
 const page = require('./test-support/page');
+const fleet = require('./test-support/fleet');
 
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
@@ -94,8 +96,9 @@ test('#10611: the poll hands the board\'s list to macNoticeTell', () => {
   assert.match(SCRIPT, /try \{ macNoticeTell\(data\.agents, data\.macNotices\); \}/);
 });
 
-/* The click. */
-function clickWith(target, { loaded = true, projects = { 'p-spring': { id: 'p-spring' } }, last = [{ sessionName: 'bo' }] } = {}) {
+/* The click. A real card from the fleet (fixture discipline), whose session the agent target names. */
+const [BO] = fleet.install([fleet.agent('bo', { state: 'idle' })]).agents;
+function clickWith(target, { loaded = true, projects = { 'p-spring': { id: 'p-spring' } }, last = [BO] } = {}) {
   const did = [];
   const MAC_NOTICE = { pendingOpen: null };
   let PJ_CURRENT = null;
@@ -128,8 +131,8 @@ test('#10611: an archived or unknown project opens nothing', () => {
 });
 
 test('#10611: an agent target opens that agent, as a direct message\'s does', () => {
-  assert.deepEqual(clickWith('agent:bo').did, ['detail:bo']);
-  assert.deepEqual(clickWith('bo').did, ['detail:bo'], 'CONTROL: the direct message\'s bare session is unchanged');
+  assert.deepEqual(clickWith('agent:' + BO.sessionName).did, ['detail:' + BO.sessionName]);
+  assert.deepEqual(clickWith(BO.sessionName).did, ['detail:' + BO.sessionName], 'CONTROL: the direct message\'s bare session is unchanged');
 });
 
 test('#10611: the app accepts these kinds and words them as the phone does', () => {
