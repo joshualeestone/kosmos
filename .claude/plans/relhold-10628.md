@@ -1,0 +1,62 @@
+# relhold-10628: hold ordinary heavy-queue runs behind an announced cut or promote, and a "where is my run"
+
+Card: kosmos#10628 (from the 12-09 feedback, 0.8.55). Owner: Baron.
+
+## What happens today (measured on origin/main a970d8908d)
+
+- Ordinary runs enter the shared queue through `tools/queued-heavy.sh` (its `_qh_clear`) and suites through
+  `tools/run-tests.sh` (`_rt_box_clear`). Both wait in `kosmos_wait_until_clear --suite-queue` (tools/lib/cut-guard.sh),
+  whose order is rank (canary, starving, light, heavy) then queue time. Nothing in it knows a cut or promote is coming.
+- A promote reaches the queue only through its own agent-spawn gate (`tools/promote-channel.sh`:700,
+  KOSMOS_PROMOTE_AGENT_QUEUE, default tools/queued-heavy.sh). A run that joined a minute earlier goes first, so the
+  12-09 case needed a manager to `--withdraw` it by hand and re-queue it after the promote.
+- There is no way to ask the queue about your own run: the label file `qh-label.<pid>` (#9118) records label and state
+  (waiting, bg, fg), but nothing prints it with a position.
+
+## The change (slice 1: the queue)
+
+1. **An announcement** in the marker dir, `release-announce`: four lines, label, the epoch it was made, the epoch it
+   expires, and the announcer's process-start (for the record). Written with tmp + mv.
+   - `queued-heavy.sh --announce "<label>" [--for <minutes>]`: writes it (default 180 min, cap 720). Refuses (exit 6)
+     while another LIVE announcement with a different label exists, naming it. Re-announcing the same label extends it.
+   - `queued-heavy.sh --announce-end "<label>"`: removes it if the label matches (exit 1 if none or another label).
+   - Expired is not live: readers ignore it, and the next `--announce` replaces it.
+2. **The hold**: new lib function `kosmos_refuse_if_release_announced <what>` in cut-guard.sh. It returns 1 (with a
+   line naming the announcement and when it expires) while a live announcement exists and this process is NOT the
+   announced run. A process is the announced run when `KOSMOS_ANNOUNCED_RUN` equals the announcement's label; children
+   inherit it, so the promote's own gate is not held behind its own announcement.
+   - Called from `_qh_clear` and `_rt_box_clear`, behind `command -v` like the other optional checks, so an older lib
+     simply does not hold (stated residual, as for every lib-gated check here).
+   - Waiters keep their place: the refusal is a "not clear" like a live suite, so they keep polling in order, and start
+     after the announcement ends, without a withdraw.
+   - The light side lane (`kosmos_claim_light_side` path) is held too: a light test beside a promote is the 12-09 case.
+3. **Where is my run**: `queued-heavy.sh --where "<label>"` reads each live `qh-label.<pid>` with that label and prints
+   one line per run: `waiting, <n> ahead (pid P, <age>)`, or `running (pid P, since <age>)`, plus a line naming a live
+   announcement when there is one. Exit 0 found, 1 none.
+
+## Slice 2 (separate PR, after this one merges)
+
+`tools/promote-run.sh` (and the cut wrapper) announce themselves at start with `KOSMOS_ANNOUNCED_RUN` exported, and end
+the announcement on exit. Until then a person or agent runs `--announce` at the GO (the 12-09 timing: the run joined
+"just before a promote was given the go", so the announcement belongs at the GO, not at the promote's first gate).
+
+## Not done, and why
+
+- **No pre-emption.** A run already holding the turn is not stopped; the promote waits for it as today.
+- **The wait bound.** A queued wait gives up after its bound (6300 s default). A promote (about 25 min) fits; a cut
+  (about 2.5 h) can outlast it, and those waiters say "gave up, run it again later". Raising the bound for this case
+  is a separate decision.
+
+## Tests
+
+A new `tools/test-relhold-10628.sh` against a sandbox marker dir (KOSMOS_RUN_MARKER_DIR): announce, the hold refuses a
+plain process and passes one with the matching KOSMOS_ANNOUNCED_RUN, expiry ends it, a second label is refused,
+`--announce-end` with the wrong label is refused, `--where` prints waiting with a position and running. Registered
+with a `test:shell` line (memory: an unregistered shell test reds tools.every-test-runs). Run under bash and dash where
+the file is sh.
+
+## Weakest premise
+
+That "the announced run" is best identified by an inherited env label. A process outside the promote's tree that
+sets the same KOSMOS_ANNOUNCED_RUN gets through. That is accepted: labels here are cooperative (as `--withdraw`), and
+the hold exists to save a manager a hand withdraw, not to defend against a colleague.
