@@ -130,3 +130,16 @@ test('kosmos#10589 childEnv: the chat folder replaces an inherited one in any sp
   const kept = launcher.childEnv({ DISCORD_STATE_DIR: 'C:\\inherited' }, 'tok', null, null, 'claude', {});
   assert.equal(kept.DISCORD_STATE_DIR, 'C:\\inherited', 'CONTROL: no chat folder given, nothing changed');
 });
+
+test('kosmos#10589 launch() (the detached start) passes the chat settings and folder too', () => {
+  const calls = [];
+  launcher.setSpawn((cmd, argv, opts) => { calls.push({ argv, env: opts.env }); return { pid: 4400, unref() {} }; });
+  try {
+    const r = launcher.launch({ name: 'chatdetached', runner: 'claude', cwd: workdir('chatdetached'), platform: 'win32',
+      permissionSettings: 'perm.json', agentChat: () => ({ settings: 'chat.json', paneState: 'C:\\K\\no-chat-bot' }) });
+    assert.equal(r.ok, true, r.because || '');
+    assert.equal(calls.length, 1);
+    assert.equal(settingsArg(calls[0].argv), 'chat.json');
+    assert.equal(envValue(calls[0].env, 'DISCORD_STATE_DIR'), 'C:\\K\\no-chat-bot');
+  } finally { launcher.setSpawn(null); }
+});
