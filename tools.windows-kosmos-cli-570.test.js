@@ -15,6 +15,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const http = require('node:http');
 const { PassThrough } = require('node:stream');
 
@@ -595,11 +596,11 @@ test('task message: a missing part or a non-number task is a usage error that se
   }
 });
 
-test('an unknown task subcommand lists all nineteen, as install/kosmos does', async () => {
+test('an unknown task subcommand lists all twenty, as install/kosmos does', async () => {
   const r = await run(['task', 'reassign', 'p1']);
   assert.equal(r.code, 2);
   // kosmos#9068: the nearest subcommand follows the list (reassign is two edits from assign).
-  assert.equal(r.err, 'Unknown: kosmos task reassign. Try: list | add | assign | close | reopen | message | activity | show | files | built | done-when | check | hold | unhold | repeat | ran | told | wake | edit\n  Did you mean: kosmos task assign');   // edit: kosmos#8664; wake: #8669; check: #8464; reopen: #6157; assign: #4914; repeat, ran: #4787; show: kosmos#8202; files: kosmos#8214; told: #5836; activity: #5874
+  assert.equal(r.err, 'Unknown: kosmos task reassign. Try: list | add | assign | close | reopen | message | activity | show | files | built | review | done-when | check | hold | unhold | repeat | ran | told | wake | edit\n  Did you mean: kosmos task assign');   // edit: kosmos#8664; wake: #8669; check: #8464; reopen: #6157; assign: #4914; repeat, ran: #4787; show: kosmos#8202; files: kosmos#8214; told: #5836; activity: #5874
 });
 
 test('#7180 Windows task hold --until-task / --until send the condition; bad values are sent nowhere; the list says what a hold waits for', async () => {
@@ -1243,4 +1244,48 @@ test('kosmos#9803 review 1: triage with an empty cards FILE is refused plainly (
   assert.equal(r.code, 2);
   assert.equal(r.out, '');
   assert.match(r.err, /^Nothing was triaged: the cards file .* is empty, so every item would show as new/);
+});
+
+// kosmos#10592: `kosmos task review`, as install/kosmos: one POST with the outcome, the note (the other words), each
+// option once, a file's fingerprint; refused before anything is sent when the words are wrong.
+test('kosmos#10592 Windows task review sends the outcome, note, scope, version and a file fingerprint, and says the task is unchanged', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-review10592-'));
+  const file = path.join(dir, 'report.txt');
+  fs.writeFileSync(file, 'hello\n');
+  const r = await run(['task', 'review', 'p1', '3', 'changes', 'the', 'totals are off', '--scope', 'the export step', '--version', 'abc1234', '--file', file],
+    () => ({ body: { ok: true, task: 3, outcome: 'changes', state: 'built' } }));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.calls.length, 1);
+  assert.equal(r.calls[0].route, '/api/project/p1/task/3/review');
+  assert.deepEqual(r.calls[0].body, { outcome: 'changes', from_pane: '', note: 'the totals are off', scope: 'the export step', version: 'abc1234',
+    fingerprint: 'sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03' });
+  assert.match(r.out, /Recorded your review of task 3 on p1: changes asked\. The task is as it was: not marked built/);
+  assert.match(r.out, /Kosmos told nobody\. To tell whoever holds it, run: kosmos task message p1 3/);
+  const bare = await run(['task', 'review', 'p1', '3', 'approved'], () => ({ body: { ok: true, task: 3 } }));
+  assert.equal(bare.code, 0, bare.err);
+  assert.deepEqual(bare.calls[0].body, { outcome: 'approved', from_pane: '' }, 'CONTROL: no option, no field');
+  const dashed = await run(['task', 'review', 'p1', '3', 'finding', '--', '--scope', 'is a word here'], () => ({ body: { ok: true, task: 3 } }));
+  assert.deepEqual(dashed.calls[0].body, { outcome: 'finding', from_pane: '', note: '--scope is a word here' }, 'after --, an option is words');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('kosmos#10592 Windows task review refuses wrong words before sending, and says the board\'s refusal', async () => {
+  for (const [argv, want] of [
+    [['task', 'review', 'p1', '3'], /^Usage: kosmos task review/],
+    [['task', 'review', 'p1', 'x', 'approved'], /task number must be a number/],
+    [['task', 'review', 'p1', '3', 'ok'], /Say approved, changes or finding/],
+    [['task', 'review', 'p1', '3', 'approved', '--scope'], /--scope needs what you reviewed/],
+    [['task', 'review', 'p1', '3', 'approved', '--scope', 'a', '--scope', 'b'], /Say --scope once/],
+    [['task', 'review', 'p1', '3', 'approved', '--scope', '--version'], /--scope needs a value, and --version is an option/],
+    [['task', 'review', 'p1', '3', 'approved', '--bogus'], /--bogus is not an option of kosmos task review/],
+    [['task', 'review', 'p1', '3', 'approved', '--file', path.join(os.tmpdir(), 'no-such-10592')], /cannot find that file/],
+  ]) {
+    const r = await run(argv, () => { throw new Error('nothing should be sent'); });
+    assert.equal(r.code, 2, argv.join(' ') + ': ' + r.err);
+    assert.equal(r.calls.length, 0, argv.join(' '));
+    assert.match(r.err, want, argv.join(' '));
+  }
+  const refused = await run(['task', 'review', 'p1', '3', 'approved'], () => ({ status: 403, body: { error: 'that agent is not on this project, so it cannot review its tasks.' } }));
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /^Kosmos did not record that review: that agent is not on this project, so it cannot review its tasks\.$/m);
 });

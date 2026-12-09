@@ -8314,7 +8314,9 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
 /* #6994: `kosmos records` joins: the read (GET .../records) answers the same for every caller, as .../overview does;
    the writes (POST .../records, .../records/remove, .../records/label) name the caller (processCaller) and refuse an
    agent that is not on the project (notOnProjectRefusal). */
-const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/];
+/* kosmos#10592: `kosmos task review` (POST .../task/<n>/review) joins on check's terms: its handler names the caller
+   (token, else pane), refuses an agent that is not on the project, and refuses the screen and an unnamed caller. */
+const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/];
 const agentTokenRoute = (key) => AGENT_TOKEN_ROUTES.has(key) || AGENT_TOKEN_ROUTE_PATTERNS.some((re) => re.test(key));
 /* #4491 slice 3: do two agent names mean the same agent? Exactly, as the stored record and the roster spell them.
    `byKey` is only for a caller whose token resolved without a pane row (`paneless`, on the result or its card): the
@@ -31493,6 +31495,70 @@ const server = http.createServer(async (req, res) => {
      is excluded so it is not notified about its own message -- the same exclusion the room does
      (engine/messages.js sendPost filters `from`). #4491 slice 3: an identified agent that is not on the project
      is refused (403) before anything is recorded, valved or delivered. */
+  /* kosmos#10592: `kosmos task review`, a review recorded on a task as its own event (engine/tasks.js review): one
+     `reviewed` row naming its reviewer, and nothing else changes. The reviewer is found as `task message` finds its
+     sender (the agent token, else the pane); the screen and a caller nobody can identify are refused, because a review
+     with no reviewer is no record, and an agent not on the project is refused before anything is recorded. Valved as a
+     task message, so a looping agent cannot flood a task's history. Tells nobody: the answer says how to. */
+  const taskReview = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/review$/);
+  if (taskReview && req.method === 'POST') {
+    const id = decodeSegment(taskReview[1]);
+    if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    readBody(req).then(async (raw) => {
+      let body = null;
+      try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      if (isViaScreen(req, body)) { sendJson(res, 403, { error: 'a review is recorded by an agent, with kosmos task review, so that review was not recorded' }); return; }
+      const roster = safeRoster();
+      if (roster === null) { sendJson(res, 503, { error: 'we could not check which agents are running, so that review was not recorded' }); return; }
+      const tokenSender = senderFromAgentToken(req, body, roster);
+      if (tokenSender && !tokenSender.ok) { sendJson(res, 403, { error: tokenSender.because }); return; }
+      const fromPane = typeof body.from_pane === 'string' ? body.from_pane : '';
+      const targetCard = !tokenSender && fromPane ? roster.find((c) => c && c.target === fromPane && c.isNamedOurs === true) || null : null;
+      const byPane = !tokenSender && fromPane && !targetCard ? messages.resolveSender(fromPane, roster) : null;
+      const senderCard = tokenSender ? tokenSender.card : (targetCard || (byPane && byPane.ok ? byPane.card : null));
+      const reviewer = senderCard && typeof senderCard.sessionName === 'string' ? senderCard.sessionName : '';
+      if (!reviewer) { sendJson(res, 403, { error: 'Kosmos could not tell which agent you are, and a review names its reviewer, so that review was not recorded. Run it from your own session' }); return; }
+      let stored = null;
+      try { stored = projects.readAll().find((x) => x && x.id === id) || null; } catch {
+        sendJson(res, 503, { error: 'we could not read the projects, so that review was not recorded' });
+        return;
+      }
+      if (!stored) { sendJson(res, 404, { error: 'there is no project by that name, so that review was not recorded' }); return; }
+      if (!projectHasAgent(stored, reviewer, panelessCaller(tokenSender))) {
+        logNotOnProject(reviewer, id, 'that agent is not on this project, so it cannot review its tasks', 'review a task', !!(tokenSender && tokenSender.ok));
+        sendJson(res, 403, { error: 'that agent is not on this project, so it cannot review its tasks' + NOT_ON_PROJECT_FIX });
+        return;
+      }
+      const refusal = taskMessageRefusal(Date.now(), 0, false, reviewer);
+      if (refusal) {
+        if (refusal.retryAfterSecs !== null) {
+          res.setHeader('retry-after', String(refusal.retryAfterSecs));
+          sendJson(res, 429, { error: refusal.because, retry_after_secs: refusal.retryAfterSecs });
+        } else {
+          sendJson(res, 429, { error: refusal.because });
+        }
+        return;
+      }
+      let t;
+      try {
+        t = tasks.review(id, taskReview[2], {
+          by: reviewer, outcome: body.outcome,
+          note: typeof body.note === 'string' ? guideMasked(reviewer, body.note) : body.note,
+          scope: body.scope, version: body.version, fingerprint: body.fingerprint == null ? null : body.fingerprint,
+        });
+      } catch (e) {
+        const msg = (e && e.message) || 'we could not record that review';
+        sendJson(res, /there is no (project|task)/.test(msg) ? 404 : /could not record/.test(msg) ? 500 : 400, { error: msg + ', so that review was not recorded' });
+        return;
+      }
+      taskMessageValveRecord(1, reviewer);
+      sendJson(res, 200, { ok: true, task: t.number, outcome: body.outcome, state: tasks.taskState(t) });
+    }).catch((e) => {
+      if (!res.headersSent) sendJson(res, (e && e.status) || 500, { error: (e && e.message) || 'we could not record that review' });
+    });
+    return;
+  }
   const taskSay = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/message$/);
   if (taskSay && req.method === 'POST') {
     const id = decodeSegment(taskSay[1]);
