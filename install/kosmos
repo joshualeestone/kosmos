@@ -7783,7 +7783,7 @@ cmd_task() {
       say "      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file, and withdraws any you sent yourself"
       say "      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)"
       say "      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes"
-      say "  kosmos task review <project-id> <task-number> approved|changes|finding [\"<what you found>\"]  record your review of another agent's work; the task stays as it is (not marked built)"
+      say "  kosmos task review <project-id> <task-number> approved|changes|finding [\"<what you found>\"]  record your review of another agent's work; it marks nothing built and changes no check"
       say "      --scope \"<what you reviewed>\"                            which part you reviewed"
       say "      --version \"<commit or version>\"                          which version you reviewed"
       say "      --file <path>                                            the file you reviewed: its fingerprint is recorded, as task built --file sends it"
@@ -9074,22 +9074,24 @@ KOSMOS_PIECES
       fi
       local _tok=""
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
-      local rc=0 body
-      body=$(KOSMOS_RV_OUTCOME="$_rv_outcome" KOSMOS_RV_NOTE="$_rv_note" KOSMOS_RV_SCOPE="$_rv_scope" KOSMOS_RV_VERSION="$_rv_version" \
+      local rc=0 body _rbody
+      # The body is built first, so a node that does not run is said as an incomplete install, never sent as an empty body.
+      _rbody=$(KOSMOS_RV_OUTCOME="$_rv_outcome" KOSMOS_RV_NOTE="$_rv_note" KOSMOS_RV_SCOPE="$_rv_scope" KOSMOS_RV_VERSION="$_rv_version" \
         KOSMOS_RV_FP="$_rfp" KOSMOS_RV_PANE="${TMUX_PANE:-}" "$NODE" -e '
           const e = process.env, b = { outcome: e.KOSMOS_RV_OUTCOME, from_pane: e.KOSMOS_RV_PANE || "" };
           if (e.KOSMOS_RV_NOTE) b.note = e.KOSMOS_RV_NOTE;
           if (e.KOSMOS_RV_SCOPE) b.scope = e.KOSMOS_RV_SCOPE;
           if (e.KOSMOS_RV_VERSION) b.version = e.KOSMOS_RV_VERSION;
           if (e.KOSMOS_RV_FP) b.fingerprint = e.KOSMOS_RV_FP;
-          process.stdout.write(JSON.stringify(b));' \
-        | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/review" \
+          process.stdout.write(JSON.stringify(b));' 2>/dev/null) || _rbody=""
+      case "$_rbody" in '{"outcome":'*) ;; *) say "Kosmos could not put that review together (its node did not run); this install looks incomplete. Nothing was sent."; exit 1 ;; esac
+      body=$(printf '%s' "$_rbody" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/review" \
           -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "record that review" "$rc" write; exit 1; }
       case "$body" in
         '{"ok":true'*)
           local _rword="$_rv_outcome"; [ "$_rv_outcome" != changes ] || _rword="changes asked"
-          say "Recorded your review of task $num on ${project:-the project}: $_rword. The task is as it was: not marked built, and its checks unchanged."
+          say "Recorded your review of task $num on ${project:-the project}: $_rword. The task is as it was: your review did not mark it built or change its checks."
           say "Kosmos told nobody. To tell whoever holds it, run: kosmos task message ${project:-<project-id>} $num \"<what to say>\"" ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')

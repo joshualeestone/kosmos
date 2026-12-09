@@ -170,7 +170,7 @@ const USAGE = {
     '      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file, and withdraws any you sent yourself',
     '      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)',
     '      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes',
-    '  kosmos task review <project-id> <task-number> approved|changes|finding ["<what you found>"]  record your review of another agent\'s work; the task stays as it is (not marked built)',
+    '  kosmos task review <project-id> <task-number> approved|changes|finding ["<what you found>"]  record your review of another agent\'s work; it marks nothing built and changes no check',
     '      --scope "<what you reviewed>"                            which part you reviewed',
     '      --version "<commit or version>"                          which version you reviewed',
     '      --file <path>                                            the file you reviewed: its fingerprint is recorded, as task built --file sends it',
@@ -2883,7 +2883,8 @@ async function taskReview(ctx, args) {
   if (got['--file'] !== null) {
     const file = got['--file'];
     let whole = file;   // resolved against the CLI's folder, as task built --file is
-    try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), file); } catch (_) { whole = file; }
+    try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), file); } catch (_) { whole = null; }
+    if (typeof whole !== 'string') whole = file;   // as taskBuilt: an unresolvable path is read as typed, and refused below
     let st = null;
     try { st = fs.statSync(whole); } catch { st = null; }
     if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.'); return 2; }
@@ -2899,7 +2900,7 @@ async function taskReview(ctx, args) {
       : ctx.unreachable('record that review');
   }
   if (r.json && r.json.ok === true) {
-    ctx.out('Recorded your review of task ' + num + ' on ' + project + ': ' + (outcome === 'changes' ? 'changes asked' : outcome) + '. The task is as it was: not marked built, and its checks unchanged.');
+    ctx.out('Recorded your review of task ' + num + ' on ' + project + ': ' + (outcome === 'changes' ? 'changes asked' : outcome) + '. The task is as it was: your review did not mark it built or change its checks.');
     ctx.out('Kosmos told nobody. To tell whoever holds it, run: kosmos task message ' + project + ' ' + num + ' "<what to say>"');
     return 0;
   }
