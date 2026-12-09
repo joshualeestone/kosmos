@@ -23813,6 +23813,24 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, { delivery: { state: 'could_not', because: tokenSender.because } });
           return;
         }
+        /* kosmos#10591: `to` as a list of names is one message to several agents (messages.sendGroupAsync). An older
+           board reads the list as one name and refuses it, so a newer CLI never half-delivers to one. */
+        if (Array.isArray(body.to)) {
+          if (body.in_reply_to != null && body.in_reply_to !== '') {
+            sendJson(res, 200, { group: { refused: 'an answer goes to the one agent who sent the message, so --in-reply-to takes one name' } });
+            return;
+          }
+          const group = await messages.sendGroupAsync({
+            fromPane: body.from_pane,
+            sender: tokenSender,
+            to: body.to,
+            text: body.text,
+            replyExpected: body.reply_expected,
+            sendId: body.send_id,
+          }, roster);
+          sendJson(res, 200, { group });
+          return;
+        }
         /* kosmos#8658: an agent's message to an agent that has only just started waits for it, as a person's does
            (#8652), then is refused as starting rather than as nobody of that name. Only for a sender its token
            identified and words that pass messageProblem, so an unidentified caller learns nothing. The sender stays
