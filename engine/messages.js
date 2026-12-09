@@ -1268,6 +1268,7 @@ function pairCount(log, a, b, now, windowMs = limits.WINDOW_MS) {
   const floor = now - windowMs;
   return log.filter((m) => m
     && m.kind === 'message'
+    && !m.corrects   // kosmos#10591: a correction is not counted (it is capped per message instead, CORRECTIONS_MAX)
     && pairKey(m.from, m.to) === key
     && Date.parse(m.at) >= floor).length;
 }
@@ -1751,7 +1752,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -1915,7 +1916,9 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      with the same words is a different message: the group's record must name every agent it reached). */
   const groupId = group ? group.id : null;
   const sameMsg = recentSameSend(log, at, (r) => r.kind === 'message' && r.from === from && r.to === toName && r.text === cleaned && (r.in_reply_to || null) === replyTo
-    && (r.replyExpected === false) === (replyExpected === false) && (r.group || null) === groupId);
+    && (r.replyExpected === false) === (replyExpected === false) && (r.group || null) === groupId
+    // kosmos#10591: a correction folds only into the same correction.
+    && (r.corrects || null) === (corrects || null));
   /* #5805 slice 2a: the same send again while its first copy is still kept for an agent out of usage answers with
      that copy's held receipt; nothing is kept twice. */
   if (sameMsg && sameMsg.state === HELD_STATE) {
@@ -1936,7 +1939,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   if (sameMsg && sameMsg.state !== HELD_STATE && quietSince(log, sameMsg, (r) => r.kind === 'message' && ((r.from === toName && r.to === from) || (r.from === from && r.to === toName)))) return { state: sameMsg.state, because: sameMsg.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null, id: sameMsg.id, at: sameMsg.at, duplicate: true, ...(sameMsg.queued === true ? { queued: true } : {}) };
   /* #7893 round 2: the flag is in the key too, so the kept-copy fold (keptEarly) and the in-flight twin keep an FYI and
      its answer-wanted resend apart, as the recentSameSend match above does. */
-  const msgKey = sendKey('message', from, toName + '\u0000' + (replyTo || '') + (replyExpected === false ? '\u0000fyi' : '') + (groupId ? '\u0000group ' + groupId : ''), cleaned);
+  const msgKey = sendKey('message', from, toName + '\u0000' + (replyTo || '') + (replyExpected === false ? '\u0000fyi' : '') + (groupId ? '\u0000group ' + groupId : '') + (corrects ? '\u0000corrects ' + corrects : ''), cleaned);
   // Only the async path waits on an in-flight twin: a synchronous caller (send) expects a receipt, not a promise.
   const msgTwin = deliverToPane !== chat.deliver ? inFlightTwin(msgKey) : null;
   if (msgTwin) return msgTwin.then(asDuplicate);
@@ -1964,7 +1967,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
      of the delivery. */
   const now = Date.parse(at);
   const lim = limits.caps();
-  if (pairCount(log, from, toName, now, lim.windowMs) >= lim.pairPerWindow) {
+  // kosmos#10591: a correction is neither counted nor refused by the hourly limit; correctAsync caps it per message.
+  if (!corrects && pairCount(log, from, toName, now, lim.windowMs) >= lim.pairPerWindow) {
     const because = lim.on
       ? 'you two have exchanged ' + lim.pairPerWindow + ' messages in the last hour. '
         + 'Stop and surface where you are to your operator instead of another round.'
@@ -2021,6 +2025,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   const prefix = '[message from your colleague ' + from
     + ' \u00b7 ' + id
     + (replyTo ? ' \u00b7 answers ' + replyTo : '')
+    // kosmos#10591: a correction names the message it corrects (correctAsync checked it is the sender's own).
+    + (corrects ? ' \u00b7 corrects ' + corrects : '')
     /* kosmos#10591: a copy of one message sent to several agents names the others, so each knows who else has it. */
     + (group ? ' \u00b7 also to ' + groupOthers(group, toName) : '')
     + (replyExpected === false ? ' \u00b7 FYI, no reply requested'
@@ -2076,7 +2082,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     }
     // The printed reset while it is ahead; past it (the card still reads capped) no time is promised.
     const until = Date.parse(limitHold.limitReset) > Date.parse(at) ? limitHold.limitReset : null;
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), at, state: HELD_STATE, heldUntil: until });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), at, state: HELD_STATE, heldUntil: until });
     return heldReceipt(toName, id, at, until, false, limitHold.behind === true, limitHold.heldFor === 'signin',
       { behindInput: limitHold.behind === true && waiting.some((e) => e.input === true) });   // the same rule as the flag
   }
@@ -2089,7 +2095,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
       const limitqueue = require('./limitqueue');
       const why = limitqueue.addOrWhy(qName, { id, from, envelope, at, reset: at, key: msgKey, spill: spillFile, input: true });
       if (!why) {
-        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), at, state: HELD_STATE, heldUntil: null });
+        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), at, state: HELD_STATE, heldUntil: null });
         return heldReceipt(toName, id, at, null, false, false, false, { input: true });
       }
       unspill(spillFile);
@@ -2113,7 +2119,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     const isQueued = sent.queued === true;
     /* #6249: a line the board saw left in the recipient's input box, unsent, says so in the log and the answer. */
     const unsent = sent.unsubmitted === true ? { unsubmitted: true } : {};
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), ...(group ? { group: group.id } : {}), ...(corrects ? { corrects } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
     if (sent.unsubmitted === true && Number.isInteger(sent.unsentSeq)) noteUnsent(sent.unsentSeq, { id, from, to: toName });   // #6256 item 2
     return { state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent, ...(sent.paneNote ? { paneNote: sent.paneNote } : {}), because: sent.because || null, id, at };
   };
@@ -2436,7 +2442,8 @@ async function sendGroupAsync(input, roster) {
   if (!sender.ok) return { refused: sender.because };
   const key = sendIdOk(input.sendId)
     ? JSON.stringify([sender.card.sessionName, input.sendId, String(input.text), input.replyExpected === false,
-      Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)).filter((n) => n !== '') : null])
+      Array.isArray(input.to) ? input.to.map((n) => (typeof n === 'string' ? n.trim() : n)).filter((n) => n !== '') : null,
+      input.corrects || null])
     : null;
   // Within the same window as one message's in-flight twin (inFlightTwin), so a copy that never settles holds nothing past it.
   const held = key ? GROUPS_IN_FLIGHT.get(key) : null;
@@ -2459,6 +2466,47 @@ async function groupSendLogged(input, sender, roster) {
   }
   return out;
 }
+/* kosmos#10591 slice 2b: how many times one message may be corrected. A correction is neither counted against nor
+   refused by the hourly limit, so a sender is never stopped from fixing what it just said; this cap is what bounds a
+   sender correcting in a loop instead. */
+const CORRECTIONS_MAX = 3;
+/**
+ * kosmos#10591 slice 2b: `kosmos msg --corrects <id> <words>`: new words for a message the sender sent, to the agents
+ * that message went to, each envelope saying "corrects <id>". A message to several agents goes again to its names
+ * (resolved now, so a name that was no agent is refused again in its own line); a message to one agent, or one copy of
+ * a group, goes to that one agent. A correction of a correction goes to the same agents and cites the first message,
+ * whose corrections the cap counts. Only the sender's own message can be corrected, refused with the same words as an
+ * id that does not exist.
+ * Returns { group } (sendGroupAsync's answer) or { delivery } (sendAsync's, or a refusal).
+ */
+async function correctAsync(input, roster) {
+  const at = new Date().toISOString();
+  const sender = input.sender || resolveSender(input.fromPane, roster);
+  if (!sender.ok) return { delivery: { state: chat.DELIVERY.COULD_NOT, because: sender.because, id: null, at } };
+  const from = sender.card.sessionName;
+  const wanted = messageIdOf(input.corrects);
+  const refuse = (because) => {
+    logRefusedSend(from, wanted.slice(0, 64) || '(no message named)', because);
+    return { delivery: { state: chat.DELIVERY.COULD_NOT, because, id: null, at } };
+  };
+  if (!/^m[0-9]+$/.test(wanted)) return refuse('--corrects takes a message id like m12');
+  const rec = record();
+  if (!rec.ok) return refuse('we could not read the message record, so nothing was sent');
+  const target = rec.rows.find((r) => r && r.id === wanted && r.from === from
+    && (r.kind === 'group' || (r.kind === 'message' && typeof r.to === 'string')));
+  if (!target) return refuse('there is no message ' + wanted + ' sent by you to correct');
+  const root = typeof target.corrects === 'string' ? target.corrects : target.id;
+  // The same send again (its send id) is that correction, never one more.
+  const sid = sendIdOk(input.sendId) ? input.sendId : null;
+  const made = rec.rows.filter((r) => r && r.from === from && r.corrects === root
+    && (r.kind === 'group' || (r.kind === 'message' && !r.group)) && !(sid && r.send_id === sid)).length;
+  if (made >= CORRECTIONS_MAX) {
+    return refuse(root + ' has been corrected ' + CORRECTIONS_MAX + ' times already, so nothing was sent; to change it again, send a new message');
+  }
+  const base = { fromPane: input.fromPane, sender, text: input.text, replyExpected: input.replyExpected, sendId: input.sendId, corrects: root };
+  if (target.kind === 'group') return { group: await sendGroupAsync({ ...base, to: target.to }, roster) };
+  return { delivery: await sendAsync({ ...base, to: target.to }, roster) };
+}
 /* kosmos#10591: the agent a group name reaches now, as the router resolves one (case, then a display name), or null. */
 function groupNameNow(typed, roster, from) {
   const card = chat.resolveCard(roster, typed);
@@ -2470,7 +2518,7 @@ function groupNamesForLog(to) {
   const names = to.slice(0, GROUP_MAX + 1).filter((n) => typeof n === 'string').map((n) => n.trim().slice(0, 64)).filter(Boolean);
   return names.join(', ') + (to.length > GROUP_MAX + 1 ? ', ...' : '');
 }
-async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, roster) {
+async function groupSend({ fromPane, sender, to, text, replyExpected, sendId, corrects }, roster) {
   if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
   // A list far past the limit is refused before any name is looked up (each lookup reads the roster).
   if (to.length > GROUP_MAX * 2) return { refused: 'that is ' + to.length + ' names, and one message reaches at most ' + GROUP_MAX + ' agents (for more, post in a project room)' };
@@ -2527,11 +2575,12 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
     const t = Date.parse(r.at);
     if (Number.isFinite(t) && t < since) break;
     if (r.kind === 'group' && r.from === from && r.send_id === sid && t >= since && r.text === cleanedText
-      && (r.replyExpected === false) === (replyExpected === false) && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey) { row = r; break; }
+      && (r.replyExpected === false) === (replyExpected === false) && Array.isArray(r.asked) && r.asked.join('\u0000') === askedKey
+      && (r.corrects || null) === (corrects || null)) { row = r; break; }
   }
   let reached = named;
   if (!row) {
-    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(replyExpected === false ? { replyExpected: false } : {}), ...(sid ? { send_id: sid } : {}) };
+    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, asked, text: cleanedText, at: new Date().toISOString(), ...(replyExpected === false ? { replyExpected: false } : {}), ...(sid ? { send_id: sid } : {}), ...(corrects ? { corrects } : {}) };
     appendLog(row);
   } else {
     // A reused group sends to its own names (row.to), so "also to" names the agents those reach now, never this pass's.
@@ -2543,7 +2592,7 @@ async function groupSend({ fromPane, sender, to, text, replyExpected, sendId }, 
     // One copy per turn of the event loop, so the board answers other requests between them (#4765 review 1).
     await new Promise((r) => setImmediate(r));
     // Started inside a promise, so a synchronous throw is this copy's own line, never the whole group's.
-    pending.push(Promise.resolve().then(() => sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group }, roster))
+    pending.push(Promise.resolve().then(() => sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, row.id, name) : undefined, group, corrects }, roster))
       .catch((e) => {
         console.error('kosmos#10591: a copy to ' + name + ' broke: ' + String((e && e.stack) || e));
         return { state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway, so it may have been typed', id: null, at: new Date().toISOString() };
@@ -5984,7 +6033,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
   suspectedMisrouteCount, confirmedNewPostCount,
-  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, groupNamesForLog, GROUP_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
+  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, groupNamesForLog, GROUP_MAX, correctAsync, CORRECTIONS_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
   setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };
