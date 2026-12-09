@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: uilist-9815
-diff_hash: 27602bb1f82762559bf4ffa7ad2a414025fc8cbea9fa1eaed05e96909d2ebb4e
+diff_hash: 2ae3db6786b5da93c5d05ce272cba9d3c494816979320cb4ddb6c2b45508a8d1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T09:04:50Z
-iterations: 9
+timestamp: 2026-12-09T07:06:37Z
+iterations: 11
 converged: true
 ---
 
@@ -116,3 +116,21 @@ two conditions; any other stays red. Two swap controls added; a mutant allowing 
 
 ## Restamped 2026-12-07 after the branch was rebuilt as one commit on main
 The branch carried 4 merges of main, which the merge pool does not take. It is now one commit on main whose tree is the clean merge. Measured: the added and removed lines against main are identical before and after (same fingerprint of the +/- lines); only the context around them moved, which is why this hash changed. No review round was run for it: no line of the change differs. ios.ui-classes-on-ci-9815.test.js passes on the new head (5 of 5).
+
+### Iterations 10 and 11 (after rebasing onto main, 2026-12-09)
+The rebase onto 1096 newer commits of main turned the guard red twice, both real: main added ReviewSignInUITests
+(kosmos#7352) on no CI list, and main's uibuild gained #9889 fix 5's condition (skipped on a pull request push that is
+neither the first run nor ui-ready). Fix: the class on ui-not-on-ci.txt with its reason (App Review's real account, run
+by ios/tools/ui-review-signin.sh); the guard allows the new uibuild line exactly, any other stays red.
+**Iteration 10, reviewer model:** sonnet (blind; the fix and the whole branch)
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [WARNING] the comment claimed a listed class runs on CI "before its change merges"; nothing in this repo orders a merge after a UI run --> FIXED (the comment says where a class does run: first run, ui-ready run, or main after the merge; merge blocking is branch protection's and the pool's)
+- [WARNING] the guard cannot see the ui step's logic, only the if: text --> FIXED (the comment names tools/test-ci-ios-uiready-9889.sh as what holds it)
+- [NIT] a garbled sentence --> FIXED
+- [NIT] no control for a partial form of the new line --> DEFERRED (exact match makes it red; the swap controls cover it)
+**Iteration 11, reviewer model:** opus (blind; the comment-only fix and the whole branch)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs. Every claim in the comment measured against ios.yml;
+tools/test-ci-ios-uiready-9889.sh run, 51 ok, 0 FAIL; the guard 5 of 5.
+- [NIT] "a skipped head is marked ios-tested-tree failure" has exceptions (dependabot, a head already green, a failed write) --> DEFERRED (the next clause already says merge blocking is not this repo's)
+- [NIT] "the first run" is narrower than the rule (every push until one run gives a verdict) --> DEFERRED (narrower is the safe direction)
+Converged at iteration 11. The guard passes 5 of 5 on the rebased head.
