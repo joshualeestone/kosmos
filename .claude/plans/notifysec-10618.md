@@ -46,3 +46,15 @@ Computer keeps everything else. No behaviour changes: every moved box keeps its 
 - Checked fine: the move is byte-identical; nothing ties a painter to the Computer section; the boot deep link runs
   after PROJECTS, PJ_READ_FAILED and PJ_GEN exist; Windows and Linux keep Projects and Sounds; no Swift or server link.
 - Follow-on: render-notifysec-10618 14/14 at ee53598523.
+
+#### Iteration 2 (Sonnet, blind, whole branch)
+- No blocker. Checked the retry: loadProjects returns true on success and on a recorded failure, false only when a newer
+  read took over, so the second read happens only then, and twice is safe (the deep link and the new-message sound are
+  guarded by their own baselines). sortProjects is pure; PJ_SORT is initialised long before any call. The copy matches
+  levelAllows and PJ_NOTIFY_HINT. The check's arms can fail and do not depend on the board's projects; focus is real.
+- [NIT, accepted] If the second read is also taken over, the flag is the previous read's. That needs three reads racing
+  on one arrival; the next arrival repaints.
+- [NIT, accepted] A "could not be read" line stays until the section is opened again, and it says so ("Open this again
+  in a moment").
+- [NIT, accepted] No arm stages a read taken over: that needs two reads in flight at one moment, which a check cannot
+  pin without stubbing loadProjects itself, which is the code under test.
