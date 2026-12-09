@@ -1836,13 +1836,13 @@ test('the startup script, actually run, hands the pane its account and its board
       'KOSMOS_AGENT_TOKEN_ONLY='];
     if ((b.runner || 'claude') !== 'codex') expected.push('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1');
     /* ⚠️ #10565 ADDS THE AGENT'S CHAT FOLDER, FOR CLAUDE ONLY, written into the expected SET as the riders above are.
-       This probe has no chat bot, so the pane is handed Kosmos's empty chat folder (or /var/empty when the shim gives
-       none), never another bot's folder from the tmux server's environment. */
+       This probe has no chat bot, so the chat shim hands the pane Kosmos's empty chat folder (agent-chat/no-chat-bot),
+       never another bot's folder from the tmux server's environment. /var/empty would mean the shim did not run. */
     if ((b.runner || 'claude') !== 'codex') {
       const chat = passed.filter((v) => v.startsWith('DISCORD_STATE_DIR='));
       assert.equal(chat.length, 1, `${label}: expected one DISCORD_STATE_DIR for a claude pane: ` + JSON.stringify(passed));
       const dir = chat[0].slice('DISCORD_STATE_DIR='.length);
-      assert.ok(dir === '/var/empty' || dir.split(nodePath.sep).includes('agent-chat'), `${label}: the pane's chat folder is neither Kosmos's empty one nor /var/empty: ${dir}`);
+      assert.ok(dir.endsWith(nodePath.join('agent-chat', 'no-chat-bot')), `${label}: the pane's chat folder is not Kosmos's empty one: ${dir}`);
       expected.push(chat[0]);
     }
     assert.deepEqual(rest, expected.sort(),
@@ -1925,8 +1925,10 @@ test('the startup script, actually run, hands the pane its account and its board
         /* #10565: a claude pane is always handed its chat folder (Kosmos's empty one here), so a folder in the tmux
            server's environment never reaches it. Claude-scoped, and pinned present just below. */
         && !(isClaude && /^DISCORD_STATE_DIR=/.test(v)));
-      assert.equal(passed.filter((v) => /^DISCORD_STATE_DIR=./.test(v)).length, isClaude ? 1 : 0,
-        `${label}: DISCORD_STATE_DIR ${isClaude ? 'stopped reaching the claude pane' : 'reached a codex pane'}: ` + JSON.stringify(r.newSession));
+      const chatDirs = passed.filter((v) => /^DISCORD_STATE_DIR=/.test(v));
+      assert.equal(chatDirs.length, isClaude ? 1 : 0,
+        `${label}: DISCORD_STATE_DIR ${isClaude ? 'is not exactly once on the claude pane' : 'reached a codex pane'}: ` + JSON.stringify(r.newSession));
+      if (isClaude) assert.ok(chatDirs[0].endsWith(nodePath.join('agent-chat', 'no-chat-bot')), `${label}: the pane's chat folder is not Kosmos's empty one: ${chatDirs[0]}`);
       assert.equal(passed.some((v) => /^PATH=/.test(v)), !isClaude,
         `${label}: PATH ${isClaude ? 'reached a claude pane' : 'stopped reaching the codex pane'}: ` + JSON.stringify(r.newSession));
       assert.deepEqual(notToken, [],
