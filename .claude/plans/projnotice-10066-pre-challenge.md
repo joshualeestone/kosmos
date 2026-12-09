@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: projnotice-10066
-diff_hash: 188bd24b3c62b37bf737235617cd3c61ea2b1fb7c402d1e6a08a035f0e3239af
+diff_hash: c5bff9e936e015fd8b6b10981eaac157d3aa8035172f40037bfbfa4de7eb7618
 validation: pre-pr (tools/pre-pr.sh, queued-heavy) PASSED on 4904d20586 on 2026-12-08, after the replay onto origin/main (one conflict resolved by hand, see round 6) and rounds 6 to 8: 214 test files and the gates; 3739 tests, 3716 pass, 0 fail, 23 skipped.
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-08T17:32:06Z
+timestamp: 2026-12-09T03:45:26Z
 iterations: 8
 converged: true
 ---
