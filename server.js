@@ -9649,7 +9649,7 @@ const server = http.createServer(async (req, res) => {
       // folder at once (review 3); otherwise one without the check, shared the same way.
       if (!EXPORT_SUMMARY && !EXPORT_LOOK) EXPORT_LOOK = require('./engine/dataexport').summary(input, { repos: false }).finally(() => { EXPORT_LOOK = null; });
       // A running summary answers with its walk alone, not after its repositories check (cl-3).
-      (EXPORT_WALKED || EXPORT_LOOK).then((s) => {
+      (EXPORT_LOOK || EXPORT_WALKED).then((s) => {   // a running look first: a summary queued behind it has not walked yet (cl-16)
         if (!s.ok) { exportRefuse(s.because, 409); return; }
         if (s.tooLarge) { exportRefuse('this Kosmos holds ' + s.tooLarge, 413); return; }
         if (req.method === 'HEAD') { res.writeHead(EXPORT_IN_FLIGHT ? 429 : 200, EXPORT_IN_FLIGHT ? { 'cache-control': 'no-store' } : headers); res.end(); return; }
