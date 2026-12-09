@@ -54,3 +54,8 @@ Josh asking for it on the main view, or a second report of macOS's memory warnin
   same thing.
 - Follow-on checks run: server.status-boardmemory-10380 and server.boardmemory-boot-10380 pass (the boot regex is
   unanchored at its end, so the new suffix keeps it green).
+
+#### CI round (after the PR opened)
+- [CI red, fixed] tools.node-platform-10135: the real-footprint test was skipped off a Mac, which passes on ubuntu by
+  testing nothing. It now runs everywhere (a real number on a Mac, null and nothing started elsewhere), and the file is
+  named in that guard's READ list. Both files pass locally (10 of 10 each, none skipped).
