@@ -30,7 +30,7 @@ const fleet = require('./test-support/fleet');
 const PAGE = fs.readFileSync('web/index.html', 'utf8');
 const SCRIPT = PAGE.match(/<script>([\s\S]*?)<\/script>/)[1];
 /* #6761: functions pjLoadDocs now calls (fingerprints on rows, focus kept on a repaint, the room rebuilt only on a name change). */
-const PJ_DOCS_HELPERS = 'let PJ_DOC_NAMES = null;\n' + require('./test-support/page').liftAll(SCRIPT, ['fileFingerprint', 'rowKey', 'focusedRowKey', 'refocusRow', 'sameDocNames']);
+const PJ_DOCS_HELPERS = 'let PJ_DOC_NAMES = null;\n' + require('./test-support/page').liftAll(SCRIPT, ['fileFingerprint', 'rowKey', 'focusedRowKey', 'refocusRow', 'sameDocNames', 'pjDocsUnreadSays', 'pjDocsRailUnread']);   // kosmos#10274
 
 test('a member row derives its title the way the cards do, so a catalogue role reads as the catalogue writes it', () => {
   const at = SCRIPT.indexOf('function roleLine('); const fn = SCRIPT.slice(at, SCRIPT.indexOf('\n}\n', at) + 3);
