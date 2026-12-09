@@ -72,3 +72,11 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
 
 That TalkBack reads a Compose Text node with a contentDescription once and does not also read its text. The bubble read
 (#10443) heard exactly that on the text bubble, but this bubble also carries menuActions; the device read has to show it.
+
+Device read, 2026-12-09 at 5cfc7d5175 (android/evidence/fileslabel-8046): the label is on the focused node in both
+fixture cases, nothing between the label and the cards is a stop, and the time line under the cards is not a stop.
+Speech itself was NOT captured this time ("Copy last spoken phrase" did not come up, and TalkBack logs no speech), so
+"heard once" rests on the node's description plus the bubble read's heard result for the same Text shape, not on a
+phrase heard here. The cards' Actions list was not opened on the device. PARTLY RESOLVED.
+Would change my mind: a heard phrase that carries the words twice; then the Text's own semantics are cleared and the
+label set on its parent.
