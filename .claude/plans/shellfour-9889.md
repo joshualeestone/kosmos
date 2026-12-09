@@ -132,3 +132,21 @@ Nits, NOT taken, so the reviewed code is the code that converged. Each is a foll
    stand-in to show, 30 s for a live line). The three measured runs settle it.
 
 Review: three blind rounds, one reviewer at a time, Opus, Sonnet, Opus; rounds 2 and 3 read the whole branch.
+
+## Rebase onto main, 2026-12-09 (after #10342 merged): resolved by hand, review round 4
+
+Main gained KOSMOS_CI_NO_MAC_SHELL (a cleared pull request leaves out `suite (shell macOS)`, `matrix(split, 'skip')`)
+after this branch was cut, and both change the same matrix. Resolution: `matrix(split, macShell, shellAtOnce)`, the
+new switch as the THIRD argument so every two-argument call keeps its meaning; the scope step decides macshell, then
+shell, calls the generator with all three when split is on or macshell is skip, and counts the Linux shell rows for
+the shape asked for (two shards, or one row with parallel "4"). Both scope-step tests gained the two switches together
+and the two-literal include line. 42 of 42 in the three test files; a mutant of the one-job row count turned 2 red.
+
+Round 4 (Opus, blind, the resolution and the whole branch): 0 blockers, 0 warnings, 1 nit. It ran the real scope
+lines over 24 runs (push and pull request x split x macshell x shell switch) against the generator: 0 mismatches; and
+every asked shape against every generated shape (64): written only on an exact match. Its mutant (skip ignoring the
+third argument) turned 2 red.
+
+Nit, NOT taken (follow-up): the 70% warning tells a reader to raise SHELL_AT_ONCE "and the literal in this matrix",
+but not the `"parallel":"4"` pattern in scope's decide step. Missing it fails toward MORE jobs (the generated matrix is
+refused, the full shape runs), and tools.node-platform-10135.test.js goes red, so it is not silent.
