@@ -66,7 +66,9 @@ function iso(ms) { return new Date(ms).toISOString(); }
  *   rows:      the message log rows (messages.readLog()), oldest first
  *   history:   (sessionName, sentAt ms) -> selfreport.history rows (with `turn` marks) or null
  *   sessionOf: (name) -> the recipient's session name (the roster's card), or the name itself
- *   asker:     when given, only the sender may read the status. Optional only for the pure tests:
+ *   asker:     when given, only the sender may read the status.
+ * kosmos#10591: a group message's id (or its send id) answers { found, group: true, id, sendId?, from, at, to, copies,
+ * noCopy }: `copies` holds status(copyId) for each copy, and `noCopy` the names with no copy row. Optional only for the pure tests:
  *              the route always passes it, and any new caller serving an agent must too.
  */
 function status(id, o) {
@@ -102,8 +104,12 @@ function status(id, o) {
   if (grp) {
     if (asked && o.asker !== grp.from) return { found: false, because: 'there is no direct message ' + key + ' sent by you' };
     const copies = rows.filter((r) => r && r.kind === 'message' && r.group === key && typeof r.id === 'string' && typeof r.to === 'string');
-    return { found: true, group: true, id: key, ...(sendId ? { sendId } : {}), from: grp.from, at: grp.at,
-      copies: copies.map((c) => status(c.id, { ...o, rows })) };
+    /* Each copy is sent `to` one of the group row's names exactly (engine/messages.js sendGroupAsync), and its row is
+       written only once that copy's send ends, so a name with no copy row was refused, or is still being sent. */
+    const names = Array.isArray(grp.to) ? grp.to.filter((n) => typeof n === 'string') : [];
+    const sentTo = new Set(copies.map((c) => c.to));
+    return { found: true, group: true, id: key, ...(sendId ? { sendId } : {}), from: grp.from, at: grp.at, to: names,
+      copies: copies.map((c) => status(c.id, { ...o, rows })), noCopy: names.filter((n) => !sentTo.has(n)) };
   }
   // A direct message only: a room post has many readers and its own answered/unanswered tracking (#4612).
   const msg = rows.find((r) => r && r.kind === 'message' && r.id === key && typeof r.to === 'string');
@@ -240,9 +246,12 @@ function sentence(s) {
    print as separate lines (the bash CLI splits the JSON's \n). */
 function groupSentence(s) {
   const copies = Array.isArray(s.copies) ? s.copies : [];
-  if (!copies.length) return 'Message ' + s.id + ' was sent to several agents, but Kosmos has no copy of it recorded for any of them.';
-  const lines = copies.map((c) => (c && c.found === true ? c.id + ': ' + sentenceOf(c) : 'one copy could not be read: ' + ((c && c.because) || 'no reason was given')));
-  return 'Message ' + s.id + ' went to ' + copies.length + (copies.length === 1 ? ' agent' : ' agents') + ' as one copy each, with its own id:\n' + lines.join('\n');
+  const noCopy = Array.isArray(s.noCopy) ? s.noCopy : [];
+  if (!copies.length && !noCopy.length) return 'Message ' + s.id + ' was sent to several agents, but Kosmos has no copy of it recorded for any of them.';
+  const lines = copies.map((c) => (c && c.found === true ? c.id + ': ' + sentenceOf(c) : 'one copy could not be read: ' + ((c && c.because) || 'no reason was given')))
+    // Not a final verdict: a copy's row is written when its send ends.
+    .concat(noCopy.map((n) => String(n).replace(/["\\]/g, '').slice(0, 64) + ': no copy of it is recorded; it was refused when sent, or is still being sent.'));
+  return 'Message ' + s.id + ' was sent to several agents, one copy each with its own id:\n' + lines.join('\n');
 }
 function sentenceOf(s) {
   const who = String(s.to).replace(/["\\]/g, '');   // the name as typed: never a quote or backslash in the sentence
