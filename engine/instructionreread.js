@@ -880,8 +880,23 @@ function blockOf(text, section) {
 }
 /* A section's fingerprint in `text` (pure but for the heading names, read from defaults and the policy kind): a hash of its block (or, with no markers for it, of the text under its
    heading), null when the file does not have it, or 'unknown' when it cannot be told (markers that do not pair). */
-function printOf(text, sec) {
-  const hash = (t) => require('node:crypto').createHash('sha256').update(String(t).replace(/\r\n?/g, '\n')).digest('hex').slice(0, 16);
+/* kosmos#10630 (feedback, 0.8.55): two lines Kosmos writes into a section carry a date that can move while the section's
+   words do not: the working rules' opening frame ("Kosmos added the working rules below on 9 Dec 2026, ...", doctrine.js)
+   and a policy's provenance ("Added by the person you work for on 2026-12-09." or "From X, fetched 2026-12-09.",
+   policy.js fromLine; re-saving the same words moves it). A notice for that alone cost an agent a whole turn to find
+   nothing. The print leaves out those dates only, so such a refresh is unchanged and owes no notice; any other byte,
+   a date in the policy's own words included, still counts. */
+const DOCTRINE_FRAME_PREFIX = '<!-- Kosmos added the working rules below on ';
+const POLICY_PROVENANCE = /^(Added by the person you work for on |From [^\n]*, fetched )(?:\d{4}-\d{2}-\d{2}|an unknown date)\./gm;
+function withoutDates(t, sec) {
+  const s = String(t).replace(/\r\n?/g, '\n');
+  if (sec === 'rules') return s.split('\n').filter((line) => !line.startsWith(DOCTRINE_FRAME_PREFIX)).join('\n');
+  if (sec === 'policy') return s.replace(POLICY_PROVENANCE, '$1<date>.');
+  return s;
+}
+/* `raw` (kosmos#10630): the print as it was before, dates and all, which marks written by an older Kosmos hold. */
+function printOf(text, sec, raw = false) {
+  const hash = (t) => require('node:crypto').createHash('sha256').update(raw ? String(t).replace(/\r\n?/g, '\n') : withoutDates(t, sec)).digest('hex').slice(0, 16);
   let block = null;
   try { block = blockOf(text, sec); } catch { return 'unknown'; }
   if (block && block.ambiguous) return 'unknown';
@@ -920,7 +935,8 @@ function trueSections(sections, now, marks) {
     if (p === 'unknown') return true;   // cannot tell: named, as before
     if (p === null) return false;       // not in the file
     if (!marks || typeof marks !== 'object' || typeof marks[sec] !== 'string') return true;   // never marked: named
-    return marks[sec] !== p;
+    // kosmos#10630: a mark an older Kosmos wrote is the print with its dates; the same file then still matches it.
+    return marks[sec] !== p && marks[sec] !== printOf(now, sec, true);
   });
 }
 function marksFile() { return path.join(require('./store').ROOT, 'instruction-reread-marks.json'); }
