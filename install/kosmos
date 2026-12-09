@@ -9078,6 +9078,7 @@ KOSMOS_PIECES
       # The body is built first, so a node that does not run is said as an incomplete install, never sent as an empty body.
       _rbody=$(KOSMOS_RV_OUTCOME="$_rv_outcome" KOSMOS_RV_NOTE="$_rv_note" KOSMOS_RV_SCOPE="$_rv_scope" KOSMOS_RV_VERSION="$_rv_version" \
         KOSMOS_RV_FP="$_rfp" KOSMOS_RV_PANE="${TMUX_PANE:-}" "$NODE" -e '
+          // outcome is the first key: the check after this reads the body by its opening {"outcome":
           const e = process.env, b = { outcome: e.KOSMOS_RV_OUTCOME, from_pane: e.KOSMOS_RV_PANE || "" };
           if (e.KOSMOS_RV_NOTE) b.note = e.KOSMOS_RV_NOTE;
           if (e.KOSMOS_RV_SCOPE) b.scope = e.KOSMOS_RV_SCOPE;

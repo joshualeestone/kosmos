@@ -3504,8 +3504,9 @@ function lastActivityOf(projectId, task, readAlready) {
  * check, taken as it is (engine/chat.js acknowledgementOnly: a few agreement words and nothing else; a digit, a question
  * or any other word makes it content, so "Thanks, looks good" is new input). A task that is not marked built, or is
  * closed, has none.
+ *
+ * kosmos#10592: another agent's review asking for changes, or with a finding, is new input for the builder too.
  */
-/* kosmos#10592: another agent's review asking for changes, or with a finding, is new input for the builder too. */
 const BUILT_INPUT_KINDS = new Set(['said', 'edited', 'done-when-set', 'done-when-cleared', 'reviewed']);
 function builtInputSinceOf(task, events) {
   if (!task || typeof task.builtAt !== 'string' || !task.builtAt || progressOf(task).closed) return null;
