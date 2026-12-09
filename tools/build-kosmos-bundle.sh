@@ -28,7 +28,7 @@
 # release bundle is built from the official binary, always.
 #
 # Usage:  tools/build-kosmos-bundle.sh [output-dir]
-#         Notarises kosmos-app, kosmos-tunnel, kosmos-se and the sealed Kosmos.app (stapled, #5896) with Apple
+#         Notarises kosmos-app, kosmos-tunnel, kosmos-se, kosmos-kc and the sealed Kosmos.app (stapled, #5896) with Apple
 #         before packing (#5137), so it
 #         needs the notary key; KOSMOS_NOTARIZE=0 skips that for a local test build.
 # Output: <out>/kosmos-<arch>.tar.gz plus the staged tree it was made from.
@@ -902,6 +902,27 @@ perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-se" >/dev/null 2
 _se_sha="$(shasum -a 256 "$STAGE/app/bin/kosmos-se" | awk '{print $1}')"
 echo "==> Secure Enclave admin signer: kosmos-se signed $_se_sha"
 
+# ---- kosmos-kc, the keychain lock check (kosmos#10228 slice 2c) ------------
+# engine/keychainwall.js asks it, before every start of an agent with a keychain of its own, whether that keychain file
+# is locked, without ever raising a dialog (native-kc/main.swift). Like kosmos-se: found only in the app's OWN bin,
+# compiled to the floor, Developer ID signed with hardened runtime here, before the sealed app and notarisation. No
+# entitlements: it reads one keychain file's lock state with interaction switched off and never reads an item. Its
+# SecKeychain calls are deprecated, so the compiler prints warnings; that is expected. Once this line exists,
+# release-freeze.sh demands it in the bundle and checks it by its signature (identifier kosmos-kc).
+echo "==> compiling the keychain lock check (native-kc/main.swift)"
+swiftc -target "arm64-apple-macos$(cat "$REPO/tools/macos-floor")" -O "$REPO/native-kc/main.swift" -o "$STAGE/app/bin/kosmos-kc" 2>&1 | sed 's/^/    /' \
+  || { echo "the keychain lock check failed to compile" >&2; exit 1; }
+[ -x "$STAGE/app/bin/kosmos-kc" ] || { echo "the keychain lock check failed to compile" >&2; exit 1; }
+codesign_ts_retry --force --options runtime --timestamp -s "$_codesign_id" "$STAGE/app/bin/kosmos-kc" || {
+  printf '%s\n' "could not Developer ID sign the keychain lock check as \"$_codesign_id\". NOT falling back to ad-hoc." >&2; exit 1; }
+codesign -v --strict "$STAGE/app/bin/kosmos-kc" 2>&1 | sed 's/^/    /' || { echo "the keychain lock check's signature did not verify after signing" >&2; exit 1; }
+# Run it: with no arguments it prints its usage and exits 1 (kosmos-se's usage exit is 2). Any other exit (a crash, a
+# load failure, a hang the alarm ends with 142, an exec failure with 127) refuses the build.
+perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-kc" >/dev/null 2>&1 && _kc_rc=0 || _kc_rc=$?
+[ "$_kc_rc" -eq 1 ] || { echo "the signed keychain lock check does not run (exit $_kc_rc, expected its usage exit 1)" >&2; exit 1; }
+_kc_sha="$(shasum -a 256 "$STAGE/app/bin/kosmos-kc" | awk '{print $1}')"
+echo "==> keychain lock check: kosmos-kc signed $_kc_sha"
+
 # ---- #5896 slice 2: the sealed Kosmos.app ----------------------------------
 # The whole app, assembled and signed HERE, once, so a notarized bundle can ship (slice 3): a signed bundle cannot be
 # written into afterwards, so install/setup.sh copies it as it is and every per-install fact lives in the account's
@@ -1182,11 +1203,12 @@ fi
 # assessed (tools/lib/notarize-binaries.sh): a quarantined copy that is sealed but not notarised is refused by
 # Gatekeeper, and a notarised, stapled one is accepted (measured). This is not shown to be the cause of Josh's 0.7.42
 # "Kosmos is damaged" (#5896). Stapling adds the ticket inside the bundle only.
-notarize_binaries "$STAGE/app/bin/kosmos-app" "$STAGE/app/bin/kosmos-tunnel" "$STAGE/app/bin/kosmos-se" "$STAGE/app/Kosmos.app" || {
-  echo "could not notarise and staple the native app, the Plus connector, the Secure Enclave admin signer and the sealed Kosmos.app (#5137, #5896, #7116). NOT shipping what Gatekeeper rejects." >&2; exit 1; }
+notarize_binaries "$STAGE/app/bin/kosmos-app" "$STAGE/app/bin/kosmos-tunnel" "$STAGE/app/bin/kosmos-se" "$STAGE/app/bin/kosmos-kc" "$STAGE/app/Kosmos.app" || {
+  echo "could not notarise and staple the native app, the Plus connector, the Secure Enclave admin signer, the keychain lock check and the sealed Kosmos.app (#5137, #5896, #7116, #10228). NOT shipping what Gatekeeper rejects." >&2; exit 1; }
 [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-app" | awk '{print $1}')" = "$_app_bin_sha" ] \
   && [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-tunnel" | awk '{print $1}')" = "$_tunnel_sha" ] \
-  && [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-se" | awk '{print $1}')" = "$_se_sha" ] || {
+  && [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-se" | awk '{print $1}')" = "$_se_sha" ] \
+  && [ "$(shasum -a 256 "$STAGE/app/bin/kosmos-kc" | awk '{print $1}')" = "$_kc_sha" ] || {
   echo "a signed binary changed between signing and packing; the checksums taken after signing no longer describe what ships" >&2; exit 1; }
 
 echo "==> packing"

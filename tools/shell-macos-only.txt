@@ -10,7 +10,8 @@
 # 39558291451), and `pgrep -fl`, which prints only the process name on Linux, three more (probe run 39559795454).
 # #6756 added a `both:` line, for a test that passed on Linux by skipping its lock arms (kosmos#10376 added a second). kosmos#7001 added
 # tools/test-ci-runner-daemon-7001.sh (it reads plists with plutil), kosmos#8761 tools/test-ci-runner-claim-pause-8761.sh (plutil,
-# launchd, ps of pid 1), and kosmos#7116 tools/test-kosmos-se-bundle-7116.sh (it signs with codesign). That is 30 here.
+# launchd, ps of pid 1), kosmos#7116 tools/test-kosmos-se-bundle-7116.sh (it signs with codesign), and kosmos#10228
+# tools/test-kosmos-kc-bundle-10228.sh (the same). That is 31 here.
 # (The Linux share is every other test:shell command, so its size moves with package.json:
 # `node tools/shell-shard.js list 1 1 linux | wc -l` gives it.)
 # tools/shell-shard.js reads this file: `linux` shards run everything NOT listed here, the `mac` shard runs these, plus
@@ -88,3 +89,5 @@ bash tools/test-board-foreground-2956.sh
 sh tools/test-update-locked-app-4455.sh
 # kosmos#7116: skips the whole file without codesign (it signs its fixtures and checks their signatures).
 bash tools/test-kosmos-se-bundle-7116.sh
+# kosmos#10228: the same, for kosmos-kc.
+bash tools/test-kosmos-kc-bundle-10228.sh

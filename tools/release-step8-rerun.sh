@@ -149,6 +149,7 @@ _rerun_member_sha() {
 TUNNEL_SHA="$(_rerun_member_sha app/bin/kosmos-tunnel)" || { echo "the kept build carries no app/bin/kosmos-tunnel; nothing was deployed"; exit 1; }
 NATIVE_APP_SHA="$(_rerun_member_sha app/bin/kosmos-app)" || { echo "the kept build carries no app/bin/kosmos-app; nothing was deployed"; exit 1; }
 SE_SHA="$(_rerun_member_sha app/bin/kosmos-se)" || SE_SHA=""
+KC_SHA="$(_rerun_member_sha app/bin/kosmos-kc)" || KC_SHA=""   # kosmos#10228, the same way
 _pkg_want="$(pkg_input_sha "$REPO")" || { echo "could not compute the pkg input sha from the frozen tree; nothing was deployed"; exit 1; }
 PKG_NAMES="$(pkg_names_for_channel "$CUT_CHANNEL")" || { echo "could not work out the pkg names for $CUT_CHANNEL; nothing was deployed"; exit 1; }
 
@@ -297,7 +298,7 @@ DEPLOYED=1
 # list from the block and fails when a name is missing). Empty is allowed only for the second group. Checked
 # here, before the test seam, so the tests run it too.
 RERUN_BLOCK_NEEDS="_pkg_want _site_export BUILD BUILD_ROOT CUT_CHANNEL KOSMOS_SIGN_TEAM_ID MAIN_REPO NATIVE_APP_SHA PKG_NAMES PKG_PROD_NAME PKG_PROD_SERVED_SHA POINTER_FILE REPO SETUP_FILE SHA SITE TUNNEL_SHA V"
-RERUN_BLOCK_MAY_BE_EMPTY="SE_SHA PKG_NAMES_PUBLISHED"
+RERUN_BLOCK_MAY_BE_EMPTY="SE_SHA KC_SHA PKG_NAMES_PUBLISHED"
 for _n in $RERUN_BLOCK_NEEDS; do
   [ -n "${!_n:-}" ] || { echo "release-step8-rerun: $_n is empty before steps 9-11; refusing to verify with it"; exit 1; }
 done
@@ -378,7 +379,7 @@ for i in 1 2 3 4 5 6; do
     echo "   (attempt $i: $_bundle_cause; waiting)"; sleep 10; continue
   fi
   # `|| _m=$?` keeps this set -e safe AND captures the code the combined `&&` threw away.
-  _m=0; release_bundle_matches_tree "$_served_tgz" "$BUILD" "$TUNNEL_SHA" "$NATIVE_APP_SHA" sealed "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[subject.OU] = \"${KOSMOS_SIGN_TEAM_ID:?signing-identity.sh was not sourced}\"" "$SE_SHA" || _m=$?   # #5896, as at step 4b
+  _m=0; release_bundle_matches_tree "$_served_tgz" "$BUILD" "$TUNNEL_SHA" "$NATIVE_APP_SHA" sealed "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[subject.OU] = \"${KOSMOS_SIGN_TEAM_ID:?signing-identity.sh was not sourced}\"" "$SE_SHA" "$KC_SHA" || _m=$?   # #5896, as at step 4b
   if [ "$_m" = 0 ]; then _bundle_ok=1; break; fi
   if [ "$_m" = 2 ]; then _bundle_cause="the served tarball is unreadable, malformed, or missing an app/ or bin/ member (see the reason above) - NOT a per-file content mismatch"
   else _bundle_cause="the served bundle's contents differ from the frozen tree (see the per-file diffs above)"; fi
@@ -386,7 +387,7 @@ for i in 1 2 3 4 5 6; do
 done
 rm -f "$_served_tgz"
 if [ "$_bundle_ok" = 1 ]; then
-  echo "   the served kosmos-$V-arm64.tar.gz is ${SHA:0:12}: every tree file (app/ and bin/kosmos) matches, the connector is ${TUNNEL_SHA:0:12}, and the native app is ${NATIVE_APP_SHA:0:12}${SE_SHA:+, and the Secure Enclave admin signer is ${SE_SHA:0:12}}"
+  echo "   the served kosmos-$V-arm64.tar.gz is ${SHA:0:12}: every tree file (app/ and bin/kosmos) matches, the connector is ${TUNNEL_SHA:0:12}, and the native app is ${NATIVE_APP_SHA:0:12}${SE_SHA:+, and the Secure Enclave admin signer is ${SE_SHA:0:12}}${KC_SHA:+, and the keychain lock check is ${KC_SHA:0:12}}"
 else
   echo "THE SERVED BUNDLE DID NOT VERIFY AGAINST THE TREE THAT WAS TESTED (${SHA:0:12}) AFTER SIX READS: $_bundle_cause"; exit 1
 fi

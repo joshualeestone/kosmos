@@ -87,7 +87,7 @@ out="$(release_bundle_matches_tree "$T/b2.tgz" "$TREE" "" "" sealed "" "$(printf
 case "$out" in *"not the one this release built"*) ok "a kosmos-se from another build is refused" ;; *) no "another build's kosmos-se passed: $out" ;; esac
 
 # 9. release.sh passes kosmos-se's checksum ($SE_SHA, the 7th argument) at BOTH comparator calls (4b and 9b).
-_calls="$(grep -c 'release_bundle_matches_tree .*sourced}\\"" "\$SE_SHA" ||' "$REPO/tools/release.sh")"
+_calls="$(grep -c 'release_bundle_matches_tree .*sourced}\\"" "\$SE_SHA" "\$KC_SHA" ||' "$REPO/tools/release.sh")"   # kosmos#10228: $KC_SHA follows it
 [ "$_calls" -eq 2 ] && ok "release.sh passes \$SE_SHA at both comparator calls" || no "release.sh passes \$SE_SHA at $_calls of the 2 comparator calls"
 
 # Baron's review of #8772: tools/build-kosmos-bundle.sh runs under set -e and pipefail, so the swiftc pipeline must carry

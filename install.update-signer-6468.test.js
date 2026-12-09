@@ -202,3 +202,22 @@ it('#7116: an installed kosmos-se holds the update\'s copy to its signer; one si
   // An install from before kosmos-se shipped has none, so the first update carrying it is not held (the signed manifest covers its bytes).
   assert.equal(check(withSe(tree('/bin/ls', '/bin/cat'), '/bin/ls'), tree('/bin/ls', '/bin/cat')).code, 0);
 });
+
+/* kosmos#10228 slice 2c: kosmos-kc, the keychain lock check, is held to the installed signer the same way. */
+function withKc(root, src) {
+  const dst = path.join(root, 'app/bin/kosmos-kc');
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.copyFileSync(src, dst);
+  fs.chmodSync(dst, 0o755);
+  return root;
+}
+it('#10228: an installed kosmos-kc holds the update\'s copy to its signer; one signed by someone else is refused', () => {
+  const dest = withKc(tree('/bin/ls', '/bin/cat'), '/bin/cat');
+  // CONTROL: the update's kosmos-kc signed like the installed one.
+  assert.equal(check(withKc(tree('/bin/ls', '/bin/cat'), '/bin/cat'), dest).code, 0);
+  const r = check(withKc(tree('/bin/ls', '/bin/cat'), '/bin/ls'), dest);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /kosmos-kc is not signed by the same developer/);
+  // An install from before kosmos-kc shipped has none, so the first update carrying it is not held.
+  assert.equal(check(withKc(tree('/bin/ls', '/bin/cat'), '/bin/ls'), tree('/bin/ls', '/bin/cat')).code, 0);
+});
