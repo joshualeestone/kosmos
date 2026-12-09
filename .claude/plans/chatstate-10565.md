@@ -11,8 +11,9 @@ Decide it at every launch from the agent's own folder, ~/.claude/channels/discor
 that is exactly what each old launcher pointed DISCORD_STATE_DIR at, and all 18 old launchers on the fleet Mac passed
 --channels. Nothing goes into the launchd job, so no writer of the job (register, model change, account move, restart,
 an update's plist rewrite) can drop it: the card's "test every writer" premise becomes "nothing a writer writes is read".
-The plugin off rides the settings file the launch already passes (agentpermission.js), copied per agent with
-enabledPlugins discord false, so the launch still passes ONE --settings (whether claude merges two --settings flags was
+The plugin on or off rides the settings file the launch already passes (agentpermission.js), copied per agent with
+enabledPlugins discord true or false (so it does not depend on what the account's own settings say, which an account move
+changes), so the launch still passes ONE --settings (whether claude merges two --settings flags was
 not measured, and measuring it would start a session on the main bot's folder).
 
 ## Rejected
@@ -32,3 +33,13 @@ not measured, and measuring it would start a session on the main bot's folder).
 ## What would change my mind
 A Claude Code that ignores enabledPlugins from --settings (then the off arm needs another switch), or an agent whose
 old launcher had a bot folder but no --channels.
+
+## Review iteration 1 decisions
+- Two copies of one bot during a move: the #9535 move order stops the old launcher before the Kosmos job is registered
+  (PigeonPete's moves tonight), so this does not guard against both running. If an old launcher is left loaded, its bot
+  and the Kosmos job's would both answer; the move runbook owns that order.
+- Customers: the off arm covers every Kosmos agent without a bot folder of its own, customers included. Deliberate: a
+  customer's agents sharing their one bot (the default folder) would each connect with the same token and all answer
+  every message, which is the same defect. Their own main session keeps its plugin; only Kosmos agents lose it.
+- Unmeasured: whether Claude Code warns when enabledPlugins names a plugin the account has not installed. Expected to be
+  ignored; check one launch on an account without the plugin before calling this served.

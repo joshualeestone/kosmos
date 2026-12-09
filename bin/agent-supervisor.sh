@@ -2021,9 +2021,9 @@ if [ -z "$adopt" ]; then
     # is passed on (a missing --settings file stops claude); none means the agent launches as before.
     # kosmos#10565: the same file, plus this agent's chat bot, decided from its own chat folder at every launch (never
     # from this job's plist, so no writer of the plist can drop it; engine/agentchat.js). Its own folder: the pane gets
-    # DISCORD_STATE_DIR for it and the launch gets --channels. None: the settings file turns the chat plugin off, and
-    # the pane's DISCORD_STATE_DIR is emptied, so neither another bot's folder nor one left in the tmux server's own
-    # environment reaches it.
+    # DISCORD_STATE_DIR for it, the settings file turns the plugin on, and the launch gets --channels. None: the
+    # settings file turns the plugin off and the pane gets DISCORD_STATE_DIR set to empty, so a folder left in the tmux
+    # server's own environment (a server first started by an old launcher) never reaches it.
     PERM_ARGS=()
     CHAT_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-chat-config.js" ] && [ -n "${NODE_BIN:-}" ]; then

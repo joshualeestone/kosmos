@@ -11,8 +11,8 @@
  * (register, a model change, an account move, a restart, an update's rewrite) can drop it.
  *   - the agent's own folder holds a .env: that folder, and the launch flag;
  *   - otherwise: the chat plugin off for this agent, so it never runs on another bot's folder.
- * The plugin off is one more key in the settings file the launch already passes (agentpermission.js), copied into a
- * file of this agent's own, so the launch still passes ONE --settings.
+ * The plugin on or off is one more key in the settings file the launch already passes (agentpermission.js), copied into
+ * a file of this agent's own, so the launch still passes ONE --settings.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,21 +27,22 @@ function ownStateDir(session, home) {
   try { return fs.statSync(path.join(dir, '.env')).isFile() ? dir : null; } catch { return null; }
 }
 
-function offSettingsPath(session) {
+function agentSettingsPath(session) {
   return path.join(require('./store').ROOT, 'agent-chat', session + '.settings.json');
 }
 
-// The launch's settings for this agent: { settings: <path or null>, stateDir: <path or null>, channels: <bool> }.
+// The launch's settings for this agent: { settings: <path or null>, stateDir: <path or null>, channels: <bool> }. Both
+// arms write the agent's own copy of the permission file with the plugin set either way, so the answer does not depend
+// on what the account's own settings say (an account move changes those).
 function launchFor(opts) {
   const o = opts || {};
   const perm = require('./agentpermission');
-  const stateDir = ownStateDir(o.session, o.home);
-  if (stateDir) return { settings: perm.ensureSettings({ node: o.node }), stateDir, channels: true };
   if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, channels: false };
+  const stateDir = ownStateDir(o.session, o.home);
   let base = {};
   try { const t = perm.settingsText({ node: o.node }); if (t) base = JSON.parse(t); } catch { base = {}; }
-  const text = JSON.stringify(Object.assign({}, base, { enabledPlugins: Object.assign({}, base.enabledPlugins, { [PLUGIN]: false }) }), null, 2) + '\n';
-  const file = o.file || offSettingsPath(o.session);
+  const text = JSON.stringify(Object.assign({}, base, { enabledPlugins: Object.assign({}, base.enabledPlugins, { [PLUGIN]: !!stateDir }) }), null, 2) + '\n';
+  const file = o.file || agentSettingsPath(o.session);
   try {
     let cur = null;
     try { cur = fs.readFileSync(file, 'utf8'); } catch { cur = null; }
@@ -49,10 +50,10 @@ function launchFor(opts) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       require('./securewrite').writeSecret(file, text, 0o600, { atomicOnly: true });
     }
-    return { settings: file, stateDir: null, channels: false };
+    return { settings: file, stateDir, channels: !!stateDir };
   } catch {
-    return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, channels: false };
+    return { settings: perm.ensureSettings({ node: o.node }), stateDir, channels: !!stateDir };
   }
 }
 
-module.exports = { PLUGIN, CHANNELS, ownStateDir, offSettingsPath, launchFor };
+module.exports = { PLUGIN, CHANNELS, ownStateDir, agentSettingsPath, launchFor };
