@@ -27121,11 +27121,11 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#9177: and its groups are the caller's: a task another holder marked built is still open for it. */
     const mineWho = mineCaller ? (n) => heldByCaller(n, mineCaller) : null;
     /* kosmos#10624 (feedback: a task read as finished while the reader's own part was open): the plain one-project read
-       that kosmos task show sends on an agent's own token (no order, no state) carries the same per-row mark for the agent
+       that kosmos task show sends on an agent's own token (no order, no state, no quietDays) carries the same per-row mark for the agent
        the token names, for show's State line. Marking only: rows are not regrouped, and the lists (order=state) are not
        marked. No membership check here: the mark says only whether the reader's OWN open part is covered, so an agent on
        no part of a task is never marked, and nothing about another agent is said. */
-    const readerCaller = mineCaller || (projectScope && !forTasksView && !listOrder && !listOnly && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
+    const readerCaller = mineCaller || (projectScope && !forTasksView && !listOrder && !listOnly && quietRaw === null && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
     const readerWho = readerCaller ? (n) => heldByCaller(n, readerCaller) : null;
     /* kosmos#9177: a row that carries a mark which does not cover the caller (another holder's, while the caller's own
        part is open) says so, so the list does not print it as waiting on a review (engine/tasklist.js waitsWords). Not a
