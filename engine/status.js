@@ -1693,6 +1693,29 @@ function stateReadFields(note, status, scraped) {
   return screen;
 }
 
+/* kosmos#10627: when this board began answering: the moment it started listening (noteBoardListening, from server.js),
+   or its process start until then. A session told at its start that the board could not be reached, before this time,
+   was told so while no board here was answering. */
+const PROCESS_STARTED_MS = Date.now() - process.uptime() * 1000;
+let boardListeningMs = null;
+function noteBoardListening(ms) { boardListeningMs = Number.isFinite(ms) ? ms : Date.now(); }
+function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_STARTED_MS : boardListeningMs; }
+/* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), written
+   before this board began answering, for the very session the supervisor records as running now (line 1 against its
+   state file), whose process is alive and began since this computer started. A refusal, another session, a dead
+   process or no record keeps "Not reporting". The boot check reads os.uptime(), which on Windows counts from the last
+   full boot (Fast Startup skips it, as liveNames in win32streamstate says) and moves with a clock step. */
+function restartLeftover(name, markPath, markMs) {
+  if (!(markMs < boardAnsweringSinceMs())) return false;
+  try {
+    const [session, why] = String(fs.readFileSync(markPath, 'utf8')).split('\n').map((x) => x.trim());
+    if (why !== 'unreachable' || !session) return false;
+    const ss = require('./win32streamstate');
+    const rec = ss.runRecord(name);
+    if (!rec || rec.sessionId !== session || !ss.processAlive(rec.pid)) return false;
+    return rec.startedAt >= Date.now() - os.uptime() * 1000;
+  } catch { return false; }
+}
 /* kosmos#10422: { reportsOff: true } on a Windows Claude card while the agent's current run (its newest token) holds the
    report hook's reporting-off mark and no report from that run has been recorded since the mark was written, else {}.
    The hook writes the mark when it tells a session at its start that reporting is off (the board could not be reached),
@@ -1701,36 +1724,20 @@ function stateReadFields(note, status, scraped) {
    row, first; then the record's tail, so a later server-written row does not bring it back). The mark is named from the run's agent token (the hook's throttle key),
    which the board holds. A WORD, never a sentence: the page says it in its own words (#3729). Absent on every other
    card, so those rows are byte-identical. */
-/* kosmos#10627: when this board's process started. A reporting-off mark written before it was written while no board was
-   up (sessions start before the board after a computer restart), so it says nothing about the board now. */
-const BOARD_STARTED_MS = Date.now() - process.uptime() * 1000;
-/* kosmos#10627: is this agent's current run up, read without a pane or a model turn: the supervisor's record of its run
-   (win32streamstate: the process it started, and when) names a process that is alive and that began since this computer
-   started (a record left by a run before a restart can name a process number now reused). False on anything unreadable. */
-function runUpSinceBoot(name) {
-  try {
-    const ss = require('./win32streamstate');
-    const id = ss.liveIdentity(name);
-    if (!id || !ss.processAlive(id.pid)) return false;
-    const began = ss.startedAt(name);
-    return began !== null && began >= Date.now() - os.uptime() * 1000;
-  } catch { return false; }
-}
 function reportsOffFields(name, report, throttleDir) {
   let hook;
   try { hook = require('./kosmos-report-hook'); } catch { return {}; }
   const run = sendertoken.newestTokenOf(name);
   if (!run) return {};
   let markMs;
-  try { markMs = fs.statSync(hook.reportOffMarkFor(run.token, throttleDir)).mtimeMs; } catch { return {}; }
+  const markPath = hook.reportOffMarkFor(run.token, throttleDir);
+  try { markMs = fs.statSync(markPath).mtimeMs; } catch { return {}; }
   const at = report && report.found === true && typeof report.at === 'string' ? Date.parse(report.at) : NaN;
   if (run.instance && report && report.instance === run.instance && Number.isFinite(at) && at >= markMs) return {};
   /* Not the latest row: a later one with no instance (an operator's clear, a server row) must not bring it back. Only
      reached while a mark stands, so the extra tail read is rare. */
   try { if (require('./selfreport').reportedByRunSince(name, run.instance, markMs)) return {}; } catch { /* unreadable: marked */ }
-  /* kosmos#10627: a mark from before this board started, on a run that is up, is a restart's leftover: the run reports
-     to this board at its next turn, and until then it is idle, not silent. A mark written since keeps its reading. */
-  if (markMs < BOARD_STARTED_MS && runUpSinceBoot(name)) return {};
+  if (restartLeftover(name, markPath, markMs)) return {};   // kosmos#10627: idle after a restart, not silent
   return { reportsOff: true };
 }
 
@@ -11704,7 +11711,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
