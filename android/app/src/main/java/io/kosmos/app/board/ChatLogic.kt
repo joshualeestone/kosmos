@@ -1124,15 +1124,16 @@ object Chat {
 
     /** kosmos#8046 (the bubble read's follow-up): what TalkBack says for a message with files, the iPhone's
      *  Board.filesRowSpoken (BoardLogic.swift): who, the time when it has one, the words shown (as [bubbleSpoken] reads
-     *  them) and how many files, then the not-sent words, lowercased, and why ([because], as the iPhone's filesSpoken
-     *  adds the failed line's reason). "You" for the person's own. The names are each card's own to say. */
+     *  them) and how many files, then the not-sent words, lowercased, and why ([because] as Android's line under the
+     *  cards draws it, for any not-sent row; the iPhone adds a sentence-cased reason only on the person's own failed
+     *  rows, see .claude/plans/fileslabel-8046.md). "You" for the person's own. The names are each card's own to say. */
     fun filesRowSpoken(mine: Boolean, name: String, at: String?, text: String, count: Int, notSent: String?,
                        because: String? = null): String {
         val words = spokenWords(text)
         var said = (if (mine) selfName else name) + (at?.let { ", $it" } ?: "") + ": "
         // Words that end in a stop of their own take no comma after it (review 5).
         val w = words.trim()
-        if (w.isNotEmpty()) said += if (w.last() in ".?!") "$w " else "$w, "
+        if (w.isNotEmpty()) said += if (endsInStop(w)) "$w " else "$w, "
         said += if (count == 1) "1 file" else "$count files"
         val why = because?.trim()?.takeIf { it.isNotEmpty() }
         notSent?.let { said += ", " + it.lowercase(java.util.Locale.ROOT) + (why?.let { b -> ". $b" } ?: "") }
@@ -1143,9 +1144,13 @@ object Chat {
      *  it on the first card of a message with no words. One stop between them, not two when the lead ends in one. */
     fun fileCardSpoken(lead: String?, name: String, meta: String): String {
         val l = lead?.trimEnd()?.takeIf { it.isNotEmpty() }
-        val head = when { l == null -> ""; l.last() in ".?!" -> "$l "; else -> "$l. " }
+        val head = when { l == null -> ""; endsInStop(l) -> "$l "; else -> "$l. " }
         return head + name + ", " + meta
     }
+
+    /** Spoken text that already ends in a stop (. ? ! or an ellipsis), allowing a closing quote or bracket after it,
+     *  so a join adds no second one (fileslabel reviews 5 and 6). */
+    private fun endsInStop(s: String): Boolean = s.trimEnd('"', '\'', ')', ']', '\u201D', '\u2019').lastOrNull()?.let { it in ".?!\u2026" } == true
 
     /** A message's words as its bubble draws them, for TalkBack: no Markdown marks, a link by its words. One place, so
      *  a bubble and a files row read the same words the same way. A table is read as drawn until audit item 10. */
