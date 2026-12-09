@@ -357,10 +357,22 @@ class ChatLogicTest {
         // Strike marks are not read; line breaks are kept, as drawn.
         assertEquals("Dana: old new", Chat.bubbleSpoken(false, "Dana", null, "~~old~~ new"))
         assertEquals("Dana: one\ntwo", Chat.bubbleSpoken(false, "Dana", null, "one\ntwo"))
-        // A table is read as drawn (Android draws no tables yet), pipes and all.
-        assertEquals("Dana: | a | b |\n|---|---|", Chat.bubbleSpoken(false, "Dana", null, "| a | b |\n|---|---|"))
+        // A table is read by its rows, as drawn (kosmos#8046 slice H), never pipe by pipe; a pipe outside a table stays.
+        assertEquals("Dana: Table: a, b", Chat.bubbleSpoken(false, "Dana", null, "| a | b |\n|---|---|"))
+        assertEquals("Dana, 9:00 AM: Here:\nTable: Agent, Red. Agent: Ana, Red: 0",
+            Chat.bubbleSpoken(false, "Dana", "9:00 AM", "Here:\n| Agent | Red |\n|---|--:|\n| Ana | 0 |"))
+        assertEquals("Dana: plain | words", Chat.bubbleSpoken(false, "Dana", null, "plain | words"))
         // A blank message says only who and when, with no dangling colon.
         assertEquals("Dana, 8:05 AM", Chat.bubbleSpoken(false, "Dana", "8:05 AM", "  "))
+    }
+
+    @Test fun pendingSpokenReadsATableByItsRows() {
+        // kosmos#8046 slice H: a table message still sending says who (and when, once shown as sent) and then the table
+        // by its rows, the label SentRow's Box carries for it.
+        val time = { _: Long -> "4:02 AM" }
+        val p = Chat.Pending("p", "| a |\n|---|\n| 1 |", at = 1L)
+        assertEquals("You: Table: a. a: 1", Chat.pendingSpoken(p, time))
+        assertEquals("You, 4:02 AM: Table: a. a: 1", Chat.pendingSpoken(p.copy(state = Chat.PendingState.Taken), time))
     }
 
     @Test fun pendingSpokenSaysTheTimeOnlyOnceShownAsSent() {
