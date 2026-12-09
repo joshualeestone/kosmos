@@ -913,13 +913,15 @@ echo "==> compiling the keychain lock check (native-kc/main.swift)"
 swiftc -target "arm64-apple-macos$(cat "$REPO/tools/macos-floor")" -O "$REPO/native-kc/main.swift" -o "$STAGE/app/bin/kosmos-kc" 2>&1 | sed 's/^/    /' \
   || { echo "the keychain lock check failed to compile" >&2; exit 1; }
 [ -x "$STAGE/app/bin/kosmos-kc" ] || { echo "the keychain lock check failed to compile" >&2; exit 1; }
-codesign_ts_retry --force --options runtime --timestamp -s "$_codesign_id" "$STAGE/app/bin/kosmos-kc" || {
+codesign_ts_retry --force --options runtime --timestamp -s "$_codesign_id" -i kosmos-kc "$STAGE/app/bin/kosmos-kc" || {
   printf '%s\n' "could not Developer ID sign the keychain lock check as \"$_codesign_id\". NOT falling back to ad-hoc." >&2; exit 1; }
 codesign -v --strict "$STAGE/app/bin/kosmos-kc" 2>&1 | sed 's/^/    /' || { echo "the keychain lock check's signature did not verify after signing" >&2; exit 1; }
-# Run it: with no arguments it prints its usage and exits 1 (kosmos-se's usage exit is 2). Any other exit (a crash, a
-# load failure, a hang the alarm ends with 142, an exec failure with 127) refuses the build.
-perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-kc" >/dev/null 2>&1 && _kc_rc=0 || _kc_rc=$?
-[ "$_kc_rc" -eq 1 ] || { echo "the signed keychain lock check does not run (exit $_kc_rc, expected its usage exit 1)" >&2; exit 1; }
+# -i: step 4b requires identifier kosmos-kc, so it is named here rather than left to codesign's default.
+# Run it: with no arguments it prints its usage line on stderr and exits 1. Exit 1 is also every other failure of this
+# helper, so the usage line is required too: together they show the signed binary reached its own code. Anything else
+# (a crash, a load failure, a hang the alarm ends with 142, an exec failure with 127) refuses the build.
+_kc_err="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-kc" 2>&1 >/dev/null)" && _kc_rc=0 || _kc_rc=$?
+{ [ "$_kc_rc" -eq 1 ] && case "$_kc_err" in "usage: kosmos-kc"*) true ;; *) false ;; esac; } || { echo "the signed keychain lock check does not run (exit $_kc_rc, expected its usage exit 1 and its usage line)" >&2; exit 1; }
 _kc_sha="$(shasum -a 256 "$STAGE/app/bin/kosmos-kc" | awk '{print $1}')"
 echo "==> keychain lock check: kosmos-kc signed $_kc_sha"
 

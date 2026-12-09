@@ -34,18 +34,15 @@ test('#731: every bin/ file the engine resolves beside itself is copied into app
   /* Shipped means it lands in app/bin under that name, from wherever the
      build sources it: `cp ".../<name>" "$STAGE/app/bin/"` (the repo's bin/)
      or `cp "$SOMETHING" "$STAGE/app/bin/<name>"` (kosmos-tunnel, built
-     elsewhere and staged by name). */
+     elsewhere and staged by name), or compiled straight there:
+     `-o "$STAGE/app/bin/<name>"` (kosmos-kc, kosmos#10228). */
   const q = (n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const shipped = (n) => new RegExp('cp "[^"]*/' + q(n) + '" "\\$STAGE/app/bin/"').test(BUILD)
-    || new RegExp('cp "[^"]*" "\\$STAGE/app/bin/' + q(n) + '"').test(BUILD);
+    || new RegExp('cp "[^"]*" "\\$STAGE/app/bin/' + q(n) + '"').test(BUILD)
+    || new RegExp('-o "\\$STAGE/app/bin/' + q(n) + '"').test(BUILD);
   /* Resolved by the engine but NOT shipped yet, on purpose. Each entry names the card that ships it and why a bundle
      without it is safe. The second assert makes the entry come out in the same change that ships the file. */
-  const NOT_YET_SHIPPED = {
-    // The keychain lock check for a listed Antigravity agent. Without it the engine refuses to start a listed agy
-    // agent, with a one-line reason; the list is empty by default, so nobody else is affected. Slice 2c ships it
-    // (compiled, signed and notarised like kosmos-se).
-    'kosmos-kc': 'kosmos#10228 slice 2c',
-  };
+  const NOT_YET_SHIPPED = {};
   for (const [n, card] of Object.entries(NOT_YET_SHIPPED)) {
     assert.ok(needed.includes(n), `${n} is listed as not yet shipped (${card}) but the engine no longer resolves it: take the entry out`);
     assert.ok(!shipped(n), `${n} is now copied by the bundle build (${card}): take it out of NOT_YET_SHIPPED`);
