@@ -55,30 +55,40 @@ function homeWith(name, envFile) {
   return home;
 }
 
-// Runs the supervisor's block for <session> under <home>, then starts a real pane with its PANE_ENV that writes its
-// DISCORD_STATE_DIR (or UNSET) and its argv. Returns { settings, chatArgs, paneState }.
+// The supervisor's own claude launch line (the one with --model), run as written with launch_pane making a real pane on
+// the private server, and CLAUDE a stand-in that writes its DISCORD_STATE_DIR (or UNSET) and its argv, one per line.
+const LAUNCH = (SUP.match(/\n\s+(launch_pane \$\{COMPAT_PREFIX[^\n]*"\$CLAUDE" \$\{MCP_ARGS[^\n]*--model "\$MODEL" \|\| exit 1)\n/) || [, ''])[1];
+const FAKE = path.join(SB, 'fake-claude');
+fs.writeFileSync(FAKE, '#!/bin/sh\nout="$KOSMOS_TEST_OUT"\n{ printf "%s\\n" "${DISCORD_STATE_DIR-UNSET}"; for a in "$@"; do printf "%s\\n" "$a"; done; } > "$out.tmp" && mv "$out.tmp" "$out"\n', { mode: 0o755 });
+
+// Runs the supervisor's block for <session> under <home> (node: the node it runs the shim with), then its launch line.
+// Returns { state, argv, settings, chatArgs }.
 let n = 0;
-function launch(session, home) {
+function launch(session, home, node) {
   const name = `c${++n}`;
   const out = path.join(SB, `${name}.out`);
-  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=()\nSESSION=${JSON.stringify(session)}\n`
-    + `_eng=${JSON.stringify(__dirname)}\nNODE_BIN=${JSON.stringify(process.execPath)}\n${BLOCK}\n`
-    + `printf 'settings=%s\\n' "\${PERM_ARGS[1]:-}"\nprintf 'chat=%s\\n' "\${CHAT_ARGS[*]:-}"\n`
-    + `tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf %s "\${DISCORD_STATE_DIR-UNSET}" > "$1"' x ${JSON.stringify(out)}\n`;
-  const printed = execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, AGENT_WORKFORCE_DATA: DATA } });
-  const get = (k) => (printed.match(new RegExp(`^${k}=(.*)$`, 'm')) || [, ''])[1];
+  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(-e ${JSON.stringify('KOSMOS_TEST_OUT=' + out)})\nSESSION=${JSON.stringify(session)}\n`
+    + `_eng=${JSON.stringify(__dirname)}\nNODE_BIN=${JSON.stringify(node || process.execPath)}\nCOMPAT_PREFIX=()\nMCP_ARGS=()\nCLAUDE=${JSON.stringify(FAKE)}\nMODEL=m-1\n`
+    + `launch_pane() { tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} "$@"; }\n${BLOCK}\n${LAUNCH}\n`;
+  execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, AGENT_WORKFORCE_DATA: DATA } });
   const until = Date.now() + 5000;
   while (Date.now() < until) {
-    try { if (fs.existsSync(out)) return { settings: get('settings'), chatArgs: get('chat'), paneState: fs.readFileSync(out, 'utf8') }; } catch { /* not yet */ }
+    if (fs.existsSync(out)) {
+      const lines = fs.readFileSync(out, 'utf8').split('\n').slice(0, -1);
+      const argv = lines.slice(1);
+      const i = argv.indexOf('--settings'); const c = argv.indexOf('--channels');
+      return { state: lines[0], argv, settings: i >= 0 ? argv[i + 1] : '', chatArgs: c >= 0 ? argv.slice(c, c + 2).join(' ') : '' };
+    }
     spawnSync('/bin/sleep', ['0.1']);
   }
-  assert.fail(`the pane ${name} never wrote its DISCORD_STATE_DIR`);
+  assert.fail(`the pane ${name} never wrote what it got`);
 }
 const plugins = (file) => JSON.parse(fs.readFileSync(file, 'utf8')).enabledPlugins || {};
 const hasHook = (file) => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')).hooks || {}).includes(perm.MARKER);
 
 test('the supervisor still carries the block this file runs', () => {
   assert.ok(BLOCK.includes('agent-chat-config.js') && BLOCK.includes('DISCORD_STATE_DIR='), 'the chat block is gone from the supervisor');
+  assert.ok(LAUNCH, 'the claude launch line with --model is not where this test expects it');
   const launches = SUP.split('\n').filter((l) => /launch_pane .*"\$CLAUDE" \$\{MCP_ARGS/.test(l));
   assert.equal(launches.length, 2, 'the two claude launch lines are not where this test expects them');
   for (const l of launches) assert.ok(l.indexOf('CHAT_ARGS') > 0 && l.indexOf('CHAT_ARGS') < l.indexOf('--dangerously-skip-permissions'), l);
@@ -88,20 +98,24 @@ test('CONTROL: the private server\'s own environment names another bot\'s folder
   assert.equal(priv(['show-environment', '-g', 'DISCORD_STATE_DIR']).stdout.trim(), 'DISCORD_STATE_DIR=' + LEAK);
 });
 
-test('an agent with its own chat folder: that folder in its pane, --channels, and the plugin not turned off', { skip: SKIP }, () => {
+test('an agent with its own chat folder: that folder in its pane, --channels, and the plugin turned on', { skip: SKIP }, () => {
   const home = homeWith('leo', true);
   const r = launch('leo', home);
-  assert.equal(r.paneState, path.join(home, '.claude', 'channels', 'discord-leo'));
+  assert.equal(r.state, path.join(home, '.claude', 'channels', 'discord-leo'));
   assert.equal(r.chatArgs, '--channels ' + chat.CHANNELS);
-  assert.equal(r.settings, perm.settingsPath(), 'not the shared permission file');
-  assert.equal(plugins(r.settings)[chat.PLUGIN], undefined, 'the shared file turns the plugin off');
+  assert.equal(r.settings, chat.agentSettingsPath('leo'));
+  assert.equal(plugins(r.settings)[chat.PLUGIN], true, 'the plugin is not turned on whatever the account says');
+  assert.ok(hasHook(r.settings), 'the agent\'s file dropped the permission hook');
+  // Both before the autonomy flag, in the command the pane really ran.
+  assert.ok(r.argv.indexOf('--channels') < r.argv.indexOf('--dangerously-skip-permissions') && r.argv.indexOf('--settings') >= 0, r.argv.join(' '));
+  assert.deepEqual(r.argv.slice(-3), ['--dangerously-skip-permissions', '--model', 'm-1']);
 });
 
 test('an agent with no chat folder: the plugin off, no --channels, and no folder in its pane (not the server\'s)', { skip: SKIP }, () => {
   const r = launch('echo', homeWith(null));
-  assert.equal(r.paneState, '', 'the pane got a chat folder');
+  assert.equal(r.state, '', 'the pane got a chat folder');
   assert.equal(r.chatArgs, '');
-  assert.equal(r.settings, chat.offSettingsPath('echo'));
+  assert.equal(r.settings, chat.agentSettingsPath('echo'));
   assert.equal(plugins(r.settings)[chat.PLUGIN], false);
   assert.ok(hasHook(r.settings), 'the plugin-off file dropped the permission hook');
 });
@@ -111,7 +125,7 @@ test('a chat folder with no .env (no bot token) counts as none, and another agen
   assert.equal(r.chatArgs, '');
   assert.equal(plugins(r.settings)[chat.PLUGIN], false);
   const other = launch('april', homeWith('leo', true));
-  assert.equal(other.paneState, '');
+  assert.equal(other.state, '');
   assert.equal(plugins(other.settings)[chat.PLUGIN], false);
 });
 
@@ -121,7 +135,7 @@ test('the same answer on every launch, from the folder alone: a second launch, a
   const d = path.join(home, '.claude', 'channels', 'discord-mona');
   fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, '.env'), 'x\n');
   const on = launch('mona', home);
-  assert.equal(on.paneState, d);
+  assert.equal(on.state, d);
   assert.equal(on.chatArgs, '--channels ' + chat.CHANNELS);
   fs.rmSync(path.join(d, '.env'));
   assert.equal(launch('mona', home).chatArgs, '');
@@ -132,4 +146,11 @@ test('a name that is not a plain agent name gets no folder and no file of its ow
   const r = chat.launchFor({ session: '../x', home: SB, node: process.execPath });
   assert.equal(r.settings, perm.settingsPath());
   assert.equal(r.channels, false);
+});
+
+test('the shim cannot run (its node fails): no --settings and no --channels, and still no folder reaches the pane', { skip: SKIP }, () => {
+  const r = launch('leo', homeWith('leo', true), '/usr/bin/false');
+  assert.equal(r.settings, '');
+  assert.equal(r.chatArgs, '');
+  assert.equal(r.state, '', 'the server\'s folder reached the pane');
 });
