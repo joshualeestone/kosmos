@@ -29428,8 +29428,9 @@ function macNoticeAgentOf(target) {
    itself (ringNewMessages: a room at "all", not the open one). */
 function macNoticeListRings(f) {
   if (!soundMasterOn() || soundIsQuietedByDnd()) return false;
+  if (f.projectId && !projectSoundOn(f.projectId)) return false;   // that project's own sound switch, for every kind
   if (f.kind !== 'posted') return true;
-  if (!f.projectId || !projectSoundOn(f.projectId)) return false;
+  if (!f.projectId) return false;
   const p = pjById(f.projectId);
   const shown = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
   // The same pauses as the projects poll's own (its setInterval): window hidden, panel hidden, adding, confirming.
@@ -29565,8 +29566,11 @@ function macNoticeOpenPending() {
   const p = MAC_NOTICE.pendingOpen;
   if (!p) return;
   if (Date.now() - p.at > 60000) { MAC_NOTICE.pendingOpen = null; return; }
-  if (p.session.startsWith('project:') ? PJ_LOADED_ONCE && (!p.reread || p.read === true)
-    : (/^(needs|ready):./.test(p.session) ? !!macNoticeAgentOf(p.session) : LAST.some((x) => x && x.sessionName === p.session))) kosmosOpenFromNotice(p.session);
+  // Whether what the held click waits for has arrived: the projects (and its own extra read), or the agent in the roster.
+  const ready = p.session.startsWith('project:') ? PJ_LOADED_ONCE && (!p.reread || p.read === true)
+    : /^(needs|ready):./.test(p.session) ? !!macNoticeAgentOf(p.session)
+      : LAST.some((x) => x && x.sessionName === p.session);
+  if (ready) kosmosOpenFromNotice(p.session);
 }
 
 async function tick() {

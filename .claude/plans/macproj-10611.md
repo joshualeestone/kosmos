@@ -24,8 +24,7 @@ must not break the coordinator's deferred needs-you email (#7794).
    recorded once the phone send passes every gate in happened() and the cooldown (a send held for the icon number
    or a Mac checks some gates again and can still drop the push; the Mac notice then shows alone, accepted), each `{ id, kind, agent,
    session, projectId, at }`, never words. Kept 10 minutes, at most 50.
-2. Board: the status poll the page already reads carries that list (`macNotices`), only to a request from the Mac app?
-   Decided in build: only the Mac app's own poll gets the list (?macnotice= and the page's own fetch), added to the
+2. Board: the status poll the page already reads carries that list (`macNotices`). Only the Mac app's own poll gets it (?macnotice= and the page's own fetch), added to the
    status body's text after the sibling filter. Names and ids only.
 3. Page: `macNoticeTell` also walks `macNotices`: the first reading after a load only records ids; each later new id
    posts {kind, session: target, agent, open, ring}. Target: posted -> "project:<projectId>"; needs_you ->
@@ -99,3 +98,10 @@ project target opens the room. Each guard perturbed.
 ## Review round 9: accepted, not changed
 - A post that rang through the Mac notice while Projects was hidden can pop again in the page when Projects next loads
   (ringNewMessages sees the same rise). A first projects read that fails leaves a held project click to expire at 60 s.
+
+## Review round 10 decisions
+- A project's own sound switch silences that project's needs-you and ready sounds too, not only its posts.
+- Deferred: a push older than 10 minutes when the page next reads (a Mac asleep) shows no notice; the phone had it and
+  it is stale by then. A repeated id after expiry: no sender reuses one within 10 minutes.
+- Deferred (same as round 2): Sec-Fetch-Site can be sent by a local agent by hand; the list is names and ids only, the
+  same posture as /api/mac-notice/shown.

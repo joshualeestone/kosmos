@@ -108,6 +108,9 @@ test('#10611: needs-you and ready ring (nothing in the page does), under the Sou
   assert.deepEqual(ringOf({}), [true, true]);
   assert.deepEqual(ringOf({ sound: false }), [false, false], 'Sounds off');
   assert.deepEqual(ringOf({ dnd: true }), [false, false], 'Do Not Disturb');
+  const inProject = [{ ...ASK, projectId: 'p-spring' }, { ...READY, projectId: 'p-spring' }];
+  assert.deepEqual(tellWith(new Set(), inProject, { roomSound: false }).sent.map((m) => m.ring), [false, false], 'their project\'s own sound off');
+  assert.deepEqual(tellWith(new Set(), inProject).sent.map((m) => m.ring), [true, true], 'CONTROL: its sound on');
 });
 
 test('#10611: a post is silent only where the page\'s projects poll runs and rings it itself', () => {
