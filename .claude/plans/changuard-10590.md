@@ -19,10 +19,15 @@ folder (the per-agent --settings copies), not the plugin's state folder.
 folder, and no per-agent `discord-` rule is. Removing the one guard line reds it (measured); restored, green. Every test
 file that names setup-assistant, agentchat or guardTokenOnly (55 files): 1,386 pass, 0 fail.
 
-**Cost, said:** a token-only agent can no longer edit its OWN `access.json` or `.env` with its file tools or shell.
-Its chat plugin still can (measured on the card: the plugin server runs outside the sandbox), so pairing keeps working;
-a person or an unrestricted agent edits them otherwise.
+**Cost, said:** a token-only agent can no longer write its own chat state with its file tools or shell, and that
+includes APPROVING a pairing: the plugin's `/discord:access` skill approves with the agent's own Write tool
+(`access.json` and `approved/<id>`), and `/discord:configure` writes `.env` the same way; both are now refused. The
+plugin server itself still records a pending request, because it runs outside the sandbox. So a token-only agent can
+receive a pairing request but a person or an unrestricted agent approves it. Accepted: approving a new identity into a
+bot is the kind of write this guard exists to keep from a restricted agent.
 
-**Not covered:** the chat plugin server itself is not sandboxed (measured on the card), so a token-only agent that can
+**Not covered:** a `discord-<name>` entry that is a LINK to a folder outside `channels` (config folders are denied,
+never scanned, and the sandbox matches resolved paths); none exists today, and a token-only agent cannot make one
+inside the denied folder. The chat plugin server itself is not sandboxed (measured on the card), so a token-only agent that can
 make its own plugin write elsewhere is outside this guard. Windows: `launchPathDirs` returns nothing covered there
 yet (named as not whole), as before.

@@ -276,6 +276,9 @@ test('#5516 review 3: a PATH entry not created yet is resolved through a symlink
 
 test('#5516 review 3 (W3b): the folders of the programs the supervisor starts by absolute path are covered too', { skip: POSIX_GUARD }, () => {
   const dir = agentDir('lp-own');
+  // kosmos#10590: the chat plugin's folder exists before the guard runs, holding another agent's bot folder.
+  const channels = path.join(process.env.AGENT_WORKFORCE_HOME, '.claude', 'channels');
+  fs.mkdirSync(path.join(channels, 'discord-another-agent'), { recursive: true });
   const r = setup.guardTokenOnlyFolder(dir, 'lp-own', { ...BASE, panePath: '/usr/bin', ownProgramDirs: undefined, launchFiles: undefined, launchConfigDirs: undefined });
   assert.deepEqual(r, { ok: true });
   const s = readSettings(dir);
@@ -297,12 +300,11 @@ test('#5516 review 3 (W3b): the folders of the programs the supervisor starts by
   assert.ok(s.sandbox.filesystem.denyWrite.includes(realOrLeafT(chatDir)), 'no denyWrite for the agent chat settings folder');
   assert.ok(s.permissions.deny.includes(`Edit(${ruleAbs(realOrLeafT(chatDir))}/**)`), 'no Edit deny for the agent chat settings folder');
   // kosmos#10590: and the chat plugin's folder of every bot's state (another agent's discord-<name> included), whole.
-  const channels = path.join(process.env.AGENT_WORKFORCE_HOME, '.claude', 'channels');
-  fs.mkdirSync(path.join(channels, 'discord-another-agent'), { recursive: true });   // made, so its real spelling is known
   assert.ok(s.sandbox.filesystem.denyWrite.includes(realOr(channels)), 'no denyWrite for the chat bots folder');
   assert.ok(s.permissions.deny.includes(`Edit(${ruleAbs(realOr(channels))}/**)`), 'no Edit deny for the chat bots folder');
-  // Whole, not one agent's: a sibling agent's folder falls under the same rule.
-  assert.equal(s.permissions.deny.some((x) => x.includes('discord-')), false, 'a per-agent rule was written instead of the whole folder');
+  // Whole, not one agent's: another agent's folder sits under the denied folder.
+  const sibling = realOr(path.join(channels, 'discord-another-agent'));
+  assert.ok(s.sandbox.filesystem.denyWrite.some((d) => sibling.startsWith(d + path.sep)), 'another agent\'s chat folder is not under a denied folder');
 });
 
 test('#5516 review 5: a PATH folder reached through a link is named both ways in the file-tool rules', { skip: POSIX_GUARD }, () => {
