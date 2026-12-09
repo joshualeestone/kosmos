@@ -1458,7 +1458,7 @@ async function macNoticeBoxShot(page, st) {
     if (state !== 'old') handlers.kosmosNotify = { postMessage(m) { if (m && m.ask === 'setting') answer(); } };
     window.webkit = { messageHandlers: handlers };
   }, st);
-  await at(page, '?tab=settings&sec=mac');
+  await at(page, '?tab=settings&sec=notify');   // kosmos#10618: the box moved to Notifications
   await page.waitForSelector('#mn-box:not([hidden])', { timeout: 8000 });
   await page.waitForSelector(st === 'denied' ? '#mn-refused:not([hidden])' : '#mn-state:not([hidden])', { timeout: 5000 });
   await page.evaluate(() => document.getElementById('mn-box').scrollIntoView({ block: 'start' }));
@@ -3024,7 +3024,7 @@ const SCREENS = [
     const st = { available: true, on: true, connected: true,
       kinds: { needsYou: true, replied: false, postedMention: true, ready: true, postedRoom: false } };
     await page.route('**/api/phone-notify', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(st) }).catch(() => {}));
-    await at(page, '?tab=settings&sec=mac');
+    await at(page, '?tab=settings&sec=notify');   // kosmos#10618: the box moved to Notifications
     await page.waitForFunction(() => { const b = document.getElementById('phone-notify-kinds'); return !!b && !b.hidden; }, null, { timeout: 8000 });
     await page.evaluate(() => { const s = document.getElementById('phone-notify'); if (s) s.scrollIntoView({ block: 'start' }); });
   } },

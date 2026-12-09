@@ -67,7 +67,7 @@ test('the nav is in the ruled order, only You shows before a click, and the two 
      obeyed. ⚠️ The POSITION within the nav is mine and carries no ruling: it sits
      with the other machine-wide, non-account sections. Moving it costs one line
      here and one in the page; the SHAPE is the part with a decision behind it. */
-  assert.deepEqual(gos, ['you', 'accounts', 'connect', 'gskills', 'policy', 'mac', 'automation', 'usage', 'text', 'updates', 'plus', 'advanced']); // AI policy after Global Skills (#479); Automation after Mac, both machine-wide (#1724); 'talking' removed and folded into Automation (#2054); Styles removed entirely (#2618, the tab/consolidated flipper covers it)
+  assert.deepEqual(gos, ['you', 'accounts', 'connect', 'gskills', 'policy', 'mac', 'notify', 'automation', 'usage', 'text', 'updates', 'plus', 'advanced']); // kosmos#10618: Notifications after Computer; // AI policy after Global Skills (#479); Automation after Mac, both machine-wide (#1724); 'talking' removed and folded into Automation (#2054); Styles removed entirely (#2618, the tab/consolidated flipper covers it)
   const secs = [...BODY.matchAll(/<section class="dsec" id="s-sec-[a-z]+" data-sec="([a-z]+)"[^>]*?( hidden)?>/g)]
     .map((m) => ({ key: m[1], hidden: !!m[2] }));
   assert.deepEqual(secs.map((s) => s.key), gos, 'the sections are not in the order the nav lists them');
@@ -83,7 +83,7 @@ test('the nav is in the ruled order, only You shows before a click, and the two 
 // report (#2037) is block 4. #2619 (Josh review) adds two more automations:
 // Recommender (block 5, with its three irreversible-consequence guards) and
 // Assigner (block 6).
-test('#2054/#3138/#2619/#4288: Automation holds Auto-save, Prompter, Agent Communication, Daily report, Community, Recommender, Assigner in order (Sounds moved to This computer), and Agents Talking is no longer its own tab', () => {
+test('#2054/#3138/#2619/#4288: Automation holds Auto-save, Prompter, Agent Communication, Daily report, Community, Recommender, Assigner in order (Sounds moved to This computer, then Notifications), and Agents Talking is no longer its own tab', () => {
   const at = BODY.indexOf('id="s-sec-automation"');
   assert.ok(at > -1, 'the Automation section is gone');
   const end = BODY.indexOf('<section class="dsec"', at + 1);
@@ -144,14 +144,18 @@ test('#2054/#3138/#2619/#4288: Automation holds Auto-save, Prompter, Agent Commu
     assert.match(sec, new RegExp('<label[^>]*\\bfor="' + g + '"'),
       '#2619: the guard checkbox ' + g + ' needs an explicit <label for="' + g + '"> so it has an accessible name (named-controls CI check)');
   }
-  // #3138: Sounds is now LAST in the This computer (mac) section.
-  const macAt = BODY.indexOf('id="s-sec-mac"');
-  const macEnd = BODY.indexOf('<section class="dsec"', macAt + 1);
-  const macSec = BODY.slice(macAt, macEnd > macAt ? macEnd : undefined);
-  const macHeadings = [...macSec.matchAll(/<h3 class="dlab">([^<]+)<\/h3>/g)].map((m) => m[1]);
-  assert.ok(macHeadings.includes('Sounds'), '#3138: Sounds must be in the This computer section now');
-  assert.equal(macHeadings[macHeadings.length - 1], 'Sounds', '#3138: Sounds must be LAST in the This computer section');
-  assert.ok(macSec.includes('id="snd-toggle"'), '#3138: the snd-toggle moved with its block into This computer');
+  // #3138: Sounds is LAST in its section. kosmos#10618 (Josh 12-09: every notification choice in one section) moved it,
+  // with the other notification boxes, from Computer to Notifications; it is still a setting of this device.
+  const secOf = (id) => { const at = BODY.indexOf('id="s-sec-' + id + '"'); const end = BODY.indexOf('<section class="dsec"', at + 1); return BODY.slice(at, end > at ? end : undefined); };
+  const headsOf = (sec) => [...sec.matchAll(/<h3 class="dlab">([^<]+)<\/h3>/g)].map((m) => m[1]);
+  const notifySec = secOf('notify'), macSec = secOf('mac');
+  const notifyHeadings = headsOf(notifySec);
+  assert.deepEqual(notifyHeadings, ['Notifications on this computer', 'Phone notifications', 'Projects', 'App icon', 'Sounds'],
+    'kosmos#10618: the Notifications section holds the notification boxes in this order, Sounds last (#3138)');
+  assert.ok(notifySec.includes('id="snd-toggle"') && notifySec.includes('id="mn-box"') && notifySec.includes('id="phone-notify"') && notifySec.includes('id="wb-toggle"'),
+    'kosmos#10618: the boxes moved with their ids');
+  for (const h of ['Sounds', 'App icon', 'Phone notifications', 'Notifications on this computer']) assert.ok(!headsOf(macSec).includes(h), 'kosmos#10618: ' + h + ' is still in Computer as well');
+  assert.ok(headsOf(macSec).includes('Your day'), 'control: Computer still holds its own boxes');
   // The tab and its section are deleted, not merely hidden.
   assert.doesNotMatch(BODY, /data-go="talking"/, 'the Agents Talking nav pill survives');
   assert.doesNotMatch(BODY, /id="s-sec-talking"/, 'the Agents Talking section survives');

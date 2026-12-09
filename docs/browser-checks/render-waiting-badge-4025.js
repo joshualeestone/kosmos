@@ -59,7 +59,7 @@ const look = () => {
     msg: document.getElementById('wb-note').textContent, posts: window.__posts.slice() };
 };
 const reveal = () => {
-  for (const id of ['s-sec-mac']) {
+  for (const id of ['s-sec-notify']) {   // kosmos#10618: the App icon box moved from Computer to Notifications
     const sec = document.getElementById(id);
     if (sec) sec.hidden = false;
     for (let n = sec; n; n = n.parentElement) { if (n.hidden) n.hidden = false; if (getComputedStyle(n).display === 'none') n.style.display = 'block'; }

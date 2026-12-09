@@ -19789,6 +19789,7 @@ window.kosmosMeasureScrollbarWidth();
     <button type="button" data-go="policy" aria-controls="s-sec-policy">AI Policies</button>
     <!-- #3758 (Josh 2026-09-25 11:07): "i think we should relable "This Computer" in settings to just "Computer"." -->
     <button type="button" data-go="mac" aria-controls="s-sec-mac">Computer</button>
+    <button type="button" data-go="notify" aria-controls="s-sec-notify">Notifications</button>
     <button type="button" data-go="automation" aria-controls="s-sec-automation">Automation</button>
     <button type="button" data-go="usage" aria-controls="s-sec-usage">Token Usage</button>
     <button type="button" data-go="text" aria-controls="s-sec-text">Text Size</button>
@@ -20395,6 +20396,42 @@ window.kosmosMeasureScrollbarWidth();
         stops, nothing else. Kosmos only does what you asked an agent to do.
       </p>
     </section>
+    <!-- kosmos#9944: the Your day band on the Tasks screen, switchable. Kept on the board, as the app icon switch is, and
+         painted the same way: hidden until the setting has loaded, then only what the board holds. -->
+    <section class="dbox">
+      <h3 class="dlab">Your day</h3>
+      <div class="setrow" id="yd-row" style="margin-top:14px;">
+        <div><b>Show Your day on the Tasks screen</b>
+          <p class="dhint" style="margin:2px 0 0;">A short list of what finished today and what is waiting on you, at the top of Tasks. On by default.</p></div>
+        <button class="toggle" id="yd-toggle" role="switch" aria-label="Show Your day on the Tasks screen" hidden><i></i></button>
+      </div>
+      <p class="dhint" id="yd-note" role="status" tabindex="-1"></p>
+    </section>
+  </section>
+  <!-- kosmos#10618 (Josh 12-09 16:22: "a section in Kosmos settings to show notifications"): every notification choice
+       in one place. The boxes came from Computer with their ids unchanged, so their painters are untouched. -->
+  <section class="dsec" id="s-sec-notify" data-sec="notify" tabindex="-1" aria-label="Notifications" hidden>
+    <!-- kosmos#9827: the Mac app's own notification for a message. Kept in the app, not on the board: it is about THIS
+         Mac (a laptop viewing another computer's board has its own switch). Shown only inside the Mac app (the
+         kosmosNotify handler), and the switch stays hidden until the app has said where it stands (macNoticePaint). -->
+    <section class="dbox" id="mn-box" data-win-hide data-linux-hide hidden>
+      <h3 class="dlab">Notifications on this computer</h3>
+      <div class="setrow" id="mn-row" style="margin-top:14px;">
+        <div><b>Notify me on this computer when an agent messages me, posts in a project or needs me</b>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification for an agent's message and, while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work it sends there. Clicking one opens that conversation or project here. None while you are reading it. Sounds follow the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
+          <p class="dhint" style="margin:6px 0 0;">If you also get the same notification from your iPhone on this computer, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
+        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me, posts in a project or needs me" aria-describedby="mn-refused" hidden><i></i></button>
+      </div>
+      <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
+      <!-- kosmos#9827 (Josh 12-05: never asked, and nothing in Settings showed where things stood): which state this Mac
+           is in, and the one button that helps (macNoticeStatePaint). -->
+      <p class="dhint" id="mn-state" role="status" style="margin:8px 0 0;" hidden></p>
+      <div class="frow" id="mn-actions" style="margin-top:8px;" hidden>
+        <button class="btn" id="mn-ask" type="button" hidden>Ask macOS now</button>
+        <button class="btn" id="mn-open" type="button" hidden>Open System Settings</button>
+        <button class="btn" id="mn-test" type="button" hidden>Send me a test notification</button>
+      </div>
+    </section>
     <!-- #718: Phone notifications. A setting of THIS COMPUTER (engine/phonenotify.js,
          /api/phone-notify), on by default once connected to Kosmos+ unless the
          person turned it off (#6488): while off nothing about agents leaves it.
@@ -20446,17 +20483,15 @@ window.kosmosMeasureScrollbarWidth();
         <p class="dhint" id="pn-kind-err-postedRoom" role="status" style="margin:0;"></p>
       </div>
     </section>
-    <!-- #2436 (Josh, 2026-09-07): the master on/off for the #2407 new-message sound.
-         #3138 (Josh, 6.68): MOVED here to This computer (from Automations), LAST in the
-         section -- whether YOU hear the pop is a property of this machine, so it belongs
-         with the other per-device controls, not with the board-read Automation switches.
-         🔑 A PER-VIEWER PREFERENCE, NOT A SERVER SETTING. It lives in localStorage
-         (soundMasterOn), so the toggle shows its known state immediately rather than hiding
-         until a status read (paintSwitch is called with a real boolean, never null).
-         When OFF, no pop plays on ANY project regardless of the per-project toggles; when
-         ON, the per-project toggles govern each project as they do today. On by default
-         (Josh chose the sound); the static markup starts ON and paintSettings confirms it
-         from storage, so there is no flash. Copy is Mona Lisa's (the card). -->
+    <!-- kosmos#10618: what each project tells you about (#7210's All / Mentions only / Muted), listed here so every
+         notification choice can be found in one place. The choice itself stays in each project's own settings, so there
+         is one control per choice; each row opens it. Painted from the project list (notifyProjectsPaint). -->
+    <section class="dbox" id="ns-projects">
+      <h3 class="dlab">Projects</h3>
+      <p class="dhint" style="margin:6px 0 0;">Each project can notify you about every post, only posts that name you, or nothing. Choose on the project's settings.</p>
+      <div id="ns-projects-rows" style="margin-top:8px;"></div>
+      <p class="dhint" id="ns-projects-msg" role="status" style="margin:8px 0 0;"></p>
+    </section>
     <!-- #4025: the waiting count on the app icon (#3996), switchable. Kept on the board, not in this
          browser, because the app reads the count from the board even with no page open. Ships hidden
          and unclickable until the setting has loaded (paintSwitch), the auto-handoff pattern. Above
@@ -20470,38 +20505,17 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <p class="dhint" id="wb-note" role="status" tabindex="-1"></p>
     </section>
-    <!-- kosmos#9944: the Your day band on the Tasks screen, switchable. Kept on the board, as the app icon switch is, and
-         painted the same way: hidden until the setting has loaded, then only what the board holds. -->
-    <section class="dbox">
-      <h3 class="dlab">Your day</h3>
-      <div class="setrow" id="yd-row" style="margin-top:14px;">
-        <div><b>Show Your day on the Tasks screen</b>
-          <p class="dhint" style="margin:2px 0 0;">A short list of what finished today and what is waiting on you, at the top of Tasks. On by default.</p></div>
-        <button class="toggle" id="yd-toggle" role="switch" aria-label="Show Your day on the Tasks screen" hidden><i></i></button>
-      </div>
-      <p class="dhint" id="yd-note" role="status" tabindex="-1"></p>
-    </section>
-    <!-- kosmos#9827: the Mac app's own notification for a message. Kept in the app, not on the board: it is about THIS
-         Mac (a laptop viewing another computer's board has its own switch). Shown only inside the Mac app (the
-         kosmosNotify handler), and the switch stays hidden until the app has said where it stands (macNoticePaint). -->
-    <section class="dbox" id="mn-box" data-win-hide data-linux-hide hidden>
-      <h3 class="dlab">Notifications on this computer</h3>
-      <div class="setrow" id="mn-row" style="margin-top:14px;">
-        <div><b>Notify me on this computer when an agent messages me, posts in a project or needs me</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos shows a notification for an agent's message and, while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work it sends there. Clicking one opens that conversation or project here. None while you are reading it. Sounds follow the Sounds switch below. On by default. Turning it off stops them at once; turned back on, they keep full pace with the window closed from the next time Kosmos starts.</p>
-          <p class="dhint" style="margin:6px 0 0;">If you also get the same notification from your iPhone on this computer, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
-        <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me, posts in a project or needs me" aria-describedby="mn-refused" hidden><i></i></button>
-      </div>
-      <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
-      <!-- kosmos#9827 (Josh 12-05: never asked, and nothing in Settings showed where things stood): which state this Mac
-           is in, and the one button that helps (macNoticeStatePaint). -->
-      <p class="dhint" id="mn-state" role="status" style="margin:8px 0 0;" hidden></p>
-      <div class="frow" id="mn-actions" style="margin-top:8px;" hidden>
-        <button class="btn" id="mn-ask" type="button" hidden>Ask macOS now</button>
-        <button class="btn" id="mn-open" type="button" hidden>Open System Settings</button>
-        <button class="btn" id="mn-test" type="button" hidden>Send me a test notification</button>
-      </div>
-    </section>
+    <!-- #2436 (Josh, 2026-09-07): the master on/off for the #2407 new-message sound.
+         #3138 (Josh, 6.68): MOVED here to This computer (from Automations), LAST in the
+         section -- whether YOU hear the pop is a property of this machine, so it belongs
+         with the other per-device controls, not with the board-read Automation switches.
+         🔑 A PER-VIEWER PREFERENCE, NOT A SERVER SETTING. It lives in localStorage
+         (soundMasterOn), so the toggle shows its known state immediately rather than hiding
+         until a status read (paintSwitch is called with a real boolean, never null).
+         When OFF, no pop plays on ANY project regardless of the per-project toggles; when
+         ON, the per-project toggles govern each project as they do today. On by default
+         (Josh chose the sound); the static markup starts ON and paintSettings confirms it
+         from storage, so there is no flash. Copy is Mona Lisa's (the card). -->
     <section class="dbox">
       <h3 class="dlab">Sounds</h3>
       <div class="setrow" id="snd-row" style="margin-top:14px;">
@@ -51503,7 +51517,7 @@ document.getElementById('d-nav').addEventListener('click', (e) => {
    #2054: 'talking' removed -- the "Agents Talking" tab is deleted and its one
    block moved into 'automation'. A leftover 'talking' here would keep a dead
    section key reachable by URL that no nav pill points at. */
-const SETTINGS_SECTIONS = ['you', 'accounts', 'connect', 'gskills', 'policy', 'mac', 'automation', 'usage', 'text', 'updates', 'plus', 'advanced'];
+const SETTINGS_SECTIONS = ['you', 'accounts', 'connect', 'gskills', 'policy', 'mac', 'notify', 'automation', 'usage', 'text', 'updates', 'plus', 'advanced'];
 /* #718 mobile: on a phone the Settings nav is one sideways-scrolling row, so the current pill
    is centred in it. Horizontal only (scrollLeft), so the page never jumps vertically. A no-op
    while the nav does not overflow, including while Settings is hidden, so it also runs when
@@ -51521,6 +51535,53 @@ function centreSettingsPill() {
     if (!document.getElementById('panel-settings').hidden) centreSettingsPill();
   });
 }
+/* kosmos#10618: Settings, Notifications, Projects: each project and what it tells you about (#7210), every row opening
+   that project's settings, where the choice is made (one control per choice). Read on arrival: the project list is a
+   fetch (loadProjects), and a person who never opened Projects has none loaded. Built with text nodes, never markup,
+   because a project's name is the person's own words. */
+const NS_LEVEL_WORDS = { all: 'Every post', mentions: 'Only posts that name you', muted: 'Nothing' };
+async function notifyProjectsKick() {
+  let ok = true;
+  try { ok = (await loadProjects()) !== false; } catch { ok = false; }
+  notifyProjectsPaint(ok);
+}
+function notifyProjectsPaint(readOk) {
+  const rows = document.getElementById('ns-projects-rows');
+  const msg = document.getElementById('ns-projects-msg');
+  if (!rows || !msg) return;
+  rows.replaceChildren();
+  const list = Array.isArray(PROJECTS) ? PROJECTS.filter((p) => p && p.id) : [];
+  if (!list.length) {
+    msg.textContent = readOk === false ? 'Your projects could not be read just now. Open this again in a moment.' : 'You are not on a project yet.';
+    return;
+  }
+  msg.textContent = readOk === false ? 'This list may be out of date: your projects could not be read just now.' : '';
+  for (const p of list) {
+    const name = String(p.name || 'Untitled project');
+    const row = document.createElement('div'); row.className = 'setrow'; row.style.marginTop = '8px';
+    const left = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = name;
+    const lvl = document.createElement('p'); lvl.className = 'dhint'; lvl.style.margin = '2px 0 0';
+    lvl.textContent = NS_LEVEL_WORDS[pjNotifyLevel(p)];
+    left.append(b, lvl);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn';
+    btn.dataset.nsProject = p.id; btn.textContent = 'Change';
+    btn.setAttribute('aria-label', 'Change notifications for ' + name);
+    row.append(left, btn);
+    rows.append(row);
+  }
+}
+document.getElementById('ns-projects-rows').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-ns-project]');
+  if (!btn) return;
+  const id = btn.dataset.nsProject;
+  if (!pjById(id)) { document.getElementById('ns-projects-msg').textContent = 'That project is no longer on your list.'; return; }
+  showTab('projects');
+  openProject(id);
+  document.getElementById('pj-settings-link').click();
+  const field = document.getElementById('pjs-notify');
+  if (field) { field.scrollIntoView({ block: 'center' }); const on = field.querySelector('[aria-checked="true"]'); if (on) on.focus(); }
+});
 function settingsGo(section, opts) {
   if (!SETTINGS_SECTIONS.includes(section)) section = 'you';
   SETTINGS_SEC = section;
@@ -51548,6 +51609,7 @@ function settingsGo(section, opts) {
      this section stays the one on screen -- gated there, not here, so a
      hidden Plus section still costs nobody a fetch. */
   if (section === 'plus') paintPlus();
+  if (section === 'notify' && typeof notifyProjectsKick === 'function') notifyProjectsKick();   // kosmos#10618: the project list, read on arrival
   if (section === 'you' && typeof blockedPaint === 'function') blockedPaint();   // #8631: the Blocked list, read on arrival
   if (section === 'accounts' && typeof aoKick === 'function') aoKick();   // #6178: the other computers' accounts, read on arrival
   /* #6176: the five-hour timer stops while the accounts list is hidden, and moving between sections does not repaint
