@@ -16,6 +16,7 @@ On a board whose resident memory is 1 GiB or more, Settings, Computer, "Keeping 
 - **Threshold, 1024 MiB resident:** a fresh board is 110 to 140 MiB; the fleet's busiest board on 0.8.54 ran 391 to
   607 MiB over a day (#10381); the 0.8.51 board macOS called out of application memory held 5.4 GiB.
 - **Source:** each status poll's boardMemory (#10380 slice 1), painted in tick() beside LAST_AT, so no new request.
+  The size is the larger of rss and the macOS footprint (added in review 1, see below).
 - **Words:** the fact only, and "more than it usually needs". No advice: "quit Kosmos and reopen" is not true on a Mac,
   where launchd keeps the board running, and the Restart Kosmos action belongs to the update flow.
 
@@ -28,3 +29,16 @@ Josh asking for it on the main view, or a second report of macOS's memory warnin
   and dark; the threshold both sides (1023 hidden, 1024 shown as 1.0 GB); and controls for the real small board and a
   board that does not say. On main's page the element does not exist, and every new arm requires it.
 - The 523 web.* and browser-checks root tests: all pass. Surface gate: passes.
+
+#### Iteration 1 (Opus, blind, whole branch)
+- [IMPORTANT, taken] The line would have stayed silent in the incident the card is about. On 12-07 rss read 0.4 GiB while
+  macOS's footprint was 5.4 GiB (compressed pages), and no number process.memoryUsage() gives can see that: the heap
+  was about 260 MiB and the rest native. Fix: engine/selfmemory.js reads the process's physical footprint from
+  /usr/bin/footprint -p <own pid> (measured on the fleet board: 474 MB, equal to top's MEM, 0.02 s; peak 1896 MB),
+  at most once a minute, in the background, so read() never waits. It is null until the first answer, after a failed
+  one, and off macOS. read() carries it, the hourly line adds it when known, and the page uses max(rss, footprint).
+  New tests: the minute's cache, a failed read gives null (never stale), a throw is caught, the parser's units, and a
+  real read on a Mac. A browser-check arm for the 12-07 shape (rss 410, footprint 5530: "5.4 GB").
+  server.test.js: boardMemory left UNREAD_ON_PURPOSE (the page reads it now). engine.reachable lists the new seam.
+- Checked and fine: MiB units and the 1023/1024 edge; bad values hide the line; no other board's size reaches it; the
+  cost is one element per poll, textContent compared; sameBox is meaningful.
