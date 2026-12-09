@@ -207,23 +207,24 @@ test('a listed agent whose wall cannot be built starts without it and says why',
       noTool: k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => false }),
       noFolder: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => { throw new Error('gone'); } }),
       built: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }),
+      builtNoHomes: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => '/real' + p, starts: () => '' }),
       nested: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
       lineBreak: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: () => '/Users/a\\nb/Library/Keychains', starts: () => '' }),
-      tried: (() => { const seen = []; k.launchPrefix('a', 'codex', { platform: 'darwin', exists: () => true, realpath: () => '/k', starts: (w) => { seen.push(w); return ''; } }); return seen; })(),
+      tried: (() => { const seen = []; k.launchPrefix('a', 'codex', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: () => '/k', starts: (w) => { seen.push(w); return ''; } }); return seen; })(),
       unlisted: k.launchPrefix('b', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => p }),
       geminiSandboxed: k.launchPrefix('a', 'gemini', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => 'tools.sandbox in /h/.gemini/settings.json' }),
       geminiPlain: k.launchPrefix('a', 'gemini', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => '' }),
       grokIgnoresIt: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '', geminiSandbox: () => 'GEMINI_SANDBOX=true' }),
       noStore: k.launchPrefix('a', 'grok', { platform: 'darwin', exists: () => true, realpath: (p) => { if (p.endsWith('Keychains')) return '/k'; throw new Error('gone'); }, starts: () => '' }),
-      agyReady: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }),
-      agyNoHome: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => { if (p.includes('agent-homes')) throw new Error('gone'); return '/real' + p; }, starts: () => '' }),
-      agyElsewhere: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.includes('agent-homes') ? '/elsewhere/a' : '/real' + p, starts: () => '' }),
-      agyInKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/x' : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
-      agyBadName: (() => { fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', '../a'] })); const r = k.launchPrefix('../a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
+      agyReady: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => '/real' + p, starts: () => '' }),
+      agyNoHome: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => { if (p.includes('agent-homes')) throw new Error('gone'); return '/real' + p; }, starts: () => '' }),
+      agyElsewhere: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => p.includes('agent-homes') ? '/elsewhere/a' : '/real' + p, starts: () => '' }),
+      agyInKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => p.endsWith('Keychains') ? '/x' : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
+      agyBadName: (() => { fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a', '../a'] })); const r = k.launchPrefix('../a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => '/real' + p, starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
       noHomesFolder: (() => { try { k.wordsFor('/k'); return 'no throw'; } catch (e) { return e.name; } })(),
-      agyHoldsKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? path.join('/x/store', 'agent-homes', 'a', 'Library', 'Keychains') : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
-      agyInLogs: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/k' : p.includes('agent-homes') ? path.join('/private/var/db/powerlog/store', 'agent-homes', 'a') : '/private/var/db/powerlog/store', starts: () => '' }),
-      agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
+      agyHoldsKeychains: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => p.endsWith('Keychains') ? path.join('/x/store', 'agent-homes', 'a', 'Library', 'Keychains') : p.includes('agent-homes') ? path.join('/x/store', 'agent-homes', 'a') : '/x/store', starts: () => '' }),
+      agyInLogs: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => p.endsWith('Keychains') ? '/k' : p.includes('agent-homes') ? path.join('/private/var/db/powerlog/store', 'agent-homes', 'a') : '/private/var/db/powerlog/store', starts: () => '' }),
+      agyNotStarting: k.launchPrefix('a', 'antigravity', { platform: 'darwin', exists: (p) => !p.endsWith('agent-homes'), realpath: (p) => '/real' + p, starts: () => 'exit code 71' }),
       storeRoot: require(path.join(path.dirname(${JSON.stringify(WALL)}), 'store.js')).ROOT,
       // A home on disk as "foo" and an agent listed as "FOO": with the real (native) realpath the names differ.
       agyOtherCase: (() => { fs.mkdirSync(path.join(k.ownHomeDir('foo'), 'Library'), { recursive: true }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['FOO'] })); const r = k.launchPrefix('FOO', 'antigravity', { platform: 'darwin', exists: () => true, realpath: (p) => p.endsWith('Keychains') ? '/k' : fs.realpathSync.native(p), starts: () => '' }); fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['a'] })); return r; })(),
@@ -236,7 +237,8 @@ test('a listed agent whose wall cannot be built starts without it and says why',
   assert.equal(out.built.words.length, 7);
   // path.join is the platform's own, so the expectation is built the same way (this test runs on Windows too).
   assert.ok(out.built.words[6].startsWith('KEYCHAINS=/real') && out.built.words[6].endsWith(nodePath.join('Library', 'Keychains')), out.built.words[6]);
-  assert.equal(out.built.words[4], 'AGENT_HOMES=' + nodePath.join('/real' + out.storeRoot, 'agent-homes'), 'the store root resolved, then agent-homes');
+  assert.equal(out.builtNoHomes.words[4], 'AGENT_HOMES=' + nodePath.join('/real' + out.storeRoot, 'agent-homes'), 'the store root resolved, then agent-homes (not made yet)');
+  assert.equal(out.built.words[4], 'AGENT_HOMES=' + nodePath.normalize('/real' + nodePath.join('/real' + out.storeRoot, 'agent-homes')), 'and agent-homes itself resolved when it is there');
   assert.deepEqual(out.noStore.words, [], 'no store folder to resolve: no wall'); assert.match(out.noStore.why, /could not find Kosmos's own folder/);
   assert.deepEqual(out.nested.words, [], 'a wall that does not start is not used'); assert.match(out.nested.why, /did not start here \(exit code 71;/);
   assert.deepEqual(out.lineBreak.words, [], 'a path with a line break would be cut short by the supervisor\'s reader'); assert.match(out.lineBreak.why, /line break/);
@@ -355,11 +357,18 @@ test('on a Mac the engine\'s own path check tells an agent from another whose na
     const fs = require('fs'), path = require('path');
     fs.mkdirSync(path.join(k.ownHomeDir('foo'), 'Library'), { recursive: true });
     fs.writeFileSync(k.wallFile(), JSON.stringify({ agents: ['FOO', 'foo'] }));
-    process.stdout.write(JSON.stringify({ upper: k.launchPrefix('FOO', 'antigravity', { starts: () => '' }), lower: k.launchPrefix('foo', 'antigravity', { starts: () => '' }) }));`;
+    const upper = k.launchPrefix('FOO', 'antigravity', { starts: () => '' }), lower = k.launchPrefix('foo', 'antigravity', { starts: () => '' });
+    // The agents' homes folder made in another letter case (a walled tool could make it before any agy agent): the
+    // wall names it as the disk spells it.
+    fs.renameSync(path.dirname(k.ownHomeDir('foo')), path.join(path.dirname(path.dirname(k.ownHomeDir('foo'))), 'Agent-Homes'));
+    const codex = k.launchPrefix('foo', 'codex', { starts: () => '' });
+    process.stdout.write(JSON.stringify({ upper, lower, codex }));`;
   const out = JSON.parse(spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' }).stdout);
   assert.equal(out.lower.words.length, 9, 'CONTROL: the agent the folder belongs to is walled with it given back: ' + out.lower.why);
   assert.deepEqual(out.upper.words, [], 'FOO is not handed foo\'s home');
-  assert.match(out.upper.why, /not where Kosmos keeps it/);
+  assert.match(out.upper.why, /not where Kosmos keeps it|has none yet/);
+  const homesWord = out.codex.words.find((w) => w.startsWith('AGENT_HOMES=')) || '';
+  assert.ok(homesWord.endsWith(nodePath.sep + 'Agent-Homes'), 'the wall names the agents\' homes folder as the disk spells it: ' + homesWord);
 });
 
 /* Arms 2 and 3. Skipped, with the reason shown, where a sandbox cannot be started at all: off the Mac, and inside
@@ -424,6 +433,9 @@ test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own
   // A walled tool cannot hard-link another agent's keychain into a folder it may read.
   assert.notEqual(run(agy, `/bin/ln '${nodePath.join(theirs, 'Library', 'Keychains', 'f')}' '${nodePath.join(mine, 'l')}'`).status, 0, 'a walled agy agent cannot link another agent\'s keychain into its home');
   assert.equal(fs.existsSync(nodePath.join(mine, 'l')), false, 'the refused link left nothing');
+  // What the header says is NOT stopped: a process outside the wall links it in, and the walled tool then reads it.
+  fs.linkSync(nodePath.join(theirs, 'Library', 'Keychains', 'f'), nodePath.join(mine, 'outside-link'));
+  assert.equal(cat(agy, nodePath.join(mine, 'outside-link')), 'theirs', 'a link made outside the wall is read inside it (the stated gap)');
   assert.equal(cat(agy, nodePath.join(mine, 'Library', 'Keychains', 'f')), 'mine', 'the agy agent reads its own home');
   assert.equal(run(agy, `echo x > '${nodePath.join(mine, 'Library', 'w')}' && /bin/cat '${nodePath.join(mine, 'Library', 'w')}'`).stdout, 'x\n', 'and writes there');
   assert.equal(cat(agy, nodePath.join(theirs, 'Library', 'Keychains', 'f')), '', 'it cannot read another agent\'s home');

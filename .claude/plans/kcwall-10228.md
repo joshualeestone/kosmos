@@ -60,5 +60,13 @@ Profile: the shipped rules plus `(deny file-read* file-write* (subpath AGENT_HOM
   by a Mac-only test arm). If a later macOS or Node gave it as typed, the wall's own check would pass a name that
   differs only in letter case; the own-home step's own check (`spelled`, the same call) would then pass it too.
 
+- That Antigravity's own sandbox (`agy --sandbox`, which would not start inside this wall, as the Gemini CLI's does
+  not) is never on for a walled agent. Kosmos never passes `--sandbox` (bin/agent-supervisor.sh, _AGY_ARGS), and the
+  agent runs with a home of its own that Kosmos makes empty, so none of the person's settings reach it. If a later
+  agy turned its sandbox on by default or from the environment, the agent would not start behind the wall; the
+  Gemini arm's check (geminiSandboxOn) would then be copied for agy.
+- The native realpath also changes how the Keychains folder is named for Codex, Grok and Gemini: as the disk spells
+  it, which is the form the sandbox matches. The agents' homes folder, when it exists, is named the same way.
+
 ## What would change my mind
 - A signed-in agy that cannot sign in behind the wall: then agy keeps only its own home, unwalled, until measured.
