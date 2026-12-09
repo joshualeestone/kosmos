@@ -18,17 +18,35 @@ No Claude account: the lead's row said "Not made. There is no Claude account sig
 - **Where:** the step already makes one call before the project, the name check (`/specs` with `check: true`).
   The board answers it now with `create.teamCanStart` too, so no change to `web/index.html`: the page already shows
   the check's 400 sentence in `#tc-msg` and makes nothing (the tc-go handler's catch).
-- **What it asks:** the lead's create's own two refusals, in the same words: `accountConnectable` (unchanged, and
-  its #1315 asymmetry: it refuses only a confirmed answer), and the runner's program for the chosen provider
-  (`runnerRunnable`, skipped under DRY_RUN exactly as create skips it). Unknown providers and Meta (no program) are
-  not refused here: create owns those refusals.
+- **What it asks: the lead's create's own refusals, not a copy** (changed in iteration 1). `accountConnectable` as the
+  agents route asks it; then `createAgentInner` itself in a probe mode (a module-private Symbol, which no JSON body
+  can carry) that runs its provider stretch and returns just before the name checks, where nothing has been
+  written: a vendor's switch, a provider this computer does not offer, company policy, quiet hours (not reported as
+  an agent event in a probe), the usage cap, and each provider's program, Windows included. The runner's program and
+  tmux are checked after the name checks in create (the required loop, after a write), so they are asked here with
+  that loop's sentences, and the engine test holds each against the real create's words.
 - **Order:** after the names, so a name problem stays the first thing said.
 - **A check that throws never blocks:** the lead's create asks again.
 
 ## Weakest premise
-That these two are the only refusals a whole team meets. Other create refusals (a name, a folder, a Windows task)
-are per member and the names check already covers them. A model the account cannot run (#2140, OpenAI) is not
-asked here; a team on such a model would still make its project and then refuse. Not seen, and not in this card.
+That the refusals past the probe point are per member. Two are not and stay unasked: a Qwen agent with no account
+(create's account block, after the name checks) and an OpenAI model the account cannot run (#2140, an async read at
+the agents route). Either would still leave a project. Neither was seen; both need a Qwen or OpenAI account picked
+on the step, which the step's own menus constrain. The runner and tmux words are a second spelling of the required
+loop's; the engine test compares them to the real create on every run, so a change to one goes red.
 
 ## Not done
 The fifth-member and page-driven making seen in the walk are not part of this card.
+
+#### Iteration 1
+Blind review (Opus): FINDINGS, no false refusal. Taken:
+- [BLOCKER] The check was a partial copy of create's refusals and passed Meta without Muse Code, Qwen on Windows,
+  Antigravity not named agy or switched off on Windows, a vendor switched off, tmux missing, and company policy,
+  quiet hours and the usage cap. Now the create's own provider stretch runs as a probe, and tmux is checked with the
+  required loop's words. New engine arms for Meta, Antigravity and an unknown provider fail with the probe's refusals
+  ignored (measured).
+- [NIT] The Qwen wording differed ("the OpenAI runner"): gone, the probe gives create's own sentence.
+- [NIT] The docstring's "anything else is about one member" was false: rewritten, with the two exceptions named.
+- [NIT] The no-account arm compared the check with accountConnectable only: it now goes through the agents route's
+  order (accountConnectable, then createAgent).
+Not taken: Qwen with no account (create's account block is past the probe point), recorded as the weakest premise.

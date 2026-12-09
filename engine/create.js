@@ -6276,42 +6276,48 @@ async function accountConnectable({ provider, accountDir } = {}) {
 }
 
 /**
- * kosmos#10588: could an agent made now on this provider and account start, asked BEFORE a team's project is made.
- * The team step made its project first and learned from the lead's create that nothing could run, so each refused
- * Create left an empty project behind (and its folder, which Kosmos never deletes, so a retry took "<name> 2").
- * The same two refusals the lead's create would give, in the same words: an account that cannot be used
- * (accountConnectable, which refuses only a confirmed answer), and a runner this computer does not have.
- * Anything else the create refuses is about one member (its name, its folder) and the team step's own name check
- * already asks those before anything is made.
- * Answers ok true, or a refusal with accountConnectable's own code and sentence (that test reads the refusals
- * in the text just above this function, so the shape is said in words here).
+ * kosmos#10588: could an agent made now on this provider, account and model start, asked BEFORE a team's project is
+ * made. The team step made its project first and learned from the lead's create that nothing could run, so each
+ * refused Create left an empty project behind (and its folder, which Kosmos never deletes, so a retry took
+ * "<name> 2").
+ *
+ * The refusals are the lead's create's OWN, not a copy: accountConnectable (as the agents route asks it), then
+ * createAgentInner itself in probe mode, which runs its provider stretch (a vendor's switch, a provider this
+ * computer does not offer, company policy, quiet hours, the usage cap, and each provider's program, Windows
+ * included) and stops before the name checks, where nothing has been written. The two programs every agent needs
+ * are checked after the name checks in createAgentInner (the required loop), so they are asked here with that
+ * loop's sentences: the runner's program, and tmux off Windows. create.teamcanstart-10588.test.js holds each of
+ * those words against the real create, so they cannot drift apart.
+ *
+ * Not asked: what is about one member (its name, its folder, a Windows task), which the team step's name check
+ * already asks, and whether an OpenAI account can run the chosen model (#2140, an async read at the agents route).
+ * Answers ok true, or a refusal carrying accountConnectable's code or account_unusable, and the sentence (the
+ * #9701 test reads the refusals in the text just above this function, so the shape is said in words here).
  * @returns {Promise<object>}
  */
-async function teamCanStart({ provider, accountDir } = {}) {
+const PROBE = Symbol('teamCanStart');   // a JSON body cannot carry a symbol, so no request can ask for a probe
+async function teamCanStart({ provider, accountDir, model } = {}) {
   const live = await accountConnectable({ provider, accountDir });
   if (!live.ok) return live;
-  if (DRY_RUN) return { ok: true };
-  const prov = (provider !== undefined && provider !== null && String(provider) !== '') ? String(provider) : 'anthropic';
-  // A provider create does not know is its own refusal ("pick a provider from the list"), never a missing program.
-  let compat = false;
-  try { compat = Boolean(require('./anthropiccompat').vendorOf(prov)); } catch { compat = false; }
-  if (!['anthropic', 'openai', 'google', 'xai', 'alibaba', 'antigravity'].includes(prov) && !compat) return { ok: true };
-  let runner;
-  try { runner = providerRunner(prov); } catch { return { ok: true }; }
-  // Only the runners whose program create looks for (muse is run a turn at a time by the board, not a program here).
-  if (!['claude', 'codex', 'gemini', 'grok', 'antigravity'].includes(runner)) return { ok: true };
-  const { claudeBin, codexBin, geminiBin, grokBin, antigravityBin } = binPaths();
-  const bin = runner === 'codex' ? codexBin : runner === 'gemini' ? geminiBin : runner === 'grok' ? grokBin : runner === 'antigravity' ? antigravityBin : claudeBin;
-  if (runnerRunnable(bin)) return { ok: true };
-  if (runner === 'claude') {
-    // The lead's create's own sentence (createAgentInner), so the step says what the row would have said.
-    return { ok: false, code: 'account_unusable',
-      because: 'we could not find Claude Code on this computer, so an agent made now could not start. '
-        + 'Connect a Claude account in Settings, AI Models. Kosmos will then set up Claude Code.' };
+  let probe;
+  try { probe = createAgentInner({ provider, account: accountDir, model, probe: PROBE }); } catch { probe = null; }
+  if (probe && probe.outcome === OUTCOME.REFUSED) return { ok: false, code: 'account_unusable', because: probe.because };
+  if (!probe || probe.probed !== true) return { ok: true };   // a provider create would refuse later on its own
+  const { runner, runnerLabel, runnerBin, tmuxBin, codexBin, jobPlatform } = probe;
+  const required = jobPlatform === 'win32' ? [[runnerLabel, runnerBin]] : [[runnerLabel, runnerBin], ['tmux', tmuxBin]];
+  for (const [what, bin] of required) {
+    if (unusablePath(bin)) return { ok: false, code: 'account_unusable', because: `we cannot use that path for ${what}` };
+    if (runnerRunnable(bin)) continue;
+    if (what === runnerLabel && runner === 'claude') {
+      const codexConnected = runnerRunnable(codexBin) && fs.existsSync(path.join(codexHomeDir(), 'auth.json'));
+      return { ok: false, code: 'account_unusable',
+        because: 'we could not find Claude Code on this computer, so an agent made now could not start. '
+          + 'Connect a Claude account in Settings, AI Models. Kosmos will then set up Claude Code.'
+          + (codexConnected ? ' Or create this agent on OpenAI instead.' : '') };
+    }
+    return { ok: false, code: 'account_unusable', because: `we could not find ${what} on this computer, so an agent made now would never start` };
   }
-  const label = runner === 'codex' ? 'the OpenAI runner' : runner === 'gemini' ? 'the Gemini runner'
-    : runner === 'grok' ? 'the Grok runner' : runner === 'antigravity' ? 'Antigravity' : 'the runner';
-  return { ok: false, code: 'account_unusable', because: `we could not find ${label} on this computer, so an agent made now could not start` };
+  return { ok: true };
 }
 
 function createAgent(opts) {
@@ -6451,7 +6457,9 @@ function createAgentInner(opts) {
     try { const op = require('./orgpolicy'); op.inForce(); q = op.quietAllows(); /* a fresh bundle first, then the strict read */ } catch { q = { ok: true }; }
     if (q.ok !== true) {
       // Reported under the name asked for: the agent was never made, so it is the act, not an agent, that is named.
-      try { require('./agentevents').recordRefusal({ agent: shown || name, rule: 'quiet-hours' }); } catch { /* not reported */ }
+      if (!(opts && opts.probe === PROBE)) {   // kosmos#10588: a team's check before anything is made is not a refusal to report
+        try { require('./agentevents').recordRefusal({ agent: shown || name, rule: 'quiet-hours' }); } catch { /* not reported */ }
+      }
       return { outcome: OUTCOME.REFUSED, because: `no agent is made now: ${q.because}`, steps };
     }
     /* kosmos#6309: and not at the policy's monthly usage cap, as for quiet hours. A fault reads as open. Not reported as an
@@ -6536,6 +6544,12 @@ function createAgentInner(opts) {
     if (!DRY_RUN && !runnerRunnable(codexBin)) {
       return { outcome: OUTCOME.REFUSED, because: 'we could not find the OpenAI runner on this computer, so an agent made now would never start', steps };
     }
+  }
+  /* kosmos#10588: teamCanStart's probe stops here, before the name checks and before anything is written. It hands
+     back what the required-programs loop below reads, so the team check asks the same programs. */
+  if (opts && opts.probe === PROBE) {
+    const runnerLabel = runner === 'codex' ? 'the OpenAI runner' : runner === 'gemini' ? 'the Gemini runner' : runner === 'grok' ? 'the Grok runner' : runner === 'antigravity' ? 'Antigravity' : runner === 'muse' ? 'Muse Code' : 'Claude Code';   // the required loop's own labels
+    return { probed: true, runner, runnerLabel, runnerBin, tmuxBin, codexBin, jobPlatform };
   }
   const problem = nameProblem(shown);
   // #2606: `field` names WHICH field the refusal is about, so the create page can
