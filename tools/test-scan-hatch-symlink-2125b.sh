@@ -134,7 +134,21 @@ run {"exit":"unclean"} -> last none
 run [1,2] -> last none
 run not json -> last none
 run missing -> last none
-run over 4096 bytes -> last none'
+run over 4096 bytes -> last none
+recorder first launch: started=true run=running last=none
+recorder quit: run=clean last=none
+recorder relaunch failed, resumed: run=running last=none
+recorder quit again: run=clean last=none
+recorder a quit after the clean one writes nothing: run=running last=none
+recorder next launch: started=true run=running last=clean
+recorder launch after a force quit: started=true run=running last=unclean
+recorder launch after an unreadable run: started=true run=running last=none
+recorder no home folder: started=false
+read regular file -> 2 bytes
+read symlink -> nil
+read fifo -> nil
+read folder -> nil
+read missing -> nil'
 _applast_actual="$(perl -e 'alarm 15; exec @ARGV; exit 127' "$BIN" --kosmos-app-applast-selftest 2>/dev/null)" || { echo "applast: the app's --kosmos-app-applast-selftest did not finish (kosmos#10493)"; exit 1; }
 [ "$_applast_actual" = "$_applast_expected" ] || { printf '%s\n' "applast: FAIL, the run record table drifted (kosmos#10493). Expected:" "$_applast_expected" "Got:" "$_applast_actual"; exit 1; }
 if command -v node >/dev/null 2>&1; then

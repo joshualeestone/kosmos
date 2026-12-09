@@ -1229,6 +1229,7 @@ func ownBoardLoadFailedSaid(onAnotherComputer: Bool) -> String {
 let APP_RUN_FILE = "app-run.json"
 let APP_LAST_FILE = "app-last.json"
 let APP_RUN_EVERY: TimeInterval = 10
+let APP_RUN_QUIT_WAIT: TimeInterval = 2
 let APP_RECORD_MAX_BYTES = 4096   // the board's APP_LAST_MAX_BYTES
 let APP_LAST_LISTS: [(String, [String])] = [
     ("main", ["ok", "stalled-5s", "stalled-30s", "stalled-120s"]),
@@ -1312,8 +1313,7 @@ final class AppRunRecorder {
     // under lock
     private var mainPendingSince: TimeInterval?   // uptime a no-op was sent to main that has not run yet
     private var worstMain: TimeInterval = 0       // the longest wait main finished since the last write
-    private var pagePendingSince: TimeInterval?   // uptime a script ping went to the page that has not answered yet (its
-                                                  // answer also needs main, so a stuck main thread reads as a stuck page too)
+    private var pagePendingSince: TimeInterval?   // uptime a script ping went to the page that has not answered yet
     private var window = "own"
     private var wakeUptime: TimeInterval?
     // on queue only
@@ -1349,18 +1349,23 @@ final class AppRunRecorder {
 
     private func startTimer() {
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + APP_RUN_EVERY, repeating: APP_RUN_EVERY)
+        t.schedule(deadline: .now() + APP_RUN_EVERY, repeating: APP_RUN_EVERY, leeway: .seconds(1))
         t.setEventHandler { [weak self] in self?.tick() }
         timer = t
         t.resume()
     }
 
     /// At a clean quit, and before an update's relaunch starts the fresh copy (which reads this record at its launch).
-    /// Waits for the write, so the process does not exit before it lands. Nothing writes after it unless resume().
+    /// Waits up to APP_RUN_QUIT_WAIT for the write, so the process does not exit before it lands, and a stuck disk
+    /// cannot hold the quit: past the wait the run reads unclean, an over-report. Nothing writes after it unless resume().
     func quit() {
         timer?.cancel()
         timer = nil
-        queue.sync { write(exit: "clean") }
+        let done = DispatchSemaphore(value: 0)
+        queue.async { self.write(exit: "clean"); done.signal() }
+        if done.wait(timeout: .now() + APP_RUN_QUIT_WAIT) == .timedOut {
+            logLine("kosmos#10493: the clean write to \(APP_RUN_FILE) did not finish in \(Int(APP_RUN_QUIT_WAIT)) s; quitting anyway")
+        }
     }
 
     /// When an update's relaunch failed and this run goes on: the record says running again.
@@ -1375,6 +1380,7 @@ final class AppRunRecorder {
     }
 
     private func tick() {   // on queue
+        guard armed, !ended else { return }   // a tick already queued when quit() cancelled the timer
         let sent = uptime()
         lock.lock()
         let waiting = mainPendingSince != nil
@@ -8816,6 +8822,44 @@ if CommandLine.arguments.contains("--kosmos-app-applast-selftest") {
     }
     let big = Data(("{\"exit\":\"running\"}" + String(repeating: " ", count: APP_RECORD_MAX_BYTES)).utf8)
     print("run over \(APP_RECORD_MAX_BYTES) bytes -> last \(appLastFromRun(big) == nil ? "none" : "kept")")
+    // The recorder itself, in a throwaway folder: every way a run ends, as the next launch reads it.
+    let fm = FileManager.default
+    let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kosmos-applast-selftest-\(getpid())")
+    try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+    func exitIn(_ name: String) -> String {
+        guard let d = appRecordRead(tmp.appendingPathComponent(name)) else { return "none" }
+        return ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["exit"] as? String ?? "unreadable"
+    }
+    func files() -> String { "run=\(exitIn(APP_RUN_FILE)) last=\(exitIn(APP_LAST_FILE))" }
+    let first = AppRunRecorder(home: tmp.path)
+    print("recorder first launch: started=\(first.start()) \(files())")
+    first.quit(); print("recorder quit: \(files())")
+    first.resume(); print("recorder relaunch failed, resumed: \(files())")
+    first.quit(); print("recorder quit again: \(files())")
+    try? appRecordJSON(exit: "running", main: "ok", page: "ok", window: "own", sinceWake: "none", at: nil).write(to: tmp.appendingPathComponent(APP_RUN_FILE))
+    first.quit(); print("recorder a quit after the clean one writes nothing: \(files())")
+    try? appRecordJSON(exit: "clean", main: "ok", page: "ok", window: "own", sinceWake: "none", at: nil).write(to: tmp.appendingPathComponent(APP_RUN_FILE))   // back to the clean run first.quit() left
+    let second = AppRunRecorder(home: tmp.path)
+    print("recorder next launch: started=\(second.start()) \(files())")
+    let third = AppRunRecorder(home: tmp.path)   // second never quit: a force quit
+    print("recorder launch after a force quit: started=\(third.start()) \(files())")
+    third.quit()
+    try? Data("not json".utf8).write(to: tmp.appendingPathComponent(APP_RUN_FILE))
+    let fourth = AppRunRecorder(home: tmp.path)
+    print("recorder launch after an unreadable run: started=\(fourth.start()) \(files())")
+    fourth.quit()
+    print("recorder no home folder: started=\(AppRunRecorder(home: tmp.appendingPathComponent("absent").path).start())")
+    // The read of the run before: a regular file only, never through a link, never blocking on a FIFO.
+    let real = tmp.appendingPathComponent("real.json"), link = tmp.appendingPathComponent("link.json")
+    let fifo = tmp.appendingPathComponent("fifo.json"), folder = tmp.appendingPathComponent("folder.json")
+    try? Data("{}".utf8).write(to: real)
+    try? fm.createSymbolicLink(at: link, withDestinationURL: real)
+    _ = mkfifo(fifo.path, 0o600)
+    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (what, url) in [("regular file", real), ("symlink", link), ("fifo", fifo), ("folder", folder), ("missing", tmp.appendingPathComponent("gone.json"))] {
+        print("read \(what) -> \(appRecordRead(url).map { "\($0.count) bytes" } ?? "nil")")
+    }
+    try? fm.removeItem(at: tmp)
     exit(0)
 }
 

@@ -35,8 +35,14 @@ off check-in follow-up (#10552) sends it while remote access is off too. Nothing
 ## Tests
 - `--kosmos-app-applast-selftest`: every bucket edge, the minute rounding, and the launch rotation (running,
   clean, off-list values, a boolean `at`, an off-list exit, an array, not JSON, no file, over the cap).
+  The same hatch runs the recorder itself in a throwaway folder: first launch, clean quit, a failed relaunch's resume,
+  a quit after the clean one (writes nothing), the next launch (reads clean), a force quit (reads unclean), an
+  unreadable run (no record), no home folder (nothing starts); and the read of the run before against a regular
+  file, a symlink, a FIFO, a folder and a missing file.
   `tools/test-scan-hatch-symlink-2125b.sh` (CI's Mac compiles the app there) diffs the table and feeds each record the
-  app makes to the board's `appLastFrom`, which must read it unchanged.
+  app makes to the board's `appLastFrom`, which must read it unchanged. No node on that host fails it.
+- The clean write at quit waits at most 2 s (APP_RUN_QUIT_WAIT), so a stuck disk cannot hold a quit or a relaunch;
+  past it the run reads unclean, an over-report.
 - `native-app.applast-10493.test.js`: the file name, size cap and value lists equal the board's; the start is after
   the duplicate check; the clean write is first in applicationWillTerminate; atomic writes on one queue; the CI Mac
   wiring.
