@@ -1230,7 +1230,7 @@ let APP_RUN_FILE = "app-run.json"
 let APP_LAST_FILE = "app-last.json"
 let APP_RUN_EVERY: TimeInterval = 10
 let APP_RUN_QUIT_WAIT: TimeInterval = 2
-let APP_RUN_SLEPT: TimeInterval = 30   // the wall clock ran this much past uptime between two ticks: the Mac slept
+let APP_RUN_SLEPT: TimeInterval = 30   // the wall clock ran this much past uptime between two ticks: a sleep (or the clock was set)
 let APP_RECORD_MAX_BYTES = 4096   // the board's APP_LAST_MAX_BYTES
 let APP_LAST_LISTS: [(String, [String])] = [
     ("main", ["ok", "stalled-5s", "stalled-30s", "stalled-120s"]),
@@ -1374,17 +1374,20 @@ final class AppRunRecorder {
         }
     }
 
-    /// When an update's relaunch failed and this run goes on: the record says running again.
+    /// When an update's relaunch failed and this run goes on: the record says running again. Queued, not waited on,
+    /// so a stuck write from the quit before cannot hold main; the timer's ticks queue behind it on the same queue.
     func resume() {
-        let again: Bool = queue.sync {
-            guard armed, ended else { return false }
-            lock.lock(); abandoned = false; lock.unlock()
-            ended = false
-            write(exit: "running")
-            return true
+        queue.async {
+            guard self.armed, self.ended else { return }
+            self.lock.lock(); self.abandoned = false; self.lock.unlock()
+            self.ended = false
+            self.write(exit: "running")
         }
-        if again { startTimer() }
+        if timer == nil { startTimer() }
     }
+
+    /// The selftest only: waits for every queued write, so it reads what landed.
+    func drainForSelftest() { queue.sync {} }
 
     private func tick() {   // on queue
         guard armed, !ended else { return }   // a tick already queued when quit() cancelled the timer
@@ -8852,7 +8855,7 @@ if CommandLine.arguments.contains("--kosmos-app-applast-selftest") {
     let first = AppRunRecorder(home: tmp.path)
     print("recorder first launch: started=\(first.start()) \(files())")
     first.quit(); print("recorder quit: \(files())")
-    first.resume(); print("recorder relaunch failed, resumed: \(files())")
+    first.resume(); first.drainForSelftest(); print("recorder relaunch failed, resumed: \(files())")
     first.quit(); print("recorder quit again: \(files())")
     try? appRecordJSON(exit: "running", main: "ok", page: "ok", window: "own", sinceWake: "none", at: nil).write(to: tmp.appendingPathComponent(APP_RUN_FILE))
     first.quit(); print("recorder a quit after the clean one writes nothing: \(files())")

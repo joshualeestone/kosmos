@@ -88,7 +88,7 @@ test('kosmos#10493: an update\'s relaunch ends the record before the fresh copy 
   const failed = rel.indexOf('logLine("relaunch FAILED');
   assert.ok(failed !== -1 && rel.indexOf('self.appRun?.resume()', failed) !== -1, 'a failed relaunch leaves the record ended while the app runs on');
   const r = recorder();
-  assert.match(r, /func resume\(\) \{[\s\S]*?guard armed, ended else \{ return false \}\s+lock\.lock\(\); abandoned = false; lock\.unlock\(\)\s+ended = false\s+write\(exit: "running"\)/,
+  assert.match(r, /func resume\(\) \{\s+queue\.async \{\s+guard self\.armed, self\.ended else \{ return \}\s+self\.lock\.lock\(\); self\.abandoned = false; self\.lock\.unlock\(\)\s+self\.ended = false\s+self\.write\(exit: "running"\)/,
     'resume no longer writes running again after an ended record');
 });
 
