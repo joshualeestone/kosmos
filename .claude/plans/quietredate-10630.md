@@ -46,3 +46,15 @@ defaults, engine.reachable, node-platform-10135, the doctrine and policy tests, 
   copy keeps the old date); it sends no notice by itself.
 - Tests: two review tests added (typed words in the frame; a provenance-shaped policy line, both shapes). 6/6, with
   instructionreread, changes-7149, orgenroll-print-5532, engine.reachable and the doctrine tests green.
+
+#### Iteration 2 (Sonnet, blind, whole branch)
+- CLEAN. Round 1's fixes are real: a rules line is masked only when isKosmosFrame accepts it (person's words in the
+  comment still count); only the first non-empty line under a ## or ### heading is masked in a policy, and its regex
+  keeps the source, so pasted-to-URL, heading or name changes and a policy added or removed all still show.
+- Housekeeping covered: birthLine, autoLine and openingLine all use FRAME_TAILS; the company line has no date.
+- The lazy require has no cycle (instructionreread is required lazily by remove, projects, create, delete-leftover)
+  and is cached; a failure falls back to counting every line.
+- isKosmosFrame's export is used, so engine.reachable needs no entry (8/8).
+- [NIT, accepted] person policy text with its own ## or ### heading directly followed by an exact provenance-shaped
+  line would have that date masked: negligible.
+- The card matches the code.
