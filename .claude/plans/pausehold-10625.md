@@ -49,3 +49,14 @@ task whose stored onHold turned true again with no hold event in its activity.
   backslash for install/kosmos's sed, the person's hold refused before this runs); the list mark has no other reader
   (page, iOS, agent guides, markwords).
 - Follow-on: the five affected test files pass (16, 9, 15, 69, 7).
+
+#### Iteration 2 (Sonnet, blind, whole branch)
+- CLEAN. Every changed sentence states only what is true; no em dash in the added lines.
+- unholdNext: a closed, missing or unpaused project returns the board's sentence unchanged; the ASSIGN ending is kept
+  so both CLIs still print the assign command; an empty sentence becomes the two pause sentences; any error returns the
+  sentence, so a done unhold never becomes a refusal.
+- The #10625 test fails on main (main answers "It stays with otto."); its CONTROL resumes the project and checks the
+  stored hold is off. No test or code still expects the old phrases.
+- Windows parity: both CLIs print [project paused] for an unbuilt task held only by its paused project; task show
+  reads the shared engine/tasklist.js.
+- Seven affected files pass: 16, 15, 7, 9, 69, 4, 9.
