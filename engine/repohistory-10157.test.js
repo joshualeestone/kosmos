@@ -49,7 +49,7 @@ test('a checkout with no remote is named with its whole history, each commit onc
   assert.deepEqual(got.repos.map((r) => r.stored), ['work/alone'], 'the pushed checkout was named, or the lone one was not');
   assert.equal(got.incomplete, false);
   // 3 on main and 1 more on side: 4 commits, not the 7 that adding up the branches gives (review 1).
-  assert.equal(rh.sentence(got.repos[0]), 'work/alone: it has no remote, so all of its history (4 commits) is only on this computer');
+  assert.equal(rh.sentence(got.repos[0]), 'work/alone: it is not linked to GitHub or anywhere else, so all of its history (4 changes) is only on this computer');
 });
 
 test('an empty repository (no commits) has nothing to lose and is not named', async () => {
@@ -65,7 +65,7 @@ test('an unpushed commit, and a branch the remote never had, are named with thei
   const got = await check(skippedFor('ahead'), 0, ROOTS);
   assert.equal(got.repos.length, 1);
   assert.deepEqual(got.repos[0].branches, [{ name: 'main', commits: 1 }, { name: 'side', commits: 2 }]);
-  assert.equal(rh.sentence(got.repos[0]), 'work/ahead: these branches have commits its remote may not have: main (1 commit), side (2 commits). A branch already merged on GitHub as one squashed commit shows here too; if so, it is safe');
+  assert.equal(rh.sentence(got.repos[0]), 'work/ahead: these branches may have changes not sent yet: main (1 change), side (2 changes). A branch GitHub already took in as one combined change shows here too; if so, it is safe');
   git(dir, 'push', '-q', 'origin', 'main', 'side');
   assert.deepEqual((await check(skippedFor('ahead'), 0, ROOTS)).repos, []);
 });
@@ -142,7 +142,7 @@ test('a branch name shaped like a credential is masked in the sentence; an ordin
   const key = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
   const s = rh.sentence({ stored: 'work/x', remote: true, total: 0, branches: [{ name: key, commits: 1 }, { name: 'feature/login', commits: 2 }] });
   assert.ok(!s.includes(key), 'the key went into LEFT-OUT.txt');
-  assert.match(s, /feature\/login \(2 commits\)\. A branch already merged/);
+  assert.match(s, /feature\/login \(2 changes\)\. A branch GitHub already took in/);
 });
 
 test('what the skipped list names: only .git entries called git internals, inside a root', () => {
@@ -183,7 +183,7 @@ test('a folder git cannot read is said as could not be checked, never dropped', 
   fs.mkdirSync(path.join(BASE, 'root', 'broken', '.git'), { recursive: true });   // not a repository
   const got = await check(skippedFor('broken'), 0, ROOTS);
   assert.deepEqual(got.repos, [{ stored: 'work/broken', error: 'git could not read it' }]);
-  assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it); push it to be sure');
+  assert.equal(rh.sentence(got.repos[0]), 'work/broken: could not be checked (git could not read it); ask its agent to send its history to GitHub to be sure');
 });
 
 test('through the export: the summary and the top of LEFT-OUT.txt name the lone checkout, not the pushed one; no .git goes in', async () => {
@@ -216,11 +216,11 @@ test('through the export: the summary and the top of LEFT-OUT.txt name the lone 
     const parts = [];
     await dataexport.writeExport(input, async (b) => { parts.push(Buffer.from(b)); });
     const zip = Buffer.concat(parts).toString('latin1');   // entries are stored, not compressed, so the text is readable
-    const at = zip.indexOf('The files of your code folders are in this download, but not their saved history (.git).');
+    const at = zip.indexOf('This download has your code folders\' files, but not their history of changes (the .git folder).');
     const files = zip.indexOf('Files left out:');
     assert.ok(at > 0, 'no push-first section in LEFT-OUT.txt');
     assert.ok(files > at, 'the push-first section is not above the files left out (CONTROL: that list exists, with the .git entries)');
-    assert.match(zip, /workers\/ada\/lonecode: it has no remote, so all of its history \(1 commit\) is only on this computer/);
+    assert.match(zip, /workers\/ada\/lonecode: it is not linked to GitHub or anywhere else, so all of its history \(1 change\) is only on this computer/);
     assert.doesNotMatch(zip, /workers\/ada\/pushedcode: /);
     assert.match(zip, /Kosmos\/workers\/ada\/lonecode\/a\.txt/, "CONTROL: the checkout's own files are in the zip");
     assert.doesNotMatch(zip, /Kosmos\/workers\/ada\/lonecode\/\.git\//, 'a .git file went into the zip');

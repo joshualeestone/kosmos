@@ -21865,7 +21865,7 @@ window.kosmosMeasureScrollbarWidth();
         <a class="btn-quiet" id="export-save" href="/api/export/download" download aria-describedby="export-size export-note export-repos">Download</a>
       </div>
       <p class="dhint" id="export-note" role="status" tabindex="-1" style="margin:8px 0 0;"></p>
-      <p class="dhint" id="export-repos" hidden style="margin:8px 0 0;"></p>
+      <p class="dhint" id="export-repos" hidden style="margin:8px 0 0;white-space:pre-line;"></p>
     </section>
     <!-- #5959 slice 4: one file for the people who build Kosmos. Made on this computer when pressed (GET /api/diagnostics,
          engine/diagnostics.js), redacted there, and saved here; nothing is sent anywhere. -->
@@ -54344,7 +54344,7 @@ document.addEventListener('click', (e) => {
    addresses are written out here so the route tests can read them (#3957). */
 const EXPORT_PAGE_HEADERS = { 'x-kosmos-page': 'export' };
 /* kosmos#10157 item 2: code history (.git) never goes in the zip, so the summary names the checkouts whose history is only
-   on this computer, and this line says to push them first. Folder names as the zip names them; at most five, then a count
+   on this computer, and this line says to send that history somewhere first. Folder names as the zip names them; at most five, then a count
    (LEFT-OUT.txt in the zip names every one). Hidden when there is nothing to say. */
 function exportReposLine(r) {
   const el = document.getElementById('export-repos');
@@ -54353,18 +54353,19 @@ function exportReposLine(r) {
   if (!list.length) {
     // Nothing named, but not everything checked: say so, or an empty line reads as all clear (review 5).
     if (r && r.incomplete === true) {
-      el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history, and Kosmos could not check whether all of that history is somewhere else too. The list in the zip says why.';
+      el.textContent = 'The download has your code folders\u2019 files, but not their history of changes, and Kosmos could not check whether that history is kept anywhere else. The list in the zip says why.';
       el.hidden = false;
     } else { el.hidden = true; el.textContent = ''; }
     return;
   }
-  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'its history is only here' : 'may have work not yet on its remote');
-  const shown = list.slice(0, 5).map((x) => x.stored + ' (' + why(x) + ')');
+  // Design review (Mona Lisa): plain words, and each folder on its own line (the element keeps line breaks).
+  const why = (x) => x.error ? 'could not be checked' : (x.remote === false ? 'its history is only on this computer' : 'may have changes not sent yet');
+  const shown = list.slice(0, 5).map((x) => x.stored + ': ' + why(x));
   const more = list.length - shown.length;
-  el.textContent = 'Your code folders\u2019 files are in the download, but not their saved history. If you are moving off this computer, first send the history of '
-    + (list.length === 1 ? 'this one' : 'these') + ' to GitHub, or wherever ' + (list.length === 1 ? 'it lives' : 'they live') + ' (push); the agent that works in each one can do it for you. '
-    + shown.join(', ') + (more > 0 ? ', and ' + more + ' more (the list in the zip names them all).' : '.')
-    + (r.incomplete === true ? ' This list may be incomplete; the list in the zip says why.' : '');
+  el.textContent = ['The download has your code folders\u2019 files, but not their history of changes. If you are moving off this computer, ask the agent in '
+    + (list.length === 1 ? 'the folder below' : 'each folder below') + ' to send its history to GitHub first.']
+    .concat(shown, more > 0 ? ['and ' + more + ' more (the list in the zip names them all)'] : [],
+      r.incomplete === true ? ['This list may be incomplete; the list in the zip says why.'] : []).join('\n');
   el.hidden = false;
 }
 const EXPORT_TOO_LARGE_NEXT = 'For now, download what you need from each agent\u2019s and each project\u2019s Files page.';
