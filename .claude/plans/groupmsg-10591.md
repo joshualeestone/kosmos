@@ -92,3 +92,14 @@ room or a higher limit (Settings), not this card.
 - A broken copy's line is a fixed sentence; the error goes to the board's log.
 - Only a resolved session name must keep to the envelope charset (it is the only name written into "also to"). A typed
   name that is no agent, whatever its characters, gets its own "not delivered" line and never reaches an envelope.
+
+## Review iterations 8 and 9 calls
+- The route waits for starting agents for any name (a display name with an apostrophe included), gated only on size.
+- The CLI reads a group answer before its generic "error" refusal (a group answer repeats each name, and "error" is a
+  possible agent name); tested with a control.
+- A group with no send id is never asked again after a timeout (the board could not tell the second ask from a new
+  group); it is a maybe, with no id to check. Not tested (it needs a board that hangs past the 15-second limit).
+- A reused group's "also to" names the agents its own names reach now.
+- The route's --in-reply-to refusal is logged as a refused event, as the engine logs a refused group.
+- The engine counts names after removing repeats and yourself; the route's size gate counts the raw list (it only
+  decides whether to wait for starting agents).
