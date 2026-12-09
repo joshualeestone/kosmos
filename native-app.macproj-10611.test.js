@@ -84,10 +84,10 @@ const TELL_FNS = ['macNoticeRises', 'macNoticeTell', 'macNoticeOnScreen', 'macNo
 const TELL_ARGS = ['window', 'CURRENT', 'MAC_NOTICE', 'URL_TAB', 'document', 'soundMasterOn', 'soundIsQuietedByDnd', 'PJ_CURRENT', 'PJ_VIEW',
   'LAST', 'pjById', 'projectSoundOn', 'pjNotifyLevel'];
 function tellWith(ids, notices, { tab = 'projects', pj = null, view = 'one', sound = true, dnd = false, level = 'all', roomSound = true,
-  projects = { 'p-spring': { id: 'p-spring' } } } = {}) {
+  projects = { 'p-spring': { id: 'p-spring' } }, panelHidden = false, pageHidden = false } = {}) {
   const sent = [];
   const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
-  const doc = { getElementById: (id) => (id === 'panel-projects' ? { hidden: false } : null) };
+  const doc = { hidden: pageHidden, getElementById: (id) => (id === 'panel-projects' ? { hidden: panelHidden } : null) };
   const state = { seen: null, ids };
   new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;')(window, null, state, tab, doc, () => sound, () => dnd,
     pj, view, [], (id) => projects[id] || null, () => roomSound, () => level)([], notices);
@@ -109,14 +109,17 @@ test('#10611: needs-you and ready ring (nothing in the page does), under the Sou
   assert.deepEqual(ringOf({ dnd: true }), [false, false], 'Do Not Disturb');
 });
 
-test('#10611: a post rings only where the page\'s own pop does not, so one post rings once', () => {
+test('#10611: a post is silent only where the page\'s projects poll runs and rings it itself', () => {
   const ringOf = (opts) => tellWith(new Set(), [POST], opts).sent[0].ring;
-  assert.equal(ringOf({}), false, 'a room at "all", not open: the page rings for it');
+  assert.equal(ringOf({}), false, 'a room at "all", not open, projects showing: the page rings for it');
+  assert.equal(ringOf({ panelHidden: true }), true, 'projects panel hidden: the page\'s projects poll is not running');
+  assert.equal(ringOf({ pageHidden: true }), true, 'the window hidden: nothing in the page polls');
   assert.equal(ringOf({ pj: 'p-spring' }), true, 'the open room, which the page leaves out');
   assert.equal(ringOf({ level: 'mentions' }), true, 'a room below "all", whose posts the page does not ring for');
   assert.equal(ringOf({ level: 'mentions', roomSound: false }), false, 'the room\'s sound switched off');
   assert.equal(ringOf({ pj: 'p-spring', sound: false }), false, 'Sounds off');
-  assert.equal(ringOf({ level: 'mentions', projects: {} }), false, 'a project this page does not know');
+  assert.equal(ringOf({ projects: {} }), true, 'a project this page does not know (its pop has no count for it)');
+  assert.equal(ringOf({ projects: {}, roomSound: false }), false, 'unknown, with its sound switched off');
 });
 
 test('#10611: a project post is "open" only while that project\'s room is the one on screen', () => {
@@ -126,7 +129,8 @@ test('#10611: a project post is "open" only while that project\'s room is the on
   assert.equal(openOf({ pj: 'p-spring', view: 'list' }), false, 'the projects list, not the room');
   assert.equal(openOf({ pj: 'p-spring', view: 'settings' }), false, 'its settings, not the room');
   assert.equal(openOf({ pj: 'p-spring', view: 'task' }), false, 'one of its tasks, not the room');
-  assert.equal(openOf({ pj: 'p-spring', tab: 'tasks' }), false, 'another tab');
+  assert.equal(openOf({ pj: 'p-spring', panelHidden: true }), false, 'the projects panel hidden (another tab)');
+  assert.equal(openOf({ pj: 'p-spring', tab: 'agents' }), true, 'the side-by-side layout: the room beside the agents, URL_TAB still agents');
 });
 
 test('#10611: the poll hands the board\'s list to macNoticeTell', () => {
@@ -182,6 +186,12 @@ test('#10611: an archived project opens nothing; an unknown one is read for once
     ['tab:projects', 'project:p-new']);
 });
 
+test('#10611: a second click while the extra projects read is still out keeps waiting for it', () => {
+  const r = clickWith('project:p-gone', { pendingOpen: { session: 'project:p-gone', at: 1, reread: true, read: false } });
+  assert.deepEqual(r.did, []);
+  assert.ok(r.pending && r.pending.reread && r.pending.read === false, 'still held, for the same read');
+});
+
 test('#10611: the same push twice in one list is one notice', () => {
   assert.equal(fresh(new Set(), [ASK, ASK]).fresh.length, 1);
 });
@@ -231,6 +241,7 @@ test('#10611: Settings says the switch covers project posts and needs-you too, a
   assert.equal(aria[1], label[1]);
   assert.match(label[1], /project/);
   assert.match(PAGE, /Clicking one opens that conversation or project here/);
+  assert.doesNotMatch(PAGE, /Each rings once/, 'no promise the sound rule cannot keep');
   // The new kinds come only with the phone's notices (they are the board's phone pushes), and the hint says so.
   assert.match(PAGE, /while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work/);
 });
