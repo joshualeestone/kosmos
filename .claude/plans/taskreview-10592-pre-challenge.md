@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskreview-10592
-diff_hash: 03fee5baf5cc1940c4956207a0664344787525cff9aaa016d2e5535403c93249
+diff_hash: 807e5ffb2e490d906aee11972c2157f4e403b742ad7fd71096fb5110e3357f7a
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-09T15:54:56Z
@@ -138,3 +138,20 @@ no SKIPPED line), run at 883e39edc9.
 - The Mac body is built by node from the environment and sent on stdin, so the words never reach argv (iterations 1, 3, 7)
 - Mac and Windows CLIs agree on usage, refusals, verb lists and answers (iterations 2, 5, 8)
 - Every refusal test has a control arm that records (iterations 1, 7)
+
+### After the cap: the full suite's guards (commit af4b8326e6)
+
+The PR's first CI run (48342853975, 48342853935) was red on repo-wide guards the focused set did not run. These are fixed in af4b8326e6:
+- the browser-checks README and gated.txt;
+- the first-run look;
+- the #8318 answer key (now `number`);
+- the pinned AGENT_TOKEN_ROUTE_PATTERNS and Mac subcommands;
+- a missing Windows skip;
+- the phone's `reviewed` phrase (ios taskpage suite 1237/1237 on this Mac).
+
+Validation of the fix: the failed guards and every test that reads docs/browser-checks, 86 files, 1535 tests, 0 fail, 1 skip.
+
+**Reviewer model:** sonnet (one blind review of that commit)
+- [WARNING] ios/Kosmos/TaskPageLogic.swift - Swift counts characters where JS counts UTF-16 units in the fingerprint cut --> DEFERRED: differs only for a malformed fingerprint; the board stores only sha256: or pdf-normalized: plus hex
+- [NIT] require order, README row placement --> left as they are
+- No BLOCKER. Swift and page phrases checked identical for every input class.
