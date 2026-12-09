@@ -166,9 +166,20 @@ old launcher had a bot folder but no --channels.
 - agentchat.js joins the #5434 owner-only writer inventory; /var/empty is described as a folder the agent cannot write
   or create (it does not exist on most Linux).
 
+## Review iterations 14 and 15
+- 14 found nothing new and converged the first proof (00:28 12-09). Two CI-red fixes then landed after that proof
+  (the pane's chat folder in #587's exact set; #587 pins the probe's folder exactly), so the merge pool refused it.
+- 15 reviewed the whole branch again: the supervisor's launch note now keeps every cause, and the Windows off arm is
+  named and filed (kosmos#10589).
+
 ## Review iteration 16 decisions
 - The agent-chat and no-chat-bot folders are tightened to 0700 at every launch, not only when first made (mkdirSync
   leaves an existing folder's mode alone); a test loosens both and fails on the previous code.
 - The ~/.claude/channels residual from iteration 11 is now filed: kosmos#10590.
 - Before calling this served: measure whether Claude Code warns when enabledPlugins names a plugin that is not
   installed (premise listed above), on the fleet Mac after the release, with one agent's launch.
+
+## Review iteration 17 decisions
+- The agent-chat folder is tightened on every launch, the own-bot arm included (iteration 16 had done it only on the
+  no-bot arm and on a rewrite); a test on the own-bot arm with a current file fails on the previous code.
+- The customer release note is in the PR body; Kosmos has no Discord door copy that promises agents chat through it.
