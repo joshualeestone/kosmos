@@ -66,9 +66,11 @@
  * then fails leaves a `packed` record with no manifest, and a new pack cannot replace it (a new naming key gives a new
  * hash, and the re-grant is for the same hash only). kosmos#8738: so this computer keeps THAT sealed manifest (the
  * snapshot hands it back as `resend`) in <store.ROOT>/handover/send-<id>.manifest, with what it names in
- * send-<id>.resend.json, and sends the same bytes again (the same hash, which the coordinator re-grants) every
- * SOFT_RETRY_MS, MAX_RESEND times: inside the receiving computer's MISSING_GRACE_MS (an hour), after which it ends a
- * hand-over whose manifest is still missing as failed (done {ok:false}), so the company sees it and can start again.
+ * send-<id>.resend.json, and sends the same bytes again (the same hash, which the coordinator re-grants in `packed` and,
+ * since kosmos-relay's regrant-8738, in `receiving`, where the successor's first look moves it) at the next tick, then
+ * every SOFT_RETRY_MS, MAX_RESEND times in all: inside the receiving computer's MISSING_GRACE_MS (an hour), after which
+ * it ends a hand-over whose manifest is still missing as failed (done {ok:false}), so the company can start again. A
+ * 412 on a send means the earlier upload did land (the key is write-once and granted for this hash only): done.
  */
 const fs = require('fs');
 const path = require('path');
@@ -103,6 +105,7 @@ function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true 
    part it was sealed for, as tick() builds it). Sealed to the successor's key, as it would be in the store. */
 function resendFiles(id, root) { const f = sendFile(id, root); return { bytes: f.replace(/\.json$/, '.manifest'), meta: f.replace(/\.json$/, '.resend.json') }; }
 function saveResend(id, root, rec, bytes) {
+  if (!rec || typeof rec.key !== 'string' || typeof rec.bucket !== 'string' || !rec.bucket || !Array.isArray(rec.chunks) || !rec.chunks.length || !Number.isSafeInteger(rec.tries)) return false;
   try {
     const f = resendFiles(id, root);
     fs.mkdirSync(path.dirname(f.bytes), { recursive: true, mode: 0o700 });
@@ -112,16 +115,16 @@ function saveResend(id, root, rec, bytes) {
     return true;
   } catch { return false; }
 }
-/* The kept manifest for a part, or null: anything missing or malformed is none (the receiver's hour then ends it). */
+/* The kept manifest's record for a part, or null: anything missing or malformed is none (the receiver's hour then ends
+   it). The bytes (up to 192 MiB) are read only when a send is due: readResendBytes. */
 function readResend(id, root) {
   try {
-    const f = resendFiles(id, root);
-    const rec = JSON.parse(fs.readFileSync(f.meta, 'utf8'));
-    if (!rec || typeof rec.key !== 'string' || typeof rec.bucket !== 'string' || !Array.isArray(rec.chunks) || !rec.chunks.length || !Number.isSafeInteger(rec.tries)) return null;
-    const bytes = fs.readFileSync(f.bytes);
-    return Object.assign({}, rec, { bytes });
+    const rec = JSON.parse(fs.readFileSync(resendFiles(id, root).meta, 'utf8'));
+    if (!rec || typeof rec.key !== 'string' || typeof rec.bucket !== 'string' || !rec.bucket || !Array.isArray(rec.chunks) || !rec.chunks.length || !Number.isSafeInteger(rec.tries)) return null;
+    return rec;
   } catch { return null; }
 }
+function readResendBytes(id, root) { try { return fs.readFileSync(resendFiles(id, root).bytes); } catch { return null; } }
 function dropResend(id, root) { const f = resendFiles(id, root); for (const x of [f.meta, f.bytes]) { try { fs.rmSync(x, { force: true }); } catch { /* left */ } } }
 /* A decision file whose hand-over Kosmos+ no longer lists, a day after it was last written: removed. */
 function sweepSends(open, now, root) {
@@ -335,16 +338,23 @@ async function tick(state, deps) {
       .map((h) => ({ id: h.id, agents: h.agents.filter((x) => typeof x === 'string' && x) }));
     // kosmos#8738: a part whose manifest grant was answered but whose upload did not land: the same sealed manifest again.
     for (const part of rows) {
-      if (!part || part.side !== 'send' || part.state !== 'packed' || typeof part.id !== 'string' || !PLAIN.test(part.id) || state.packed.has(part.id)) continue;
-      const kept = readResend(part.id, d.root);
-      if (!kept) continue;
+      if (!part || part.side !== 'send' || (part.state !== 'packed' && part.state !== 'receiving') || typeof part.id !== 'string' || !PLAIN.test(part.id) || state.packed.has(part.id)) continue;
       const key = `${part.seal_pub}|${(Array.isArray(part.agents) ? part.agents : []).join('\n')}`;
+      const kept = readResend(part.id, d.root);
+      if (!kept) {
+        // A give-up decided before a restart: its sentence again, for the notice (no files are left to send).
+        if (!state.failed.has(part.id)) { const rec = readSend(part.id, d.root); if (rec.key === key && typeof rec.final === 'string') state.failed.set(part.id, { key, because: rec.final, stopped: true }); }
+        continue;
+      }
       if (kept.key !== key) { dropResend(part.id, d.root); continue; }   // another part under the same id: never its manifest
       if ((state.retryAt.get(part.id) || 0) > now) continue;
+      const bytes = readResendBytes(part.id, d.root);
+      if (!bytes) { dropResend(part.id, d.root); continue; }
       const put = d.uploadManifest || require('./backupupload').uploadManifest;
       let r = null;
-      try { r = await put({ macRequest: mac }, kept.bytes, { bucket: kept.bucket, chunks: kept.chunks, handover: { id: part.id, prefix: `handover/${org}/${part.id}/` } }); } catch { r = null; }
-      if (r && r.ok) {
+      try { r = await put({ macRequest: mac }, bytes, { bucket: kept.bucket, chunks: kept.chunks, handover: { id: part.id, prefix: `handover/${org}/${part.id}/` } }); } catch { r = null; }
+      // A 412: the manifest key (write-once, granted for this hash only) already holds it, so the earlier upload landed.
+      if (r && (r.ok || r.httpStatus === 412)) {
         dropResend(part.id, d.root); dropSend(part.id, d.root);
         state.packed.add(part.id); state.failed.delete(part.id); state.retryAt.delete(part.id);
         return { ok: true, id: part.id };
@@ -355,7 +365,9 @@ async function tick(state, deps) {
         // Given up: the receiving computer ends the hand-over as failed once its hour runs out (a `packed` part cannot be
         // ended from here: /done from this side is for a part still packing).
         dropResend(part.id, d.root);
-        state.failed.set(part.id, { key, because: 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one', stopped: true });
+        const because = 'the last part of the pack could not be sent; your company can cancel this hand-over and start a new one';
+        state.failed.set(part.id, { key, because, stopped: true });
+        writeSend(part.id, d.root, Object.assign({}, readSend(part.id, d.root), { key, final: because, stopped: true }));
       } else {
         saveResend(part.id, d.root, { key, bucket: kept.bucket, chunks: kept.chunks, tries });
         state.retryAt.set(part.id, now + SOFT_RETRY_MS);
@@ -440,7 +452,7 @@ async function tick(state, deps) {
         // kosmos#8738: the manifest grant was answered (the record is `packed` now) but its upload did not land: keep the
         // sealed manifest and send it again (the loop above), rather than a new try that the coordinator would refuse.
         if (r.resend && Buffer.isBuffer(r.resend.bytes) && saveResend(part.id, d.root, { key, bucket: r.resend.bucket, chunks: r.resend.chunks, tries: 0 }, r.resend.bytes)) {
-          state.retryAt.set(part.id, now + SOFT_RETRY_MS);
+          state.retryAt.delete(part.id);   // the first send at the next tick: the receiver's hour is already running
           if (grantedNow) state.spent.add(part.id);
           writeSend(part.id, d.root, { key, attempts: tries, soft: state.soft.get(part.id) || 0, tieSoft: state.tieSoft.get(part.id) || 0, spent: state.spent.has(part.id) });
           return { ok: false, id: part.id, because: r.because };
