@@ -60,6 +60,10 @@ Base: android-shell-8046 at f5af530cba (filemenu #10492 merged). Cleared with Jo
   words with ", " whatever they end in ("Done., 2 files"). Rejected: keeping that for parity, since the stutter is
   heard and the change is one line. The first card's join (Chat.fileCardSpoken) uses the same rule. Would change my
   mind if the iPhone's label is changed another way; then both should match it.
+- **No Compose semantics test for where the label goes** (review 6 WARNING, deferred). The app's unit tests have no
+  Compose UI test harness, and adding one is a dependency change outside this card. The wiring (label on the bubble
+  when there are words, else on card 0; the two lines under the cards cleared) is checked by the TalkBack device read
+  (done-when 4) on both fixture cases. Would change my mind: a Compose test harness landing on the shell.
 - **CopyMenu builds card actions only for file cards** (`atPress`). A text row has no cards and dropped them anyway
   (Johnny's other filemenu review NIT). Rejected: a separate flag, since atPress already marks the files row and is its
   only caller. Would change my mind if a second caller with cards but no press anchor appears.
