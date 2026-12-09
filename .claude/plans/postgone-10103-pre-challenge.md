@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: postgone-10103
-diff_hash: 9d4ee30d0c5818dfda4b85eb2d891cbb9082933cb752f7428f1927d5d53a9ada
+diff_hash: 385390b062bd45b50101eb9f821e99efcb25671eedf6afacab71237a582b0fdc
 validation: on the head rebased onto main e1f4b0efe2: the 79 test files that read the changed engine files (1,966 tests, 0 fail), web.mine-ios-parity-8959.test.js, ios/LogicTests/run-mine.sh 95 of 95, the five tree guards (38 tests), the browser-check surface gate clean. The whole suite runs in CI on the pull request.
 subdir_audit: passed
 timestamp: 2026-12-07T14:55:16Z
