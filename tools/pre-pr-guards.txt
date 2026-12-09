@@ -51,7 +51,6 @@ tools.browser-checks-home-3675.test.js
 tools.browser-checks-quiet-4253.test.js
 tools.browser-checks-wired.test.js
 tools.every-test-runs.test.js
-tools.no-mac-shell-9889.test.js
 tools.no-phone-home-4253.test.js
 tools.ps-execpolicy-6569.test.js
 tools.pwsh-cache-6352.test.js

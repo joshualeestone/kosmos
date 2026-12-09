@@ -1,4 +1,4 @@
-# prguard-10546: the local gate runs the two tests that judge the shell test list
+# prguard-10546: the local gate runs the test that judges the shell test list
 
 Task 40 of Fleet Builders, from pull request #10546 (card #10534).
 
@@ -11,14 +11,16 @@ and that test was not listed. The list's own header says: a repo-sweep test that
 
 ## The change
 
-Two lines in `tools/pre-pr-guards.txt`: `tools.shell-shard-4317.test.js` (the one that went red) and
-`tools.no-mac-shell-9889.test.js` (its sibling: it also judges the `test:shell` list against
-`tools/shell-macos-only.txt`). Together they take 8 seconds here.
+One line in `tools/pre-pr-guards.txt`: `tools.shell-shard-4317.test.js`, the test that went red. It reads the real
+`test:shell` list and `tools/shell-macos-only.txt`. It takes about 10 seconds here.
 
 ## Rejected
 
-- Listing every test that reads `test:shell` (`install.reachable-1662`, `install.local-board`): they read the list
-  for another purpose and did not redden. The header's rule is about tests that did.
+- `tools.no-mac-shell-9889.test.js`: I listed it first, saying it judges the same list. Review round 1 read it: it
+  tests the decider that skips the macOS shell job, against fixture repositories, and never reads the real list. It
+  is not a repo sweep, so it does not belong here.
+- The other tests that read `test:shell` (`install.reachable-1662`, `install.local-board`): they read it for another
+  purpose. Not shown to have reddened a pull request, and not run for this change.
 - Making pre-pr derive guards from what a test reads: a larger change; the list is the stated mechanism.
 
 ## Weakest premise
@@ -27,5 +29,5 @@ That a hand-kept list keeps up. It did not here, and the next sweep test added w
 
 ## Proof
 
-`node tools/pre-pr-tests.js` now names both files (2; 0 on main). `tools.pre-pr-9486.test.js` passes 22 of 22.
+`node tools/pre-pr-tests.js` now names the file (1; 0 on main). `tools.pre-pr-9486.test.js` passes 22 of 22.
 That the first test can fail is shown by #10546's first run.
