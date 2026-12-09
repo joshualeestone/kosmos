@@ -26,3 +26,17 @@ marketplace (#10457, merged 12-08).
 ## Checks
 render-marketplace-10403: the new #10432 arm (11 checks a engine) passes in chromium and webkit, 207 of 207; with
 main's page it fails (4 FAIL, then stops at the missing tile).
+
+#### Iteration 1
+Blind review (Opus, whole branch): no blocker; the Team screen's menu and the path after Add (guidedSetupOpen and
+openTeamCreate read the board's /api/teams/seeded/<key>, which serves a module) are right. Taken:
+- [IMPORTANT] The arm's menu check proved nothing: switching the marketplace off makes the Team screen read the list
+  again, so the menu was teams-only whatever the cache held. Replaced by an assertion on SEEDED_TEAMS and
+  MARKET_MODULES; putting modules into SEEDED_TEAMS turns it red in both engines (measured).
+- [IMPORTANT] When the Team screen reads the list again (loadSeededTeams), MARKET_MODULES was kept and could go stale.
+  It is now cleared there, so the marketplace reads both again.
+- [NIT] Modules with no teams showed "Ready-made teams are coming soon." and hid the filter; workflow-only with only
+  modules said "No team has a workflow included yet." Both now count modules. New arm, green in both engines.
+- Not changed: guided setup and the team step say "team" for a module ("Loading the team..."). That is copy, and it is
+  noted for the next copy pass on the card.
+render-marketplace-10403: 213 of 213, chromium and webkit.

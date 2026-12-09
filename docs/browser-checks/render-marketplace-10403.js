@@ -67,7 +67,8 @@ async function run(engine, setting, viewport, opts) {
     const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 } });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.addInitScript(([teams, detail, setting, mods]) => {
+    await page.addInitScript(([teams, detail, setting, mods, noTeams]) => {
+      if (noTeams) window.__noTeams = true;
       const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
       window.setInterval = () => 0;
       window.__calls = [];
@@ -90,7 +91,8 @@ async function run(engine, setting, viewport, opts) {
           const plus = k === 'mkt' ? { plus: window.__plusDetail || { required: true, have: true } } : {};
           return d ? enc({ ...d, team, ...plus }) : enc({ error: 'no such team' }, 404);
         }
-        if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
+        // one arm: no teams yet (kosmos#10432: the modules still come when asked, in the arms that carry them)
+        if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: mods && u.includes('modules=1') ? mods : [] });
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) {
           window.__listReads = (window.__listReads || 0) + 1;
@@ -108,7 +110,7 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/history')) return enc({ readable: false });
         return enc({});
       };
-    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null]);
+    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams)]);
     await page.goto(PAGE);
     await page.evaluate(async () => {
       const fr = document.getElementById('firstrun');
@@ -519,17 +521,29 @@ const screen = (page) => page.evaluate(() => {
       await mp.click('#mk-add');
       await mp.waitForTimeout(150);
       chk((await mp.evaluate(() => JSON.stringify(window.__calls))).includes('["guidedSetupOpen","csv-cleaner"]'), `${name}: #10432 Add opens the module's guided setup`, await mp.evaluate(() => JSON.stringify(window.__calls)));
-      // The Team screen's menu, with the switch off, reads the same cache: teams only.
-      await mp.evaluate(() => { window.__mkSetting = 'off'; openCreate(); });
-      await mp.waitForTimeout(150);
-      await mp.click('#cstep-kind [data-path="team"]');
-      await mp.waitForTimeout(300);
-      const opts = await mp.$$eval('#team-seeded option', (os) => os.map((o) => o.textContent));
-      chk(opts.includes('Sales Team') && !opts.includes('CSV Cleaner'), `${name}: #10432 the Team screen's menu lists teams and not the module`, JSON.stringify(opts));
+      /* Review 1: the module stays out of SEEDED_TEAMS, the cache the Team screen's menu is painted from (switching the
+         marketplace off would make that screen read the list again, so the menu alone could not show a leak). */
+      const caches = await mp.evaluate(() => ({ teamsHaveModule: (SEEDED_TEAMS || []).some((t) => t.kind === 'module' || t.key === 'csv-cleaner'),
+        teams: (SEEDED_TEAMS || []).length, modules: (MARKET_MODULES || []).map((t) => t.key) }));
+      chk(!caches.teamsHaveModule && caches.teams === 6 && JSON.stringify(caches.modules) === '["csv-cleaner"]', `${name}: #10432 the module is kept apart from the teams the Team screen's menu reads`, JSON.stringify(caches));
       chk(md.errs.length === 0, `${name}: #10432 no page errors`, md.errs.join(' | '));
       await md.browser.close();
     }
 
+    /* --- kosmos#10432 review 1: modules but no teams: the modules show, and nothing says teams are coming soon --- */
+    {
+      const nt = await run(engine, 'on', null, { modules: true, noTeams: true });
+      await nt.page.waitForTimeout(200);
+      const st = await nt.page.evaluate(() => ({ msg: document.getElementById('mk-msg').hidden ? '' : document.getElementById('mk-msg').textContent,
+        bar: !document.querySelector('#cstep-market .mk-bar').hidden, tiles: [...document.querySelectorAll('#mk-list .mk-modules .mk-tile')].map((t) => t.dataset.key) }));
+      chk(st.msg === '' && st.bar && JSON.stringify(st.tiles) === '["csv-cleaner"]', `${name}: #10432 modules and no teams: the module shows, with its filter and no "coming soon"`, JSON.stringify(st));
+      await nt.page.check('#mk-wf-only');
+      await nt.page.waitForTimeout(100);
+      const wf = await nt.page.evaluate(() => (document.getElementById('mk-msg').hidden ? '' : document.getElementById('mk-msg').textContent));
+      chk(wf === '', `${name}: #10432 workflow-only with only a module: no "No team has a workflow" line`, JSON.stringify(wf));
+      chk(nt.errs.length === 0, `${name}: #10432 no page errors (no teams)`, nt.errs.join(' | '));
+      await nt.browser.close();
+    }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     const wide = await ph.page.evaluate(() => [...document.querySelectorAll('#cstep-market *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length);
     chk(wide === 0, `${name}: phone width: nothing wider than the screen`, String(wide));
