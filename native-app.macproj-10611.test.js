@@ -57,7 +57,8 @@ test('#10611: the click target: the project for a post, one prefix per agent kin
 });
 
 test('#10611: a direct message, an unknown kind or a row with nowhere to go is not a notice here', () => {
-  const r = fresh(new Set(), [row('reply:1', 'replied'), row('x:1', 'other'), row('asked:3', 'needs_you', { session: null }), { kind: 'posted' }, null]);
+  const r = fresh(new Set(), [row('reply:1', 'replied'), row('x:1', 'other'), row('asked:3', 'needs_you', { session: null }), { kind: 'posted' }, null,
+    row('post:9', 'posted')]);   // the last: a room post whose room the board could not read back (no projectId)
   assert.deepEqual(r.fresh, []);
 });
 
@@ -181,6 +182,25 @@ test('#10611: an agent the board named by its file key (lower case, a-z 0-9 _ - 
   const r = clickWith('needs:nobody', { last: [MIXED] });
   assert.deepEqual(r.did, []);
   assert.equal(r.pending.session, 'needs:nobody');
+});
+
+/* A held click, released: macNoticeOpenPending on the next poll, as the page runs it. */
+function releaseWith(target, { last = [], loaded = false } = {}) {
+  const did = [];
+  const MAC_NOTICE = { pendingOpen: { session: target, at: Date.now() } };
+  const fn = new Function('LAST', 'openDetail', 'MAC_NOTICE', 'PJ_LOADED_ONCE', 'loadProjects', 'pjById', 'showTab', 'openProject', 'PJ_CURRENT',
+    page.liftAll(SCRIPT, ['macNoticeAgentOf', 'kosmosOpenFromNotice', 'macNoticeOpenPending']) + '\nreturn macNoticeOpenPending;')(
+    last, (s) => did.push('detail:' + s), MAC_NOTICE, loaded, () => Promise.resolve(), (id) => ({ id }), (t) => did.push('tab:' + t),
+    (id) => did.push('project:' + id), null);
+  fn();
+  return { did, pending: MAC_NOTICE.pendingOpen };
+}
+
+test('#10611: a held click opens once what it waits for has arrived, and not before', () => {
+  assert.deepEqual(releaseWith('project:p-spring').did, [], 'CONTROL: projects not loaded yet');
+  assert.deepEqual(releaseWith('project:p-spring', { loaded: true }).did, ['tab:projects', 'project:p-spring']);
+  assert.deepEqual(releaseWith('needs:' + BO.sessionName).did, [], 'CONTROL: the roster has not the agent yet');
+  assert.deepEqual(releaseWith('needs:' + BO.sessionName, { last: [BO] }).did, ['detail:' + BO.sessionName]);
 });
 
 test('#10611: the app accepts these kinds and words them as the phone does', () => {

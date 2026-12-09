@@ -29393,7 +29393,8 @@ function macNoticeNew(seenIds, notices) {
   for (const n of notices) {
     if (!n || typeof n.id !== 'string' || !n.id || !kinds.includes(n.kind)) continue;
     const part = (v) => (typeof v === 'string' && v ? v.slice(0, 190) : '');
-    const target = n.kind === 'posted' && part(n.projectId) ? 'project:' + part(n.projectId)
+    if (n.kind === 'posted' && !part(n.projectId)) continue;   // a room post with no room to open is no notice here
+    const target = n.kind === 'posted' ? 'project:' + part(n.projectId)
       : (part(n.session) ? (n.kind === 'ready' ? 'ready:' : 'needs:') + part(n.session)
         : (part(n.projectId) ? 'project:' + part(n.projectId) : null));
     if (!target) continue;

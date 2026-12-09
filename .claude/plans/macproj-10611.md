@@ -21,7 +21,8 @@ must not break the coordinator's deferred needs-you email (#7794).
 
 ## Design
 1. Board: `phonenotify` keeps a short in-memory list of the pushes it decided to send (posted, needs_you, ready),
-   recorded at the point the phone send is committed (after every gate and the cooldown), each `{ id, kind, agent,
+   recorded once the phone send passes every gate in happened() and the cooldown (a send held for the icon number
+   or a Mac checks some gates again and can still drop the push; the Mac notice then shows alone, accepted), each `{ id, kind, agent,
    session, projectId, at }`, never words. Kept 10 minutes, at most 50.
 2. Board: the status poll the page already reads carries that list (`macNotices`), only to a request from the Mac app?
    Decided in build: only the Mac app's own poll gets the list (?macnotice= and the page's own fetch), added to the
