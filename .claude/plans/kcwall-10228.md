@@ -31,8 +31,11 @@ Profile: the shipped rules plus `(deny file-read* file-write* (subpath AGENT_HOM
   agent-homes folder too; an agy wall adds the OWN_HOME allow rule as its last rule.
 - agent-homes path: `realpath(store.ROOT)/agent-homes` (the sandbox matches resolved paths; the folder may not
   exist yet for a Codex-only person, so the store root is resolved, not agent-homes itself).
-- `launchPrefix(name, 'antigravity', { ownHome })`: the supervisor's agy arm asks it after slice 2's own-home step,
-  only when `_OWN_HOME` is set, and puts the words before `"$CLAUDE"` in its tmux_new_session line.
+- `launchPrefix(name, 'antigravity')`: the engine works the own home out itself (ownHomeDir, the same default
+  decideHome uses) and requires it to exist and resolve to `<realpath store root>/agent-homes/<name>`. The
+  supervisor's agy arm asks it after slice 2's own-home step, only when `_OWN_HOME` is set, and puts the words
+  before `"$CLAUDE"` in its tmux_new_session line. With no answer at all it logs that it starts without the wall.
+- The own home given back must neither sit inside nor contain the Keychains folder or a log folder.
 
 ## Rejected
 - Stopping agy when the wall cannot be built: slice 2 already keeps its sign-in out of the person's keychain; the

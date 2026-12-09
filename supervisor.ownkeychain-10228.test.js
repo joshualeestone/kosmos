@@ -341,6 +341,24 @@ test(`the supervisor (${label}): a listed agy agent whose keychain is ready star
 });
 }
 
+/* kosmos#10228 slice 2c: the wall's own check ends without a word (as a killed node would). The agent still starts with
+   its home of its own, with no wall, and the log says so instead of going quiet after promising a line about it. */
+test('the supervisor: a listed agy agent whose wall check gives no answer starts with its own home, no wall, and says so', { skip: SKIP_POSIX_SUPERVISOR || !MAC }, () => {
+  const name = 'agyfive';
+  const list = ask('require(process.argv[1]).wallFile()');
+  const app = nodePath.join(SANDBOX, 'app-wallsilent');
+  fs.cpSync(appCopy(), app, { recursive: true });
+  fs.appendFileSync(nodePath.join(app, 'engine', 'keychainwall.js'), '\nmodule.exports.launchPrefix = () => process.exit(0);\n');
+  setList([name], list);
+  try {
+    const r = launch(name, nodePath.join(app, 'bin', 'agent-supervisor.sh'));
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(homes(r.words), ['HOME=' + ask(`require(process.argv[1]).ownHomeDir(${JSON.stringify(name)})`)], 'its own home still');
+    assert.equal(r.words.indexOf('/usr/bin/sandbox-exec'), -1, 'no wall words');
+    assert.match(r.out, /no answer came about the keychain wall for this agent; it starts with its home of its own and no wall/);
+  } finally { setList(null, list); }
+});
+
 /* An unchanged copy of the app, for the control launches (see the test above). */
 let CONTROL_APP = null;
 function controlApp() {

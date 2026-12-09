@@ -9,7 +9,8 @@
  * so that read returns nothing. Only that folder: the computer's own System keychain and a keychain file a person
  * keeps somewhere else are outside it.
  *
- * WHICH TOOLS. Codex and Grok (their sign-ins are files in their home folders) and the Gemini CLI (slice 2a). Kosmos
+ * WHICH TOOLS. Codex and Grok (their sign-ins are files in their home folders), the Gemini CLI (slice 2a), and
+ * Antigravity with a home of its own (slice 2c, below). Kosmos
  * hands a Gemini agent an API key in its environment when the person gave Kosmos one, but the tool's own settings
  * are kept as the person left them (engine/geminisettings.js never overwrites a chosen sign-in type), so a Gemini
  * agent can still be signed in some other way, with a key or sign-in the tool keeps in the keychain; behind the wall
@@ -274,22 +275,23 @@ function decide(name, runner, { platform = process.platform, exists = fs.existsS
     return { words: [], why: 'the keychain wall could not find Kosmos\'s own folder (' + store.ROOT + '); this agent starts without it' };
   }
   /* agy: the wall stands only around an agent that has a home of its own (slice 2 made it before this is asked), and
-     that home is given back inside the wall. It must be the one under agent-homes and must not sit inside the
-     Keychains folder, which giving it back would reopen. */
+     that home is given back inside the wall. It must be the one under agent-homes, and must neither sit inside nor
+     contain a folder the wall refuses (the Keychains folder, the log folders), which giving it back would reopen. */
   let own = '';
   if (runner === 'antigravity') {
-    try { own = realpath(ownHomeDir(name)); } catch {
+    try { own = path.normalize(realpath(ownHomeDir(name))); } catch {
       return { words: [], why: 'the keychain wall stands only around an Antigravity agent with a home of its own, and this one has none yet; it starts without it' };
     }
-    if (own !== path.join(homes, name) || own === dir || own.startsWith(dir + path.sep)) {
+    const overlaps = (a, b) => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
+    if (own !== path.join(homes, name) || [dir, ...LOG_FOLDERS].some((f) => overlaps(own, path.normalize(f)))) {
       return { words: [], why: 'the keychain wall could not be used: this agent\'s own home (' + own + ') is not where Kosmos keeps it; it starts without the wall' };
     }
   }
   const words = wordsFor(dir, homes, own);
-  /* The supervisor reads one word per line, so a line break inside a word would cut the folder's path short and
+  /* The supervisor reads one word per line, so a line break inside a word would cut a folder's path short and
      the wall would stand around the wrong folder. */
   if (typeof dir !== 'string' || words.some((w) => /[\r\n]/.test(w))) {
-    return { words: [], why: 'the keychain wall cannot be used with a line break in the Keychains folder\'s path; this agent starts without it' };
+    return { words: [], why: 'the keychain wall cannot be used with a line break in the path of a folder it names (the Keychains folder, Kosmos\'s own folder or the agent\'s own home); this agent starts without it' };
   }
   const failed = starts(words);
   if (failed) {
