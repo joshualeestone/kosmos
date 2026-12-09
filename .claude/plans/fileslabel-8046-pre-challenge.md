@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: fileslabel-8046
-diff_hash: 7b817ea81406917466a936b2122606baf63d12dca9772d8cbb297e932f3539e0
+diff_hash: 02116a65cef98da667f2f10a695db11a2aa5332a42b617fd1ec78b3c16806612
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T23:13:57Z
+timestamp: 2026-12-09T23:14:16Z
 iterations: 11
 converged: true
 ---
@@ -26,14 +26,14 @@ ran on the rebased code and **converged** at its iteration 4 (no BLOCKER, no WAR
 deferred one). No BLOCKER in any round of either loop.
 
 Validation: Gradle `:app:testDebugUnitTest` through queued-heavy after every code change, last at e36a88ce41 (the
-commit after it is the plan): 69 suites, 925 tests, 0 failures, 0 errors, ChatFilesLabelTest (5 tests) in the results.
+commits after it are the plan and the evidence note): 69 suites, 925 tests, 0 failures, 0 errors, ChatFilesLabelTest (5 tests) in the results.
 Negative controls, each run through queued-heavy and the code restored after: with Bubble's table path ignoring the
 given label, exactly the table test failed; with the two lines under the cards left readable, exactly the three tests
 that check them failed.
 
 Device read (first loop, at 5cfc7d5175, evidence in android/evidence/fileslabel-8046): label on the focused node in
-both fixture cases; speech itself not captured, as the README says. Not repeated after the rebase: the Compose tests
-now check the same placement on the semantics tree.
+both fixture cases; speech itself not captured, as the README says. 5cfc7d5175 predates the rebase and is no longer
+an ancestor; the read was not repeated after it, and the Compose tests now check the same placement on the semantics tree.
 
 ### Per-Iteration Breakdown
 #### Iteration 1 (opus, 2026-12-08)
