@@ -116,7 +116,10 @@ function readRow(pg) {
       restoreShown: (() => { const n = document.getElementById('community-restore'); return Boolean(n && !n.hidden && n.getBoundingClientRect().height > 0); })(),
       restoreHead: (document.getElementById('community-restore-head') || {}).textContent || '',
       restore: [(document.getElementById('community-restore-head') || {}).textContent || '', (document.getElementById('community-restore-body') || {}).textContent || ''].filter(Boolean).join(' '),
-      restoreAfterSwitch: (() => { const n = document.getElementById('community-restore'); return Boolean(n && row && row.nextElementSibling === n); })(),
+      restoreAfterSwitch: (() => { const n = document.getElementById('community-restore'); const say = document.getElementById('community-restore-say'); return Boolean(n && say && row && row.nextElementSibling === say && n.parentElement === say); })(),
+      // review 1: the live region is the never-hidden wrapper (heard the first time), and the error line is outside the notice
+      restoreRegion: (() => { const say = document.getElementById('community-restore-say'); const e = document.getElementById('community-restart-err'); const n = document.getElementById('community-restore');
+        return Boolean(say && !say.hidden && say.getAttribute('role') === 'status' && e && n && !n.contains(e) && !document.getElementById('community-restore-words').hasAttribute('role')); })(),
       // #10523 design review: the notice's words are the section's own size, never larger than the text above them.
       restoreSizes: (() => { const px = (el) => (el ? getComputedStyle(el).fontSize : ''); const row = document.getElementById('community-row');
         return { section: px(row && row.querySelector('.dhint')), head: px(document.getElementById('community-restore-head')), body: px(document.getElementById('community-restore-body')) }; })(),
@@ -257,6 +260,7 @@ async function run() {
     const rb = await p10.evaluate(() => { const b = document.getElementById('community-restart'); const row = document.getElementById('community-restart-row'); const box = b && b.getBoundingClientRect(); return { rowHidden: row ? row.hidden : null, seen: Boolean(box && box.width > 0 && box.height > 0), label: b ? b.textContent : '' }; });
     const r0 = await readRow(p10);
     check('RESTORE: the sentence shows in its own notice, directly under the switch (#10523)', r0.restoreShown && r0.restore === RESTORE && r0.restoreAfterSwitch, JSON.stringify(r0));
+    check('RESTORE: the live region is the never-hidden wrapper, and the error line sits outside the notice (#10523 review 1)', r0.restoreRegion === true, JSON.stringify(r0.restoreRegion));
     check('RESTORE: its first sentence is the bold head (#10523)', r0.restoreHead === RESTORE_HEAD && r0.restoreHeadBold, JSON.stringify(r0.restoreHead));
     check('RESTORE: the head and the body are the section text size, not larger (#10523)', Boolean(r0.restoreSizes.section) && r0.restoreSizes.head === r0.restoreSizes.section && r0.restoreSizes.body === r0.restoreSizes.section, JSON.stringify(r0.restoreSizes));
     check('RESTORE: the status line under the settings does not repeat it (#10523)', r0.msg === '', JSON.stringify(r0.msg));
