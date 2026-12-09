@@ -90,3 +90,19 @@ test('#10629: an agent not on the project, or a record whose file never landed, 
   fs.utimesSync(f, new Date(T + 30 * MIN), new Date(T + 30 * MIN));   // changed long after the record: not kitty's write
   assert.equal(q.ask('y.md', 'mona', T + 5 * MIN), null, 'a file whose change does not match the record');
 });
+
+/* Review 1: every check is per write, newest first, so a write that fails one never hides an older one that passes. */
+test('#10629 review 1: the writer\'s own newer file, or a newer write that fails a check, does not hide the other agent\'s', () => {
+  const r = room();
+  r.wrote('summary.md', 'kitty', T);
+  r.wrote('mona-notes.md', 'mona', T + MIN);   // the writer's own scratch file, newer
+  const got = r.ask('summary-v2.md', 'mona', T + 2 * MIN);
+  assert.equal(got && got.name, 'summary.md', 'the writer\'s own newer file hid kitty\'s');
+  const q = room();
+  q.wrote('summary.md', 'kitty', T);
+  q.wrote('draft.md', 'kitty', T + MIN);
+  const f = path.join(real, 'projects', 'bes' + seq, 'draft.md');
+  fs.utimesSync(f, new Date(T + 5 * MIN), new Date(T + 5 * MIN));   // changed later by someone else: not kitty's write now
+  const next = q.ask('mine.md', 'mona', T + 6 * MIN);
+  assert.equal(next && next.name, 'summary.md', 'a newer write that fails the check hid an older one that passes');
+});
