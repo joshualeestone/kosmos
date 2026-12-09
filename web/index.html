@@ -45605,7 +45605,7 @@ const ROOM_SPOKE_SEEDED = new Set();
    skips it. Listed anyway, because the test above requires every emitted kind
    to be classified, and "unreachable today" is a property of the other file. */
 const ROOM_SPEECH_KINDS = new Set(['message', 'post']);
-const ROOM_NOT_SPEECH = new Set(['refused', 'valve', 'note', 'nudge', 'reaction', 'reopen', 'kosmos', 'external']); // kosmos: #3723's account line, Kosmos speaking; external: #3311, words from outside this Kosmos
+const ROOM_NOT_SPEECH = new Set(['refused', 'valve', 'note', 'nudge', 'reaction', 'reopen', 'kosmos', 'external', 'group']); // kosmos: #3723's account line, Kosmos speaking; external: #3311, words from outside this Kosmos; group: kosmos#10591's record of one message to several agents (each copy is its own message row)
 // Whether a status tick has ever ANSWERED. [] before the first answer means
 // "not heard yet", not "empty board", and the two must never be conflated
 // (the Recommended pill reads this).

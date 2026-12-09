@@ -2384,9 +2384,10 @@ function sendAsync(input, roster) {
 
 /* kosmos#10591: one message to several agents. At most GROUP_MAX names; a bigger set is a room's job. */
 const GROUP_MAX = 20;
-/* The names in a group other than `toName`, for that copy's envelope. */
+/* The names in a group other than `toName`, for that copy's envelope: only names that reached an agent of ours
+   (resolved to its sessionName), so a name that is no agent is never typed into anybody's envelope. */
 function groupOthers(group, toName) {
-  const others = group.to.filter((n) => n !== toName);
+  const others = group.named.filter((n) => n !== toName);
   return others.length ? others.join(', ') : 'nobody else';
 }
 /* kosmos#10591: a copy's own send id, made from the group's (the board keeps one copy per sender and send id, so copies
@@ -2394,54 +2395,69 @@ function groupOthers(group, toName) {
 function copySendId(sid, name) {
   return require('crypto').createHash('sha256').update(sid + '\u0000' + name).digest('hex').slice(0, 32);
 }
+/* The envelope's own charset (sendWithDelivery's rule for the sender's name): a name outside it could close the
+   envelope's bracket inside "also to" and forge a marker in every other copy. */
+const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
 /**
  * kosmos#10591: one message to a named set of agents. Each agent gets an ordinary direct message (sendAsync: the same
  * checks, envelope, held queue and hourly limit per pair as a message to one agent), tagged with the group's id and
- * naming the others. The group itself is one `kind:'group'` row {id, from, to:[names], text, at, send_id?}, written
- * BEFORE the copies so its id is minted once.
+ * naming the other agents it reached. The group itself is one `kind:'group'` row {id, from, to:[names], text, at,
+ * send_id?}, written once every check that would refuse all of them has passed, so a refused set leaves no row.
+ * Names are resolved as the router resolves one (case, then a display name) and kept once per agent; a name that is
+ * no agent stays as typed and its own copy is refused, while the others still go.
  * The same send again (the same send id from the same sender) reuses that group and its id, and each copy's derived
  * send id keeps one copy per agent, so asking again after an unanswered try delivers nothing twice.
- * Returns { id, at, results: [{ to, ...delivery }] } in the order named, or { refused: because } for a bad set.
+ * The copies start one per turn of the event loop and are delivered at once, as a room post's members are (#4765).
+ * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
 async function sendGroupAsync({ fromPane, sender: resolvedSender, to, text, replyExpected, sendId }, roster) {
   if (!Array.isArray(to)) return { refused: 'say which agents this is for' };
-  const names = [];
-  const seen = new Set();
-  for (const raw of to) {
-    if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
-    const n = raw.trim();
-    if (!n || seen.has(n.toLowerCase())) continue;   // the same name twice is one copy, not two
-    seen.add(n.toLowerCase());
-    names.push(n);
-  }
-  if (names.length < 2) return { refused: 'name at least two agents for one message to several (for one, kosmos msg <agent>)' };
-  if (names.length > GROUP_MAX) return { refused: 'that is ' + names.length + ' agents, and one message reaches at most ' + GROUP_MAX + ' (for more, post in a project room)' };
-  /* The words are checked once here, as each copy checks them again, so a bad message leaves no group behind. */
-  if (typeof text !== 'string') return { refused: 'that message is not text' };
-  const bodyProblem = chat.messageProblem(chat.cleanMessage(text).slice(0, chat.MAX_TEXT));
-  if (bodyProblem) return { refused: bodyProblem };
   const sender = resolvedSender || resolveSender(fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
   const from = sender.card.sessionName;
+  if (!ENVELOPE_NAME.test(from)) return { refused: 'this agent\u2019s own name contains characters that would break the message envelope, so we will not send under it' };
+  const names = [];
+  const named = [];
+  for (const raw of to) {
+    if (typeof raw !== 'string') return { refused: 'each agent name must be text' };
+    const typed = raw.trim();
+    if (!typed) continue;
+    if (!ENVELOPE_NAME.test(typed)) return { refused: 'the name "' + typed.replace(/[^A-Za-z0-9._ -]/g, '?') + '" has characters no agent name has, so nothing was sent' };
+    const card = chat.resolveCard(roster, typed);
+    const resolved = card && card.sessionName ? card.sessionName : (displayNameTarget(typed, roster, { from }).to || null);
+    const key = resolved || typed;
+    if (names.includes(key)) continue;   // the same agent named twice (or by two spellings) is one copy
+    names.push(key);
+    if (resolved && resolved !== from) named.push(resolved);
+  }
+  if (names.length < 2) return { refused: 'name at least two agents for one message to several (for one, kosmos msg <agent>)' };
+  if (names.length > GROUP_MAX) return { refused: 'that is ' + names.length + ' agents, and one message reaches at most ' + GROUP_MAX + ' (for more, post in a project room)' };
+  /* The words are checked here as each copy checks them again, so words every copy would refuse leave no group behind. */
+  if (typeof text !== 'string') return { refused: 'that message is not text' };
+  text = filteredText(from, text);
+  const bodyProblem = chat.messageProblem(chat.cleanMessage(text).slice(0, chat.MAX_TEXT));
+  if (bodyProblem) return { refused: bodyProblem };
+  if (chat.cleanMessage(text).length > MAX_BODY) return { refused: 'that is a document, not a message; put it in a project folder and send them the path' + documentLength(text) };
+  const markerBad = markerProblem(text);
+  if (markerBad) return { refused: markerBad };
   const sid = sendIdOk(sendId) ? sendId : null;
   const rec = record();
   if (!rec.ok) return { refused: 'we could not read the message record, so nothing was sent' };
   let row = sid ? rec.rows.find((r) => r && r.kind === 'group' && r.from === from && r.send_id === sid) : null;
   if (!row) {
-    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, text: typeof text === 'string' ? text : '', at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
+    row = { kind: 'group', id: mintId(rec.parsed), from, to: names, text: chat.cleanMessage(text), at: new Date().toISOString(), ...(sid ? { send_id: sid } : {}) };
     appendLog(row);
   }
-  const group = { id: row.id, to: row.to };
-  const results = [];
+  const group = { id: row.id, named };
+  const pending = [];
   for (const name of row.to) {
-    let d;
-    try {
-      d = await sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, name) : undefined, group }, roster);
-    } catch (e) {
-      d = { state: chat.DELIVERY.COULD_NOT, because: 'the send failed (' + String((e && e.message) || e) + ')', id: null, at: new Date().toISOString() };
-    }
-    results.push({ to: name, ...d });
+    // One copy per turn of the event loop, so the board answers other requests between them (#4765 review 1).
+    await new Promise((r) => setImmediate(r));
+    pending.push(sendAsync({ fromPane, sender, to: name, text, replyExpected, sendId: sid ? copySendId(sid, name) : undefined, group }, roster)
+      .catch((e) => ({ state: chat.DELIVERY.UNCONFIRMED, because: 'the send broke partway (' + String((e && e.message) || e) + '), so it may have been typed', id: null, at: new Date().toISOString() })));
   }
+  const settled = await Promise.all(pending);
+  const results = row.to.map((name, i) => ({ to: name, ...settled[i] }));
   return { id: row.id, at: row.at, results, ...groupReport(results) };
 }
 /* kosmos#10591: what a group send did, in words, one line per agent, and its outcome for the CLI's exit code: 'all'
@@ -5872,7 +5888,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
   suspectedMisrouteCount, confirmedNewPostCount,
-  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, GROUP_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
+  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, GROUP_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
   setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };

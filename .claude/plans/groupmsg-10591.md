@@ -7,6 +7,10 @@ not delivered). `kosmos msg --status m<N>` answers for the group: one line per r
 ...). `kosmos msg --corrects m<N> "the release is at 4pm"` (no names) reaches the same set, each envelope saying
 it corrects m<N>, and is not counted against any pair's hourly limit. Tests pin each, with controls.
 
+## This PR is slice 1 only
+The board and Mac CLI group send. `--status` for a group, `--corrects`, the Windows CLI and the agent instructions are
+slices 2 and 3; the card stays open (the PR says Addresses, not Fixes) until all three are served.
+
 ## Call made
 - The names are one comma-separated argument where the agent name goes. Agent names cannot contain a comma
   (`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`), so a single name reads exactly as today, and an old board refuses
@@ -35,3 +39,17 @@ room or a higher limit (Settings), not this card.
 1. Board: engine group send + group row + route accepts a list; Mac CLI comma list; tests.
 2. `--status` for a group id; `--corrects`.
 3. Windows CLI (tools/windows/kosmos-cli.js) to match; help text and agent instructions (engine/defaults.js).
+
+## Review iteration 1 calls
+- Names are checked against the envelope's own charset (the sender's rule) before anything is written: a name
+  holding `]` would otherwise close the bracket inside "also to" and forge a marker in every other copy.
+- Names resolve as the router resolves one (case, then display name); the set is kept once per agent, and "also to"
+  lists only names that reached an agent of ours, never a name that is no agent.
+- Every check that would refuse all copies (sender name, words, marker, document size) runs before the group row.
+- The group row stores the masked words (#3769), as each copy does.
+- Copies start one per event-loop turn and are delivered at once (#4765's pattern), so a 6-agent group does not
+  outlast the CLI's 15 s wait.
+- A named agent still starting is waited for (#8658), as for one agent.
+- The CLI keeps no group in the outbox (it delivers to one agent each) and its "maybe" line for a group points at
+  sending the same command again, not at --status (which finds copies, not groups, until slice 2).
+- Left as is: the CLI unescapes only \\" and \\n in the board's lines; the lines carry no other escapes today.
