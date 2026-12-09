@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: signinnotice-10251
-diff_hash: cd0a188fed985b525e647417d95916b1f1949d20e07ec2a85472083c4902d093
+diff_hash: 6b7d9880e237c6a45370a5fa7eb23690879d6e24c0a5c1a7b223bc85fbf3a4ea
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T21:45:56Z
-iterations: 2
+timestamp: 2026-12-09T11:57:12Z
+iterations: 3
 converged: true
 ---
 
@@ -47,3 +47,14 @@ Each new test was perturbed red before the fix was kept.
 | 5 | 2 | WARNING | engine/signinnotice.js | held notice retried each minute | DEFERRED | reviewer: no change needed |
 
 NITs, not changed: phonenotice answers any session's signin id (the route is gated); the time zone in toLocal is now named; a status comment; the first agent is taken in pane order; the plan's count; a doc sentence; no log line when a notice is not sent.
+
+### Iteration 3 (rebase onto main, 2026-12-09)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+The branch conflicted with main (PR #10263 could not start CI). Rebased onto origin/main 74e41ec4bb; one conflict, the
+`module.exports` line of engine/status.js, resolved by hand as main's exports plus the branch's `loginAdvisoriesKept`.
+A blind review of the resolution and the range-diff found the line exact (nothing lost or doubled), patches 2 to 6
+unchanged, and main's changes in phonenotify.js, status.js and server.js not touching what the branch relies on.
+- [NIT] the proof hash needed retaking after the rebase (done: this entry)
+- [NIT] status.js loginAdvisoriesKept requires loginexpiry inside the function (pre-existing, cached by require)
+**Converged** - validation passed on the rebased head (hash 6b7d9880e237: 1601 tests, 0 fail, VAL rc=0 AUDIT rc=0).
