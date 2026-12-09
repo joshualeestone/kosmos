@@ -1,34 +1,20 @@
 {
-  "version": "0.8.53",
+  "version": "0.8.54",
   "highlights": [
     {
-      "icon": "chat",
-      "title": "Invite or join from another computer",
-      "line": "Inviting a guest or joining with a code now works in a window opened from another of your computers, after a quick confirm there."
-    },
-    {
       "icon": "shield",
-      "title": "When your settings block an agent",
-      "line": "If your settings stop an agent from using a Kosmos command, its card says so and your phone is told, at most once a day per agent.",
-      "platforms": [
-        "mac"
-      ]
+      "title": "A window you confirmed stays trusted",
+      "line": "After you type a code in a window opened from another of your computers, that browser is not asked again for 30 days from its last use."
     },
     {
       "icon": "chat",
-      "title": "Large photos come with a smaller copy",
-      "line": "On a Mac, a large photo you attach now reaches your agent with a smaller copy beside it, easier for it to read.",
-      "platforms": [
-        "mac"
-      ]
+      "title": "Joining a shared project is clearer",
+      "line": "Setup now asks whether you were invited to a project, and an invitation says that joining needs a Kosmos+ account."
     },
     {
       "icon": "spark",
-      "title": "Which computer you are looking at",
-      "line": "In the Mac app, a window showing another computer's Kosmos now says Showing, and your own computer says This computer.",
-      "platforms": [
-        "mac"
-      ]
+      "title": "See which code history stays behind",
+      "line": "Download your Kosmos in Settings now lists the code folders whose history of changes is only on this computer."
     }
   ]
 }

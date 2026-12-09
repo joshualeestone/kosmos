@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.52",
+  "lastProd": "0.8.53",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -4978,7 +4978,12 @@
       "icon": "chat",
       "rank": 190,
       "since": "0.8.53",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.53",
+      "shipped": {
+        "mac": "0.8.53",
+        "windows": "0.8.53"
+      }
     },
     {
       "title": "Large photos come with a smaller copy",
@@ -4986,10 +4991,14 @@
       "icon": "chat",
       "rank": 192,
       "since": "0.8.53",
-      "status": "pending",
+      "status": "shown",
       "platforms": [
         "mac"
-      ]
+      ],
+      "shownIn": "0.8.53",
+      "shipped": {
+        "mac": "0.8.53"
+      }
     },
     {
       "title": "Which computer you are looking at",
@@ -5000,7 +5009,11 @@
       ],
       "rank": 193,
       "since": "0.8.53",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.53",
+      "shipped": {
+        "mac": "0.8.53"
+      }
     },
     {
       "title": "When your settings block an agent",
@@ -5008,13 +5021,41 @@
       "icon": "shield",
       "rank": 191,
       "since": "0.8.53",
-      "status": "pending",
+      "status": "shown",
       "platforms": [
         "mac"
-      ]
+      ],
+      "shownIn": "0.8.53",
+      "shipped": {
+        "mac": "0.8.53"
+      }
+    },
+    {
+      "title": "A window you confirmed stays trusted",
+      "line": "After you type a code in a window opened from another of your computers, that browser is not asked again for 30 days from its last use.",
+      "icon": "shield",
+      "rank": 200,
+      "since": "0.8.54",
+      "status": "pending"
+    },
+    {
+      "title": "Joining a shared project is clearer",
+      "line": "Setup now asks whether you were invited to a project, and an invitation says that joining needs a Kosmos+ account.",
+      "icon": "chat",
+      "rank": 201,
+      "since": "0.8.54",
+      "status": "pending"
+    },
+    {
+      "title": "See which code history stays behind",
+      "line": "Download your Kosmos in Settings now lists the code folders whose history of changes is only on this computer.",
+      "icon": "spark",
+      "rank": 202,
+      "since": "0.8.54",
+      "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.52",
+  "lastProdWin": "0.8.53",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
