@@ -2764,13 +2764,13 @@ function review(projectId, n, { by = null, outcome = '', note = '', scope = '', 
   const who = doneWhenSetter(by);
   if (!who || !who.trim()) throw new Error('a review names its reviewer');
   if (!REVIEW_OUTCOMES.includes(outcome)) throw new Error('the outcome is one of ' + REVIEW_OUTCOMES.join(', '));
+  if (note != null && typeof note !== 'string') throw new Error('the note is text');
+  if (scope != null && typeof scope !== 'string') throw new Error('the scope is text');
+  if (version != null && typeof version !== 'string') throw new Error('the version is text');
   const words = (x) => (typeof x === 'string' ? x.trim() : '');
   const said = words(note);
   const what = words(scope);
   const ref = words(version);
-  if (note != null && typeof note !== 'string') throw new Error('the note is text');
-  if (scope != null && typeof scope !== 'string') throw new Error('the scope is text');
-  if (version != null && typeof version !== 'string') throw new Error('the version is text');
   if (said.length > MESSAGE_MAX) throw new Error(`keep the note to ${MESSAGE_MAX} characters or fewer` + wasLong(said.length));
   if (what.length > REVIEW_SCOPE_MAX) throw new Error(`keep the scope to ${REVIEW_SCOPE_MAX} characters or fewer` + wasLong(what.length));
   if (ref.length > REVIEW_VERSION_MAX) throw new Error(`keep the version to ${REVIEW_VERSION_MAX} characters or fewer` + wasLong(ref.length));
@@ -2783,6 +2783,10 @@ function review(projectId, n, { by = null, outcome = '', note = '', scope = '', 
   if (!p) throw new Error('there is no project by that name');
   const task = byNumber(p, n);
   if (!task) throw new Error('there is no task by that number on this project');
+  // The agent whose built mark the task carries is not a second look at that work (the latest marker, by name).
+  if (task.builtByPerson !== true && typeof task.builtBy === 'string' && task.builtBy === who) {
+    throw new Error('you marked it built, so a review by you is not a second look; say what you found with kosmos task message');
+  }
   const row = { kind: 'reviewed', by: who, outcome, ...(what ? { scope: what } : {}), ...(ref ? { version: ref } : {}),
     ...(fingerprint ? { fingerprint } : {}), ...(said ? { note: said } : {}) };
   if (!taskchat.record(projectId, task.number, row)) throw new Error('we could not record that review');

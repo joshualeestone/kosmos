@@ -31466,24 +31466,18 @@ const server = http.createServer(async (req, res) => {
       if (caller.refusal) { sendJson(res, caller.refusal[0], { error: caller.refusal[1] }); return; }
       const reviewer = caller.card && typeof caller.card.sessionName === 'string' ? caller.card.sessionName : '';
       if (!reviewer) { sendJson(res, 403, { error: 'Kosmos could not tell which agent you are, and a review names its reviewer, so that review was not recorded. Run it from your own session' }); return; }
-      let stored = null;
-      try { stored = projects.readAll().find((x) => x && x.id === id) || null; } catch {
-        sendJson(res, 503, { error: 'we could not read the projects, so that review was not recorded' });
-        return;
-      }
-      if (!stored) { sendJson(res, 404, { error: 'there is no project by that name, so that review was not recorded' }); return; }
-      if (!projectHasAgent(stored, reviewer, caller.byKey)) {
-        logNotOnProject(reviewer, id, 'that agent is not on this project, so it cannot review its tasks', 'review a task', caller.byToken === true);
-        sendJson(res, 403, { error: 'that agent is not on this project, so it cannot review its tasks' + NOT_ON_PROJECT_FIX });
-        return;
-      }
+      // On task check's terms (notOnProjectRefusal): every stored record lists the agent, or the project is a process's empty one.
+      const notOn = notOnProjectRefusal(caller, id, 'review its tasks', 'that review was not recorded', 'review a task');
+      if (notOn) { sendJson(res, notOn[0], { error: notOn[1] }); return; }
       const refusal = taskMessageRefusal(Date.now(), 0, false, reviewer);
       if (refusal) {
+        // A review counts with task messages; the screen records no review, so the screen tail is not offered.
+        const because = 'reviews count with task messages: ' + refusal.because.replace(/; the person can still send(?: them)? from the screen$/, '');
         if (refusal.retryAfterSecs !== null) {
           res.setHeader('retry-after', String(refusal.retryAfterSecs));
-          sendJson(res, 429, { error: refusal.because, retry_after_secs: refusal.retryAfterSecs });
+          sendJson(res, 429, { error: because, retry_after_secs: refusal.retryAfterSecs });
         } else {
-          sendJson(res, 429, { error: refusal.because });
+          sendJson(res, 429, { error: because });
         }
         return;
       }
@@ -31499,7 +31493,7 @@ const server = http.createServer(async (req, res) => {
         });
       } catch (e) {
         const msg = (e && e.message) || 'we could not record that review';
-        sendJson(res, /there is no (project|task)/.test(msg) ? 404 : /could not record/.test(msg) ? 500 : 400, { error: msg + ', so that review was not recorded' });
+        sendJson(res, /there is no (project|task)/.test(msg) ? 404 : /could not record/.test(msg) ? 500 : /marked it built/.test(msg) ? 409 : 400, { error: msg + ', so that review was not recorded' });
         return;
       }
       taskMessageValveRecord(1, reviewer);

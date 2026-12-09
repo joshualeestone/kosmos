@@ -175,6 +175,8 @@ test('reviews spend the task-message valve: past the agent\'s cap a review is a 
   }
   const third = await review(id, n, { outcome: 'finding', note: 'pass 2' }, h);
   assert.equal(third.status, 429, JSON.stringify(third.json));
+  assert.match(third.json.error, /^reviews count with task messages: /);
+  assert.doesNotMatch(third.json.error, /screen/, 'the screen records no review, so it is not offered');
   assert.deepEqual(reviews(id, n).map((r) => r.note), ['pass 0', 'pass 1'], 'the refused review wrote no row');
 });
 
@@ -189,4 +191,16 @@ test('a review that asks for changes is new input since built; an approval is no
   assert.equal(since(), null, 'an approval asks the builder for nothing');
   assert.equal((await review(id, n, { outcome: 'changes', note: 'fix the totals' }, { 'x-kosmos-agent-token': tok.leo })).status, 200);
   assert.equal(since(), reviews(id, n)[1] ? taskchat.read(id, n).filter((r) => r.kind === 'reviewed')[1].at : 'missing', 'the changes review is the new input');
+});
+
+test('the agent whose built mark the task carries cannot review it (409); another agent can', async (t) => {
+  const { id, n } = freshTask();
+  const tok = agents(t);
+  tasks.setBuilt(id, n, { by: 'mara', note: 'done' });
+  const own = await review(id, n, { outcome: 'approved' }, { 'x-kosmos-agent-token': tok.mara });
+  assert.equal(own.status, 409, JSON.stringify(own.json));
+  assert.match(own.json.error, /you marked it built, so a review by you is not a second look/);
+  assert.equal(reviews(id, n).length, 0, 'no row');
+  const other = await review(id, n, { outcome: 'approved' }, { 'x-kosmos-agent-token': tok.leo });
+  assert.equal(other.status, 200, 'CONTROL: another agent is recorded');
 });

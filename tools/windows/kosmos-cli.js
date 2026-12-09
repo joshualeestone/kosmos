@@ -2873,7 +2873,7 @@ async function taskReview(ctx, args) {
     if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task review', REVIEW_USAGE, a, 'target'); return 2; }
     note.push(a);
   }
-  const blank = (v) => !String(v).replace(/[\s\u0000-\u001f\u007f]/g, '');
+  const blank = (v) => !String(v).replace(/[ \u0000-\u001f\u007f]/g, '');   // ASCII only, as the Mac's tr
   if (got['--scope'] !== null && blank(got['--scope'])) { ctx.err('--scope needs some words. ' + REVIEW_USAGE); return 2; }
   if (got['--version'] !== null && blank(got['--version'])) { ctx.err('--version needs the commit or version. ' + REVIEW_USAGE); return 2; }
   const body = { outcome, from_pane: '' };
@@ -2882,12 +2882,14 @@ async function taskReview(ctx, args) {
   if (got['--version'] !== null) body.version = got['--version'];
   if (got['--file'] !== null) {
     const file = got['--file'];
+    let whole = file;   // resolved against the CLI's folder, as task built --file is
+    try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), file); } catch (_) { whole = file; }
     let st = null;
-    try { st = require('node:fs').statSync(file); } catch { st = null; }
+    try { st = fs.statSync(whole); } catch { st = null; }
     if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.'); return 2; }
     let fileprint;
     try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
-    const fp = fileprint.fingerprint(file);
+    const fp = fileprint.fingerprint(whole);
     if (!fileprint.isPrint(fp)) { ctx.err('Kosmos cannot read that file: ' + file + '. Nothing was recorded.'); return 1; }
     body.fingerprint = fp;
   }
