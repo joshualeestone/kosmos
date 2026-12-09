@@ -318,9 +318,19 @@ test('kosmos#10591 slice 2b: a correction with no send id is not asked again whe
     assert.equal(out.code, 3);
     assert.match(out.stdout + out.stderr, /Kosmos did not answer, and it is not asked again/);
     assert.doesNotMatch(out.stdout + out.stderr, /slow to answer/, 'a dropped line was called slow');
+    const piped = await runCli(['msg', '--stdin', 'mara,raph'], env, 'the release is held');
+    assert.match(piped.stdout + piped.stderr, /piped message may not have been sent; a copy is saved/);
     // Control: a plain message to one agent with no send id is asked once more.
     posts = 0;
     await runCli(['msg', 'mara', 'held'], env);
     assert.equal(posts, 2);
   } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
+test('kosmos#10591 slice 3: a late flag on a correction says it goes before the words, not before an agent name', { skip: SKIP_POSIX_SHELL }, async () => {
+  const out = await runCli(['msg', '--corrects', 'm40', 'x', '--no-reply'], envFor(1));
+  assert.equal(out.code, 2);
+  assert.match(out.stdout + out.stderr, /--no-reply must come before the words: kosmos msg \[--no-reply\] --corrects <id>/);
+  const plain = await runCli(['msg', 'mara', 'x', '--no-reply'], envFor(1));
+  assert.match(plain.stdout + plain.stderr, /must come before the agent name/, 'CONTROL: a message to an agent still names the agent');
 });

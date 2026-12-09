@@ -17,6 +17,9 @@ Both usage lines show the comma list and --corrects. Tests pin each arm against 
   command again is the same group.
 - "Sending the same command again is safe" prints for a some answer only when a send id is kept, on both CLIs: with
   none, the same command again is a new group, so the line says to send it to the undelivered agents on their own.
+- `kosmos msg --help` on Windows prints the --status and --corrects lines after the usage, as the Mac's --help (the
+  bare verb) does; a late flag on a correction says it goes before the words (it names no agent), on both CLIs; a
+  piped list or correction that is not asked again keeps a copy of the text, as a maybe.
 - --status needed no change on Windows: it prints the board's sentence as one string, so the board's own line
   breaks print as lines (the Mac splits them with a heredoc only because `say` indents).
 - The usage line reads `<agent>[,<agent>...]` on both CLIs, so the list is discoverable from `kosmos msg` alone;

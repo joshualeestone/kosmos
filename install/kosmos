@@ -2984,7 +2984,7 @@ EOF
   exit 1
 }
 
-# ---- kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <text…> ------------------------------------
+# ---- kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <text…> (or --corrects <id> <text…>) ------------------------------------
 # An agent messages a colleague. The SENDER IS NOT AN ARGUMENT: the server
 # derives it from the tmux pane this command runs inside ($TMUX_PANE), so an
 # agent cannot mistype itself into being someone else. Everything else about
@@ -3129,6 +3129,8 @@ cmd_msg() {
         # With --stdin (leading or late) the words after the agent are never message text, so the -- tip would lead
         # to a second refusal.
         if [ "$from_stdin" = 1 ] || printf '%s\n' "$@" | grep -qx -- '--stdin'; then _tip=""; else _tip="  (to say ${_a%%=*} in the message, put -- before it)"; fi
+        # kosmos#10591: a correction names no agent, so it is told where the flag goes in its own form.
+        if [ -n "$corrects" ]; then say "${_a%%=*} must come before the words: kosmos msg [--no-reply] --corrects <id> <the new words>"; exit 2; fi
         say "${_a%%=*} must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)${_tip}"
         exit 2 ;;
     esac
@@ -3312,6 +3314,7 @@ cmd_msg() {
   [ "$_group" = 1 ] && _sid_tail="so this computer cannot tell yet which agents it reached. Its send id is $_sid: kosmos msg --status $_sid says which agents it reached. Sending the same command again is safe: each agent keeps one copy, unless Kosmos restarted while sending this one."
   if [ "$rc" -eq 28 ] && [ -n "$_noretry" ]; then
     say "Kosmos did not answer, and it is not asked again: with no send id it could not tell a second ask from a new message. The message may have been delivered; $_after"
+    _keep_piped maybe
     exit 3
   elif [ "$rc" -eq 28 ]; then
     if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"

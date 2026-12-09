@@ -658,7 +658,7 @@ const GROUP_SEND_ID_TAIL = (id) => 'so this computer cannot tell yet which agent
 async function verbMsgStatus(ctx, args) {
   const id = args.length === 1 ? String(args[0]) : '';
   // kosmos#9637 slice 2: or the send id printed when a send could not tell whether it arrived.
-  if (!/^m[1-9][0-9]{0,15}$/.test(id) && !/^[0-9a-f]{32}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12'); return 2; }
+  if (!/^m[1-9][0-9]{0,15}$/.test(id) && !/^[0-9a-f]{32}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12 (a message to several agents answers for each)'); return 2; }
   const r = await ctx.call('POST', '/api/msg/status', { id, from_pane: '' });
   if (!r.reached) return ctx.unreachable('check that message');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
@@ -714,6 +714,7 @@ async function verbMsg(ctx, args) {
      where it goes, not called unknown; the scan stops at --, the #4889 escape for words that start with --. */
   const beforeEscape = args.indexOf('--') === -1 ? args : args.slice(0, args.indexOf('--'));
   const late = beforeEscape.find((a) => a === '--no-reply' || a === '--in-reply-to' || a === '--corrects' || (typeof a === 'string' && (a.startsWith('--in-reply-to=') || a.startsWith('--corrects='))));
+  if (late && corrects) { ctx.err(late.split('=')[0] + ' must come before the words: kosmos msg [--no-reply] --corrects <id> <the new words>'); return 2; }
   if (late) { const f = late.split('=')[0]; ctx.err(f + ' must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)' + (fromStdin || args.includes('--stdin') ? '' : '  (to say ' + f + ' in the message, put -- before it)')); return 2; }
   /* kosmos#8769, as install/kosmos: a lone --stdin after the agent has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
@@ -775,7 +776,7 @@ async function verbMsg(ctx, args) {
     // kosmos#10591: a group's send id is on its group row, so --status finds the group by it.
     const tail = sid && names ? GROUP_SEND_ID_TAIL(sid.id) : sid ? SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE : '';
     // A list or correction with no send id that went unanswered is not asked again, so it says so, not "slow".
-    if (noRetry && !r.timedOut) return maybe(ctx.err, 'Kosmos did not answer, and it is not asked again: with no send id it could not tell a second ask from a new message. The message may have been delivered; ' + after);
+    if (noRetry && !r.timedOut) { keepPiped(true); return maybe(ctx.err, 'Kosmos did not answer, and it is not asked again: with no send id it could not tell a second ask from a new message. The message may have been delivered; ' + after); }
     if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + tail
       : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
@@ -919,7 +920,9 @@ const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
 function helpFor(verb, rules = path) {
-  const said = verb === 'reply' ? USAGE.reply + (replyFileTaught(rules) ? '\n' + USAGE_REPLY_FILE : '') + '\n' + USAGE_REPLY_STATUS : USAGE[verb];   // kosmos#9810
+  const said = verb === 'reply' ? USAGE.reply + (replyFileTaught(rules) ? '\n' + USAGE_REPLY_FILE : '') + '\n' + USAGE_REPLY_STATUS   // kosmos#9810
+    : verb === 'msg' ? USAGE.msg + '\n' + MSG_STATUS_USAGE + '\n' + MSG_CORRECTS_USAGE   // kosmos#10591: as the Mac, whose --help is the bare verb
+      : USAGE[verb];
   const note = said && psHelpNote(verb);
   return note ? said + '\n' + note : said;
 }
