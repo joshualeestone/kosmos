@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: unreaddir-10274
-diff_hash: 864c8ff48c4bd5b076b165e21378c1eef3499b512e16ded233f1145ce9046e18
+diff_hash: 32ba926485a4517b3da638f954d9409f386b66305d6638c8a886eef317a162a4
 validation: local only, on 8321c6f08b: server.unreaddir-10274 and web.unreaddir-10274 12/12, and every test naming the Files lists or the project grid 130/130; browser checks render-records-6994 (18) and render-shell-noscroll-4872 (72) headless; both browser-check gates rc 0; design shots taken. The full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-09T11:52:20Z
-iterations: 7
+timestamp: 2026-12-09T14:37:30Z
+iterations: 8
 converged: true
 ---
 
@@ -55,3 +55,6 @@ Design review: Mona Lisa, approved (placement under the list in both surfaces, a
 #### Iteration 7
 **Reviewer model:** opus
 - [NIT] a comment left above the wrong rule --> FIXED
+
+#### Iteration 8 (Sonnet 5.5, blind, the CI-round commit after PR #10587's first run)
+- No issues found at BLOCKER or WARNING. Two source-sweep guards went red on CI (accessSync X_OK audit list; noServiceWorker on page.route shot screens); the fix adds cannotEnter to the audit list with its reason and flags both screens. Reviewer confirmed cannotEnter only ever sees a path already opened as a directory. 46 test files matching the new tokens: 1296 tests, 0 failed.
