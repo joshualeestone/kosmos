@@ -2662,6 +2662,8 @@ do {
           && checkBody.contains("guard roomDiagSendState != .sending else { return }") && checkBody.contains("roomDiagDone = true")
           && !checkBody.contains("roomListEpoch &+= 1"), "kosmos#9644 slice 2: the new list's blank is offered as a report, once per showing, and never rebuilds the list")
     check(checkBody.contains("DispatchQueue.main.asyncAfter(deadline: .now() + ChatView.blankConfirm)"), "kosmos#9644 slice 2: a blank on the new list is reported only if it holds for blankConfirm")
+    // kosmos#9644 + #9955: the keyboard watch lives on the old list, so the switch to the new one ends a squeeze it left open.
+    check(room.contains("if uikitShowing && roomKeyboardUp { roomKeyboardUp = false; openCount.squeezeEnded() }"), "kosmos#9644: an archive closed with the keyboard up ends its squeeze when the new list shows")
     check(room.contains("rebuilt: roomDiagRebuilt, list: \"room\"") && room.contains("roomDiagReport = roomDiagText(); roomDiagRebuilt = true"), "kosmos#9644 slice 2: a room report says whether a rebuild made it")
     check(room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true); roomDiagTick &+= 1 }") && room.contains("for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { roomDiagCheckUIKit() } }"),
           "kosmos#9644 slice 2: the new list's last post leaving starts its blank look")

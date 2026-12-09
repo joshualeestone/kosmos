@@ -1114,7 +1114,9 @@ struct RoomView: View {
             // rowsPart is the old list's note of which rows it last drew (live or archive); it is flipped only while that list
             // is alive, so it is set again here for the list that is coming (review 7).
             // pendingCount is kept by whichever list is showing; the one coming in starts from the sends there are now.
-            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count }   // the new list reads its own top
+            .onChange(of: uikitShowing) { _ in roomListEpoch &+= 1; roomDrawn = []; rowsPart = archiveShown != nil; olderShowing = false; pendingCount = (store.pending[project.id] ?? []).count 
+                if uikitShowing && roomKeyboardUp { roomKeyboardUp = false; openCount.squeezeEnded() }   // the old list's keyboard watch (and its will-hide) goes with it: an archive closed with the keyboard up ends its squeeze here
+            }   // the new list reads its own top
             .onChange(of: archiveShown != nil) { shown in
                 // Only when this list was (or will be) the one showing. Not while searching: a search closes the archive and hides
                 // the boundary row, so the archive cannot open or close under one (review 9; the search is on this list since slice 2).
