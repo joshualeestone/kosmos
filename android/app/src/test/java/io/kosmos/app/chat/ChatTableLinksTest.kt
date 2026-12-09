@@ -128,8 +128,8 @@ class ChatTableLinksTest {
         assertEquals(listOf("https://x.example/2"), opened)
     }
 
-    @Test fun aMessageWithNoTableKeepsItsLinksAsTheirOwnStops() {
-        // A plain message's links are their own entries on its text, as before: no sheet action.
+    @Test fun aMessageWithNoTableHasNoLinksAction() {
+        // A plain message's links stay their own entries on its text (unchanged here): it gets no sheet action.
         show(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
             mapOf("at" to "2026-12-05T10:40:00Z", "from" to "dana", "text" to "See https://notes.example/a"))), 0)))
         assertEquals(0, rule.onAllNodes(hasLinksAction, useUnmergedTree = true).fetchSemanticsNodes().size)

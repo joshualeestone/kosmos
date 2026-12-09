@@ -347,8 +347,10 @@ fun ChatScreen(
             val thread = shown.state.thread
             // tablelinks-8046: the chat's one sheet of a table message's links, held here, over the conversation and the
             // phone-sent bubbles drawn before one has loaded alike, so a table still sending has its links either way,
-            // and a message leaving the screen, or a read replacing its row, cannot take the sheet away.
-            val linksSheet = remember { mutableStateOf<List<String>?>(null) }
+            // and a message leaving the screen, or a read replacing its row, cannot take the sheet away. Kept per chat, so
+            // another agent's chat opening in this screen never shows the last one's links. Where it sits in the Box does
+            // not matter: the sheet is a window of its own.
+            val linksSheet = remember(name) { mutableStateOf<List<String>?>(null) }
             linksSheet.value?.let { urls -> key(urls) { TableLinks(urls, p, close = { linksSheet.value = null }) } }
             CompositionLocalProvider(LocalOpenLinks provides linksSheet) {
             when {
@@ -1548,6 +1550,7 @@ internal fun TableLinks(urls: List<String>, p: ChatPalette, close: () -> Unit) {
                         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .clickable(role = Role.Button) { act { try { uris.openUri(url) } catch (e: Exception) { } } }
                             // Its words are the action's, as the bubble's link actions were named; the address is shown.
+                            // After clickable, so the click survives the clearing; the role set again since it is cleared.
                             .clearAndSetSemantics { contentDescription = labels[i]; role = Role.Button }
                             .padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
                             Text(ChatMarkdown.linkHost(url), color = p.link, fontSize = 16.sp)
