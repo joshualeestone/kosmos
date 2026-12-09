@@ -1216,6 +1216,190 @@ func ownBoardLoadFailedSaid(onAnotherComputer: Bool) -> String {
     return "Kosmos on this computer did not answer, so its page could not be opened. Your agents are not stopped by this. \(again) If it keeps happening, quit Kosmos and open it again."
 }
 
+// MARK: kosmos#10493 slice 3: how the Mac app's last run ended
+
+/* The app keeps two files in the Kosmos home, so the board always reads a FINISHED run:
+   - app-run.json, this run, rewritten every APP_RUN_EVERY seconds (exit "running") and at a clean quit (exit "clean");
+   - app-last.json, written once at launch from the app-run.json the run before left: an exit still "running" means
+     that run never quit cleanly (a force quit, a crash, a power cut), so it reads "unclean".
+   engine/remote-report.js appLast() reads app-last.json and sends it to the coordinator. Every value comes from a
+   fixed list the board and the coordinator share (APP_LAST_VALUES there), and `at` is a whole minute, so no free text
+   and no finer time leaves the Mac. Both files are written atomically (a temp file, then a rename), because the
+   board reads app-last.json in one read and a half-written file would send nothing. */
+let APP_RUN_FILE = "app-run.json"
+let APP_LAST_FILE = "app-last.json"
+let APP_RUN_EVERY: TimeInterval = 10
+let APP_RECORD_MAX_BYTES = 4096   // the board's APP_LAST_MAX_BYTES
+let APP_LAST_LISTS: [(String, [String])] = [
+    ("main", ["ok", "stalled-5s", "stalled-30s", "stalled-120s"]),
+    ("page", ["ok", "stalled"]),
+    ("window", ["own", "other"]),
+    ("sinceWake", ["under-1m", "under-10m", "later", "none"]),
+]
+
+/// kosmos#10493: PURE. How long the main thread had not run a no-op sent to it, as the record's bucket.
+func appMainBucket(stalledFor s: TimeInterval) -> String {
+    if s >= 120 { return "stalled-120s" }
+    if s >= 30 { return "stalled-30s" }
+    if s >= 5 { return "stalled-5s" }
+    return "ok"
+}
+
+/// kosmos#10493: PURE. Awake time since the Mac last woke (nil: no wake since this run started), as the record's bucket.
+func appSinceWakeBucket(_ s: TimeInterval?) -> String {
+    guard let s, s >= 0 else { return "none" }
+    if s < 60 { return "under-1m" }
+    if s < 600 { return "under-10m" }
+    return "later"
+}
+
+/// kosmos#10493: PURE. Seconds since 1970 rounded DOWN to a whole minute, an integer (the board drops a fraction).
+func appRecordMinute(_ epoch: TimeInterval) -> Int { Int((epoch / 60).rounded(.down)) * 60 }
+
+/// kosmos#10493: PURE. The bytes of either file. Keys in a fixed order; every value is from a fixed list (the caller's),
+/// and `at` is an integer or null, so building it by hand cannot produce text the board would mis-read.
+func appRecordJSON(exit: String, main: String, page: String, window: String, sinceWake: String, at: Int?) -> Data {
+    let a = at.map(String.init) ?? "null"
+    return Data("{\"exit\":\"\(exit)\",\"main\":\"\(main)\",\"page\":\"\(page)\",\"window\":\"\(window)\",\"sinceWake\":\"\(sinceWake)\",\"at\":\(a)}\n".utf8)
+}
+
+/// kosmos#10493: PURE. What launch makes app-last.json from the bytes of the app-run.json the run before left: "running"
+/// becomes "unclean", "clean" stays; any other exit, no file, an over-size file or text that is not a JSON object makes
+/// none (the caller then removes app-last.json, so the board never resends a record older than the run before). A field
+/// off its list reads "unknown", as the board reads it; `at` is kept only as a whole-minute integer.
+func appLastFromRun(_ data: Data?) -> Data? {
+    guard let data, data.count <= APP_RECORD_MAX_BYTES,
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    let exit: String
+    switch obj["exit"] as? String {
+    case "running": exit = "unclean"
+    case "clean": exit = "clean"
+    default: return nil
+    }
+    var v: [String: String] = [:]
+    for (key, list) in APP_LAST_LISTS {
+        let s = obj[key] as? String
+        v[key] = s.flatMap { list.contains($0) ? $0 : nil } ?? "unknown"
+    }
+    var at: Int?
+    if let n = obj["at"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+       let i = Int(exactly: n.doubleValue), i % 60 == 0 { at = i }
+    return appRecordJSON(exit: exit, main: v["main"]!, page: v["page"]!, window: v["window"]!, sinceWake: v["sinceWake"]!, at: at)
+}
+
+/// kosmos#10493: reads at most APP_RECORD_MAX_BYTES + 1 bytes of a regular file, never through a symlink and never
+/// blocking on a FIFO. nil when there is no such file.
+func appRecordRead(_ url: URL) -> Data? {
+    let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+    guard fd >= 0 else { return nil }
+    defer { close(fd) }
+    var st = stat()
+    guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return nil }
+    var buf = [UInt8](repeating: 0, count: APP_RECORD_MAX_BYTES + 1)
+    let n = read(fd, &buf, buf.count)
+    guard n >= 0 else { return nil }
+    return Data(buf[0..<n])
+}
+
+/// kosmos#10493: keeps app-run.json and, once at launch, app-last.json. The writes run on one serial queue, so the
+/// clean write at quit can never be overtaken by a "running" write. The main thread's stall is timed FROM that queue
+/// (a no-op sent to main, and how long it waits), so a stuck main thread is still recorded while it is stuck.
+final class AppRunRecorder {
+    private let dir: URL
+    private let queue = DispatchQueue(label: "kosmos.apprun", qos: .utility)
+    private var timer: DispatchSourceTimer?
+    private let lock = NSLock()
+    // under lock
+    private var mainPendingSince: TimeInterval?   // uptime a no-op was sent to main that has not run yet
+    private var worstMain: TimeInterval = 0       // the longest wait main finished since the last write
+    private var pagePendingSince: TimeInterval?   // uptime a script ping went to the page that has not answered yet
+    private var window = "own"
+    private var wakeUptime: TimeInterval?
+    // on queue only
+    private var armed = false
+    private var ended = false
+    /// Read on main at each tick: whether the window shows another computer, the last wake, and the page to ping.
+    var mainState: (() -> (other: Bool, wakeUptime: TimeInterval?, web: WKWebView?))?
+
+    init(home: String) { dir = URL(fileURLWithPath: home, isDirectory: true) }
+
+    private func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    /// At launch, AFTER the single-instance check: a duplicate that defers must not touch the running app's record.
+    func start() {
+        queue.sync {
+            var isDir: ObjCBool = false
+            guard !armed, FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return }
+            let last = dir.appendingPathComponent(APP_LAST_FILE)
+            if let record = appLastFromRun(appRecordRead(dir.appendingPathComponent(APP_RUN_FILE))) {
+                do { try record.write(to: last, options: .atomic) } catch { logLine("kosmos#10493: could not write \(APP_LAST_FILE): \(error.localizedDescription)") }
+            } else {
+                try? FileManager.default.removeItem(at: last)
+            }
+            armed = true
+            write(exit: "running")
+        }
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + APP_RUN_EVERY, repeating: APP_RUN_EVERY)
+        t.setEventHandler { [weak self] in self?.tick() }
+        timer = t
+        t.resume()
+    }
+
+    /// At a clean quit. Waits for the write, so the process does not exit before it lands.
+    func quit() {
+        timer?.cancel()
+        queue.sync { write(exit: "clean") }
+    }
+
+    private func tick() {   // on queue
+        let sent = uptime()
+        lock.lock()
+        let waiting = mainPendingSince != nil
+        if !waiting { mainPendingSince = sent }
+        lock.unlock()
+        if !waiting { DispatchQueue.main.async { [weak self] in self?.mainRan(sentAt: sent) } }
+        write(exit: "running")
+    }
+
+    private func mainRan(sentAt: TimeInterval) {   // on main
+        let now = uptime()
+        let state = mainState?()
+        lock.lock()
+        mainPendingSince = nil
+        worstMain = max(worstMain, now - sentAt)
+        if let state {
+            window = state.other ? "other" : "own"
+            wakeUptime = state.wakeUptime
+        }
+        let ping = state?.web != nil && pagePendingSince == nil
+        if ping { pagePendingSince = now }
+        lock.unlock()
+        guard ping, let web = state?.web else { return }
+        web.evaluateJavaScript("1") { [weak self] _, _ in
+            guard let self else { return }
+            self.lock.lock(); self.pagePendingSince = nil; self.lock.unlock()
+        }
+    }
+
+    private func write(exit: String) {   // on queue
+        guard armed, !ended else { return }
+        if exit == "clean" { ended = true }
+        let now = uptime()
+        lock.lock()
+        let stall = max(worstMain, mainPendingSince.map { now - $0 } ?? 0)
+        worstMain = 0
+        let page = (pagePendingSince.map { now - $0 } ?? 0) >= APP_RUN_EVERY ? "stalled" : "ok"
+        let w = window
+        let sinceWake = wakeUptime.map { now - $0 }
+        lock.unlock()
+        let data = appRecordJSON(exit: exit, main: appMainBucket(stalledFor: stall), page: page, window: w,
+                                 sinceWake: appSinceWakeBucket(sinceWake), at: appRecordMinute(Date().timeIntervalSince1970))
+        do { try data.write(to: dir.appendingPathComponent(APP_RUN_FILE), options: .atomic) }
+        catch { logLine("kosmos#10493: could not write \(APP_RUN_FILE): \(error.localizedDescription)") }
+    }
+}
+
 // onSpawn hands the just-launched Process to the caller so the caller's
 // watchdog can terminate a hung start (#965). Terminating a hung CHILD
 // closes its stderr and unblocks the drain below via EOF; it cannot reach a
@@ -3235,6 +3419,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return
         }
         NSApp.setActivationPolicy(.regular)
+        // kosmos#10493: here, after the duplicate check above, so a duplicate that quits never rotates the record.
+        startAppRunRecord()
         // #4356: read before anything starts, so a connect computer never starts its board.
         readLaunchComputerMode()
         buildMenu()
@@ -4594,6 +4780,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     /// review 4: the last wake from sleep (systemUptime), so time asleep never counts as a person away.
     private var lastWakeUptime: TimeInterval?
+    /// kosmos#10493: keeps app-run.json and app-last.json in the Kosmos home (nil when there is no home folder to keep them in).
+    private var appRun: AppRunRecorder?
+    private func startAppRunRecord() {
+        guard appRun == nil, let home = try? resolveInstall(config: KosmosInstallConfig.load()).kosmosHome else { return }
+        let r = AppRunRecorder(home: home)
+        r.mainState = { [weak self] in
+            guard let self else { return (false, nil, nil) }
+            return (self.isOnAnotherComputer(), self.lastWakeUptime, self.webView)
+        }
+        r.start()
+        appRun = r
+    }
     private var connectWakeObserver: NSObjectProtocol?
     /// review 4: why the loop last waited, so the log says it once per reason.
     private var connectLastWhy: String?
@@ -8053,6 +8251,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// copy before this runs, so that copy can read the value before this write (review 4 NIT): the same host in the
     /// common case.
     func applicationWillTerminate(_ notification: Notification) {
+        // kosmos#10493: first, in every computer mode: this quit is clean. A duplicate that deferred never started one.
+        appRun?.quit()
         guard computerMode == .run || computerMode == .both else { return }
         let away = isOnAnotherComputer() ? computerToRemember(committedPageURL, board: badgeOrigin, ownPlusHost: ownKosmosPlusHost()) : nil
         // kosmos#8125: a switch this launch started that never landed is a miss, so the limit applies to it too. A window
@@ -8562,6 +8762,35 @@ if CommandLine.arguments.contains("--kosmos-app-wake-reclaim-selftest") {
             print("hasHTTPResponse=\(hasResponse) errorCode=\(code) -> \(wakeProbeOutcome(hasHTTPResponse: hasResponse, errorCode: code).rawValue)")
         }
     }
+    exit(0)
+}
+
+// kosmos#10493: the run record's buckets and what launch makes of the run before, every arm, no window server.
+// tools/test-scan-hatch-symlink-2125b.sh (CI's Mac) diffs this table and feeds each `last` line to the board's reader.
+if CommandLine.arguments.contains("--kosmos-app-applast-selftest") {
+    for s in [0, 4.9, 5, 29.9, 30, 119.9, 120] as [TimeInterval] {
+        print("main stalledFor=\(s) -> \(appMainBucket(stalledFor: s))")
+    }
+    for w in [nil, -1, 0, 59.9, 60, 599.9, 600] as [TimeInterval?] {
+        print("sinceWake=\(w.map { String($0) } ?? "nil") -> \(appSinceWakeBucket(w))")
+    }
+    print("minute 1796000039.9 -> \(appRecordMinute(1796000039.9))")
+    let runs: [String?] = [
+        "{\"exit\":\"running\",\"main\":\"stalled-30s\",\"page\":\"stalled\",\"window\":\"other\",\"sinceWake\":\"under-1m\",\"at\":1796000040}",
+        "{\"exit\":\"clean\",\"main\":\"ok\",\"page\":\"ok\",\"window\":\"own\",\"sinceWake\":\"none\",\"at\":1796000040}",
+        "{\"exit\":\"running\",\"main\":\"slow\",\"window\":7,\"at\":1796000041}",
+        "{\"exit\":\"running\",\"at\":true}",
+        "{\"exit\":\"unclean\"}",
+        "[1,2]",
+        "not json",
+        nil,
+    ]
+    for r in runs {
+        let last = appLastFromRun(r.map { Data($0.utf8) }).map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .newlines) } ?? "none"
+        print("run \(r ?? "missing") -> last \(last)")
+    }
+    let big = Data(("{\"exit\":\"running\"}" + String(repeating: " ", count: APP_RECORD_MAX_BYTES)).utf8)
+    print("run over \(APP_RECORD_MAX_BYTES) bytes -> last \(appLastFromRun(big) == nil ? "none" : "kept")")
     exit(0)
 }
 
