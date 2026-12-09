@@ -1474,6 +1474,12 @@ async function abShot9795(page, open) {
     await page.mouse.move(1, 1);
 }
 
+/* kosmos#10274: the documents answer for the unreadable-folder screens: two files, one folder Kosmos could not open. */
+const UNREAD_DOCS_10274 = {
+  ok: true, total: 2, stamp: 'unread10274',
+  files: [{ name: 'brief.md', size: 1240, modified: '2026-12-08T15:02:00.000Z' }, { name: 'notes/plan.txt', size: 320, modified: '2026-12-07T10:00:00.000Z' }],
+  names: ['brief.md', 'notes/plan.txt'], unreadFolders: ['private-drafts'], unreadFolderCount: 1,
+};
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
@@ -3965,6 +3971,25 @@ const SCREENS = [
     await page.waitForSelector('#pj-docs-view', { state: 'visible', timeout: 8000 });
     /* Shown by hand, as in nl-project-docs, so the pair compares the switch like for like. */
     await page.evaluate(() => { const sw = document.getElementById('docs-seg'); if (sw) sw.hidden = false; });
+  } },
+  /* kosmos#10274: a subfolder Kosmos could not open is said under the Files list, in View All and on the project page.
+     The documents answer is stubbed (two files, one unreadable folder), so the shot shows the sentence the page makes. */
+  { name: 'project-docs-unread-10274', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    await page.route((u) => new URL(u).pathname === '/api/project/' + data.projectId + '/documents', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNREAD_DOCS_10274) }));
+    await openTab(page, 'projects');
+    await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+    await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    await page.click('#pj-docs-all');
+    await page.waitForSelector('#pj-docs-view', { state: 'visible', timeout: 8000 });
+    await page.waitForFunction(() => /could not open the folder/.test((document.getElementById('docs-msg') || {}).textContent || ''), null, { timeout: 8000 });
+  } },
+  { name: 'project-files-unread-10274', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    await page.route((u) => new URL(u).pathname === '/api/project/' + data.projectId + '/documents', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNREAD_DOCS_10274) }));
+    await openTab(page, 'projects');
+    await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+    await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    await page.waitForFunction(() => /could not open the folder/.test((document.getElementById('pj-docs-msg') || {}).textContent || ''), null, { timeout: 8000 });
+    await page.evaluate(() => { const m = document.getElementById('pj-docs-msg'); if (m) m.scrollIntoView({ block: 'center' }); });
   } },
   { name: 'nl-project-docs', owner: 'Mona Lisa', go: async (page, data) => {
     await newLook(page);
