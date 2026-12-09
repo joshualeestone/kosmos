@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.54",
+  "lastProd": "0.8.55",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5075,7 +5075,12 @@
       "icon": "spark",
       "rank": 203,
       "since": "0.8.55",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.55",
+      "shipped": {
+        "mac": "0.8.55",
+        "windows": "0.8.55"
+      }
     },
     {
       "title": "No empty project from a team that cannot start",
@@ -5083,7 +5088,12 @@
       "icon": "shield",
       "rank": 204,
       "since": "0.8.55",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.55",
+      "shipped": {
+        "mac": "0.8.55",
+        "windows": "0.8.55"
+      }
     },
     {
       "title": "Two agents no longer answer each other non-stop",
@@ -5094,7 +5104,7 @@
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.54",
+  "lastProdWin": "0.8.55",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
