@@ -66,10 +66,10 @@ function iso(ms) { return new Date(ms).toISOString(); }
  *   rows:      the message log rows (messages.readLog()), oldest first
  *   history:   (sessionName, sentAt ms) -> selfreport.history rows (with `turn` marks) or null
  *   sessionOf: (name) -> the recipient's session name (the roster's card), or the name itself
- *   asker:     when given, only the sender may read the status.
- * kosmos#10591: a group message's id (or its send id) answers { found, group: true, id, sendId?, from, at, to, copies,
- * noCopy }: `copies` holds status(copyId) for each copy, and `noCopy` the names with no copy row. Optional only for the pure tests:
+ *   asker:     when given, only the sender may read the status. Optional only for the pure tests:
  *              the route always passes it, and any new caller serving an agent must too.
+ * kosmos#10591: a group message's id (or its send id) answers { found, group: true, id, sendId?, from, at, to, copies,
+ * noCopy }: `copies` holds status(copyId) for each copy, and `noCopy` the names with no copy row.
  */
 function status(id, o) {
   let key = String(id == null ? '' : id).trim();
