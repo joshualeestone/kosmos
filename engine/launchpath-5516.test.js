@@ -426,6 +426,9 @@ test('#5516 review 9: a launch input whose place cannot be worked out is said, n
   assert.ok(r.unsafe.some((u) => u.includes('the browser tool')), JSON.stringify(r.unsafe));
   const r2 = setup.launchPathDirs(agentDir('lp-missed'), { ...base, launchLookups: { permissionSettingsFile: () => null } });
   assert.ok(r2.unsafe.some((u) => u.includes('the permission settings file')), JSON.stringify(r2.unsafe));
+  // kosmos#10590: the chat bots folder too.
+  const r4 = setup.launchPathDirs(agentDir('lp-missed'), { ...base, launchConfigDirs: undefined, launchLookups: { chatBotsDir: () => null } });
+  assert.ok(r4.unsafe.some((u) => u.includes('the chat bots folder')), JSON.stringify(r4.unsafe));
   // CONTROL: with every lookup answering, nothing is said about them.
   const r3 = setup.launchPathDirs(agentDir('lp-missed'), base);
   assert.ok(!r3.unsafe.some((u) => u.includes('could not be worked out')), JSON.stringify(r3.unsafe));
