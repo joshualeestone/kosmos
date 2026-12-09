@@ -3317,7 +3317,7 @@ cmd_msg() {
     _keep_piped maybe
     exit 3
   elif [ "$rc" -eq 28 ]; then
-    [ "$_once" = 1 ] && _keep_piped maybe   # never asked again, so a piped list or correction keeps a copy
+    [ "$_once" = 1 ] && _keep_piped maybe   # a timed-out list or correction keeps a piped copy (one with no send id is never asked again)
     if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
     else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi
     exit 3
