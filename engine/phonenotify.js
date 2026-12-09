@@ -786,6 +786,33 @@ function macInUseNow() {
   if (macInUseAt > t) macInUseAt = t;   // a clock stepped back must not keep a Mac in use for the size of the step
   return t - macInUseAt <= MAC_IN_USE_FRESH_MS;
 }
+/* kosmos#10611 (Josh 12-09 15:07: a click on his Mac should land where he talks to an agent OR a project): the pushes
+   happened() committed to for a project post, a needs-you item or ready work, kept a short while so the Mac app's page
+   can post its own notice for each (web/index.html macNoticeTell). A replied push is not kept: the page sees a direct
+   message as its agent's unread count rising. Names and ids only, never a message's words, as in the phone's push. */
+const MAC_LIST_KINDS = new Set(['posted', 'needs_you', 'ready']);
+const MAC_LIST_MS = 10 * 60 * 1000;
+const MAC_LIST_MAX = 50;
+let macList = [];
+const shortStr = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
+function macListAdd(event) {
+  try {
+    if (!event || !MAC_LIST_KINDS.has(event.kind)) return;
+    const id = shortStr(event.id, 200);
+    if (!id) return;
+    macList.push({ id, kind: event.kind, agent: shortStr(event.agent, 80), session: shortStr(event.session, 200),
+      projectId: shortStr(event.projectId, 200), at: clock() });
+    if (macList.length > MAC_LIST_MAX) macList = macList.slice(-MAC_LIST_MAX);
+  } catch { /* a Mac notice is never a reason to fail the push */ }
+}
+/** The kept pushes still inside MAC_LIST_MS, oldest first (copies). */
+function macNotices() {
+  const t = clock();
+  macList = macList.filter((n) => n.at <= t && t - n.at < MAC_LIST_MS);
+  return macList.map((n) => ({ ...n }));
+}
+function resetMacListForTests() { macList = []; }
+
 /** A Mac showed this agent's message (or has it in front): the replied pushes waiting for it are not sent. Returns how
     many were held back. Never throws. */
 function macShown(session) {
@@ -829,6 +856,7 @@ function happened(event) {
       }
       lastSent.set(ckey, now);
     }
+    macListAdd(event);   // kosmos#10611: past every gate, so the Mac app's own notice follows the phone's rule exactly
     // The send, now or (kosmos#9827 slice 2) after a Mac in use has had its chance to show the message. `s` is the state
     // read at send time.
     const go = (s) => {
@@ -960,4 +988,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, macInUse, macShown, macNoticeSaid, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, macInUse, macShown, macNoticeSaid, macNotices, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };

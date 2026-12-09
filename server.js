@@ -10947,6 +10947,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (isSiblingRead(req)) body = statusForSibling(body, req.headers['sec-fetch-site']);   // #4973: another computer's page reads the agents only (#6178: and, same-site, the accounts)
+    /* kosmos#10611: the Mac app's own poll (only it sends ?macnotice=, web/index.html macNoticeUseQuery) also gets the
+       project, needs-you and ready pushes the board just sent, so its page can post Kosmos's own notice for each. Names
+       and ids only. Added to the body's text (the status body is built once and shared), and only to an object. */
+    if (/[?&]macnotice=[a-z]{2,10}(&|$)/.test(req.url || '') && fromBoardPageOwnFetch(req) && typeof body === 'string') {
+      const end = body.trimEnd();
+      if (end.trimStart().startsWith('{') && end.endsWith('}') && end.slice(1, -1).trim() !== '') {
+        try { body = end.slice(0, -1) + ',"macNotices":' + JSON.stringify(phonenotify.macNotices()) + '}'; } catch { /* the poll as before */ }
+      }
+    }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(body);
     return;
