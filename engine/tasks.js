@@ -2751,11 +2751,10 @@ function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
   return null;
 }
 
-/* kosmos#10598: for each of `others`, how many notes it and `sender` have written on this task since `sinceMs`, both
-   together, as a Map from each name in `others` to that count. A note on a task wakes every other assignee, so this
-   is how many times the two have woken each other there. The person's notes and a writer nobody could identify are
-   not counted. Names are matched by store key, as the task route matches agents. The task's own record is the
-   source (read once), so the count survives a restart of the board; an unreadable record counts 0 for everyone. */
+/* kosmos#10598: for each of `others`, the TURNS between it and `sender` on this task since `sinceMs`: their notes in
+   order, with a run of notes by one of the two counting once. Two agents answering each other count every note; one
+   writing alone, or a third agent's single note into a busy stream, counts a turn or two. A Map from each name in
+   `others` to that count; the person's notes and unnamed writers are left out, names compare by store key. */
 function pairSaidCounts(projectId, n, sender, others, sinceMs) {
   const keyOf = (name) => {
     const w = doneWhenSetter(name);
@@ -2767,17 +2766,25 @@ function pairSaidCounts(projectId, n, sender, others, sinceMs) {
   if (!senderKey) return out;
   let rows;
   try { rows = taskchat.read(projectId, Number(n)); } catch { return out; }
-  const byWriter = new Map();
+  const writers = [];
   for (const r of rows || []) {
     if (!r || r.kind !== 'said' || r.person === true || typeof r.by !== 'string') continue;
     const at = Date.parse(r.at);
     if (!Number.isFinite(at) || at < sinceMs) continue;
     const k = keyOf(r.by);
-    if (k) byWriter.set(k, (byWriter.get(k) || 0) + 1);
+    if (k) writers.push(k);
   }
   for (const o of out.keys()) {
     const k = keyOf(o);
-    out.set(o, k && k !== senderKey ? (byWriter.get(senderKey) || 0) + (byWriter.get(k) || 0) : 0);
+    if (!k || k === senderKey) continue;
+    let turns = 0;
+    let last = null;
+    for (const w of writers) {
+      if (w !== senderKey && w !== k) continue;
+      if (w !== last) turns += 1;
+      last = w;
+    }
+    out.set(o, turns);
   }
   return out;
 }

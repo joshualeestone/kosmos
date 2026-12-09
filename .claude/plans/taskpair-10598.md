@@ -13,7 +13,7 @@ status-only notes) are dropped. Josh has told the user it is coming.
 - The number and the on/off switch are the direct messages' (engine/limits.js caps(): pairPerWindow, on, windowMs),
   so the person has one setting for both. Default 20 an hour.
 - Counted from the task's own transcript (taskchat rows kind 'said', by the agent), so it survives a board restart.
-  A pair's count is both agents' notes on that task in the window. The note being sent is recorded before the check,
+  A pair's count is its TURNS on the task in the window (see round 5; it replaced a count of notes). The note being sent is recorded before the check,
   so the cap number is the number typed.
 - Past the cap the note is still recorded (the person reads it on the task) and not typed into that recipient; the
   sender's `delivered` entry says why (state could_not). Rejected: refusing the note (loses the person's record);
@@ -42,7 +42,7 @@ server.js all three fail ("the note past the limit still woke bob"; measured aga
 - The transcript is read once per note, before any delivery is awaited.
 
 ## Calls made during review (round 2)
-- A pair's count is every note either of the two wrote on the task in the window, whoever else it reached, because
+- SUPERSEDED by round 5. (Was: a pair's count is every note either of the two wrote) on the task in the window, whoever else it reached, because
   every note on a task wakes every other assignee. So one agent writing more than the limit into a silent partner
   is held too, as one-way traffic is under the direct messages' pair limit. Weakest premise, with the one above:
   a single busy reporter with a quiet co-assignee is held after 20 notes in an hour; it can still say it in the room
@@ -61,3 +61,15 @@ server.js all three fail ("the note past the limit still woke bob"; measured aga
   screen is taken as the person, and one nobody could name is no pair, so neither is counted or held; the same
   posture as the per-agent limit (#9936). The reported incident was two named agents, which this covers.
 - Already decided in round 2, not reopened: a pair mostly writing to a third agent can be held after 20 notes.
+
+## Calls made during review (round 5)
+- The count is now TURNS, not notes: the pair's notes in order, a run by one of the two counting once. Round 5 showed
+  that counting every note held a quiet third assignee in the reported case, both ways (cleo could not wake the
+  looping pair, nor they her), the outcome this plan rejected at the start. With turns: two agents answering each other
+  count every note (the boundary is unchanged, the 21st note of a ping-pong is held); one agent writing alone, or a
+  third agent's one note into the stream, counts a turn or two. A one-way reporter is no longer held (the per-agent
+  limit covers it), which also removes round 2's weakest premise.
+- Tested: the loop run well past the limit, then cleo writes and is answered, both delivered, and the loop stays held;
+  amy writing 23 notes alone is never held. Mutant: counting every note again fails ("cleo could not wake the looping
+  pair").
+- Deferred, as item 3: a held note is never typed later, and the recipient is not told one was held. The sender is.
