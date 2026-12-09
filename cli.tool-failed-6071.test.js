@@ -68,7 +68,8 @@ test('the digest arrives as one readable body: tool, signature, the first error 
 
 // kosmos#10554: the error arriving in two pieces. The first line reaches the reader, a pause, then the rest: a reader
 // that keeps only the first line by closing a pipe early leaves the next write with SIGPIPE, and under pipefail the
-// verb exited 141 (CI run 48213156550). The pause makes that race certain rather than rare.
+// verb exited 141 (CI run 48213156550). The pause makes that race certain where head streams (GNU coreutils, as on
+// Linux CI); macOS's head buffers its input, so this passes there on the old line too.
 test('an error that arrives in pieces still exits 0 with its first line', { skip: SKIP_POSIX_SHELL }, () => withStub(async (port, seen) => {
   const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(port), TMPDIR: os.tmpdir(),
     AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: 'ab12cd', TMUX_PANE: '%5' };
@@ -78,6 +79,7 @@ test('an error that arrives in pieces still exits 0 with its first line', { skip
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
     child.on('close', (code) => resolve({ code, out }));
+    child.stdin.on('error', () => {});   // a verb that exits early must fail the assertion below, not crash the runner
     child.stdin.write('Exit code 2\n');
     setTimeout(() => child.stdin.end('second line\nthird line\n'), 400);
   });
