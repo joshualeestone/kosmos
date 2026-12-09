@@ -6275,6 +6275,45 @@ async function accountConnectable({ provider, accountDir } = {}) {
   return { ok: true };
 }
 
+/**
+ * kosmos#10588: could an agent made now on this provider and account start, asked BEFORE a team's project is made.
+ * The team step made its project first and learned from the lead's create that nothing could run, so each refused
+ * Create left an empty project behind (and its folder, which Kosmos never deletes, so a retry took "<name> 2").
+ * The same two refusals the lead's create would give, in the same words: an account that cannot be used
+ * (accountConnectable, which refuses only a confirmed answer), and a runner this computer does not have.
+ * Anything else the create refuses is about one member (its name, its folder) and the team step's own name check
+ * already asks those before anything is made.
+ * Answers ok true, or a refusal with accountConnectable's own code and sentence (that test reads the refusals
+ * in the text just above this function, so the shape is said in words here).
+ * @returns {Promise<object>}
+ */
+async function teamCanStart({ provider, accountDir } = {}) {
+  const live = await accountConnectable({ provider, accountDir });
+  if (!live.ok) return live;
+  if (DRY_RUN) return { ok: true };
+  const prov = (provider !== undefined && provider !== null && String(provider) !== '') ? String(provider) : 'anthropic';
+  // A provider create does not know is its own refusal ("pick a provider from the list"), never a missing program.
+  let compat = false;
+  try { compat = Boolean(require('./anthropiccompat').vendorOf(prov)); } catch { compat = false; }
+  if (!['anthropic', 'openai', 'google', 'xai', 'alibaba', 'antigravity'].includes(prov) && !compat) return { ok: true };
+  let runner;
+  try { runner = providerRunner(prov); } catch { return { ok: true }; }
+  // Only the runners whose program create looks for (muse is run a turn at a time by the board, not a program here).
+  if (!['claude', 'codex', 'gemini', 'grok', 'antigravity'].includes(runner)) return { ok: true };
+  const { claudeBin, codexBin, geminiBin, grokBin, antigravityBin } = binPaths();
+  const bin = runner === 'codex' ? codexBin : runner === 'gemini' ? geminiBin : runner === 'grok' ? grokBin : runner === 'antigravity' ? antigravityBin : claudeBin;
+  if (runnerRunnable(bin)) return { ok: true };
+  if (runner === 'claude') {
+    // The lead's create's own sentence (createAgentInner), so the step says what the row would have said.
+    return { ok: false, code: 'account_unusable',
+      because: 'we could not find Claude Code on this computer, so an agent made now could not start. '
+        + 'Connect a Claude account in Settings, AI Models. Kosmos will then set up Claude Code.' };
+  }
+  const label = runner === 'codex' ? 'the OpenAI runner' : runner === 'gemini' ? 'the Gemini runner'
+    : runner === 'grok' ? 'the Grok runner' : runner === 'antigravity' ? 'Antigravity' : 'the runner';
+  return { ok: false, code: 'account_unusable', because: `we could not find ${label} on this computer, so an agent made now could not start` };
+}
+
 function createAgent(opts) {
   forgetAgentProvider(opts && opts.name);   // review 4: a new job for this name
   /* #4475: did a token already stand for this name when we were asked? A live remote agent holds no folder, job or
@@ -8615,6 +8654,7 @@ module.exports = {
   codexHomeDir,
   createAgent,
   accountConnectable,
+  teamCanStart,   // kosmos#10588: the team step asks it before making the team's project
   claudeAccountLive,
   claudeAccountCheck,
   claudeProbeDir,   // kosmos#9082

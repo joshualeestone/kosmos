@@ -12627,7 +12627,7 @@ const server = http.createServer(async (req, res) => {
         teamseed.refresh().then(answer, answer);
         return;
       }
-      readBody(req).then((buf) => {
+      readBody(req).then(async (buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         // kosmos#10414: THE lock. A team that comes with Kosmos+ is built for nobody without it, before any member
@@ -12647,6 +12647,14 @@ const server = http.createServer(async (req, res) => {
           const code = r.unavailable ? 503 : (r.notFound ? 404 : 400);   // flags, never the English (round 1)
           sendJson(res, code, { error: r.because });
           return;
+        }
+        /* kosmos#10588: the check the team step makes BEFORE it makes the team's project also asks whether an agent on
+           this provider and account could start, with the lead's create's own refusals. Asked after the names, so a
+           name problem is still the one said. The check itself failing never blocks (the lead's create asks again). */
+        if (body.check === true) {
+          let can = { ok: true };
+          try { can = await create.teamCanStart({ provider: body.provider, accountDir: body.account }); } catch { can = { ok: true }; }
+          if (!can.ok) { sendJson(res, 400, { error: can.because, ...(can.code ? { code: can.code } : {}) }); return; }
         }
         /* kosmos#10405: the answers file goes into the project folder when there is one, and only on the call that
            makes the team (not the name check, which sends no project). Never over an existing file. The answers
