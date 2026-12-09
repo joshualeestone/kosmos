@@ -48,3 +48,6 @@ takenDownBy "post_company_admin" or "post_author"). From then on:
   (follow-up 2's sentence, never painted before), one for each reason its post is gone, and a control with a reason
   the page does not know. Run alone, headless, on this branch: all passed. No reviewer has read these rows.
 - Not tested: the iPhone row on a simulator or a phone.
+
+#### Iteration (rebase, 2026-12-09 05:57 CST)
+Rebased onto main c230e7ef9c. One conflict, engine/communityready.js POST_FACTS: kept this branch's out line (the two post_* states) and main's waiting line (restore_held, kosmos#10511). The change's own +/- lines are byte-identical to before; only two context lines now carry restore_held. One blind review round (Opus): CLEAN, every state in exactly one POST_FACTS list, 34 names matching POST_WORDS, the other sets consistent. Community tests 492 pass, 0 fail.
