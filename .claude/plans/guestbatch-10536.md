@@ -33,3 +33,8 @@ combined review is asked to look at exactly those joins.
 - Round 2: the invitation names three codes; one sentence now says the sign-up code is not the invite code below.
   Focus during the sign-in's read is not lost: settingsGo focuses the Kosmos+ section before the fetch starts.
   The sign-up steps line naming the relay's order stays, per Splinter 16:32 (#10538's residual, comment beside it).
+- Round 3: PLUS_ENROLLED is written after paintPlus's stale-answer check (an older answer landing last cannot hide or
+  show the sign-in wrongly), and the sign-in's own read updates it. render-fed-plus-gate gained arms 8c (Tab trap,
+  email step, hidden when signed in) and 11 (first run's invited link, with and without Kosmos+); each was turned red
+  by breaking the page (trap without the sign-in; the link's action removed) and green again on the restored page.
+  The iPhone line is #10542 (Renet's), not this branch.
