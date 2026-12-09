@@ -67,3 +67,11 @@ The pack index (whole pack per try) and folderBytes yielding.
 - [WARNING] a manifest kept from an earlier try could be sent after a later try's grant (another hash): FIXED, every new try drops it first.
 - [NIT] a kept record had no company: FIXED, it names it and another drops it.
 - [NIT] a wrong_state give-up records its own sentence: LEFT, shown only while the part is listed.
+
+## Review 5 (Opus): no BLOCKER
+- [WARNING] every failed send counted toward MAX_RESEND, so 90 minutes of network trouble ended a good hand-over: FIXED, retryLater sends have MAX_SOFT in a row (six hours), others MAX_RESEND.
+- [WARNING] a gateway 5xx after the coordinator granted was not kept: FIXED, kept on no refusal code and no status or a 5xx.
+- [WARNING] the no-company sweep also ran while the company was merely unreadable, deleting a day-old manifest and decision files: FIXED, only kept manifests a week old (KEPT_MAX_MS); decision files stay.
+- [NIT] a 429 kept a manifest: FIXED, a 429 is a refusal.
+- [NIT] an unsavable count meant no ceiling: FIXED, given up (and a given-up part is skipped in memory, as its files may not go either).
+- [NIT] header wording: FIXED.
