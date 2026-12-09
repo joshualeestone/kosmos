@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: repohistory-10157
-diff_hash: 1c4b31f84c504144c29f4f44d766bbf9d15244b95514595f39dd51852b01ad71
+diff_hash: 7ddd479bab68e7f1fee8f03bfb1670eff4192e78388df82ac97cdb30c1834193
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-09T01:50:13Z
-iterations: 19
+timestamp: 2026-12-09T02:26:01Z
+iterations: 21
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 19 (iteration 1 is the 6.0 validation pass; blind reviewers ran iterations 2 to 19). After iteration 17 converged, the design review (Mona Lisa) changed the page and zip wording (21a2058d35), so the loop resumed for iterations 18 and 19.
+**Iterations:** 21 (iteration 1 is the 6.0 validation pass; blind reviewers ran iterations 2 to 21; iterations 20 and 21 ran after the PR's Windows CI went red). After iteration 17 converged, the design review (Mona Lisa) changed the page and zip wording (21a2058d35), so the loop resumed for iterations 18 and 19.
 **Converged:** Yes
-**Total findings:** 39 (3 BLOCKERs, 27 WARNINGs, 2 CONVENTIONs, 7 NITs recorded in the ledger)
-**Fixed:** 32 | **Deferred:** 7 | **Asked (awaiting user):** 0
+**Total findings:** 43 (4 BLOCKERs, 30 WARNINGs, 2 CONVENTIONs, 7 NITs recorded in the ledger)
+**Fixed:** 36 | **Deferred:** 7 | **Asked (awaiting user):** 0
 
 Before the loop, 14 informal blind rounds (my own prompt) ran on this branch; they are recorded in the commit messages and not counted here.
 
@@ -165,6 +165,28 @@ Mona Lisa: two must-fix items on the page line (each folder on its own line; pla
 **Duplicates of prior findings:** 2 (Windows unmeasured #8; summary has no abort hook and runs on each visit #18/#24)
 **Converged** -- no new actionable findings.
 
+#### After iteration 19: Windows CI (run 48208383194, shard 3)
+- [WARNING] engine/repohistory-10157.test.js four tests assumed Mac behaviour (/net, git's ".." after a link, a folder name ending in a space) --> FIXED (d38b6c676a)
+
+#### Iteration 20
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1
+- [BLOCKER] engine/repohistory.js:166 safeReal read ".." after a link as Mac git does; git for Windows reads it as text, so on Windows the check could approve one folder while git opened another, never checked --> FIXED (154f775d50): a ".." after a link is refused on every platform; control measured (the reviewer's case fails with the rule removed)
+- [WARNING] engine/repohistory-10157.test.js:386 review 8 was skipped whole on Windows --> FIXED (154f775d50): only git's own measurement is limited to Mac and Linux
+- [WARNING] engine/repohistory.js:159 the comment said ".." follows links "as git does" --> FIXED (154f775d50)
+- [NIT] the test names which Windows form was measured for /net --> FIXED (154f775d50)
+- [NIT] a linked worktree whose shared .git is on another drive inside the export is refused (safe side), kept
+
+#### Iteration 21
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0
+- [NIT] FAR_RESOLVED is case-insensitive, so a local /network folder is refused (safe side), kept
+- [NIT] the page line does not repeat the zip's note about a branch GitHub took in as one combined change, kept
+- [NIT] the Windows git environment in defaultRun is unmeasured (see #8), kept
+**Converged** -- no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -208,6 +230,10 @@ Mona Lisa: two must-fix items on the page line (each folder on its own line; pla
 | 37 | 16 | WARNING | server.js:9651 | SELF | look joins queued walk | FIXED | 0bb43e3ce0 |
 | 38 | 18 | WARNING | web/index.html:54219 | SELF | could-not-check said when some were checked | FIXED | 339eca35d8 |
 | 39 | 18 | NIT | server.export-10088.test.js:143 | SELF | cl-16 test timing | FIXED | 339eca35d8 |
+| 40 | 20 | WARNING | engine/repohistory-10157.test.js | BRANCH | Windows CI: four tests assumed Mac behaviour | FIXED | d38b6c676a |
+| 41 | 20 | BLOCKER | engine/repohistory.js:166 | BRANCH | ".." after a link: Windows git opens another folder | FIXED | 154f775d50 |
+| 42 | 20 | WARNING | engine/repohistory-10157.test.js:386 | SELF | review 8 skipped whole on Windows | FIXED | 154f775d50 |
+| 43 | 20 | WARNING | engine/repohistory.js:159 | BRANCH | comment "as git does" false on Windows | FIXED | 154f775d50 |
 
 ### Outstanding questions
 None.
