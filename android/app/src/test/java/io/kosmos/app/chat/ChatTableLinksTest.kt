@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import io.kosmos.app.board.Chat
@@ -72,8 +71,9 @@ class ChatTableLinksTest {
         rule.waitForIdle()
     }
 
-    private val sheetList get() = rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Open link 1 to notes.example")),
-        useUnmergedTree = true)
+    /** The sheet's list: the scrollable whose rows are links (the chat's own list holds none), whichever are composed. */
+    private val sheetList get() = rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(SemanticsMatcher("a link row") { n ->
+        n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Open link ") } }), useUnmergedTree = true)
 
     @Test fun aTableOfSixtyLinksIsOneActionThatReachesEveryLink() {
         show(ChatPoller.State(thread = Chat.Thread(Chat.parseRows(listOf(
@@ -88,12 +88,17 @@ class ChatTableLinksTest {
         // The first link (the line's), then the table's, in order: 61 in all, each a button that names its site.
         val first = rule.onNode(hasContentDescription("Open link 1 to notes.example"), useUnmergedTree = true)
         assertEquals(androidx.compose.ui.semantics.Role.Button, first.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        // Every one in between too, not only the last (a list keyed or counted wrong would skip some).
+        for (n in listOf(2, 17, 31, 32, 45, 60)) {
+            sheetList.performScrollToNode(hasContentDescription("Open link $n to x.example"))
+            rule.onNode(hasContentDescription("Open link $n to x.example"), useUnmergedTree = true).assertExists()
+        }
         sheetList.performScrollToNode(hasContentDescription("Open link 61 to x.example"))
         rule.onNode(hasContentDescription("Open link 61 to x.example"), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://x.example/59"), opened)
         // A tap opens one link and closes the sheet.
-        rule.onAllNodesWithText(ChatMarkdown.linksTitle, useUnmergedTree = true).fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        rule.onAllNodes(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).fetchSemanticsNodes().let { assertEquals(0, it.size) }
     }
 
     @Test fun aTableStillSendingOffersItsLinksTheSameWay() {
@@ -110,7 +115,7 @@ class ChatTableLinksTest {
         rule.onNode(hasContentDescription("Open link 41 to x.example"), useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://x.example/39"), opened)
-        assertEquals(0, rule.onAllNodesWithText(ChatMarkdown.linksTitle, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(isHeading() and hasText(ChatMarkdown.linksTitle), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test fun aMessageWithNoTableKeepsItsLinksAsTheirOwnStops() {
