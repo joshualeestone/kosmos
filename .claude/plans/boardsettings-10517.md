@@ -36,3 +36,4 @@ Round 5 (sonnet, blind):
 - WARNING a settings-only backup refused by a Kosmos with rooms: the same as round 4's deferral (by design).
 - NIT the slice 2 comment in backupboard.js read badly: rewritten. NITs on two pictures and the words match: as round 4.
 Converged: no new actionable finding.
+- Final validation red: web.personalbackup-job-7404 requires every engine skip reason to map to page words or be a known could-not-check reason. The new skip for a settings.json that is not a JSON object now uses the existing 'could not be read' (shown as "Kosmos could not check it"), not a new sentence. FIXED.

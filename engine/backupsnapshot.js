@@ -994,7 +994,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (got.buf.length > f.size) { skip({ path: f.path, why: 'it grew while the snapshot was taken' }); continue; }
     if (f.keepKeys) {
       const kept = keptKeys(got.buf, f.keepKeys);
-      if (!kept) { skip({ path: f.path, why: 'it is not a settings file Kosmos can read' }); continue; }
+      if (!kept) { skip({ path: f.path, why: 'could not be read' }); continue; }   // not a JSON object: never stored whole
       got.buf = kept;
     }
     let d;
