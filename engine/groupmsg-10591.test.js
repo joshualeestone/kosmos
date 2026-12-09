@@ -161,7 +161,7 @@ test('kosmos#10591: a bad set or bad words are refused before anything is writte
     }
     const empty = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: '   ' }, agents);
     assert.ok(empty.refused, 'empty words were not refused');
-    assert.equal(rows().length, 0, 'a refused group left a row');
+    assert.equal(rows().filter((r) => r.kind !== 'refused').length, 0, 'a refused group left a row');
     assert.equal(tmux.pasted().length, 0);
   });
 });
@@ -200,7 +200,8 @@ test('kosmos#10591: a name that could close the envelope is refused for the whol
       assert.match(String(g.refused), /characters no agent name has/, bad);
       assert.doesNotMatch(String(g.refused), /\[|\]/, 'the refusal repeated the bracket');
     }
-    assert.equal(rows().length, 0);
+    assert.equal(rows().filter((r) => r.kind !== 'refused').length, 0, 'a refused set wrote more than its refused event');
+    assert.ok(rows().some((r) => r.kind === 'refused'), 'the refusal left no event');
     assert.equal(tmux.pasted().length, 0);
   });
 });
@@ -213,7 +214,8 @@ test('kosmos#10591: words every copy would refuse (a marker, a document) leave n
     assert.match(String(marker.refused), /delivery marker/);
     const doc = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'x'.repeat(messages.MAX_BODY + 1) }, agents);
     assert.match(String(doc.refused), /a document, not a message/);
-    assert.equal(rows().length, 0);
+    assert.equal(rows().filter((r) => r.kind !== 'refused').length, 0, 'a refused set wrote more than its refused event');
+    assert.ok(rows().some((r) => r.kind === 'refused'), 'the refusal left no event');
   });
 });
 
@@ -284,10 +286,42 @@ test('kosmos#10591: naming yourself adds nobody, and does not count toward the t
 test('kosmos#10591: a send id that comes back with other words is a new group, not the old names with new words', async () => {
   await withFleet(['leo', 'mara', 'raph', 'april'], async (agents) => {
     armSender('leo-discord');
-    arm();
+    const tmux = arm();
     const first = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'raph'], text: 'held', sendId: SID }, agents);
     const other = await messages.sendGroupAsync({ fromPane: '%7', to: ['mara', 'april'], text: 'released', sendId: SID }, agents);
     assert.notEqual(other.id, first.id);
     assert.deepEqual(rows().find((r) => r.kind === 'group' && r.id === other.id).to, ['mara', 'april']);
+    // mara was in both: she gets the new words as a new message, never folded into the first group's.
+    const toMara = other.results.find((r) => r.to === 'mara');
+    assert.equal(toMara.state, chat.DELIVERY.PLACED);
+    assert.ok(!toMara.duplicate, JSON.stringify(toMara));
+    assert.match(tmux.pasted().filter((x) => x.target.startsWith('=mara-discord:')).pop().text, /\] released$/);
   });
+});
+
+test('kosmos#10591: a whole set refused is one refused event in the record, and no group row', async () => {
+  await withFleet(['leo', 'mara', 'raph'], async (agents) => {
+    armSender('leo-discord');
+    arm();
+    const g = await messages.sendGroupAsync({ fromPane: '%7', to: ['nobodyone', 'nobodytwo'], text: 'held' }, agents);
+    assert.match(String(g.refused), /none of those names is one of your agents/);
+    const log = rows();
+    assert.equal(log.filter((r) => r.kind === 'group').length, 0);
+    const refused = log.filter((r) => r.kind === 'refused');
+    assert.equal(refused.length, 1);
+    assert.equal(refused[0].from, 'leo');
+    assert.equal(refused[0].to, 'nobodyone, nobodytwo');
+  });
+});
+
+test('kosmos#10591: a malformed group row is dropped by the reader, a well-formed one kept', () => {
+  const at = new Date().toISOString();
+  fs.mkdirSync(path.dirname(messages.LOG), { recursive: true });
+  fs.writeFileSync(messages.LOG, [
+    JSON.stringify({ kind: 'group', id: 'm1', from: 'leo', to: 'mara', text: 'x', at }),
+    JSON.stringify({ kind: 'group', id: 'm2', from: 'leo', to: ['mara', 'raph'], text: 'x', at }),
+  ].join('\n') + '\n');
+  messages.resetForTests();
+  const kept = messages.record().rows.filter((r) => r.kind === 'group').map((r) => r.id);
+  assert.deepEqual(kept, ['m2']);
 });

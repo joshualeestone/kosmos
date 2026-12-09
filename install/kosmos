@@ -3280,7 +3280,15 @@ cmd_msg() {
   fi
   # kosmos#9637: the board answered this send, so its id is not needed for a repeat; a message sent again is a new one.
   # A board serving another Kosmos (below) keeps the request, id and all, in the outbox, so the id is kept for that one.
-  case "$body" in '{"wrongWorld":true'*) ;; *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;; esac
+  # kosmos#10591: a group the board answered with some copies not delivered keeps its send id, so the same command again
+  # is the same group (and each agent that has it keeps one copy); a group that went whole forgets it, as one message
+  # does. A group is never kept in the outbox, so its id is dropped on that path too.
+  case "$body" in
+    '{"group":{"id"'*'"outcome":"all"'*|'{"group":{"refused"'*) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;;
+    '{"group":'*) ;;
+    '{"wrongWorld":true'*) [ "$_group" = 1 ] && { [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true; } ;;
+    *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;;
+  esac
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   # kosmos#10591: a message to several agents is not kept for later: the outbox delivers to one agent each.
   if [ "$_group" = 1 ]; then
@@ -3324,8 +3332,8 @@ ${_grep//\\n/
 KOSMOS_GROUP_LINES
       case "$_gout" in
         all) exit 0 ;;
-        maybe) say "Do not send it again: a copy that was not confirmed may already be there."; exit 3 ;;
-        some) say "Sending the same command again is safe: an agent that already has it keeps one copy."; _keep_piped; exit 1 ;;
+        maybe) say "Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own."; _keep_piped maybe; exit 3 ;;
+        some) say "Sending the same command again is safe: an agent that already has it is not sent a second copy."; _keep_piped; exit 1 ;;
         *) _keep_piped; exit 1 ;;
       esac ;;
   esac
