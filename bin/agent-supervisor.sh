@@ -2028,6 +2028,7 @@ if [ -z "$adopt" ]; then
     # be written, so a plugin the account leaves on cannot keep its files anywhere (not in its own install folder).
     PERM_ARGS=()
     CHAT_ARGS=()
+    _chat_pane=/var/empty
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-chat-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _chat_state=""
       _chat_note=""
@@ -2041,12 +2042,12 @@ if [ -z "$adopt" ]; then
           fallback=name) _chat_note="its name is not plain; the chat plugin is left as its account sets it" ;;
         esac
       done < <("$NODE_BIN" "$_eng/agent-chat-config.js" "$SESSION" 2>/dev/null || true)
-      if [ -z "$_chat_state" ]; then
-        _chat_state=/var/empty
-        _chat_note="its chat settings could not be worked out; launching without them"
+      if [ -n "$_chat_state" ]; then _chat_pane="$_chat_state"
+      else _chat_note="its chat settings could not be worked out; launching without them"; fi
+      if [ -n "$_chat_note" ]; then
+        if [ "${#CHAT_ARGS[@]}" -gt 0 ]; then _chat_note="$_chat_note (--channels is still passed)"; fi
+        say "$SESSION: $_chat_note"
       fi
-      if [ -n "$_chat_note" ]; then say "$SESSION: $_chat_note"; fi
-      PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_state")
       # The chat plugin takes DISCORD_BOT_TOKEN from its environment before its folder's .env, so a token pasted
       # into Kosmos's Discord door (secrets/env, every pane's launch secrets) would run this agent as the door's bot.
       # An agent with its own folder (the one that gets --channels) is handed no door token, and any DISCORD_BOT_TOKEN
@@ -2059,12 +2060,16 @@ if [ -z "$adopt" ]; then
       unset _line _perm _chat_state _chat_note
     fi
     # The permission file alone when the chat shim gave no settings file (it could not run, or an older engine has
-    # none); that path sets no DISCORD_STATE_DIR when the chat shim is missing.
+    # none).
     if [ "${#PERM_ARGS[@]}" -eq 0 ] && [ -n "${_eng:-}" ] && [ -f "$_eng/agent-permission-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _perm="$("$NODE_BIN" "$_eng/agent-permission-config.js" 2>/dev/null || true)"
       case "$_perm" in /*) if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;; esac
       unset _perm
     fi
+    # Every claude launch names its chat folder, so one in the tmux server's own environment never reaches the pane,
+    # even with no chat shim in this engine.
+    PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_pane")
+    unset _chat_pane
     if [ -n "$MODEL" ]; then
       launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
     else

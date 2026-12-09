@@ -219,3 +219,12 @@ for (const [why, said] of [['write', /could not be written/], ['name', /name is 
     assert.equal(r.settings, perm.settingsPath());
   });
 }
+
+test('an engine with no chat shim: the permission file, and still /var/empty in the pane, never the server\'s folder', { skip: SKIP }, () => {
+  const eng = fs.mkdtempSync(path.join(SB, 'eng-'));
+  fs.writeFileSync(path.join(eng, 'agent-permission-config.js'), `require(${JSON.stringify(path.join(__dirname, 'agent-permission-config.js'))});\n`);
+  const r = launch('leo', homeWith('leo', true), process.execPath, eng);
+  assert.equal(r.settings, perm.settingsPath());
+  assert.equal(r.state, '/var/empty', 'the server\'s folder reached a pane launched by an engine with no chat shim');
+  assert.equal(r.chatArgs, '');
+});
