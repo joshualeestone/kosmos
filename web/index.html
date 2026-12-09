@@ -29403,9 +29403,11 @@ function macNoticeRises(seen, agents) {
 /* kosmos#10611 (Josh 12-09: a click should land where he talks to an agent OR a project): the board's own list of the
    project, needs-you and ready pushes it just sent (server.js, the Mac app's poll only). Each id new since the last
    reading is one notice; the first reading after a load only records, as for direct messages. A poll with no list (an
-   older board) keeps the last ids. The target a click hands back: "project:<id>" for a project post, "agent:<session>"
-   otherwise. Never the bare session a direct message uses: the app names its notice by that string (a needs-you notice
-   would replace the agent's message notice) and reports it shown, which drops that agent's held message pushes. */
+   older board) keeps the last ids. The target a click hands back: "project:<id>" for a project post, "needs:<session>" or
+   "ready:<session>" for an agent's. Never the bare session a direct message uses: the app names its notice by that string
+   (a needs-you notice would replace the agent's message notice) and reports it shown, which drops that agent's held
+   message pushes. One prefix per kind, so an agent's ready notice does not replace its needs-you one. Each part is cut
+   to 190 characters, so the whole stays within the 200 the app accepts. */
 function macNoticeNew(seenIds, notices) {
   if (!Array.isArray(notices)) return { next: seenIds, fresh: [] };
   const kinds = ['posted', 'needs_you', 'ready'];
@@ -29413,12 +29415,13 @@ function macNoticeNew(seenIds, notices) {
   const fresh = [];
   for (const n of notices) {
     if (!n || typeof n.id !== 'string' || !n.id || !kinds.includes(n.kind)) continue;
-    const target = n.kind === 'posted' && typeof n.projectId === 'string' && n.projectId ? 'project:' + n.projectId
-      : (typeof n.session === 'string' && n.session ? 'agent:' + n.session
-        : (typeof n.projectId === 'string' && n.projectId ? 'project:' + n.projectId : null));
+    const part = (v) => (typeof v === 'string' && v ? v.slice(0, 190) : '');
+    const target = n.kind === 'posted' && part(n.projectId) ? 'project:' + part(n.projectId)
+      : (part(n.session) ? (n.kind === 'ready' ? 'ready:' : 'needs:') + part(n.session)
+        : (part(n.projectId) ? 'project:' + part(n.projectId) : null));
     if (!target) continue;
     next.add(n.id);
-    if (seenIds && !seenIds.has(n.id)) fresh.push({ kind: n.kind, target, agent: typeof n.agent === 'string' ? n.agent : '' });
+    if (seenIds && !seenIds.has(n.id)) fresh.push({ kind: n.kind, target, agent: typeof n.agent === 'string' ? n.agent : '', projectId: part(n.projectId) });
   }
   return { next, fresh };
 }
@@ -29428,7 +29431,27 @@ function macNoticeTargetOnScreen(target) {
     const panel = document.getElementById('panel-projects');
     return URL_TAB === 'projects' && PJ_CURRENT === target.slice(8) && PJ_VIEW !== 'list' && !!(panel && !panel.hidden);
   }
-  return target.startsWith('agent:') ? macNoticeOnScreen(target.slice(6)) : false;
+  const who = macNoticeAgentOf(target);
+  return who ? macNoticeOnScreen(who) : false;
+}
+/* The agent an agent notice's target names, as the roster spells it, or null. The board names some needs-you pushes by
+   its file key for the agent (engine/store.js safeKey: lower case, only a-z 0-9 _ -), so a roster name that differs only
+   that way is the same agent. */
+function macNoticeAgentOf(target) {
+  const m = /^(needs|ready):(.+)$/.exec(typeof target === 'string' ? target : '');
+  if (!m || !Array.isArray(LAST)) return null;
+  const key = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const hit = LAST.find((x) => x && x.sessionName === m[2]) || LAST.find((x) => x && key(x.sessionName) === m[2]);
+  return hit ? hit.sessionName : null;
+}
+/* Whether a project, needs-you or ready notice rings. The page's own pop already rings for a new post in a room whose
+   level is "all" (ringNewMessages), except the room open on screen; the notice rings for the rest, so one post rings
+   once. Nothing in the page rings for needs-you or ready, so those ring here, under the Sounds switch and Do Not Disturb. */
+function macNoticeListRings(f) {
+  if (!soundMasterOn() || soundIsQuietedByDnd()) return false;
+  if (f.kind !== 'posted') return true;
+  const p = f.projectId ? pjById(f.projectId) : null;
+  return !!p && projectSoundOn(p.id) && (p.id === PJ_CURRENT || pjNotifyLevel(p) !== 'all');
 }
 function macNoticeTell(agents, notices) {
   const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosNotify;
@@ -29438,8 +29461,7 @@ function macNoticeTell(agents, notices) {
   for (const r of rises) h.postMessage({ kind: 'replied', session: r.session, agent: r.agent, open: macNoticeOnScreen(r.session), ring: macNoticeRings(r.session) });
   const got = macNoticeNew(MAC_NOTICE.ids, notices);
   MAC_NOTICE.ids = got.next;
-  // Silent: the board's own sounds for these are the page's, as for every agent but the open one (macNoticeRings).
-  for (const f of got.fresh) h.postMessage({ kind: f.kind, session: f.target, agent: f.agent, open: macNoticeTargetOnScreen(f.target), ring: false });
+  for (const f of got.fresh) h.postMessage({ kind: f.kind, session: f.target, agent: f.agent, open: macNoticeTargetOnScreen(f.target), ring: macNoticeListRings(f) });
 }
 /* kosmos#9827 slice 2: ask the app, each poll, whether this Mac is in use and can show Kosmos's own notice. It answers with
    the kosmos-notice-presence event, and the next poll carries it (macNoticeUseQuery). Outside the Mac app, nothing. */
@@ -29522,8 +29544,14 @@ function kosmosOpenFromNotice(session) {
     openProject(id);
     return PJ_CURRENT === id;
   }
-  if (session.startsWith('agent:')) session = session.slice(6);   // a needs-you or ready notice (macNoticeNew)
-  if (!session || !Array.isArray(LAST)) return false;
+  if (/^(needs|ready):./.test(session)) {   // a needs-you or ready notice (macNoticeNew): the agent, once the roster has it
+    const who = macNoticeAgentOf(session);
+    if (!who) { MAC_NOTICE.pendingOpen = { session, at: Date.now() }; return false; }
+    MAC_NOTICE.pendingOpen = null;
+    openDetail(who);
+    return true;
+  }
+  if (!Array.isArray(LAST)) return false;
   if (!LAST.some((x) => x && x.sessionName === session)) {
     MAC_NOTICE.pendingOpen = { session, at: Date.now() };
     return false;
@@ -29543,7 +29571,8 @@ function macNoticeOpenPending() {
   const p = MAC_NOTICE.pendingOpen;
   if (!p) return;
   if (Date.now() - p.at > 60000) { MAC_NOTICE.pendingOpen = null; return; }
-  if (p.session.startsWith('project:') ? PJ_LOADED_ONCE : LAST.some((x) => x && x.sessionName === p.session)) kosmosOpenFromNotice(p.session);
+  if (p.session.startsWith('project:') ? PJ_LOADED_ONCE
+    : (/^(needs|ready):./.test(p.session) ? !!macNoticeAgentOf(p.session) : LAST.some((x) => x && x.sessionName === p.session))) kosmosOpenFromNotice(p.session);
 }
 
 async function tick() {

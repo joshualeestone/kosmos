@@ -856,7 +856,7 @@ function happened(event) {
       }
       lastSent.set(ckey, now);
     }
-    macListAdd(event);   // kosmos#10611: past every gate, so the Mac app's own notice follows the phone's rule exactly
+    macListAdd(event);   // kosmos#10611: past the gates above (kind, route, mutes, phone state, switches, cooldown)
     // The send, now or (kosmos#9827 slice 2) after a Mac in use has had its chance to show the message. `s` is the state
     // read at send time.
     const go = (s) => {

@@ -7,8 +7,8 @@
  * Guarded here, on the real board route with a stand-in coordinator (an injected sender):
  *   - a posted, needs_you or ready push that went to the phone is listed, with names and ids only;
  *   - a replied push is not (the page sees direct messages by their unread count);
- *   - a push the phone's own rule refuses (a room post with the room switch off by default, the phone switch off) is
- *     not listed either: the Mac follows the phone's rule exactly;
+ *   - a push the phone's own rule refuses (a room post with the room switch off by default, a muted project, the phone
+ *     switch off, the cooldown) is not listed either;
  *   - only the Mac app's poll carries the list (CONTROL: a plain poll, and an agent's request with the same query);
  *   - the list forgets a push after 10 minutes.
  * The page half is in native-app.macproj-10611.test.js.
@@ -108,6 +108,20 @@ test('#10611: what the phone\'s rule refuses is not listed: a plain room post (r
   phoneOn(false);
   assert.equal(needsYou(), false, 'CONTROL: with the phone switch off nothing is sent');
   assert.deepEqual((await poll()).macNotices, []);
+});
+
+test('#10611: a muted project\'s post, and a repeat inside the cooldown, are not listed', async () => {
+  // The board's own rule, as server.js wires it, with one project muted (#7210 levelAllows).
+  phonenotify.setProjectLevel((pid) => (pid === 'p-spring' ? 'muted' : 'all'));
+  try {
+    assert.equal(posted(), false, 'CONTROL: the phone was not sent the muted project\'s post');
+    assert.deepEqual((await poll()).macNotices, []);
+  } finally {
+    phonenotify.setProjectLevel((pid) => require('./engine/projects').notifyLevel(pid));
+  }
+  assert.equal(needsYou('cool'), true);
+  assert.equal(needsYou('cool'), false, 'CONTROL: the second inside the cooldown was not sent');
+  assert.equal((await poll()).macNotices.length, 1, 'only the one that went');
 });
 
 test('#10611: only the Mac app\'s own poll carries the list', async () => {

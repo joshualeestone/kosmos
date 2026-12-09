@@ -2705,8 +2705,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         if notice.ring { content.sound = .default }
         content.threadIdentifier = notice.session
         content.userInfo = ["session": notice.session, "origin": origin]
-        // One per agent name: a newer message from the same agent replaces the older notice rather than stacking. Two
-        // computers with an agent of the same name share it (a known limit of this slice; the plan says so).
+        // One per target: a newer notice for the same agent (or, kosmos#10611, the same project, or the same agent's
+        // needs-you or ready) replaces the older one rather than stacking.
+        // Two computers with an agent of the same name share it (a known limit of this slice; the plan says so).
         let req = UNNotificationRequest(identifier: "kosmos-message-" + notice.session, content: content, trigger: nil)
         addMacNotification(req) { err in
             if let err { DispatchQueue.main.async { logLine("#9827: the notice was not posted: \(err.localizedDescription)") } }
