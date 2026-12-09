@@ -43,3 +43,13 @@ old launcher had a bot folder but no --channels.
   every message, which is the same defect. Their own main session keeps its plugin; only Kosmos agents lose it.
 - Unmeasured: whether Claude Code warns when enabledPlugins names a plugin the account has not installed. Expected to be
   ignored; check one launch on an account without the plugin before calling this served.
+
+## Review iteration 2 decisions
+- Measured on the fleet Mac (23:50): the Kosmos-run agents are april, leo, pigeonpete (each with its own bot folder) and
+  echo, career-coach, josh (the Guide agent), none with one. Today those three run the plugin on the default folder
+  (the main bot's); this turns it off for them, which is the PM's ruling for echo. No Kosmos job uses the default
+  folder on purpose.
+- An empty DISCORD_STATE_DIR (the shim failed, or the per-agent file could not be written, so the plugin may still be
+  on): the plugin (discord 0.0.6 server.ts:39) takes `?? default` only for an UNSET value, so "" makes its folder
+  relative to its own working directory, its plugin root, where there is no .env, and it exits for want of a token.
+  Read from the source, not run.
