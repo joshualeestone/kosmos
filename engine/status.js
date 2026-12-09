@@ -3484,19 +3484,36 @@ if (!HIT_YOUR_LIMIT) throw new Error('status.js: no "hit your" marker in RATE_LI
    never prints. The same gate now also admits "You're out of usage credits" (2.1.341's wording for the card's credits
    case; its "team's shared budget" line is gone from that binary). Weakest premise: headers stand in for a real team
    account; the renderer is real, the account state is not. */
-const TURN_FOOTER = /^(?:✻ (?:\S+ for \d[\d.dhms ]*(?: · |\s*$)|Waiting for \d+ .* to finish)|[∷⏺] Usage limit reached · (?:set to continue|continuing) automatically at )/;
+const TURN_FOOTER = /^✻ (?:\S+ for \d[\d.dhms ]*(?: · |\s*$)|Waiting for \d+ .* to finish)/;
+/* Review 1 (#5036): the WHOLE row, to its end, so the agent's own prose cannot forge it: ⏺ is also the bullet on every
+   reply on macOS, and a reply that only begins "Usage limit reached · continuing automatically at 3am" and goes on is not
+   this row. The reset is kept loose ([^·]{1,30}) because a reset days away has not been seen in this row; the residual is
+   a reply that is exactly the vendor row. */
+const AUTO_CONTINUE_ROW = /^[∷⏺] Usage limit reached · (?:set to continue|continuing) automatically at [^·]{1,30}?(?: · [eE]sc to cancel)?\s*$/;
 /* The index of the turn footer that makes rows[i] Claude Code's own limit row, or -1: the first non-blank column-0 row
    within six after it (#5029 review 7). Shared by limitMarkersFor and #5031's retireResetLimits so the two cannot
    disagree about which rows are the vendor's. */
 function vendorFooterAt(rows, i) {
   for (let k = i + 1; k < Math.min(rows.length, i + 7); k++) {
-    if (/^\S/.test(rows[k])) return TURN_FOOTER.test(rows[k]) ? k : -1;
+    if (/^\S/.test(rows[k])) return TURN_FOOTER.test(rows[k]) || AUTO_CONTINUE_ROW.test(rows[k]) ? k : -1;
   }
   return -1;
 }
 function limitMarkersFor(tail) {
   const rows = String(tail == null ? '' : tail).split('\n');
-  const vendor = rows.some((row, i) => HIT_YOUR_LIMIT.test(row) && vendorFooterAt(rows, i) >= 0);
+  const vendor = rows.some((row, i) => {
+    if (!HIT_YOUR_LIMIT.test(row)) return false;
+    const f = vendorFooterAt(rows, i);
+    if (f < 0) return false;
+    /* Review 1 (#5036): an auto-continue row says Claude Code will resume by itself. A turn footer or a live spinner
+       anywhere below it says it already has, so that limit is over: the agent is working (or done), not capped. The ✻
+       footer keeps its old reading, since that agent stopped and waits for a person. */
+    if (AUTO_CONTINUE_ROW.test(rows[f])) {
+      const after = rows.slice(f + 1);
+      if (after.some((r) => TURN_FOOTER.test(r)) || hasLiveInterruptLine(after.join('\n'))) return false;
+    }
+    return true;
+  });
   return vendor ? RATE_LIMIT_MARKERS : RATE_LIMIT_MARKERS.filter((re) => re !== HIT_YOUR_LIMIT);
 }
 
@@ -9566,7 +9583,10 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
       const answer = reconcileReport(reported, { ...scraped, state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE }, nowMs, liveAuth, disruptionRec, codexLiveAuth, activity, runner);
       return { ...answer, conflict: 'its screen shows a usage limit, but it is still reporting, so it may be working through it' };
     }
-    return { ...scraped, reported: false, conflict: 'its screen shows it has hit a usage limit, which its reports cannot know about' + saidWords(reported, nowMs) };
+    /* kosmos#5036 review 1: and kosmos#8877's field, when the report beside the limit line is Claude Code's own
+       StopFailure limit report. #8877 read that field only on the blocked card, because this screen used to read idle
+       under the auto-continue row; it now reads rate_limited, and the usage mover's at-limit rescue must still see it. */
+    return { ...scraped, reported: false, ...(providerLimitReport(reported) ? { limitReported: true } : {}), conflict: 'its screen shows it has hit a usage limit, which its reports cannot know about' + saidWords(reported, nowMs) };
   }
   // Rule 3: the red stands.
   if (scraped.state === STATE.NEEDS_YOU && reported.state !== 'needs_you') {

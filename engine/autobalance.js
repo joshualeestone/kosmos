@@ -318,7 +318,9 @@ function stoppedAtLimit(c, nowMs = Date.now(), assigner = require('./assigner'),
      caller saying the limit this agent draws on (its account's weekly, or its own model's) is full NOW, and an agent
      cannot have recovered while it is. Only decide() knows that, from the rows, and passes it down. That also keeps a
      five-hour stop on an account whose week is not full from moving anyone (review 1's warning 2). */
-  const reportedLimit = limitFull === true && !!c && c.isNamedOurs === true && c.state === 'blocked' && c.limitReported === true;
+  /* kosmos#5036: blocked (the report over a screen that read idle) or rate_limited (the screen now reads the limit too). */
+  const reportedLimit = limitFull === true && !!c && c.isNamedOurs === true && (c.state === 'blocked' || c.state === 'rate_limited')
+    && c.limitReported === true;
   return (assigner.limitedCard(c, nowMs) || reportedLimit) && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false);
 }
 

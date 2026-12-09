@@ -91,3 +91,57 @@ test('#5036 control: the credits words in the agent\'s own prose do not read rat
   const r = status.classify(pane, text);
   assert.notEqual(r.state, 'rate_limited');
 });
+
+test('#5036 review 1: agent prose that BEGINS like the auto-continue row (⏺ is also the reply bullet) does not count', () => {
+  const text = [
+    '❯ what does the capped pane show',
+    '⏺ Bash(tmux capture-pane -p -t other)',
+    "  ⎿  You've hit your weekly limit · resets 3am (America/Chicago)",
+    '⏺ Usage limit reached · continuing automatically at 3am is the row under it, so that pane will resume by itself.',
+    '',
+    '✻ Cooked for 3s · done 5:20 PM',
+    ...box,
+  ].join('\n');
+  assert.notEqual(status.classify(pane, text).state, 'rate_limited');
+});
+
+test('#5036 review 1: a limit that auto-continued and is working again reads working, not rate_limited', () => {
+  const text = [
+    '⏺ Bash(npm test)',
+    "  ⎿  You've hit your 5-hour limit · resets 6:04pm (America/Chicago)",
+    '⏺ Usage limit reached · continuing automatically at 6:04pm · esc to cancel',
+    '',
+    '⏺ Bash(sleep 600)',
+    '  ⎿  Running…',
+    '',
+    '✻ Simmering… (2m 3s · esc to interrupt)',
+    ...box,
+  ].join('\n');
+  assert.equal(status.classify(pane, text).state, 'working');
+});
+
+test('#5036 review 1: a limit that auto-continued and finished its turn no longer reads rate_limited', () => {
+  const text = [
+    '❯ go on',
+    "  ⎿  You've hit your 5-hour limit · resets 6:04pm (America/Chicago)",
+    '⏺ Usage limit reached · continuing automatically at 6:04pm · esc to cancel',
+    '',
+    '⏺ Done: the tests pass.',
+    '',
+    '✻ Cooked for 41s · done 6:05 PM',
+    ...box,
+  ].join('\n');
+  assert.notEqual(status.classify(pane, text).state, 'rate_limited');
+});
+
+test('#5036 review 1: the auto-continue row is matched whole (no footer below, so only the anchor decides; constructed)', () => {
+  // A constructed screen: the prose row with nothing after it but the input box. Every observed turn ends with a ✻ footer
+  // (which the resumed rule reads), so this is the one shape where the row's own anchor is the only guard.
+  const text = [
+    '❯ what does the capped pane show',
+    "  ⎿  You've hit your weekly limit · resets 3am (America/Chicago)",
+    '⏺ Usage limit reached · continuing automatically at 3am is the row under it, so that pane will resume by itself.',
+    ...box,
+  ].join('\n');
+  assert.notEqual(status.classify(pane, text).state, 'rate_limited');
+});
