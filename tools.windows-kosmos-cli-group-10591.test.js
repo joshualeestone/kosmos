@@ -114,11 +114,19 @@ test('kosmos#10591 slice 3: --corrects refuses a bad or empty id, --in-reply-to 
   assert.equal(late.calls.length, 0);
 });
 
+test('kosmos#10591 slice 3: a timed-out list with no send id is still said to be slow', async () => {
+  const r = await run(['msg', 'mara,raph', 'held'], () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; });
+  assert.equal(r.code, 3);
+  assert.match(r.err, /Kosmos was slow to answer and we stopped waiting/);
+});
+
 test('kosmos#10591 slice 3: a list or a correction with no send id is not asked again when the line drops; one name is', async () => {
   for (const argv of [['msg', 'mara,raph', 'held'], ['msg', '--corrects', 'm40', 'held']]) {
     const r = await run(argv, hangUp);
     assert.equal(r.calls.length, 1, argv.join(' '));
     assert.equal(r.code, 3);
+    assert.match(r.err, /Kosmos did not answer, and it is not asked again/);
+    assert.doesNotMatch(r.err, /slow to answer/, 'a dropped line was called slow');
   }
   const one = await run(['msg', 'mara', 'held'], hangUp);
   assert.equal(one.calls.length, 2, 'CONTROL: a message to one agent is asked once more');

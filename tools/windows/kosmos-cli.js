@@ -714,7 +714,7 @@ async function verbMsg(ctx, args) {
      where it goes, not called unknown; the scan stops at --, the #4889 escape for words that start with --. */
   const beforeEscape = args.indexOf('--') === -1 ? args : args.slice(0, args.indexOf('--'));
   const late = beforeEscape.find((a) => a === '--no-reply' || a === '--in-reply-to' || a === '--corrects' || (typeof a === 'string' && (a.startsWith('--in-reply-to=') || a.startsWith('--corrects='))));
-  if (late) { const f = late.split('=')[0]; ctx.err(f + ' must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (up to 65536 characters)' + (fromStdin || args.includes('--stdin') ? '' : '  (to say ' + f + ' in the message, put -- before it)')); return 2; }
+  if (late) { const f = late.split('=')[0]; ctx.err(f + ' must come before the agent name: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)' + (fromStdin || args.includes('--stdin') ? '' : '  (to say ' + f + ' in the message, put -- before it)')); return 2; }
   /* kosmos#8769, as install/kosmos: a lone --stdin after the agent has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
   // After the scan, as install/kosmos orders it (#7893 round 5): a late --stdin is checked last.
@@ -774,7 +774,9 @@ async function verbMsg(ctx, args) {
     // kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
     // kosmos#10591: a group's send id is on its group row, so --status finds the group by it.
     const tail = sid && names ? GROUP_SEND_ID_TAIL(sid.id) : sid ? SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE : '';
-    if (r.timedOut || noRetry) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + tail
+    // A list or correction with no send id that went unanswered is not asked again, so it says so, not "slow".
+    if (noRetry && !r.timedOut) return maybe(ctx.err, 'Kosmos did not answer, and it is not asked again: with no send id it could not tell a second ask from a new message. The message may have been delivered; ' + after);
+    if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + tail
       : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
     if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + tail

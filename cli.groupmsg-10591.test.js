@@ -315,6 +315,9 @@ test('kosmos#10591 slice 2b: a correction with no send id is not asked again whe
     const env = { ...envFor(server.address().port), KOSMOS_HOME: home };
     const out = await runCli(['msg', '--corrects', 'm40', 'held'], env);
     assert.equal(posts, 1, out.stdout + out.stderr);
+    assert.equal(out.code, 3);
+    assert.match(out.stdout + out.stderr, /Kosmos did not answer, and it is not asked again/);
+    assert.doesNotMatch(out.stdout + out.stderr, /slow to answer/, 'a dropped line was called slow');
     // Control: a plain message to one agent with no send id is asked once more.
     posts = 0;
     await runCli(['msg', 'mara', 'held'], env);
