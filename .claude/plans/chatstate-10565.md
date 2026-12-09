@@ -27,7 +27,8 @@ not measured, and measuring it would start a session on the main bot's folder).
    folder is plain "discord") gets the plugin off. Moving the main bot (Splinter) to a Kosmos job would need its own
    rule; that move is not this card (#9535 decides moves).
 2. If the per-agent file cannot be written, the launch falls back to the shared permission file, so the plugin stays on
-   for that launch (an agent that starts beats one that does not). Its pane's DISCORD_STATE_DIR is still emptied.
+   for that launch (an agent that starts beats one that does not). An agent without its own folder still gets an empty
+   DISCORD_STATE_DIR; one with its own folder still gets that folder.
 3. Windows (win32launch) is not changed: no Windows agent has its own chat bot today.
 
 ## What would change my mind
@@ -53,3 +54,16 @@ old launcher had a bot folder but no --channels.
   on): the plugin (discord 0.0.6 server.ts:39) takes `?? default` only for an UNSET value, so "" makes its folder
   relative to its own working directory, its plugin root, where there is no .env, and it exits for want of a token.
   Read from the source, not run.
+
+## Review iteration 3 decisions and measurements
+- The per-agent settings files sit in <data>/agent-chat/, which the #5516 token-only guard now covers whole (beside the
+  launchd jobs folder), so a sandboxed agent cannot rewrite its own --settings file. Test: launchpath-5516 W3b.
+- Kosmos's Discord door puts DISCORD_BOT_TOKEN into every pane's launch secrets, and the plugin prefers its environment
+  over its folder's .env. An agent with its own folder is now handed no door token (other secrets unchanged); an agent
+  without one keeps it (its plugin is off; it may use the door for other work). Test asserts both, control run fails.
+- MEASURED 23:53 (claude 2.1.340, -p, haiku, DISCORD_STATE_DIR pointed at an empty temp folder so no real bot could
+  connect): without --settings the debug log shows `MCP server "plugin:discord:discord": Starting connection`; with
+  --settings '{"enabledPlugins":{"discord@claude-plugins-official":false}}' the plugin loads no skills and starts no
+  server. So the per-agent file does override the account's enabledPlugins.
+- MEASURED: -p with --channels naming a plugin that is not installed exits 0 and answers. Interactive launch with that
+  flag on an account without the plugin is still unmeasured; every account on the fleet Mac has it installed.
