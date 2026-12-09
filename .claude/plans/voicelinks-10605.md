@@ -14,7 +14,8 @@ link as its own stop. A message still sending, or failed, offers its links the s
   the lazy list while the list is open (a reply arriving scrolls the chat; a sending bubble becomes the sent one), and a
   sheet held by the row would close under the person. Rows reach it through the environment value openMessageLinks,
   carried into the UIKit list's hosted cells by hand as openMessageActions is. Its sheet hangs from a background view,
-  so it never shares a view with the actions sheet, and the picked link opens once the sheet has gone. Where no chat
+  so it never shares a view with the actions sheet; the keyboard goes first, as the actions sheet's does (#7530); and
+  the picked link opens once the sheet has gone. Where no chat
   hosts it (none does today: the text-size sample bubble is hidden from VoiceOver), each link stays its own
   action, as a guard.
 - The cap is 3 (Board.linkActionsMax): a message with one or two links keeps exactly the actions it has today, so the

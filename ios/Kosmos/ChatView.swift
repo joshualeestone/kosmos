@@ -388,6 +388,8 @@ struct ChatView: View {
         .background(Palette.chatGround.ignoresSafeArea())
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
         .hidesTabBarInOneColumn()
+        // These two go together wherever a chat's bubbles are drawn: without the links host a bubble with more than three
+        // links falls back to one action per link (kosmos#10605).
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
         .messageLinksHost()   // kosmos#10605: the one VoiceOver links list of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
@@ -3539,7 +3541,11 @@ struct MessageLinksHost: ViewModifier {
     @Environment(\.openURL) private var openURL
     func body(content: Content) -> some View {
         content
-            .environment(\.openMessageLinks) { open = Open(choices: $0) }
+            .environment(\.openMessageLinks) { choices in
+                // As the long-press sheet (#7530): a sheet opened with the keyboard up sits behind it, so it goes first.
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                open = Open(choices: choices)
+            }
             .background(Color.clear.sheet(item: $open, onDismiss: { if let u = picked { picked = nil; openURL(u) } }) { o in
                 MessageLinksList(choices: o.choices) { picked = $0; open = nil }.appTextSize()
             })
