@@ -9,12 +9,12 @@
     {
       "icon": "chat",
       "title": "Joining a shared project is clearer",
-      "line": "A new Kosmos now offers I was invited to a project on its first screen, and an invitation says joining needs a Kosmos+ account."
+      "line": "A new Kosmos now has a button on its first screen for people invited to a project, and an invitation says joining needs a Kosmos+ account."
     },
     {
       "icon": "spark",
       "title": "See which code history stays behind",
-      "line": "Settings, Advanced, Download your Kosmos now lists code folders whose history is only on this computer or may have changes not sent yet."
+      "line": "In Settings, under Advanced, Download your Kosmos names code folders whose history is not in the zip and may exist only on this computer."
     }
   ]
 }
