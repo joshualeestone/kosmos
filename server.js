@@ -7830,8 +7830,8 @@ let EXPORT_IN_FLIGHT = false;
 let EXPORT_IN_FLIGHT_T = '';   // the ticket (?t=) of the click whose download holds the place (button review 3)
 const EXPORT_REFUSED_T = new Set();   // tickets refused as busy (the last 16), so a late look still says so (reviews 4, 7)
 let EXPORT_SUMMARY = null;   // the summary under way, shared by every ask that comes while it runs
-let EXPORT_LOOK = null;
-let EXPORT_WALKED = null;   // kosmos#10157 cl-3: the running summary's walk alone, answered before its repositories check   // kosmos#10157: the same without the repositories check (the click's look), shared the same way
+let EXPORT_LOOK = null;   // kosmos#10157: the same without the repositories check (the click's look), shared the same way
+let EXPORT_WALKED = null;   // kosmos#10157 cl-3: the running summary's walk alone, answered before its repositories check
 let exportInputs = () => require('./engine/backuptick').inputsHere();
 function _setExportInputsForTest(fn) { exportInputs = typeof fn === 'function' ? fn : () => require('./engine/backuptick').inputsHere(); }
 /* Iteration 1: a client that stops reading would hold its response and an open file forever (Node sets no response

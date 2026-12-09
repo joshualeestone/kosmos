@@ -13,8 +13,9 @@
  * What a checkout's own config could make git run, and what stops it (review 1 reproduced the first):
  *   - a lazy fetch: a partial clone (extensions.partialClone) with an object missing makes rev-list fetch it through the
  *     remote's uploadpack or core.sshCommand. Stopped twice: GIT_NO_LAZY_FETCH=1 (git 2.44 and later) and
- *     GIT_ALLOW_PROTOCOL set to a name no transport has (any git: no transport is allowed, and unlike protocol.allow=never, which a checkout's own
- *     protocol.<name>.allow overrides (review 2 reproduced it), the variable replaces every config rule).
+ *     GIT_ALLOW_PROTOCOL set to a name no transport has (any git: no transport is allowed, and unlike
+ *     protocol.allow=never, which a checkout's own protocol.<name>.allow overrides (review 2 reproduced it), the
+ *     variable replaces every config rule).
  *   - core.fsmonitor: read only by commands that read the index, which none of these do; turned off anyway.
  *   - hooks: none of these commands runs one.
  *   - a path to another computer (reviews 3 to 5): a .git file, commondir, alternates, a worktree or include in the
@@ -223,7 +224,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   if (!top || top.isSymbolicLink()) return 'its .git is a link';
   // git skips its own ownership check (safe.directory) for a .git it is named with --git-dir (review cl-2, measured),
   // so it is done here: a checkout another account owns is never opened. POSIX only; Windows has no uid.
-  if (typeof process.getuid === 'function' && top.uid !== process.getuid()) return 'it belongs to another account on this computer';
+  const foreign = (st) => typeof process.getuid === 'function' && !!st && st.uid !== process.getuid();
+  if (foreign(top)) return 'it belongs to another account on this computer';
   let dir = gitDir;
   if (top.isFile()) {
     const text = read(gitDir, 4096);
@@ -234,6 +236,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
     if (!dir) return outside ? 'its history is kept outside the folders in this download' : 'its .git file names an unusual place';
   }
   if (!realFolder(dir)) return 'its .git is not a plain folder';
+  // The folders git reads settings and objects from too, not only the .git entry (cl-4).
+  if (foreign(lstat(dir))) return 'it belongs to another account on this computer';
   let common = dir;
   const commondir = read(path.join(dir, 'commondir'), 4096);
   if (commondir === null) return 'its commondir file is unusual';
@@ -241,6 +245,7 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   if (cd) {
     common = plain(dir, cd);
     if (!common || !realFolder(common)) return outside ? 'its history is kept outside the folders in this download' : 'its commondir names an unusual place';
+    if (foreign(lstat(common))) return 'it belongs to another account on this computer';
   }
   // Read only after the walk has found no link anywhere in the .git (review 13: objects/info/alternates was read
   // through a linked objects folder before the walk ran).
@@ -373,7 +378,8 @@ async function checkOne(dir, ask, seen) {
     total = t.n;
     if (total > 0) branches.push(...names.map((ref) => ({ name: ref.slice('refs/heads/'.length) })));
   }
-  return { remote: hasRemote, total, branches, cut: all.length > names.length };
+  // Only the per-branch counts are capped; with no remote the total covers every branch (cl-4).
+  return { remote: hasRemote, total, branches, cut: hasRemote && all.length > names.length };
 }
 
 /* Every checkout in the skipped list whose branches hold history no remote has, or that could not be checked. Resolves
