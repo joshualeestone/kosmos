@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: pageword-10327
-diff_hash: e81b0ce8ed30aca1e46eefb31751a38141727c2df2df1ad61b46b9e41cd31e4f
+diff_hash: a13de46e4ecfe22a960c1e37585ce435d46d8b50ffd8b4e9f0591f9a2c55e033
 validation: local only (tools/test-page-red-watch-10327.sh 24 arms and tools/test-cut-parallel-region.sh, both exit 0 on 7c69a41ba2, rebased on main bb80bfb0f2); no browser was started and no cut was run; the full suite and the page job run on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-07T17:44:30Z
-iterations: 7
+iterations: 8
 converged: true
 ---
 
@@ -108,3 +108,13 @@ region), and ran the page-red, cut-parallel-region, page-failed-list, mktemp-tem
 release-bump-archive shell tests plus the pipefail ratchet on the merged tree: all green.
 - [MINOR] this proof's diff_hash still described the pre-rebase diff --> FIXED (this update)
 
+
+#### Iteration 8 (rebase onto main, resolved by hand, 2026-12-08 19:57 CST)
+**Reviewer model:** opus (blind)
+**Reviewed head:** 51a4e2b0c1, rebased onto origin/main 87ddfa7659 (956 commits newer). One conflict, package.json test:shell, resolved by hand: main's line plus ` && bash tools/test-page-red-watch-10327.sh` after test-page-failed-list-9785.sh. tools/release.sh and tools/browser-checks.sh merged automatically.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs. Converged.
+- Checked: the resolved line differs from main's by exactly the added 43 characters and the test runs once; the overlapped region of release.sh on the new main still starts the watch after the suite's background pid and reaps it before the wait; browser-checks.sh's two calls and the FAILED list's append-only use hold; no other reader matches the new lines.
+- [NIT] test-page-red-watch-10327.sh:378 reuses $WORK/w5 (harmless) --> residual
+- [NIT] page-failed-list.sh:95 checks the owner each second, not each interval (negligible cost) --> residual
+- [NIT] release.sh:1387 a folder standing at the stop path stays in TMPDIR (only when something else made it) --> residual
+**Validation on this head:** test-page-red-watch-10327.sh and test-cut-parallel-region.sh exit 0; 29 node tests files naming the touched files, 500/500, run from the worktree root; shell.pipefail-ratchet-8195 3/3; 32 of 33 shell tests naming the touched files exit 0 (test-publish-r2-3725.sh was cut by my own 300 s alarm while passing; it names release.sh only in a comment; left to CI). Heavy harnesses left to CI.
