@@ -35,8 +35,9 @@ function agentSettingsPath(session) { return path.join(chatDir(), session + '.se
 function noBotDir() { return path.join(chatDir(), 'no-chat-bot'); }
 
 // The launch's settings for this agent: { settings: <path or null>, stateDir: <its own folder or null>, paneState:
-// <the folder its pane is given>, channels: <bool>, fallback: 'write' or 'name' when the shared file stands in, because
-// its own could not be written or its name is not plain (the plugin is then left as the account sets it) }. For a plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
+// <the folder its pane is given>, channels: <bool>, fallback: 'write' or 'name' when the shared file stands in,
+// because its own could not be written or its name is not plain (the plugin is then left as the account sets it) }.
+// For a plain agent name it writes the agent's own copy of the permission file with the plugin set on or off, so the answer
 // does not depend on what the account's own settings say (an account move changes those); with no permission hook to
 // copy, that file holds the plugin key alone. Any other name, or a file that cannot be written, gets the shared file.
 function launchFor(opts) {

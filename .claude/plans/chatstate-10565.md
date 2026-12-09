@@ -76,7 +76,7 @@ old launcher had a bot folder but no --channels.
 - Residual, named: the launch now reads whether ~/.claude/channels/discord-<name>/.env exists; the token-only guard does
   not cover that folder. An agent that wrote one would need a bot token to put in it, and an agent holding a bot token
   can already reach Discord without the plugin, so it is left uncovered rather than denying every token-only agent the
-  folder the fleet edits by hand.
+  folder the fleet edits by hand. (Corrected in iteration 11: that reasoning misses writing ANOTHER agent's folder.)
 - On the fallback paths (shim failed, per-agent file unwritable, an older engine) the door token is kept; the comment
   and this plan no longer claim the plugin exits on them.
 
@@ -109,7 +109,8 @@ old launcher had a bot folder but no --channels.
 
 ## Review iteration 8 decisions
 - The two fallbacks are now logged in the supervisor log: the chat shim gave nothing ("its chat settings could not be
-  worked out"), and the agent's own file could not be written (the shim prints fallback=1). On the second, an agent
+  worked out"), and the agent's own file could not be written (the shim prints fallback=1; since iteration 10,
+  fallback=write or fallback=name). On the second, an agent
   with no bot keeps the account's plugin setting and the door token for that launch, as named in iteration 2; the log
   line is what makes it visible. Rejected: passing inline JSON to --settings as the stand-in (unmeasured form).
 - Test added for an agent with its own bot on a vendor account (the vendor arm's COMPAT_PREFIX already set).
@@ -131,3 +132,14 @@ old launcher had a bot folder but no --channels.
   launch. The door token is not dropped on these paths: they are rare, and an agent with no bot of its own may use the
   door for other work. Weakest premise: an account with the plugin on and a door token runs the door's bot on these
   paths, visible only in the supervisor log.
+
+## Review iteration 11 decisions
+- A shim that gives nothing now names /var/empty, not "": it holds no token and cannot be written, so a plugin the
+  account leaves on fails to keep state rather than writing into its own install folder. (Iteration 2's note that an
+  unwritable per-agent file gives an empty value was superseded in iteration 5: that path gets no-chat-bot.)
+- Deferred, with the reasoning corrected: an agent that can write ~/.claude/channels/discord-<other>/ could put its own
+  bot and allowlist into that other agent's session. Before this change the default folder was just as writable and fed
+  every Kosmos agent, so the class is not new or wider. Covering ~/.claude/channels in the token-only guard is its own
+  card (the plugin writes access.json there, and whether its server runs inside the sandbox is unmeasured).
+- The fallback=write and fallback=name arms of the supervisor are now run by a test; the gone-at-launch line says the
+  plugin is left as the account sets it.
