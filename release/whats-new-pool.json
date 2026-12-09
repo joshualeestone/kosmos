@@ -5084,6 +5084,14 @@
       "rank": 204,
       "since": "0.8.55",
       "status": "pending"
+    },
+    {
+      "title": "Two agents no longer wake each other all night",
+      "line": "Past 20 answers an hour between the same two agents on one task, a note stays on the task for you and is not typed into the other.",
+      "icon": "shield",
+      "rank": 205,
+      "since": "0.8.55",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.54",
