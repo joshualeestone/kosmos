@@ -467,6 +467,13 @@ function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.repo
 function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
 /* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
    the board takes can say it is on again. */
+/* kosmos#10627: whether a failed report got no answer from a working board: no connection, a timeout, or a 5xx (a board
+   still starting, or a proxy with none behind it). 'no fetch available' is this runtime, not the board, so not this. */
+function unreachableVerdict(v) {
+  if (!v || v.ok || v.notProven) return false;
+  if (v.error) return v.error !== 'no fetch available';
+  return Number.isInteger(v.status) && v.status >= 500;
+}
 function reportOffFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportoff'); }
 /* kosmos#10422 slice 2: the throttle folder a hook run uses when none is given, and the reporting-off mark a run holding
    this agent token keeps there. The board reads it to show the fallback on a Windows card (engine/status.js
@@ -977,7 +984,7 @@ async function main(io) {
     if (event === 'SessionStart' && !verdict.cutOff) {
       /* kosmos#10627: line 1 names the session, line 2 says why: 'unreachable' (no answer, as at a computer restart, when
          sessions can start before the board) or 'refused' (an answer that did not record). The board clears only the first. */
-      const why = verdict.error && !verdict.notProven ? 'unreachable' : 'refused';
+      const why = unreachableVerdict(verdict) ? 'unreachable' : 'refused';
       try { fs.mkdirSync(ctx.throttleDir, { recursive: true }); fs.writeFileSync(reportOffFile(ctx, throttleKey(env, ppid)), String(field(evt, 'session_id') || '').trim() + '\n' + why); }
       catch { /* best effort */ }
     }
@@ -1016,6 +1023,12 @@ async function main(io) {
   /* kosmos#8014: after the working report, as on the Mac, hand this agent its file-owner notices as this turn's
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
+  /* kosmos#10627: a later report that also failed renews a standing mark, so a board that started listening since the
+     mark was written still reads this run as not reporting (the board clears only a mark older than its listening). */
+  if (event !== 'SessionStart' && !verdict.ok && !verdict.wrongWorld && !verdict.skipped) {
+    const off = reportOffFile(ctx, throttleKey(env, ppid));
+    try { const t = new Date(); fs.utimesSync(off, t, t); } catch { /* no mark: nothing to renew */ }
+  }
   if (event === 'UserPromptSubmit') {
     /* kosmos#10422: this session was told at its start that reporting was off, and the board recorded this prompt's report. */
     const off = reportOffFile(ctx, throttleKey(env, ppid));

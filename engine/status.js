@@ -1698,13 +1698,15 @@ function stateReadFields(note, status, scraped) {
    was told so while no board here was answering. */
 const PROCESS_STARTED_MS = Date.now() - process.uptime() * 1000;
 let boardListeningMs = null;
-function noteBoardListening(ms) { boardListeningMs = Number.isFinite(ms) ? ms : Date.now(); }
+function noteBoardListening(ms) { boardListeningMs = ms === null ? null : (Number.isFinite(ms) ? ms : Date.now()); }   // null: back to the process start (tests)
 function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_STARTED_MS : boardListeningMs; }
-/* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), written
-   before this board began answering, for the very session the supervisor records as running now (line 1 against its
-   state file), whose process is alive and began since this computer started. A refusal, another session, a dead
-   process or no record keeps "Not reporting". The boot check reads os.uptime(), which on Windows counts from the last
-   full boot (Fast Startup skips it, as liveNames in win32streamstate says) and moves with a clock step. */
+/* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), not renewed
+   by a failed report since this board began answering, for the session the supervisor records as running now (line 1
+   against its state file), whose recorded process is alive and whose record was written since this computer started.
+   A refusal, another session, a dead process or no record keeps "Not reporting". Two limits: "alive" is a process
+   number check, so a reused number reads alive; and the boot line is os.uptime(), which on Windows counts from the
+   last full boot (Fast Startup skips it, as liveNames in win32streamstate says) and moves with a clock step. The session
+   match is what stands against a record left from before a restart. */
 function restartLeftover(name, markPath, markMs) {
   if (!(markMs < boardAnsweringSinceMs())) return false;
   try {

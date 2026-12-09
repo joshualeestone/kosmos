@@ -177,3 +177,18 @@ test('kosmos#10627: an unreachable board marks "unreachable", a refusal "refused
   await run('UserPromptSubmit', refused, UP, undefined, 'sess-other');
   assert.equal(marked(refused), false, 'another session\'s prompt left the mark');
 });
+
+test('kosmos#10627: a 5xx answer is "unreachable" (a board still starting); a later failed report renews the mark', async () => {
+  const markOf = (dir) => path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff')));
+  const STARTING = async (u) => (String(u).includes('/api/report') ? reply('', 503) : reply('', 204));
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', dir, STARTING, 'startup', 'sess-503');
+  assert.equal(fs.readFileSync(markOf(dir), 'utf8'), 'sess-503\nunreachable');
+  const old = new Date(Date.now() - 3600000); fs.utimesSync(markOf(dir), old, old);
+  await run('UserPromptSubmit', dir, DOWN, undefined, 'sess-503');
+  assert.ok(fs.statSync(markOf(dir)).mtimeMs > old.getTime() + 60000, 'a failed report left the mark as old as the session start');
+  // CONTROL: no mark, a failed report makes none.
+  const none = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('UserPromptSubmit', none, DOWN, undefined, 'sess-x');
+  assert.equal(marked(none), false, 'a failed report made a mark');
+});

@@ -214,5 +214,7 @@ test('kosmos#10627: a mark written after the process started but before the boar
   const gap = launched(); unreachable(dir, gap); runRecord(gap.name, process.pid, Date.now());
   assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), { reportsOff: true }, 'premise: before listening is known, the process start is the line');
   status.noteBoardListening(Date.now() + 60000);
-  assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), {}, 'a mark from before the board listened still reads Not reporting');
+  try {
+    assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), {}, 'a mark from before the board listened still reads Not reporting');
+  } finally { status.noteBoardListening(null); }
 });
