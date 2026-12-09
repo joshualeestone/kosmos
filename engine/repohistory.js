@@ -329,7 +329,8 @@ async function gitHere(deps = {}) {
 }
 function defaultWhichGit() {
   for (const d of String(process.env.PATH || '').split(path.delimiter)) {
-    if (!d) continue;
+    // A relative entry would be judged against the board's folder and run from another (cl-9): passed over.
+    if (!d || !path.isAbsolute(d)) continue;
     const p = path.join(d, 'git');
     // The fleet's one definition of runnable (a file, never a folder; on Windows git.exe by PATHEXT).
     const found = require('./runners').runnableCandidate(p);
