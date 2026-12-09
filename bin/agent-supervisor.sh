@@ -2046,13 +2046,17 @@ if [ -z "$adopt" ]; then
     CHAT_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agent-chat-config.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _chat_state=""
+      _chat_note=""
       while IFS= read -r _line; do
         case "$_line" in
           settings=/*) _perm="${_line#settings=}"; if [ -f "$_perm" ]; then PERM_ARGS=(--settings "$_perm"); fi ;;
           state=/*) _chat_state="${_line#state=}" ;;
           channels=?*) CHAT_ARGS=(--channels "${_line#channels=}") ;;
+          fallback=1) _chat_note="its own chat settings could not be written; launching with the shared permission file" ;;
         esac
       done < <("$NODE_BIN" "$_eng/agent-chat-config.js" "$SESSION" 2>/dev/null || true)
+      [ -n "$_chat_state" ] || _chat_note="its chat settings could not be worked out; launching without them"
+      if [ -n "$_chat_note" ]; then say "$SESSION: $_chat_note"; fi
       PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_state")
       # The chat plugin takes DISCORD_BOT_TOKEN from its environment before its folder's .env, so a token pasted
       # into Kosmos's Discord door (secrets/env, every pane's launch secrets) would run this agent as the door's bot.
@@ -2063,7 +2067,7 @@ if [ -z "$adopt" ]; then
         [ "${#COMPAT_PREFIX[@]}" -gt 0 ] || COMPAT_PREFIX=(/usr/bin/env)
         COMPAT_PREFIX+=(-u DISCORD_BOT_TOKEN)
       fi
-      unset _line _perm _chat_state
+      unset _line _perm _chat_state _chat_note
     fi
     # The permission file alone when the chat shim gave no settings file (it could not run, or an older engine has
     # none); that path sets no DISCORD_STATE_DIR when the chat shim is missing.

@@ -47,7 +47,7 @@ function launchFor(opts) {
   if (!paneState) { paneState = noBotDir(); try { fs.mkdirSync(paneState, { recursive: true, mode: 0o700 }); } catch { /* still named */ } }
   // A name that is not plain (create.js never makes one) gets the shared permission file only: the plugin is left as
   // the account sets it.
-  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false };
+  if (!NAME_OK.test(String(o.session || ''))) return { settings: perm.ensureSettings({ node: o.node }), stateDir: null, paneState, channels: false, fallback: true };
   let base = {};
   try { const t = perm.settingsText({ node: o.node }); if (t) base = JSON.parse(t); } catch { base = {}; }
   const text = JSON.stringify(Object.assign({}, base, { enabledPlugins: Object.assign({}, base.enabledPlugins, { [PLUGIN]: !!stateDir }) }), null, 2) + '\n';
@@ -61,7 +61,7 @@ function launchFor(opts) {
     }
     return { settings: file, stateDir, paneState, channels: !!stateDir };
   } catch {
-    return { settings: perm.ensureSettings({ node: o.node }), stateDir, paneState, channels: !!stateDir };
+    return { settings: perm.ensureSettings({ node: o.node }), stateDir, paneState, channels: !!stateDir, fallback: true };
   }
 }
 
