@@ -1,0 +1,135 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/*
+ * kosmos#10565: a Kosmos job for an agent that had its own chat bot keeps that bot, and one that had none runs no bot
+ * at all. Decided at every launch from the agent's own chat folder (~/.claude/channels/discord-<name> holding a .env),
+ * never from the launchd job, so no writer of the job can drop it. The supervisor's own lines are run here, taken from
+ * its text, and the pane's environment is read from a real pane on a private tmux server, one whose own environment
+ * already names another bot's folder (the leak the pane must not inherit).
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'chat10565-'));
+const DATA = path.join(SB, 'data');
+process.env.AGENT_WORKFORCE_DATA = DATA;
+const chat = require('./agentchat');
+const perm = require('./agentpermission');
+
+const realTmux = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find((t) => { try { fs.accessSync(t, fs.constants.X_OK); return true; } catch { return false; } });
+const SKIP = require('../test-support/skip-on-win32').skipOnWin32('it runs the supervisor\'s bash lines and a real tmux, which Windows does not have')
+  || (!realTmux && 'no tmux in /opt/homebrew/bin, /usr/local/bin or /usr/bin');
+
+const SUP = fs.readFileSync(path.join(__dirname, '..', 'bin', 'agent-supervisor.sh'), 'utf8');
+const grab = (name) => (SUP.match(new RegExp(`\\n${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`)) || [''])[0];
+const FNS = grab('pane_path_of_env') + grab('tmux_new_session') + grab('_phys_dir') + (SUP.match(/\n_path_left_out\(\) \{[^\n]*\}\n/) || [''])[0] + grab('abs_path_only');
+// The supervisor's block, from PERM_ARGS=() to the end of its if/elif/fi.
+const BLOCK = (SUP.match(/\n    PERM_ARGS=\(\)\n    CHAT_ARGS=\(\)\n[\s\S]*?\n    fi\n/) || [''])[0];
+
+const SOCK = path.join(SB, 't.sock');
+const CLEAN = { PATH: '/usr/bin:/bin', HOME: SB };
+const priv = (args, env) => spawnSync(realTmux, ['-S', SOCK, '-f', '/dev/null', ...args], { encoding: 'utf8', timeout: 10000, env: env || CLEAN });
+const { killServerAt } = require('../test-support/tmux-kill');
+const TMUX = path.join(SB, 'tmux');
+assert.ok(SOCK.length < 100, `the socket path is too long for a Unix socket: ${SOCK}`);
+fs.writeFileSync(TMUX, `#!/bin/sh\nunset TMUX TMUX_PANE\nexec ${realTmux} -S '${SOCK}' -f /dev/null "$@"\n`, { mode: 0o755 });
+// The server is started with ANOTHER bot's folder in its own environment, as a server first started by a launcher was.
+const LEAK = '/leak/.claude/channels/discord-otherbot';
+test.before(() => { if (!SKIP) priv(['new-session', '-d', '-s', 'hold', '/bin/sleep', '600'], { ...CLEAN, DISCORD_STATE_DIR: LEAK }); });
+test.after(() => {
+  if (realTmux) { try { killServerAt(realTmux, SOCK, { env: CLEAN, stdio: 'ignore', timeout: 10000 }); } catch (e) { if (/refusing/.test(e.message)) throw e; } }
+  fs.rmSync(SB, { recursive: true, force: true });
+});
+
+function homeWith(name, envFile) {
+  const home = fs.mkdtempSync(path.join(SB, 'home-'));
+  if (name) {
+    const d = path.join(home, '.claude', 'channels', 'discord-' + name);
+    fs.mkdirSync(d, { recursive: true });
+    if (envFile) fs.writeFileSync(path.join(d, '.env'), 'DISCORD_BOT_TOKEN=x\n');
+  }
+  return home;
+}
+
+// Runs the supervisor's block for <session> under <home>, then starts a real pane with its PANE_ENV that writes its
+// DISCORD_STATE_DIR (or UNSET) and its argv. Returns { settings, chatArgs, paneState }.
+let n = 0;
+function launch(session, home) {
+  const name = `c${++n}`;
+  const out = path.join(SB, `${name}.out`);
+  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=()\nSESSION=${JSON.stringify(session)}\n`
+    + `_eng=${JSON.stringify(__dirname)}\nNODE_BIN=${JSON.stringify(process.execPath)}\n${BLOCK}\n`
+    + `printf 'settings=%s\\n' "\${PERM_ARGS[1]:-}"\nprintf 'chat=%s\\n' "\${CHAT_ARGS[*]:-}"\n`
+    + `tmux_new_session -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf %s "\${DISCORD_STATE_DIR-UNSET}" > "$1"' x ${JSON.stringify(out)}\n`;
+  const printed = execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, AGENT_WORKFORCE_DATA: DATA } });
+  const get = (k) => (printed.match(new RegExp(`^${k}=(.*)$`, 'm')) || [, ''])[1];
+  const until = Date.now() + 5000;
+  while (Date.now() < until) {
+    try { if (fs.existsSync(out)) return { settings: get('settings'), chatArgs: get('chat'), paneState: fs.readFileSync(out, 'utf8') }; } catch { /* not yet */ }
+    spawnSync('/bin/sleep', ['0.1']);
+  }
+  assert.fail(`the pane ${name} never wrote its DISCORD_STATE_DIR`);
+}
+const plugins = (file) => JSON.parse(fs.readFileSync(file, 'utf8')).enabledPlugins || {};
+const hasHook = (file) => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')).hooks || {}).includes(perm.MARKER);
+
+test('the supervisor still carries the block this file runs', () => {
+  assert.ok(BLOCK.includes('agent-chat-config.js') && BLOCK.includes('DISCORD_STATE_DIR='), 'the chat block is gone from the supervisor');
+  const launches = SUP.split('\n').filter((l) => /launch_pane .*"\$CLAUDE" \$\{MCP_ARGS/.test(l));
+  assert.equal(launches.length, 2, 'the two claude launch lines are not where this test expects them');
+  for (const l of launches) assert.ok(l.indexOf('CHAT_ARGS') > 0 && l.indexOf('CHAT_ARGS') < l.indexOf('--dangerously-skip-permissions'), l);
+});
+
+test('CONTROL: the private server\'s own environment names another bot\'s folder, so a pane could inherit it', { skip: SKIP }, () => {
+  assert.equal(priv(['show-environment', '-g', 'DISCORD_STATE_DIR']).stdout.trim(), 'DISCORD_STATE_DIR=' + LEAK);
+});
+
+test('an agent with its own chat folder: that folder in its pane, --channels, and the plugin not turned off', { skip: SKIP }, () => {
+  const home = homeWith('leo', true);
+  const r = launch('leo', home);
+  assert.equal(r.paneState, path.join(home, '.claude', 'channels', 'discord-leo'));
+  assert.equal(r.chatArgs, '--channels ' + chat.CHANNELS);
+  assert.equal(r.settings, perm.settingsPath(), 'not the shared permission file');
+  assert.equal(plugins(r.settings)[chat.PLUGIN], undefined, 'the shared file turns the plugin off');
+});
+
+test('an agent with no chat folder: the plugin off, no --channels, and no folder in its pane (not the server\'s)', { skip: SKIP }, () => {
+  const r = launch('echo', homeWith(null));
+  assert.equal(r.paneState, '', 'the pane got a chat folder');
+  assert.equal(r.chatArgs, '');
+  assert.equal(r.settings, chat.offSettingsPath('echo'));
+  assert.equal(plugins(r.settings)[chat.PLUGIN], false);
+  assert.ok(hasHook(r.settings), 'the plugin-off file dropped the permission hook');
+});
+
+test('a chat folder with no .env (no bot token) counts as none, and another agent\'s folder is never used', { skip: SKIP }, () => {
+  const r = launch('april', homeWith('april', false));
+  assert.equal(r.chatArgs, '');
+  assert.equal(plugins(r.settings)[chat.PLUGIN], false);
+  const other = launch('april', homeWith('leo', true));
+  assert.equal(other.paneState, '');
+  assert.equal(plugins(other.settings)[chat.PLUGIN], false);
+});
+
+test('the same answer on every launch, from the folder alone: a second launch, and a bot added or removed between', { skip: SKIP }, () => {
+  const home = homeWith(null);
+  assert.equal(plugins(launch('mona', home).settings)[chat.PLUGIN], false);
+  const d = path.join(home, '.claude', 'channels', 'discord-mona');
+  fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, '.env'), 'x\n');
+  const on = launch('mona', home);
+  assert.equal(on.paneState, d);
+  assert.equal(on.chatArgs, '--channels ' + chat.CHANNELS);
+  fs.rmSync(path.join(d, '.env'));
+  assert.equal(launch('mona', home).chatArgs, '');
+});
+
+test('a name that is not a plain agent name gets no folder and no file of its own', () => {
+  assert.equal(chat.ownStateDir('../leo', SB), null);
+  const r = chat.launchFor({ session: '../x', home: SB, node: process.execPath });
+  assert.equal(r.settings, perm.settingsPath());
+  assert.equal(r.channels, false);
+});
