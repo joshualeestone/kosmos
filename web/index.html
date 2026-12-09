@@ -6860,6 +6860,7 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
      overflow hidden, so the records scroll inside a capped height rather than squeezing the file list to nothing
      and then being clipped. */
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread { grid-column: 1 / -1; grid-row: 4; }   /* kosmos#10274 */
+  html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > #pj-docs-unread:empty { min-height: 0; margin: 0; }
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-records { grid-column: 1 / -1; grid-row: 5; max-height: 30vh; overflow-y: auto; min-height: 0; }
   html[data-layout="consolidated"] body.consolidated .pj3 > .pjsplit > .pjcard-files > .pj-docs::-webkit-scrollbar { display: none; }
   html[data-layout="consolidated"] body.consolidated #pj-remove-member { display: none; }
@@ -6922,6 +6923,7 @@ body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-msg { grid-row: 2; }
 body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-msg:empty { min-height: 0; margin: 0; }
 body:not(.consolidated) .pj3 .pjcard-files > .pj-docs { grid-row: 3; }
 body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-unread { grid-row: 4; }   /* kosmos#10274: under the list */
+body:not(.consolidated) .pj3 .pjcard-files > #pj-docs-unread:empty { min-height: 0; margin: 0; }
 /* Josh, 2026-09-10 (#2711 item 6): the dialog area is white in the tab view,
    not the super-light gray. The .pjmid column is already --k-surface, so the
    thread joins it as one flat white area. Consolidated keeps its own thread
@@ -18457,9 +18459,10 @@ window.kosmosMeasureScrollbarWidth();
         <p class="fmsg" id="pj-docs-msg" aria-live="polite"></p>
         <div id="pj-docs" class="pj-docs"></div>
         <!-- kosmos#10274 (Mona's review): the folders Kosmos could not open are said UNDER the list, as View All says them.
-             Its own element, so the message above keeps the empty, failed and partial notes where they were. Hidden when
-             there is nothing to say; an empty list says it in the message above instead (there is no list to sit under). -->
-        <p class="fmsg" id="pj-docs-unread" aria-live="polite" hidden></p>
+             Its own element, so the message above keeps the empty, failed and partial notes where they were. Never hidden,
+             only empty and collapsed (as the message above), so a screen reader announces it when it fills; an empty list
+             says it in the message above instead (there is no list to sit under). -->
+        <p class="fmsg" id="pj-docs-unread" aria-live="polite"></p>
         <!-- #6994: the project's records (engine/records.js), the shared list agents keep with kosmos records. It takes a tab stop
              (and a region role) only while it scrolls (pjLoadRecords), in the consolidated view. Inside the Files card, under its
              list, so neither view's grid gains a cell; shown only when the
@@ -77482,12 +77485,11 @@ function pjDocsUnreadSays(body) {
     : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
   return 'Kosmos is not allowed to open ' + n + ' folders (' + list + '), so the files in them are not listed.';
 }
-/* kosmos#10274: the project page's line under its Files list; hidden when there is nothing to say. */
+/* kosmos#10274: the project page's line under its Files list. Emptied, never hidden, so its polite live region is
+   announced when it fills (review 6); CSS collapses it while empty. */
 function pjDocsRailUnread(text) {
   const el = document.getElementById('pj-docs-unread');
-  if (!el) return;
-  el.textContent = text || '';
-  el.hidden = !text;
+  if (el) el.textContent = text || '';
 }
 let TK_OPEN = null;        // the task number the task page is showing
 
