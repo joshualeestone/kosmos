@@ -86,6 +86,7 @@ test('every unlisted file that asks whether it is on a Mac is named here, with w
     'cli.open-linux-6361.test.js': 'picks how to start a terminal on each platform; the Linux arm is the one under test',
     'engine/create.switchmem-7410.test.js': 'says which disks ignore letter case; both answers are asserted',
     'engine/loginexpiry-file-9097.test.js': 'folds letter case in a comparison helper; nothing is left out',
+    'engine/selfmemory-10380.test.js': 'reads the real footprint tool on a Mac and asserts it stays null elsewhere; both arms run',
     'install.uninstall-gemini-8362.test.js': 'skips off macOS and Linux only',
     'install.uninstall-geminihooks-8364.test.js': 'skips off macOS and Linux only',
     'install.uninstall-unwire-5998.test.js': 'skips off macOS and Linux only',

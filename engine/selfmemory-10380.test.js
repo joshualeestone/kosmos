@@ -83,12 +83,18 @@ test('#10380 review 1: a footprint that cannot be read is null, never a stale nu
   assert.equal(selfmemory.parseFootprint('phys_footprint: 900 KB'), 1);
 });
 
-test('#10380 review 1: the real footprint tool answers for this process (macOS only)', { skip: process.platform !== 'darwin' ? 'footprint is a macOS tool' : false }, async () => {
-  selfmemory.setFootprintForTests();   // the real one
+/* Both arms run, so no runner skips it (tools.node-platform-10135.test.js names this file as read): on a Mac the real
+   tool answers for this process; anywhere else read() starts nothing and the footprint stays null. */
+test('#10380 review 1: the real footprint: a number on a Mac, null elsewhere', async () => {
+  selfmemory.setFootprintForTests();   // the real tool and the real platform
   selfmemory.read();
-  let m;
-  await until(() => { m = selfmemory.read(); return Number.isInteger(m.footprint); });
-  assert.ok(m.footprint > 0, 'a running process has a footprint: ' + m.footprint);
+  if (process.platform === 'darwin') {
+    let m;
+    await until(() => { m = selfmemory.read(); return Number.isInteger(m.footprint); });
+    assert.ok(m.footprint > 0, 'a running process has a footprint: ' + m.footprint);
+  } else {
+    assert.equal(selfmemory.read().footprint, null, 'off a Mac there is no footprint, and nothing is started');
+  }
 });
 
 test('#10380: startHourly writes once at once, then on every tick, and stops', async () => {
