@@ -88,5 +88,5 @@ test('step 1 asks the inviter by name, and never by address', () => {
   assert.match(addrOnly, /ask whoever sent you this whether/);
   assert.ok(!/ask maya\.kosmosplus\.com/.test(addrOnly), 'never the address');
   assert.match(invite('', ''), /^Someone invited you[\s\S]*ask whoever sent you this whether/);
-  assert.match(invite('Maya Chen', 'maya'), /\n   Signing up asks for a six-digit code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one\.\n2\. /);
+  assert.match(invite('Maya Chen', 'maya'), /\n   Signing up asks for a six-digit code sent to your email, then a phone number or an authenticator app, then the payment page, where a sign-up code goes if you were given one\. That is not the invite code below\.\n2\. /);
 });

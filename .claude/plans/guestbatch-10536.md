@@ -24,3 +24,12 @@ page, and each card gets one comment naming the PR.
 That the four changes do not interact. They touch different regions except the Kosmos+ prompt (#10538 and #10537,
 already built one on the other) and the Join choice (#10540's pjEnterJoin, which opens that same prompt). The
 combined review is asked to look at exactly those joins.
+
+## Review decisions
+- Round 1: the prompt's sign-in is hidden on a computer the Kosmos+ section last read as signed in, and pressing it
+  opens the email step only when /api/remote says not signed in. A computer whose state is not known yet (first run,
+  before Settings was opened) still sees it; pressing it there lands on its own Kosmos+ section, which shows its state
+  and actions. That is the right place for a signed-in person, so no extra line is added (round 2 asked for one).
+- Round 2: the invitation names three codes; one sentence now says the sign-up code is not the invite code below.
+  Focus during the sign-in's read is not lost: settingsGo focuses the Kosmos+ section before the fetch starts.
+  The sign-up steps line naming the relay's order stays, per Splinter 16:32 (#10538's residual, comment beside it).
