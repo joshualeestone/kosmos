@@ -614,3 +614,15 @@ test('cl-6: git is run from the very path that was judged, not found again on PA
   await check(skippedFor('cl6-bin'), 0, ROOTS, { platform: 'darwin', whichGit: () => bin });
   assert.ok(fs.existsSync(mark), 'the judged git never ran');
 });
+
+test('cl-9: a relative PATH entry is passed over when finding git (CONTROL: the same folder given absolutely is found)', { skip: process.platform === 'win32' }, () => {
+  const d = path.join(BASE, 'cl9-bin'); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'git'), '#!/bin/sh\n'); fs.chmodSync(path.join(d, 'git'), 0o755);
+  const was = process.env.PATH;
+  try {
+    process.env.PATH = path.relative(process.cwd(), d);
+    assert.equal(rh.defaultWhichGit(), null, 'a relative PATH entry was used');
+    process.env.PATH = d;
+    assert.equal(rh.defaultWhichGit(), path.join(d, 'git'), 'CONTROL: the absolute entry was not found');
+  } finally { process.env.PATH = was; }
+});
