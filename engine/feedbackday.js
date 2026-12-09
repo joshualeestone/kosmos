@@ -64,8 +64,7 @@ const TASK_FILE = /^(.+)\.task-(\d+)\.jsonl$/;
    last part). Older rows name nobody, so a close before that still does not count. A message (`said`) names its
    writer since kosmos#9945, and is left out on purpose: writing on a task is not changing it, and before that card a
    message never counted here (it named nobody). A review (kosmos#10592) counts here too: it changes nothing on the
-   task, but it is the agent's own work on it.
- */
+   task, but it is the agent's own work on it. */
 function byAgent(r, name) {
   if (r.kind === 'said') return false;
   if (r.kind === 'created') return r.addedVia === 'process' && r.addedBy === name;   // as tasks.js AGENT_ROW.created
