@@ -82,3 +82,9 @@ The pack index (whole pack per try) and folderBytes yielding.
 - [NIT] a lost-answer keep had no time on disk, so a restart sent early: FIXED, its time is kept.
 - [NIT] the 192 MiB read blocks the tick: LEFT, once per send, as the uploader's own copy.
 - [NIT] the 412 arm through the real uploader: already covered in backupsnapshot-handover-8710.test.js (second send, httpStatus 412).
+
+## Review 7 (Opus): no BLOCKER
+- [WARNING] a gateway 5xx keeps the manifest but the pack's own wait (RETRY_MS, an hour) held the first send to about the receiver's hour: FIXED, a kept manifest is sent within SOFT_RETRY_MS.
+- [NIT] a pack final on the same try (its last attempt) stopped a kept manifest from finishing a packed hand-over: FIXED, only the resend's own give-up (resendFinal) stops it.
+- [NIT] a failed removal of an old kept manifest, then a restart, can send it and show a false notice: LEFT, needs two disk errors in a row; the coordinator refuses the other hash, nothing is written.
+- [NIT] a kept bytes file that disappears gives no notice on the leaving side: LEFT, the receiver ends it at its hour and the company sees that.
