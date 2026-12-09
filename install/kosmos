@@ -3113,7 +3113,7 @@ cmd_msg() {
       if [ -n "$in_reply_to" ]; then say "A correction cites the message it corrects, so it cannot also answer one: drop --in-reply-to."; exit 2; fi
       # It names no agent: the words that follow are all the message. The board sends it to whoever the message went
       # to; this phrase stands in for the agent in what this command prints, and never reaches the board.
-      set -- "everyone $corrects went to" "$@" ;;
+      set -- "whoever $corrects went to" "$@" ;;
     *) say "Usage: --corrects needs a message id, like m12"; exit 2 ;;
   esac
   to="${1:-}"
