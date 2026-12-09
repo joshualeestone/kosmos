@@ -81,8 +81,8 @@ room or a higher limit (Settings), not this card.
 - A resolved sessionName outside the envelope charset is never written into "also to".
 - Left as is: "also to" lists a resolved agent whose own copy was then held or refused (it names who it was sent to;
   the sender's report says what happened). The setup-guide mask logs once for the group and once per copy.
-- Not tested: the route's group branch itself (in_reply_to refusal, the starting wait). The engine test serializes
-  the real answer and reads it with the CLI's own patterns, which pins the key order the CLI depends on.
+- The route's group branch is tested in server.groupmsg-10591.test.js (added in iteration 11): the raw answer read
+  with the CLI's own patterns, the --in-reply-to refusal and its event, and the starting-agent wait with a control.
 
 ## Review iterations 6 and 7 calls
 - The in-flight key is the same send (sender, send id, words, names as typed); other words under one send id do not wait.
@@ -103,3 +103,13 @@ room or a higher limit (Settings), not this card.
 - The route's --in-reply-to refusal is logged as a refused event, as the engine logs a refused group.
 - The engine counts names after removing repeats and yourself; the route's size gate counts the raw list (it only
   decides whether to wait for starting agents).
+
+## Review iterations 10 and 11 calls
+- The group row is on no agent's page (messages.list): each agent's page shows its own copy.
+- A list over twice GROUP_MAX is refused before any name is looked up; a refused set's logged names are capped.
+- The reply flag is part of the same send (in-flight key, reuse match, and the row records replyExpected:false).
+- The CLI keeps a group's send id for 25 minutes, under the board's 30, so it never carries an id the board stopped
+  reusing. The reuse lookup scans newest first.
+- Left as is: GROUPS_IN_FLIGHT has no age bound (an entry is cleared when its send settles; a copy that never settles
+  would hang the send itself first). The CLI decodes only \\, \" and \n in report lines (a typed name with another JSON
+  escape prints garbled in the sender's own terminal, nowhere else). Envelope docs (also to) are slice 3.
