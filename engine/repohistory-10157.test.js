@@ -41,7 +41,8 @@ const check = (s, extra, roots, deps = {}) => rh.notOnARemote(s, extra, roots, O
 const skippedFor = (...rels) => rels.map((r) => ({ path: `work/${r}/.git`, why: 'git internals' }));
 // A path under /net names another computer on a Mac (the automounter). On Windows the same path is a folder on this
 // computer's own drive, outside the folders being exported, so it is refused by that rule instead (still refused).
-// Measured in Windows CI run 48208383194 for the gitdir; the commondir goes through the same link resolution.
+// Measured in Windows CI run 48208383194 for the gitdir. The commondir goes through the same link resolution, so it is
+// expected to match, but that half is reasoned, not yet measured on Windows (review 23).
 const WIN = process.platform === 'win32';
 const OUTSIDE = 'its history is kept outside the folders in this download';
 const NET_GITDIR = WIN ? OUTSIDE : 'its .git file names an unusual place';
@@ -337,7 +338,9 @@ test('review 7: an include after a byte-order mark or after another header, and 
   fs.writeFileSync(path.join(via, '.git'), 'gitdir: lnk/repo/.git\n');
   const touched = [];
   const spy = Object.assign({}, fs, { lstatSync: (p, ...a) => { touched.push(String(p)); return fs.lstatSync(p, ...a); } });
+  const sawLink = () => touched.some((p) => p.endsWith(path.join('o7-via', 'lnk')));   // the spied walk reached the link
   assert.equal(await rh.unsafeToOpen(path.join(via, '.git'), spy, () => 1, [path.join(BASE, 'root')]), NET_GITDIR);
+  assert.ok(sawLink(), 'CONTROL: the spy never saw the link, so the /net check below proves nothing');
   assert.ok(!touched.some((p) => p.startsWith('/net/')), 'a path to another computer was touched: ' + touched.filter((p) => p.startsWith('/net/')).join(' '));
   fs.unlinkSync(path.join(via, 'lnk'));
   fs.symlinkSync(target, path.join(via, 'lnk'));
@@ -359,6 +362,7 @@ test('review 7: an include after a byte-order mark or after another header, and 
   fs.symlinkSync('/net/fileserver', path.join(via, 'lnk'));
   touched.length = 0;
   assert.equal(await rh.unsafeToOpen(path.join(cd, '.git'), spy, () => 1, [path.join(BASE, 'root')]), NET_COMMONDIR);
+  assert.ok(sawLink(), 'CONTROL: the spy never saw the link, so the /net check below proves nothing');
   assert.ok(!touched.some((p) => p.startsWith('/net/')), 'a path to another computer was touched: ' + touched.filter((p) => p.startsWith('/net/')).join(' '));
   // git's own file watcher keeps a socket in .git: an ordinary checkout, not refused.
   if (process.platform !== 'win32') {
