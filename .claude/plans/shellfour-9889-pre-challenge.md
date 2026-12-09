@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: shellfour-9889
-diff_hash: 307e7267ae0c868f8bc9f239b0cb1aedf046900c5078f923d310783fb7749fc0
+diff_hash: e0690e987113e263d7bdf878f522aa83a5bac65c4777bc4e19805064d5e44d50
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T10:25:07Z
-iterations: 3
+timestamp: 2026-12-09T06:09:55Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
-**Converged:** Yes (round 3, whole branch, head 0ee006c20b, raised nits only; the code is unchanged since)
-**Total findings:** 1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 17 NITs
-**Fixed:** 1 BLOCKER, 3 WARNINGs, 8 NITs | **Deferred:** 1 WARNING (needs the measured runs), 9 NITs | **Asked (awaiting user):** 0
+**Iterations:** 4
+**Converged:** Yes (round 3, whole branch, head 0ee006c20b; then rebased onto main 2026-12-09 with three files resolved by hand, re-reviewed in round 4: nits only)
+**Total findings:** 1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 18 NITs
+**Fixed:** 1 BLOCKER, 3 WARNINGs, 8 NITs | **Deferred:** 1 WARNING (needs the measured runs), 10 NITs | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -53,6 +53,11 @@ converged: true
 - [NIT] a pre-exported AGENT_WORKFORCE_HOME keeps the shard folders --> DEFERRED
 - [NIT] time bounds four at once on a hosted Linux runner are unmeasured --> DEFERRED: the three measured runs settle it
 
+#### Iteration 4
+**Reviewer model:** opus (blind; the rebase's hand resolution against KOSMOS_CI_NO_MAC_SHELL, and the whole branch)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
+- [NIT] the 70% warning does not name the scope step's `"parallel":"4"` pattern --> DEFERRED: fails toward more jobs, and a test goes red
+
 ### Final Ledger
 
 | # | Severity | Finding | Outcome |
@@ -62,8 +67,8 @@ converged: true
 | 3 | WARNING | one home shared by four shards | fixed |
 | 4 | WARNING | false comment on supervisors | fixed |
 | 5 | WARNING | process-table and time-bound tests four at once | open until the measured runs |
-| 6 | NIT x17 | 8 fixed, 9 deferred as follow-ups | listed above |
+| 6 | NIT x18 | 8 fixed, 10 deferred as follow-ups | listed above |
 
 Mutants, each red: wrap removed; platform before shard; platform dropped; home not divided; live lines late; live always on; shape swallowing status; follower prints only when stopped; loose start match; switch not unset; library exports the switch.
-Validation: pre-pr passed on the rebased head (79 test files and the gates).
+Validation: pre-pr passed on the rebased head after round 4 (80 test files and the gates).
 Full notes: .claude/plans/shellfour-9889.md
