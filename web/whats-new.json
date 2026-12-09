@@ -1,20 +1,20 @@
 {
-  "version": "0.8.54",
+  "version": "0.8.55",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "A window you confirmed stays trusted",
-      "line": "After you type a code in a window opened from another of your computers, that computer trusts the browser for 30 days after its last use."
+      "icon": "spark",
+      "title": "Folders Kosmos cannot open are named",
+      "line": "When Kosmos is not allowed to open some folders in a project, Files now names them under the list instead of leaving them out."
     },
     {
       "icon": "chat",
-      "title": "Joining a shared project is clearer",
-      "line": "A new Kosmos now has a button on its first screen for people invited to a project, and an invitation says joining needs a Kosmos+ account."
+      "title": "Clearer project notices",
+      "line": "Your phone no longer warns in red about an agent that was told of a project in its session, and agents answer you in a room plainly."
     },
     {
-      "icon": "spark",
-      "title": "See which code history stays behind",
-      "line": "In Settings, under Advanced, Download your Kosmos names code folders whose history is not in the zip and may exist only on this computer."
+      "icon": "shield",
+      "title": "A team that cannot be made leaves nothing behind",
+      "line": "If a new team cannot start, Kosmos no longer leaves an empty project behind."
     }
   ]
 }
