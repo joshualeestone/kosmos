@@ -34,3 +34,20 @@ Fake headers stand in for a real team or credits account: the renderer is real, 
 ## Not done (decided)
 "Your usage allocation has been disabled by your admin" and "Your seat type doesn't include usage credits" are drawn on
 the same path but have no reset and were not in the card; left out rather than guessed at. A follow-up if one is seen.
+
+## Review round 1 (opus, blind): 1 blocker, 2 warnings, all taken
+- BLOCKER: engine/limitreported-8877.test.js went red. Its real 11-21 Fable screen has the ⏺ auto-continue row, so it
+  now reads rate_limited, and the #8877 at-limit rescue only looked at a BLOCKED card with limitReported. Decided: keep
+  the corrected reading (#5805's own comment says the screen should win under that report) and carry the field:
+  reconcileReport's rate_limited return sets limitReported under providerLimitReport, and stoppedAtLimit accepts
+  blocked or rate_limited. The test's state control now expects rate_limited; its rescue assertions are unchanged and
+  pass. Rejected: editing only the test (the rescue would silently stop).
+- WARNING: ⏺ is also the reply bullet, so prose beginning with the row's words could forge the footer. The row is now
+  matched to its end (AUTO_CONTINUE_ROW).
+- WARNING: a limit that auto-continued and is working again read rate_limited. limitMarkersFor now drops an
+  auto-continue limit with a ✻ turn footer or a live spinner below it.
+- NIT taken as a note: noteLimitRows' new-limit-vs-redraw key compares footer text, and the auto-continue row repeats
+  for the same reset clock. It bites only if the old row is still in the 25-row tail when a new limit prints.
+Perturbations: anchor off -> the constructed anchor test red (the resumed rule covers every observed prose screen,
+so the anchor is a second layer); resumed rule off -> 2 red; limitReported field off -> 4 #8877 tests red; rescue
+state off -> 3 #8877 tests red.
