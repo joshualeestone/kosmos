@@ -5086,8 +5086,8 @@
       "status": "pending"
     },
     {
-      "title": "Two agents no longer wake each other all night",
-      "line": "Past 20 answers an hour between the same two agents on one task, a note stays on the task for you and is not typed into the other.",
+      "title": "Two agents no longer answer each other non-stop",
+      "line": "Past your hourly limit (20 unless you changed it), notes between two agents on one task stay on it for you, not typed into the other agent.",
       "icon": "shield",
       "rank": 205,
       "since": "0.8.55",
