@@ -2928,6 +2928,19 @@ const SCREENS = [
     await at(page, '?tab=settings');
     await page.waitForSelector('#panel-settings', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#10618: Settings > Notifications, from its top (this computer's notices are Mac-app only, so a browser shows
+     phone notifications first) and scrolled to the Projects box once its list has painted. */
+  { name: 'settings-notify-10618', owner: 'Mona Lisa', go: async (page) => {
+    await at(page, '?tab=settings&sec=notify');
+    await page.waitForFunction(() => { const r = document.getElementById('ns-projects-rows'), m = document.getElementById('ns-projects-msg');
+      return !!r && !!m && (r.children.length > 0 || m.textContent.trim() !== ''); }, null, { timeout: 10000 });
+  } },
+  { name: 'settings-notify-projects-10618', owner: 'Mona Lisa', go: async (page) => {
+    await at(page, '?tab=settings&sec=notify');
+    await page.waitForFunction(() => { const r = document.getElementById('ns-projects-rows'), m = document.getElementById('ns-projects-msg');
+      return !!r && !!m && (r.children.length > 0 || m.textContent.trim() !== ''); }, null, { timeout: 10000 });
+    await page.evaluate(() => document.getElementById('ns-projects').scrollIntoView({ block: 'start' }));
+  } },
   /* kosmos#9944: Settings > Computer > Your day, the switch for the Tasks screen's Your day band, scrolled into view and loaded. */
   { name: 'settings-yourday-9944', owner: 'April', go: async (page) => {
     await at(page, '?tab=settings&sec=mac');
