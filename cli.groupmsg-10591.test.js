@@ -193,12 +193,12 @@ test('kosmos#10591: a stray comma around one name sends to that one agent, not a
 /* kosmos#10591 slice 2: --status on a group id. The route answers with the engine's sentence (engine/msgstatus.js),
    its lines joined by a line break, which JSON.stringify writes as \n; the CLI prints one line each. */
 test('kosmos#10591 slice 2: --status on a group id prints the board\'s lines one per copy', { skip: SKIP_POSIX_SHELL }, () =>
-  withStubBoard({ found: true, group: true, id: 'm40', from: 'leo', copies: [], sentence: 'Message m40 went to 2 agents as one copy each, with its own id:\nm41: mara started a turn after your message arrived (x) and finished it at y.\nm42: Message m42 has not been typed to kai (its record reads held).' }, async (port, seen) => {
+  withStubBoard({ found: true, group: true, id: 'm40', from: 'leo', copies: [], sentence: 'Message m40 was sent to several agents, one copy each with its own id:\nm41: mara started a turn after your message arrived (x) and finished it at y.\nm42: Message m42 has not been typed to kai (its record reads held).' }, async (port, seen) => {
     const out = await runCli(['msg', '--status', 'm40'], envFor(port));
     assert.equal(out.code, 0, out.stdout + out.stderr);
     assert.equal(seen[0].id, 'm40');
     const said = out.stdout + out.stderr;
-    assert.match(said, /Message m40 went to 2 agents as one copy each, with its own id:\n\s*m41: mara started a turn .*\n\s*m42: Message m42 has not been typed to kai/);
+    assert.match(said, /Message m40 was sent to several agents, one copy each with its own id:\n\s*m41: mara started a turn .*\n\s*m42: Message m42 has not been typed to kai/);
     assert.doesNotMatch(said, /\\n/);
   }));
 
@@ -216,4 +216,11 @@ test('kosmos#10591 slice 2: after a group send, the group\'s id is the one --sta
     const said = out.stdout + out.stderr;
     assert.match(said, /kosmos msg --status m40 says later how each agent took it\./);
     assert.doesNotMatch(said, /takes each agent's own id/);
+  }));
+
+test('kosmos#10591 slice 2: when no copy was recorded, the CLI does not point at --status', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('none', ['mara: not delivered, the hourly limit is reached', 'raph: not delivered, x']), async (port) => {
+    const out = await runCli(['msg', 'mara,raph', 'held'], envFor(port));
+    assert.equal(out.code, 1, out.stdout + out.stderr);
+    assert.doesNotMatch(out.stdout + out.stderr, /--status/);
   }));

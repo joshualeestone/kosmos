@@ -3003,7 +3003,7 @@ _msg_status() {
     *[!0123456789abcdef]*) id="" ;;
     *) [ "${#id}" -eq 32 ] || id="" ;;   # kosmos#9637 slice 2: a send id, 32 lowercase hex (the board's SEND_ID_RE)
   esac
-  if [ -z "$id" ] || [ $# -ne 1 ]; then say "Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12"; exit 2; fi
+  if [ -z "$id" ] || [ $# -ne 1 ]; then say "Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12 (a message to several agents answers for each)"; exit 2; fi
   if ! healthy; then say_not_up "nothing can be checked"; exit 1; fi
   local esc_pane; esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
   local _bt; _bt="$(agent_board_token || true)"
@@ -3361,8 +3361,11 @@ ${_grep//\\n/
 KOSMOS_GROUP_LINES
       [ -n "$_grep" ] || say "  (Kosmos answered, but its line for each agent could not be read: kosmos msg --status on each agent's id, or ask them.)"
       # kosmos#10591 slice 2: the group's id answers for every copy; each agent's own id still answers for one.
-      if [ -n "$_gid" ]; then say "kosmos msg --status $_gid says later how each agent took it."
-      else case "$_grep" in *'(m'[0-9]*) say "kosmos msg --status takes each agent's own id, shown in parentheses above." ;; esac; fi
+      # Only when a copy was recorded (its id is shown): with none, --status has nothing to say about any agent.
+      case "$_grep" in *'(m'[0-9]*)
+        if [ -n "$_gid" ]; then say "kosmos msg --status $_gid says later how each agent took it."
+        else say "kosmos msg --status takes each agent's own id, shown in parentheses above."; fi ;;
+      esac
       case "$_gout" in
         all) exit 0 ;;
         maybe) say "Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own."; _keep_piped maybe; exit 3 ;;

@@ -201,9 +201,9 @@ test('kosmos#10591 slice 2: --status on a group id, and on its send id, answers 
   assert.equal(byId.body.found, true, JSON.stringify(byId.body));
   assert.equal(byId.body.group, true);
   assert.deepEqual(byId.body.copies.map((c) => c.to).sort(), ['mara', 'raph2']);
-  assert.match(byId.body.sentence, new RegExp('^Message ' + gid + ' went to 2 agents as one copy each, with its own id:\\nm\\d+: .*\\nm\\d+: '));
+  assert.match(byId.body.sentence, new RegExp('^Message ' + gid + ' was sent to several agents, one copy each with its own id:\\nm\\d+: .*\\nm\\d+: '));
   const bySid = await postStatus(sid);
   assert.equal(bySid.body.found, true, JSON.stringify(bySid.body));
   assert.equal(bySid.body.id, gid);
-  assert.match(bySid.body.sentence, new RegExp('^Send id ' + sid + ' is message ' + gid + '\\. Message ' + gid + ' went to 2 agents'));
+  assert.match(bySid.body.sentence, new RegExp('^Send id ' + sid + ' is message ' + gid + '\\. Message ' + gid + ' was sent to several agents'));
 });

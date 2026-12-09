@@ -34,7 +34,7 @@ test('kosmos#10591: a group id answers for each copy, each read as a direct mess
   assert.deepEqual(s.copies[0], status('m41', opts(ROWS())));
   const lines = sentence(s).split('\n');
   assert.equal(lines.length, 3);
-  assert.match(lines[0], /^Message m40 went to 2 agents as one copy each, with its own id:$/);
+  assert.match(lines[0], /^Message m40 was sent to several agents, one copy each with its own id:$/);
   assert.match(lines[1], /^m41: mara started a turn after your message arrived/);
   assert.match(lines[2], /^m42: Message m42 has not been typed to kai/);
 });
@@ -60,7 +60,7 @@ test('kosmos#10591: the group\'s send id finds the group, and the sentence says 
   assert.equal(s.found, true);
   assert.equal(s.group, true);
   assert.equal(s.sendId, SID);
-  assert.match(sentence(s), new RegExp('^Send id ' + SID + ' is message m40\\. Message m40 went to 2 agents'));
+  assert.match(sentence(s), new RegExp('^Send id ' + SID + ' is message m40\\. Message m40 was sent to several agents'));
   // Someone else's send id is not found, whoever sent it.
   assert.equal(status(SID, opts(ROWS(), { asker: 'mara' })).found, false);
 });
@@ -70,9 +70,24 @@ test('kosmos#10591: copies of another group, and messages with no group, are not
   assert.deepEqual(status('m40', opts(rows)).copies.map((c) => c.id), ['m41', 'm42']);
 });
 
-test('kosmos#10591: a group with no copy recorded says so in one line', () => {
-  const s = status('m40', opts([groupRow()]));
-  assert.equal(s.found, true);
-  assert.deepEqual(s.copies, []);
+test('kosmos#10591: a name with no copy row is named in its own line, as refused or still being sent', () => {
+  const s = status('m40', opts([groupRow(), copy('m41', 'mara')]));
+  assert.deepEqual(s.copies.map((c) => c.id), ['m41']);
+  assert.deepEqual(s.noCopy, ['kai']);
+  const lines = sentence(s).split('\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^m41: /);
+  assert.equal(lines[2], 'kai: no copy of it is recorded; it was refused when sent, or is still being sent.');
+  // Before any copy's send has ended, every name reads that way.
+  assert.deepEqual(status('m40', opts([groupRow()])).noCopy, ['mara', 'kai']);
+});
+
+test('kosmos#10591 control: with every name copied, no line says a copy is missing', () => {
+  assert.deepEqual(status('m40', opts(ROWS())).noCopy, []);
+  assert.doesNotMatch(sentence(status('m40', opts(ROWS()))), /no copy of it is recorded/);
+});
+
+test('kosmos#10591: a group row with no names and no copies says so in one line', () => {
+  const s = status('m40', opts([groupRow({ to: [] })]));
   assert.equal(sentence(s), 'Message m40 was sent to several agents, but Kosmos has no copy of it recorded for any of them.');
 });
