@@ -158,3 +158,11 @@ test('the shim cannot run (its node fails): no --settings and no --channels, and
   assert.equal(r.chatArgs, '');
   assert.equal(r.state, '', 'the server\'s folder reached the pane');
 });
+
+test('with no permission hook to copy (a node path the hook cannot be run from), the agent\'s file holds the plugin key alone', () => {
+  const file = path.join(SB, 'nohook.settings.json');
+  const r = chat.launchFor({ session: 'echo', home: homeWith(null), node: '/no$such/node', file });
+  assert.equal(perm.settingsText({ node: '/no$such/node' }), null, 'fixture: this node path still yields a hook; the arm under test never runs');
+  assert.equal(r.settings, file);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { enabledPlugins: { [chat.PLUGIN]: false } });
+});

@@ -52,8 +52,9 @@ old launcher had a bot folder but no --channels.
   folder on purpose.
 - An empty DISCORD_STATE_DIR (the shim failed, or the per-agent file could not be written, so the plugin may still be
   on): the plugin (discord 0.0.6 server.ts:39) takes `?? default` only for an UNSET value, so "" makes its folder
-  relative to its own working directory, its plugin root, where there is no .env, and it exits for want of a token.
-  Read from the source, not run.
+  relative to its own working directory, its plugin root, where there is no .env. With no DISCORD_BOT_TOKEN in its
+  environment it then exits for want of a token; with the Discord door's token (kept for an agent with no folder of
+  its own) it would run as the door's bot, as it did before this change. Read from the source, not run.
 
 ## Review iteration 3 decisions and measurements
 - The per-agent settings files sit in <data>/agent-chat/, which the #5516 token-only guard now covers whole (beside the
@@ -67,3 +68,15 @@ old launcher had a bot folder but no --channels.
   server. So the per-agent file does override the account's enabledPlugins.
 - MEASURED: -p with --channels naming a plugin that is not installed exits 0 and answers. Interactive launch with that
   flag on an account without the plugin is still unmeasured; every account on the fleet Mac has it installed.
+
+## Review iteration 4 decisions
+- Residual, named: the plugin prefers DISCORD_BOT_TOKEN from its environment, and an empty value blocks its .env, so a
+  token left in the tmux server's own environment cannot be cleared from the pane and would reach an agent with its own
+  folder. Measured 23:57 on the fleet Mac: the server's global environment holds no DISCORD_BOT_TOKEN (and no
+  DISCORD_STATE_DIR), and no old launcher exports one (the token lives in each folder's .env).
+- Residual, named: the launch now reads whether ~/.claude/channels/discord-<name>/.env exists; the token-only guard does
+  not cover that folder. An agent that wrote one would need a bot token to put in it, and an agent holding a bot token
+  can already reach Discord without the plugin, so it is left uncovered rather than denying every token-only agent the
+  folder the fleet edits by hand.
+- On the fallback paths (shim failed, per-agent file unwritable, an older engine) the door token is kept, as before
+  this change; the comment and this plan no longer claim the plugin exits on them.
