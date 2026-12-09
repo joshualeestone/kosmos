@@ -11,6 +11,8 @@ ChatOpensAtNewestUITests: its 260-message chat is too big for a CI runner's XCTe
 NewMessagesUITests: the same 260-message chat; ui-sample.sh's header keeps it by hand on a Mac with ChatOpensAtNewest,
   though ChatSearch and ChatDrag, also 260-message classes, now run on the UIKit arm, so it may be a candidate there.
 SignInUITests: needs a real test account; run by ios/tools/ui-signin.sh, which no CI job calls.
+ReviewSignInUITests: needs App Review's real account and the review computer's approver; run by
+  ios/tools/ui-review-signin.sh, which no CI job calls (kosmos#7352). It skips without that account.
 PhotoTrayRealLibraryUITests: a CI simulator's photo prompt and library are not ours to rely on (its file's header).
 DotsRefreshUITests: pull to refresh with a real drag, run by hand (ios.yml, the "Pull to refresh logic tests" step's
   comment, kosmos#8078); its decisions run in CI as logic tests.
