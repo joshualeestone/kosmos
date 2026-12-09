@@ -31,3 +31,11 @@ Learning how such listeners send. If they share one route (a CLI verb, a plugin)
 ## Tests
 server.fwdunanswered-10626.test.js: inbox --unanswered leaves marked lines out and keeps a typed one and a loosely
 marked one (automatic: 'yes'); control: the plain read keeps them; the greeting and resume answer use the same rule.
+
+## Review round 1 decisions
+- The restart greeting (#9239) and the resume answer (#9602) are now shown behaviourally: each suite adds one marked line
+  and its count stays 2. The source-text check is gone.
+- The loose-mark arm was the store's rule, not the count's (chat.appendMessage keeps automatic only when exactly true);
+  it is labelled so, and the route's refusal of a loose mark is tested directly.
+- Not in this card, noted on it: the page's "owes a reply" state (chat.dmOwes) still counts a marked line, and the
+  digest's "did not reach you" count includes undelivered marked lines (a different question).

@@ -70,6 +70,8 @@ function twoUnanswered(t) {
   chat.appendMessage(chat.DIRECT, 'leo', { from: 'leo', text: 'my reply', at: new Date(t - 19 * M).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
   chat.appendMessage(chat.DIRECT, 'leo', { text: 'new one', at: new Date(t - 2 * M).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
   chat.appendMessage(chat.DIRECT, 'leo', { text: 'the one typed just before the crash', at: new Date(t - 1000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
+  // kosmos#10626: a line sent automatically (a listener forwarding an outside chat) does not make it three.
+  chat.appendMessage(chat.DIRECT, 'leo', { text: 'forwarded from the team chat', automatic: true, at: new Date(t - 500).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
 }
 const crashed = (t) => [
   { state: 'stopped', by: 'auto', because: '', at: t - 90 * M },

@@ -68,6 +68,8 @@ test('#9239 the startup greeting and kosmos away name the agent\'s open tasks an
     chat.appendMessage(chat.DIRECT, 'leo', { from: 'leo', text: 'my reply', at: new Date(t0 + 1000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
     chat.appendMessage(chat.DIRECT, 'leo', { text: 'SECRET-WORDS new one', at: new Date(t0 + 2000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
     chat.appendMessage(chat.DIRECT, 'leo', { text: 'SECRET-WORDS newer one', at: new Date(t0 + 3000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
+    // kosmos#10626: a line sent automatically (a listener forwarding an outside chat) is not the person's to answer.
+    chat.appendMessage(chat.DIRECT, 'leo', { text: 'SECRET-WORDS forwarded', automatic: true, at: new Date(t0 + 4000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
     const tok = tokenFor('leo');
 
     const hook = await (await get('?as=hook&at=startup', tok)).text();
