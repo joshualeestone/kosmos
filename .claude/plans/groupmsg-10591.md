@@ -110,6 +110,12 @@ room or a higher limit (Settings), not this card.
 - The reply flag is part of the same send (in-flight key, reuse match, and the row records replyExpected:false).
 - The CLI keeps a group's send id for 25 minutes, under the board's 30, so it never carries an id the board stopped
   reusing. The reuse lookup scans newest first.
-- Left as is: GROUPS_IN_FLIGHT has no age bound (an entry is cleared when its send settles; a copy that never settles
-  would hang the send itself first). The CLI decodes only \\, \" and \n in report lines (a typed name with another JSON
+- Left as is: the CLI decodes only \\, \" and \n in report lines (a typed name with another JSON
   escape prints garbled in the sender's own terminal, nowhere else). Envelope docs (also to) are slice 3.
+
+## Review iteration 12 calls
+- GROUPS_IN_FLIGHT entries hold for SEND_DEDUP_WINDOW_MS at most, as inFlightTwin does (not tested: it needs a copy
+  that never settles).
+- A group answer whose report the CLI cannot read prints a line saying so (tested, with a control).
+- The doc comment says which checks refuse the whole set; a copy refused on its own (its pair's limit) is its own line
+  and the row records the group either way.
