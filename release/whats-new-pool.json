@@ -5078,18 +5078,10 @@
       "status": "pending"
     },
     {
-      "title": "Clearer project notices",
-      "line": "Your phone no longer warns in red about an agent that was told of a project in its session, and agents answer you in a room plainly.",
-      "icon": "chat",
-      "rank": 204,
-      "since": "0.8.55",
-      "status": "pending"
-    },
-    {
-      "title": "A team that cannot be made leaves nothing behind",
-      "line": "If a new team cannot start, Kosmos no longer leaves an empty project behind.",
+      "title": "No empty project from a team that cannot start",
+      "line": "Adding a team on a computer that cannot run its lead, for example with no Claude account, now says so and leaves no empty project behind.",
       "icon": "shield",
-      "rank": 205,
+      "rank": 204,
       "since": "0.8.55",
       "status": "pending"
     }
