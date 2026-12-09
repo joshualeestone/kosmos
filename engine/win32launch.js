@@ -211,6 +211,10 @@ function childEnv(baseEnv, token, configDir, cliDir, runner, opts) {
   } else {
     for (const k of GIT_GUARD_KEYS) envDelete(env, k);
   }
+  /* kosmos#10589: the chat plugin's folder, as the Mac pane gets it (bin/agent-supervisor.sh, kosmos#10565). Without it a
+     plugin the account turns on keeps its files in the default folder, which is another bot's. Set only when the launch
+     worked one out (chatFor); a value inherited from this process is replaced, never passed through. */
+  if (opts && opts.chatStateDir) envSet(env, 'DISCORD_STATE_DIR', String(opts.chatStateDir));
   return env;
 }
 
@@ -318,6 +322,15 @@ function argvFor(prepared, opts) {
      prompt the person's own ask rules raise. A flag, so it also ends --mcp-config's list. Claude only. */
   if (o.permissionSettings && runner === 'claude') argv.push('--settings', String(o.permissionSettings));
   return argv.concat(prepared.launchArgs);
+}
+
+/* kosmos#10589: this agent's chat settings for one launch (engine/agentchat.js launchFor, asked through the spec's
+   agentChat), Claude only; never throws. Its settings file is the permission file with the chat plugin set for this
+   agent, so it stands in for permissionSettings, and its paneState is the folder the plugin is given. Null when the spec
+   carries none, or it gave no folder: the launch is then exactly what it was before. */
+function chatFor(s) {
+  if (String(s.runner || 'claude') !== 'claude' || typeof s.agentChat !== 'function') return null;
+  try { const c = s.agentChat(); return c && c.paneState ? c : null; } catch { return null; }
 }
 
 /* #5406: the permission settings path for one launch (a path or a function asked per launch); never throws. */
@@ -502,13 +515,14 @@ function launch(spec) {
         console off the screen. The empty string after `start` is the WINDOW TITLE
         argument -- omitting it makes `start` treat a quoted program path as the
         title and launch nothing, which is a genuinely baffling failure to debug. */
-  const argv = argvFor(prepared, { ...s, mcpConfig: mcpConfigFor(s), permissionSettings: permissionSettingsFor(s) });
+  const chat = chatFor(s);   // kosmos#10589
+  const argv = argvFor(prepared, { ...s, mcpConfig: mcpConfigFor(s), permissionSettings: (chat && chat.settings) || permissionSettingsFor(s) });
   const bin = binFor(s);
   let child;
   try {
     child = spawner()('cmd.exe', ['/c', 'start', '', '/min', bin].concat(argv), {
       cwd: s.cwd,
-      env: childEnv(process.env, prepared.token, s.configDir, agentCliDir(), s.runner, { restoredGit: restoredLaunch(process.env, s.cwd) }),   // #7593
+      env: childEnv(process.env, prepared.token, s.configDir, agentCliDir(), s.runner, { restoredGit: restoredLaunch(process.env, s.cwd), chatStateDir: chat && chat.paneState }),   // #7593, kosmos#10589
       detached: true,
       windowsHide: true,
       stdio: 'ignore',
@@ -648,13 +662,14 @@ function launchStreaming(spec) {
     if (!prepared.ok) return { ok: false, because: prepared.because };
   }
 
-  const argv = streamArgvFor(prepared, { ...s, mcpConfig: mcpConfigFor(s), permissionSettings: permissionSettingsFor(s) });
+  const chat = chatFor(s);   // kosmos#10589
+  const argv = streamArgvFor(prepared, { ...s, mcpConfig: mcpConfigFor(s), permissionSettings: (chat && chat.settings) || permissionSettingsFor(s) });
   const bin = binFor(s);
   let child;
   try {
     child = spawner()(bin, argv, {
       cwd: s.cwd,
-      env: childEnv(process.env, prepared.token, s.configDir, agentCliDir(), s.runner, { restoredGit: restoredLaunch(process.env, s.cwd) }),   // #7593
+      env: childEnv(process.env, prepared.token, s.configDir, agentCliDir(), s.runner, { restoredGit: restoredLaunch(process.env, s.cwd), chatStateDir: chat && chat.paneState }),   // #7593, kosmos#10589
       windowsHide: true,
       /* 🔑 PIPES, AND THIS IS THE WHOLE POINT. `launch()` passes 'ignore' so the
          agent is nobody's child; here stdin is the delivery channel and stdout is
@@ -691,4 +706,5 @@ module.exports = {
      per turn and needs the same path-hint-with-bare-name-fallback the streaming
      launch uses. Pure, so it is safe to share. */
   childEnv, restoredLaunch, GIT_GUARD_KEYS, RESTORED_MARK_NAME, agentCliDir, argvFor, binFor, AUTONOMY, INHERITED_MARKERS, setSpawn,
+  chatFor,   // kosmos#10589
 };
