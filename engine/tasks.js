@@ -3052,7 +3052,9 @@ function projectPathOf(p, byId) {
    each keeping allTasks' order (newest first). The FIRST mark the list prints names the group, so a row's group and
    its marks cannot disagree: done wins, then the task's own hold, then built, then a paused project. #5864 (feedback,
    2026-10-11): built work in a paused project is finished and waiting for review, so it groups as built and prints
-   [built] [project paused] (both CLIs), not [on hold]: a paused project whose work is done reads as waiting, not stuck. */
+   [built] [project paused] (both CLIs), not [on hold]: a paused project whose work is done reads as waiting, not stuck.
+   kosmos#10625: an unbuilt task held only by its paused project prints [project paused] too (it still groups as held), so
+   taking a task's own hold off in a paused project no longer looks like the hold coming back. */
 const LIST_GROUPS = ['open', 'built', 'held', 'done'];
 /* kosmos#9177: does `who` (as builtFor's) hold an open part of this task? */
 function holdsOpenPart(t, who) {
