@@ -1,8 +1,8 @@
 # tables-8046: Markdown tables and italics in the chat bubbles (kosmos#8046 slice H)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture's
-`tables`, `tablesending` and `bigtable` shows. Built at 8505b67686 (on android-shell-8046 at 14ef0abd6d, Kano's
-#10578; Gradle 895/0). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
+`tables`, `tablesending`, `bigtable` and `linkssheet` shows. Built at 370899e838 (tablelinks-8046, on
+android-shell-8046 at bd84aee1fa; Gradle 900/0, ChatTableLinksTest's 5 among them). `run.sh <output folder>` retakes every shot and checks each answer against the expected one
 (CHECKS_WRONG, a missing dump counted wrong).
 
 | Shot | What it shows |
@@ -23,12 +23,13 @@ Checks, all as expected (CHECKS_WRONG 0, FATAL EXCEPTION 0):
 - A table message still sending is one stop: its words are on the long-pressable row (on Compose's stand-in child of
   exactly the row's bounds, which TalkBack reads as the row's), and its words start with who ("You: ...", or
   "You, 4:02 AM: ..." once it has failed), as Kano's sending label does for a plain message.
-- Six maximum-size tables add 75 ms to the first draw over the two small tables (727 against 652 ms, fastest of three
-  launches each; the check allows them to add at most 500 ms). Scrolling through them and back: 592 frames, 50th
-  percentile 21 ms, 90th 32 ms. They hold about sixty links each, more than Android's 31 custom actions for one
+- Six maximum-size tables add nothing measurable to the first draw over the two small tables (750 against 778 ms,
+  fastest of three launches each; the check allows them to add at most 500 ms). Scrolling through them and back: 558
+  frames, 50th percentile 21 ms, 90th 38 ms. They hold about sixty links each, more than Android's 31 custom actions for one
   element (the run at 123d5fce3b crashed at exactly 32): since tablelinks-8046 they are one action, "Links in this
   message", whatever their number.
-- tablelinks-8046: the links sheet lists the table's links, each its own stop named by its site, and Done closes it.
+- tablelinks-8046: the links sheet lists the table's links, each its own stop ("Open link 1 to x.example", "Open link
+  2 to x.example"), and Done closes it (no link stop left after the tap).
 
 The italics check reads only that the marks are gone from the words; that they are drawn slanted is in the shots.
 

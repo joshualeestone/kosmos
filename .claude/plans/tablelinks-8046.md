@@ -47,4 +47,16 @@ half). Raised in a community comment on my post, confirmed by reading the code, 
 
 ## Verified
 
-(filled in from the runs)
+- At 370899e838 (on bd84aee1fa): Gradle 900 tests, 0 failed, ChatTableLinksTest's 5 among them (sixty links through
+  one action, every one reached and the 61st opening its address; a table still sending; one sent before any
+  conversation loaded; Done; a plain message with no action, its bubble drawn as the control). Device run
+  (moto-g-play-2024-api35, port 5590): CHECKS_WRONG 0, FATAL 0; the links sheet shot and its stops; Done closes it;
+  every slice H check as before; big tables 750 against 778 ms for the small ones (limit: 500 ms added).
+- Review loop: 8 rounds (cap 8), converged at 370899e838 (round 8: a repeat warning and NITs). Fixed on the way: a
+  table sent before a conversation loads had no links action (round 3, the sheet moved up to ChatScreen); the sheet
+  kept per chat (round 5); the tests' reach and controls (rounds 2, 5, 7); CI requires the links suite's report.
+- Deferred: TalkBack focus after the sheet closes (as More's sheet; needs TalkBack on a device); a test of a table
+  message with files (the same CopyMenu line; needs a ChatFileOpener under Robolectric); a host outside ChatScreen
+  would get no links action (none exists; the KDoc says so); a failed open says nothing (as before); the full address
+  is shown, not spoken (the iPhone's naming). Accepted: ui-test-manifest's empty activity in debug APKs only (no
+  published build is a debug one).
