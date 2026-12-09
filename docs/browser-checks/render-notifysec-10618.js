@@ -133,6 +133,7 @@ const THREE = [pj('zq-all', 'Zq Launch Plan', 'all'), pj('zq-men', 'Zq Quarterly
   {
     const o = await open(THREE, SIZES[1][1], 'light');
     const g = await o.page.evaluate(() => {
+      pnavFill('settings');   // the phone menu's Settings list is built when it opens, from the nav's buttons
       const mac = document.getElementById('s-sec-mac');
       const heads = [...mac.querySelectorAll('h3.dlab')].map((h) => h.textContent);
       return { heads, pnav: [...document.querySelectorAll('[data-pnav-sec]')].map((e) => e.dataset.pnavSec),
