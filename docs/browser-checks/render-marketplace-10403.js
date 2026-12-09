@@ -52,13 +52,22 @@ const DETAIL = {
   mkt: { team: { key: 'mkt', label: 'Marketing Team', purpose: 'Markets.', workflow: { promise: 'Posts every week.', setup: [{ key: 'a' }] } }, members: [{ title: 'Marketing Lead' }] },
 };
 
-async function run(engine, setting, viewport) {
+/* kosmos#10432: a catalogue module, listed by the board only when the list is asked with ?modules=1. Only the arms that
+   pass { modules: true } get it, so every other arm reads the same list as before. */
+const MODULES = [
+  { key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Modules', blurb: 'Messy in, clean out.', count: 1, look: { icon: 'chart', colour: 'teal' }, workflow: WF(false), plus: true },
+];
+DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purpose: 'Messy in, clean out.', module: true,
+  workflow: { promise: 'Drop in a messy export and get back a tidy copy.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
+members: [{ title: 'Data Tidier' }] };
+
+async function run(engine, setting, viewport, opts) {
   const browser = await engine.launch({ headless: process.env.HEADED === '0' });
   try {
     const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 } });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.addInitScript(([teams, detail, setting]) => {
+    await page.addInitScript(([teams, detail, setting, mods]) => {
       const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
       window.setInterval = () => 0;
       window.__calls = [];
@@ -83,7 +92,12 @@ async function run(engine, setting, viewport) {
         }
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: [] });   // one arm: no teams yet
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
-        if (u.includes('/api/teams/seeded')) { window.__listReads = (window.__listReads || 0) + 1; return enc({ teams }); }
+        if (u.includes('/api/teams/seeded')) {
+          window.__listReads = (window.__listReads || 0) + 1;
+          (window.__listUrls = window.__listUrls || []).push(u);
+          // kosmos#10432: as the board does, modules only when asked, and only in the arms that carry them.
+          return enc({ teams: mods && u.includes('modules=1') ? teams.concat(mods) : teams });
+        }
         // The roles answer carries the own entry, so the Team step shows its org chart option by the page's own path.
         if (u.includes('/api/roles') && window.__rolesFail) return enc({ error: 'x' }, 500);   // one arm: roles fail
         if (u.includes('/api/roles')) {
@@ -94,7 +108,7 @@ async function run(engine, setting, viewport) {
         if (u.includes('/api/history')) return enc({ readable: false });
         return enc({});
       };
-    }, [TEAMS, DETAIL, setting]);
+    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null]);
     await page.goto(PAGE);
     await page.evaluate(async () => {
       const fr = document.getElementById('firstrun');
@@ -479,6 +493,42 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back returns to the marketplace`);
     chk(errs.length === 0, `${name}: no page errors`, errs.join(' | '));
     await browser.close();
+
+    /* --- kosmos#10432: modules in the marketplace, under their own heading; the Team screen's menu stays teams only --- */
+    {
+      const md = await run(engine, 'on', null, { modules: true });
+      const mp = md.page;
+      await mp.waitForTimeout(200);
+      const sc = await screen(mp);
+      const heads = sc.sections.map((x) => x.head);
+      const mod = sc.sections.find((x) => x.head === 'Modules');
+      chk(Boolean(mod) && mod.tiles.length === 1 && mod.tiles[0].name === 'CSV Cleaner', `${name}: #10432 a Modules section lists CSV Cleaner`, JSON.stringify(heads));
+      chk(heads.indexOf('Modules') === heads.indexOf('Featured') + 1, `${name}: #10432 Modules comes right after Featured`, JSON.stringify(heads));
+      chk(sc.sections.filter((x) => x.head !== 'Modules').every((x) => x.tiles.every((t) => t.name !== 'CSV Cleaner')), `${name}: #10432 the module is in no team group`);
+      const meta = await mp.evaluate(() => (document.querySelector('#mk-list .mk-modules .mk-tile .mk-meta') || {}).textContent || '');
+      chk(/^1 agent/.test(meta) && /Comes with Kosmos\+/.test(meta), `${name}: #10432 its tile says 1 agent and Comes with Kosmos+`, JSON.stringify(meta));
+      chk((await mp.evaluate(() => window.__listUrls || [])).some((u) => u.includes('modules=1')), `${name}: #10432 the marketplace asks the board for the modules`);
+      await mp.click('#mk-list .mk-modules .mk-tile[data-key="csv-cleaner"]');
+      await mp.waitForTimeout(300);
+      const det = await mp.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, add: document.getElementById('mk-add').textContent,
+        addOn: !document.getElementById('mk-add').disabled, members: document.getElementById('mk-team-members').textContent, wf: document.getElementById('mk-team-wf').textContent }));
+      chk(det.title === 'CSV Cleaner' && det.addOn && /Data Tidier/.test(det.members), `${name}: #10432 its page opens, with its one agent`, JSON.stringify(det));
+      chk(det.add === 'Add this agent', `${name}: #10432 Add says agent, not team`, det.add);
+      chk(/3 questions set it up/.test(det.wf), `${name}: #10432 the setup line says it, not the team`, JSON.stringify(det.wf));
+      await mp.evaluate(() => { window.guidedSetupOpen = (k) => { window.__calls.push(['guidedSetupOpen', k]); }; });
+      await mp.click('#mk-add');
+      await mp.waitForTimeout(150);
+      chk((await mp.evaluate(() => JSON.stringify(window.__calls))).includes('["guidedSetupOpen","csv-cleaner"]'), `${name}: #10432 Add opens the module's guided setup`, await mp.evaluate(() => JSON.stringify(window.__calls)));
+      // The Team screen's menu, with the switch off, reads the same cache: teams only.
+      await mp.evaluate(() => { window.__mkSetting = 'off'; openCreate(); });
+      await mp.waitForTimeout(150);
+      await mp.click('#cstep-kind [data-path="team"]');
+      await mp.waitForTimeout(300);
+      const opts = await mp.$$eval('#team-seeded option', (os) => os.map((o) => o.textContent));
+      chk(opts.includes('Sales Team') && !opts.includes('CSV Cleaner'), `${name}: #10432 the Team screen's menu lists teams and not the module`, JSON.stringify(opts));
+      chk(md.errs.length === 0, `${name}: #10432 no page errors`, md.errs.join(' | '));
+      await md.browser.close();
+    }
 
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     const wide = await ph.page.evaluate(() => [...document.querySelectorAll('#cstep-market *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length);
