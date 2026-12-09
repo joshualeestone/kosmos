@@ -3324,9 +3324,11 @@ cmd_msg() {
       _gid=$(printf '%s' "$body" | sed -n 's/^{"group":{"id":"\(m[0-9]*\)".*/\1/p')
       _gout=$(printf '%s' "$body" | sed -n 's/.*"outcome":"\([a-z]*\)".*/\1/p')
       _grep=$(printf '%s' "$body" | sed -n 's/.*"report":"\(.*\)"}}$/\1/p')
+      # JSON escapes, the escaped backslash first (held as \001 so a literal backslash before n is never a line break).
+      _grep="${_grep//\\\\/$'\001'}"
       _grep="${_grep//\\\"/\"}"
       say "One message${_gid:+, $_gid,} to $to:"
-      while IFS= read -r _gline; do [ -n "$_gline" ] && say "  $_gline"; done <<KOSMOS_GROUP_LINES
+      while IFS= read -r _gline; do [ -n "$_gline" ] && say "  ${_gline//$'\001'/\\}"; done <<KOSMOS_GROUP_LINES
 ${_grep//\\n/
 }
 KOSMOS_GROUP_LINES

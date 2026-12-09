@@ -2417,9 +2417,23 @@ const ENVELOPE_NAME = /^[A-Za-z0-9._ -]+$/;
  * The copies start one per turn of the event loop and are delivered at once, as a room post's members are (#4765).
  * Returns { id, at, results: [{ to, ...delivery }], outcome, report } in the order named, or { refused: because }.
  */
+/* kosmos#10591: a group send in flight, by sender and send id, so the same send arriving again before the first has
+   finished waits for it and gets its answer, never a second group (whose copies would not fold into the first's). */
+const GROUPS_IN_FLIGHT = new Map();
 async function sendGroupAsync(input, roster) {
   const sender = input.sender || resolveSender(input.fromPane, roster);
   if (!sender.ok) return { refused: sender.because };
+  const key = sendIdOk(input.sendId) ? sender.card.sessionName + '\u0000' + input.sendId : null;
+  if (key && GROUPS_IN_FLIGHT.has(key)) return GROUPS_IN_FLIGHT.get(key);
+  const pending = groupSendLogged(input, sender, roster);
+  if (key) {
+    GROUPS_IN_FLIGHT.set(key, pending);
+    const clear = () => { if (GROUPS_IN_FLIGHT.get(key) === pending) GROUPS_IN_FLIGHT.delete(key); };
+    pending.then(clear, clear);
+  }
+  return pending;
+}
+async function groupSendLogged(input, sender, roster) {
   const out = await groupSend({ ...input, sender }, roster);
   /* Every attributed refusal is an event (sendWithDelivery's rule): a whole set refused is logged once, under the names
      as typed. */
