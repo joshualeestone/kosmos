@@ -164,7 +164,10 @@ if (args[0] === 'signin') {
       // kosmos#6770: a long start, asleep rather than spinning (it adds no load of its own), that records when it ends,
       // so a test can ask whether a Forget finished before it instead of timing the Forget.
       if (mode.split(/[ ,]+/).includes('devkey-hang-start')) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_HANG_START_MS) || 3000);
+        // kosmos#10631: until the test releases it (FAKE_HANG_RELEASE, a file), with FAKE_HANG_START_MS as the cap.
+        const end = Date.now() + (Number(process.env.FAKE_HANG_START_MS) || 3000);
+        const rel = process.env.FAKE_HANG_RELEASE || '';
+        while (Date.now() < end && !(rel && fs.existsSync(rel))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
         fs.appendFileSync(${JSON.stringify(RECORD)}, JSON.stringify(['start-done']) + '\\n');
       }
       fs.mkdirSync(path.dirname(flag('--device-key')), { recursive: true });
@@ -2309,9 +2312,15 @@ test('kosmos#5422: a keyed start that never returns cannot hold a Forget', async
   /* kosmos#6770: ORDER, not wall-clock time. A fixed 700 ms bound on Forget failed twice on a CI Mac (789 and 1742 ms)
      while a busy-waiting start ran 800 ms, so a slow Forget and one that waited out the start read the same. Here the
      start sleeps 3 s and records start-done as it ends: a Forget that waited for it always sees start-done; a Forget
-     that was only slow (a stalled disk write, say) does not, unless its stall outlasts the whole start. */
+     that was only slow (a stalled disk write, say) does not, unless its stall outlasts the whole start.
+     kosmos#10631: a 3 s start was outlasted once on a loaded Windows runner (a Forget of 3662 ms, the same file 228 s on
+     the green re-run), so the start now hangs until this test releases it, up to 30 s: a slow Forget still finishes
+     before start-done, and one that waits on the start takes the whole 30 s and sees it. */
+  const release = nodePath.join(DATA_ROOT, 'hang-start-release-10631');
+  fs.rmSync(release, { force: true });
   process.env.FAKE_TUNNEL_MODE = 'devkey devkey-hang-start';
-  process.env.FAKE_HANG_START_MS = '3000';
+  process.env.FAKE_HANG_START_MS = '30000';
+  process.env.FAKE_HANG_RELEASE = release;
   process.env.AGENT_WORKFORCE_KEY_CALL_WAIT_MS = '200';
   let starting;
   try {
@@ -2320,10 +2329,12 @@ test('kosmos#5422: a keyed start that never returns cannot hold a Forget', async
     const t0 = Date.now();
     await remote.forget();
     const took = Date.now() - t0;
-    assert.ok(!recorded().some((c) => c[0] === 'start-done'), 'Forget waited out the whole start (' + took + ' ms; the start sleeps 3000 ms)');
+    assert.ok(!recorded().some((c) => c[0] === 'start-done'), 'Forget waited out the whole start (' + took + ' ms; the start hangs until released, up to 30000 ms)');
   } finally {
-    await starting;   // on a red too, so the sleeping start never outlives this test into the next
-    delete process.env.FAKE_TUNNEL_MODE; delete process.env.FAKE_HANG_START_MS; delete process.env.AGENT_WORKFORCE_KEY_CALL_WAIT_MS;
+    fs.writeFileSync(release, '');   // end the start now, on a red too
+    await starting;
+    fs.rmSync(release, { force: true });   // on a red too, so the sleeping start never outlives this test into the next
+    delete process.env.FAKE_TUNNEL_MODE; delete process.env.FAKE_HANG_START_MS; delete process.env.FAKE_HANG_RELEASE; delete process.env.AGENT_WORKFORCE_KEY_CALL_WAIT_MS;
   }
 });
 
