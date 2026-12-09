@@ -16,7 +16,8 @@ aimed by it, toward the screen's middle. While it has never had one, each drag g
 one and loses it, the next drag goes toward the side it was last on. A row within 20 points of the middle but not
 hittable gets a half-second wait and a second look, not a drag. On failure the helper prints the last frame it saw.
 
-15 drags at most per message. 252 is next to the opening place and 230 is about 22 single-line messages above 252,
+15 passes at most per message (a pass drags, or waits near the middle); the loop stops at the first pass that
+finds the message hittable. 252 is next to the opening place and 230 is about 22 single-line messages above 252,
 which is about 5 drags of a third of a screen (an estimate, not measured). The card's runs were cancelled at the
 job's 75-minute limit, so the cap is kept low: a failing call costs at most 15 passes of roughly 3 to 6 s.
 
@@ -28,8 +29,8 @@ job's 75-minute limit, so the cap is kept low: a failing call costs at most 15 p
 - Raising the swipe count: the card shows the extra swipes only go further from the message.
 
 ## Weakest premise
-That a third of the screen is a short enough step that the chat list has message n in its tree (so `exists` turns
-true) before the list moves past it. Rows on screen are in the tree and a step overlaps the last view by two thirds,
+That a third of the screen is a short enough step that the chat list has message n in its tree (so its snapshot has a
+non-empty frame) before the list moves past it. Rows on screen are in the tree and a step overlaps the last view by two thirds,
 but this is reasoned, not measured on a slow runner. If it fails, the test fails with the same message as before, not
 a wrong pass.
 
@@ -41,4 +42,4 @@ Before Splinter's standing rule (12-09 05:14: no simulator on the fleet Mac), th
 3 of 3 on a fresh iOS 27 simulator here (about 200 s each); a forced-overshoot A/B run was withdrawn unfinished when
 the rule was posted. From then on: CI only, the ios workflow's "ui tests (sample board) 2/2" job on the hosted Macs,
 in the UI line. The review-round guards (a row with an empty frame is treated as not found; a row at the middle
-gets a wait, not a drag; the frame is read once per pass) are not run locally.
+gets a wait, not a drag; the frame comes from one snapshot per pass) are not run locally.

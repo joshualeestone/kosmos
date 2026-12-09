@@ -213,7 +213,9 @@ final class TextSizeUITests: XCTestCase {
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
         var seen: CGRect? = nil   // the row's last frame, for the side to look on if it is lost again
-        for _ in 0..<15 where !m.isHittable {
+        var passes = 0
+        while passes < 15 && !m.isHittable {   // stops at the first hittable look
+            passes += 1
             let f = (try? m.snapshot())?.frame ?? .zero
             if !f.isEmpty { seen = f }
             let lost: CGFloat = (seen.map { $0.midY > win.midY } ?? false) ? -step : step
