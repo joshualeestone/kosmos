@@ -94,7 +94,8 @@ function invocation(gitDir, args) {
   return { argv: ['-c', 'core.fsmonitor=false', '-c', 'protocol.allow=never', `--git-dir=${gitDir}`, ...args], env: gitEnv() };
 }
 
-/* Resolves { out } or { missing: true } (no git on this computer) or { failed: true }. */
+/* Resolves { out } or { missing: true } (no git on this computer) or { failed: true }, with slow: true when git was
+   stopped at its time limit. */
 function defaultRun(gitDir, args, waitMs, bin = 'git') {
   return new Promise((resolve) => {
     const inv = invocation(gitDir, args);
@@ -104,7 +105,8 @@ function defaultRun(gitDir, args, waitMs, bin = 'git') {
     }, (err, stdout) => {
       // EINVAL: a Windows git.cmd shim Node will not start (review 10); for this check that is no usable git.
       if (err && (err.code === 'ENOENT' || err.code === 'EINVAL')) resolve({ missing: true });
-      else resolve(err ? { failed: true } : { out: String(stdout) });
+      // Stopped at its time limit (cl-12): said as no time, not as unreadable.
+      else resolve(err ? (err.killed || err.signal ? { failed: true, slow: true } : { failed: true }) : { out: String(stdout) });
     });
   });
 }
@@ -113,7 +115,7 @@ const halted = (r) => r.missing || r.outOfTime || r.aborted;
 
 const OUT_OF_TIME = Symbol('out of time');
 const PARTIAL = 'it is a partial clone (part of its history is fetched when needed)';
-const SAID_OUT_OF_TIME = Symbol('out of time, already said for its main checkout');
+const SAID_ALREADY = Symbol('already said for its main checkout (refused or out of time)');
 const ODD_PATH = /\\|^\/\/|^\/net\/|^\/Network\/|^[a-z][a-z0-9+.-]+:\/\//i;
 const MAX_GIT_ENTRIES = 200000;
 /* Why this checkout's .git is not opened, or null. Review 5 found seven ways around reading git's own syntax for paths
@@ -304,8 +306,8 @@ async function unsafeToOpen(gitDir, fsImpl = fs, timeLeft = () => 1, within = nu
   let shared;
   if (walked && walked.has(common)) {
     shared = walked.get(common);
-    // Its main checkout already ran out of time and was said once; its other worktrees add nothing (cl-6).
-    if (shared === OUT_OF_TIME) return SAID_OUT_OF_TIME;
+    // Its main checkout was already said, refused or out of time; its other worktrees add nothing (cl-6, cl-12).
+    if (shared) return SAID_ALREADY;
   } else {
     shared = await walk(common, true);
     if (walked && !(shared === OUT_OF_TIME && stopped())) walked.set(common, shared);
@@ -359,9 +361,11 @@ function defaultDevTools() {
 /* One checkout. Resolves { common, remote, total, branches: [{ name, commits }], cut } or { error } or { missing: true } or
    { outOfTime: true }. branches: those with commits no remote has (with no remote, every branch with a commit). total:
    with no remote, the commits on all branches together, each counted once. */
+const NO_TIME = 'there was not time to check it';
+const unread = (x) => (x && x.slow ? NO_TIME : 'git could not read it');
 async function checkOne(dir, ask, seen) {
   const common = await ask(['rev-parse', '--git-common-dir']);
-  if (common.out === undefined) return halted(common) ? common : { error: 'git could not read it' };
+  if (common.out === undefined) return halted(common) ? common : { error: unread(common) };
   // The last line, so nothing an older git prints before it is taken for the path.
   const lines = common.out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
   let key = path.resolve(dir, lines.length ? lines[lines.length - 1] : '.');
@@ -370,15 +374,15 @@ async function checkOne(dir, ask, seen) {
   if (seen && seen.has(key)) return { same: true };
   if (seen) seen.add(key);
   const remotes = await ask(['remote']);
-  if (remotes.out === undefined) return halted(remotes) ? remotes : { error: 'git could not read it' };
+  if (remotes.out === undefined) return halted(remotes) ? remotes : { error: unread(remotes) };
   const hasRemote = remotes.out.split('\n').some((l) => l.trim());
   const refs = await ask(['for-each-ref', '--format=%(refname)', 'refs/heads/']);
-  if (refs.out === undefined) return halted(refs) ? refs : { error: 'git could not read it' };
+  if (refs.out === undefined) return halted(refs) ? refs : { error: unread(refs) };
   const all = refs.out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('refs/heads/'));
   const names = all.slice(0, MAX_BRANCHES);
   const count = async (args) => {
     const got = await ask(['rev-list', '--count', ...args]);
-    if (got.out === undefined) return halted(got) ? got : { error: 'git could not count its commits' };
+    if (got.out === undefined) return halted(got) ? got : { error: got.slow ? NO_TIME : 'git could not count its commits' };
     const n = Number(got.out.trim());
     return Number.isInteger(n) ? { n } : { error: 'git could not count its commits' };
   };
@@ -448,8 +452,8 @@ async function notOnARemote(skipped, skippedExtra, roots, deps = {}) {
     const odd = await (deps.unsafeToOpen || unsafeToOpen)(r.gitDir, fs, () => walkEnd - now(), realRoots, walked, () => !!(deps.aborted && deps.aborted()));
     if (odd === OUT_OF_TIME && deps.aborted && deps.aborted()) { why.push('the download stopped before the check finished'); break; }
     if (odd === OUT_OF_TIME && until - now() <= 0) { why.push('the check ran out of time'); break; }
-    if (odd === SAID_OUT_OF_TIME) continue;
-    if (odd === OUT_OF_TIME) { repos.push({ stored: r.stored, error: 'there was not time to check it, so it was not opened' }); continue; }
+    if (odd === SAID_ALREADY) continue;
+    if (odd === OUT_OF_TIME) { repos.push({ stored: r.stored, error: `${NO_TIME}, so it was not opened` }); continue; }
     if (odd) { repos.push({ stored: r.stored, error: `${odd}, so it was not opened` }); continue; }
     // git is handed the .git at its real path (review 10); for a .git file, git reads that file again and resolves its
     // gitdir the same way the check did (relative to the file, through the real folders), so both reach one place.
@@ -499,4 +503,4 @@ function leftOutLines(result) {
   return lines;
 }
 
-module.exports = { OUT_OF_TIME, defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };
+module.exports = { OUT_OF_TIME, defaultRun, defaultWhichGit, reposIn, checkOne, notOnARemote, sentence, leftOutLines, maskName, invocation, unsafeToOpen, plainPath, safeReal, gitHere, MAX_REPOS, MAX_BRANCHES, BUDGET_MS };

@@ -645,3 +645,28 @@ test('cl-11: git is only ever asked the four read-only commands (rev-parse, remo
   assert.ok(asked.length >= 4, `CONTROL: found only ${asked.length} git calls`);
   assert.deepEqual([...new Set(asked)].sort(), ['for-each-ref', 'remote', 'rev-list', 'rev-parse']);
 });
+
+test('cl-12: a refused shared .git is said once, not once more for each of its worktrees (CONTROL: the main checkout is said)', async () => {
+  const main = repo('cl12-link', 1);
+  const names = ['cl12-link'];
+  for (let i = 0; i < 3; i++) { git(main, 'worktree', 'add', '-q', '-b', 'l' + i, path.join(BASE, 'root', 'cl12-link-' + i)); names.push('cl12-link-' + i); }
+  fs.symlinkSync('/nonexistent-target', path.join(main, '.git', 'planted-link'));
+  const got = await check(skippedFor(...names), 0, ROOTS);
+  const lines = got.repos.filter((r) => /holds a link/.test(r.error || ''));
+  assert.equal(lines.length, 1, `said ${lines.length} times`);
+  assert.equal(lines[0].stored, 'work/cl12-link', 'CONTROL: the main checkout carries the line');
+});
+
+test('cl-12: git stopped at its time limit is said as no time, not as unreadable (CONTROL: a plain failure still reads as unreadable)', async () => {
+  repo('cl12-slow', 1);
+  const slow = await check(skippedFor('cl12-slow'), 0, ROOTS, { run: async () => ({ failed: true, slow: true }) });
+  assert.equal(slow.repos[0].error, 'there was not time to check it');
+  const bad = await check(skippedFor('cl12-slow'), 0, ROOTS, { run: async () => ({ failed: true }) });
+  assert.equal(bad.repos[0].error, 'git could not read it');
+});
+
+test('cl-12: defaultRun marks a git stopped at its time limit as slow', { skip: process.platform === 'win32' }, async () => {
+  const d = path.join(BASE, 'cl12-bin'); fs.mkdirSync(d, { recursive: true });
+  const bin = path.join(d, 'sleepy-git'); fs.writeFileSync(bin, '#!/bin/sh\nsleep 5\n'); fs.chmodSync(bin, 0o755);
+  assert.deepEqual(await rh.defaultRun(path.join(BASE, 'x'), ['remote'], 200, bin), { failed: true, slow: true });
+});
