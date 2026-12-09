@@ -3215,7 +3215,10 @@ cmd_msg() {
   local _sid="" _sid_file="" _sid_line
   # kosmos#9637 review 1: with no agent token the board names the sender by its pane, so the pane is in the key too:
   # two agents on the board token sending the same words to the same name keep two ids, not one.
-  _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}")"
+  local _sid_minutes=""; [ "$_group" = 1 ] && _sid_minutes=30
+  # kosmos#10591: a group's kept id is reused for 30 minutes (the board reuses a group as long), so the same words to
+  # the same agents later are a new message.
+  _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" "$_sid_minutes")"
   case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
   [ -n "$_sid" ] && _data="${_data%\}},\"send_id\":\"$_sid\"}"
   # #2909: refuse a body over the board's read limit with the real reason, and send it to curl on
@@ -3286,7 +3289,7 @@ cmd_msg() {
   case "$body" in
     '{"group":{"id"'*'"outcome":"all"'*|'{"group":{"refused"'*) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;;
     '{"group":'*) ;;
-    '{"wrongWorld":true'*) [ "$_group" = 1 ] && { [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true; } ;;
+    '{"wrongWorld":true'*) if [ "$_group" = 1 ] && [ -n "$_sid_file" ]; then rm -f "$_sid_file" 2>/dev/null || true; fi ;;
     *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;;
   esac
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
@@ -3332,7 +3335,7 @@ cmd_msg() {
 ${_grep//\\n/
 }
 KOSMOS_GROUP_LINES
-      say "kosmos msg --status takes each agent's own id, shown in brackets above."
+      case "$_grep" in *'(m'[0-9]*) say "kosmos msg --status takes each agent's own id, shown in parentheses above." ;; esac
       case "$_gout" in
         all) exit 0 ;;
         maybe) say "Do not send the same command again: a copy that was not confirmed may already be there. An agent whose line says not delivered can be sent it on its own."; _keep_piped maybe; exit 3 ;;
