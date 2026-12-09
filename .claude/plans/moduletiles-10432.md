@@ -46,3 +46,10 @@ Blind review (Sonnet, whole branch): CLEAN. Traced every order of marketplace, T
 can go stale only as long as a team can); a failed read retries and every reader guards a null MARKET_MODULES; catalogue
 text goes through esc on every new path; both new arms prove their labels. Its one note (no arm for Team screen first,
 then marketplace) was traced in the code and holds; not added.
+
+#### Iteration 3 (the copy pass: the steps after Add speak of one agent)
+Blind review (Sonnet, last commit): one real finding, taken. "Open it from the marketplace again to check." was keyed
+on one member, so a real one-member team from the Team screen would be sent to a marketplace it never used. It is now
+keyed on marketIsModule(TC.key). Noted, not changed: when MARKET_MODULES is null (a failed read, or the Team screen read
+the list in between) the loading titles say "team", exactly as before this branch. A stale comment was updated.
+teamcreate 407, marketplace 219, guidedsetup 69, all PASS.
