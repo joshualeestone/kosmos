@@ -48,6 +48,10 @@ says so; match the Android final shape and wording.
 - The list is built from the message's whole text, as the chat bubble's per-link actions were on main; a room post
   draws with room: true, whose fence rules differ, so a link inside a room fence could be listed though not drawn as
   a link. Not changed: the address is still the person's to open, and the chat bubble has always done the same.
+- An address typed hard against a table pipe ("|https://a.example|") is read differently from the whole text than
+  from its cell: the whole-text reading (main's chat bubble reading, used for the list) does not give "a.example"
+  (measured: a LogicTests check of it failed at 1ee9950e6b and was taken out). Not changed here: it is main's chat
+  reading, and a fix belongs to Board.messageLinks for every caller.
 - Link names now carry a port when the address has one ("x.example:8443"), as the sheet shows it; main's said the
   bare host.
 
