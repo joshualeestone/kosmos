@@ -2751,6 +2751,25 @@ function saidWithId(projectId, n, sendId, { by = null, person = false } = {}) {
   return null;
 }
 
+/* kosmos#10598: how many notes two agents have written on this task since `sinceMs`, each one's notes together. A note
+   on a task wakes every other assignee, so this is how many times the two have woken each other there; the person's
+   notes and a writer nobody could identify are not counted. The task's own record is the source, so the count
+   survives a restart of the board. An unreadable record counts 0: the cap then stays open, never shut on a guess. */
+function pairSaidCount(projectId, n, a, b, sinceMs) {
+  const one = doneWhenSetter(a);
+  const two = doneWhenSetter(b);
+  if (!one || !two) return 0;
+  let rows;
+  try { rows = taskchat.read(projectId, Number(n)); } catch { return 0; }
+  let count = 0;
+  for (const r of rows || []) {
+    if (!r || r.kind !== 'said' || r.person === true || (r.by !== one && r.by !== two)) continue;
+    const at = Date.parse(r.at);
+    if (Number.isFinite(at) && at >= sinceMs) count += 1;
+  }
+  return count;
+}
+
 /**
  * A task's PARTS: the assignable things it is made of.
  *
@@ -3760,7 +3779,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { pairSaidCount /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
