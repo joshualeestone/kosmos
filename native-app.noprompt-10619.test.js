@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#10619 (Josh 12-09: never shown macOS's notification question, yet his Mac said not allowed): the app asks macOS
@@ -32,10 +33,28 @@ test('#10619: a message notice asks macOS only while Kosmos is in front', () => 
   const denied = said.indexOf('case .denied:', nd);
   assert.ok(nd >= 0 && denied > nd, 'CONTROL: the .notDetermined arm is gone');
   const arm = said.slice(nd, denied);
-  const guardAt = arm.indexOf('guard NSApp.isActive else { self.tellPageNoticeSetting(); return }');
+  const mainAt = arm.indexOf('DispatchQueue.main.async {');
+  const guardAt = arm.indexOf('guard NSApp.isActive else { self.noticeAskOwed = true; self.tellPageNoticeSetting(); return }');
   const askAt = arm.indexOf('self.askNoticePermissionOnce(from: "a message")');
   assert.ok(askAt >= 0, 'CONTROL: the message notice no longer asks at all');
-  assert.ok(guardAt >= 0 && guardAt < askAt, 'the message notice asks macOS while Kosmos may be behind other windows (the question is then a corner banner nobody sees)');
+  assert.ok(guardAt >= 0 && guardAt < askAt, 'the message notice asks macOS while Kosmos may be behind other windows, or drops it without owing the question');
+  assert.ok(mainAt >= 0 && mainAt < guardAt, 'the in-front check runs off the main thread (NSApp.isActive and noticeAskOwed belong to it)');
+});
+
+test('#10619: a question owed from behind other windows is asked when Kosmos next comes to the front', () => {
+  assert.match(code, /var noticeAskOwed = false/, 'no record that a question is owed');
+  assert.match(code, /func applicationDidBecomeActive\(_ notification: Notification\) \{ askOwedNoticePermission\(\) \}/, 'coming to the front does not ask the owed question');
+  const owed = bodyFrom(code, 'func askOwedNoticePermission()');
+  assert.match(owed, /guard noticeAskOwed, macNoticesOn, Bundle\.main\.bundleIdentifier != nil else \{ return \}/, 'asks with nothing owed, or with the switch off');
+  const main = owed.indexOf('DispatchQueue.main.async {');
+  const nd = owed.indexOf('guard st.authorizationStatus == .notDetermined else { self.noticeAskOwed = false; return }');
+  const front = owed.indexOf('guard NSApp.isActive else { return }');
+  const clear = owed.indexOf('self.noticeAskOwed = false\n');
+  const ask = owed.indexOf('self.askNoticePermissionOnce(from: "a message")');
+  assert.ok(main >= 0 && main < nd, 'the owed ask reads its state off the main thread');
+  assert.ok(nd >= 0 && nd < ask, 'asks again after macOS already has an answer');
+  assert.ok(front > nd && front < ask, 'asks while Kosmos has gone behind other windows again');
+  assert.ok(clear > front && clear < ask, 'the owed question is not cleared before it is asked, so it could be asked twice');
 });
 
 test('#10619: the Settings button still asks with Kosmos brought forward first', () => {
@@ -63,7 +82,7 @@ test('#10619: macOS\'s answer is logged through logToSystem in fixed words, erro
     assert.ok(once.includes(line), 'a value on the permission line is no longer built from fixed words: ' + line);
   }
   assert.equal((once.match(/failure = /g) || []).length, 2, 'failure is set somewhere besides its empty start and the error arm');
-  for (const a of ['answer', 'asker', 'failure']) rest = rest.split(a).join('');
+  rest = rest.replace(/\b(answer|asker|failure)\b/g, '');
   rest = rest.replace(/"[^"\\]*"/g, '');
   assert.match(rest, /^logToSystem\([\s+]*\)$/, 'the permission line adds a value besides the fixed words, the caller name pair and the error domain and code: ' + rest);
   // CONTROL: the same check sees a free value.
