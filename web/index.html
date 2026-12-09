@@ -20293,6 +20293,10 @@ window.kosmosMeasureScrollbarWidth();
            box about this computer, and nowhere else: no badge, no toast, and no role="status" (a quiet fact, not an
            announcement). Painted by paintHeavyJobs; hidden when none. -->
       <p class="dhint" id="set-heavy" hidden style="margin:12px 0 0;"></p>
+      <!-- kosmos#10380: the board's own size, in words, only when it is large (BOARD_MEM_LARGE_MIB). A quiet fact beside
+           the line above: no badge, no toast, no role="status". Painted from each status poll's boardMemory (no request of
+           its own); hidden when the board is not large or did not say. -->
+      <p class="dhint" id="set-boardmem" hidden style="margin:12px 0 0;"></p>
       <!-- 🔑 ACCESSIBILITY, SAID AND OPENABLE (kosmos#1344). Josh, from the
            fresh-machine install: "I'd love to see a message to say 'Turning
            accessibility on so that Kosmos agents can work on this computer' and
@@ -29579,6 +29583,7 @@ async function tick() {
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
     try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
+    try { paintBoardMemory(data.boardMemory); } catch { /* kosmos#10380: a line in Settings never breaks the poll */ }
     // #3574: whether this is someone new is decided by the board's FIRST answer, whatever the
     // tips are doing then (off, a dialog, first run); see tipAutoOk.
     if (TIP_NEW_BOARD === null && Array.isArray(data.agents)) TIP_NEW_BOARD = (data.agents || []).filter((a) => !(a && a.isGuide === true)).length === 0;
@@ -30757,6 +30762,23 @@ async function machineSwitchClick(sw, send, how) {
 }
 /* Repaint the machine rows from the engine. When they cannot be read, a switch already on screen
    is taken away: its position is no longer something anybody checked. */
+/* kosmos#10380: the board's own memory, said in Settings when it is large. The threshold is the builder's call: a board
+   just started is about 110 to 140 MiB resident, the fleet's busiest board on 0.8.54 was 391 to 607 MiB over a day, and
+   the 0.8.51 board that macOS reported as out of application memory held 5.4 GiB. 1 GiB is past every healthy reading
+   measured, and well before that. Resident memory (rss), the number macOS's Activity Monitor is closest to. */
+const BOARD_MEM_LARGE_MIB = 1024;
+function boardMemoryWords(m) {
+  const rss = m && Number(m.rss);
+  if (!Number.isFinite(rss) || rss < BOARD_MEM_LARGE_MIB) return '';
+  return 'Kosmos itself is using ' + (rss / 1024).toFixed(1) + ' GB of this computer\'s memory, more than it usually needs.';
+}
+function paintBoardMemory(m) {
+  const el = document.getElementById('set-boardmem');
+  if (!el) return;
+  const said = boardMemoryWords(m);
+  if (el.textContent !== said) el.textContent = said;
+  el.hidden = !said;
+}
 async function refreshMachineRows() {
   const mach = document.getElementById('set-machine');
   try {
