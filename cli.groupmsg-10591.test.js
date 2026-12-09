@@ -280,3 +280,35 @@ test('kosmos#10591 slice 2b: --corrects refuses a bad id and --in-reply-to besid
     assert.equal(late.code, 2);
     assert.equal(seen.length, 0);
   }));
+
+test('kosmos#10591 slice 2b: an empty --corrects is refused, not read as a message to the next word', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(groupReply('all', []), async (port, seen) => {
+    for (const args of [['msg', '--corrects', '', 'mara', 'x'], ['msg', '--corrects=', 'mara', 'x']]) {
+      const out = await runCli(args, envFor(port));
+      assert.equal(out.code, 2, out.stdout + out.stderr);
+      assert.match(out.stdout + out.stderr, /--corrects needs a message id, like m12/);
+    }
+    assert.equal(seen.length, 0);
+  }));
+
+test('kosmos#10591 slice 2b: a correction with no send id is not asked again when the board drops the line', { skip: SKIP_POSIX_SHELL }, async () => {
+  let posts = 0;
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url.startsWith('/api/msg')) { posts += 1; req.on('data', () => {}); req.on('end', () => req.socket.destroy()); return; }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<title>Kosmos</title>Agent Workforce');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    // No app/ in this home, so no send id is made (install/kosmos _msg_send_id).
+    const home = path.join(DATA, 'khome-10591-nosid');
+    fs.mkdirSync(home, { recursive: true });
+    const env = { ...envFor(server.address().port), KOSMOS_HOME: home };
+    const out = await runCli(['msg', '--corrects', 'm40', 'held'], env);
+    assert.equal(posts, 1, out.stdout + out.stderr);
+    // Control: a plain message to one agent with no send id is asked once more.
+    posts = 0;
+    await runCli(['msg', 'mara', 'held'], env);
+    assert.equal(posts, 2);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});
