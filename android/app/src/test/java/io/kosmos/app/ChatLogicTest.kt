@@ -376,5 +376,7 @@ class ChatLogicTest {
         // Words and not sent together, with the reason after it (the line under the cards is then not read).
         assertEquals("You: hi, 1 file, message failed to deliver. The agent is offline",
             Chat.filesRowSpoken(true, "Dana", null, "hi", 1, Chat.failedWords, "The agent is offline"))
+        // A reason with nothing not sent is not said (review round 3).
+        assertEquals("Dana: 1 file", Chat.filesRowSpoken(false, "Dana", null, "", 1, null, "The agent is offline"))
     }
 }
