@@ -2,7 +2,9 @@
 
 Taken 2026-12-08 06:43 to 06:46 CST at 14d032c769 (the code after review round 7) on a read-only boot of the
 `moto-g-play-2024-api35` AVD (Android 15, 720x1600, density 268, so 1 dp is 1.675 px; port 5600, no account signed
-in), with the debug ChatFixtureActivity. Its pull logs `pull read start` and `pull read end` (logcat tag KosmosFixture)
+in), with the debug ChatFixtureActivity. 14d032c769 and 0a1d936c7b predate the branch's rebase onto the shell tip
+0c9f39bdfb (2026-12-09) and are no longer ancestors; the rebase changed this branch's code only by dropping a
+duplicate import and reordering one call's arguments, so the read was not repeated. Its pull logs `pull read start` and `pull read end` (logcat tag KosmosFixture)
 around a 1.5 s wait, standing in for a slow Mac's read, in a scope that outlives the screen as the app's read does.
 Drags were sent with `adb shell input motionevent` (DOWN, MOVE 40 px a step, UP) from y 1250 upward.
 

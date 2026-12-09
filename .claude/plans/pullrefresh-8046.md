@@ -1,6 +1,6 @@
 # pullrefresh-8046: pull past the newest message to read the chat now (#8046 audit, slice I)
 
-Side branch into android-shell-8046, off 92c49856f6. Audit comment 7470672658, item 10 ("pull to refresh (476-485)");
+Side branch into android-shell-8046, off 92c49856f6; rebased 2026-12-09 onto 0c9f39bdfb (see Decisions). Audit comment 7470672658, item 10 ("pull to refresh (476-485)");
 Liu m9040. Touches the list's container and the poller's caller, not MessageRow.
 
 ## What the iPhone does (measured from the source, ios/Kosmos)
@@ -62,6 +62,16 @@ Liu m9040. Touches the list's container and the poller's caller, not MessageRow.
   72 pt is the scroll view's offset past its end, which UIKit's rubber band moves at well under the finger's rate.
   Measured on the device: a 200 px drag reads nothing, a 600 px one reads (the AVD's density to be named in the evidence).
 - The working line is hidden while the dots can be seen (alpha 0.25 and over), as the iPhone's dotsUp.
+
+- **After the rebase onto 0c9f39bdfb (pendread, tables, waypill, tablelinks, fileslabel merged), 2026-12-09.**
+  Conflicts were only both-sides-added (imports, Conversation's parameters and its call), kept both. The merge then
+  did not compile: the shell already imports Offset, so this branch's second import was dropped. Sonya's way-through
+  guard reads Conversation's call as ending in `onOpenBoard = onOpenBoard) }`, so onPull is passed before it rather
+  than editing her test. Otherwise the change is the reviewed one, line for line (interdiff checked). No new review
+  loop: the first loop used Splinter's 8 rounds, and the rebase moved no code of this branch beyond those two
+  mechanical fixes, which the compiler and the full suite check. The pull handler reads only vertical deltas, so a
+  table's sideways scroll (slice H) cannot start a pull. Would change my mind: a reviewer finding an interaction with
+  the merged slices that the suite cannot see.
 
 ## Weakest part
 That the LazyColumn hands the drag past its end to a parent's onPostScroll before Android's stretch overscroll takes it,
