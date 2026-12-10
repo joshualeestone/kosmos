@@ -34,8 +34,11 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
   kept GIF go and bumps gifGeneration, which keys each row's thumbnail task (ChatView, RoomView), so rows on screen
   fetch their GIF again at once; a GIF on its way then is not kept. A chat closing leaves the kept GIFs: they are
   capped, and the room or the next chat may be drawing them.
-  Residual: a single message carrying more than 8 GIFs re-downloads them each time its row appears. Accepted: /giphy
-  sends one GIF per message.
+  Residual: more than 8 GIFs on screen at once (in practice only one message carrying more than 8, since each GIF card
+  is up to 200 pt tall) re-downloads them as rows appear, and a GIF the cap lets go while on screen shows the symbol
+  until its row appears again. Accepted: /giphy sends one GIF per message.
+  After a memory warning the rows the lazy stack holds (on screen and just beyond) fetch their GIF again at once; by
+  design, since those are the ones the person is looking at.
 - Deferred: FileCard and GifPicture hold the GIF's bytes as a field. FileCard already held its picture's bytes before
   this change; Data keeps them behind a reference, and GifPicture compares the attachment id, not the bytes.
 - Layout ratio clamped to 1:4 .. 4:1 so an extreme GIF stays visible; the picture fits inside its box.

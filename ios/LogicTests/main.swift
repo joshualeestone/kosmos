@@ -4490,8 +4490,14 @@ section("native board loop: connecting")
         await c.loadThumbnail(gifAtt(2))
         check(w.attachmentAsks.count == dropAsks2 + 1 && c.thumbnails[gifAtt(2).id] == anim, "and a GIF on screen is fetched whole again")
         w.attachmentYields = 50
+        let slowKept = Task { await c.loadThumbnail(gifAtt(59)) }
+        _ = await settle { w.attachmentStarted.last == gifAtt(59).preview! }
+        await slowKept.value
+        check(c.thumbnails[gifAtt(59).id] == anim, "CONTROL: the same slow load with no memory warning is kept")
         let gifOnWay = Task { await c.loadThumbnail(gifAtt(60)) }
-        _ = await settle { w.attachmentAsks.last == gifAtt(60).preview! }
+        // attachmentStarted is recorded before the fake's 50 yields, so the warning lands while the request is held.
+        let held = await settle { w.attachmentStarted.last == gifAtt(60).preview! && w.attachmentAsks.last != gifAtt(60).preview! }
+        check(held, "the GIF's request is held when the memory warning arrives")
         c.dropPreviewImages()
         await gifOnWay.value
         w.attachmentYields = 0

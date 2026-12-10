@@ -338,8 +338,8 @@ struct FileCard: View {
 
 // kosmos#10648: a GIF, playing. SwiftUI's Image draws only a GIF's first frame, so this is a UIImageView fed one frame at
 // a time by ImageIO (CGAnimateImageDataWithBlock decodes each as it is due, rather than every frame up front). The first
-// frame is set at once, so the picture is never drawn empty. Still under Reduce Motion or with Auto-Play Animated Images
-// off. It plays only while the view is in a window (GifImageView), and stops when SwiftUI removes it.
+// frame is set at once, so the picture is never drawn empty. Still under Reduce Motion, and (iOS 17 on) with Auto-Play
+// Animated Images off. It plays only while the view is in a window (GifImageView), and stops when SwiftUI removes it.
 struct GifPicture: UIViewRepresentable {
     let data: Data
     // Which picture this is (the attachment id), so a redraw compares a short string, not the bytes.
