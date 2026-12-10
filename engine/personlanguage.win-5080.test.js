@@ -41,9 +41,9 @@ test('#5080: reg.exe is asked by its absolute path, for the one value', () => {
 
 test('#5080: on Windows the list is a sure read and comes before Node\'s locale (the region)', () => {
   const got = pl.read({ env: {}, platform: 'win32', choice: AUTO, run: () => REG('es-MX\\0en-US'), intl: 'fr-FR' });
-  assert.deepEqual([got.tag, got.sure, got.from], ['es-MX', true, 'computer']);
+  assert.deepEqual([got.tag, got.sure, got.from, got.via], ['es-MX', true, 'computer', 'windows-languages']);
   const failed = pl.read({ env: {}, platform: 'win32', choice: AUTO, run: () => { throw new Error('x'); }, intl: 'fr-FR' });
-  assert.deepEqual([failed.tag, failed.sure], ['fr-FR', false], 'CONTROL: a failed read falls back to the region, not sure');
+  assert.deepEqual([failed.tag, failed.sure, failed.via], ['fr-FR', false, 'fallback'], 'CONTROL: a failed read falls back to the region, not sure');
   const asked = [];
   assert.equal(pl.read({ env: {}, platform: 'linux', choice: AUTO, run: (cmd) => { asked.push(cmd); return REG('es-MX'); }, intl: 'fr-FR' }).sure, false);
   assert.equal(asked.some((c) => /reg\.exe$/i.test(c)), false, 'reg is never asked off Windows');

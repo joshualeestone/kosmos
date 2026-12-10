@@ -58,7 +58,7 @@ test('#5080: GET says Automatic with no file, and lists the three languages', as
   assert.equal(r.choice, 'auto');
   assert.equal(r.ok, true);
   assert.deepEqual(r.options, [{ tag: 'en', name: 'English' }, { tag: 'es-419', name: 'Spanish (Latin America)' }, { tag: 'pt-BR', name: 'Portuguese (Brazil)' }]);
-  assert.deepEqual(r.automatic, { tag: 'en-US', name: 'English', sure: false }, 'Automatic is what this computer reads, said as not sure off a Mac');
+  assert.deepEqual(r.automatic, { tag: 'en-US', name: 'English', sure: false, via: 'fallback' }, 'Automatic is what this computer reads, said as not sure off a Mac');
 });
 
 test('#5080: PUT saves and changes running agents at once; English takes the block back out', async () => {

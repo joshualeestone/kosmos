@@ -279,6 +279,7 @@ const USAGE = {
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
   version: 'Usage: kosmos version   (also --version or -v: the version of this Kosmos and the build it was made from; sends nothing)',
+  language: 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)',
   accounts: 'Usage: kosmos accounts   (the provider accounts this board has, and whether each is signed in, as Settings > AI Models shows it; most are checked when you ask, so not for a loop)',
   connect: 'Usage: kosmos connect <service>   (the token on stdin, never as an argument, e.g. printf \'%s\' "$TOKEN" | kosmos connect brave-search; kosmos connections lists the services)\n       (in PowerShell, text piped into kosmos does not reach it: run it from Git Bash)',
 };
@@ -5020,6 +5021,19 @@ async function verbAccounts(ctx) {
   return 0;
 }
 
+/* kosmos#5080 item 4, as install/kosmos cmd_language: the language agents write to the person in, and where Automatic
+   read it on this computer, from GET /api/agent-language. The words live once, in engine/languageline.js, which the Mac
+   cmd_language runs too. Board token only, as accounts. */
+async function verbLanguage(ctx) {
+  const r = await ctx.call('GET', '/api/agent-language', undefined, { agent: false, timeoutMs: 30000 });
+  if (!r.reached) return ctx.unreachable('read which language agents write in');
+  let got;
+  try { got = ctx.engine('languageline').answer(r.status, r.json); } catch { got = { fail: 'Kosmos gave an answer we could not read about the agents\' language.' }; }
+  if (got.fail) { ctx.err(got.fail); return 1; }
+  for (const l of got.lines) ctx.out(l);
+  return 0;
+}
+
 /* kosmos#7411, as install/kosmos cmd_whats_new: the release notes this install holds, since a version or (by default)
    the newest version's own, with a restart line where a running agent needs one. The words and the reads live once,
    in engine/releasenotes.js render(), which the Mac CLI runs too. A local read, so no board call. */
@@ -5450,6 +5464,7 @@ const VERB_HANDLERS = {
   connections: verbConnections,
   'start-check': verbStartCheck,   // kosmos#8865
   accounts: verbAccounts,
+  language: verbLanguage,
   connect: verbConnect,
   'whats-new': verbWhatsNew,   // kosmos#7411
   version: verbVersion,   // kosmos#8309
@@ -5517,6 +5532,7 @@ const DESCRIBE = {
   connections: 'list the outside services and which are connected (--how: how connecting one works)',
   'start-check': 'say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)',
   accounts: 'list the provider accounts and whether each is signed in',
+  language: 'the language agents write to you in, and where Automatic read it',
   connect: 'connect an outside service with its token',
   'whats-new': 'what changed in each version, and which fixes need your agents restarted',
   version: 'say which version and build of Kosmos this is (also --version or -v)',

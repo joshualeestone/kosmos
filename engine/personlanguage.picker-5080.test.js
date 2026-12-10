@@ -39,9 +39,9 @@ test('#5080: no file is Automatic, and Automatic reads exactly as before the pic
   clearChoice();
   assert.deepEqual(pl.readChoice(), { choice: 'auto', ok: true, none: true });
   pl._resetForTests(LINUX);
-  assert.deepEqual(pl.read(), { tag: 'es-ES', sure: false, from: 'computer' }, 'off a Mac, Automatic is still not sure');
+  assert.deepEqual(pl.read(), { tag: 'es-ES', sure: false, from: 'computer', via: 'fallback' }, 'off a Mac, Automatic is still not sure');
   pl._resetForTests(SPANISH_MAC);
-  assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer' });
+  assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer', via: 'mac-languages' });
 });
 
 test('#5080: a choice is sure on every platform, and beats the Mac\'s setting', () => {
@@ -50,12 +50,12 @@ test('#5080: a choice is sure on every platform, and beats the Mac\'s setting', 
   assert.equal(pl.read().sure, false, 'CONTROL: before the choice, Linux is not sure');
   assert.deepEqual(pl.setChoice('pt-BR'), { ok: true });
   assert.deepEqual(JSON.parse(fs.readFileSync(pl.CHOICE_FILE, 'utf8')), { choice: 'pt-BR' });
-  assert.deepEqual(pl.read(), { tag: 'pt-BR', sure: true, from: 'settings' }, 'setChoice did not drop the cached read');
+  assert.deepEqual(pl.read(), { tag: 'pt-BR', sure: true, from: 'settings', via: 'settings' }, 'setChoice did not drop the cached read');
   pl._resetForTests(SPANISH_MAC);
   pl.setChoice('en');
-  assert.deepEqual(pl.read(), { tag: 'en', sure: true, from: 'settings' }, 'the Mac\'s Spanish beat the person\'s English');
+  assert.deepEqual(pl.read(), { tag: 'en', sure: true, from: 'settings', via: 'settings' }, 'the Mac\'s Spanish beat the person\'s English');
   pl.setChoice('auto');
-  assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer' }, 'Automatic did not go back to the Mac');
+  assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer', via: 'mac-languages' }, 'Automatic did not go back to the Mac');
   clearChoice();
 });
 
@@ -252,7 +252,7 @@ test('#5080 review 4: a choice saved by anything but setChoice is not hidden beh
   assert.equal(pl.read().tag, 'es-MX', 'CONTROL: a sure Mac read, cached');
   fs.mkdirSync(path.dirname(pl.CHOICE_FILE), { recursive: true });
   fs.writeFileSync(pl.CHOICE_FILE, JSON.stringify({ choice: 'pt-BR' }));   // a restore, or a second board, not the route
-  assert.deepEqual(pl.read(), { tag: 'pt-BR', sure: true, from: 'settings' });
+  assert.deepEqual(pl.read(), { tag: 'pt-BR', sure: true, from: 'settings', via: 'settings' });
   clearChoice();
   assert.equal(pl.read().tag, 'es-MX', 'back to Automatic was hidden behind the cache');
   pl._resetForTests();
