@@ -45,7 +45,7 @@ test('past MAX_PENDING the oldest go and are counted', () => {
   assert.equal(got.notices.length, fn.MAX_PENDING);
   assert.equal(got.notices[0].text, 'n3');
   assert.equal(got.dropped, 3);
-  assert.match(fn.contextText(got), /3 older notices were not kept; the project room has them\./);
+  assert.match(fn.contextText(got), /3 older notices were not kept; the project room has the ones about files you were the first seen changing\./);
 });
 
 test('a notice older than KEEP_MS is not handed over, by take or handOver', () => {

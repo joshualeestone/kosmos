@@ -14,6 +14,8 @@
  *
  * kosmos#7989: it also keeps each file's owner (the first agent seen about to change it) and, when another agent is
  * about to change it, writes a notice in the project's room for the agents (ownerNotice), throttled under NOTICES_KEY.
+ * kosmos#10700: the last agent seen changing it, when that is not the owner, is told too, in its own queue only
+ * (lastWriterNotice).
  *
  * One small JSON file per project under the store. Never throws.
  */
@@ -35,6 +37,9 @@ const NOTICE_EVERY_MS = 60 * 60 * 1000;
    where agents edit each other's files all day gets up to this many each hour). Past it, one note says further notices
    are held back. */
 const NOTICE_ROOM_MAX = 6;
+/* kosmos#10700: at most this many last-writer notices per project per NOTICE_EVERY_MS, counted apart from the room's, so
+   neither takes the other's place. Past it nothing is said: these are quiet lines, with no room note to hold back. */
+const LAST_NOTICE_MAX = 12;
 /* kosmos#7989: a session name as Kosmos makes one (create.js NAME_RE is this shape; at most 32 long); a name read back from
    the record that is not this shape gets no notice. */
 const SESSION_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -231,7 +236,25 @@ function noteWrite(file, who, { now = Date.now(), projects, after = false, statO
         }
       }
     }
-    if (Object.keys(book).length || held) rec[NOTICES_KEY] = { at: new Date(now).toISOString(), by: book, ...(held ? { held } : {}) }; else delete rec[NOTICES_KEY];
+    /* kosmos#10700: the last agent seen changing the file, when it is neither this writer nor the owner, is told too: it
+       may be the one who keeps the file now (it took the file over, or the record is older than `first`). Said to that
+       agent alone (lastWriterNotice), under the owner notice's own rules: a member, a session name, at most once per
+       writer and last writer per NOTICE_EVERY_MS. `first` does not move. */
+    const last = prev && typeof prev.agent === 'string' ? prev.agent : null;
+    const lastBook = rec[NOTICES_KEY] && typeof rec[NOTICES_KEY] === 'object' && rec[NOTICES_KEY].last && typeof rec[NOTICES_KEY].last === 'object'
+      ? { ...rec[NOTICES_KEY].last } : {};
+    for (const k of Object.keys(lastBook)) { const ago = now - Date.parse(lastBook[k]); if (!(ago >= 0 && ago < NOTICE_EVERY_MS)) delete lastBook[k]; }
+    let lastNotice = null;
+    if (last && last !== who && last !== first && SESSION_NAME_RE.test(last) && SESSION_NAME_RE.test(who)) {
+      const pair = who + '\u0000' + last;
+      if (!lastBook[pair] && Object.keys(lastBook).length < LAST_NOTICE_MAX && onProject(at.projectId, last, now)) {
+        lastNotice = { name: at.name, last, writer: who, file: abs };
+        lastBook[pair] = new Date(now).toISOString();
+      }
+    }
+    if (Object.keys(book).length || held || Object.keys(lastBook).length) {
+      rec[NOTICES_KEY] = { at: new Date(now).toISOString(), by: book, ...(held ? { held } : {}), ...(Object.keys(lastBook).length ? { last: lastBook } : {}) };
+    } else delete rec[NOTICES_KEY];
     rec[at.name] = entry;
     const kept = Object.entries(rec)
       .filter(([, v]) => v && typeof v === 'object' && now - Date.parse(v.at) <= KEEP_MS)
@@ -240,6 +263,7 @@ function noteWrite(file, who, { now = Date.now(), projects, after = false, statO
     fs.mkdirSync(dir(), { recursive: true });
     require('./securewrite').writeSecret(fileFor(at.projectId), JSON.stringify(Object.fromEntries(kept)), 0o600, { atomicOnly: true });
     if (notice) ownerNotice(notice);
+    if (lastNotice) lastWriterNotice(lastNotice);
     return true;
   } catch { return false; }
 }
@@ -380,6 +404,12 @@ function ownerNoticeText({ name, owner, writer }) {
     + 'A notice, not a lock: ' + owner + ', read it again before you build on what you last saw in it. For the next hour, '
     + 'Kosmos will not post a separate notice for each other file ' + writer + ' changes that you were the first seen changing.';
 }
+/* kosmos#10700: the same, for the last agent seen changing the file when it is not the owner. */
+function lastWriterNoticeText({ name, last, writer }) {
+  return writer + ' was about to change ' + quotedName(name) + ' (' + last + ' was the last agent seen changing it here before that). '
+    + 'A notice, not a lock: ' + last + ', read it again before you build on what you last saw in it. For the next hour, '
+    + 'Kosmos will not send a separate notice for each other file ' + writer + ' changes that you were the last seen changing.';
+}
 /* kosmos#8235: the room's copy also says when the owner gets its own, so a check made just after the change does not
    read as the notice never arriving. Not in the owner's copy, which is that delivery. It names what delivers it
    (Kosmos's report hook in Claude Code; other runners keep only the room note, engine/filenotices.js) and speaks to
@@ -422,6 +452,12 @@ function ownerNotice(n) {
   if (!n.heldBack) {
     try { require('./filenotices').queue(n.owner, ownerNoticeText(n), { file: n.file || null }); } catch { /* the write stands */ }
   }
+}
+
+/* kosmos#10700: kept for the last writer itself, as the owner's copy is, with no note in the room: one quiet line. So an
+   agent on a runner without Kosmos's Claude Code hook sees it only with `kosmos file-notices`. Best-effort. */
+function lastWriterNotice(n) {
+  try { require('./filenotices').queue(n.last, lastWriterNoticeText(n), { file: n.file || null }); } catch { /* the write stands */ }
 }
 
 /* The agent that made the change at `modifiedIso`, from its record, or null. */
@@ -582,6 +618,6 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
   } catch { return { ok: false, because: 'unreadable' }; }
 }
 
-module.exports = { AFTER_WRITE_MAX_MS, about, owned /* kosmos#9843 */, lookBefore /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
+module.exports = { AFTER_WRITE_MAX_MS, about, owned /* kosmos#9843 */, lookBefore /* kosmos#9843 */, noteWrite, writerOf, annotate, fileFor, resetForTests, ownerNoticeText, roomNoticeText /* kosmos#8235 */, lastWriterNoticeText, LAST_NOTICE_MAX /* kosmos#10700 */, HELD_BACK_TEXT, WRITE_WINDOW_MS, SLACK_MS, KEEP_MS, NOTICE_EVERY_MS, NOTICE_ROOM_MAX,
   recentOther, recentOtherText, recentOtherHook, RECENT_OTHER_MS /* kosmos#9950 */,
   recentBeside, recentBesideText, recentBesideHook /* kosmos#10629 */ };

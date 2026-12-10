@@ -5409,7 +5409,7 @@ cmd_report_show() {
 }
 
 # kosmos#7989 slice 3: take the file-owner notices Kosmos kept for you (another agent changed a project file you were the
-# first seen changing). Run by hand it clears them. --hook is what Kosmos's Claude Code hook runs on UserPromptSubmit: it
+# first, or the latest, seen changing). Run by hand it clears them. --hook is what Kosmos's Claude Code hook runs on UserPromptSubmit: it
 # prints the hook's JSON only when there is something to say (a notice, or a count of ones not kept), nothing otherwise, and always exits 0, with a 1 s cap, so a board
 # that is down or slow cannot hold up a turn for long or show anything to the person. With an agent token it sends only
 # that (the route takes it on loopback), so it does not start node to read the board token on every turn.
@@ -7505,7 +7505,7 @@ if [ "$_kosmos_help" = 1 ]; then
       exit 0 ;;
     file-notices)
       # kosmos#7989: not with the read-only group either. Run bare, it takes (clears) your notices.
-      printf 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first seen changing; run by hand, this clears them; Kosmos'"'"'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos'"'"'s own hook runs; --ack-file: where it keeps the ids it was handed)\n'
+      printf 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first, or the latest, seen changing; run by hand, this clears them; Kosmos'"'"'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos'"'"'s own hook runs; --ack-file: where it keeps the ids it was handed)\n'
       exit 0 ;;
     attachments)
       # kosmos#9836: it reads the board and changes nothing, but it takes no argument, so --help says it here.
