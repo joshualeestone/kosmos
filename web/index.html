@@ -1604,7 +1604,8 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
   :root:not([data-theme="light"]) .wn-badge .on-light { display: none; }
   :root:not([data-theme="light"]) .wn-badge .on-dark { display: inline; }
 }
-@media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-badge { margin-left: 52px; } }
+/* A narrow window: the badge takes its own row, under the words (52px = the icon and its gap). */
+@media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-badge { flex: 0 0 calc(100% - 52px); margin-left: 52px; } }
 /* ⚠️ THE `.dbox` HALVES ARE NOT DECORATION, and the button they save is the one
    Josh named. `#d-send` (Send, on an agent) is a `.btn.uprime` INSIDE a `.dbox`,
    and the dialog skin above sets both a transparent fill (`.dbox .btn`, 0-2-0)
