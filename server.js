@@ -1940,9 +1940,15 @@ async function nudgeDigestPass() {
       took: () => { const t = Date.now(); let i = nudgeDigestSent.length; while (i > 0 && nudgeDigestSent[i - 1] > t) i -= 1; nudgeDigestSent.splice(i, 0, t); },
       deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
       idleSince: NUDGE_DIGEST_IDLE,
-      // Review 5: the reply sender recorded those comments as told when it handed them over; a replies kind the digest
-      // drops clears that record, so the sender names them again at its next line.
-      dropped: (s, kinds) => { if (kinds.includes('replies')) require('./engine/replynudge').writeNudged(store.ROOT, s, new Set()); },
+      // Review 5, 6: the reply sender recorded those comments as told when it handed them over; a replies kind the digest
+      // drops gives exactly those ids back, so the sender names them again at its next line and nothing else.
+      dropped: (s, items) => {
+        const ids = new Set(items.filter((i) => i.kind === 'replies').flatMap((i) => (Array.isArray(i.ids) ? i.ids : [])));
+        if (!ids.size) return;
+        const rn = require('./engine/replynudge');
+        const told = rn.readNudged(store.ROOT, s);
+        if (told instanceof Set) rn.writeNudged(store.ROOT, s, new Set([...told].filter((x) => !ids.has(x))));   // only these
+      },
       now: Date.now(),
     });
     for (const d of done) {
