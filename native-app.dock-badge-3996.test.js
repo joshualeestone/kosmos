@@ -114,3 +114,16 @@ test('#3996: the board serves the one number the badge shows', () => {
   // #4025: behind the Settings switch (null when off); the served value is pinned by server.test.js '#4025'.
   assert.match(server, /counts\.waiting = waitingBadgeOn\(badgeSettings\) \? waitingTotal\(counts, rows\) : null;/);
 });
+
+test('kosmos#10069: what the Dock carries is written to macOS\'s log once per change, in fixed words and the count', () => {
+  const show = body('private func showBadge(');
+  const set = show.indexOf('NSApp.dockTile.badgeLabel = next');
+  const said = show.indexOf('logToSystem("dock badge: " + state)');
+  assert.ok(set > -1 && said > set, 'the state is not logged after the label is set');
+  assert.match(show, /let state = Self\.badgeStateWords\(label: label, allowed: allowed\)/, 'the logged state is not built from the label and the setting');
+  assert.match(show, /if state != self\.badgeStateLogged \{ self\.badgeStateLogged = state; logToSystem/, 'it is not logged once per change');
+  const words = body('static func badgeStateWords(');
+  assert.match(words, /label == "999\+" \|\| \(!label\.isEmpty && label\.allSatisfy\(\{ \$0\.isASCII && \$0\.isNumber \}\)\)/, 'a label that is not a count could reach the log');
+  // The rows that drive it run at bundle build (--kosmos-app-badge-selftest).
+  assert.match(SRC, /state\("3", false, "hidden, 3 waiting \(badges are off for Kosmos in System Settings\)"/, 'the selftest has no row for a badge hidden by the setting');
+});
