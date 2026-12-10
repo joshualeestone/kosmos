@@ -163,7 +163,7 @@ test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted 
   assert.match(rd.tellText(item, NOW, ADA), new RegExp(', but ' + REX + ' posted '), 'control: another holder is told the name');
   const self = fixture({ repeatReviewer: REX });
   const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + self.id + ' ' + self.n + '\\.'));
+  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + self.id + ' ' + self.n + ' --note "the run was m\\d+"\\.'));
   const other = fixture();
   const [theirs] = mt.owed(only(other.id), NOW, [post(other.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it before tomorrow at 9am with kosmos task ran ' + other.id + ' ' + other.n + '\\.'));
@@ -302,4 +302,48 @@ test('#10696 review 4: each line ends the command\'s sentence, puts earlier runs
   const many = fixture({ lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
   const [three] = mt.owed(only(many.id), NOW, [post(many.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.match(mt.tellText(three, (s) => s, NOW), /", has no run recorded for 3 runs, the latest due today at 9:30am\. /, 'control: several runs are counted');
+});
+
+/* Review 5 fixes. */
+test('#10696 review 5: through the sweep: the poster reads "you posted", another holder the roster name; control: no post', () => {
+  const ago = iso(NOW - 27 * 86400000);
+  const two = fixture({ repeatReviewer: null, repeatReviewerSetAt: null,
+    parts: [{ n: 1, sentence: 'Community feed check', who: REX, createdAt: ago }, { n: 2, sentence: 'Community feed check', who: ADA, createdAt: ago }] });
+  const p = post(two.id, REX, at(2026, 11, 16, 9, 40));
+  const settled = new Map([[ADA, { since: NOW - 120000, at: NOW - 60000 }], [REX, { since: NOW - 120000, at: NOW - 60000 }]]);
+  const sweep = (items) => {
+    const sent = [];
+    rd.sweep({ projects: only(two.id), items, roster: BASE, now: NOW, prompterOn: false, allowed: true, limit: { on: false }, sent: [], book: new Map(),
+      idleSeen: new Map(settled), DELIVERY: { PLACED: 'placed', UNCONFIRMED: 'unconfirmed' }, mark: () => {},
+      nameOf: (s) => (s === REX ? 'Rex' : s === ADA ? 'Ada' : s),
+      deliver: (s, text) => { sent.push({ s, text }); return { state: 'placed' }; } });
+    return sent;
+  };
+  const got = sweep(rd.owed(only(two.id), NOW, [p]));
+  assert.equal(got.length, 1, 'one holder per slot');
+  assert.match(got[0].text, got[0].s === REX ? /, but you posted / : /, but Rex posted /, 'the picked holder and the nameOf reach the line');
+  assert.doesNotMatch(got[0].text, new RegExp(REX + ' posted'), 'never the raw session name');
+  const plainSent = sweep(rd.owed(only(two.id), NOW, []));
+  assert.match(plainSent[0].text, /has not been reported/, 'control: no post, the old line');
+});
+
+test('#10696 review 5: the server gives the due-run sweep the roster names (nameOf), as the missed-run sweep has them', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const tick = src.slice(src.indexOf('const repeatDueTick = setInterval('), src.indexOf('if (repeatDueTick && typeof repeatDueTick.unref'));
+  assert.ok(tick.length > 100, 'the tick is found');
+  assert.match(tick, /repeatdue\.sweep\(\{[\s\S]*nameOf: \(sn\) =>/);
+});
+
+test('#10696 review 5: a post whose id is not the board\'s shape is never offered; control: an m-number is', () => {
+  const { id, n } = fixture();
+  const t = taskOf(id, n);
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 16, 9, 40), { id: 'm1"; rm -rf x' })], NOW), null);
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 16, 9, 40), { id: 'm77' })], NOW).id, 'm77', 'control');
+});
+
+test('#10696 review 5: kosmos task show labels the runs "Not recorded" beside the question; control: "Missed" without it', () => {
+  const tasklist = require('../engine/tasklist');
+  const row = { number: 4, sentence: 'Daily', projectId: 'p', isClosed: false, repeatWords: 'every day at 9am', repeatMissedLine: 'the run due today at 9am is not recorded.' };
+  assert.match(tasklist.showLines({ tasks: [{ ...row, repeatRunPostWords: 'rex posted m42 in the room today at 9:10am: was that the run?' }] }, 4, 'p').lines.join('\n'), /Not recorded: /);
+  assert.match(tasklist.showLines({ tasks: [{ ...row, repeatMissedLine: 'the run due today at 9am did not happen.' }] }, 4, 'p').lines.join('\n'), /Missed: /);
 });

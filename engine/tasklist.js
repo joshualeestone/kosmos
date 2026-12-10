@@ -477,7 +477,8 @@ function showLines(body, num, project) {
   }
   if (!x.isClosed && x.repeatWords) field('Repeats', one(x.repeatWords) + (x.repeatNextWords ? ', next ' + one(x.repeatNextWords) : ''));
   // kosmos#9655: the runs that did not happen, said from the last run (taskrepeat.missedLine). Only here: the page keeps its own count line.
-  if (!x.isClosed && typeof x.repeatMissedLine === 'string' && x.repeatMissedLine) field('Missed', one(x.repeatMissedLine));
+  // kosmos#10696 review 5: beside the question whether a post was the run, the runs are "not recorded", not "missed".
+  if (!x.isClosed && typeof x.repeatMissedLine === 'string' && x.repeatMissedLine) field(typeof x.repeatRunPostWords === 'string' && x.repeatRunPostWords ? 'Not recorded' : 'Missed', one(x.repeatMissedLine));
   // kosmos#10696: a holder's room post in the missed run's window (was it the run?), and a title naming another weekday.
   if (!x.isClosed && typeof x.repeatRunPostWords === 'string' && x.repeatRunPostWords) field('Was it run?', one(x.repeatRunPostWords));
   if (!x.isClosed && typeof x.repeatTitleClash === 'string' && x.repeatTitleClash) field('Check the day', one(x.repeatTitleClash));

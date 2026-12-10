@@ -42,6 +42,8 @@ nudges. That needs its own reading, and Renet's #10697 is changing markBuilt now
 - Part 1 looks only at the task's own project room and only at holders' posts. A post elsewhere, or by the person,
   is not looked for.
 - Not on iPhone in this PR: TasksLogic.swift keeps its "Missed" line (an iPhone UI turn of its own).
+- The page row stays red while a run is not recorded, even with the question: someone still has to answer it
+  (record the run, or run it). Only the words change.
 - Not on a title edit: the title-day words show on the page after an edit, but nothing is printed at edit time.
 
 ## Tests (each with a control that must not trigger)
