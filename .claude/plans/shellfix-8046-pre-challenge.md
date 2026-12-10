@@ -31,9 +31,10 @@ The loop reviewed origin/main...android-shell-8046 (android/ and .github/workflo
 - Iteration 8: sonnet. Self-generated 1 (#105). One BLOCKER (branches compiled alone, not merged), fixed.
 - Iteration 9: opus. No BLOCKER.
 
-## Ledger (per iteration, as kept during the loop)
+### Final Ledger (per iteration, as kept during the loop)
 
 
+#### Iteration 1 (opus x5)
 Reviewed tree: iteration 1 = android-shell-8046 dc8aaab729. Later iterations = shellfix-8046 (+ signout-8046 when built).
 Each iteration = 5 blind reviewers in parallel, one per slice (slices.txt), same model; models alternate.
 
@@ -57,7 +58,7 @@ Each iteration = 5 blind reviewers in parallel, one per slice (slices.txt), same
 Iteration 1: opus x5. New: 0 BLOCKER, 13 WARNING, 1 CONVENTION. Self-generated: 0.
 NITs iter 1: RoomsPoller postRequest notConnected wording; double blank lines BoardHttp/AllowList; BoardLogic precedence brackets; save apply (fixed); cleanMessage surrogate split; raw invisible chars in SignIn.kt; AllowListPreview in release; ChatScreen blocked not keyed on session; duplicate import; setLastModified guard; intent selector/flags (fixed); subframe not enforced; evidence READMEs name internal agents / Mortals; ui-test-manifest in debug; LinkPreview ASCII-only URL_CHARS; isBoardPath refuses '..'; ChatMarkdown cache cost; olderPage public.
 
-## Iteration 2 (sonnet x5, on shellfix-8046 b61580d433)
+#### Iteration 2 (sonnet x5, on shellfix-8046 b61580d433)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 15 | 2 | WARNING | board/LinkPreview.kt:50,119,126 | BRANCH | isBoardPath refuses ".." in the encoded picture address | FIXED | isImagePath (encoded value charset), LinkPreviewTest dot-pair case |
@@ -79,7 +80,7 @@ NITs iter 1: RoomsPoller postRequest notConnected wording; double blank lines Bo
 | 31 | 2 | CONVENTION | test/.../chat | BRANCH | test package split | DEFERRED | NIT-grade, moving files gives no behaviour |
 Iteration 2: new 1 BLOCKER-free; NEW: 12 WARNING + 2 CONVENTION (after dedup 3 duplicates). Self-generated: 0. NITs noted: REFUSED clears startedFor, percentDecode, invisible chars, keyNotKept wording, load sleep on main, BoardJson StackOverflowError, AgentsScreen stale header, rooms draft on rotation, ChatFileOpener cancelled-scope LOADING, SideEffect for foreground, LocalClipboardManager, ChatScreen size, markdown link text, ChatLogic regex test, RTL override in card names, KB rounding, tab semantics, evidence naming, handOff log, singleTop.
 
-## Iteration 3 (opus x5, on local merge shell + shellfix 6dc84456a9 + bridge e03f46d9c6 + signout 3baeda20ce)
+#### Iteration 3 (opus x5, on local merge shell + shellfix 6dc84456a9 + bridge e03f46d9c6 + signout 3baeda20ce)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 32 | 3 | WARNING | MainActivity.kt:443 | BRANCH (signout) | start scripts not re-armed on a page sign-in as another account | FIXED | signout edb0cdbc4e, LaunchedEffect(session) + SessionScriptsWiringTest |
@@ -97,7 +98,7 @@ Iteration 2: new 1 BLOCKER-free; NEW: 12 WARNING + 2 CONVENTION (after dedup 3 d
 | 44 | 3 | WARNING | rooms/RoomsHost.kt:35 | BRANCH | rooms poller and posts lost on rotation | FIXED | b7522d9c03 RoomsPollers + test, plan corrected |
 Iteration 3: NEW 9 WARNING (1 rejected by measurement) + 3 CONVENTION. Self-generated: 0. No BLOCKER.
 
-## Iteration 4 (sonnet x5, on local merge shellfix b7522d9c03 + signout 70aa365462)
+#### Iteration 4 (sonnet x5, on local merge shellfix b7522d9c03 + signout 70aa365462)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 45 | 4 | WARNING | chat/ChatHost.kt:109 | BRANCH | ChatOpeners untested (ChatPollers half was wrong: it has ChatPollersTest) | FIXED | 4d14c5ff7a ChatOpenersTest (3 tests) |
@@ -120,7 +121,7 @@ Iteration 3: NEW 9 WARNING (1 rejected by measurement) + 3 CONVENTION. Self-gene
 Iteration 4: NEW 13 WARNING + 3 CONVENTION, 1 validation BLOCKER from 6.0 (validation of the shell head dc8aaab729). Self-generated: 1 (#51) + 1 validation (#61). No reviewer BLOCKER.
 NITs iter 4: seenRequest empty POST body, picture bytes cap, AllowList non-atomic write, tryReceive discard, findHostActivity duplicate, openScope comment, openUri swallowed, fileWord regex alloc, stacked KDoc isImagePath, seen() 401 settled, SignInFlight handler, percentDecode surrogate, main-thread keystore sleep, REFUSED retry, release minify comment, allowContentAccess, KosmosLauncherActivity exported, isOurs breadth.
 
-## Iteration 5 (opus x5, on local merge shellfix 11cad4b1cf + signout d341894ebf)
+#### Iteration 5 (opus x5, on local merge shellfix 11cad4b1cf + signout d341894ebf)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 62 | 5 | WARNING | board/ChatLogic.kt:104 | BRANCH | notUpdatingLine untested | FIXED | 8d51f155c3 test, 4 branches |
@@ -139,7 +140,7 @@ NITs iter 4: seenRequest empty POST body, picture bytes cap, AllowList non-atomi
 Iteration 5: NEW 10 WARNING + 1 CONVENTION (3 CONVENTION + 1 WARNING duplicates). Self-generated: 1 (#69). No BLOCKER.
 NITs iter 5: macHeaders https guard placement, hostOf port range, URL trailing ] vs ', long KDoc line, UI-saved tokens (again), raw invisible chars in SignIn.kt, notification id hash collision, framework ExifInterface, cookie read x3, forgetAll .gone churn, Log.w full exception, duplicate import ChatScreen, pollers held for process, ChatScreen size, picture() unguarded, Page.partial dead, macHeaders json param, int() BigInteger, postRequest null reason, Opens the chat wording, PushTapProof commit on main, SweepDots label, kotlinOptions deprecated, android.yml comment drift.
 
-## Iteration 6 (sonnet x5, on local merge shellfix 8d51f155c3 + signout d341894ebf)
+#### Iteration 6 (sonnet x5, on local merge shellfix 8d51f155c3 + signout d341894ebf)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 75 | 6 | CONVENTION | board/LinkPreview.kt:115 | BRANCH | imageRequest KDoc stacked on isImagePath | FIXED | 3ee066d910 |
@@ -159,7 +160,7 @@ NITs iter 5: macHeaders https guard placement, hostOf port range, URL trailing ]
 | 89 | 6 | CONVENTION | AndroidManifest.xml:25 | BRANCH | comment overclaims device verification | FIXED | 3ee066d910 |
 Iteration 6: NEW 7 WARNING + 6 CONVENTION (1 rejected by measurement, 3 duplicate/deferred). Self-generated: 1 (#81). No BLOCKER.
 
-## Iteration 7 (opus x5, on local merge shellfix 3ee066d910 + signout d8cf3ec678)
+#### Iteration 7 (opus x5, on local merge shellfix 3ee066d910 + signout d8cf3ec678)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 90 | 7 | BLOCKER | board/RoomsLogic.kt:806 | BRANCH | Rooms.flat Regex("(?U)\\s+") is a syntax error on Android ICU; reached when the person's own post settles | FIXED | 38143d4f39 Chat.sameWords |
@@ -185,7 +186,7 @@ Iteration 7: NEW 1 BLOCKER (fixed), 10 WARNING, 4 CONVENTION. Self-generated: 1 
 - Past round 8 only while a NEW BLOCKER from round 8 is open; else converged: false citing Splinter's cap. No extra round to converge.
 - Order: Gradle green, device check, then side PRs shellfix, bridge, signout to Liu one at a time.
 
-## Iteration 8 (sonnet x5, on local merge shellfix 38143d4f39 + signout 0e9c1def39)
+#### Iteration 8 (sonnet x5, on local merge shellfix 38143d4f39 + signout 0e9c1def39)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 105 | 8 | BLOCKER | push/FirebasePush.kt:96 | SELF (shellfix b61580d433 iter 1 x signout 0e9c1def39 iter 7) | tokenChanged references startedFor that iter 7 moved into PushLifecycle: the combined tree does not compile (each branch alone did) | FIXED | signout fb10a06e46 (now 4bad528ffa) PushLifecycle.retryNext + test; branches restacked shellfix <- bridge <- signout so each Gradle run builds what merges |
@@ -204,7 +205,7 @@ Iteration 7: NEW 1 BLOCKER (fixed), 10 WARNING, 4 CONVENTION. Self-generated: 1 
 NITs iter 8 kept: ChatOpeners in composition; dead-scope silent no-op; @MainThread; LocalClipboardManager deprecation; ChatScreen size; UrlBoardNet more cases; AllowList plain writes; skip lag; isoDate Feb 30; RoomsPoller state placement (CONVENTION, deferred as style); tap-agent evidence host (on main); NEW_WINDOW unused; ChatFiles bidi display name; sizeText rounding; parseRows doc; fileWord regex hoist; seen() 4xx; AppSession thread; notificationId hash.
 Iteration 8: NEW 1 BLOCKER (fixed), 6 WARNING, 2 CONVENTION. Self-generated: 1 (#105). Per Liu m9440, a BLOCKER raised in round 8 -> round 9 reviews its fix.
 
-## Iteration 9 (opus x5, on signout edb705dea7 = shellfix 344d94b535 + bridge 5167d17b25 + signout; run because round 8 raised a BLOCKER, Liu m9440)
+#### Iteration 9 (opus x5, on signout edb705dea7 = shellfix 344d94b535 + bridge 5167d17b25 + signout; run because round 8 raised a BLOCKER, Liu m9440)
 | # | Iter | Cat | File:Line | Origin | Description | Status | Resolution |
 |---|---|---|---|---|---|---|---|
 | 118 | 9 | WARNING | rooms/RoomsHost.kt:224-233 | BRANCH | read loops not keyed on poller: a session change leaves them on the old poller | FIXED (after last review) | shellfix 0e4a7ff401 |
