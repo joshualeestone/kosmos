@@ -1947,7 +1947,7 @@ enum Board {
         // stay links; the words stay as text.
         let hidden = out.runs.compactMap { run in run.link.flatMap { isWebLink($0) ? nil : run.range } }
         for range in hidden { out[range].link = nil }
-        // kosmos#10659: a pipe at a table cell's edge (followed by a space, a line's end, the text's end or another pipe) is
+        // kosmos#10659: a pipe at a table cell's edge (its run of pipes followed by a space, a line's end or the text's end) is
         // not part of an address; one inside an address ("family=Roboto|Open+Sans") is, and keeps main's reading.
         // Foundation's Markdown links some bare addresses itself (one with a path or query), and takes an edge pipe in:
         // "|https://b.example/p?q=1|" gave https://b.example/p?q=1%7C (measured on main). Such a link, whose words are its
@@ -1974,12 +1974,13 @@ enum Board {
         // space. One UTF-16 unit for one, so every range it gives is the same range in `plain`.
         var scan = plain
         if plain.unicodeScalars.contains("|") {
-            let scalars = Array(plain.unicodeScalars)
-            scan = String(String.UnicodeScalarView(scalars.indices.map { i -> Unicode.Scalar in
-                guard scalars[i] == "|" else { return scalars[i] }
-                let edge = i + 1 == scalars.count || scalars[i + 1] == "|" || scalars[i + 1].properties.isWhitespace
-                return edge ? " " : "|"
-            }))
+            var scalars = Array(plain.unicodeScalars)
+            var edge = true   // whether the pipes from here on end at a space or the text's end
+            for i in scalars.indices.reversed() {
+                if scalars[i] != "|" { edge = scalars[i].properties.isWhitespace; continue }
+                if edge { scalars[i] = " " }
+            }
+            scan = String(String.UnicodeScalarView(scalars))
         }
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             for match in detector.matches(in: scan, range: NSRange(scan.startIndex..., in: scan)) {

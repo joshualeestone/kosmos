@@ -1583,6 +1583,8 @@ do {
     check(links("|www.a.example/p|") == ["http://www.a.example/p"], "a www. address the detector links keeps no edge pipe")
     check(links("go www.a.example/p|q now") == ["http://www.a.example/p%7Cq"], "a pipe inside an address only the detector links stays in it")
     check(links("see google.com/a|b") == ["http://google.com/a%7Cb"], "a pipe inside an address with no scheme stays in it")
+    check(links("see google.com/a||b now") == ["http://google.com/a%7C%7Cb"], "two pipes inside an address stay in it")
+    check(links("| x |https://a.example||") == ["https://a.example"], "an address before a run of edge pipes is a link")
     check(links("[site|](https://b.example/a%7C)") == ["https://b.example/a%7C"], "a Markdown link with words of its own keeps its address")
     check(links("<https://a.example/p|q>") == ["https://a.example/p%7Cq"], "an autolink with a pipe inside keeps it")
     check(links("[https://a.example/p|q](https://a.example/p%7Cq)") == ["https://a.example/p%7Cq"],
