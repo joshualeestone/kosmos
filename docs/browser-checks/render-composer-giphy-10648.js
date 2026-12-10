@@ -293,6 +293,15 @@ function chk(ok, label, extra) {
     badPic = '';
     await p.click('.gif-preview [data-gif="cancel"]');
 
+    // Words the search would refuse: the box keeps the whole message and no preview opens.
+    const long = '/giphy ' + 'so many words here '.repeat(4);
+    await p.fill('#pj-post', long);
+    await p.click('#pj-post-go');
+    await p.waitForTimeout(300);
+    const kept = await p.evaluate(() => ({ box: document.getElementById('pj-post').value, msg: document.getElementById('pj-room-msg').textContent, open: !!document.querySelector('.gif-preview') }));
+    chk(kept.box === long && !kept.open && /50 characters or fewer/.test(kept.msg), 'a /giphy message too long to search stays in the box, with a sentence, and opens nothing', JSON.stringify(kept));
+    await p.fill('#pj-post', '');
+
     // No result at all: Shuffle is off, so it cannot ask the same empty search again.
     await p.fill('#pj-post', '/giphy nothing');
     await p.click('#pj-post-go');

@@ -49664,6 +49664,7 @@ function gifPreviewsKeep(key) {
   const kind = key.slice(0, key.indexOf(':') + 1);
   for (const k of [...GIF_PREVIEWS.keys()]) if (k !== key && k.startsWith(kind)) gifPreviewClose(k);
 }
+const GIF_MAX_WORDS = 50;   // engine/gifs.js MAX_QUERY_CHARS: longer words are refused before the box is cleared
 const GIF_MAX_OFFSET = 49;   // engine/gifs.js MAX_OFFSET: Shuffle starts again from the first result past it
 /* Open (or replace) the preview for `key` above `input`'s composer and search. `scope`/`owner` name where Send copies
    the GIF; `send(attachmentId, text)` posts it the composer's own way. `blocked()` names a send already in flight (the
@@ -49800,6 +49801,8 @@ function gifIntercept(key, input, scope, owner, text, msgEl, send, blocked, curr
   const cmd = gifCommandOf(text);
   if (!cmd) return false;
   if (!cmd.words) { if (msgEl) msgEl.textContent = 'Type some words after /giphy, like /giphy high five.'; return true; }
+  // Words the search would refuse keep the box as it is, so a long message that starts with /giphy is never lost.
+  if (cmd.words.length > GIF_MAX_WORDS) { if (msgEl) msgEl.textContent = 'Keep the words after /giphy to ' + GIF_MAX_WORDS + ' characters or fewer.'; return true; }
   // Where the preview goes is checked before the box is cleared, so the command is never lost with nothing opened.
   const place = input && (input.closest('.composerbox') || input.parentElement);
   if (!place || !place.parentNode) { if (msgEl) msgEl.textContent = 'The GIF preview could not open here.'; return true; }
