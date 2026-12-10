@@ -1033,8 +1033,11 @@ async function main(io) {
     try {
       const st = fs.statSync(off);
       const [session, why] = String(fs.readFileSync(off, 'utf8')).split('\n');
-      fs.writeFileSync(off, [session || '', why || '', new Date().toISOString()].join('\n'));
-      fs.utimesSync(off, st.atime, st.mtime);
+      // Written beside it and renamed over it, with the mark's time already set, so no reader sees it half written.
+      const tmp = off + '.' + process.pid + '.tmp';
+      fs.writeFileSync(tmp, [session || '', why || '', new Date().toISOString()].join('\n'));
+      fs.utimesSync(tmp, st.atime, st.mtime);
+      fs.renameSync(tmp, off);
     } catch { /* no mark: nothing to note */ }
   }
   if (event === 'UserPromptSubmit') {
