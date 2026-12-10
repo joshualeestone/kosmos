@@ -428,9 +428,12 @@ _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FI
 #   by someone else does not count), touched before each try, and kept in the checkout's git dir with the last log;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
 #   (git-remote-https, ssh), whose output goes to that log file, not a pipe, so nothing left behind can hold this script;
-# - git's own prompts are off (GIT_TERMINAL_PROMPT=0, credential.interactive=never, stdin /dev/null), and ssh runs
-#   with BatchMode when nothing else sets how git runs ssh. Not covered: a credential helper that opens a window
-#   (the macOS keychain asking to unlock) is not stopped; the bound ends the wait, and the window stays open.
+# - git's own terminal prompts are off (GIT_TERMINAL_PROMPT=0, credential.interactive=never where git knows it,
+#   stdin /dev/null), and ssh runs with BatchMode when nothing else sets how git runs ssh. Not covered, and ended only
+#   by the bound: a credential helper or askpass program that opens a window (the macOS keychain asking to unlock),
+#   and an ssh set up by core.sshCommand or GIT_SSH(_COMMAND) that asks about a host key;
+# - an INT, TERM or HUP while it runs kills git's group and then this script by the same signal, as before;
+# - git's words, when it fails, are shown with any user:password@ in a URL taken out.
 # A failure is said in one line and changes nothing else: the check goes on with the origin/main it already has.
 _qh_lib_fetch() {
   local secs=30 out="" gd log stamp age rc
@@ -452,15 +455,16 @@ _qh_lib_fetch() {
     my $s = shift; my $pid = fork; defined $pid or exit 126;
     if (!$pid) { setpgrp(0, 0); exec @ARGV; exit 127 }
     setpgrp($pid, $pid);
-    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { kill "KILL", -$pid; exit 130 };   # its group would outlive this script
-    $SIG{ALRM} = sub { kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid; waitpid($pid, 0); exit 124 };
-    alarm $s; waitpid($pid, 0); alarm 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$secs" \
+    my $reaped = 0;
+    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { kill "KILL", -$pid; $SIG{$_[0]} = "DEFAULT"; kill $_[0], $$; exit 128 };
+    $SIG{ALRM} = sub { return if $reaped; kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid; waitpid($pid, 0); exit 124 };
+    alarm $s; waitpid($pid, 0); $reaped = 1; alarm 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$secs" \
     env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES="$(_qh_libceil)" ${ssh_env[@]+"${ssh_env[@]}"} \
     git -C "$LIB_CHECKOUT" -c credential.interactive=never -c maintenance.auto=false -c gc.auto=0 \
-    fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main < /dev/null > "$log" 2>&1
+    fetch -q --no-tags --no-recurse-submodules origin +refs/heads/main:refs/remotes/origin/main < /dev/null > "$log" 2>&1
   rc=$?
   if [ "$rc" != 0 ]; then
-    out="$(tr '\n' ' ' < "$log" 2>/dev/null | cut -c1-160)"
+    out="$(tr '\n' ' ' < "$log" 2>/dev/null | sed -e 's#://[^/@ ]*@#://#g' | cut -c1-160)"
     if [ "$rc" = 124 ]; then out="cut off at the ${secs} s bound${out:+; $out}"; else out="git exit $rc${out:+; $out}"; fi
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not fetch origin/main ($out); comparing with the origin/main it already has (#10628)"
   fi
