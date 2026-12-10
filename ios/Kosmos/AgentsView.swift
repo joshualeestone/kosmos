@@ -465,8 +465,6 @@ struct AgentsView: View {
             ?? Board.Agent(session: target.session, name: target.name, role: nil, state: "idle", task: nil, needsYou: false)
     }
 
-    // kosmos#10691: the calm moment for the App Store rating ask: this list on screen with at least one agent, no chat open,
-    // live and not marked stale. What covers it (sign-in, the lock, setup, a call, the keyboard) ReviewAsker checks itself.
     // kosmos#10691: the board could not reach the computer, or Kosmos+ or the computer refused it.
     private var boardFailed: Bool {
         switch client.phase {
@@ -475,6 +473,8 @@ struct AgentsView: View {
         }
     }
 
+    // kosmos#10691: the calm moment for the App Store rating ask: this list on screen with at least one agent, no chat open,
+    // live and not marked stale. What covers it (sign-in, the lock, setup, a call, the keyboard) ReviewAsker checks itself.
     private func askForReview() {
         requestReview()
         #if DEBUG
