@@ -476,8 +476,9 @@ function runPostFor(t, projectId, slot, rows, now = Date.now()) {
   if (Number.isFinite(lastRun) && lastRun >= from) from = lastRun + 1;   // a post before the last run was that run's
   const ruleAt = Date.parse(t.repeatSetAt || '');
   if (Number.isFinite(ruleAt) && ruleAt > from) from = ruleAt;
+  /* Review 1: up to the next slot's early window, where a run answers that slot instead (answersEarly). */
   const next = nextAfter(t.repeat, slot);
-  const to = Number.isFinite(next) ? Math.min(now, next) : now;
+  const to = Number.isFinite(next) ? Math.min(now, next - earlyWindowFor(t.repeat) - 1) : now;
   let best = null;
   for (const r of rows) {
     if (!r || r.kind !== 'post' || r.project !== projectId || !who.has(r.from) || typeof r.id !== 'string') continue;
@@ -489,10 +490,11 @@ function runPostFor(t, projectId, slot, rows, now = Date.now()) {
   return best;
 }
 
-/* kosmos#10696 part 1: the words that ask, for every line that would say a run was missed. `nameOf` names the poster. */
-function runPostWords(post, now = Date.now(), nameOf = (s) => s) {
+/* kosmos#10696 part 1: the words that ask, for every line that would say a run was missed. `nameOf` names the poster;
+   review 1: `self`, the agent the line is typed to, reads "you posted" when it is the poster. */
+function runPostWords(post, now = Date.now(), nameOf = (s) => s, self = null) {
   if (!post) return '';
-  const name = require('./agentnudge').plainWords(nameOf(post.from), 60);
+  const name = self && post.from === self ? 'you' : require('./agentnudge').plainWords(nameOf(post.from), 60);
   const file = post.file ? ' with the file ' + require('./agentnudge').plainWords(post.file, 80) : '';
   return name + ' posted ' + post.id + file + ' in the room ' + whenWords(post.at, now) + ': was that the run?';
 }
@@ -500,6 +502,27 @@ function runPostWords(post, now = Date.now(), nameOf = (s) => s) {
 /* The room's posts for runPostFor, best effort: none when the log cannot be read (the line then says missed, as before). */
 function roomRows() {
   try { const got = require('./messages').record(); return got && got.ok && Array.isArray(got.rows) ? got.rows : []; } catch { return []; }
+}
+/* Review 1 (cost): the task list reads fieldsOf for every task on every poll, so the page's lookup walks only one
+   project's posts, grouped once per change of the log (its row count, last row and project stamps). */
+let ROOM_POSTS = null;
+function roomPostsOf(projectId) {
+  let got;
+  try { got = require('./messages').record(); } catch { return []; }
+  if (!got || !got.ok || !Array.isArray(got.rows)) return [];
+  const rows = got.rows;
+  const last = rows[rows.length - 1];
+  const key = rows.length + '\n' + (last ? String(last.id || '') + '@' + String(last.at || '') : '') + '\n' + String(got.stamp || '');
+  if (!ROOM_POSTS || ROOM_POSTS.key !== key) {
+    const map = new Map();
+    for (const r of rows) {
+      if (!r || r.kind !== 'post' || typeof r.project !== 'string') continue;
+      if (!map.has(r.project)) map.set(r.project, []);
+      map.get(r.project).push(r);
+    }
+    ROOM_POSTS = { key, map };
+  }
+  return ROOM_POSTS.map.get(projectId) || [];
 }
 
 /* kosmos#10696 part 2: a title that names a weekday the rule never runs on ("Monday report" repeating every Friday) is
@@ -543,7 +566,7 @@ function fieldsOf(t, now = Date.now()) {
   if (line) out.repeatMissedLine = line;
   /* kosmos#10696 part 1: a holder's post inside the missed run's window, asked about beside the line. */
   if (missed && typeof t.projectId === 'string') {
-    const post = runPostFor(t, t.projectId, missed.lastAt, roomRows(), now);
+    const post = runPostFor(t, t.projectId, missed.lastAt, roomPostsOf(t.projectId), now);
     /* The page names the agent as the board does (tskAgentName), so the parts go separately; repeatRunPostWords is the
        same question in session names, for a reader without the roster. */
     if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostFrom: post.from, repeatRunPostWhen: whenWords(post.at, now),
@@ -697,4 +720,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomRows, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomRows, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };

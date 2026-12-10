@@ -78,7 +78,10 @@ function tellText(item, nameOf = (s) => s, now = Date.now()) {
   return 'Kosmos: task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", missed ' + runs + '. '
     + (self ? 'You run it and review its results' : 'You review its results') + (owners.length ? '; ' + owners.join(' and ') + (owners.length > 1 ? ' run it' : ' runs it') + (self ? ' too' : '') : '') + '. '
     /* kosmos#10696 part 1: a holder's post inside the run's window may have been the run: ask, do not assert. */
-    + (item.post ? taskrepeat.runPostWords(item.post, now, (s) => nameOf(s)) + ' If it was, ask them to record it with kosmos task ran; if not, ' : '')
+    /* Review 1: the reviewer who posted it records it; anyone else asks the poster, with the whole command. */
+    + (item.post ? ((w) => w.charAt(0).toUpperCase() + w.slice(1))(taskrepeat.runPostWords(item.post, now, (s) => nameOf(s), item.reviewer))
+      + (item.post.from === item.reviewer ? ' If it was, record it with ' : ' If it was, ask them to record it with ')
+      + 'kosmos task ran ' + (/^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>') + ' ' + item.n + '; if not, ' : '')
     + (item.post ? 'check whether it ran and tell the person if something is wrong.' : 'Check whether it ran and tell the person if something is wrong.');
 }
 

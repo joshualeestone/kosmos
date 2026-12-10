@@ -109,13 +109,13 @@ function owed(projects, now = Date.now(), rows = undefined) {
 }
 
 /* The line a holder is sent: the task, the run that is due, and how to record it. */
-function tellText(item, now = Date.now()) {
+function tellText(item, now = Date.now(), to = null) {
   const id = /^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>';
   /* kosmos#10696 part 1: a post of a holder's inside the run's window may have been the run: ask before saying it was
      not done, and offer the one command that records it. */
   if (item.post) {
     return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '": '
-      + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now)
+      + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now, undefined, to)
       + ' If it was, record it with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '"; if not, run it now and record it the same way.';
   }
   return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", is due: '
@@ -215,7 +215,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item, now), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, tellText(item, now, picked), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};
