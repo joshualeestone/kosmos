@@ -32885,6 +32885,17 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
+  /* kosmos#10681 (mockup): Apple's "Download on the App Store" badge, its own artwork unmodified (black for a light
+     window, white for a dark one), for What's New's iPhone item. An allowlist of two, like the icons above. */
+  const badgeGet = pathname.match(/^\/icons\/(app-store-(?:black|white)\.svg)$/);
+  if (badgeGet && (req.method === 'GET' || req.method === 'HEAD')) {
+    fs.readFile(path.join(__dirname, 'web', 'icons', badgeGet[1]), (err, buf) => {
+      if (err) { sendJson(res, 404, { error: 'no such icon' }); return; }
+      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+    });
+    return;
+  }
   /* The bundled picture of Josh (#3660): the hosted setup assistant's face in the bubble while no guide agent
      exists to carry it (a guide's own picture comes from /api/agent/<name>/avatar). */
   if (pathname === '/icons/setup-guide-avatar.jpg' && (req.method === 'GET' || req.method === 'HEAD')) {
