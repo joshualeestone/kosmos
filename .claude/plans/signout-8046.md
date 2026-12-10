@@ -1,7 +1,7 @@
 # signout-8046: a Kosmos+ page's sign-out ends the app's session (kosmos#10662, part of #8046)
 
 Side branch on bridge-8046 (e03f46d9c6), side PR into android-shell-8046 after bridge-8046, merged by Liu Kang
-(m9425, m9428).
+(m9425, m9428). Rebased onto android-shell-8046 371286c82e once bridge-8046 merged as #10674 (shellfix as #10669).
 
 ## Finished when
 - On a device (5590 or 5600, test account only): sign in, sign out on the board's Settings (View account, Sign out),
