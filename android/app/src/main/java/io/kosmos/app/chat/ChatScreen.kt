@@ -124,6 +124,7 @@ import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -150,6 +151,15 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import io.kosmos.app.board.ChatEmoji
 import io.kosmos.app.board.ChatMarkdown
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.mutableFloatStateOf
+import io.kosmos.app.board.ChatPull
+import kotlinx.coroutines.delay
 
 /** The chat's colours: the board's tokens, as ChatView.swift and AgentsView.swift's Palette list them. */
 class ChatPalette(val dark: Boolean) {
@@ -242,6 +252,11 @@ fun ChatScreen(
     onSendAsNew: suspend (String) -> Unit = {},
     /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
+    /** kosmos#8046 slice I: one read now, for a pull past the newest message; null offers no pull. The screen waits on
+     *  it for the dots, in its own scope; the host runs the read itself in the poller's, so the chat closing or
+     *  rotating (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
+     *  a message and not yet marked it seen. An open search row with nothing typed turns the pull off through `loaded`. */
+    onPull: (suspend () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -358,7 +373,7 @@ fun ChatScreen(
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
                     loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
-                    onOpenBoard = onOpenBoard) }
+                    onPull = onPull, onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -577,6 +592,10 @@ private fun EarlierFailedLine(why: String, p: ChatPalette, onRetry: () -> Unit) 
     }
 }
 
+/** kosmos#8046 slice I: how much of a finger's drag past the end lifts the list (a bounce's resistance), so the iPhone's
+ *  72 pt threshold takes about twice that much finger. */
+private const val pullDrag = 0.5f
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Conversation(
@@ -592,6 +611,7 @@ private fun Conversation(
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
     onOpenBoard: () -> Unit,
+    onPull: (suspend () -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
@@ -872,8 +892,111 @@ private fun Conversation(
     CompositionLocalProvider(LocalOpenMenu provides remember { mutableStateOf<Any?>(null) },
         LocalListMoving provides remember(list) { { list.isScrollInProgress } }, LocalOpenMore provides moreSheet) {
     moreSheet.value?.let { t -> key(t) { MoreReactions(t.mine, p, close = { moreSheet.value = null }, pick = t.react) } }
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
+    // kosmos#8046 slice I: a pull up past the newest message reads now (ChatPull; the iPhone's EndPullDriver). Counted only
+    // with the newest line wholly on screen and no search row open (the iPhone's endVisible && !searchMode).
+    val pullNow by rememberUpdatedState(onPull)
+    val loadedNow by rememberUpdatedState(loaded)
+    val pull = remember { ChatPull() }
+    // How far past the end the list is drawn lifted, in dp: drawn, never scrolled, so the reader's place is not written.
+    // Read only inside layer and derived blocks below, so a drag redraws the lifted layer, never the list's composition
+    // (the iPhone's "never draws the list again mid-pull").
+    var pulled by remember { mutableFloatStateOf(0f) }
+    var pullPhase by remember { mutableStateOf(pull.phase) }
+    // The pull's read and the ease back, each the latest only: a new pull's read replaces an older one still out (the
+    // iPhone's work?.cancel()), and a finger on the list stops the ease (it would write over the finger's moves).
+    val pullJobs = remember { object { var read: kotlinx.coroutines.Job? = null; var ease: kotlinx.coroutines.Job? = null } }
+    val pullHaptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val pullConnection = remember(pull, density) {
+        fun moved(dragging: Boolean) {
+            if (pull.moved(pulled, dragging)) pullHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            pullPhase = pull.phase
+        }
+        fun end() {
+            if (pull.ended()) { pullPhase = pull.phase; moved(dragging = false) }   // back at the end already: idle again
+        }
+        // Read when a pull moves or lets go, never in composition, so the end coming and going on screen while the reader
+        // scrolls composes nothing.
+        fun pullable() = pullNow != null && loadedNow == null && lastShown
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            /** The finger let go (or a scroll with no fling, a wheel's, ended with the list lifted): read if armed, and
+             *  ease the lift back down. */
+            fun letGo() {
+                // A pull begun before a search opened or a new line took the end off screen reads nothing.
+                if (!pullable()) pull.dropped()
+                if (pull.released()) {
+                    pullPhase = pull.phase
+                    val read = pullNow
+                    pullJobs.read?.cancel()
+                    pullJobs.read = scope.launch {
+                        val hold = launch { delay(ChatPull.longestHoldMs); end() }
+                        val started = android.os.SystemClock.uptimeMillis()
+                        // A failed read says what any failed read says (ChatPoller.readOnce); nothing more here. The read
+                        // itself runs where the host puts it (the poller's scope), so this wait may end without ending it.
+                        // A cancellation that is not this wait's own (the poller's scope ended under it: an account
+                        // change with the chat open) is a read that failed, so the dots still go.
+                        try { read?.invoke() } catch (_: kotlinx.coroutines.CancellationException) { ensureActive() } catch (_: Exception) { }
+                        val rest = ChatPull.leastShowMs - (android.os.SystemClock.uptimeMillis() - started)
+                        if (rest > 0) delay(rest)
+                        hold.cancel(); end()
+                    }
+                } else pullPhase = pull.phase
+                // Eased back down; the read goes on with the list at rest, as the iPhone holds no space either.
+                pullJobs.ease?.cancel()
+                pullJobs.ease = scope.launch {
+                    animate(pulled, 0f) { v, _ -> pulled = v }
+                    if (pull.phase != ChatPull.Phase.Refreshing) moved(dragging = false)
+                }
+            }
+            // A finger bringing a lifted list back down lowers it first; the list scrolls only once it is down.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pulled <= 0f || available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                pullJobs.ease?.cancel()
+                val dp = with(density) { available.y.toDp().value } * pullDrag
+                val taken = minOf(dp, pulled)
+                pulled -= taken
+                moved(dragging = true)
+                return Offset(0f, with(density) { (taken / pullDrag).dp.toPx() })
+            }
+            // What the list could not scroll past its end, from a finger: the list lifts by half of it, as a bounce does.
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || !pullable()) return Offset.Zero
+                // No new pull while a read is out or the list is coming back; a lift still easing down takes the drag
+                // without growing, so the stretch is never drawn over it.
+                if (pull.phase == ChatPull.Phase.Refreshing || pull.phase == ChatPull.Phase.Settling)
+                    return if (pulled > 0f) Offset(0f, available.y) else Offset.Zero
+                // This move lifts the list: the ease stops (it would write over the finger's).
+                pullJobs.ease?.cancel()
+                // At most twice the threshold, so a long drag never lifts the conversation off the screen.
+                pulled = minOf(pulled + with(density) { (-available.y).toDp().value } * pullDrag, ChatPull.threshold * 2)
+                moved(dragging = true)
+                return Offset(0f, available.y)
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulled <= 0f && pull.phase != ChatPull.Phase.Armed) return Velocity.Zero
+                letGo()
+                return available   // no fling from a pull: the list stays where the reader had it
+            }
+        }
+    }
+    // A scroll that ends with the list still lifted and no ease under way (a wheel or trackpad sends no fling, so
+    // onPreFling never comes) lets go too. After a finger's drag both may call it; the second is harmless (released()
+    // reads only from Armed, so no second read starts; the ease restarts from where the list is), so do not guard it
+    // in a way that could drop the real release.
+    LaunchedEffect(list, pullConnection) {
+        snapshotFlow { list.isScrollInProgress }.collect { moving ->
+            if (!moving && pulled > 0f && pullJobs.ease?.isActive != true) pullConnection.letGo()
+        }
+    }
+    // Booleans that change only when they flip, so the frames of a drag compose nothing.
+    // A pull let go short of the threshold keeps its dots while the list eases back, fading with it, as the iPhone's
+    // follow the offset; after a read (settling) they are gone at once.
+    val dotsShown by remember { derivedStateOf { pullPhase == ChatPull.Phase.Refreshing ||
+        (pullPhase != ChatPull.Phase.Settling && pulled > 0f) } }
+    val dotsSeen by remember { derivedStateOf { dotsShown &&
+        ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing) >= ChatPull.seenAlpha } }
+    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pullConnection)) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -pulled.dp.toPx() },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {
@@ -901,7 +1024,17 @@ private fun Conversation(
             }
         }
         if (state.earlier.loading) EarlierLoadingLine(p, Modifier.align(Alignment.TopCenter))
-        if (working) WorkingLine(name, p, Modifier.align(Alignment.BottomStart))
+        // The dots in the room the pull opens under the newest message, resting in the working line's room while the read
+        // is out; TalkBack hears them as "Refreshing", as the iPhone's. The working line goes while they can be seen (the iPhone's dotsUp).
+        // The iPhone's SweepDots(size: 24, label: "Refreshing", scales: false, stillWhenReduced: true) (DotsRefresh.swift).
+        if (dotsShown) AndroidView(factory = { ctx -> SweepDots(ctx).apply {
+                sizeDp = 24f; scales = false; stillWhenReduced = true; label = Chat.refreshingLabel } },
+            modifier = Modifier.align(Alignment.BottomCenter).size(24.dp).graphicsLayer {
+                alpha = ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing)
+                // Centred in the room the pull opens, resting in the working line's room.
+                translationY = -(maxOf(pulled.dp / 2, workingRoom / 2) - 12.dp).toPx()
+            })
+        if (working && !dotsSeen) WorkingLine(name, p, Modifier.align(Alignment.BottomStart))
         if (unseen) {
             // The ground colour on the link colour, as the send arrow: readable in dark mode too (white on the light blue is not).
             Text(Chat.newMessagesLine, color = p.ground, fontSize = 14.sp, fontWeight = FontWeight.Medium,
