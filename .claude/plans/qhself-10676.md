@@ -14,29 +14,32 @@ Agents run the heavy-run queue through an installed copy, `~/.cache/claude-hando
 - the lib is the default shared checkout (no QUEUED_HEAVY_LIB, no #5446 fallback), and its queue files on disk (cut-guard.sh, process-fixture.sh, the ones the script loads) match origin/main's, so the copy matches the lib it will load. The lib's commit does not need to be origin/main: a merge that changes only the script leaves the lib unmoved, and that is the common case;
 - the installed path is a plain file, not a link;
 - its content is a version origin/main once had (`git log --raw -m --full-history` blob ids). A copy installed from a branch or edited by hand is a deliberate choice: it is said and left alone;
-- origin/main's copy differs, its blob id checks out, and it parses (`bash -n`).
+- origin/main's copy differs, its blob id checks out, and it parses under `/bin/bash -n` (the bash the script re-executes under, not the one first on PATH).
 
-The new text comes from git's object, is written beside the copy with the old mode, the old copy is kept as `.bak` (written to a new file and moved, since an installed copy is often mode 555 and so is its `.bak`), and an `mv` replaces it. A waiter already running the old copy keeps reading the old file, because bash holds the old inode open. A run that re-executes the script by path after the swap (the `--queued-args` re-exec) continues as the new copy. The current run goes on as the old copy; the next run starts the new one. One line says it happened, with the command to put the previous copy back. A copy left alone also gets one line with the reason, at most once per 10 min for the same pair of versions (a stamp beside the copy). Every join still tries again. The mode is read with perl, then GNU `stat -c`, then BSD `stat -f`, and the update is refused if no octal mode comes back or chmod fails.
+The queue-file list is one variable, `QH_QUEUE_FILES`, read by both the #5923 check and this one.
+
+The new text comes from git's object, is written beside the copy with the old mode, the old copy is kept as `.bak` (written to a new file and moved, since an installed copy is often mode 555 and so is its `.bak`), and an `mv` replaces it. A waiter already running the old copy keeps reading the old file, because bash holds the old inode open. A run that re-executes the script by path after the swap (the `--queued-args` re-exec) continues as the new copy. The current run goes on as the old copy; the next run starts the new one. One line says it happened, with the command to put the previous copy back. When this run is the installed copy, its lib is the default checkout, and the copy differs but is not replaced, one line gives the reason, at most once per 10 min for the same pair of versions (a stamp beside the copy). Every join still tries again. The mode is read with perl, then GNU `stat -c`, then BSD `stat -f`, and the update is refused if no octal mode comes back or chmod fails.
 
 ## Not changed
 
 - The lib move rules (#5923), the fetch (#10628 slice 3), and every other path.
-- A machine that never runs the installed copy (nothing runs this code there).
+- A machine that never runs the installed copy (nothing runs this code there), and a run with QUEUED_HEAVY_LIB set or on the #5446 fallback: the copy is left as it is, and nothing is said.
 - Other installed helpers under `~/.cache/claude-handoffs/` (not measured).
 - The first update on a machine still needs one hand install of a copy that has this code. After that, a merge to the script arrives on the next join whose lib has origin/main's queue files.
 
 ## Tests
 
-`tools/test-queued-heavy-4977.sh`, twelve arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
+`tools/test-queued-heavy-4977.sh`, thirteen arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
 
 - An installed copy at the older version, with the lib moved to origin/main: it is replaced by origin/main's, said, and the run runs.
 - A second, script-only merge (lib behind origin/main, its queue files matching) updates it again, over the read-only `.bak` the first update left, keeping mode 555.
 - The `.bak` holds the old copy, the mode is kept, and no temp file is left.
 - The next run, already origin/main's, says nothing.
 - Control: the repo copy run on the same setup never writes the installed copy.
+- With QUEUED_HEAVY_LIB set (even to the same checkout), the installed copy is never written.
 - A hand-edited copy (no main version) is left alone, and the line says why; the same refusal is not said again within 10 min, and an 11-minute-old one is (control).
 - A lib whose queue files differ from origin/main's (the check did not move it: a machine claim present) leaves the copy alone, said, and the run runs. With the claim gone, the next join updates it, though that refusal was said under 10 min ago: the stamp limits the line, never the retry.
 - An origin/main copy that does not parse is not installed, and nothing is left beside it.
 - A link at the installed path is not replaced, said.
 
-The full file passes: 266 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`.
+The full file passes: 267 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`.

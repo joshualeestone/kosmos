@@ -488,10 +488,12 @@ _qh_lib_fetch() {
   fi
   return 0
 }
+# The files the queue loads: cut-guard.sh and what it sources itself (process-fixture.sh, at its top). Kept by hand:
+# if cut-guard.sh ever sources another lib file, add it here, or the #5923 check says "match" while that file differs
+# and #10676 installs a copy beside it. Both read this one list.
+QH_QUEUE_FILES="tools/lib/cut-guard.sh tools/lib/process-fixture.sh"
 _qh_lib_check() {
-  # The files the queue loads: cut-guard.sh and what it sources itself (process-fixture.sh, at its top). Kept by hand:
-  # if cut-guard.sh ever sources another lib file, add it here, or this check says "match" while that file differs.
-  local files="tools/lib/cut-guard.sh tools/lib/process-fixture.sh" f head main diff="" why="" p="" g=_qh_libgit
+  local files="$QH_QUEUE_FILES" f head main diff="" why="" p="" g=_qh_libgit
   local rh; rh="$(eval "printf '%s' ~$(id -un)" 2>/dev/null)"   # the account's home, by name (not $HOME)
   rh="$(CDPATH= cd -- "$rh" 2>/dev/null && pwd -P)"   # both resolved, so a trailing slash or a symlinked spelling still matches
   if [ -z "$rh" ] || [ "$(CDPATH= cd -- "${HOME:-/}" 2>/dev/null && pwd -P)" = "$rh" ]; then   # the real home (or unknown): no test seams
@@ -637,9 +639,8 @@ _qh_lib_check() {
 # #10676: the INSTALLED copy brings itself up to origin/main's tools/queued-heavy.sh. Nothing else ever updated it, so
 # merged queue fixes reached no agent until someone reinstalled it by hand. Run under the lib lock, right after
 # _qh_lib_check, only when this run IS the installed copy, the lib is the default shared checkout, the lib's queue
-# files (cut-guard.sh, process-fixture.sh) on disk match origin/main's, the installed path is a plain file whose content
-# is a version origin/main once had, and origin/main's copy differs and parses. Otherwise one line says why, at most
-# once per 10 min for the same pair of versions.
+# files (QH_QUEUE_FILES) on disk match origin/main's, the installed path is a plain file whose content is a version
+# origin/main once had, and origin/main's copy differs and parses under /bin/bash (the bash it re-executes under).
 _qh_self_update() {
   local inst="$HOME/.cache/claude-handoffs/queued-heavy.sh" g=_qh_libgit main ib mb tmp bk mode why="" said said_t
   [ -f "$inst" ] && [ "$inst" -ef "${BASH_SOURCE[0]}" ] || return 0   # only the installed copy, run as itself
@@ -649,7 +650,8 @@ _qh_self_update() {
   ib="$($g hash-object --no-filters -- "$inst" 2>/dev/null)" || return 0
   [ "$ib" = "$mb" ] && return 0   # already origin/main's: the common case, said nowhere
   said="$HOME/.cache/claude-handoffs/.queued-heavy-update-said"
-  if ! $g diff --quiet "$main" -- tools/lib/cut-guard.sh tools/lib/process-fixture.sh >/dev/null 2>&1; then
+  # shellcheck disable=SC2086 # the list is split into paths on purpose
+  if ! $g diff --quiet "$main" -- $QH_QUEUE_FILES >/dev/null 2>&1; then
     why="its lib $LIB_CHECKOUT does not have origin/main's queue files"
   elif [ -L "$inst" ]; then why="it is a link"
   elif ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
@@ -659,7 +661,7 @@ _qh_self_update() {
     tmp="$inst.new.$$"; bk="$inst.bak.$$"; rm -f "$tmp" "$bk"
     if ! $g cat-file blob "$mb" > "$tmp" 2>/dev/null; then why="could not write $tmp"
     elif [ "$($g hash-object --no-filters -- "$tmp" 2>/dev/null)" != "$mb" ]; then why="the copy written was not origin/main's"
-    elif ! bash -n "$tmp" 2>/dev/null; then why="origin/main's copy does not parse (bash -n)"
+    elif ! /bin/bash -n "$tmp" 2>/dev/null; then why="origin/main's copy does not parse (bash -n)"
     else
       mode="$(perl -e 'printf "%o", (stat shift)[2] & 07777' "$inst" 2>/dev/null)"
       case "$mode" in ''|*[!0-7]*) mode="$(stat -c %a "$inst" 2>/dev/null)" ;; esac   # GNU first: BSD refuses -c
