@@ -30,19 +30,20 @@ function answer(status, json) {
   if (!json || typeof json !== 'object' || typeof json.ok !== 'boolean') return { fail: 'Kosmos gave an answer we could not read about the agents\' language.' };
   const a = json.automatic && typeof json.automatic === 'object' ? json.automatic : null;
   const sure = !!(a && a.sure === true && str(a.name));
-  // personlanguage: a read that is not sure changes nothing, so no agent is moved to the fallback's language.
-  // personlanguage.tellAgent: a read that is not sure only ever takes out a language an earlier choice in Settings wrote.
-  const notSure = 'Automatic could not be sure of this computer\'s language ('
-    + (a && str(a.name) ? 'it found ' + str(a.name) + ' in ' + sourceWords(a) : 'it found nothing it could read')
-    + '), so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English.';
-  if (!json.ok) {
-    return { lines: ['The language choice saved in Settings could not be read, so nothing changes: each agent keeps the language it has.'] };
-  }
-  // personlanguage.read: the AGENT_WORKFORCE_PERSON_LOCALE override comes before the choice in Settings, so it is the
-  // language every agent's block is written in, whatever the choice says.
+  // personlanguage.read: the AGENT_WORKFORCE_PERSON_LOCALE override comes before the choice in Settings (and before a
+  // choice that cannot be read), so it is the language every agent's block is written in, whatever the choice says.
   if (sure && a.via === 'override') {
     return { lines: ['Agents write to you in ' + str(a.name) + ', set by the AGENT_WORKFORCE_PERSON_LOCALE setting, which comes before the choice in Settings.'] };
   }
+  if (!json.ok) {
+    return { lines: ['The language choice saved in Settings could not be read, so nothing changes: each agent keeps the language it has.'] };
+  }
+  // personlanguage.tellAgent: a read that is not sure changes nothing, except that with Automatic SAVED (`saved`) it takes
+  // out a language an earlier choice in Settings wrote.
+  const found = '(' + (a && str(a.name) ? 'it found ' + str(a.name) + ' in ' + sourceWords(a) : 'it found nothing it could read') + ')';
+  const notSure = 'Automatic could not be sure of this computer\'s language ' + found + (json.saved === true
+    ? ', so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English.'
+    : ', so nothing changes: each agent keeps the language it has.');
   if (json.choice === 'auto') {
     return { lines: [sure ? 'Agents write to you in ' + str(a.name) + '. Settings has Automatic, which read it from ' + sourceWords(a) + '.' : notSure] };
   }

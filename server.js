@@ -14503,6 +14503,8 @@ const server = http.createServer(async (req, res) => {
     return {
       choice: c.ok ? c.choice : null,
       ok: c.ok,
+      // #5080 item 4: whether a choice was ever saved; with none, Automatic that is not sure takes nothing out (tellAgent).
+      saved: c.ok && !c.none,
       options: personlanguage.CHOICES,
       // #5080 item 4: `via`, which source Automatic read (personlanguage.read), so a script can tell a real read from the fallback.
       automatic: { tag: auto.tag, name: auto.tag ? personlanguage.languageName(auto.tag) : null, sure: auto.sure, via: auto.via || null },
