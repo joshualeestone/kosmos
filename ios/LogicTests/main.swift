@@ -1863,6 +1863,26 @@ do {
     }
     check(Board.hasThumbnail(img(3 * 1024 * 1024)) && !Board.hasThumbnail(img(3 * 1024 * 1024 + 1)) && !Board.hasThumbnail(img(nil)),
           "an image's picture is the whole image, so one over 3 MB (or of unknown size) draws the symbol")
+    // kosmos#10648: a GIF that moves is kept whole and played; one frame, another type, or too big stays a still picture.
+    func gif(frames: Int, as type: String = "com.compuserve.gif") -> Data {
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, type as CFString, frames, nil)!
+        let ctx = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for i in 0..<frames {
+            ctx.setFillColor(red: CGFloat(i % 2), green: 0, blue: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+            CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        }
+        precondition(CGImageDestinationFinalize(dest))
+        return out as Data
+    }
+    let moving = gif(frames: 2)
+    check(Board.animatedGif(moving), "a GIF with two frames moves")
+    check(!Board.animatedGif(gif(frames: 1)), "a GIF with one frame is a still picture")
+    check(!Board.animatedGif(gif(frames: 2, as: "public.tiff")), "a picture with two frames that is not a GIF is not played")
+    check(!Board.animatedGif(Data()) && !Board.animatedGif(Data("GIF89a".utf8)), "nothing, or a GIF header alone, is not a GIF")
+    var big = moving; big.append(Data(count: Board.thumbnailMaxImageBytes + 1 - moving.count))
+    check(big.count == Board.thumbnailMaxImageBytes + 1 && !Board.animatedGif(big), "a GIF over the 3 MB picture cap is not kept whole")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")
     let cjk = Board.savedName(String(repeating: "報", count: 100) + ".pdf")
     check(cjk.utf8.count <= 200 && cjk.hasSuffix(".pdf") && cjk.hasPrefix("報報"), "a long name in Japanese fits iOS's 255 bytes and keeps its extension")

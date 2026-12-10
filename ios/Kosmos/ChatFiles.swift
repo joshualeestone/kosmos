@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO   // kosmos#10648: GifPicture
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -260,16 +261,22 @@ struct FileCard: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 12) {
-                picture
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
-                        .lineLimit(lines).truncationMode(.middle)
-                    meta
+            VStack(alignment: .leading, spacing: 0) {
+                // kosmos#10648: a GIF that moves plays above its name, at its own shape, as the board draws it.
+                if let gif { GifPicture(data: gif).frame(maxWidth: .infinity).frame(maxHeight: 200) }
+                HStack(spacing: 12) {
+                    if gif == nil { picture }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
+                            .lineLimit(lines).truncationMode(.middle)
+                        meta
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(.leading, gif == nil ? 0 : 12)
+                .padding(.vertical, gif == nil ? 0 : 8)
+                .padding(.trailing, 12)
             }
-            .padding(.trailing, 12)
             // 64 pt at the default text size; taller when the text is, so nothing is cut off.
             .frame(minHeight: 64)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -289,6 +296,9 @@ struct FileCard: View {
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }
     }
+
+    // kosmos#10648: the bytes of a GIF that moves (BoardClient keeps them whole for one), else nil.
+    private var gif: Data? { thumbnail.flatMap { Board.animatedGif($0) ? $0 : nil } }
 
     // A 64 pt picture for an image or a PDF with a preview; otherwise a symbol in a 40 pt rounded square.
     @ViewBuilder private var picture: some View {
@@ -315,4 +325,47 @@ struct FileCard: View {
             Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete ? nil : lines)   // the warning is never cut off
         }
     }
+}
+
+// kosmos#10648: a GIF, playing. SwiftUI's Image draws only a GIF's first frame, so this is a UIImageView fed one frame at
+// a time by ImageIO (CGAnimateImageDataWithBlock decodes each as it is due, so a long GIF does not sit decoded in memory),
+// at the GIF's own shape inside the space it is given. With Reduce Motion on it shows the first frame and stays still.
+// Stopped when it leaves the screen (dismantleUIView), so a scrolled-away GIF costs nothing.
+struct GifPicture: UIViewRepresentable {
+    let data: Data
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // Each start takes a new generation; a running animation stops at its next frame once its generation is not the
+    // current one (a new GIF, Reduce Motion turned on, or the view gone).
+    final class Coordinator { var generation = 0; var shown: (data: Data, still: Bool)? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .scaleAspectFit
+        view.clipsToBounds = true
+        view.isAccessibilityElement = false   // the card says what it is (FileCard's label)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        return view
+    }
+
+    func updateUIView(_ view: UIImageView, context: Context) {
+        let c = context.coordinator
+        if let shown = c.shown, shown.data == data, shown.still == reduceMotion { return }
+        c.generation += 1
+        c.shown = (data, reduceMotion)
+        if reduceMotion {
+            view.image = CGImageSourceCreateWithData(data as CFData, nil)
+                .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }.map { UIImage(cgImage: $0) }
+            return
+        }
+        let mine = c.generation
+        CGAnimateImageDataWithBlock(data as CFData, nil) { [weak view, weak c] _, image, stop in
+            guard let view, let c, c.generation == mine else { stop.pointee = true; return }
+            view.image = UIImage(cgImage: image)
+        }
+    }
+
+    static func dismantleUIView(_ view: UIImageView, coordinator: Coordinator) { coordinator.generation += 1 }
 }

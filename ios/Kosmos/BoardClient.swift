@@ -1574,7 +1574,9 @@ final class BoardClient: ObservableObject {
         guard let (data, response) = answer else { thumbnailAsked.remove(a.id); return }
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
-        if ok, isImage { if let small = Self.smallPicture(data) { thumbnails[a.id] = small } }
+        // kosmos#10648: a GIF that moves is kept as it came, so its card can play it; anything else is drawn small.
+        if ok, isImage, Board.animatedGif(data) { thumbnails[a.id] = data }
+        else if ok, isImage { if let small = Self.smallPicture(data) { thumbnails[a.id] = small } }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again on the next draw.
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
         else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAsked.remove(a.id) }
