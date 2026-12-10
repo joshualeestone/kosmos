@@ -213,7 +213,7 @@ test('test.yml: the split is asked for only on a pull request with the variable 
   }
   assert.match(WF, /\n          NODE_SPLIT: \$\{\{ vars\.KOSMOS_CI_NODE_SPLIT \}\}\n/);
   assert.match(WF, /\n      suite_matrix: \$\{\{ steps\.decide\.outputs\.suite_matrix \}\}\n/);
-  assert.match(WF, /\n    runs-on: \$\{\{ fromJSON\(matrix\.node_platform == 'linux' && '"ubuntu-latest"' \|\| matrix\.part == 'node' && needs\.scope\.outputs\.mac_runner \|\| /, 'only the Linux share leaves the Mac');
+  assert.match(WF, /\n    runs-on: \$\{\{ fromJSON\(matrix\.node_platform == 'linux' && '"ubuntu-24\.04"' \|\| matrix\.part == 'node' && needs\.scope\.outputs\.mac_runner \|\| /, 'only the Linux share leaves the Mac');
   assert.match(WF, /\n          KOSMOS_NODE_PLATFORM: \$\{\{ matrix\.node_platform \}\}/);
   // Two jobs must never share a name: node 1/3 on a Mac, node linux 1/3, node macOS.
   const name = /\$\{\{ matrix\.part \}\}\$\{\{ matrix\.node_platform == 'linux' && format\(' linux \{0\}', matrix\.node_shard\) \|\| \(matrix\.platform == 'mac' \|\| matrix\.node_platform == 'mac'\) && ' macOS' \|\| /g;
