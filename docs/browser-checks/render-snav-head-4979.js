@@ -37,8 +37,8 @@
  * paintAsk so the page's polls cannot hide it again, then forces one real pollAsk (#7648). The Allow card's own paint
  * logic is out of scope here: this arm measures where a shown card sits, not when the page shows it.
  * A taller header (a Kosmos+ bar, stood in for by a block added inside .apphead) at
- * 1200x760: grown by 100px the whole nav no longer fits, so it must scroll with the page or show every
- * pill; grown by 40px it still fits, so it stays sticky with every pill below the taller header.
+ * 1200x760: grown by 140px the whole nav no longer fits, so it must scroll with the page;
+ * grown by 40px it still fits, so it stays sticky with every pill below the taller header.
  *
  * Then the consolidated view itself (Settings opened from the user menu while body.consolidated is
  * on, where Settings is its own scroll box and the header does not stick): on the Mac section, at
@@ -69,7 +69,7 @@ const srv = require('../../server.js');
 
 const fail = [];
 /* kosmos#9468: a window the whole nav fits in, even below a header 40px taller. kosmos#10686: raised from 660 when
-   #10621 added the 14th pill, which no longer fit at 900 wide. */
+   #10621 added the 14th pill; the 14 pills need 645px at 1200 wide and 671px at 900 (measured, the 6px arms). */
 const TALL = 760;
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
@@ -265,8 +265,9 @@ async function coverLifted(page, where) {
           resizeRan += 1;
           await page.close();
         }
-        /* A taller header: grown by 100px the nav no longer fits; grown by 40px it still does. */
-        for (const extra of [100, 40]) {
+        /* A taller header: grown by 140px the nav no longer fits; grown by 40px it still does. kosmos#10686: 140, not 100,
+           since TALL rose by 100; the loose arm asserts the nav did go static, so a window that fits it again is red. */
+        for (const extra of [140, 40]) {
           const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
@@ -284,7 +285,7 @@ async function coverLifted(page, where) {
                 underHeader: pills.filter((p) => p.top < hb.bottom - 0.5).length, offBottom: pills.filter((p) => p.bottom > innerHeight + 0.5).length };
             });
             chk(r.y > 0 && r.headH >= 51 + extra, `${tag}: control: the header grew and the page scrolled`, JSON.stringify(r));
-            if (extra === 100) chk(r.navPos !== 'sticky' || (r.underHeader === 0 && r.offBottom === 0), `${tag}: the nav no longer fits, so it scrolls with the page or shows every pill`, JSON.stringify(r));
+            if (extra === 140) chk(r.navPos === 'static', `${tag}: the nav no longer fits, so it scrolls with the page`, JSON.stringify(r));
             else chk(r.navPos === 'sticky' && r.underHeader === 0 && r.offBottom === 0, `${tag}: it still fits: sticky, every pill below the taller header and above the bottom`, JSON.stringify(r));
             tallRan += 1;
           }
