@@ -32,7 +32,7 @@ test('the server helper is wrapped so a prompt never fails a mark, uses the swee
   assert.match(fn, /switchOn:\s*\(\)\s*=>\s*communitysend\.switchOn\(\)/, 'global community switch gate missing');
   assert.match(fn, /prompterOn:\s*\(\)\s*=>\s*heartbeatSetting\.read\(\)\.on === true/, 'Prompter switch gate missing');
   assert.match(fn, /inCommunity:\s*agentInCommunity/, 'the helper is not wired to the shared membership check');
-  assert.match(fn, /deliver:\s*\(s, text\)\s*=>\s*chat\.deliverAutomaticAsync\(s, text, roster\(\)\)/, 'not delivered through the gated automatic sender');
+  assert.match(fn, /deliver:\s*(?:require\('\.\/engine\/nudgedigest'\)\.wrap\()?\(s, text\)\s*=>\s*chat\.deliverAutomaticAsync\(s, text, roster\(\)\)/, 'not delivered through the gated automatic sender');   // kosmos#10642: through the digest wrap
   // kosmos#6593 F7a: the sweep's asks count toward this path's gap and cap, and the line carries the Sent stamp
   assert.match(fn, /turnTries:\s*\(s\)\s*=>\s*communityturn\.readBook\(\)\.get\(s\) \|\| \[\]/, 'the sweep\'s asks are not counted');
   assert.match(fn, /stamp:\s*true/, 'the task-done line is not stamped');
@@ -99,7 +99,7 @@ test('kosmos#7649 reviews 1 and 5: a queued task-done prompt reads the roster at
   const fn = SRC.slice(start, SRC.indexOf('catch { return null; }', start));
   // Review 5: a getter, read once on first use, so a mark the gates refuse never pays for a full roster read.
   assert.match(fn, /const roster = \(\) => \{\s*if \(fresh === undefined\) \{ fresh = atMark; try \{ const r = safeRoster\(\); if \(Array\.isArray\(r\)\) fresh = r; \}/);
-  assert.match(fn, /deliver:\s*\(s, text\)\s*=>\s*chat\.deliverAutomaticAsync\(s, text, roster\(\)\),/);
+  assert.match(fn, /deliver:\s*(?:require\('\.\/engine\/nudgedigest'\)\.wrap\()?\(s, text\)\s*=>\s*chat\.deliverAutomaticAsync\(s, text, roster\(\)\)\)?,/);
   assert.match(fn, /paneBusy:\s*\(s\)\s*=>\s*chat\.paneBusyVerdict\(s, roster\(\)\),/);
   assert.equal(fn.split('safeRoster()').length - 1, 1, 'the roster is read somewhere other than the getter');
 });

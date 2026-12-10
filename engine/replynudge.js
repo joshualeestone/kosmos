@@ -714,7 +714,7 @@ async function sweepOnce(o) {
         let heldBy = null;   // #4588 ask 3: which hold, for the log
         let paneBusy = false;
         typedOne = true;
-        try { const r = o.deliver(session, nudgeText(p.posts, allow), roster); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); paneBusy = Boolean(r && r.busy === true); }
+        try { const r = o.deliver(session, nudgeText(p.posts, allow), roster, { digest: 'replies' }); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); paneBusy = Boolean(r && r.busy === true); }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
         /* Review 13 (Sonnet): a throw from the typing path may come after the paste (chat.js's own rule: a throw is
            unconfirmed, "nothing was typed" is not ours to claim), so it keeps the written-ahead record, never repeats. */
         catch (err) { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }

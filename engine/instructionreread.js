@@ -1132,7 +1132,7 @@ async function passOnce(o) {
       const sentAt = Date.now();   // before the send: the agent's own report of the turn can land before deliver returns
       let v = null;
       // A throw may come after the paste, so it counts as UNCONFIRMED (reached), as communityturn and replynudge read chat.
-      try { v = await o.deliver(session, line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; }
+      try { v = await o.deliver(session, line, fresh, (() => { const k = require('./nudgedigest').instructionsKind(on); return k ? { digest: k } : undefined; })()); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
       /* #4588 ask 3 (rebase review): a line the Gemini cap or the quota held typed nothing, so it does not spend one of the
          pass's tries; otherwise held idle Gemini agents at the top of the debts take every try each pass and nobody below
          them is ever told (the community turn's review-15 defect). Its debt stays owed (settle keeps a held verdict). */

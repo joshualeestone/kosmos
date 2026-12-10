@@ -1539,7 +1539,7 @@ async function promptCommunityOnTaskDoneNow({ projectId, taskNumber, session, na
       prompterOn: () => heartbeatSetting.read().on === true,
       inCommunity: agentInCommunity,
       postTimes: (s) => { const all = communitystore.postTimesAll(); return all === null ? null : (all.get(String(s).trim().toLowerCase()) || []); },
-      deliver: (s, text) => chat.deliverAutomaticAsync(s, text, roster()),
+      deliver: require('./engine/nudgedigest').wrap((s, text) => chat.deliverAutomaticAsync(s, text, roster())),   // kosmos#10642
       paneBusy: (s) => chat.paneBusyVerdict(s, roster()),   // kosmos#7649: never typed behind another message
       turnTries: (s) => communityturn.readBook().get(s) || [],   // kosmos#6593: the idle sweep's asks, from its file
       stamp: true,   // kosmos#6593 F7a: the line says when it was sent, as the sweep's does
@@ -1854,7 +1854,7 @@ async function instructionRereadPass() {
       communityStopped: () => require('./engine/communityblock').policyStopped(),
       recordSent: (session, at) => ir.recordSent(session, at),
       stoodDown: (session) => require('./engine/replynudge').stoodDown(session, projects.readAll()),   // the person's pause, as the other lines
-      deliver: (session, line, r) => chat.deliverAutomaticAsync(session, line, r, undefined, undefined),
+      deliver: require('./engine/nudgedigest').wrap((session, line, r) => chat.deliverAutomaticAsync(session, line, r, undefined, undefined)),   // kosmos#10642
       DELIVERY: chat.DELIVERY,
       // kosmos#7149: the changed lines since the agent last read its file, named in the line; the copy moves on when it lands.
       prepareChanges: (session) => ir.prepareChanges(session),
@@ -1879,6 +1879,28 @@ function instructionRereadOwe(session) {
   if (!ok) process.stderr.write(`Kosmos updated ${session}'s working rules but could not record that it should be told; it reads them at its next start\n`);
 }
 const INSTRUCTION_REREAD_MS = 5 * 60 * 1000;
+/* kosmos#10642: the low-priority nudges held for the digest (engine/nudgedigest.js). One digest turn per agent once its
+   oldest held line is an hour old, at an idle moment with its pane not busy; the same gates as the senders it replaces. */
+let nudgeDigestRunning = false;
+async function nudgeDigestPass() {
+  if (nudgeDigestRunning) return;
+  nudgeDigestRunning = true;
+  try {
+    const nd = require('./engine/nudgedigest');
+    if (!Object.keys(nd.read()).length) return;
+    const an = require('./engine/agentnudge');
+    let roster;
+    const rosterNow = () => { if (roster === undefined) { roster = []; try { const r = safeRoster(); if (Array.isArray(r)) roster = r; } catch { /* none */ } } return roster; };
+    await nd.passOnce({
+      roster: rosterNow,
+      isIdle: (c) => an.nudgeableCard(c),
+      busy: (s) => chat.paneBusyVerdict(s, rosterNow()) !== null,   // null: no other message is being placed
+      allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env),
+      deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
+      now: Date.now(),
+    });
+  } catch { /* the next pass tries again */ } finally { nudgeDigestRunning = false; }
+}
 /* kosmos#5304: every agent whose `section` block a sweep rewrote (its verdict says changed) owes a re-read. Never throws. */
 function instructionRereadOweEach(told, section) {
   try {
@@ -34882,7 +34904,7 @@ function start(port = PORT) {
           assignmentsSeen: (session, ids) => communityassign.markSeen(session, ids),
           book: REPLY_NUDGE_BOOK, sent: AGENT_NUDGE_SENT, rotation: REPLY_NUDGE_ROTATION, idleSeen: REPLY_NUDGE_IDLE_SEEN,
           quotaHeld: (session, roster) => require('./engine/agyquota').heldForAgy(session, roster, Date.now()) !== null,   // #4588 ask 3: the cap too
-          deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
+          deliver: require('./engine/nudgedigest').wrap((session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined)),   // kosmos#10642
           DELIVERY: chat.DELIVERY,
           log: (r) => process.stdout.write(`reply-nudge: ${r.name} (${r.session}) ${r.act}${r.delivery ? ' delivery=' + r.delivery : ''} - ${r.because}\n`),
         }).catch(() => null).finally(() => { replyNudgeRunning = false; });
@@ -34930,7 +34952,7 @@ function start(port = PORT) {
           lineFor: (session, opts) => communityHomeLine(session, opts),   // #5212: what is waiting, read ahead (below)
           stamp: true,   // #5636 F7a: the line says when it was sent, for a runner that rereads one long session
           otherTries: (session) => { if (taskDoneTries === undefined) taskDoneTries = communitytaskdone.readBook(); return communitytaskdone.askTimes(taskDoneTries, session); },   // kosmos#6593
-          deliver: (session, text, r) => chat.deliverAutomaticAsync(session, text, r, undefined, undefined),
+          deliver: require('./engine/nudgedigest').wrap((session, text, r) => chat.deliverAutomaticAsync(session, text, r, undefined, undefined)),   // kosmos#10642
           paneBusy: (session, r) => chat.paneBusyVerdict(session, r),   // kosmos#7649 review 3: never typed behind another message
           DELIVERY: chat.DELIVERY,
           log: (r) => process.stdout.write(`community-turn: ${r.name} (${r.session}) ${r.act}${r.delivery ? ' delivery=' + r.delivery : ''}\n`),
@@ -35657,6 +35679,11 @@ if (require.main === module) {
   {
     const again = setInterval(() => { instructionRereadPass(); }, INSTRUCTION_REREAD_MS);
     if (again && typeof again.unref === 'function') again.unref();
+  }
+  // kosmos#10642: the nudge digest, a pass every PASS_MS (it returns at once when nothing is held).
+  {
+    const digestTick = setInterval(() => { nudgeDigestPass(); }, require('./engine/nudgedigest').PASS_MS);
+    if (digestTick && typeof digestTick.unref === 'function') digestTick.unref();
   }
   /* #5050: the person's language block, refreshed at boot (an agent made before it existed, or the computer's language
      setting changed): written when the Mac's or Windows's setting is not English, removed when it is (#5080 item 2: Windows
