@@ -70,6 +70,7 @@ class BoardDownloadLogicTest {
         assertEquals("the same name unescaped", BoardDownload.Target(m, "/api/agent/ab/files/download"), t("$m/api/agent/ab/files/download"))
         assertNull("a check=1 look", t("$m/api/agent/ada/files/download?check=1&name=a"))
         assertNull("check=1 spelled %31", t("$m/api/agent/ada/files/download?check=%31&name=a"))
+        assertNull("check spelled %63heck", t("$m/api/agent/ada/files/download?%63heck=1&name=a"))
         assertEquals("check=10 is not a look", BoardDownload.Target(m, "/api/agent/ada/files/download?check=10&name=a"),
             t("$m/api/agent/ada/files/download?check=10&name=a"))
     }
@@ -78,6 +79,7 @@ class BoardDownloadLogicTest {
         val m = "https://studio.kosmosplus.com"
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/files/download?name=a"), t("$m/api/agent/ada/files/download?name=a&bdl=" + "a".repeat(64)))
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/export"), t("$m/api/agent/ada/export?bdl=" + "b".repeat(64)))
+        assertEquals("the key's name escaped is still the key", BoardDownload.Target(m, "/api/agent/ada/export"), t("$m/api/agent/ada/export?%62dl=" + "c".repeat(64)))
         assertEquals("bdlx is not the key", BoardDownload.Target(m, "/api/agent/ada/export?bdlx=1"), t("$m/api/agent/ada/export?bdlx=1"))
     }
 

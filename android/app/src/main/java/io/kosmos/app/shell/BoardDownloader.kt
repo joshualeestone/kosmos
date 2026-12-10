@@ -49,7 +49,8 @@ class BoardDownloader(
     /** The WebView's onDownloadStart: [contentLength] is its answer's length, or -1 when it did not say. */
     fun start(url: String, disposition: String?, mimetype: String?, contentLength: Long, pageUrl: String?) {
         val target = BoardDownload.target(url, pageUrl, coordinatorHost) ?: run { say(BoardDownload.notHereLine); return }
-        if (busy || !scope.isActive) return
+        if (!scope.isActive) return
+        if (busy) { say(BoardDownload.busyLine); return }
         val prepared = BoardDownload.prepare(url, disposition, mimetype, contentLength, PhoneMime)
         prepared.refusal?.let { say(it); return }
         val name = prepared.name

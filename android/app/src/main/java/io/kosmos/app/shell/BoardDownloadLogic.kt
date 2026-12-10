@@ -40,6 +40,8 @@ object BoardDownload {
     const val notHereLine = "This download can't be opened in the app."
     /** The line said when a download starts. */
     const val startedLine = "Downloading..."
+    /** The line said for a tap while one is still on its way (one at a time). */
+    const val busyLine = "Still downloading the last file."
     /** The line said when it could not be downloaded. */
     const val failedLine = "That file could not be downloaded."
     /** The line said for a file the phone does not open here (ChatFiles.opensHere: a web page or markup file, an
@@ -80,7 +82,7 @@ object BoardDownload {
      * The download at [url] as a [Target], or null when the app does not fetch it: not https, the page the WebView
      * shows ([pageUrl]) not on a computer (Agents.macOrigin: a host under the relay domain, never the coordinator
      * [coordinatorHost]), the download not on that same computer, not one of the board's [routes], a `?check=1` look
-     * (however its value is spelled), or an address with user info. The page's download key (`bdl`, kosmos#8790) is dropped: the request carries the session itself,
+     * (its name and value read decoded), or an address with user info. The page's download key (`bdl`, kosmos#8790) is dropped: the request carries the session itself,
      * and server.js never takes a key beside a session.
      */
     fun target(url: String, pageUrl: String?, coordinatorHost: String): Target? {
@@ -93,8 +95,10 @@ object BoardDownload {
         // plain), and an escaped dot or slash would match a route here as something else.
         if (path.contains('%') || !ChatFiles.isBoardPath(path) || routes.none { it.matches(path) }) return null
         val params = (u.rawQuery ?: "").split('&').filter { it.isNotEmpty() }
-        if (params.any { it.substringBefore('=') == "check" && decode(it.substringAfter('=', "")) == "1" }) return null
-        val kept = params.filterNot { it == "bdl" || it.startsWith("bdl=") }
+        // Names and values are read decoded, as the server reads them (URLSearchParams).
+        fun key(p: String) = decodeQuery(p.substringBefore('='))
+        if (params.any { key(it) == "check" && decodeQuery(it.substringAfter('=', "")) == "1" }) return null
+        val kept = params.filterNot { key(it) == "bdl" }
         return Target(origin, path + if (kept.isEmpty()) "" else "?" + kept.joinToString("&"))
     }
 
