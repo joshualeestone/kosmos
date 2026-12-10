@@ -268,8 +268,9 @@ struct AgentsView: View {
         .onChange(of: [openAgent != nil, shownList != nil]) { now in client.samplePage(open: now[0], list: now[1]) }
         .onAppear { client.samplePage(open: openAgent != nil, list: shownList != nil) }
         #endif
-        // kosmos#10691: the App Store rating ask waits for this list, calm (ReviewAsk.swift). A list that goes stale while it
-        // is on screen counts as an error in this open, which then does not ask.
+        // kosmos#10691: the App Store rating ask waits for this list, calm (ReviewAsk.swift). The board failing to reach the
+        // computer is an error in this open, which then does not ask. A list marked not updating is not: every return
+        // marks it so until the next read (BoardClient.start sets fresh to false).
         .onChange(of: reviewCalm) { calm in ReviewAsker.shared.listCalm(calm, ask: askForReview) }
         .onAppear { ReviewAsker.shared.listCalm(reviewCalm, ask: askForReview) }
         #if DEBUG
@@ -281,7 +282,7 @@ struct AgentsView: View {
             }
         }
         #endif
-        .onChange(of: shownList) { s in if visible && s == true { ReviewAsker.shared.sawError() } }
+        .onChange(of: boardFailed) { failed in if failed { ReviewAsker.shared.sawError() } }
         // No polling in the background: stop when the app leaves the screen, resume when it comes back.
         .onChange(of: scenePhase) { phase in
             guard visible else { return }
@@ -466,6 +467,14 @@ struct AgentsView: View {
 
     // kosmos#10691: the calm moment for the App Store rating ask: this list on screen with at least one agent, no chat open,
     // live and not marked stale. What covers it (sign-in, the lock, setup, a call, the keyboard) ReviewAsker checks itself.
+    // kosmos#10691: the board could not reach the computer, or Kosmos+ or the computer refused it.
+    private var boardFailed: Bool {
+        switch client.phase {
+        case .unreachable, .kosmosPlusDown, .kosmosPlusRefused, .macRefused: return true
+        default: return false
+        }
+    }
+
     private func askForReview() {
         requestReview()
         #if DEBUG

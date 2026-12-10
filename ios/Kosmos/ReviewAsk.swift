@@ -7,29 +7,31 @@ import UIKit
 // shown at most 3 times in 365 days, and sometimes silently nothing). It asks through that, never with a screen of its own:
 // App Review guideline 5.6.1.
 @MainActor
-final class ReviewAsker {
+final class ReviewAsker: NSObject, CXCallObserverDelegate {
     static let shared = ReviewAsker()
 
     private let defaults: UserDefaults
     private var record: ReviewAskLogic
     private let calls = CXCallObserver()
-    private var keyboardUp = false
     private var coldCounted = false
-    private var listSince: Date?
+    /// The ask AgentsView handed over while its list is calm; nil when it is not.
+    private var pendingAsk: (() -> Void)?
     private var waiting: Task<Void, Never>?
     /// A Debug run started by a test (any KOSMOS_ launch setting) never asks unless it seeds the count, so a UI test's
     /// 5th launch does not put Apple's sheet over a test about something else.
     private var off = false
 
-    // What covers the screen, kept current by ContentView.
-    var signingIn = false
-    var locked = false
-    var settingUp = false
-    var connectionFailed = false
+    // What covers the screen. ContentView keeps the last four current; each one ending starts the settle time again.
+    private var keyboardUp = false { didSet { coverChanged(was: oldValue, now: keyboardUp) } }
+    var signingIn = false { didSet { coverChanged(was: oldValue, now: signingIn) } }
+    var locked = false { didSet { coverChanged(was: oldValue, now: locked) } }
+    var settingUp = false { didSet { coverChanged(was: oldValue, now: settingUp) } }
+    var connectionFailed = false { didSet { coverChanged(was: oldValue, now: connectionFailed) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         record = ReviewAskLogic.load(defaults)
+        super.init()
         #if DEBUG
         // A Debug build only: KOSMOS_SAMPLE_REVIEW_OPENS=4 starts the count there, so this launch is the 5th open.
         let env = ProcessInfo.processInfo.environment
@@ -39,6 +41,7 @@ final class ReviewAsker {
             off = true
         }
         #endif
+        calls.setDelegate(self, queue: .main)
         let center = NotificationCenter.default
         center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.keyboardUp = true }
@@ -70,16 +73,31 @@ final class ReviewAsker {
     /// Something failed in this open: this open does not ask.
     func sawError() {
         record.sawError(); save()
-        listCalm(false, ask: nil)
+        waiting?.cancel(); waiting = nil
     }
 
-    /// The Agents list is calm (or no longer is). When it has stayed calm through the settle time, and the record says
-    /// so, ask once.
+    /// The Agents list is calm (or no longer is). Once it has stayed calm, with nothing over it, through the settle time,
+    /// and the record says so, ask once.
     func listCalm(_ calm: Bool, ask: (() -> Void)?) {
+        pendingAsk = calm ? ask : nil
+        arm()
+    }
+
+    nonisolated func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        // A call ending is a cover going away; one starting is checked when the settle time ends.
+        let ended = call.hasEnded
+        MainActor.assumeIsolated { if ended { arm() } }
+    }
+
+    private func coverChanged(was: Bool, now: Bool) {
+        if was && !now { arm() } else if now { waiting?.cancel(); waiting = nil }
+    }
+
+    /// Start the settle time again from now: the list just became calm, or the last thing over it went away.
+    private func arm() {
         waiting?.cancel(); waiting = nil
-        guard calm, !off, let ask else { listSince = nil; return }
-        let since = listSince ?? Date()
-        listSince = since
+        guard !off, let ask = pendingAsk else { return }
+        let since = Date()
         waiting = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(ReviewAskLogic.settle * 1_000_000_000) + 100_000_000)
             guard !Task.isCancelled, let self else { return }
