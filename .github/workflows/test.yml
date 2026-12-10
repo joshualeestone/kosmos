@@ -406,15 +406,15 @@ jobs:
               echo "::group::kosmos#10658: what apt sees"
               apt-cache policy $missing 2>&1 | head -60 || true
               sudo apt-get install -s $missing 2>&1 | head -20 || true   # the install's own reason (its stdout went to /dev/null above)
-              apt-cache policy 2>&1 | head -40 || true   # every source, its priority and its o=/a=/c= release line
+              apt-cache policy 2>&1 | head -150 || true   # every source, its priority and its o=/a=/c= release line
               { dpkg --print-architecture; dpkg --print-foreign-architectures; } || true
               ls -la /etc/apt/sources.list /etc/apt/sources.list.d/ /etc/apt/preferences /etc/apt/preferences.d/ 2>&1 || true
-              grep -rhvE '^[[:space:]]*(#|$)' /etc/apt/sources.list /etc/apt/sources.list.d/ /etc/apt/preferences /etc/apt/preferences.d/ 2>/dev/null | head -60 || true
-              apt-config dump 2>/dev/null | grep -iE 'Architectures|IndexTargets|Default-Release' | head -10 || true
+              grep -rvE '^[[:space:]]*(#|$)' /etc/apt/sources.list /etc/apt/sources.list.d/ /etc/apt/preferences /etc/apt/preferences.d/ 2>/dev/null | head -80 || true   # each line names its file
+              apt-config dump 2>/dev/null | grep -iE '^APT::(Architectures|Default-Release)' | head -10 || true
               grep -E '^(PRETTY_NAME|VERSION_CODENAME)=' /etc/os-release 2>/dev/null || true; echo "image: ${ImageVersion:-unknown}"
-              ls -la /var/lib/apt/lists/ 2>&1 | head -40 || true   # sizes: an empty or partial index shows
+              ls -la /var/lib/apt/lists/ 2>&1 | head -200 || true   # sizes: an empty or partial index shows (the release pocket's main index sorts after -updates and -backports)
               echo "a verbose update follows; it rewrites the lists printed above (attempt 2 refetches them anyway)"
-              sudo timeout -k 10 120 apt-get update 2>&1 | tail -25 || true   # killed by 130 s, so an unreachable host (#8380) cannot delay the repoint below
+              sudo timeout -k 10 120 apt-get update 2>&1 | tail -25 || true   # killed by 130 s, so an unreachable host (#8380) delays the repoint below by at most that
               echo "::endgroup::"
             fi
             echo "apt-get attempt $i failed; pinning Ubuntu's hosts from a public resolver"
