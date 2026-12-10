@@ -3039,7 +3039,8 @@ const SCREENS = [
     await page.route('**/api/phone-notify', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(st) }).catch(() => {}));
     await at(page, '?tab=settings&sec=notify');   // kosmos#10618: the box moved to Notifications
     await page.waitForFunction(() => { const b = document.getElementById('phone-notify-kinds'); return !!b && !b.hidden; }, null, { timeout: 8000 });
-    await page.evaluate(() => { const s = document.getElementById('phone-notify'); if (s) s.scrollIntoView({ block: 'start' }); });
+    // kosmos#10618 slice 2: the switches have their own box, What Kosmos notifies you about.
+    await page.evaluate(() => { const s = document.getElementById('nk-box'); if (s) s.scrollIntoView({ block: 'start' }); });
   } },
   /* kosmos#7416 slice 3: the keep-awake switch, off and on (keepAwakeShot, above SCREENS). */
   { name: 'settings-keepawake-off', owner: 'Renet Tilley', go: async (page) => keepAwakeShot(page, false) },

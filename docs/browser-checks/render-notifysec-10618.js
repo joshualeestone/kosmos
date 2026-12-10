@@ -183,6 +183,42 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
         JSON.stringify({ ...g, errs: o.errs }));
       await o.ctx.close();
     }
+    /* Review 1: a switch shown must work. In the Mac app with the phone off, pressing When an agent answers me sends the
+       PUT and paints the board's answer; the sentence says where the choices apply. */
+    {
+      const puts = [];
+      const o = await open(THREE, SIZES[0][1], 'light', async (page) => {
+        await page.route('**/api/phone-notify', (route) => {
+          const req = route.request();
+          const kinds = { needsYou: true, replied: false, postedMention: true, ready: true, postedRoom: false };
+          if (req.method() === 'PUT') { const b = JSON.parse(req.postData() || '{}'); puts.push(b); kinds[b.kind] = b.on; }
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, on: false, connected: false, kinds, offByChoice: true, defaultBecause: null }) });
+        });
+        await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} } } }; });
+      });
+      await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
+      await o.page.click('#pn-kind-replied').catch(() => {});
+      await o.page.waitForFunction(() => (document.getElementById('pn-kind-replied') || {}).textContent === 'On', null, { timeout: 5000 }).catch(() => {});
+      const g = await o.page.evaluate(() => ({ btn: document.getElementById('pn-kind-replied').textContent, where: document.getElementById('nk-where').textContent,
+        err: document.getElementById('pn-kind-err-replied').textContent }));
+      check('in the Mac app with the phone off, pressing When an agent answers me saves it and shows On',
+        puts.length === 1 && puts[0].kind === 'replied' && puts[0].on === true && g.btn === 'On' && !g.err && g.where === 'These choices apply on this computer and on your phone.' && o.errs.length === 0,
+        JSON.stringify({ puts, ...g, errs: o.errs }));
+      await o.ctx.close();
+    }
+    /* CONTROL, and the sentence elsewhere: on the plain page with the phone on and connected the box shows and says the
+       choices apply to the phone. */
+    {
+      const o = await open(THREE, SIZES[0][1], 'light', async (page) => {
+        await page.route('**/api/phone-notify', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, on: true, connected: true,
+          kinds: { needsYou: true, replied: true, postedMention: true, ready: true, postedRoom: false }, offByChoice: false, defaultBecause: null }) }));
+      });
+      await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
+      const where = await o.page.evaluate(() => { const b = document.getElementById('nk-box'); return { shown: !!b && !b.hidden, where: document.getElementById('nk-where').textContent }; });
+      check('outside the Mac app, with the phone on, the box shows and says the choices apply to the phone',
+        where.shown && where.where === 'These choices apply to what Kosmos sends your phone.', JSON.stringify(where));
+      await o.ctx.close();
+    }
     const c = await open(THREE, SIZES[0][1], 'light', phoneOff);
     await c.page.waitForTimeout(800);
     const h = await look(c.page);
