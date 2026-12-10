@@ -45,6 +45,10 @@ struct ReviewAskLogic: Codable, Equatable {
 
     mutating func wentToBackground(now: Date) { leftAt = now }
 
+    /// A new process: whatever left the app last time, this launch is a cold start, counted by `cameToFront(cold: true)`.
+    /// A `leftAt` saved before iOS ended the app in the background must not count the same open a second time.
+    mutating func processStarted() { leftAt = nil }
+
     /// Something failed in this open (a load failure, the board failing to reach the computer): this open does not ask.
     mutating func sawError() { errorInOpen = opens }
 
