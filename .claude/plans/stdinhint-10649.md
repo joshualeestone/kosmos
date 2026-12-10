@@ -46,3 +46,7 @@ From agent feedback (Kosmos 0.8.55); filed and claimed for Ice Cream Kitty by Sp
   - Windows: the reader's callback, and the wiring.
 - 66 related files: 1208 pass, 9 skipped, 0 fail.
 - Each guard has a perturbation that turns its test red.
+
+## Pre-PR gate
+
+- First run (87a44a306c): red only on #3628's rule that each cli test exec checks `.code !== 'number'` (mine checked a bare variable). Fixed in the test; no code change.
