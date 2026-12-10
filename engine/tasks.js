@@ -3054,7 +3054,10 @@ function projectPathOf(p, byId) {
    2026-10-11): built work in a paused project is finished and waiting for review, so it groups as built and prints
    [built] [project paused] (both CLIs), not [on hold]: a paused project whose work is done reads as waiting, not stuck.
    kosmos#10625: an unbuilt task held only by its paused project prints [project paused] too (it still groups as held), so
-   taking a task's own hold off in a paused project no longer looks like the hold coming back. */
+   taking a task's own hold off in a paused project no longer looks like the hold coming back.
+   kosmos#10640: read for one agent, a row another holder's mark does not cover is that agent's open work (held in a
+   paused project) and prints [your part still open, though marked built], which names no built group; held in a
+   paused project, [project paused] comes first (an own hold prints [on hold] first), so the first mark names its group. */
 const LIST_GROUPS = ['open', 'built', 'held', 'done'];
 /* kosmos#9177: does `who` (as builtFor's) hold an open part of this task? */
 function holdsOpenPart(t, who) {

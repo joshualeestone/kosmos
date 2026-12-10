@@ -117,11 +117,26 @@ test('#10640: the rows say why, in both list forms', async (t) => {
   assert.ok(five && !five.includes('not for you'), lines.join('\n'));
   // The plain list's tag (both CLIs print tasklist.builtTag).
   const all = JSON.parse((await get('/api/tasks?project=projS&order=state', asReader())).text).tasks;
-  assert.equal(tasklist.builtTag(all.find((x) => x.number === 1)), '[built, not for you: your part is still open] ');
+  assert.equal(tasklist.builtTag(all.find((x) => x.number === 1)), '[your part still open, though marked built] ');
   assert.ok(!tasklist.builtTag(all.find((x) => x.number === 3)).includes('not for you'));
   // The person's tag is unchanged.
   const person = JSON.parse((await get('/api/tasks?project=projS&order=state', { 'x-kosmos-board-token': BOARD })).text).tasks;
   assert.ok(!tasklist.builtTag(person.find((x) => x.number === 1)).includes('not for you'));
+});
+
+test('#10640: --all reads for the agent too; task files keeps every delivered task', async (t) => {
+  withProject(t);
+  const open = await get('/api/tasks?all=1&order=state&state=open', asReader());
+  assert.equal(open.code, 200, open.text.slice(0, 300));
+  assert.deepEqual(nums(open.text), [1, 5], open.text.slice(0, 400));
+  assert.deepEqual(marked(open.text), [1]);
+  const built = await get('/api/tasks?all=1&order=state&state=built', asReader());
+  assert.deepEqual(nums(built.text), [2, 3, 4, 7]);
+  // kosmos task files <project> (state=built, no order): a colleague's delivery is listed whoever's part is open.
+  const files = await get('/api/tasks?project=projS&state=built', asReader());
+  assert.equal(files.code, 200, files.text.slice(0, 300));
+  assert.deepEqual(nums(files.text), [1, 2, 3, 4, 7], files.text.slice(0, 400));
+  assert.deepEqual(marked(files.text), []);
 });
 
 test('#10640: the stale list keeps the reader\'s open row', async (t) => {
