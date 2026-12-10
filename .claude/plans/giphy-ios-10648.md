@@ -42,6 +42,10 @@ the main queue); the view is touched only there.
 
 ## Verification
 
+- Not unit-tested: BoardClient's keepGif/stillGif, the memory-warning stilling and the previewGeneration gate.
+  BoardClient needs UIKit and the network env, which LogicTests (UIKit-free) cannot build; the order and cap they
+  rely on are the tested Board.gifKeepOrder.
+
 - LogicTests: Board.animatedGif true for a two-frame GIF; false for one frame, a two-frame TIFF, empty data, a bare
   GIF header, and a GIF over the cap.
 - Compiles and logic tests run on the hosted Macs (ios.yml, on the PR). No simulator on the fleet Mac.

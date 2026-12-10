@@ -270,7 +270,7 @@ struct FileCard: View {
                 // whether or not the bubble offers one.
                 if let gifSize, let thumbnail {
                     let ratio = gifSize.width / gifSize.height
-                    GifPicture(data: thumbnail, key: file.id)
+                    GifPicture(data: thumbnail, key: file.id, ratio: ratio)
                         .aspectRatio(ratio, contentMode: .fit)
                         .frame(maxWidth: 200 * ratio)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -343,6 +343,8 @@ struct GifPicture: UIViewRepresentable {
     let data: Data
     // Which picture this is (the attachment id), so a redraw compares a short string, not the bytes.
     let key: String
+    // Width over height, from the GIF's header (Board.gifPixelSize).
+    let ratio: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Each start takes a new generation; a running animation stops at its next frame once its generation is not the
@@ -352,6 +354,7 @@ struct GifPicture: UIViewRepresentable {
         var key: String?
         var still = false
         var data = Data()
+        var first: UIImage?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -368,7 +371,8 @@ struct GifPicture: UIViewRepresentable {
         let c = context.coordinator
         view.windowChanged = { [weak view, weak c] in
             guard let view, let c else { return }
-            if view.window == nil { c.generation += 1 } else if !c.still, !c.data.isEmpty { Self.play(view, c) }
+            if view.window == nil { c.generation += 1 }
+            else if !c.still, !c.data.isEmpty { view.image = c.first; Self.play(view, c) }   // from the start, shown at once
         }
         return view
     }
@@ -380,16 +384,23 @@ struct GifPicture: UIViewRepresentable {
         if c.key == key, c.still == still { return }
         c.generation += 1
         c.key = key; c.still = still; c.data = data
-        view.image = CGImageSourceCreateWithData(data as CFData, nil)
+        c.first = CGImageSourceCreateWithData(data as CFData, nil)
             .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }.map { UIImage(cgImage: $0) }
+        view.image = c.first
         if !still, view.window != nil { Self.play(view, c) }
     }
 
     // The space SwiftUI offers (FileCard's aspectRatio box), not the picture's pixel size, so a small GIF fills the card's
     // width as a large one does.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: GifImageView, context: Context) -> CGSize? {
-        guard let w = proposal.width, let h = proposal.height, w.isFinite, h.isFinite else { return nil }
-        return CGSize(width: w, height: h)
+        let w = proposal.width.flatMap { $0.isFinite ? $0 : nil }, h = proposal.height.flatMap { $0.isFinite ? $0 : nil }
+        guard ratio > 0 else { return nil }
+        switch (w, h) {
+        case let (w?, h?): return CGSize(width: w, height: h)
+        case let (w?, nil): return CGSize(width: w, height: w / ratio)   // a bubble that offers only a width
+        case let (nil, h?): return CGSize(width: h * ratio, height: h)
+        default: return nil
+        }
     }
 
     private static func play(_ view: GifImageView, _ c: Coordinator) {
@@ -397,7 +408,9 @@ struct GifPicture: UIViewRepresentable {
         let mine = c.generation
         CGAnimateImageDataWithBlock(c.data as CFData, nil) { [weak view, weak c] _, image, stop in
             guard let view, let c, c.generation == mine else { stop.pointee = true; return }
-            view.image = UIImage(cgImage: image)
+            let frame = UIImage(cgImage: image)
+            // ImageIO delivers frames on the main queue; should one ever arrive elsewhere, the view is still set on main.
+            if Thread.isMainThread { view.image = frame } else { DispatchQueue.main.async { [weak view] in view?.image = frame } }
         }
     }
 
