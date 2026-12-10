@@ -2,13 +2,81 @@
 pre_challenge: true
 method: challenge-loop
 branch: aptzsh-10658
-diff_hash: 1f8a2c01efee20efa7aa6d71eb70088fd4aedcf7090a7231615d2da3210358cc
+diff_hash: c38997548d6b3c310f74bcee38520675f1d87c910cb047490f560047b0e5a84d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-10T04:48:37Z
-iterations: 4
+timestamp: 2026-12-10T06:32:43Z
+iterations: 9
 converged: true
 ---
+
+## [CHALLENGE-LOOP] Run 2: the fix (pin the zsh-installing Linux jobs to ubuntu-24.04)
+
+**Iterations:** 5 (whole branch every round)
+**Converged:** Yes
+**Total findings:** 0 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs, 14 NITs, plus one final-validation BLOCKER
+**Fixed:** 8 | **Deferred:** 0 | **Asked (awaiting user):** 0
+Validation: pre-pr PASSED (77 test files and the gates), subdir audit passed, at the final head.
+
+#### Fix iteration 1
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .github/workflows/test.yml:325 - the split PR's linux node share runs the same tools step and was left on ubuntu-latest --> FIXED (cc4d186d17)
+- [WARNING] plan - other apt-installing jobs not accounted for --> FIXED (cc4d186d17: browser-checks and linux-systemd install tmux/systemd, not zsh; named)
+- [NIT] stale present-tense image comments --> acted on (cc4d186d17)
+- [NIT] control unverified by the reviewer (measured by me: 40 failures on main's test.yml)
+- [NIT] pipeline `|| true` intent (known)
+
+#### Fix iteration 2
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] plan - the pin gives up 26.04 coverage and the plan did not say so --> FIXED (3bcb29377f)
+- [NIT] tools/test-ci-created-url-6742.sh:44 stale image name --> acted on (3bcb29377f)
+- [NIT] tools/queued-heavy.sh:96 comment --> acted on (3bcb29377f)
+- [NIT] diagnostic costs time on a DNS failure (known, stated)
+
+#### Fix iteration 3
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (historical comments)
+
+#### Final validation (between iterations 3 and 4)
+- [BLOCKER] final-validation: tools.node-platform-10135.test.js (repo root) still expected the linux node share on ubuntu-latest --> FIXED (37ba17a63f). Missed by three rounds and by my searches, which looked only under tools/ and engine/.
+
+#### Fix iteration 4
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] plan - overstated the cost (the #9553 logic keeps a stand-in test; what goes is real-binary coverage) --> FIXED (2f42de4f0c)
+- [WARNING] plan - no trigger for the unpin; pin would become permanent by default --> FIXED (2f42de4f0c: card stays open, recheck on or after 2026-12-17 by a draft PR reverting the pin)
+- [NIT] plan Tests line omitted the root test --> acted on
+- [NIT] linux.yml comment stated an inferred failure as observed --> acted on
+- [NIT] engine/connect.test.js:3202, tools/shell-shard.js:75 present tense (true in substance on 24.04; not in the diff)
+
+#### Fix iteration 5
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Converged** - no new actionable findings.
+- [NIT] tools/shell-shard.js:75 present tense (dash on 24.04 too)
+- [NIT] plan "capped at 120 s" first mention vs 130 s hard stop
+- [NIT] ImageVersion env reasoned, falls back to unknown
+- [NIT] external run ids not re-checkable by the reviewer
+- [NIT] 40-failure control not re-measured by the reviewer
+
+### Run 2 ledger
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | F1 | WARNING | .github/workflows/test.yml:325 | BRANCH | node linux share left exposed | FIXED | cc4d186d17 |
+| 2 | F1 | WARNING | plan | SELF | other apt jobs unaccounted | FIXED | cc4d186d17 |
+| 3 | F2 | WARNING | plan | SELF | 26.04 coverage loss unstated | FIXED | 3bcb29377f |
+| 4 | FV | BLOCKER | tools.node-platform-10135.test.js:216 | BRANCH | root test pins ubuntu-latest | FIXED | 37ba17a63f |
+| 5 | F4 | WARNING | plan | SELF | cost overstated | FIXED | 2f42de4f0c |
+| 6 | F4 | WARNING | plan | SELF | no unpin trigger | FIXED | 2f42de4f0c |
+
+## Run 1: the diagnostic (converged at 3a742ca0d2, kept for the record)
+
 
 ## [CHALLENGE-LOOP] Summary
 
