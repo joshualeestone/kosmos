@@ -292,12 +292,13 @@ check(Board.refreshRoom(goneShown, older: (0, nil), page: archPg([3, 4, 5, 6], a
 let edgeTwin = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"t3","text":"twin","at":"2026-10-22T15:03:00.000Z"}],"olderCount":0}"#.utf8))!.rows
 let edgeRead = Board.refreshRoom(edgeTwin + archPg([3, 4], archived: 0).rows, older: (0, nil), page: archPg([3, 4], archived: 0, older: 2, cursor: "c"))
 check(edgeRead.rows.map(\.id).contains("t3"), "a row at the page's oldest time exactly stays: \(edgeRead.rows.map(\.id))")
-// Review 1: the computer orders by the stored time as text, so a page edge at a time kept without milliseconds
-// ("…:03:00Z", after "…:03:00.300Z" as text) can leave an earlier-dated row of that second off the page: kept.
+// Review 1 and 4: the computer orders by the stored time as text, so a page edge at a time kept without milliseconds
+// ("…:03:00Z", after "…:03:00.300Z" as text) leaves an earlier-DATED row that sorts before it off the page: kept, by
+// the computer's own text order, not the parsed date.
 let secEdge = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"s1","text":"a","at":"2026-10-22T15:03:00.300Z"},{"kind":"post","id":"s2","text":"b","at":"2026-10-22T15:03:00Z"},{"kind":"post","id":"s3","text":"c","at":"2026-10-22T15:03:01.000Z"},{"kind":"post","id":"s4","text":"d","at":"2026-10-22T15:04:00.000Z"}],"olderCount":0}"#.utf8))!.rows
 let secPage = Board.RoomPage(rows: [secEdge[1], secEdge[3]], olderCount: 3, olderCursor: "c", held: false)
 check(Board.withoutGone(secEdge, page: secPage).map(\.id) == ["s1", "s2", "s4"],
-      "a row in the page edge's own second stays (s1); one a second later that the page lacks goes (s3): \(Board.withoutGone(secEdge, page: secPage).map(\.id))")
+      "a row sorting before the page edge as text stays (s1, dated later); one sorting after it that the page lacks goes (s3): \(Board.withoutGone(secEdge, page: secPage).map(\.id))")
 // A row with no time of its own cannot be placed against the span: kept.
 let untimedGone = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"mz","text":"z","at":null}],"olderCount":0}"#.utf8))!.rows
 check(Board.refreshRoom(archPg([3, 4], archived: 0).rows + untimedGone, older: (0, nil), page: archPg([3], archived: 0, older: 2, cursor: "c")).rows.map(\.id) == ["m3", "mz"],
@@ -305,6 +306,12 @@ check(Board.refreshRoom(archPg([3, 4], archived: 0).rows + untimedGone, older: (
 // The page reaches the start of the live part (olderCount 0): it carries every live row, so an older row it lacks goes too.
 check(Board.refreshRoom(archPg([1, 2, 3], archived: 0).rows, older: (0, nil), page: archPg([2, 3], archived: 0)).rows.map(\.id) == ["m2", "m3"],
       "a page from the live start: the deleted first row goes")
+// Review 4: an empty page at the live start is an empty room (the last post deleted): every timed row goes.
+let emptyRoom = Board.RoomPage(rows: [], olderCount: 0, olderCursor: nil, held: false)
+check(Board.withoutGone(archPg([1, 2], archived: 0).rows + untimedGone, page: emptyRoom).map(\.id) == ["mz"],
+      "an empty page at the live start empties the room of timed rows; an untimed row stays")
+// Review 4: a page sharing no row with what is shown replaces it; that is still a drop for the list.
+check(Board.roomRowsDropped(before: rows, after: gap.rows, merged: away), "a replace is still a drop for the list when the page is passed")
 // The computer could not read the room's log (unread): nothing goes.
 var unreadPage = archPg([3], archived: 0)
 unreadPage.unread = true

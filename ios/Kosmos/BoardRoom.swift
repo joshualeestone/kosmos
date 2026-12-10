@@ -472,31 +472,32 @@ extension Board {
     }
 
     // kosmos#10664: a merge only adds or replaces, so a row the computer stopped sending (a post deleted on the board, a
-    // row the board now hides from this person, #8625) stayed until the room was opened again. The newest page carries
-    // every row from its oldest row's time on, and every row when it reaches the start of the live part (olderCount 0),
-    // so a row shown in that span which the page does not carry has gone, and is taken out before the merge.
-    // Kept: a row older than the page's oldest (an earlier page read before, not covered by this one); a row in the
-    // same whole second as that oldest row (rows sharing a time can fall either side of a page's edge, and the computer
-    // orders by its stored time as TEXT, so "…:00Z" sorts after "…:00.500Z" though it is earlier: within the edge's
-    // second the two orders disagree); a row with no time of its own (it cannot be placed against the span); and every
-    // row when a paged page carries no row with a time. `unread` (ok:false) is kept out too, as a defence only: the
-    // paged route answers an unreadable log with a 503 (roomFailed), so such a page does not reach a refresh today.
-    // A send on its way or failed is never in these rows: it lives in the store's pending list until a read shows it
-    // kept (RoomStore.settle), so this cannot take it.
+    // row the board now hides from this person, #8625) stayed until the room was opened again. The computer sorts the
+    // room by each row's stored time AS TEXT (server.js room route, localeCompare on `at`) and serves its last rows as the
+    // newest page, so that page carries every row whose stored time sorts after its own oldest (as text), and every live
+    // row when it reaches the start of the live part (olderCount 0). A row shown there which the page does not carry has
+    // gone, and is taken out before the merge. The comparison is on the stored text (atRaw), never the parsed date:
+    // review 1 and 4 found the two orders disagree ("...:00Z" sorts after "...:00.300Z"; another zone suffix), and only
+    // the computer's own order says which side of the edge a row is on.
+    // Kept: a row whose time sorts at or before the page's oldest (an earlier page, or a row sharing the edge's time,
+    // which can fall either side); a row with no stored time (the computer sorts it first, so never past the edge); and
+    // every row when a paged page carries no timed row. An empty page at the live start is an empty room: every timed
+    // row goes. `unread` (ok:false) is kept out too, as a defence only: the paged route answers an unreadable log with a
+    // 503 (roomFailed), so such a page does not reach a refresh today. A send on its way or failed is never in these
+    // rows: it lives in the store's pending list until a read shows it kept (RoomStore.settle), so this cannot take it.
     static func withoutGone(_ shown: [RoomRow], page: RoomPage) -> [RoomRow] {
         guard !page.unread else { return shown }
         let carried = Set(page.rows.map(\.id))
-        let time = { (r: RoomRow) in r.at ?? r.atRaw.flatMap { isoDate($0) } }
-        var cut: Date? = nil   // rows from here on are the page's to carry; nil: all of them
+        var edge: String? = nil   // rows sorting after this are the page's to carry; nil: all of them
         if page.olderCount > 0 {
-            guard let oldest = page.rows.compactMap(time).min() else { return shown }
-            cut = Date(timeIntervalSince1970: (oldest.timeIntervalSince1970.rounded(.down)) + 1)   // the next whole second
+            guard let oldest = page.rows.compactMap({ $0.atRaw }).filter({ !$0.isEmpty }).min() else { return shown }
+            edge = oldest
         }
         return shown.filter { r in
             if carried.contains(r.id) { return true }
-            guard let t = time(r) else { return true }
-            guard let cut else { return false }
-            return t < cut
+            guard let t = r.atRaw, !t.isEmpty else { return true }
+            guard let edge else { return false }
+            return t <= edge
         }
     }
 
