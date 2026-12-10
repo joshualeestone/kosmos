@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'nudgedigest-10642-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'LaunchAgents');   // the fleet cards' producer reads it
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const nd = require('./nudgedigest');
@@ -24,9 +25,12 @@ function recorder(state = 'placed', extra = {}) {
   fn.calls = calls;
   return fn;
 }
-const card = (s) => ({ sessionName: s });
+/* Real cards from the board's own producer (fixture discipline: no hand-built card). The pass reads only their
+   sessionName; idle and busy are the tests' own stubs. */
+const fleet = require('../test-support/fleet');
+const CARDS = (() => { try { return fleet.install([fleet.agent('ada'), fleet.agent('bo')]).agents; } finally { fleet.restore(); } })();
 function opts(deliver, now, extra = {}) {
-  return { roster: () => [card('ada'), card('bo')], isIdle: () => true, busy: () => false, allowed: () => true,
+  return { roster: () => CARDS, isIdle: () => true, busy: () => false, allowed: () => true,
     wanted: () => true, capOk: () => true, took: () => {}, deliver, now, idleSince: new Map(), env: {}, ...extra };
 }
 /* Passes a minute apart, as the board runs them, from IDLE_MS before `now`: the first starts the settle clock, the

@@ -55,3 +55,7 @@ Split from kosmos#10630 ask 3; filed and claimed for Ice Cream Kitty by Splinter
 - Behaviour tests for communityturn's two senders with a held answer, plus a typed-answer control.
 - 51 related test files: 1187 of 1188 pass, 1 skipped.
 - Each fix has a perturbation that turns its test red.
+
+## Pre-PR gate
+
+- First run (108539507c): red only on fixture-discipline "no test builds an agent card or a roster row by hand" (my test's `card()` helper). Fixed: real cards from `test-support/fleet`, launch folder sandboxed. No code change.
