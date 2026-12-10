@@ -37,5 +37,10 @@ Fresh reviewer (sonnet). No blockers, no SHOULD-FIX. Converged.
 - [NIT] A late background call from the test before could add a line after the log is cleared. Kept: it is a separate
   line, and prompt() picks the report|working line.
 - engine/defaults.test.js's stub writes in pieces but runs sequentially under spawnSync: left alone.
+- Checked and fine (reviewer): no sibling asserts on a log shape the change alters (they filter by record prefix,
+  and STDIN= parsing is unchanged); a trailing-newline argument keeps its newline because the `|` after it stops
+  $(...) from stripping it; the one-record assertion cannot fire falsely, since MISSED= comes only from the stub's own
+  prefix; the control's start check is right (the hook recreates the folder); awayretry-9605 already logs in one
+  printf and allowed-5495 writes through a .tmp and mv.
 
 Validation after the fixes: 9539 three runs, 7 of 7 each.
