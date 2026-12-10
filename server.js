@@ -2314,6 +2314,7 @@ const INVISIBLE_IN_NOTICE = require('./engine/externalname').INVISIBLE;
 const ROOM_NOTICE_SOURCE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/;
 const unfurl = require('./engine/unfurl');
 const attachments = require('./engine/attachments');
+const gifs = require('./engine/gifs');   // kosmos#10648: the composer's /giphy
 const filepreview = require('./engine/filepreview');   // #4997: the preview for a file in a Files list
 const pdfpages = require('./engine/pdfpages');   // kosmos#8637: a PDF's later pages and its page count
 const sheetpreview = require('./engine/sheetpreview');   // kosmos#8122: an attached spreadsheet's read-only grid
@@ -26325,6 +26326,81 @@ const server = http.createServer(async (req, res) => {
       });
       res.end(got.bytes);
     }).catch(() => sendJson(res, 404, { error: 'we could not read that image' }));
+    return;
+  }
+  /* kosmos#10648: the composer's /giphy. The page never talks to GIPHY: search goes to our coordinator (engine/gifs.js
+     says why), and every picture comes through the board. The preview the page draws is the page's own: nothing about
+     it is stored until Send copies the GIF into the conversation's attachments. */
+  if (pathname === '/api/gifs' && req.method === 'GET') {
+    const can = gifs.available();
+    sendJson(res, 200, can.ok ? { available: true, attribution: gifs.ATTRIBUTION } : { available: false, because: can.because });
+    return;
+  }
+  if (pathname === '/api/gifs/search' && req.method === 'POST') {
+    readBody(req)
+      .then(async (buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        const got = await gifs.search(body.q, body.offset === undefined ? 0 : body.offset);
+        if (!got.ok) { sendJson(res, 409, { ok: false, because: got.because }); return; }
+        sendJson(res, 200, {
+          ok: true,
+          attribution: got.attribution,
+          gif: got.gif && {
+            id: got.gif.id, title: got.gif.title,
+            // The page draws the preview from the board's own address; the send address goes back on Send, rechecked.
+            preview: { src: '/api/gifs/image?url=' + encodeURIComponent(got.gif.preview.url), width: got.gif.preview.width, height: got.gif.preview.height },
+            send: { url: got.gif.send.url, width: got.gif.send.width, height: got.gif.send.height },
+          },
+        });
+      })
+      .catch(() => sendJson(res, 500, { error: 'GIF search failed; try again' }));
+    return;
+  }
+  if (pathname === '/api/gifs/image' && req.method === 'GET') {
+    const refusedRead = crossSiteRead(req);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    let target = '';
+    try { target = new URL(req.url, ROUTING_BASE).searchParams.get('url') || ''; } catch { target = ''; }
+    gifs.picture(target).then((got) => {
+      if (!got.ok) { sendJson(res, 404, { error: got.because }); return; }
+      // The unfurl image route's headers, for the same reason: a third party's bytes on the board's own origin.
+      res.writeHead(200, {
+        'content-type': got.type, 'cache-control': 'private, max-age=600', 'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; sandbox", 'content-disposition': 'inline',
+      });
+      res.end(got.bytes);
+    }).catch(() => sendJson(res, 404, { error: 'we could not fetch that GIF' }));
+    return;
+  }
+  const gifAttach = pathname.match(/^\/api\/(agent|project)\/([^/]+)\/gif$/);
+  if (gifAttach && req.method === 'POST') {
+    const scope = gifAttach[1];
+    const owner = decodeSegment(gifAttach[2]);
+    if (owner === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    if (scope === 'agent' && !knownAgent(owner)) { sendJson(res, 404, { error: 'no agent by that name' }); return; }
+    if (scope === 'project') {
+      let has = false;
+      try { has = projects.readAll().some((p) => p.id === owner); } catch { sendJson(res, 500, { error: 'we could not read the projects' }); return; }
+      if (!has) { sendJson(res, 404, { error: 'there is no project by that name' }); return; }
+    }
+    readBody(req)
+      .then(async (buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        const got = await gifs.attach(scope, owner, { url: body.url, words: body.words });
+        if (!got.ok) { sendJson(res, 409, { ok: false, because: got.because }); return; }
+        // Review 20's rule from the upload route: a caller gone before the answer never hears the id, so take it back.
+        if (res.destroyed || (req.socket && req.socket.destroyed)) {
+          const rec = attachments.read(got.attachment && got.attachment.id);
+          if (rec) attachments.discardStored(rec);
+          return;
+        }
+        sendJson(res, 200, { ok: true, attachment: got.attachment, text: got.text });
+      })
+      .catch(() => sendJson(res, 500, { error: 'we could not add that GIF; try again' }));
     return;
   }
   if (pathname === '/api/engmode' && (req.method === 'GET' || req.method === 'HEAD')) {

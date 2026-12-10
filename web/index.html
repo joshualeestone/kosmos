@@ -8325,6 +8325,17 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .attachbtn:disabled { opacity: .5; cursor: default; }
 /* The attached-but-unsent files, beside the composer: a chip each, with an x. */
 .attach-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+/* kosmos#10648: the /giphy preview. It sits above the composer and is the page's own: nobody else sees it, and nothing
+   about it is stored until Send. */
+.gif-preview { margin: 0 0 8px; padding: 10px 12px 12px; border: 1px solid var(--k-rule); border-radius: 12px;
+               background: var(--k-surface); color: var(--k-ink); max-width: 22rem; }
+.gif-preview-only { margin: 0 0 8px; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; border-radius: 8px; background: var(--k-bg); }
+.gif-preview-pic[hidden] { display: none; }
+.gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
+.gif-preview-msg { margin: 6px 0 0; font-size: .8125rem; color: var(--k-ink-2); }
+.gif-preview-msg:empty { display: none; }
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
@@ -49642,6 +49653,111 @@ function phoneFileHold(key, text, el, line) {
  * and cleared April's draft. `paintTalk` already guards its own paint this way;
  * this path was the hole.
  */
+/* kosmos#10648 (Josh, 2026-12-09 20:02): `/giphy <words>` in a composer, as in Slack. Pressing send on the command
+   posts nothing: it opens a preview above the box that only this page shows ("Only you can see this" is true because
+   nothing leaves the page until Send), with one GIF and Send, Shuffle and Cancel. Send copies the GIF into the
+   conversation's attachments (POST /api/<agent|project>/<name>/gif) and sends it as an ordinary message whose text
+   names it for the agents; Shuffle asks for the next result for the same words; Cancel throws the preview away.
+   Search and pictures go through the board (engine/gifs.js), so the browser never contacts GIPHY.
+   One preview per composer: a second /giphy in the same box replaces the first. */
+const GIF_PREVIEWS = new Map();   // composer key ('talk:<agent>' | 'room:<project>') -> its preview's state
+/* The command, as the board reads it (engine/gifs.js parseCommand): { words } or null. Only the exact word at the very
+   start, any case; "/giphys" and " /giphy" are ordinary text. */
+function gifCommandOf(text) {
+  const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).replace(/\s+$/, ''));
+  return m ? { words: String(m[1] || '').split(/\s+/).filter(Boolean).join(' ') } : null;
+}
+function gifPreviewClose(key) {
+  const st = GIF_PREVIEWS.get(key);
+  if (!st) return;
+  GIF_PREVIEWS.delete(key);
+  st.gone = true;
+  if (st.el && st.el.parentNode) st.el.parentNode.removeChild(st.el);
+}
+/* Open (or replace) the preview for `key` above `input`'s composer and search. `scope`/`owner` name where Send copies
+   the GIF; `send(attachmentId, text)` posts it the composer's own way. */
+function gifPreviewOpen(key, input, scope, owner, words, send) {
+  gifPreviewClose(key);
+  const box = (input && input.closest('.composerbox')) || (input && input.parentElement);
+  if (!box || !box.parentNode) return;
+  const el = document.createElement('div');
+  el.className = 'gif-preview';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', 'GIF preview for ' + words + ', only you can see this');
+  el.innerHTML = '<p class="gif-preview-only">Only you can see this</p>'
+    + '<img class="gif-preview-pic" alt="" hidden>'
+    + '<p class="gif-preview-by">Powered by GIPHY</p>'
+    + '<div class="gif-preview-acts">'
+    + '<button class="btn uprime" type="button" data-gif="send" disabled>Send</button>'
+    + '<button class="btn" type="button" data-gif="shuffle" disabled>Shuffle</button>'
+    + '<button class="btn" type="button" data-gif="cancel">Cancel</button>'
+    + '</div><p class="gif-preview-msg" role="status" aria-live="polite"></p>';
+  box.parentNode.insertBefore(el, box);
+  const st = { key, el, words, offset: 0, gif: null, busy: false, gone: false };
+  GIF_PREVIEWS.set(key, st);
+  const pic = el.querySelector('.gif-preview-pic');
+  const msg = el.querySelector('.gif-preview-msg');
+  const bSend = el.querySelector('[data-gif="send"]');
+  const bShuffle = el.querySelector('[data-gif="shuffle"]');
+  const settle = () => { bSend.disabled = st.busy || !st.gif; bShuffle.disabled = st.busy; };
+  const look = async (offset) => {
+    st.busy = true; settle();
+    msg.textContent = 'Looking for a GIF…';
+    let body = null;
+    try {
+      const r = await fetch('/api/gifs/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: words, offset }) });
+      body = await r.json().catch(() => null);
+    } catch { body = null; }
+    if (st.gone) return;
+    st.busy = false;
+    if (!body || body.ok !== true) { msg.textContent = (body && body.because) ? 'Could not search: ' + body.because + '.' : 'Could not search for a GIF. Try again in a moment.'; settle(); return; }
+    if (!body.gif) {
+      // Nothing at all, or nothing more: Shuffle starts again from the first result.
+      msg.textContent = offset === 0 ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '". Shuffle starts again from the first.';
+      if (offset !== 0) st.offset = -1;
+      settle(); return;
+    }
+    st.gif = body.gif; st.offset = offset;
+    pic.src = body.gif.preview.src;
+    pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
+    pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
+    pic.hidden = false;
+    msg.textContent = '';
+    settle();
+  };
+  bShuffle.addEventListener('click', () => { if (!st.busy) look(st.offset + 1); });
+  el.querySelector('[data-gif="cancel"]').addEventListener('click', () => { gifPreviewClose(key); if (input) input.focus(); });
+  bSend.addEventListener('click', async () => {
+    if (st.busy || !st.gif) return;
+    st.busy = true; settle();
+    msg.textContent = 'Sending…';
+    let body = null;
+    try {
+      const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
+      body = await r.json().catch(() => null);
+    } catch { body = null; }
+    if (st.gone) return;
+    if (!body || body.ok !== true || !body.attachment) {
+      st.busy = false;
+      msg.textContent = (body && body.because) ? 'Could not send: ' + body.because + '.' : 'Could not send that GIF. Try again.';
+      settle(); return;
+    }
+    gifPreviewClose(key);
+    send(body.attachment.id, body.text);
+  });
+  look(0);
+}
+/* Called first by each composer's send: true when `text` was the /giphy command (the preview is open and the box is
+   cleared), so the caller sends nothing. A bare "/giphy" says what to type instead. */
+function gifIntercept(key, input, scope, owner, text, msgEl, send) {
+  const cmd = gifCommandOf(text);
+  if (!cmd) return false;
+  if (!cmd.words) { if (msgEl) msgEl.textContent = 'Type some words after /giphy, like /giphy high five.'; return true; }
+  if (input) { input.value = ''; if (typeof pjGrowComposer === 'function') pjGrowComposer(input); }
+  if (msgEl) msgEl.textContent = '';
+  gifPreviewOpen(key, input, scope, owner, cmd.words, send);
+  return true;
+}
 async function sendTalk(text, attachment) {
   /* The pending files ride with the words, and clear only once the send is
      answered, so a failed send keeps them attached for a retry. */
@@ -49671,6 +49787,9 @@ async function sendTalk(text, attachment) {
     return;
   }
   if (!CURRENT) return;
+  /* kosmos#10648: "/giphy <words>" opens the private preview instead of sending; its Send comes back here with the GIF. */
+  if (!attachment && gifIntercept('talk:' + CURRENT.sessionName, document.getElementById('d-say'), 'agent', CURRENT.sessionName,
+    text, document.getElementById('d-say-msg'), (id, line) => sendTalk(line, id))) return;
   /* #5406: one thing in the air per agent. A typed send arriving while a choice's key is settling could close the menu
      or land on whatever the screen is then. */
   if (dmChoiceBlocksSend(CURRENT.sessionName)) return;
@@ -49829,7 +49948,8 @@ async function sendTalk(text, attachment) {
       /* The files follow the words' rule exactly: cleared for the agent they
          were sent to, on the same verdicts, so an unconfirmed-and-unrecorded
          send keeps them for the retry the sentence invites. */
-      if (pendingIds.length) attachClear(ATTACH_AGENT, sentName);
+      // kosmos#10648: a send that brought its own file (a GIF) leaves the person's attached-but-unsent files alone.
+      if (pendingIds.length && !attachment) attachClear(ATTACH_AGENT, sentName);
       /* #4256: the reply went with the words, so the strip goes too, but only if it is still THIS reply. */
       if (replying && DM_REPLY[sentName] && DM_REPLY[sentName].at === replying.at) {
         delete DM_REPLY[sentName];
@@ -90097,6 +90217,19 @@ async function pjPostSend(attachment) {
   if (!p) return;
   const input = document.getElementById('pj-post');
   const msg = document.getElementById('pj-room-msg');
+  /* kosmos#10648: "/giphy <words>" opens the private preview instead of posting. Its Send puts the GIF's line in the box
+     (cleared when the preview opened) and comes back here with the GIF, so the room's own send discipline applies. */
+  if (!attachment) {
+    const sentFrom = PJ_CURRENT;
+    if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value, msg, (id, line) => {
+      if (PJ_CURRENT !== sentFrom) { msg.textContent = 'That GIF was not sent: you moved to another project.'; return; }
+      /* pjPostSend reads the box before its first await, so words typed while the preview was open are put back at
+         once; its success path clears the box only when it still holds exactly the sent line, which it then does not. */
+      const typed = input.value;
+      input.value = line; pjPostSend(id);
+      if (typed.trim()) { input.value = typed; pjGrowComposer(input); }
+    })) return;
+  }
   /* Files with no words go as their names (the card hides the duplicate).
      The text is read AFTER that, or an empty body goes out under a box that
      visibly holds the names. */
@@ -90258,7 +90391,8 @@ async function pjPostSend(attachment) {
     answered = true;
     if (PJ_CURRENT === sentProject && input.value.trim() === sentText) pjComposerReset(input);
     if ((PJ_ROOM_DRAFTS[sentProject] || '').trim() === sentText) delete PJ_ROOM_DRAFTS[sentProject];
-    if (pendingIds.length) attachClear(ATTACH_ROOM, sentProject);   // the files went with it; the composer repaints if it is this project
+    // the files went with it; the composer repaints if it is this project. kosmos#10648: not when the send brought its own file.
+    if (pendingIds.length && !attachment) attachClear(ATTACH_ROOM, sentProject);
     if (replying && PJ_REPLY[sentProject] && PJ_REPLY[sentProject].id === replying.id) { delete PJ_REPLY[sentProject]; if (PJ_CURRENT === sentProject) pjReplyPaint(sentProject); }
     /* #4653: an @-word that named two agents reached neither as a request; the engine's sentence
        stays under the composer (and is announced), so the person can re-send with the exact name. */
