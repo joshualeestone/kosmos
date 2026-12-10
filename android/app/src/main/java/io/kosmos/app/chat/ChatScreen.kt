@@ -1017,7 +1017,7 @@ private fun Conversation(
                                 headHidden = it.row.id in headsHidden,
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
-                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files, previews = previews, onOpenBoard = onOpenBoard)
+                                onRetry = { r -> scope.launch { onRetryRow(r) } }, previews = previews, files = files, onOpenBoard = onOpenBoard)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
