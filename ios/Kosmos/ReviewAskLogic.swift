@@ -91,7 +91,7 @@ struct ReviewAskLogic: Codable, Equatable {
         return r
     }
 
-    func save(_ d: UserDefaults) {
-        if let data = try? JSONEncoder().encode(self) { d.set(data, forKey: Self.key) }
+    func save(_ d: UserDefaults, key: String = ReviewAskLogic.key) {
+        if let data = try? JSONEncoder().encode(self) { d.set(data, forKey: key) }
     }
 }
