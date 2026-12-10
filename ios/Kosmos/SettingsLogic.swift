@@ -24,7 +24,7 @@ enum Settings {
 
         // Only the busy-room switch carries a line under it on the board.
         var hint: String? {
-            self == .postedRoom ? "Off to start with, so a busy room does not fill your phone. At most one buzz per room every few minutes." : nil
+            self == .postedRoom ? "Off to start with, so a busy room does not fill your notifications. At most one per room every few minutes." : nil
         }
     }
 
