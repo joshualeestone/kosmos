@@ -106,7 +106,10 @@ class BoardWebViewClient(
         runCatching {
             val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
             intent.component = ComponentName(context.packageName, OPEN_ADDRESS_ACTIVITY)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The page wrote this intent: none of its flags (URI grants among them), selector or clip data is kept.
+            intent.selector = null
+            intent.clipData = null
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
             context.startActivity(intent)
         }
         return true

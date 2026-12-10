@@ -452,9 +452,15 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                         failure = f,
                         onRetry = {
                             poller.loadStarted()
-                            // A reload() with no page committed starts nothing, so it is not a page asked for.
-                            if (webView?.url != null) askedFor()
-                            webView?.reload()
+                            webView?.let { w ->
+                                // A reload() with no page committed starts nothing, so with none the board's home is
+                                // loaded instead (ShellLoad.retryAction), and it is a page asked for either way.
+                                askedFor()
+                                when (val a = ShellLoad.retryAction(null, w.url, boardUrl)) {
+                                    is ShellLoad.RetryAction.Load -> w.loadUrl(a.url)
+                                    ShellLoad.RetryAction.Reload -> w.reload()
+                                }
+                            }
                         },
                     )
                 }

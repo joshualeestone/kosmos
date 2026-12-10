@@ -1062,7 +1062,8 @@ object Chat {
     data class RetrySaid(val said: String, val refused: Boolean)
 
     fun retryResult(reply: BoardReply): RetrySaid {
-        if (reply.status == 0) return RetrySaid(retryNoAnswer, true)
+        // A 5xx may come from the relay after the Mac took it (sendResult): no answer, not a refusal.
+        if (reply.status == 0 || reply.status >= 500) return RetrySaid(retryNoAnswer, true)
         if (reply.status !in 200..299) return RetrySaid(sentence(str(reply.body?.get("error")) ?: "we could not send it again"), true)
         val state = (reply.body?.get("delivery") as? Map<*, *>)?.get("state") as? String
         return RetrySaid(when (state) {
@@ -1411,9 +1412,16 @@ object Chat {
 
     /** TalkBack's actions on one of the agent's messages (ChatView's replyActions): React with each quick reaction not yet
      *  the person's, then Remove your for each that is. */
-    fun reactActions(pills: List<Reaction>): List<Pair<String, String>> =
-        quickReactions.filter { e -> pills.none { it.emoji == e && it.mine } }.map { "React with $it" to it } +
-            pills.filter { it.mine }.map { "Remove your ${it.emoji}" to it.emoji }
+    fun reactActions(pills: List<Reaction>): List<Pair<String, String>> {
+        val add = quickReactions.filter { e -> pills.none { it.emoji == e && it.mine } }.map { "React with $it" to it }
+        val remove = pills.filter { it.mine }.map { "Remove your ${it.emoji}" to it.emoji }
+        // Never past Android's limit on one element (ChatMarkdown.maxCustomActions, a crash at 32) with the other actions
+        // a message can carry beside these (More, Reply, Copy text, a table's links): ChatReactActionsTest.
+        return (add + remove).take(maxReactActions)
+    }
+
+    /** The reactions' share of [ChatMarkdown.maxCustomActions]: the rest are More, Reply, Copy text and a table's links. */
+    const val maxReactActions = ChatMarkdown.maxCustomActions - 4
 
     /** A pill as drawn ("\uD83D\uDC4D 2") and as TalkBack says it ("\uD83D\uDC4D, 2, yours"), as ReactionPills. */
     fun pillShown(p: Reaction): String = p.emoji + if (p.count > 1) " ${p.count}" else ""

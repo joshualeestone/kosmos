@@ -36,16 +36,25 @@ class KeystoreSessionStore(context: Context) : SessionStore {
         val sealed = prefs.getString(KEY_TOKEN, null) ?: return null
         val blob = SignIn.fromBase64url(sealed) ?: return null
         if (blob.size <= IV_BYTES) return null
-        return try {
-            val iv = blob.copyOfRange(0, IV_BYTES)
-            val ciphertext = blob.copyOfRange(IV_BYTES, blob.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, iv))
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-        } catch (_: Exception) {
-            // A key rotated out from under us, or tampered bytes: treat as no stored token (a forced sign-in).
-            null
+        val iv = blob.copyOfRange(0, IV_BYTES)
+        val ciphertext = blob.copyOfRange(IV_BYTES, blob.size)
+        // Read twice: the Keystore fails a read for a moment around boot (as KeystoreDeviceKey.kept), and a saved
+        // session read as none would show a signed-in person the sign-in screen. A read never makes a key: with no key
+        // the sealed bytes cannot be opened, so there is no session.
+        for (attempt in 0..1) {
+            try {
+                val key = existingKey() ?: return null
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
+                return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            } catch (_: javax.crypto.AEADBadTagException) {
+                // Tampered bytes, or a key replaced since they were sealed: no stored token (a forced sign-in).
+                return null
+            } catch (_: Exception) {
+                if (attempt == 0) Thread.sleep(300)
+            }
         }
+        return null
     }
 
     override fun save(token: String) {
@@ -53,16 +62,22 @@ class KeystoreSessionStore(context: Context) : SessionStore {
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(KEY_TOKEN, SignIn.base64url(iv + ciphertext)).apply()
+        // commit, not apply: a process ended right after a sign-in must not lose it (as PushTapProof).
+        prefs.edit().putString(KEY_TOKEN, SignIn.base64url(iv + ciphertext)).commit()
     }
 
     override fun clear() {
-        prefs.edit().remove(KEY_TOKEN).apply()
+        prefs.edit().remove(KEY_TOKEN).commit()
+    }
+
+    /** The session key if the Keystore holds one; never makes one (a read path). */
+    private fun existingKey(): SecretKey? {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
     }
 
     private fun secretKey(): SecretKey {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        existingKey()?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

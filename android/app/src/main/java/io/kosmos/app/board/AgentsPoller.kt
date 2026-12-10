@@ -1,5 +1,6 @@
 package io.kosmos.app.board
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -85,8 +86,7 @@ class AgentsPoller(
         var pictures: Job? = null
         while (isActive) {
             val mac = Agents.target(_state.value) ?: break
-            val c = cookie(mac)
-            val reply = Agents.statusRequest(mac, c)?.let { status(it) }
+            val reply = guarded { Agents.statusRequest(mac, cookie(mac))?.let { status(it) } }
             ensureActive()
             val step = Agents.afterRead(_state.value, mac, reply, now())
             _state.value = step.state
@@ -98,6 +98,16 @@ class AgentsPoller(
         pictures?.cancel()
     }
 
+    /** A read whose cookie or request throws (the WebView's cookie jar mid-update, or no WebView provider) is a miss
+     *  (status 0), never a crash, as RoomsPoller's reads. */
+    private suspend fun guarded(read: suspend () -> BoardReply?): BoardReply? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        BoardReply(0, null)
+    }
+
     /** Each picture's request carries the session as it is at that moment (read per request, as the iPhone does); with
      *  none at that moment the picture is skipped, uncounted, and asked for again on a later read. */
     private fun CoroutineScope.launchPictures(mac: String): Job? {
@@ -105,7 +115,7 @@ class AgentsPoller(
         if (wanted.isEmpty()) return null
         return launch {
             for (agent in wanted) {
-                val request = Agents.avatarRequest(mac, agent.session, cookie(mac)) ?: continue
+                val request = try { Agents.avatarRequest(mac, agent.session, cookie(mac)) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: continue
                 val got = picture(request)
                 ensureActive()
                 _state.value = Agents.afterPicture(_state.value, mac, agent, got)

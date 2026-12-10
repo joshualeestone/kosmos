@@ -185,4 +185,29 @@ class AgentsPollerTest {
         assertEquals("not asked for", 0, pictures)
         assertNull("not counted as a miss", p.state.value.pictures["dana"])
     }
+
+    // kosmos#8046 (shell-to-main review, iteration 1): a cookie read that throws (no WebView provider, or the jar
+    // mid-update) is a miss for that read and a skipped picture, never a crash out of the run, as RoomsPoller and
+    // ChatPoller treat it.
+    @Test fun aCookieReadThatThrowsIsAMissNotACrash() = runBlocking {
+        val (status, asked) = scripted(list("dana", avatar = true), list("dana", avatar = true))
+        var reads = 0
+        val p = poller(status, cookie = {
+            reads++
+            when (reads) {
+                1 -> throw IllegalStateException("no WebView provider")   // the first read
+                2 -> "tok"                                                // the second read
+                3 -> throw RuntimeException("jar mid-update")             // its picture
+                else -> "tok"
+            }
+        })
+        p.pageSettled(mac, failed = false)
+        var crashed: Throwable? = null
+        val job = launch { try { p.run { } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { crashed = e } }
+        withTimeout(5_000) { while (asked.size < 2 || reads < 4) yield() }
+        job.cancel(); job.join()
+        assertNull("the run did not end on the throw", crashed)
+        assertTrue("the reads went on after the throw", asked.size >= 2)
+        assertTrue("the read after the throw listed the agent", Agents.listShown(true, p.state.value))
+    }
 }

@@ -102,4 +102,12 @@ class ShellLoadLogicTest {
         assertEquals("Back when nothing ever loaded: the board home", ShellLoad.BackAction.HOME, ShellLoad.backAction(provisional = true, current = null, canGoBack = false))
         assertEquals("Back with no history: the board home", ShellLoad.BackAction.HOME, ShellLoad.backAction(provisional = false, current = null, canGoBack = false))
     }
+
+    // kosmos#8046 (shell-to-main review, iteration 1): the failure page's Retry goes through retryAction, so a first load
+    // that failed with no page committed loads the home page rather than a reload() that starts nothing.
+    @Test fun theFailurePagesRetryUsesRetryAction() {
+        val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
+        assertTrue("Retry asks retryAction", src.contains("ShellLoad.retryAction(null, w.url, boardUrl)"))
+        assertTrue("and loads what it says", src.contains("is ShellLoad.RetryAction.Load -> w.loadUrl(a.url)"))
+    }
 }

@@ -1,7 +1,21 @@
-# Kosmos for Android (Trusted Web Activity)
+# Kosmos for Android
 
-This is the Android store shell for Kosmos. It is a **Trusted Web Activity
-(TWA)**: a thin, Google-blessed native app that opens Kosmos full-screen with no
+> **The app this module builds now is the native shell (#8046).** `MainActivity` is the launcher: a native (Jetpack
+> Compose) shell with native screens (the Agents list, the chat, Projects) and the board's other pages in one WebView
+> inside it, the same hybrid the iPhone app ships. It keeps the app's identity, signing and Play listing. The Trusted Web
+> Activity described below (`KosmosLauncherActivity`) is still in the manifest but is no longer the launcher or the
+> https deep-link target; the sections about it describe how the app worked before #8046 and the parts still shared
+> (the address rule, `OpenAddressActivity`, the icons, assetlinks). The plan and its decisions are in
+> `.claude/plans/android-shell-8046.md`.
+>
+> The Play policy reasoning in the next paragraphs (a TWA is not a "repackaged website") was written for the TWA. The
+> native shell rests instead on its native screens and native sign-in, as the iPhone app does; that reasoning has not
+> been re-checked against Play's policy for this build.
+
+## Before #8046: the Trusted Web Activity
+
+This was the Android store shell for Kosmos: a **Trusted Web Activity
+(TWA)**, a thin, Google-blessed native app that opens Kosmos full-screen with no
 browser chrome, starting at the Kosmos+ sign-in page (`login.kosmosplus.com`). Almost all of it
 comes from `androidbrowserhelper` (a launcher activity and a notification
 delegation service) plus a few configuration values. The app code is
@@ -11,10 +25,9 @@ screen after sign-in (see "Opening your own Kosmos" below).
 
 The reasoning for *why a TWA* (rather than a from-scratch native client or a
 naive WebView wrapper) lives in the mobile plan on
-[issue #718](https://github.com/joshualeestone/kosmos/issues/718). Read that
-first; this README is the build-and-finish guide.
+[issue #718](https://github.com/joshualeestone/kosmos/issues/718).
 
-## What this is, in one paragraph
+### What it was, in one paragraph
 
 The board already runs on a phone browser and is already an installable PWA
 (`web/manifest.webmanifest` + the PWA head in `web/index.html`). A TWA takes
