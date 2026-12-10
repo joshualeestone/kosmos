@@ -316,6 +316,33 @@ run5923 mv
 ok "#5923: the default lib checkout behind origin/main, nothing live: moved to origin/main, said so, run runs, lock gone" '[ "$rc" = 0 ] && [ -e $S/l5923-mv-ran ] && [ "$(lh5923 mv)" = "$(lm5923 mv)" ] && [[ "$o" == *"moved"*"-> origin/main"*"cut-guard.sh differed"* ]] && [ ! -e $S/ml5923-mv/queued-heavy-lib.lock ]'
 run5923 mv
 ok "#5923: once at origin/main the next join says the queue files match and moves nothing" '[ "$rc" = 0 ] && [[ "$o" == *"files match origin/main"* ]] && [[ "$o" != *moved* ]]'
+# #10628: the DEFAULT checkout fetches origin/main before comparing, so one nobody else fetches (Mortals' sat at 12-01)
+# catches up on its next quiet join. Fixture: the #5923 checkout, with an origin remote (a bare repo whose main is the
+# newer commit) and its own origin/main ref put back to the commit it sits on, so only a fetch can show it is behind.
+qh_fetch10628() {   # qh_fetch10628 <name> <origin-url>: l5923-<name>, behind a bare origin, its origin/main ref stale
+  local d=$S/l5923-$1/work/kosmos-bc-main-4610 new
+  qh_lib5923 $S/l5923-$1; printf '1 0 /sbin/launchd\n' > $S/ps5923-$1
+  new=$($GE git -C "$d" rev-parse refs/remotes/origin/main)
+  [ -d $S/o10628.git ] || { $GE git clone -q --bare "$d" $S/o10628.git && $GE git -C $S/o10628.git update-ref refs/heads/main "$new"; }
+  $GE git -C "$d" remote add origin "$2" && $GE git -C "$d" update-ref refs/remotes/origin/main HEAD
+}
+qh_fetch10628 fetch $S/o10628.git
+O10628_MAIN=$($GE git -C $S/o10628.git rev-parse refs/heads/main)
+run5923 fetch
+ok "#10628: a checkout whose own origin/main is stale fetches on a quiet join, finds it is behind and moves to the fetched main" '[ "$rc" = 0 ] && [ -e $S/l5923-fetch-ran ] && [ "$(lm5923 fetch)" = "$O10628_MAIN" ] && [ "$(lh5923 fetch)" = "$O10628_MAIN" ] && [[ "$o" == *"moved"*"-> origin/main"* ]] && [[ "$o" != *"could not fetch"* ]]'
+qh_fetch10628 fetchset $S/o10628.git; FETCHSET_BEFORE=$(lm5923 fetchset)
+mkdir -p $S/ml5923-fetchset; o=$(HOME=$S/nowhere KOSMOS_RUN_MARKER_DIR=$S/ml5923-fetchset QH_TEST_PS="cat $S/ps5923-fetchset" QUEUED_HEAVY_LIB=$S/l5923-fetchset/work/kosmos-bc-main-4610 perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" "lib-fetchset" true 2>&1); rc=$?
+ok "#10628 CONTROL: a checkout named by QUEUED_HEAVY_LIB is not fetched (its origin/main stays where it was) and not moved" '[ "$rc" = 0 ] && [ "$(lm5923 fetchset)" = "$FETCHSET_BEFORE" ] && [ "$FETCHSET_BEFORE" != "$O10628_MAIN" ] && [ "$(lh5923 fetchset)" = "$FETCHSET_BEFORE" ]'
+qh_fetch10628 fetchfail $S/no-such-origin.git; FETCHFAIL_HEAD=$(lh5923 fetchfail)
+run5923 fetchfail
+ok "#10628: a fetch that fails is said, and the join goes on with the origin/main it already had (here: files match, nothing moved)" '[ "$rc" = 0 ] && [ -e $S/l5923-fetchfail-ran ] && [[ "$o" == *"could not fetch origin/main within 30 s"* ]] && [[ "$o" == *"files match origin/main"* ]] && [ "$(lh5923 fetchfail)" = "$FETCHFAIL_HEAD" ]'
+# A fetch that never answers: the origin's upload-pack is a stand-in that waits (and leaves once git is gone).
+printf '#!/bin/sh\nexec perl -e '"'"'$p=getppid(); for (1..100) { last if getppid() != $p; select(undef,undef,undef,0.2) }'"'"' 2>/dev/null\n' > $S/hang10628.sh; chmod +x $S/hang10628.sh
+qh_fetch10628 fetchhang $S/o10628.git; $GE git -C $S/l5923-fetchhang/work/kosmos-bc-main-4610 config remote.origin.uploadpack $S/hang10628.sh
+FH_T0=$(date +%s); run5923 fetchhang QH_TEST_FETCH_SECS=2; FH_T=$(( $(date +%s) - FH_T0 ))
+ok "#10628: a fetch that never answers is cut off at its bound, said, and the run still runs (took ${FH_T} s)" '[ "$rc" = 0 ] && [ -e $S/l5923-fetchhang-ran ] && [[ "$o" == *"could not fetch origin/main within 2 s"* ]] && [ "$FH_T" -lt 15 ]'
+run5923 mv
+ok "#10628: a checkout with no origin remote says so, and the check goes on with the origin/main ref it has" '[ "$rc" = 0 ] && [[ "$o" == *"has no remote named origin, so origin/main is not fetched"* ]]'
 qh_nogit5923 $S/l5923-nogit; printf '1 0 /sbin/launchd\n' > $S/ps5923-nogit
 NOGIT_BEFORE=$($GE git -C $S/l5923-nogit/work rev-parse HEAD)
 run5923 nogit
@@ -1347,7 +1374,7 @@ mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /
 ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run could be confirmed live here."* ]]'
 end10196 $OS $(cat $S/o10196-nogha.pid 2>/dev/null); wait $OS 2>/dev/null
 
-EXPECTED=244   # twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+EXPECTED=249   # five #10628 arms (a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"
