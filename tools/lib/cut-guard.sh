@@ -1462,7 +1462,7 @@ kosmos_refuse_if_prepush_build_live() {
 # Not held: the announced run's own processes, which carry KOSMOS_ANNOUNCED_RUN set to the same label (inherited, so the
 # promote's own queued gate goes), and a run that holds the live machine claim (a cut's own steps). The announced run
 # also has no waiter ahead of it (_kosmos_suite_waiters_ahead), so the runs it holds cannot hold it in turn. An older
-# lib has no such check and does not hold.
+# lib, or an older wrapper that does not call this check, does not hold.
 _kosmos_release_announce_file() { printf '%s/release-announce' "$(_kosmos_marker_dir)"; }
 # _kosmos_release_announce_live: prints "<expiry epoch> <label>" when a live announcement exists; returns 1 otherwise
 # (none, unreadable, malformed, or expired).
