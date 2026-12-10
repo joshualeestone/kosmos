@@ -47,4 +47,14 @@ class ChatPollersTest {
         assertEquals("", ChatDrafts.get(mac, "dana"))
         assertEquals("", ChatDrafts.get(mac, "eli"))
     }
+
+    /** Post-cap review: an account change lets the chat's kept readings go, so one account's words are not kept. */
+    @Test fun clearLetsTheKeptReadingsGo() {
+        val text = "| a | b |\n|---|---|\n| 1 | 2 |\naccount-test-" + System.nanoTime()
+        io.kosmos.app.board.ChatMarkdown.blocks(text)
+        val after = io.kosmos.app.board.ChatMarkdown.keptReadings
+        ChatPollers.clear()
+        io.kosmos.app.board.ChatMarkdown.blocks(text)
+        assertEquals(after + 1, io.kosmos.app.board.ChatMarkdown.keptReadings)
+    }
 }

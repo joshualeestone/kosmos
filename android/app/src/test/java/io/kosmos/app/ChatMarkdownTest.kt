@@ -267,4 +267,17 @@ class ChatMarkdownTest {
         ChatMarkdown.blocks(text)
         assertEquals("forgotten: read again", after + 1, ChatMarkdown.keptReadings)
     }
+
+    /** Post-cap review: the trim levels that drop pictures let the kept readings go; a short trip away does not. */
+    @Test fun keptReadingsGoOnTheSameTrimLevelsAsPictures() {
+        val text = "| a | b |\n|---|---|\n| 1 | 2 |\ntrim-test-" + System.nanoTime()
+        ChatMarkdown.blocks(text)
+        val after = ChatMarkdown.keptReadings
+        assertEquals("UI_HIDDEN (20) keeps them", false, ChatMarkdown.trimmed(20))
+        ChatMarkdown.blocks(text)
+        assertEquals("kept", after, ChatMarkdown.keptReadings)
+        assertEquals("BACKGROUND (40) lets them go", true, ChatMarkdown.trimmed(40))
+        ChatMarkdown.blocks(text)
+        assertEquals("read again", after + 1, ChatMarkdown.keptReadings)
+    }
 }

@@ -44,16 +44,22 @@ fun rememberRoomsPoller(session: String?): RoomsPoller = remember(session) { Roo
 object RoomsPollers {
     private var held: Triple<String?, RoomsPoller, kotlinx.coroutines.CoroutineScope>? = null
 
-    fun get(session: String?): RoomsPoller {
+    /** [make] builds the poller for a new session: the network one in the app; the debug rooms fixture passes one over
+     *  its fake Mac, so its posts run in this holder's scope as the app's do (a poller not held here posts nothing). */
+    fun get(session: String?, make: () -> RoomsPoller = ::networked): RoomsPoller {
         held?.let { (s, p, _) -> if (s == session) return p }
         held?.third?.cancel()
+        val p = make()
+        held = Triple(session, p, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate))
+        return p
+    }
+
+    private fun networked(): RoomsPoller {
         val net = UrlBoardNet()
-        val p = RoomsPoller(
+        return RoomsPoller(
             send = { r -> withContext(Dispatchers.IO) { net.send(r) } },
             cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
         )
-        held = Triple(session, p, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate))
-        return p
     }
 
     /** The scope [poller]'s posts run in: never cancelled by a recreation, only by a change of session. A poller no
