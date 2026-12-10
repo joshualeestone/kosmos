@@ -222,6 +222,15 @@ test('#7812 the edit route tells the members only on a resume of a project that 
   assert.ok(edit > 0 && at - edit < 4000, 'the tell is no longer after the edit in the same route');
 });
 
+/* kosmos#10698: an agent reads its own "Your projects" instructions before any help, so they name the limit too. */
+test('kosmos#10698: the project instructions name the role limit, from the constant the command enforces', () => {
+  const body = projects.blockBody([{ id: 'live', name: 'Live', folder: '/tmp/live', tasks: [] }], 'ada');
+  const line = body.split('\n').find((l) => l.includes('project role <project-id> "what you do here"'));
+  assert.ok(line, 'no role line in the block: ' + body);
+  assert.ok(line.includes(projects.ROLE_HERE_MAX + ' characters at most'), line);
+  assert.ok(line.includes('an empty "" clears it'), 'CONTROL: the clearing words are kept: ' + line);
+});
+
 /* --- 3. the help ------------------------------------------------------------------------------------------------------ */
 test('#7812 both command-line helps and usage lines state the role limit, checked against the constant the command enforces', () => {
   const want = projects.ROLE_HERE_MAX + ' characters at most';
