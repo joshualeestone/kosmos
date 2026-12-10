@@ -45,7 +45,8 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
   this change; Data keeps them behind a reference, and GifPicture compares the attachment id, not the bytes.
 - Layout ratio clamped to 1:4 .. 4:1 so an extreme GIF stays visible; the picture fits inside its box.
 - Layout: width capped at 200 pt times the GIF's ratio, so its height never passes 200 whether or not the bubble
-  offers a height; aligned left with the name. To check on the hosted build with a square and a portrait GIF in a
+  offers a height, and with no size offered at all GifPicture answers that bound (GifPicture.maxHeight), never the
+  GIF's pixel size; aligned left with the name. To check on the hosted build with a square and a portrait GIF in a
   person's and an agent's bubble.
 - Room and chat both draw files with FileCard and load pictures with BoardClient.loadThumbnail, so one change covers
   both.

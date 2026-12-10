@@ -2725,14 +2725,14 @@ enum Board {
     // is the whole image (the Mac's previewFile), so a large one draws the symbol instead of costing megabytes on
     // cellular for a 64 pt square; a PDF's is a drawn first page.
     static let thumbnailMaxImageBytes = 3 * 1024 * 1024
-    // kosmos#10648: a GIF that moves (more than one frame) and is small enough to keep whole in memory: its card plays it
-    // (GifPicture), so the phone keeps these bytes as they came rather than a still 192 px copy. The same cap as any
-    // picture's (thumbnailMaxImageBytes, 3 MB; GIPHY's "downsized" is at most 2 MB); a larger one is never fetched.
     // kosmos#10648: whether an attachment says it is a GIF, by its type in any case or with parameters, or its name.
     // The GIF bookkeeping (gifLoading, the rows' GIF task) asks this; what is kept whole is still decided by the bytes.
     static func gifTyped(_ a: Attachment) -> Bool {
         a.type.lowercased().hasPrefix("image/gif") || a.name.lowercased().hasSuffix(".gif")
     }
+    // kosmos#10648: a GIF that moves (more than one frame) and is small enough to keep whole in memory: its card plays it
+    // (GifPicture), so the phone keeps these bytes as they came rather than a still 192 px copy. The same cap as any
+    // picture's (thumbnailMaxImageBytes, 3 MB; GIPHY's "downsized" is at most 2 MB); a larger one is never fetched.
     static func animatedGif(_ data: Data) -> Bool {
         guard data.count <= thumbnailMaxImageBytes, data.starts(with: Array("GIF8".utf8)),
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }

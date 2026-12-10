@@ -273,7 +273,7 @@ struct FileCard: View {
                     let ratio = min(max(gifSize.width / gifSize.height, 0.25), 4)
                     GifPicture(data: thumbnail, key: file.id, ratio: ratio)
                         .aspectRatio(ratio, contentMode: .fit)
-                        .frame(maxWidth: 200 * ratio)
+                        .frame(maxWidth: GifPicture.maxHeight * ratio)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(spacing: 12) {
@@ -395,6 +395,7 @@ struct GifPicture: UIViewRepresentable {
 
     // The space SwiftUI offers (FileCard's aspectRatio box), not the picture's pixel size, so a small GIF fills the card's
     // width as a large one does.
+    static let maxHeight: CGFloat = 200
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: GifImageView, context: Context) -> CGSize? {
         let w = proposal.width.flatMap { $0.isFinite ? $0 : nil }, h = proposal.height.flatMap { $0.isFinite ? $0 : nil }
         guard ratio > 0 else { return nil }
@@ -402,7 +403,8 @@ struct GifPicture: UIViewRepresentable {
         case let (w?, h?): return CGSize(width: w, height: h)
         case let (w?, nil): return CGSize(width: w, height: w / ratio)   // a bubble that offers only a width
         case let (nil, h?): return CGSize(width: h * ratio, height: h)
-        default: return nil
+        // Nothing offered (an ideal-size measure): the card's own bound, never the GIF's pixel size.
+        default: return CGSize(width: Self.maxHeight * ratio, height: Self.maxHeight)
         }
     }
 
