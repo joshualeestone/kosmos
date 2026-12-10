@@ -110,8 +110,14 @@ function chk(ok, label, extra) {
       } catch { /* the page is gone */ }
     });
     await p.route('**/api/project/*/gif', async (route) => {
-      sends.push(JSON.parse(route.request().postData() || '{}'));
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attachment: made.att, text: 'GIF: high five (Powered by GIPHY)' }) });
+      const asked = JSON.parse(route.request().postData() || '{}');
+      sends.push(asked);
+      // "nope" is refused; "slow" takes its time, so Cancel can be pressed while it copies.
+      try {
+        if (asked.words === 'nope') { await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ ok: false, because: 'that GIF is too large to send; Shuffle for another' }) }); return; }
+        if (asked.words === 'slow') await new Promise((r) => setTimeout(r, 1500));
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attachment: made.att, text: 'GIF: high five (Powered by GIPHY)' }) });
+      } catch { /* the page is gone */ }
     });
 
     await p.click('[data-tab="projects"]');
@@ -283,6 +289,31 @@ function chk(ok, label, extra) {
     badPic = '';
     await p.click('.gif-preview [data-gif="cancel"]');
 
+    // A copy the board refuses: its sentence, the preview stays, Send can be pressed again, nothing is posted.
+    const rowsF = await rowsNow();
+    await p.fill('#pj-post', '/giphy nope');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await p.click('.gif-preview [data-gif="send"]');
+    await p.waitForFunction(() => /Could not send/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
+    const refused = await p.evaluate(() => ({ msg: document.querySelector('.gif-preview-msg').textContent, send: !document.querySelector('.gif-preview [data-gif="send"]').disabled }));
+    chk(/Could not send: that GIF is too large to send; Shuffle for another\./.test(refused.msg) && refused.send, 'a refused copy says why, keeps the preview, and Send works again', JSON.stringify(refused));
+    chk((await rowsNow()) === rowsF, 'a refused copy posts nothing to the room');
+    await p.click('.gif-preview [data-gif="cancel"]');
+
+    // Escape while Send is copying: the preview waits and says so, then the GIF is sent.
+    await p.fill('#pj-post', '/giphy slow');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await p.click('.gif-preview [data-gif="send"]');
+    await p.waitForTimeout(300);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    const waiting = await p.evaluate(() => { const el = document.querySelector('.gif-preview'); return el ? el.querySelector('.gif-preview-msg').textContent : 'closed'; });
+    chk(waiting === 'Sending, one moment.', 'Escape during a copy keeps the preview open and says it is sending', waiting);
+    await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rowsF, { timeout: 10000 });
+    chk((await p.locator('.gif-preview').count()) === 0, 'the slow copy is then sent and the preview closes');
+
 
     // The agent chat: the same command, the same preview above its box, and Send goes out through the chat's own send.
     const dmAtt = await p.evaluate(async (gif64) => {
@@ -319,6 +350,28 @@ function chk(ok, label, extra) {
     chk(dmSends.length === 1 && dmSends[0].words === 'wave', 'Send in the agent chat copies the GIF for that agent', JSON.stringify(dmSends));
     chk(says.length === 1 && says[0].includes(dmAtt.id) && says[0].includes('GIF: wave (Powered by GIPHY)'),
       'the agent chat sends the GIF with its text, through its own send', says.join(' | ').slice(0, 200));
+
+    // The agent chat's failure sentences for a GIF: a definite failure says to type /giphy again; an unsure one says
+    // to look first, never to send it again; neither claims files are still attached.
+    let threadAnswer = null;
+    await p.route('**/api/agent/roomer/thread', async (route) => {
+      try {
+        if (route.request().method() !== 'POST' || !threadAnswer) { await route.fallback(); return; }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(threadAnswer) });
+      } catch { /* the page is gone */ }
+    });
+    for (const [state, want, never] of [['could_not', /type \/giphy again/, /attached|Look at the conversation/], ['unconfirmed', /Look at the conversation before sending that GIF again/, /type \/giphy again|attached/]]) {
+      threadAnswer = { ok: true, recorded: false, delivery: { state, because: 'the agent did not answer' } };
+      await p.fill('#d-say', '/giphy wave');
+      await p.click('#d-send');
+      await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+      await p.click('.gif-preview [data-gif="send"]');
+      await p.waitForFunction(() => /could not/i.test((document.getElementById('d-say-msg') || {}).textContent || ''), null, { timeout: 5000 });
+      const line = await p.evaluate(() => document.getElementById('d-say-msg').textContent);
+      chk(want.test(line) && !never.test(line), 'a GIF send answered ' + state + ' says what to do next, truthfully', line);
+      await p.evaluate(() => { document.getElementById('d-say-msg').textContent = ''; });
+    }
+    threadAnswer = null;
 
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
   } finally {

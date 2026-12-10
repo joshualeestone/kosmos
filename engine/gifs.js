@@ -99,7 +99,12 @@ async function search(words, offset) {
   let r;
   try { r = await require('./remote').macRequest('POST', SEARCH_PATH, { q, offset: at }); }
   catch { r = { ok: false }; }
-  if (!r || !r.ok) return { ok: false, because: refusalSentence(r) };
+  if (!r || !r.ok) {
+    // The status and code only: the words are never logged.
+    const f = r && r.refusal;
+    console.warn('[gifs] search refused: ' + (f ? f.status + (f.code ? ' ' + f.code : '') : 'no answer from the coordinator'));
+    return { ok: false, because: refusalSentence(r) };
+  }
   const d = r.data;
   if (!d || typeof d !== 'object') return { ok: false, because: 'GIF search answered in a way we could not read' };
   if (d.gif === null) return { ok: true, gif: null, attribution: ATTRIBUTION };
@@ -117,6 +122,7 @@ async function picture(url) {
   if (!mediaUrlOk(url)) return { ok: false, because: 'that is not a GIPHY picture' };
   let got;
   try { got = await require('./unfurl').image(url); } catch { got = null; }
+  if (!got || !got.ok) console.warn('[gifs] picture not fetched: ' + ((got && got.because) || 'no answer'));
   if (!got || !got.ok) return { ok: false, because: (got && got.because) || 'we could not fetch that GIF' };
   if (got.type !== 'image/gif') return { ok: false, because: 'that GIF came back as something else' };
   return got;

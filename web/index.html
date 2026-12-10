@@ -50053,7 +50053,9 @@ async function sendTalk(text, attachment) {
         + pjSentence(d.because || 'we typed it and could not tell whether it arrived')
         + (inThread ? ' Your message is kept above.'
           : inBox ? (tookBox ? ' Your message is in the box below.' : ' Your message is still in the box below.')
-          : ' ' + dmNotSentWhere(true, !attachment && pendingIds.length > 0) + notSentTail());
+          : ' ' + dmNotSentWhere(true, !attachment && pendingIds.length > 0)
+            // It may have arrived, so a GIF is looked for before it is sent again, never simply sent twice.
+            + (attachment ? ' Look at the conversation before sending that GIF again.' : ''));
     } else if (d.duplicateOf && inThread) {
       /* #6774: the same words were already kept above for its input box: this copy was not sent because that one
          goes, so the box empties (as for a held message) rather than inviting another press. */
