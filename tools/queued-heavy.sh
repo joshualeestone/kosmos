@@ -634,6 +634,54 @@ _qh_lib_check() {
   fi
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9} DIFFERS from origin/main ${main:0:9} (${diff}); not moved ($why), so this run joins on the lib as it is (#5923)"
 }
+# #10676: the INSTALLED copy brings itself up to origin/main's tools/queued-heavy.sh. Nothing else ever updated it, so
+# merged queue fixes reached no agent until someone reinstalled it by hand (a copy installed 11-27 ran without #10645
+# and #10661). Run under the lib lock, right after _qh_lib_check, and only when ALL of these hold:
+# - this run IS the installed copy (a repo copy, a test, or a copy anywhere else never writes it);
+# - the lib is the default shared checkout, and it now sits exactly at origin/main with no local change to the file,
+#   so the new copy is the one its lib was written for (a lib the check did not move leaves the copy as it is);
+# - the installed copy is a plain file (not a link) whose content is a version origin/main once had. A copy installed
+#   from a branch, or edited by hand, is somebody's deliberate choice: it is said and left alone;
+# - origin/main's copy differs, and it parses (bash -n).
+# The new text comes from git's object (not the working tree), is checked against its blob id, and replaces the copy
+# with mv, which is atomic: a waiter already running the old copy keeps reading the old file, and the next run starts
+# the new one. This run goes on as the old copy. The previous copy is kept beside it as .bak, and the line says how to
+# put it back. Not covered: a copy that origin/main never had (said, left alone), and a machine that never runs the
+# installed copy (nothing runs this).
+_qh_self_update() {
+  local inst="$HOME/.cache/claude-handoffs/queued-heavy.sh" g=_qh_libgit main head ib mb new tmp mode why=""
+  [ -f "$inst" ] && [ "$inst" -ef "${BASH_SOURCE[0]}" ] || return 0   # only the installed copy, run as itself
+  [ -z "${QUEUED_HEAVY_LIB:-}" ] && [ -z "$QH_LIB_FALLBACK" ] && [ -e "$LIB_CHECKOUT/.git" ] || return 0
+  main="$($g rev-parse --verify -q refs/remotes/origin/main 2>/dev/null)" || return 0
+  head="$($g rev-parse --verify -q HEAD 2>/dev/null)" || return 0
+  mb="$($g rev-parse --verify -q "$main:tools/queued-heavy.sh" 2>/dev/null)" || return 0   # main has no copy: nothing to take
+  ib="$($g hash-object --no-filters -- "$inst" 2>/dev/null)" || return 0
+  [ "$ib" = "$mb" ] && return 0   # already origin/main's: the common case, said nowhere
+  if [ "$head" != "$main" ]; then why="its lib $LIB_CHECKOUT is not at origin/main (${head:0:9})"
+  elif ! $g diff --quiet HEAD -- tools/queued-heavy.sh >/dev/null 2>&1; then why="its lib $LIB_CHECKOUT has a local change to tools/queued-heavy.sh"
+  elif [ -L "$inst" ]; then why="it is a link"
+  elif ! $g log --no-abbrev --raw --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
+    why="its content (blob ${ib:0:9}) is no version origin/main ever had, so it was installed from elsewhere on purpose"
+  fi
+  if [ -z "$why" ]; then
+    tmp="$inst.new.$$"; rm -f "$tmp"
+    if ! $g cat-file blob "$mb" > "$tmp" 2>/dev/null; then why="could not write $tmp"
+    elif [ "$($g hash-object --no-filters -- "$tmp" 2>/dev/null)" != "$mb" ]; then why="the copy written was not origin/main's"
+    elif ! bash -n "$tmp" 2>/dev/null; then why="origin/main's copy does not parse (bash -n)"
+    else
+      mode="$(perl -e 'printf "%o", (stat shift)[2] & 07777' "$inst" 2>/dev/null)"
+      chmod "${mode:-755}" "$tmp" 2>/dev/null
+      if ! cp -p "$inst" "$inst.bak" 2>/dev/null; then why="could not keep the old copy as $inst.bak"
+      elif ! mv -f "$tmp" "$inst" 2>/dev/null; then why="mv over it failed"
+      else
+        echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst updated to origin/main ${main:0:9} (blob ${ib:0:9} -> ${mb:0:9}); this run goes on as the old copy, the next one starts the new (#10676; back with: mv -f '$inst.bak' '$inst')"
+        return 0
+      fi
+    fi
+    rm -f "$tmp"
+  fi
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst DIFFERS from origin/main ${main:0:9}; not updated ($why) (#10676)"
+}
 # Removes the lib lock only while it is still this run's (a joiner may have taken it over).
 _qh_lib_unlock() { [ -n "$QH_LIB_LOCK" ] && [ "$(cat "$QH_LIB_LOCK/pid" 2>/dev/null)" = "$$" ] && rm -rf "$QH_LIB_LOCK"; return 0; }
 mkdir -p "$(_qh_marker_dir_raw)" 2>/dev/null
@@ -696,6 +744,7 @@ else
     ps -ww -o command= -p "$$" > "$QH_LIB_LOCK/cmd" 2>/dev/null
     echo "$$" > "$QH_LIB_LOCK/pid"
     _qh_lib_check
+    _qh_self_update   # #10676: after the lib check, so it sees where the lib now is
   elif [ -n "${_qh_gone:-}" ]; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') the queue marker dir went away while waiting for the lib check's lock; loading the lib unchecked (#5923)"
   else

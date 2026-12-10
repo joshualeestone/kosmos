@@ -375,6 +375,51 @@ run5923 fetchnone
 ok "#10628: a checkout with no origin remote says so, and the check goes on with the origin/main ref it has (here: moved to it)" '[ "$rc" = 0 ] && [[ "$o" == *"has no remote named origin, so origin/main is not fetched"* ]] && [ "$(lh5923 fetchnone)" = "$(lm5923 fetchnone)" ]'
 run5923 fetchnone
 ok "#10628: within 10 min the next join does not say it again" '[ "$rc" = 0 ] && [[ "$o" != *"has no remote named origin"* ]] && [[ "$o" == *"files match origin/main"* ]]'
+# #10676: the INSTALLED copy brings itself up to origin/main's tools/queued-heavy.sh on a quiet join. Fixture: the #5923
+# checkout whose origin/main also carries tools/queued-heavy.sh in two versions, this file (V1) and V1 plus a line (V2).
+# The installed copy under the HOME's .cache is V1 unless an arm says otherwise, and it is what runs.
+qh_self10676() {   # qh_self10676 <name> [v2-file]: l5923-<name> with V1 then V2 (or the given file) of the script on origin/main
+  local d=$S/l5923-$1/work/kosmos-bc-main-4610 c="-c user.name=t -c user.email=t@t -c commit.gpgsign=false" old
+  qh_lib5923 $S/l5923-$1; printf '1 0 /sbin/launchd\n' > $S/ps5923-$1; old=$($GE git -C "$d" rev-parse HEAD)
+  $GE git -C "$d" checkout -q --detach refs/remotes/origin/main && cp "$REAL_QH" "$d/tools/queued-heavy.sh"
+  $GE git -C "$d" add tools/queued-heavy.sh && $GE git -C "$d" $c commit -qm v1
+  if [ -n "${2:-}" ]; then cp "$2" "$d/tools/queued-heavy.sh"; else { cat "$REAL_QH"; echo '# a later queue copy (#10676)'; } > "$d/tools/queued-heavy.sh"; fi
+  $GE git -C "$d" $c commit -qam v2 && $GE git -C "$d" update-ref refs/remotes/origin/main HEAD && $GE git -C "$d" checkout -q --detach "$old"
+  mkdir -p $S/l5923-$1/.cache/claude-handoffs && cp "$REAL_QH" $S/l5923-$1/.cache/claude-handoffs/queued-heavy.sh && chmod 555 $S/l5923-$1/.cache/claude-handoffs/queued-heavy.sh
+}
+run10676() {   # run10676 <name> [env...]: as run5923, but runs the INSTALLED copy in that HOME
+  local n="$1"; shift; mkdir -p $S/ml5923-$n
+  o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-$n KOSMOS_RUN_MARKER_DIR=$S/ml5923-$n QH_TEST_PS="cat $S/ps5923-$n" QH_TEST_CWD="cat $S/cwd5923" "$@" perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash $S/l5923-$n/.cache/claude-handoffs/queued-heavy.sh "lib-$n" touch $S/l5923-$n-ran 2>&1); rc=$?
+}
+ib10676() { $GE git hash-object --no-filters -- $S/l5923-$1/.cache/claude-handoffs/queued-heavy.sh; }
+mb10676() { $GE git -C $S/l5923-$1/work/kosmos-bc-main-4610 rev-parse refs/remotes/origin/main:tools/queued-heavy.sh; }
+V1_10676=$($GE git hash-object --no-filters -- "$REAL_QH")
+qh_self10676 self
+run10676 self
+ok "#10676: the installed copy at an older origin/main version, lib moved to origin/main: replaced by origin/main's, said, the run runs" '[ "$rc" = 0 ] && [ -e $S/l5923-self-ran ] && [ "$(lh5923 self)" = "$(lm5923 self)" ] && [ "$(ib10676 self)" = "$(mb10676 self)" ] && [[ "$o" == *"installed copy"*"updated to origin/main"* ]]'
+ok "#10676: the old copy is kept as .bak, the new one keeps the old mode, and no temp file is left" '[ "$($GE git hash-object --no-filters -- $S/l5923-self/.cache/claude-handoffs/queued-heavy.sh.bak)" = "$V1_10676" ] && [ "$(perl -e "printf q(%o), (stat shift)[2] & 07777" $S/l5923-self/.cache/claude-handoffs/queued-heavy.sh)" = 555 ] && [ -z "$(ls $S/l5923-self/.cache/claude-handoffs | grep "\.new\.")" ]'
+rm -f $S/l5923-self-ran; run10676 self
+ok "#10676: the next run is the new copy, already origin/main's: it says nothing about the installed copy" '[ "$rc" = 0 ] && [ -e $S/l5923-self-ran ] && [[ "$o" != *"installed copy"* ]]'
+# Control: the REPO copy runs (not the installed one) on the same setup: the installed copy is not touched.
+qh_self10676 selfrepo
+run5923 selfrepo
+ok "#10676 control: a run of any copy other than the installed one never writes the installed copy" '[ "$rc" = 0 ] && [ "$(lh5923 selfrepo)" = "$(lm5923 selfrepo)" ] && [ "$(ib10676 selfrepo)" = "$V1_10676" ] && [ ! -e $S/l5923-selfrepo/.cache/claude-handoffs/queued-heavy.sh.bak ]'
+# An installed copy origin/main never had (installed from a branch, or edited by hand): said, left alone.
+qh_self10676 selfhand; chmod 755 $S/l5923-selfhand/.cache/claude-handoffs/queued-heavy.sh; echo '# a hand edit' >> $S/l5923-selfhand/.cache/claude-handoffs/queued-heavy.sh; HAND10676=$(ib10676 selfhand)
+run10676 selfhand
+ok "#10676: an installed copy that is no version origin/main had is left alone, and the line says why" '[ "$rc" = 0 ] && [ "$(ib10676 selfhand)" = "$HAND10676" ] && [[ "$o" == *"not updated"*"installed from elsewhere"* ]] && [ ! -e $S/l5923-selfhand/.cache/claude-handoffs/queued-heavy.sh.bak ]'
+# The lib check did not move the lib (a machine claim is present): the copy stays with the lib it was written for.
+qh_self10676 selfstay; mkdir -p $S/ml5923-selfstay && : > $S/ml5923-selfstay/machine-claim
+run10676 selfstay KOSMOS_IGNORE_MACHINE_CLAIM=1
+ok "#10676: a lib left behind origin/main leaves the installed copy as it is, and says why" '[ "$(lh5923 selfstay)" != "$(lm5923 selfstay)" ] && [ "$(ib10676 selfstay)" = "$V1_10676" ] && [[ "$o" == *"not updated (its lib"*"is not at origin/main"* ]]'
+# origin/main's copy does not parse: never installed.
+printf '#!/bin/bash\nif then fi (\n' > $S/bad10676.sh; qh_self10676 selfbad $S/bad10676.sh
+run10676 selfbad
+ok "#10676: origin/main's copy that does not parse is not installed, and nothing is left beside the copy" '[ "$rc" = 0 ] && [ "$(ib10676 selfbad)" = "$V1_10676" ] && [[ "$o" == *"does not parse"* ]] && [ -z "$(ls $S/l5923-selfbad/.cache/claude-handoffs | grep "\.new\.\|\.bak")" ]'
+# The installed path is a link to a copy elsewhere: left alone (the link is someone's choice of what to run).
+qh_self10676 selflink; mv $S/l5923-selflink/.cache/claude-handoffs/queued-heavy.sh $S/selflink10676.sh && ln -s $S/selflink10676.sh $S/l5923-selflink/.cache/claude-handoffs/queued-heavy.sh
+run10676 selflink
+ok "#10676: an installed path that is a link is not replaced, and the line says so" '[ "$rc" = 0 ] && [ -L $S/l5923-selflink/.cache/claude-handoffs/queued-heavy.sh ] && [ "$($GE git hash-object --no-filters -- $S/selflink10676.sh)" = "$V1_10676" ] && [[ "$o" == *"not updated (it is a link)"* ]]'
 qh_nogit5923 $S/l5923-nogit; printf '1 0 /sbin/launchd\n' > $S/ps5923-nogit
 NOGIT_BEFORE=$($GE git -C $S/l5923-nogit/work rev-parse HEAD)
 run5923 nogit
@@ -1406,7 +1451,7 @@ mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /
 ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run could be confirmed live here."* ]]'
 end10196 $OS $(cat $S/o10196-nogha.pid 2>/dev/null); wait $OS 2>/dev/null
 
-EXPECTED=254   # ten #10628 arms (the no-origin line said once per 10 min, a Ctrl-C during the fetch stops the run, a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound with its helpers, a recent attempt skipping the fetch and an old one not, a failed attempt not retried, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+EXPECTED=262   # eight #10676 arms (the installed copy updates itself to origin/main's, keeps .bak and its mode, is quiet once current; a repo copy never writes it; a hand-installed copy, a lib left behind, an unparsable main copy and a link are each left alone and said).  ten #10628 arms (the no-origin line said once per 10 min, a Ctrl-C during the fetch stops the run, a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound with its helpers, a recent attempt skipping the fetch and an old one not, a failed attempt not retried, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"
