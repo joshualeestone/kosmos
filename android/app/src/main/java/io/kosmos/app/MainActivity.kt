@@ -224,6 +224,11 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                       onPageSession: (io.kosmos.app.shell.PageBridge.Message) -> Unit = {}) {
     // The bridge is installed once, in the WebView's factory: it calls the latest wiring.
     val pageSession by androidx.compose.runtime.rememberUpdatedState(onPageSession)
+    // The board's start scripts, kept so a session change while this WebView lives (a Kosmos+ page signing in as another
+    // account) puts the new session in them at once, as the iPhone's sessionChanged does; otherwise the next page would
+    // be handed the old one back (iteration 3 review).
+    var sessionScripts by remember { mutableStateOf<BoardSessionScripts?>(null) }
+    LaunchedEffect(session, sessionScripts) { sessionScripts?.apply(session, io.kosmos.app.signin.AppSession.forgotten) }
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val coordinatorHost = remember { context.getString(R.string.hostName) }
@@ -460,7 +465,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             // With the sessions signed out this launch, so a copy the page kept is removed before it can
                             // be handed back (kosmos#10662, the iPhone's forget).
-                            BoardSessionScripts(this, coordinatorOrigin).apply(session, io.kosmos.app.signin.AppSession.forgotten)
+                            sessionScripts = BoardSessionScripts(this, coordinatorOrigin)
+                                .also { it.apply(session, io.kosmos.app.signin.AppSession.forgotten) }
                             // kosmos#10663: the page bridge on the coordinator's origin, so its pages know they are inside
                             // the app (no purchase offered there) and can say when the person signs in or out (#10662).
                             io.kosmos.app.shell.PageBridge.install(this, coordinatorOrigin, onMessage = { pageSession(it) })
