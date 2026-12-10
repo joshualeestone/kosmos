@@ -848,7 +848,7 @@ case "$EVENT" in
       esac
     fi
     # kosmos#7989 slice 3: hand this agent the file-owner notices Kosmos kept for it (another agent was about to change a
-    # project file it was the first seen changing), as context for this turn: Claude Code adds a UserPromptSubmit hook's
+    # project file it was the first, or the latest, seen changing), as context for this turn: Claude Code adds a UserPromptSubmit hook's
     # additionalContext to the model and types nothing into the session. The CLI prints only the hook's JSON, and only
     # when there is a notice, with a 1 s cap; anything else it says is dropped, so the person never sees it. The call
     # holds up the turn (about 100 ms on a live board, measured 11-04), so a pane asks at most once per
