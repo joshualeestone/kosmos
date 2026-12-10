@@ -81,11 +81,12 @@ run --dir "$REPORTS" --bogus >/dev/null 2>&1; rc=$?
 # triaged $REPORTS, so one more report is the only new one; plain triage still reads them all.
 printf -- '---\ndate: 2026-09-04\ninstall: inst-bbb\n---\n- A report that arrived after the last triage.\n' > "$REPORTS/2026-09-04__inst-bbb.md"
 outn="$(run --dir "$REPORTS" --new 2>&1)" || fail "triage --new exited non-zero"
-printf '%s\n' "$outn" | grep -q "1 report(s)" || fail "--new did not show just the one new report: $(printf '%s' "$outn" | grep -i 'summary\|--new')"
+printf '%s\n' "$outn" | grep -q "^Summary: 1 report(s)" || fail "--new did not show just the one new report: $(printf '%s' "$outn" | grep -i 'summary\|--new')"
 printf '%s\n' "$outn" | grep -q "triage --new: 1 new of" || fail "--new did not say how many were new"
 outa="$(run --dir "$REPORTS" 2>/dev/null)" || fail "plain triage after --new exited non-zero"
-printf '%s\n' "$outa" | grep -q "1 report(s)" && fail "plain triage narrowed to the new report; it must read them all"
+printf '%s\n' "$outa" | grep -q "^Summary: [0-9]* report(s)" || fail "CONTROL: the Summary line was not found, so the count checks above read nothing"
+printf '%s\n' "$outa" | grep -q "^Summary: 1 report(s)" && fail "plain triage narrowed to the new report; it must read them all"
 outz="$(run --dir "$REPORTS" --new 2>/dev/null)" || fail "a second triage --new exited non-zero"
-printf '%s\n' "$outz" | grep -q "0 report(s)" || fail "a second --new with nothing pulled since did not read as none: $(printf '%s' "$outz" | grep -i summary)"
+printf '%s\n' "$outz" | grep -q "^Summary: 0 report(s)" || fail "a second --new with nothing pulled since did not read as none: $(printf '%s' "$outz" | grep -i summary)"
 
 echo "PASS: kosmos feedback triage (--dir, --since, --cards, --new, guarded read, exit codes)"

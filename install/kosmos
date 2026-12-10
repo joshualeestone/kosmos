@@ -7930,11 +7930,13 @@ cmd_feedback() {
         const app = process.argv[1];
         const fb = require(app + "/engine/feedback");
         const tri = require(app + "/engine/feedback-triage");
-        const got = fb.reportsForTriage({ since: process.env.KOSMOS_TRIAGE_SINCE || "", dir: process.env.KOSMOS_TRIAGE_DIR || "", onlyNew: process.env.KOSMOS_TRIAGE_NEW === "1" });
+        const onlyNew = process.env.KOSMOS_TRIAGE_NEW === "1";
+        if (onlyNew && typeof fb.markTriaged !== "function") { console.error("This Kosmos is older than --new. Update it, or leave out --new."); process.exit(2); }
+        const got = fb.reportsForTriage({ since: process.env.KOSMOS_TRIAGE_SINCE || "", dir: process.env.KOSMOS_TRIAGE_DIR || "", onlyNew });
         for (const note of got.notes) console.error(note);
         if (!got.ok) { console.error(got.because); process.exit(2); }
         process.stdout.write(tri.digestFor(got.reports, process.env.KOSMOS_TRIAGE_CARDS || "") + "\n");
-        if (typeof fb.markTriaged === "function") { const m = fb.markTriaged(got); if (!m.ok) console.error(m.note); }   /* kosmos#10698 */
+        if (typeof fb.markTriaged === "function") { const m = fb.markTriaged(got); if (m.note) console.error(m.note); }   /* kosmos#10698 */
       ' "$KOSMOS_HOME/app"
       exit $?
       ;;
@@ -7977,7 +7979,7 @@ cmd_feedback() {
       say "       kosmos feedback day note \"<what you did>\"  (one line of your own work outside Kosmos, for that day; on this computer only)"
       say "       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)"
       say "       kosmos feedback triage [--new] [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]"
-      say "       (--new: only the pulled reports no earlier triage of that folder read)"
+      say "       (--new: only the reports no earlier triage of that folder read; every triage of a folder notes what it read in .triaged.json there)"
       say "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)"
       exit 2
       ;;

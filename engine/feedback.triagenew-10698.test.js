@@ -39,7 +39,7 @@ test('kosmos#10698: --new after a triage shows only what the next pull brought; 
   assert.equal(first.ok, true);
   assert.deepEqual(files(first), ['2026-12-01__a.md', '2026-12-02__b.md'], 'no earlier triage: every report is new');
   assert.ok(first.notes.some((n) => /no earlier triage of this folder is recorded, so all 2 reports are new/.test(n)), first.notes.join('\n'));
-  assert.deepEqual(feedback.markTriaged(first), { ok: true });
+  assert.equal(feedback.markTriaged(first).ok, true);
   pulled('2026-12-10__c.md', '2026-12-10');   // the next pull brings one
   const next = feedback.reportsForTriage({ onlyNew: true });
   assert.deepEqual(files(next), ['2026-12-10__c.md']);
@@ -63,6 +63,19 @@ test('kosmos#10698: the record is not a report, and a pull --all rewriting the s
   const got = feedback.reportsForTriage({});
   assert.deepEqual(files(got), ['2026-12-01__a.md'], 'the record file is never read as a report');
   assert.deepEqual(files(feedback.reportsForTriage({ onlyNew: true })), []);
+});
+
+test('kosmos#10698 review 1: a report sent again with new text under the same name is new; the same bytes are not', () => {
+  reset();
+  pulled('2026-12-01__a.md', '2026-12-01');
+  pulled('2026-12-02__b.md', '2026-12-02');
+  const first = feedback.reportsForTriage({});
+  const m = feedback.markTriaged(first);
+  assert.equal(m.ok, true);
+  assert.match(m.note, /triage recorded 2 report\(s\) as read in /);
+  fs.writeFileSync(path.join(PULLED, '2026-12-01__a.md'), '---\ndate: 2026-12-01\ninstall: x\n---\nreport revised by its sender\n');
+  pulled('2026-12-02__b.md', '2026-12-02');   // CONTROL: rewritten with the very same bytes
+  assert.deepEqual(files(feedback.reportsForTriage({ onlyNew: true })), ['2026-12-01__a.md']);
 });
 
 test('kosmos#10698: --new on a plain --dir folder works the same, kept per folder', () => {
