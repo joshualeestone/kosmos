@@ -9,7 +9,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(dirname "$HERE")"
 REAL_QH="$HERE/queued-heavy.sh"; LIB="$HERE/lib/cut-guard.sh"
 S=$(mktemp -d "${TMPDIR:-/tmp}/relhold-10628.XXXXXX") || exit 1
 KIDS=""
-cleanup() { for p in $KIDS; do kill -KILL "$p" 2>/dev/null; done; rm -rf "${S:?}"; }
+# Kill each background arm's whole tree (review 1: its perl/queued-heavy children outlive a KILL of the subshell alone).
+killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill -KILL "$1" 2>/dev/null; }
+cleanup() { for p in $KIDS; do killtree "$p"; done; rm -rf "${S:?}"; }
 trap cleanup EXIT
 mkdir -p "$S/m" "$S/home" "$S/cwd" "$S/bin"
 for t in yarn npm pnpm node npx; do printf '#!/bin/sh\necho "FAKE-%s $*"\n' "$t" > "$S/bin/$t"; chmod +x "$S/bin/$t"; done
@@ -32,16 +34,26 @@ ok "with no announcement the hold passes (rc=$rc)" '[ "$rc" = 0 ] && [ -z "$o" ]
 
 # 2. --announce writes it; the hold then refuses a plain run and names the label and the way to end it.
 o=$(qh --announce "promote 9.9.9" 2>&1); rc=$?
-ok "--announce exits 0 and says so (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "announced \"promote 9.9.9\" for 180 min"'
-ok "the file has the label, two epochs and a start line" '[ "$(sed -n 1p "$AF")" = "promote 9.9.9" ] && [ "$(sed -n "\$=" "$AF")" = 4 ] && [ $(( $(sed -n 3p "$AF") - $(sed -n 2p "$AF") )) = 10800 ]'
+ok "--announce exits 0 and says so, 90 min by default (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "announced \"promote 9.9.9\" for 90 min"'
+ok "the file has the label and two epochs, 90 min apart, and no lock is left" '[ "$(sed -n 1p "$AF")" = "promote 9.9.9" ] && [ "$(sed -n "\$=" "$AF")" = 3 ] && [ $(( $(sed -n 3p "$AF") - $(sed -n 2p "$AF") )) = 5400 ] && [ ! -e "$AF.lock" ]'
 o=$(lib 'kosmos_refuse_if_release_announced "t2" 2>&1'); rc=$?
 ok "a plain run is held while it is live (rc=$rc)" '[ "$rc" = 1 ]'
-ok "the hold names the label, keeping its place, and --announce-end" 'printf "%s" "$o" | grep -q "\"promote 9.9.9\" is announced" && printf "%s" "$o" | grep -q "keeps its place" && printf "%s" "$o" | grep -q -- "--announce-end"'
+ok "the hold names the label, keeping its place, and who ends it" 'printf "%s" "$o" | grep -q "\"promote 9.9.9\" is announced" && printf "%s" "$o" | grep -q "keeps its place" && printf "%s" "$o" | grep -q "the owner of \"promote 9.9.9\" ends"'
 # 3. The announced run's own processes are not held; another label in the env is.
 o=$(KOSMOS_ANNOUNCED_RUN="promote 9.9.9" lib 'kosmos_refuse_if_release_announced "t3" 2>&1'); rc=$?
 ok "KOSMOS_ANNOUNCED_RUN equal to the label passes (rc=$rc)" '[ "$rc" = 0 ]'
 o=$(KOSMOS_ANNOUNCED_RUN="promote 9.9.8" lib 'kosmos_refuse_if_release_announced "t3b" 2>&1'); rc=$?
 ok "KOSMOS_ANNOUNCED_RUN naming another label is held (rc=$rc)" '[ "$rc" = 1 ]'
+
+# 3b. A run holding the live machine claim (a cut's own step) is not held; the same process without the claim is.
+o=$(lib 'kosmos_claim_machine >/dev/null 2>&1 || exit 98; kosmos_refuse_if_release_announced "t3c" 2>&1; echo "rc=$?"; kosmos_release_machine >/dev/null 2>&1')
+ok "the machine-claim holder passes while announced" 'printf "%s" "$o" | grep -q "^rc=0"'
+o=$(lib 'kosmos_refuse_if_release_announced "t3d" 2>&1; echo "rc=$?"')
+ok "CONTROL: the same check without the claim is held" 'printf "%s" "$o" | grep -q "^rc=1"'
+# 3c. A lock left by a dead announcer is taken over; one held by a live process makes --announce wait, then refuse.
+printf '%s\n' 999999 > "$AF.lock"
+o=$(qh --announce "promote 9.9.9" 2>&1); rc=$?
+ok "a lock whose pid is gone is taken over (rc=$rc)" '[ "$rc" = 0 ] && [ ! -e "$AF.lock" ]'
 
 # 4. A second label is refused while the first is live (exit 6, names it); the same label extends it.
 o=$(qh --announce "cut 9.9.10" 2>&1); rc=$?
@@ -111,6 +123,18 @@ qh --announce-end "promote e2e" >/dev/null 2>&1
 rm -f "$S/ran"; o=$(KOSMOS_NO_WAIT=1 qh "plain run" touch "$S/ran" 2>&1); rc=$?
 ok "CONTROL: with nothing announced the plain run goes (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/ran" ]'
 
+# 10b. Review 1's blocker: an ordinary waiter that joined BEFORE the announced run must not hold it. The announced run,
+# with no KOSMOS_NO_WAIT, goes at once while the earlier waiter is still held; the waiter starts after the end.
+qh --announce "promote order" >/dev/null 2>&1
+rm -f "$S/w-ran" "$S/gate-ran"; ( qh "early waiter" touch "$S/w-ran" > "$S/early.out" 2>&1; echo "rc=$?" >> "$S/early.out" ) & KIDS="$KIDS $!"
+for i in $(seq 1 40); do ls "$S/m"/suitewait.* >/dev/null 2>&1 && break; sleep 0.5; done
+ok "the early waiter holds a queue place" 'ls "$S/m"/suitewait.* >/dev/null 2>&1'
+o=$(KOSMOS_ANNOUNCED_RUN="promote order" KOSMOS_WAIT_MAX_S=60 qh "the promote gate" touch "$S/gate-ran" 2>&1); rc=$?
+ok "the announced run goes ahead of the earlier held waiter (rc=$rc)" '[ "$rc" = 0 ] && [ -e "$S/gate-ran" ] && [ ! -e "$S/w-ran" ]'
+qh --announce-end "promote order" >/dev/null 2>&1
+for i in $(seq 1 40); do grep -q '^rc=' "$S/early.out" 2>/dev/null && break; sleep 0.5; done
+ok "after the end the early waiter ran and ended 0" '[ -e "$S/w-ran" ] && grep -q "^rc=0" "$S/early.out"'
+
 # 11. A held waiter keeps its place and starts once the announcement ends, with no withdraw.
 qh --announce "promote wait" >/dev/null 2>&1
 rm -f "$S/ran"; ( qh "held waiter" touch "$S/ran" > "$S/held.out" 2>&1; echo "rc=$?" >> "$S/held.out" ) & KIDS="$KIDS $!"
@@ -133,10 +157,15 @@ for i in $(seq 1 40); do grep -qs '^bg$' "$S/m"/qh-label.* && break; sleep 0.5; 
 o=$(qh --where "busy run" 2>&1); rc=$?
 ok "--where finds a running run as running (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "\"busy run\": running (bg, pid"'
 : > "$S/go"
+# Review 1: wait until the busy run has left (its label file gone), so the next arm's wait cannot match it.
+for i in $(seq 1 40); do grep -qsx 'busy run' "$S/m"/qh-label.* || break; sleep 0.5; done
 
 # 14. Two waiters: the later one is told one run is ahead of it.
 rm -f "$S/go2"; ( qh "first holder" sh -c 'while [ ! -e "$1" ]; do sleep 0.3; done' _ "$S/go2" >/dev/null 2>&1 ) & KIDS="$KIDS $!"
-for i in $(seq 1 40); do grep -qs '^bg$' "$S/m"/qh-label.* && break; sleep 0.5; done
+# Wait on THIS run's own label file being "bg" (review 1: any bg file could be an earlier arm's).
+holder_bg() { local f; for f in "$S/m"/qh-label.*; do [ -e "$f" ] || continue; [ "$(sed -n 1p "$f")" = "first holder" ] && [ "$(sed -n 2p "$f")" = bg ] && return 0; done; return 1; }
+for i in $(seq 1 40); do holder_bg && break; sleep 0.5; done
+ok "the first holder holds the box" 'holder_bg'
 ( qh "waiter one" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"; sleep 1.5
 ( qh "waiter two" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"; sleep 1.5
 # A light waiter, newest of the three, with no side turn: it ranks ahead of both heavy ones (#4609), so --where must read

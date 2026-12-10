@@ -224,16 +224,30 @@ fi
 # kosmos#10628: announce a cut or promote, so ordinary runs hold behind it (the lib's kosmos_refuse_if_release_announced
 # reads the file; its header says the format). Exit 0 written or removed; 1 (--announce-end) no live announcement with
 # that label; 2 usage; 5 could not write; 6 (--announce) another label is live (named), so nothing is written.
-# --announce for an already-live SAME label extends it. --for is minutes, default 180, at most 720.
+# --announce for an already-live SAME label extends it. --for is minutes, default 90, at most 720. The default is under
+# the queue's own wait bound (6300 s), so a forgotten announcement lapses before the runs it holds give up; a cut, which
+# runs longer, is announced with a longer --for, and waiters past their bound then say "run it again later".
 if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
-  _qa_verb="$1"; _qa_label="${2:-}"; _qa_min=180
+  _qa_verb="$1"; _qa_label="${2:-}"; _qa_min=90
   if [ "$_qa_verb" = --announce ] && [ "${3:-}" = --for ]; then _qa_min="${4:-}"; _qa_n=4; else _qa_n=2; fi
   case "$_qa_min" in ''|*[!0-9]*|?????*) _qa_min="" ;; esac   # five digits or more is a typo, not a long hold
   { [ -n "$_qa_label" ] && [ "$_qa_label" = "$(printf '%s' "$_qa_label" | head -1)" ] && [ "$#" = "$_qa_n" ] && [ -n "$_qa_min" ]; } \
     || { echo "usage: queued-heavy.sh --announce \"<label>\" [--for <minutes, at most 720>] | --announce-end \"<label>\"" >&2; exit 2; }
   _qa_min=$((10#$_qa_min)); [ "$_qa_min" -ge 1 ] || _qa_min=1; [ "$_qa_min" -le 720 ] || _qa_min=720
-  _qa_d="$(_qh_marker_dir_raw)"; _qa_f="$_qa_d/release-announce"; _qa_now="$(date +%s)"
-  _qa_cur=""; _qa_exp=""
+  _qa_d="$(_qh_marker_dir_raw)"; _qa_f="$_qa_d/release-announce"; _qa_lk="$_qa_f.lock"
+  mkdir -p "$_qa_d" 2>/dev/null
+  # Review 1: the read, the check and the write happen under one lock, so two announcers cannot both see nothing live
+  # and both be told "announced". The lock is a no-clobber file holding the pid; one whose pid is gone is taken over.
+  _qa_got=""
+  for _qa_i in $(seq 1 100); do
+    if ( set -C; printf '%s\n' "$$" > "$_qa_lk" ) 2>/dev/null; then _qa_got=1; break; fi
+    _qa_lp="$(sed -n 1p "$_qa_lk" 2>/dev/null)"
+    case "$_qa_lp" in ''|*[!0-9]*) ;; *) kill -0 "$_qa_lp" 2>/dev/null || rm -f "$_qa_lk" 2>/dev/null ;; esac
+    perl -e 'select(undef, undef, undef, 0.1)'
+  done
+  [ -n "$_qa_got" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT changed: $_qa_lk stayed held for 10 s"; exit 5; }
+  trap 'rm -f "$_qa_lk" 2>/dev/null' EXIT
+  _qa_now="$(date +%s)"; _qa_cur=""; _qa_exp=""
   if [ -f "$_qa_f" ]; then
     { IFS= read -r _qa_cur; IFS= read -r _; IFS= read -r _qa_exp; } < "$_qa_f" 2>/dev/null || true
     case "$_qa_exp" in ''|*[!0-9]*) _qa_cur="" ;; *) [ "$_qa_exp" -gt "$_qa_now" ] || _qa_cur="" ;; esac
@@ -248,9 +262,8 @@ if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
   if [ -n "$_qa_cur" ] && [ "$_qa_cur" != "$_qa_label" ]; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT announced: \"$_qa_cur\" is announced until $(date -r "$_qa_exp" '+%H:%M' 2>/dev/null || date -d "@$_qa_exp" '+%H:%M' 2>/dev/null); end it first (--announce-end \"$_qa_cur\")"; exit 6
   fi
-  mkdir -p "$_qa_d" 2>/dev/null
   _qa_until=$((_qa_now + _qa_min * 60))
-  { printf '%s\n%s\n%s\n%s\n' "$_qa_label" "$_qa_now" "$_qa_until" "$(_qh_pid_start $$)" > "$_qa_f.tmp.$$" && mv -f "$_qa_f.tmp.$$" "$_qa_f"; } 2>/dev/null \
+  { printf '%s\n%s\n%s\n' "$_qa_label" "$_qa_now" "$_qa_until" > "$_qa_f.tmp.$$" && mv -f "$_qa_f.tmp.$$" "$_qa_f"; } 2>/dev/null \
     || { rm -f "$_qa_f.tmp.$$" 2>/dev/null; echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT announced: could not write $_qa_f"; exit 5; }
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') announced \"$_qa_label\" for $_qa_min min${_qa_cur:+ (extended)}: ordinary runs hold behind it until --announce-end \"$_qa_label\". Run it with KOSMOS_ANNOUNCED_RUN=\"$_qa_label\" so its own queued steps are not held."
   exit 0
@@ -261,7 +274,9 @@ if [ "${1:-}" = --where ]; then
   _qw="${2:-}"; { [ -n "$_qw" ] && [ "$#" = 2 ]; } || { echo "usage: queued-heavy.sh --where \"<label>\"" >&2; exit 2; }
   _qwd="$(_qh_marker_dir_raw)"; _qwn=0; _qwlib=""
   for _qwl in "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh" "$(dirname "$0")/lib/cut-guard.sh"; do
-    [ -f "$_qwl" ] && . "$_qwl" 2>/dev/null && command -v _kosmos_suite_waiters_ahead >/dev/null 2>&1 && { _qwlib=1; break; }
+    # Review 1: only a lib that knows announcements (kosmos#10628) also reads a waiter's class from its own marker; an
+    # older one would count a light waiter as heavy, so it is not used for a position.
+    [ -f "$_qwl" ] && . "$_qwl" 2>/dev/null && command -v _kosmos_release_announce_live >/dev/null 2>&1 && { _qwlib=1; break; }
   done
   _qwnow="$(date +%s)"
   for _qwf in "$_qwd"/qh-label.*; do
@@ -273,7 +288,7 @@ if [ "${1:-}" = --where ]; then
     _qwmt="$(perl -e 'my @s = stat shift; print $s[9] // ""' "$_qwf" 2>/dev/null)"; case "$_qwmt" in ''|*[!0-9]*) _qwmt="$_qwnow" ;; esac
     _qwage=$(( (_qwnow - _qwmt) / 60 ))
     if [ "$_qws" = waiting ]; then
-      _qwpos="its place could not be read"
+      _qwpos="its place could not be read${_qwlib:+}${_qwlib:-: no lib that knows kosmos#10628 was found}"
       _qwm="$_qwd/suitewait.$_qwp"
       if [ -n "$_qwlib" ] && [ -f "$_qwm" ] && read -r _qwts _qwmp 2>/dev/null < "$_qwm"; then
         _qwa="$(_kosmos_suite_waiters_ahead "$_qwts" "$_qwmp" | grep -c .)" || true
