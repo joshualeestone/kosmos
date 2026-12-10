@@ -484,7 +484,8 @@ function runPostFor(t, projectId, slot, rows, now = Date.now()) {
   const to = Number.isFinite(next) ? Math.min(now, next - earlyWindowFor(t.repeat) - 1) : now;
   let best = null;
   for (const r of rows) {
-    if (!r || r.kind !== 'post' || r.project !== projectId || !who.has(r.from) || typeof r.id !== 'string') continue;
+    // Review 5: only an id of the board's own shape, since it is typed into panes and into a quoted --note.
+    if (!r || r.kind !== 'post' || r.project !== projectId || !who.has(r.from) || typeof r.id !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(r.id)) continue;
     const at = Date.parse(r.at);
     if (!Number.isFinite(at) || at < from || at > to || (best && at < best.at)) continue;
     const f = Array.isArray(r.attachments) && r.attachments[0] ? r.attachments[0] : r.attachment;

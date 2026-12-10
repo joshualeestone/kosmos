@@ -91,7 +91,9 @@ function tellText(item, nameOf = (s) => s, now = Date.now()) {
       /* Review 3: a run recorded after this time answers the next slot instead (answeredSlot), so the time is given;
          review 4: before the command, so the command ends its sentence. */
       + (item.byWords ? ' before ' + plain(item.byWords, 60) : '')
-      + ' with kosmos task ran ' + (/^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>') + ' ' + item.n + '. If not, ' : '')
+      + ' with kosmos task ran ' + (/^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>') + ' ' + item.n
+      // Review 5: the reviewer's own record names the post too, as the holder's line has it.
+      + (item.post.from === item.reviewer ? ' --note "the run was ' + item.post.id + '"' : '') + '. If not, ' : '')
     + (item.post ? 'check whether it ran and tell the person if something is wrong.' : 'Check whether it ran and tell the person if something is wrong.');
 }
 
