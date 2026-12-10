@@ -140,6 +140,21 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.unreachable, out.error)
     }
 
+    /** Iteration 4 review: a proxy's 5xx, a 429 or a redirect with no reason never says the code was wrong. */
+    @Test fun aServerFailureIsNotAWrongCode() {
+        for (st in listOf(502, 503, 429, 302)) {
+            val v = NativeSignIn.afterVerify(st, null, email)
+            assertEquals("$st", Screen.Code(email), v.screen)
+            assertEquals("$st", NativeSignIn.unreachable, v.error)
+            val s2 = NativeSignIn.afterSecond(st, null, second)
+            assertEquals("$st", second, s2.screen)
+            assertEquals("$st", NativeSignIn.unreachable, s2.error)
+        }
+        // Kosmos+'s own words on a 429 are still shown.
+        assertEquals("Too many tries.", NativeSignIn.afterSecond(429, mapOf("error" to "Too many tries."), second).error)
+        assertEquals(NativeSignIn.wrongCode, NativeSignIn.afterVerify(401, null, email).error)
+    }
+
     @Test fun wrongCodeKeepsTheCodeStepWithTheLine() {
         val out = NativeSignIn.afterVerify(401, null, email)
         assertEquals(Screen.Code(email), out.screen)

@@ -25,9 +25,10 @@ object LinkPreview {
 
     private val HTTP = Regex("^https?://")   // case-sensitive, as the iPhone's
     private val AUTHORITY = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)")
-    /** RFC 3986's unreserved and reserved characters, and % for an escape. */
+    /** RFC 3986's unreserved and reserved characters, % for an escape, and | (the board's WHATWG-normalised addresses
+     *  leave it as typed, so `?tags=a|b` would otherwise lose its card; iteration 4 review). */
     private val URL_CHARS: Set<Char> =
-        (('A'..'Z') + ('a'..'z') + ('0'..'9') + "-._~:/?#[]@!$&'()*+,;=%".toList()).toSet()
+        (('A'..'Z') + ('a'..'z') + ('0'..'9') + "-._~:/?#[]@!$&'()*+,;=%|".toList()).toSet()
 
     /** parseLinkPreview: an http(s) address with a host; at least a title, words or a picture; the title falls back to
      *  the address and the site to its host (with its port); the words capped as the iPhone caps them. */

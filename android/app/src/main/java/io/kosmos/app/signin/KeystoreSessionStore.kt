@@ -58,12 +58,25 @@ class KeystoreSessionStore(context: Context) : SessionStore {
     }
 
     override fun save(token: String) {
+        // Sealed with the kept key; a key that fails twice is unusable (as KeystoreDeviceKey.orCreate), so it is deleted
+        // and a new one made, otherwise every sign-in would fail to be kept (iteration 4 review). Replacing it loses
+        // nothing: the only bytes it sealed are the session this save overwrites.
+        val sealed = runCatching { seal(token) }
+            .recoverCatching { Thread.sleep(300); seal(token) }
+            .recoverCatching {
+                KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
+                seal(token)
+            }
+            .getOrThrow()
+        // commit, not apply: a process ended right after a sign-in must not lose it (as PushTapProof).
+        check(prefs.edit().putString(KEY_TOKEN, SignIn.base64url(sealed)).commit()) { "the session could not be written" }
+    }
+
+    /** The IV followed by the sealed token. */
+    private fun seal(token: String): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        // commit, not apply: a process ended right after a sign-in must not lose it (as PushTapProof).
-        check(prefs.edit().putString(KEY_TOKEN, SignIn.base64url(iv + ciphertext)).commit()) { "the session could not be written" }
+        return cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
     }
 
     override fun clear() {

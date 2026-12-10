@@ -161,7 +161,12 @@ class BoardSessionScripts(
 
     /** True if the scripts were armed at document-start; false when the WebView is too old for the feature. */
     fun apply(session: String?, forget: List<String> = emptyList()): Boolean {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
+        // A WebView too old for start scripts loads the board without the app's session (signed out), so it is said in
+        // the log rather than nowhere (iteration 4 review). Android System WebView updates itself, so it is rare.
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            android.util.Log.w("KosmosShell", "this WebView cannot run start scripts; the board opens without the app's session")
+            return false
+        }
         val origin = SignIn.pageOrigin(coordinatorOrigin) ?: return false
         handlers.forEach { it.remove() }
         handlers.clear()

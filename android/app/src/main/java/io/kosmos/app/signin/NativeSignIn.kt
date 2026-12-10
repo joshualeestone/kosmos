@@ -280,8 +280,15 @@ object NativeSignIn {
     }
 
     /** What verify said, mapped to the next screen. */
+    /** An answer from something other than Kosmos+'s own refusal: a 5xx, a 429 or a redirect with no reason in it (a
+     *  proxy's page). The code was not judged, so the step stays and says Kosmos+ could not be reached, never that the
+     *  code was wrong (iteration 4 review). */
+    fun notJudged(status: Int, body: Map<String, Any?>?): Boolean =
+        (status >= 500 || status == 429 || status in 300..399) && (body?.get("error") as? String).isNullOrEmpty()
+
     fun afterVerify(status: Int, body: Map<String, Any?>?, email: String): Outcome {
         if (status < 0) return Outcome(Screen.Code(email), noAnswer(status))
+        if (notJudged(status, body)) return Outcome(Screen.Code(email), unreachable)
         return fromAnswer(SignIn.answer(status, body), email)
     }
 
@@ -291,6 +298,7 @@ object NativeSignIn {
      */
     fun afterSecond(status: Int, body: Map<String, Any?>?, at: Screen.Second): Outcome {
         if (status < 0) return Outcome(at, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) return Outcome(at, answer.message ?: wrongSecond)
         return fromAnswer(answer, at.email, oneTap = oneTapAllow(at.kind))

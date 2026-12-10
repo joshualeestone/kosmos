@@ -79,6 +79,11 @@ class LinkPreviewTest {
         assertNull(LinkPreview.parse("https://example.com/"))
     }
 
+    /** Iteration 4 review: the board leaves | as typed in an address, so such a link keeps its card. */
+    @Test fun anAddressWithAPipeKeepsItsCard() {
+        assertNotNull(LinkPreview.parse(raw("url" to "https://x.example/a?tags=a|b", "title" to "Tags")))
+    }
+
     @Test fun anAddressABrowserCouldReadDifferentlyHasNoCard() {
         // Named good.example by its host, opened as evil.example by a browser that reads the backslash as a slash.
         assertNull(LinkPreview.parse(raw("url" to "https://evil.example\\@good.example/", "title" to "Good")))

@@ -91,8 +91,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * with the SweepDots loader over it until the first page settles and a native load-error fallback on failure. The
  * tab chrome, the first native screen (Agents) and the upgrade check layer on top of this in following increments.
  *
- * Compile-verified only; its behaviour (does the native app launch, does the board open signed-in, does the
- * document-start hand-over beat the page's restore()) is device-verified through the signed debug APK handed to Josh.
+ * Checked on emulators and a phone, as android/evidence records; the unit tests cover the logic it calls.
  */
 class MainActivity : ComponentActivity() {
     // kosmos#8046 native push: the latest tapped notification. A tap is an event, so each carries its own number and a

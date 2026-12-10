@@ -989,6 +989,9 @@ object Chat {
         }
         if (reply.status == 0 || reply.status >= 500) return SendResult.NoAnswer
         if (Agents.sessionEnded(reply.status, reply.contentType)) return SendResult.NoAnswer
+        // A 2xx with no delivery state (an older board, or something between answering 200): the Mac may have taken it,
+        // so it is not confirmed, never a failure (iteration 4 review).
+        if (reply.status in 200..299) return SendResult.Unconfirmed
         return SendResult.Refused(str(obj?.get("error")))
     }
 
@@ -1111,7 +1114,9 @@ object Chat {
     // back), so the matcher steps by run, not by character: a long unclosed line cannot overflow its stack or backtrack.
     // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
     // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
+    // one, never to the end of the line (iteration 4 review: quadratic on a pathological agent message).
+    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice

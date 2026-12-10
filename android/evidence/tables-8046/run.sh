@@ -5,7 +5,10 @@ unset KOSMOS_AGENT_TOKEN
 echo "AT $(git rev-parse --short=10 HEAD) dirty=$(git status --porcelain | grep -v '^?? .kotlin' | wc -l | tr -d ' ')"
 SDK=/opt/homebrew/share/android-commandlinetools
 OUT=${1:?usage: run.sh <output folder for the shots and dumps>}
-mkdir -p "$OUT"; rm -f "$OUT/wrong" "$OUT"/*.xml(N) "$OUT"/*.png(N) "$OUT"/*.raw(N)   # never read an earlier run's dump
+mkdir -p "$OUT"
+# Never read an earlier run's dump. find, not a zsh (N) glob, so the pre-PR check that parses every script with bash
+# can read this one too.
+find "$OUT" -maxdepth 1 -type f \( -name wrong -o -name '*.xml' -o -name '*.png' -o -name '*.raw' \) -delete
 APK=app/build/outputs/apk/debug/app-debug.apk
 ADB=($SDK/platform-tools/adb -s emulator-5590)
 FIX=io.kosmos.app/io.kosmos.app.chat.ChatFixtureActivity
