@@ -200,8 +200,9 @@ function builtMineWords(body, label, project) {
 function builtTag(x) {
   // kosmos#10640: on an agent's own read, a mark that does not cover its open part (the board groups the row as open).
   // The tag names no group of its own (#5705: the first mark names the group), so it does not start "[built".
-  // In a paused project the reader's row is held, so [on hold] goes first (the list prints [project paused] after it).
-  if (x && x.builtForCaller === false) return (x.projectPaused === true && x.onHold !== true ? '[on hold] ' : '') + '[your part still open, though marked built] ';   // a task's own hold already prints [on hold] first
+  /* In a paused project the reader's row is held. Held only by the pause, [project paused] goes first (kosmos#10625), and
+     both CLIs print no second one when the tag already has it (a fallback tag without it still gets theirs); a task's own hold already printed [on hold] first. */
+  if (x && x.builtForCaller === false) return (x.projectPaused === true && x.onHold !== true ? '[project paused] ' : '') + '[your part still open, though marked built] ';
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
   const since = builtSinceWords(x);   // " since <time>", with its leading space
