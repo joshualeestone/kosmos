@@ -41,7 +41,7 @@ function foldWords(raw) {
 }
 
 /* What `/giphy ...` typed in a composer asks for: { words } (possibly ''), or null when the text is not the command.
-   Only the exact command word, case-insensitive, at the very start: "/giphys" and " /giphy" are ordinary text. */
+   Only the exact command word, case-insensitive, at the very start: "/giphys" is ordinary text. */
 function parseCommand(text) {
   const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).replace(/\s+$/, ''));
   return m ? { words: foldWords(m[1] || '') } : null;
@@ -72,6 +72,8 @@ function pictureOf(p) {
 function refusalSentence(r) {
   const status = r && r.refusal && r.refusal.status;
   if (status === 403) return 'GIFs are switched off for this computer\'s plan';
+  // A coordinator that does not have the search yet.
+  if (status === 404) return 'GIF search is not available on Kosmos+ yet';
   if (status === 429) return 'GIF search has reached its limit for now; try again later';
   if (status === 400) return 'GIF search could not use those words; try other words';
   if (r && r.notSent && r.because) return r.because;

@@ -88,20 +88,27 @@ function chk(ok, label, extra) {
     const searches = [];
     const sends = [];
     let searchDelay = 0;   // set to answer a search late, as a slow coordinator would
+    let badPic = '';       // a picture id whose image the board cannot fetch
     await p.route('**/api/gifs/search', async (route) => {
       const body = JSON.parse(route.request().postData() || '{}');
       searches.push(body);
       const n = body.offset;
+      const t = body.q === 'broken' ? 'b' : 'g';   // its own pictures, never one the page has already drawn and cached
       // A late answer can land after the page closed at teardown (#6022): it is dropped, never a crash.
       try {
         if (searchDelay) await new Promise((r) => setTimeout(r, searchDelay));
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
-          id: 'g' + n, title: 'high five ' + n,
-          preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/g' + n + '/200.gif'), width: 200, height: 150 },
-          send: { url: 'https://media1.giphy.com/media/g' + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
+          id: t + n, title: 'high five ' + n,
+          preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/' + t + n + '/200.gif'), width: 200, height: 150 },
+          send: { url: 'https://media1.giphy.com/media/' + t + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
       } catch { /* the page is gone */ }
     });
-    await p.route((u) => u.pathname === '/api/gifs/image', (route) => route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }));
+    await p.route((u) => u.pathname === '/api/gifs/image', async (route) => {
+      try {
+        if (badPic && route.request().url().includes(encodeURIComponent('/media/' + badPic + '/'))) await route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"no"}' });
+        else await route.fulfill({ status: 200, contentType: 'image/gif', body: GIF });
+      } catch { /* the page is gone */ }
+    });
     await p.route('**/api/project/*/gif', async (route) => {
       sends.push(JSON.parse(route.request().postData() || '{}'));
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attachment: made.att, text: 'GIF: high five (Powered by GIPHY)' }) });
@@ -240,6 +247,20 @@ function chk(ok, label, extra) {
     chk((await p.locator('.gif-preview').count()) === 0 && sends.length === 2, 'moving to another project closes the preview and copies nothing');
     // CONTROL: the preview really was open before the move (the line above is not true of a preview that never opened).
     chk(searches.some((s) => s.q === 'away'), 'CONTROL: the preview for the move had searched');
+
+    // A picture the board cannot fetch: hidden, Send off, and Shuffle moves past it rather than asking for it again.
+    badPic = 'b0';
+    await p.fill('#pj-post', '/giphy broken');
+    await p.click('#pj-post-go');
+    await p.waitForFunction(() => /did not load/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
+    const broke = await p.evaluate(() => ({ hidden: document.querySelector('.gif-preview-pic').hidden, send: document.querySelector('.gif-preview [data-gif="send"]').disabled }));
+    chk(broke.hidden && broke.send, 'a picture that does not load is hidden and cannot be sent', JSON.stringify(broke));
+    await p.click('.gif-preview [data-gif="shuffle"]');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    const broken = searches.filter((s) => s.q === 'broken').map((s) => s.offset);
+    chk(JSON.stringify(broken) === '[0,1]', 'Shuffle after a failed picture asks for the next result, not the failed one again', JSON.stringify(broken));
+    badPic = '';
+    await p.click('.gif-preview [data-gif="cancel"]');
 
 
     // The agent chat: the same command, the same preview above its box, and Send goes out through the chat's own send.

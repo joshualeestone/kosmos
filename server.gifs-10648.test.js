@@ -317,3 +317,15 @@ test('the posted line never carries an @, so "/giphy @all party" pages nobody', 
   assert.equal(r.json.text, 'GIF: all party (Powered by GIPHY)');
 });
 
+test('GET /api/gifs/image is off where search is off: nothing is fetched for a family or an unconnected computer', async () => {
+  const route = '/api/gifs/image?url=' + encodeURIComponent(MEDIA('abc0', '200.gif'));
+  kind = 'family';
+  assert.equal((await call('GET', route)).status, 404);
+  kind = null; enrolled = false;
+  assert.equal((await call('GET', route)).status, 404);
+  assert.equal(fetched.length, 0);
+  // CONTROL: the same read on a connected personal computer is served.
+  enrolled = true;
+  assert.equal((await call('GET', route)).status, 200);
+});
+

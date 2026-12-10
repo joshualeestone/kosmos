@@ -8334,8 +8334,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-pic[hidden] { display: none; }
 .gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
-.gif-preview-msg { margin: 6px 0 0; font-size: .8125rem; color: var(--k-ink-2); }
-.gif-preview-msg { min-height: 1.2em; }   /* always rendered, so its words are announced */
+.gif-preview-msg { margin: 6px 0 0; min-height: 1.2em; font-size: .8125rem; color: var(--k-ink-2); }   /* always rendered, so its words are announced */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
@@ -49662,7 +49661,7 @@ function phoneFileHold(key, text, el, line) {
    One preview per composer: a second /giphy in the same box replaces the first. */
 const GIF_PREVIEWS = new Map();   // composer key ('talk:<agent>' | 'room:<project>') -> its preview's state
 /* The command, as the board reads it (engine/gifs.js parseCommand): { words } or null. Only the exact word at the very
-   start, any case; "/giphys" and " /giphy" are ordinary text. */
+   start, any case; "/giphys" is ordinary text. */
 function gifCommandOf(text) {
   const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).replace(/\s+$/, ''));
   return m ? { words: String(m[1] || '').split(/\s+/).filter(Boolean).join(' ') } : null;
@@ -49708,7 +49707,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   // A picture the board could not fetch is hidden and cannot be sent; Shuffle finds another.
   pic.addEventListener('error', () => {
     if (st.gone || !st.gif) return;
-    st.gif = null; pic.hidden = true; settle();
+    st.gif = null; st.failed = true; pic.hidden = true; settle();
     say('That GIF did not load. Shuffle for another, or Cancel.');
   });
   const msg = el.querySelector('.gif-preview-msg');
@@ -49734,7 +49733,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
       if (offset !== 0) st.offset = -1;
       settle(); return;
     }
-    st.gif = body.gif; st.offset = offset;
+    st.gif = body.gif; st.offset = offset; st.failed = false; st.copied = null;
     pic.src = body.gif.preview.src;
     pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
     pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
@@ -49752,7 +49751,8 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   // The next result; past the last one the coordinator serves, or when nothing has been shown yet, the first again.
   bShuffle.addEventListener('click', () => {
     if (st.busy) return;
-    look(!st.gif ? Math.max(st.offset, 0) : (st.offset + 1 > GIF_MAX_OFFSET ? 0 : st.offset + 1));
+    // A result whose picture failed is passed over, never asked for again.
+    look(!st.gif && !st.failed ? Math.max(st.offset, 0) : (st.offset + 1 > GIF_MAX_OFFSET ? 0 : st.offset + 1));
   });
   // Not while Send is copying: the copy would be left stored with nothing sent. Send finishes, or says why not.
   const cancel = () => { if (st.sending) return; gifPreviewClose(key); if (input) input.focus(); };
@@ -49762,27 +49762,32 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (st.busy || !st.gif) return;
     if (current && current() !== key) { gifPreviewClose(key); return; }
     if (blocked && blocked()) { say('Still sending your last message. Press Send again in a moment.'); return; }
-    st.busy = true; st.sending = true; settle();
-    say('Sending…');
-    let body = null;
-    try {
-      const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
-      body = await r.json().catch(() => null);
-    } catch { body = null; }
-    st.sending = false;
-    if (st.gone) return;
-    if (!body || body.ok !== true || !body.attachment) {
-      st.busy = false;
-      const why = body && (body.because || body.error);
-      say(why ? 'Could not send: ' + why + '.' : 'Could not send that GIF. Try again.');
-      settle(); return;
+    // A copy already made for this GIF (Send pressed again after "Still sending") is sent, never copied twice.
+    if (!st.copied) {
+      st.busy = true; st.sending = true; settle();
+      say('Sending…');
+      let body = null;
+      try {
+        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
+        body = await r.json().catch(() => null);
+      } catch { body = null; }
+      st.sending = false;
+      if (st.gone) return;
+      if (!body || body.ok !== true || !body.attachment) {
+        st.busy = false;
+        const why = body && (body.because || body.error);
+        say(why ? 'Could not send: ' + why + '.' : 'Could not send that GIF. Try again.');
+        settle(); return;
+      }
+      st.copied = { id: body.attachment.id, text: body.text };
     }
     // The copy took time: a move away, or a send started meanwhile, keeps it from posting under the wrong composer.
     if (current && current() !== key) { gifPreviewClose(key); return; }
     if (blocked && blocked()) { st.busy = false; settle(); say('Still sending your last message. Press Send again in a moment.'); return; }
+    const copied = st.copied;
     gifPreviewClose(key);
     if (input) input.focus();
-    send(body.attachment.id, body.text);
+    send(copied.id, copied.text);
   });
   look(0);
 }

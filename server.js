@@ -26361,6 +26361,9 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/gifs/image' && req.method === 'GET') {
     const refusedRead = crossSiteRead(req);
     if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    // Off where search is off (a family, a company that switched GIFs off, not connected): nothing is fetched.
+    const can = gifs.available();
+    if (!can.ok) { sendJson(res, 404, { error: can.because }); return; }
     let target = '';
     try { target = new URL(req.url, ROUTING_BASE).searchParams.get('url') || ''; } catch { target = ''; }
     gifs.picture(target).then((got) => {
