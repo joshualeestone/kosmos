@@ -164,7 +164,7 @@ test('nothing found is gif: null, not an error', async () => {
 });
 
 test('the coordinator\'s refusals become sentences, by status', async () => {
-  for (const [status, re] of [[403, /switched off/], [429, /limit/], [503, /not answering/]]) {
+  for (const [status, re] of [[403, /not available for this computer/], [404, /not available on Kosmos\+ yet/], [429, /limit/], [503, /not answering/]]) {
     coordinator = () => ({ ok: false, because: 'the coordinator said ' + status + ' at /v1/mac/gifs/search', refusal: { status, code: null } });
     const r = await call('POST', '/api/gifs/search', { q: 'cat' });
     assert.equal(r.status, 409);

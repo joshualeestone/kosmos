@@ -71,7 +71,9 @@ function pictureOf(p) {
    since they can name the coordinator's internals. */
 function refusalSentence(r) {
   const status = r && r.refusal && r.refusal.status;
-  if (status === 403) return 'GIFs are switched off for this computer\'s plan';
+  // A plan this board knows to refuse GIFs is refused before asking (available); a 403 here can also be a computer
+  // still waiting to be allowed, so the sentence names neither.
+  if (status === 403) return 'GIF search is not available for this computer right now';
   // A coordinator that does not have the search yet.
   if (status === 404) return 'GIF search is not available on Kosmos+ yet';
   if (status === 429) return 'GIF search has reached its limit for now; try again later';

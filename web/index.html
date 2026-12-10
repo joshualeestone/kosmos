@@ -50035,7 +50035,7 @@ async function sendTalk(text, attachment) {
         + pjSentence(d.because || 'we typed it and could not tell whether it arrived')
         + (inThread ? ' Your message is kept above.'
           : inBox ? (tookBox ? ' Your message is in the box below.' : ' Your message is still in the box below.')
-          : ' ' + dmNotSentWhere(true, pendingIds.length > 0));
+          : ' ' + dmNotSentWhere(true, !attachment && pendingIds.length > 0) + notSentTail());
     } else if (d.duplicateOf && inThread) {
       /* #6774: the same words were already kept above for its input box: this copy was not sent because that one
          goes, so the box empties (as for a held message) rather than inviting another press. */
@@ -90274,7 +90274,10 @@ async function pjPostSend(attachment) {
   if (!attachment) {
     const sentFrom = PJ_CURRENT;
     if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value, msg, (id, line) => {
-      if (PJ_CURRENT !== sentFrom) { msg.textContent = 'That GIF was not sent: you moved to another project.'; return; }
+      // A move closes the preview first (gifPreviewsKeep), so a move here only ever means nothing is sent.
+      if (PJ_CURRENT !== sentFrom) return;
+      // pjPostSend would return without a word for a project that is gone.
+      if (!pjById(PJ_CURRENT)) { msg.textContent = 'That GIF was not sent: this project is no longer here.'; return; }
       /* pjPostSend reads the box before its first await, so words typed while the preview was open are put back at
          once; its success path clears the box only when it still holds exactly the sent line, which it then does not. */
       const typed = input.value;
