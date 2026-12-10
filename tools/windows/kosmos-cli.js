@@ -1943,7 +1943,7 @@ async function taskList(ctx, args) {
       + (rrep ? ', ' + rrep + ' reported before a file was replaced' : '') + ']' : '';
     const dw = Array.isArray(x.doneWhen) && x.doneWhen.length ? '    done when' + setBy + ': ' + x.doneWhen.map((c, i) => (i + 1) + ') ' + fold(c)).join(' ') + rw : '';
     ctx.out('[' + (x.number != null ? x.number : '?') + '] ' + (x.isClosed ? (Number.isInteger(x.replacedBy) ? '[replaced by ' + x.replacedBy + '] ' : x.closedUnrun === true ? '[not run] ' : '[done] ') :   /* #6923 */ (x.onHold === true ? '[on hold' + holdUntilWords(x) + '] ' + (x.builtAt ? builtTag(x) : '')   // #5864: the marks name the group first; kosmos#8934: and what built waits on
-      : x.builtAt ? builtTag(x) + (x.projectPaused === true && !builtTag(x).includes('[project paused]') ? '[project paused] ' : '')   // #10640: the tag may lead with it
+      : x.builtAt ? ((bt) => bt + (x.projectPaused === true && !bt.includes('[project paused]') ? '[project paused] ' : ''))(builtTag(x))   // #10640: the tag may lead with it
         : x.projectPaused === true ? '[project paused] ' : '')) + words + who + by + up + kids + rep + wk);
     if (dw) ctx.out(dw);
     // kosmos#8137, as install/kosmos: on its own indented line, as done-when, so a task's words cannot print it.
@@ -2457,6 +2457,8 @@ function builtTag(x) {
   if (builtTagTl === undefined) { try { builtTagTl = require(path.join(engineDir(), 'tasklist.js')); } catch { builtTagTl = null; } }
   const tl = builtTagTl;
   if (tl && typeof tl.builtTag === 'function') return tl.builtTag(x);
+  // kosmos#10640, as the engine's: a row the reader's own open part keeps open is not tagged [built].
+  if (x && x.builtForCaller === false) return (x.projectPaused === true && x.onHold !== true ? '[project paused] ' : '') + '[your part still open, though marked built] ';
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   return '[built' + (Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '') + '] ';
 }

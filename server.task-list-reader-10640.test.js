@@ -198,3 +198,38 @@ test('#10640 Windows CLI: a paused row regrouped for the reader prints [project 
   assert.match(line('paused and held'), /^\[2\] \[on hold\] \[your part still open, though marked built\] /, text);
   assert.doesNotMatch(line('paused and held'), /\[project paused\]/, text);
 });
+
+/* The Mac CLI (install/kosmos) with no engine folder, so its own fallback tag and its printer's once-only [project paused]
+   are what print (as cli.task-list-state-5705.test.js runs it). */
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+test('#10640 Mac CLI, fallback tag: a paused row regrouped for the reader prints [project paused] first, once', { skip: SKIP_POSIX_SHELL }, async (t) => {
+  const { execFile } = require('node:child_process');
+  const realAll = projectsEngine.readAll;
+  projectsEngine.readAll = () => [{ id: 'projQ', name: 'projQ', agents: ['reader-agent', 'other-agent'], paused: true, tasks: [
+    { number: 1, sentence: 'paused, delivered by other', parts: both(), builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
+    { number: 2, sentence: 'paused and held, delivered by other', parts: both(), onHold: true, builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
+  ] }, { id: 'projS2', name: 'projS2', agents: ['reader-agent', 'other-agent'], tasks: [
+    { number: 1, sentence: 'open, delivered by other', parts: both(), builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
+  ] }];
+  t.after(() => { projectsEngine.readAll = realAll; });
+  const home = path.join(SANDBOX, 'kosmos-home');
+  fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
+  try { fs.symlinkSync(process.execPath, path.join(home, 'runtime', 'bin', 'node')); } catch { /* made by an earlier run */ }
+  assert.ok(!fs.existsSync(path.join(home, 'app', 'engine')) && !fs.existsSync(path.join(home, 'engine')), 'premise: no engine folder, so the fallback tag prints');
+  const mac = (args) => new Promise((resolve, reject) => {
+    const env = { ...process.env, KOSMOS_HOME: home, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: readerToken };
+    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
+      resolve({ code: err ? err.code : 0, out: (stdout || '') + (stderr || '') });
+    });
+  });
+  const r = await mac(['task', 'list', 'projQ']);
+  assert.equal(r.code, 0, r.out);
+  const line = (text, k) => text.split('\n').find((x) => x.includes(k)) || '';
+  assert.match(line(r.out, 'paused, delivered'), /^\[1\] \[project paused\] \[your part still open, though marked built\] /, r.out);
+  assert.equal(line(r.out, 'paused, delivered').split('[project paused]').length - 1, 1, 'printed once: ' + r.out);
+  assert.match(line(r.out, 'paused and held'), /^\[2\] \[on hold\] \[your part still open, though marked built\] /, r.out);
+  const o = await mac(['task', 'list', 'projS2']);
+  assert.equal(o.code, 0, o.out);
+  assert.match(line(o.out, 'open, delivered'), /^\[1\] \[your part still open, though marked built\] /, o.out);
+});
