@@ -175,7 +175,8 @@ jobs:
             FileChooserLogicTest rooms.RoomsPollersTest chat.ChatOpenersTest BoardWebRoutingTest AppTabsTest \
             EdgeToEdgeGuardTest OpenableDocumentTest PressHoldTest UrlBoardNetTest chat.ChatFileCardBadgeTest \
             RegexFlagGuardTest BoardRendererTest signin.SignInHttpTest ShellLoadLogicTest \
-            KosmosMessagingServiceTest PageBridgeTest BoardScriptsTest; do
+            KosmosMessagingServiceTest PageBridgeTest BoardScriptsTest \
+            PushLifecycleTest SessionScriptsWiringTest signin.AppSessionTest; do
             test -f "$dir/TEST-io.kosmos.app.$suite.xml" || { echo "no $suite report in $dir: the suite did not run"; exit 1; }
           done
           for r in "$dir"/TEST-*.xml; do
