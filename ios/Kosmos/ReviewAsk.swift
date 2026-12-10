@@ -1,4 +1,3 @@
-import CallKit
 import SwiftUI
 import UIKit
 
@@ -7,12 +6,11 @@ import UIKit
 // shown at most 3 times in 365 days, and sometimes silently nothing). It asks through that, never with a screen of its own:
 // App Review guideline 5.6.1.
 @MainActor
-final class ReviewAsker: NSObject, CXCallObserverDelegate {
+final class ReviewAsker {
     static let shared = ReviewAsker()
 
     private let defaults: UserDefaults
     private var record: ReviewAskLogic
-    private let calls = CXCallObserver()
     private var coldCounted = false
     /// The ask AgentsView handed over while its list is calm; nil when it is not.
     private var pendingAsk: (() -> Void)?
@@ -20,6 +18,9 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
     /// A Debug run started by a test (any KOSMOS_ launch setting) never asks unless it seeds the count, so a UI test's
     /// 5th launch does not put Apple's sheet over a test about something else.
     private var off = false
+    /// The scene is active. Notification Center, Control Center, Face ID and an incoming call make it inactive, where
+    /// Apple's sheet would not show and the ask would be spent for nothing.
+    private var inFront = true
 
     // What covers the screen. ContentView keeps the last four current; each one ending starts the settle time again.
     private var keyboardUp = false { didSet { coverChanged(was: oldValue, now: keyboardUp) } }
@@ -31,7 +32,6 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         record = ReviewAskLogic.load(defaults)
-        super.init()
         #if DEBUG
         // A Debug build only: KOSMOS_SAMPLE_REVIEW_OPENS=4 starts the count there, so this launch is the 5th open.
         let env = ProcessInfo.processInfo.environment
@@ -41,7 +41,6 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
             off = true
         }
         #endif
-        calls.setDelegate(self, queue: .main)
         let center = NotificationCenter.default
         center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.keyboardUp = true }
@@ -62,13 +61,14 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
         switch p {
         case .background:
             // The list's ask is kept: a list still calm on the return changes nothing that would hand it over again.
-            waiting?.cancel(); waiting = nil
+            inFront = false; waiting?.cancel(); waiting = nil
             record.wentToBackground(now: Date()); save()
         case .active:
             // Only after a real background, which left `leftAt` set; the logic ignores any other return.
             record.cameToFront(cold: false, now: Date()); save()
-            arm()
-        default: break
+            inFront = true; arm()
+        default:
+            inFront = false; waiting?.cancel(); waiting = nil
         }
     }
 
@@ -85,12 +85,6 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
         arm()
     }
 
-    nonisolated func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
-        // A call ending is a cover going away; one starting is checked when the settle time ends.
-        let ended = call.hasEnded
-        MainActor.assumeIsolated { if ended { arm() } }
-    }
-
     private func coverChanged(was: Bool, now: Bool) {
         if was && !now { arm() } else if now { waiting?.cancel(); waiting = nil }
     }
@@ -98,14 +92,14 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
     /// Start the settle time again from now: the list just became calm, or the last thing over it went away.
     private func arm() {
         waiting?.cancel(); waiting = nil
-        guard !off, let ask = pendingAsk else { return }
+        guard !off, inFront, let ask = pendingAsk else { return }
         let since = Date()
         waiting = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(ReviewAskLogic.settle * 1_000_000_000) + 100_000_000)
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.inFront else { return }
             let now = Date()
             let moment = ReviewAskLogic.Moment(onAgentsList: true, listUpFor: now.timeIntervalSince(since), typing: self.keyboardUp,
-                                               inCall: self.calls.calls.contains { !$0.hasEnded }, signingIn: self.signingIn,
+                                               signingIn: self.signingIn,
                                                locked: self.locked, settingUp: self.settingUp,
                                                connectionFailed: self.connectionFailed)
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
