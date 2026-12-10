@@ -26,18 +26,18 @@
  * bottom, halfway and at the page's end; 6px shorter it scrolls with the page, and so it does 30px shorter at the end,
  * where the old fit test (header + nav + 32px) kept it stuck and the first pill went under the header.
  *
- * A window narrowed after load: Mac at 1200x660, scrolled to the end, then 900px wide (the header
+ * A window narrowed after load: Mac at 1200x760, scrolled to the end, then 900px wide (the header
  * wraps to two lines): every pill moves below the taller header. (A window resize; the observer on
  * the header is what the taller-header arms below exercise.)
  *
  * #5018: notices no longer grow the header; they float below it in #topnotes. The floating-notice arm adds a 460x90
- * stand-in notice in its own slot in #topnotes (not the login slot, which every status poll empties), at 900x740 in
+ * stand-in notice in its own slot in #topnotes (not the login slot, which every status poll empties), at 900x840 in
  * the tab view scrolled halfway, and asserts every pill is below the stack, the first pill takes a hit-test click, and
  * the Allow card (#askcard) is below the stack too. Both engines. The check shows the Allow card itself and stubs
  * paintAsk so the page's polls cannot hide it again, then forces one real pollAsk (#7648). The Allow card's own paint
  * logic is out of scope here: this arm measures where a shown card sits, not when the page shows it.
  * A taller header (a Kosmos+ bar, stood in for by a block added inside .apphead) at
- * 1200x660: grown by 100px the whole nav no longer fits, so it must scroll with the page or show every
+ * 1200x760: grown by 100px the whole nav no longer fits, so it must scroll with the page or show every
  * pill; grown by 40px it still fits, so it stays sticky with every pill below the taller header.
  *
  * Then the consolidated view itself (Settings opened from the user menu while body.consolidated is
@@ -68,8 +68,9 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 
 const fail = [];
-/* kosmos#9468: a window the whole nav fits in, even below a header 40px taller. The 12 pills need 605px at 1200 wide. */
-const TALL = 660;
+/* kosmos#9468: a window the whole nav fits in, even below a header 40px taller. kosmos#10686: raised from 660 when
+   #10621 added the 14th pill, which no longer fit at 900 wide. */
+const TALL = 760;
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
   if (!ok) fail.push(label);
@@ -292,10 +293,10 @@ async function coverLifted(page, where) {
         /* #5018: a notice that floats below the header (a wide one, in the login notice's slot) must not cover the nav:
            the nav sticks below the stack, and its first pill takes the click. */
         {
-          const page = await browser.newPage({ viewport: { width: 900, height: 740 } });
+          const page = await browser.newPage({ viewport: { width: 900, height: 840 } });   // kosmos#10686: 740 until the 14th pill
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
-          await coverLifted(page, `${engineName} a floating notice, 900x740 mac`);
+          await coverLifted(page, `${engineName} a floating notice, 900x840 mac`);
           await page.evaluate(() => {
             // Its own slot div in the stack (the status poll empties #login-adv-slot every 5s, and would remove it).
             const slot = document.createElement('div'); slot.dataset.check5018 = 'slot';
@@ -329,7 +330,7 @@ async function coverLifted(page, where) {
               askShown: Boolean(ab0), askBelowNotes: Boolean(ab0 && ab0.top >= nb0.bottom - 0.5), askTop: ab0 ? Math.round(ab0.top) : null, notesBottomTop: Math.round(nb0.bottom),
               hitWas: hit ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + (typeof hit.className === 'string' && hit.className ? '.' + hit.className.trim().split(/\s+/).join('.') : '') : null };
           });
-          const tag = `${engineName} a floating notice, 900x740 mac, scrolled halfway`;
+          const tag = `${engineName} a floating notice, 900x840 mac, scrolled halfway`;
           chk(r.y > 0 && !r.consolidated && r.notesH >= 90 && r.navPos === 'sticky' && r.askShown, `${tag}: control: the tab view, the notice and the Allow card show, the page scrolled and the nav is sticky`, JSON.stringify(r));
           chk(pollAskPaints >= 1, `${tag}: control: pollAsk reached the stubbed repaint`, JSON.stringify({ pollAskPaints }));
           chk(r.underNotes === 0 && r.firstTakesClick, `${tag}: every pill is below the floating notice, and the first one takes the click`, JSON.stringify(r));
@@ -388,7 +389,7 @@ async function coverLifted(page, where) {
         /* The consolidated view: Settings from the user menu, inside Projects, its own scroll box. */
         await fetch(URL + '/api/style', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout: 'consolidated' }) });
         for (const width of [1000, 1280]) {
-          const page = await browser.newPage({ viewport: { width, height: 600 } });
+          const page = await browser.newPage({ viewport: { width, height: 700 } });   // kosmos#10686: 600 until the 14th pill
           const errs = [];
           page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });   // as above
           const tag = `${engineName} consolidated view ${width}px mac`;
