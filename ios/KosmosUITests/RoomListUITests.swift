@@ -235,8 +235,10 @@ final class RoomListUITests: XCTestCase {
     }
 
     // kosmos#9964 (Josh: in a room, dragging the posts left the keyboard up): with words waiting in the box, a drag on the
-    // posts takes the keyboard down and the words stay; tapped again, the box goes on from them. The @ list of members is the
+    // posts takes the keyboard down and the words stay; tapped again, the box takes typing. The @ list of members is the
     // one place in a room where a drag must leave the keyboard up (closing it would close the list), so it is dragged first.
+    // The sample's three members fit without scrolling, so that step may not be taken as a scroll: it is not a proof of the
+    // list's own .scrollDismissesKeyboard(.never).
     func testRoomDragLowersTheKeyboardAndKeepsTheDraft() throws {
         guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self, long: "30")
@@ -252,7 +254,7 @@ final class RoomListUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)   // a keyboard on its way down has gone
         XCTAssertTrue(keyboard.exists, "dragging the list of members took the keyboard down")
         XCTAssertTrue(members.exists, "dragging the list of members closed it")
-        XCTAssertEqual(box.value as? String, "Half a thought @", "dragging the list of members changed the words in the box")
+        XCTAssertEqual(box.value as? String, "Half a thought @", "the words in the box are not the ones typed (a keyboard that changed them, or a member picked by the drag)")
         box.typeText(XCUIKeyboardKey.delete.rawValue)
         let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: members)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "the list of members stayed after the @ was deleted")
@@ -270,7 +272,7 @@ final class RoomListUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the box did not bring the keyboard back")
         box.typeText("more")
         let after = (box.value as? String) ?? ""
-        XCTAssertTrue(after.contains("Half a thought") && after.contains("more"), "the box did not go on from its words: \"\(after)\"")
+        XCTAssertTrue(after.contains("Half a thought") && after.contains("more"), "the box lost its words or took no typing: \"\(after)\"")
     }
 
     private static func frame(_ el: XCUIElement) -> CGRect? {

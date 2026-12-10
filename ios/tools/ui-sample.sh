@@ -251,7 +251,8 @@ if [ "$uikit" = 1 ]; then
   #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset. (5) Josh's 12-05
   #   sequence: posts answered by an agent, a picture's preview, the box taking typing while an agent works.
   #   Slice 2: earlier pages land above the reader without moving them, a reply jumps to the post it answers, back from the
-  #   archive lands on the boundary row, and a search draws on the same list.
+  #   archive lands on the boundary row, and a search draws on the same list. kosmos#9964: a drag on the posts takes the
+  #   keyboard down and keeps the words in the box; a drag on the @ list of members leaves the keyboard up.
   classes="$classes RoomListUITests:10"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
