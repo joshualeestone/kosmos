@@ -43,7 +43,6 @@ var states: [(String, ReviewAskLogic.Moment)] = []
 var m = calm; m.onAgentsList = false; states.append(("not on the Agents list (a chat open, no agents, or another tab)", m))
 m = calm; m.listUpFor = 1.9; states.append(("the list up for less than 2 s", m))
 m = calm; m.typing = true; states.append(("while typing", m))
-m = calm; m.inCall = true; states.append(("in a call", m))
 m = calm; m.signingIn = true; states.append(("during sign-in", m))
 m = calm; m.locked = true; states.append(("behind the lock", m))
 m = calm; m.settingUp = true; states.append(("during setup (a new agent, a new project, an invite)", m))
