@@ -25,3 +25,17 @@ log line. Reproduced by widening the gap between the stand-in's writes (sleep 0.
 - Controls: the old split writes with a 0.3 s gap trip "two CLI calls wrote into one log line"; the new single write
   with a 0.3 s delay passes; a mark left before the control trips "the control starts with a mark in place".
 - All 13 report-hook-* files and the tree guards: 419 of 419.
+
+#### Iteration 1
+
+Fresh reviewer (sonnet). No blockers, no SHOULD-FIX. Converged.
+
+- [NIT] One printf is one write only for short records (the reviewer measured tears from about 1500 to 3000 bytes up).
+  FIXED: the comment says so. These records are a few words; the hook cuts stdin bodies to 300 and 200 characters.
+- [NIT] The 9539 stand-in's loop logged `MISSED=|` for a zero-argument call where the old code logged `MISSED=||`.
+  FIXED: it uses `$(printf "%s|" "$@")` like the siblings, so the bytes match the old ones in every case.
+- [NIT] A late background call from the test before could add a line after the log is cleared. Kept: it is a separate
+  line, and prompt() picks the report|working line.
+- engine/defaults.test.js's stub writes in pieces but runs sequentially under spawnSync: left alone.
+
+Validation after the fixes: 9539 three runs, 7 of 7 each.
