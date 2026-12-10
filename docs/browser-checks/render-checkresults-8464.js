@@ -1,4 +1,4 @@
-// Browser-check-surface: tk-donewhen tk-donewhen-row tsk-checks tk-movedhere
+// Browser-check-surface: tk-donewhen tk-donewhen-row tsk-checks tk-movedhere tk-builtnotes tk-builtnotes-row tk-checkfile
 'use strict';
 /**
  * #8464 item 2: what agents report about a task's done-when checks (kosmos task check), on the screen.
@@ -15,6 +15,10 @@
  *    with a link back,
  *  - #9803: a check reported met before its delivered file was replaced counts apart on the row ("0 of 1 check reported
  *    met, 1 reported before a file was replaced") and its page line says so,
+ *  - kosmos#10697: a met check that carries a file shows it as a file card under the report, which opens the full-page
+ *    preview on a click and downloads the stored bytes; a check without a file shows no card; a task built twice lists
+ *    the earlier mark's note under "Earlier built notes" (the current one only in the state line); a task built once
+ *    has no such row,
  *  - light and dark, 1400 and 390 wide, with no sideways scroll and no page errors.
  *
  * Not part of `npm test` -- it needs a browser. See README.md in this directory.
@@ -78,6 +82,16 @@ function chk(ok, label, extra) {
   tasks.setCheckResult(proj.id, 6, 1, true, 'read it through', { by: 'ada' });
   const built = (fp, note) => tasks.setBuilt(proj.id, 6, { by: 'ada', files: [{ name: 'report.md', fingerprint: 'sha256:' + fp.repeat(64) }], ...(note ? { note } : {}) });
   for (const [fp, note] of [['a', ''], ['b', 'redone']]) { const r = built(fp, note); if (!r.ok) throw new Error('fixture: setBuilt refused: ' + r.because); }
+  // kosmos#10697: a task built twice, and a met check carrying a stored image (a 1x1 PNG), as the check route keeps one.
+  tasks.create(proj.id, { sentence: 'Fix the phone layout', who: 'ada', made, doneWhen: ['it fits a phone', 'it reads well'] });   // 7
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const rec = require('../../engine/attachments').save('project', proj.id, { name: 'phone <fit>.png', type: 'image/png', bytes: PNG, by: 'agent' });
+  tasks.setCheckResult(proj.id, 7, 1, true, 'opened it at 390 wide', { by: 'ada', file: { id: rec.id, name: rec.name, type: rec.type, size: rec.size, kind: rec.kind } });
+  tasks.setCheckResult(proj.id, 7, 2, true, 'read it aloud', { by: 'ada' });
+  for (const note of ['first pass: the header wraps', 'second pass: the header fits']) {
+    const r = tasks.setBuilt(proj.id, 7, { by: 'ada', note });
+    if (!r.ok) throw new Error('fixture: setBuilt refused: ' + r.because);
+  }
   require('../../engine/store').writeSettings({ tasksTabShown: true });
 
   const server = await srv.start(0);
@@ -141,6 +155,47 @@ function chk(ok, label, extra) {
       const six = await page.evaluate(() => [...document.querySelectorAll('#tk-donewhen > li')].map((li) => (li.querySelector('.why') || {}).textContent || ''));
       chk(JSON.stringify(six) === JSON.stringify(['Ada says met: read it through (reported before report.md was replaced, so not counted until it is reported again)']),
         `${tag} the task page says the report came before the file was replaced (#9803)`, JSON.stringify(six));
+
+      /* kosmos#10697: the check's file, and the earlier built note. Task 6, still open here (a check reported without a
+         file, built twice but only the second mark with a note), is the control: no card and no earlier-notes row. */
+      const noCard = await page.evaluate(() => ({ cards: document.querySelectorAll('#tk-donewhen .tk-checkfile').length,
+        notesHidden: document.getElementById('tk-builtnotes-row').hidden }));
+      chk(noCard.cards === 0 && noCard.notesHidden === true, `${tag} a check without a file shows no card, and a task with one built note has no earlier notes (#10697)`, JSON.stringify(noCard));
+      await openTask(page, 7);
+      await page.waitForFunction(() => !document.getElementById('tk-builtnotes-row').hidden, null, { timeout: 8000 }).catch(() => {});
+      const seven = await page.evaluate(() => {
+        const lis = [...document.querySelectorAll('#tk-donewhen > li')];
+        const card = lis[0] && lis[0].querySelector('.tk-checkfile a.att');
+        const box = card ? card.getBoundingClientRect() : null;
+        return {
+          says: lis.map((li) => (li.querySelector('.why') || {}).textContent || ''),
+          cards: lis.map((li) => li.querySelectorAll('.tk-checkfile a.att').length),
+          href: card ? card.getAttribute('href') : null, download: card ? card.getAttribute('download') : null,
+          name: card ? (card.querySelector('.att-name') || {}).textContent : null, shown: !!box && box.height > 0 && box.width > 0,
+          right: box ? box.right : 0, vw: window.innerWidth,
+          notesHidden: document.getElementById('tk-builtnotes-row').hidden,
+          notes: [...document.querySelectorAll('#tk-builtnotes > li')].map((li) => li.textContent),
+          state: document.getElementById('tk-state').textContent,
+        };
+      });
+      chk(JSON.stringify(seven.says) === JSON.stringify(['Ada says met: opened it at 390 wide', 'Ada says met: read it aloud']), `${tag} task 7's reports read as before (#10697)`, JSON.stringify(seven.says));
+      chk(JSON.stringify(seven.cards) === JSON.stringify([1, 0]), `${tag} only the check with a file shows a card (#10697)`, JSON.stringify(seven.cards));
+      chk(/^\/api\/attachment\/[0-9a-f]{24}$/.test(String(seven.href)) && seven.download === 'phone <fit>.png' && seven.name === 'phone <fit>.png' && seven.shown,
+        `${tag} the card names the file, as text, and links its stored copy (#10697)`, JSON.stringify([seven.href, seven.download, seven.name, seven.shown]));
+      chk(seven.right <= seven.vw + 1, `${tag} the card stays inside the window (#10697)`, seven.right + ' > ' + seven.vw);
+      const dl = seven.href ? await page.evaluate(async (u) => { const r = await fetch(u); return { status: r.status, size: (await r.arrayBuffer()).byteLength }; }, seven.href) : null;
+      chk(dl && dl.status === 200 && dl.size === 70, `${tag} the card's link serves the stored bytes (#10697)`, JSON.stringify(dl));
+      chk(seven.notesHidden === false && seven.notes.length === 1 && /^.+, by Ada/.test(seven.notes[0]) && seven.notes[0].endsWith('first pass: the header wraps'),
+        `${tag} the earlier built note is listed, with who wrote it (#10697)`, JSON.stringify(seven.notes));
+      chk(seven.state.endsWith(': second pass: the header fits') && !seven.notes.join(' ').includes('second pass'),
+        `${tag} the current note is in the state line only, never twice (#10697)`, JSON.stringify(seven.state));
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `checkresults-builtnotes-${theme}-${width}.png`), fullPage: true });
+      if (seven.href) {
+        await page.click('#tk-donewhen .tk-checkfile a.att');
+        const pv = await page.waitForSelector('#pv-preview', { timeout: 8000 }).then(() => true).catch(() => false);
+        chk(pv, `${tag} a click on the check's file opens the full-page preview, as a message's file does (#10697)`);
+        if (pv) { await page.keyboard.press('Escape'); await page.waitForSelector('#pv-preview', { state: 'detached', timeout: 8000 }).catch(() => {}); }
+      }
 
       /* #8668: the moved-to link on the reporting task, and its list on the task it went to. */
       await openTask(page, 4);

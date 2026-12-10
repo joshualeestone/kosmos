@@ -7995,15 +7995,15 @@ _task_stale_days() {
   [ "${#1}" -le 4 ] && [ "$((10#$1))" -ge 1 ] && [ "$((10#$1))" -le 3650 ] || { say "--stale takes a whole number of days, 1 to 3650 (or none, for 7)."; exit 2; }
 }
 _task_check_json() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   '; }
-# Whether the words (after project and task) are whole checks: three words each, and two more after one that is
-# followed by --moved-to. The shape alone, so the command can say its usage before it reads any word's meaning.
+# Whether the words (after project and task) are whole checks: three words each, and two more after each --moved-to or
+# --file (kosmos#10697) that follows one. The shape alone, so the command can say its usage before it reads any word's meaning.
 _task_check_whole() {
   local _n=$# _i=1 _j
   [ "$_n" -ge 3 ] || return 1
   while [ "$_i" -le "$_n" ]; do
     [ $((_n - _i + 1)) -ge 3 ] || return 1
     _i=$((_i + 3))
-    if [ "$_i" -le "$_n" ] && [ "${!_i}" = --moved-to ]; then _j=$((_i + 1)); [ "$_j" -le "$_n" ] || return 1; _i=$((_i + 2)); fi
+    while [ "$_i" -le "$_n" ] && { [ "${!_i}" = --moved-to ] || [ "${!_i}" = --file ]; }; do _j=$((_i + 1)); [ "$_j" -le "$_n" ] || return 1; _i=$((_i + 2)); done
   done
   return 0
 }
@@ -8013,23 +8013,35 @@ _task_check_built_last() {
   [ "$#" -ge 4 ] && [ "${!#}" = --built ] && _task_check_whole "${@:1:$(($# - 1))}"
 }
 # kosmos#10650 (agent feedback): the checks of one `kosmos task check` line, read whole before anything is sent: one or
-# more groups of <check-number> met|unmet "<how>" [--moved-to <task-number>], and --built as the very last word. Fills
-# KOSMOS_KG_N/V/H/T (number, verdict, how, moved-to) and KOSMOS_KG_BUILT. A mistake anywhere in the line is said and
+# more groups of <check-number> met|unmet "<how>" [--moved-to <task-number>] [--file <path>], and --built as the very last
+# word. Fills KOSMOS_KG_N/V/H/T/F (number, verdict, how, moved-to, file: kosmos#10697) and KOSMOS_KG_BUILT. A mistake anywhere in the line is said and
 # exits 2, so a line is sent whole or not at all. Takes the usage, then the command's words (project and task first).
 # Counts, never "${arr[@]}" of an empty array: this runs under set -u, and bash 3.2 calls that unbound.
 _task_check_groups() {
   local _kusage="$1"; shift
-  KOSMOS_KG_N=(); KOSMOS_KG_V=(); KOSMOS_KG_H=(); KOSMOS_KG_T=(); KOSMOS_KG_BUILT=0
-  local _n=$(($# - 2)) _i=0 _seen=" " _kn _kv _kh _kt _g=0
+  KOSMOS_KG_N=(); KOSMOS_KG_V=(); KOSMOS_KG_H=(); KOSMOS_KG_T=(); KOSMOS_KG_F=(); KOSMOS_KG_BUILT=0
+  local _n=$(($# - 2)) _i=0 _seen=" " _kn _kv _kh _kt _kf _kmt _g=0
   [ "$_n" -ge 3 ] || { say "$_kusage"; exit 2; }
   local -a _w; _w=("${@:3}")
   if _task_check_built_last "${@:3}"; then KOSMOS_KG_BUILT=1; _n=$((_n - 1));
   else _task_check_whole "${@:3}" || { say "$_kusage"; exit 2; }; fi
   while [ "$_i" -lt "$_n" ]; do
-    _kn="${_w[$_i]}"; _kv="${_w[$((_i + 1))]}"; _kh="${_w[$((_i + 2))]}"; _kt=""; _i=$((_i + 3))
-    if [ "$_i" -lt "$_n" ] && [ "${_w[$_i]}" = --moved-to ]; then
-      _kt="${_w[$((_i + 1))]}"; _i=$((_i + 2))
-    fi
+    _kn="${_w[$_i]}"; _kv="${_w[$((_i + 1))]}"; _kh="${_w[$((_i + 2))]}"; _kt=""; _kf=""; _kmt=0; _i=$((_i + 3))
+    while [ "$_i" -lt "$_n" ] && { [ "${_w[$_i]}" = --moved-to ] || [ "${_w[$_i]}" = --file ]; }; do
+      if [ "${_w[$_i]}" = --moved-to ]; then
+        [ "$_kmt" = 0 ] || { say "--moved-to is given twice for check $_kn, so nothing was sent."; exit 2; }
+        _kmt=1; _kt="${_w[$((_i + 1))]}"
+      else
+        # kosmos#10697: one file per check, as reply --file takes one per reply.
+        [ -z "$_kf" ] || { say "--file is given twice for check $_kn, so nothing was sent. A check carries one file."; exit 2; }
+        _kf="${_w[$((_i + 1))]}"
+        case "$_kf" in ''|--|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "--file needs the path of the file that shows the check is met, so nothing was sent."; exit 2 ;; esac
+        case "$_kf" in /*) ;; *) _kf="$PWD/$_kf" ;; esac
+        # As reply --file: a path with a control character cannot be sent as written, so it is refused, never mangled.
+        case "$_kf" in *[[:cntrl:]]*) say "That file's path has a line break or another control character in it, so it cannot be kept with the check. Rename the file, then send it again."; exit 2 ;; esac
+      fi
+      _i=$((_i + 2))
+    done
     # One digit, and no arithmetic, as done-when --check: a task holds up to 3.
     case "$_kn" in [1-9]) ;; *) say "The check number must be the one kosmos task list shows, like 1 or 2."; exit 2 ;; esac
     case "$_kv" in met|unmet) ;; *) say "Say met or unmet for the check. $_kusage"; exit 2 ;; esac
@@ -8042,11 +8054,14 @@ _task_check_groups() {
       [ "$(printf '%s' "$_kt" | sed 's/^0*//' | wc -c | tr -d ' ')" -le 15 ] || { say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2; }
       [ "$_kv" = unmet ] || { say "Only an unmet check can be moved to another task; a met one is done here."; exit 2; }
     fi
+    if [ -n "$_kf" ]; then
+      [ "$_kv" = met ] || { say "Only a check reported met can carry a file; say what is left in words."; exit 2; }
+    fi
     [ -n "$(printf '%s' "$_kh" | tr -d '[:space:]\001-\037\177')" ] || { say "Say in a few words how you checked it. $_kusage"; exit 2; }
     case "$_kh" in --|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "That looks like an option, not how you checked it. $_kusage"; exit 2 ;; esac
     case "$_seen" in *" $_kn "*) say "Check $_kn is named twice in this line, so nothing was sent. Say each check once."; exit 2 ;; esac
     _seen="$_seen$_kn "
-    KOSMOS_KG_N[$_g]="$_kn"; KOSMOS_KG_V[$_g]="$_kv"; KOSMOS_KG_H[$_g]="$_kh"; KOSMOS_KG_T[$_g]="$_kt"; _g=$((_g + 1))
+    KOSMOS_KG_N[$_g]="$_kn"; KOSMOS_KG_V[$_g]="$_kv"; KOSMOS_KG_H[$_g]="$_kh"; KOSMOS_KG_T[$_g]="$_kt"; KOSMOS_KG_F[$_g]="$_kf"; _g=$((_g + 1))
   done
 }
 
@@ -8111,7 +8126,7 @@ cmd_task() {
       say "  kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]  fix a task's title or detail"
       say "  kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]  say what finished means for it, or --check <number> \"<wording>\" to change one"
       say "      --clear                                                  take its checks off"
-      say "  kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one's part went to that task; --built: then mark it built)"
+      say "  kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one's part went to that task; --file: a met one's proof, from your Files folder or this project's folder; --built: then mark it built)"
       say "  kosmos task hold <project-id> <task-number> [--because \"<why>\"]  put it on hold (Kosmos stops nudging anyone about it or handing it out)"
       say "      [--until-task <n> | --until <date or time>]                 ...and say what it waits for; Kosmos tells its owner once it has happened"
       say "      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them"
@@ -8313,7 +8328,7 @@ cmd_task() {
       # #8464 item 2: <project> <task-number> <check-number> met|unmet "<how>", checked before the board.
       # #8668: an unmet check can end --moved-to <task-number> (the board refuses the rest too).
       # kosmos#10650: several checks in one line, and --built last; the whole line is read before anything is sent.
-      local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [<check-number> met|unmet \"<how>\" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)"
+      local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [<check-number> met|unmet \"<how>\" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)"
       { [ "$#" -ge 5 ] && [ -n "${1:-}" ]; } || { say "$_kusage"; exit 2; }
       # The shape first, as the word count was before several checks: a line that is not whole checks is the usage.
       _task_check_built_last "${@:3}" || _task_check_whole "${@:3}" || { say "$_kusage"; exit 2; }
@@ -9340,7 +9355,10 @@ KOSMOS_PIECES
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
       _kg=0
       while [ "$_kg" -lt "$_kcount" ]; do
-        local _kn="${KOSMOS_KG_N[$_kg]}" _kmet=true _khow _kmoved="" _kto=""
+        local _kn="${KOSMOS_KG_N[$_kg]}" _kmet=true _khow _kmoved="" _kto="" _kfile="" _kfj=""
+        # kosmos#10697: the file's path, escaped (control characters were refused with the flag).
+        _kfile="${KOSMOS_KG_F[$_kg]}"
+        [ -z "$_kfile" ] || _kfj=",\"file\":\"$(printf '%s' "$_kfile" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')\""
         [ "${KOSMOS_KG_V[$_kg]}" = met ] || _kmet=false
         # #8668: checked to be digits above; leading zeros dropped so the JSON is a number (010 is not valid JSON).
         if [ -n "${KOSMOS_KG_T[$_kg]}" ]; then _kto=$(printf '%s' "${KOSMOS_KG_T[$_kg]}" | sed 's/^0*//'); _kmoved=",\"movedTo\":$_kto"; fi
@@ -9358,7 +9376,7 @@ KOSMOS_PIECES
         local rc=0 body
         body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/check" \
           -H 'content-type: application/json' \
-          --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
+          --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved$_kfj,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
         local _kwhat="report that check"; [ "$_kcount" -le 1 ] || _kwhat="report check $_kn"
         if [ "$rc" -ne 0 ]; then say_unreached "$_kwhat" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; exit 1; fi
         case "$body" in
@@ -9373,6 +9391,14 @@ KOSMOS_PIECES
             fi
             case "$body" in *'"changed":false'*) say "Check $_kn on task $num was already reported $_kword, in those words$_kmv." ;;
               *)
+                # kosmos#10697: the name the board kept the file under, said only when it says it kept one.
+                local _kaname=""
+                if [ -n "$_kfile" ]; then
+                  _kaname=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
+                  case "$_kaname" in *\\*) _kaname="${_kfile##*/}" ;; esac
+                  if [ -n "$_kaname" ]; then _kmv="$_kmv, with $_kaname kept as its proof"
+                  else _kmv="$_kmv (this Kosmos did not keep the file: update Kosmos for --file)"; fi
+                fi
                 say "Reported check $_kn on task $num on ${project:-the project} as $_kword$_kmv. It reads as your word, not a verification. See them with: kosmos task show ${project:-<project-id>} $num" ;; esac
             _kdone="${_kdone:+$_kdone, }$_kn" ;;
           '{"error":'*)

@@ -173,7 +173,7 @@ const USAGE = {
     '  kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]  fix a task\'s title or detail',
     '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one',
     '      --clear                                                  take its checks off',
-    '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --built: then mark it built)',
+    '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
     '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out)',
     '      [--until-task <n> | --until <date or time>]                 ...and say what it waits for; Kosmos tells its owner once it has happened',
     '      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them',
@@ -2890,17 +2890,19 @@ async function taskDoneWhen(ctx, args) {
    token names who reported it; the board refuses a caller it cannot name. kosmos#10650, as install/kosmos: several
    checks in one line, and --built last; the line is read whole before anything is sent, then each check goes through
    the same route in turn, so the task's history is what as many single commands would write. */
-const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [<check-number> met|unmet "<how>" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)';
+const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [<check-number> met|unmet "<how>" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)';
+const CHECK_FILE_CONTROL = 'That file\'s path has a line break or another control character in it, so it cannot be kept with the check. Rename the file, then send it again.';
 const MOVED_TO_NEEDS = '--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>.';
 /* kosmos#10650, as install/kosmos _task_check_whole: whether the words (after project and task) are whole checks, three
-   words each and two more after one followed by --moved-to. The shape alone, said before any word's meaning is read. */
+   words each and two more after each --moved-to or --file (kosmos#10697) that follows one. The shape alone, said before any
+   word's meaning is read. */
 function checkWhole(w) {
   if (w.length < 3) return false;
   let i = 0;
   while (i < w.length) {
     if (w.length - i < 3) return false;
     i += 3;
-    if (i < w.length && w[i] === '--moved-to') { if (i + 1 >= w.length) return false; i += 2; }
+    while (i < w.length && (w[i] === '--moved-to' || w[i] === '--file')) { if (i + 1 >= w.length) return false; i += 2; }
   }
   return true;
 }
@@ -2919,8 +2921,16 @@ function checkGroups(words) {
     const [which, verdict, rawHow] = w.slice(i, i + 3);
     i += 3;
     let movedToWord = null;
-    if (i < w.length && w[i] === '--moved-to') {
-      movedToWord = w[i + 1];
+    let file = null;   // kosmos#10697: the path as typed; made whole in taskCheck, before anything is sent
+    while (i < w.length && (w[i] === '--moved-to' || w[i] === '--file')) {
+      if (w[i] === '--moved-to') {
+        if (movedToWord !== null) return { error: '--moved-to is given twice for check ' + which + ', so nothing was sent.', code: 2 };
+        movedToWord = w[i + 1];
+      } else {
+        if (file !== null) return { error: '--file is given twice for check ' + which + ', so nothing was sent. A check carries one file.', code: 2 };
+        file = w[i + 1];
+        if (file === '' || file === '--' || /^--[A-Za-z]/.test(file)) return { error: '--file needs the path of the file that shows the check is met, so nothing was sent.', code: 2 };
+      }
       i += 2;
     }
     if (!/^[1-9]$/.test(which)) return { error: 'The check number must be the one kosmos task list shows, like 1 or 2.', code: 2 };
@@ -2929,12 +2939,13 @@ function checkGroups(words) {
     // most 15 digits (a safe integer; more would be sent as a different number).
     if (movedToWord !== null && !/^0*[1-9][0-9]{0,14}$/.test(movedToWord)) return { error: MOVED_TO_NEEDS, code: 2 };
     if (movedToWord !== null && verdict !== 'unmet') return { error: 'Only an unmet check can be moved to another task; a met one is done here.', code: 2 };
+    if (file !== null && verdict !== 'met') return { error: 'Only a check reported met can carry a file; say what is left in words.', code: 2 };
     const how = String(rawHow).replace(/[\t\r\n]/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '');
     if (!how.trim()) return { error: 'Say in a few words how you checked it. ' + CHECK_USAGE, code: 2 };
     if (how === '--' || /^--[A-Za-z]/.test(how)) return { error: 'That looks like an option, not how you checked it. ' + CHECK_USAGE, code: 2 };
     if (seen.has(which)) return { error: 'Check ' + which + ' is named twice in this line, so nothing was sent. Say each check once.', code: 2 };
     seen.add(which);
-    groups.push({ which, met: verdict === 'met', how, movedTo: movedToWord === null ? null : Number(movedToWord) });
+    groups.push({ which, met: verdict === 'met', how, movedTo: movedToWord === null ? null : Number(movedToWord), file });
   }
   return { groups, built };
 }
@@ -2947,15 +2958,28 @@ async function taskCheck(ctx, args) {
   const line = checkGroups(args.slice(2));
   if (line.error) { ctx.err(line.error); return line.code; }
   const { groups, built } = line;
+  /* kosmos#10697: each file's path made whole as reply --file makes it (replyFileAbsolute, the control-character rule),
+     for the whole line before anything is sent. */
+  for (const g of groups) {
+    if (g.file === null) continue;
+    if (REPLY_FILE_CONTROL.test(g.file)) { ctx.err(CHECK_FILE_CONTROL); return 2; }
+    const here = () => { try { return ctx.cwd(); } catch { return ''; } };
+    const whole = replyFileAbsolute(g.file, here, ctx.pathRules);
+    if (whole === null || REPLY_FILE_CONTROL.test(whole)) {
+      ctx.err(whole === null ? 'Give the full path of the file for check ' + g.which + ' on this computer, starting with its drive (C:/... or C:\\...), so nothing was sent.' : CHECK_FILE_CONTROL);
+      return 2;
+    }
+    g.file = whole;
+  }
   const done = [];
   for (let k = 0; k < groups.length; k++) {
-    const { which, met, how, movedTo } = groups[k];
+    const { which, met, how, movedTo, file } = groups[k];
     // kosmos#10650: what a stop says, as install/kosmos: what was recorded before it, what was not sent, and the mark.
     const rest = groups.slice(k + 1).map((g) => g.which);
     const stop = (groups.length > 1
       ? (done.length ? ' Recorded before it: check ' + done.join(', ') + '.' : '') + (rest.length ? ' Not sent: check ' + rest.join(', ') + '.' : '')
       : '') + (built ? ' Task ' + num + ' was not marked built.' : '');
-    const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), from_pane: '' });
+    const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), ...(file !== null ? { file } : {}), from_pane: '' });
     if (!r.reached) {
       const rc = r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
         : ctx.unreachable(groups.length > 1 ? 'report check ' + which : 'report that check');
@@ -2970,8 +2994,12 @@ async function taskCheck(ctx, args) {
       const got = rs[Number(which) - 1];
       const moved = movedTo === null ? '' : got && got.movedTo === movedTo ? ', moved to task ' + movedTo
         : ' (this Kosmos did not record the link to task ' + movedTo + ': update Kosmos for --moved-to)';
+      // kosmos#10697, as install/kosmos: the name the board kept the file under, said only when it says it kept one.
+      const kept = file === null || r.json.changed === false ? ''
+        : typeof r.json.attached === 'string' && r.json.attached ? ', with ' + r.json.attached + ' kept as its proof'
+        : ' (this Kosmos did not keep the file: update Kosmos for --file)';
       ctx.out(r.json.changed === false ? 'Check ' + which + ' on task ' + num + ' was already reported ' + word + ', in those words' + moved + '.'
-        : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + '. It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
+        : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + kept + '. It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
       done.push(which);
       continue;
     }

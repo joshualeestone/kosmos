@@ -454,6 +454,10 @@ function showLines(body, num, project) {
           // kosmos#9803: reported before a delivered file was replaced, so it says nothing about the new file.
           + (r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
             ? '; reported before ' + (r.replaced.name ? q(r.replaced.name) : 'the file') + ' was replaced' + (whenWords(r.replaced.at) ? ' ' + whenWords(r.replaced.at) : '') + ', so not counted until it is reported again' : ''));
+        // kosmos#10697: the file a met check carries. The person opens it from the check on the task's page.
+        if (r.met === true && r.file && typeof r.file === 'object' && /^[0-9a-f]{24}$/.test(String(r.file.id)) && typeof r.file.name === 'string' && r.file.name) {
+          lines.push('       with ' + q(r.file.name) + ' as its proof (open it from the check on the task\'s page)');
+        }
       } else {
         lines.push('       not reported yet');
       }
@@ -490,6 +494,19 @@ function showLines(body, num, project) {
     const by = x.builtByPerson === true ? 'the person' : (x.builtBy ? q(x.builtBy) : null);
     field('Built', (whenWords(x.builtAt) || 'yes') + (by ? ', by ' + by : '') + builtWaitsWords(x));
     if (typeof x.builtNote === 'string' && x.builtNote.trim()) { lines.push('Built note:'); under(x.builtNote); }
+  }
+  /* kosmos#10697: the notes of earlier marks, newest first, each with who and when. The current mark's note is the one
+     above, so it is not said twice; a task built once lists nothing more. A later mark with no note, or a mark taken off,
+     leaves every kept note here. */
+  const earlier = (Array.isArray(x.builtNotes) ? x.builtNotes : []).filter((e) => e && typeof e.note === 'string' && e.note.trim() && typeof e.at === 'string'
+    && !(x.builtAt && e.at === x.builtAt && e.note === x.builtNote));
+  if (earlier.length) {
+    lines.push('Earlier built notes, newest first:');
+    for (const e of earlier) {
+      const by = e.person === true ? 'the person' : (typeof e.by === 'string' && e.by ? q(e.by) : null);
+      lines.push('  ' + (whenWords(e.at) || 'earlier') + (by ? ', by ' + by : '') + ':');
+      under(e.note);
+    }
   }
   /* kosmos#9105: a mark with several files lists each: its fingerprint and sender, its path or the command to check a
      copy, who checked it and what it replaced. One file reads exactly as below. */

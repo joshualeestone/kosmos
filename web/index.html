@@ -7005,6 +7005,14 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
 /* #8464 item 2: the checks are sentences, so their row stacks and reads left to right. */
 #tk-donewhen-row { flex-direction: column; align-items: stretch; gap: 4px; }
 #tk-donewhen-row > b { text-align: left; font-weight: 400; }
+/* kosmos#10697: earlier built notes stack the same way; each note is its own paragraph, so no numbers. */
+#tk-builtnotes-row { flex-direction: column; align-items: stretch; gap: 4px; }
+#tk-builtnotes-row > b { text-align: left; font-weight: 400; }
+/* Two classes, so it wins over .tk-donewhen's numbered padding further down. */
+.tk-donewhen.tk-builtnotes { list-style: none; padding-left: 0; white-space: pre-wrap; }
+/* A check's file is evidence under one line of a list, so its card is smaller than a message's (34rem, 24rem tall). */
+.tk-checkfile .att { width: min(100%, 20rem); margin-top: 6px; }
+.tk-checkfile .att.att-image .att-pic img { max-height: 12rem; }
 .tk-donewhen { margin: 0; padding-left: 1.25em; overflow-wrap: anywhere; }
 .tk-donewhen li + li { margin-top: 6px; }
 .tk-donewhen .why { color: var(--label-2); font-size: .75rem; margin-top: 2px; }
@@ -18945,6 +18953,8 @@ window.kosmosMeasureScrollbarWidth();
         <div class="tmeta"><span>State</span><b id="tk-state"></b></div>
         <!-- kosmos#8137: on a task with several agents, who has finished and who has not. Hidden otherwise. -->
         <div class="tmeta" id="tk-wholeft-row" hidden><span>Who</span><b id="tk-wholeft"></b></div>
+        <!-- kosmos#10697: what earlier built marks said, newest first. Hidden for a task built once or never. -->
+        <div class="tmeta" id="tk-builtnotes-row" hidden><span>Earlier built notes</span><b><ol id="tk-builtnotes" class="tk-donewhen tk-builtnotes"></ol></b></div>
         <!-- #8464 item 2: what finished means for this task, and what its agents say about each check. Hidden when it has none, unless another task's check moved here (#8668): then it lists those under "Moved here from other tasks". -->
         <div class="tmeta" id="tk-donewhen-row" hidden><span id="tk-donewhen-label">Done when</span><b><ol id="tk-donewhen" class="tk-donewhen"></ol><span id="tk-movedhere-head" class="tk-movedhere-head" hidden>Moved here from other tasks</span><ul id="tk-movedhere" class="tk-donewhen" hidden></ul></b></div>
         <!-- #3861 part 2: the task this one is part of, a way up. Hidden when it stands alone. -->
@@ -77779,6 +77789,10 @@ function tkCheckResults(t) {
     const r = stored[i];
     return r && typeof r === 'object' && typeof r.met === 'boolean' && typeof r.how === 'string' ? { met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null,
       ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}),   // #8668
+      // kosmos#10697: the file a met check carries, as engine/tasks.js checkFileOf keeps it.
+      ...(r.met === true && r.file && typeof r.file === 'object' && /^[0-9a-f]{24}$/.test(String(r.file.id)) && typeof r.file.name === 'string' && r.file.name
+        ? { file: { id: r.file.id, name: r.file.name, type: typeof r.file.type === 'string' ? r.file.type : '', size: Number.isSafeInteger(r.file.size) ? r.file.size : null,
+          kind: ['image', 'pdf', 'text', 'other'].includes(r.file.kind) ? r.file.kind : 'other' } } : {}),
       // kosmos#9803: reported before a delivered file was replaced (engine/tasks.js replacedMark).
       ...(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
         ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}) } : null;
@@ -77794,6 +77808,23 @@ function tkCheckCount(t) {
 function tkReplacedWords(r) {
   if (!r || !r.replaced) return '';
   return ' (reported before ' + (r.replaced.name || 'the file') + ' was replaced, so not counted until it is reported again)';
+}
+/* kosmos#10697: a check's file as the card a message's file is drawn with (pjAttachmentCard: a click opens it full page,
+   a modifier-click downloads it). The preview only where the attachment store makes one (an image or PDF up to 25 MB). */
+function tkCheckFileCard(f) {
+  if (!f || !/^[0-9a-f]{24}$/.test(String(f.id)) || typeof pjAttachmentCard !== 'function') return '';
+  const url = '/api/attachment/' + f.id;
+  const small = Number.isSafeInteger(f.size) && f.size <= 25 * 1024 * 1024;
+  return pjAttachmentCard({ url, name: f.name, type: f.type, size: f.size, kind: f.kind,
+    preview: (f.kind === 'image' || f.kind === 'pdf') && small ? url + '/preview' : null });
+}
+/* kosmos#10697: the notes of earlier built marks, newest first ({ note, by, at, person? }). The current mark's note is
+   in the state line already, so it is not listed twice; a task built once lists none. As engine/tasklist.js. */
+function tkEarlierBuiltNotes(t) {
+  const list = t && Array.isArray(t.builtNotes) ? t.builtNotes : [];
+  return list.filter((e) => e && typeof e === 'object' && typeof e.note === 'string' && e.note.trim() && typeof e.at === 'string'
+    && !(t.builtAt && !t.closedAt && e.at === t.builtAt && e.note === t.builtNote))
+    .map((e) => ({ note: e.note, at: e.at, by: typeof e.by === 'string' && e.by ? e.by : null, person: e.person === true }));
 }
 function tkMemberName(p, sessionName, holds) {
   const m = (p.agents || []).find((a) => a && a.sessionName === sessionName);
@@ -79489,6 +79520,30 @@ function paintTaskPage() {
     const row = document.getElementById('tk-wholeft-row');
     const el = document.getElementById('tk-wholeft');
     if (row && el) { el.textContent = words; row.hidden = !words; } }
+  /* kosmos#10697: the notes of earlier built marks, as text (an agent's words never reach innerHTML). */
+  { const row = document.getElementById('tk-builtnotes-row');
+    const list = document.getElementById('tk-builtnotes');
+    const notes = typeof tkEarlierBuiltNotes === 'function' ? tkEarlierBuiltNotes(t) : [];   // typeof: tests lift functions alone
+    if (row && list) {
+      const items = notes.map((e) => {
+        const ms = Date.parse(e.at);
+        const when = Number.isFinite(ms) && typeof agoWords === 'function' ? agoWords(Date.now() - ms) : '';
+        return { head: (when || 'Earlier') + (e.person ? ', by you' : e.by ? ', by ' + tkMemberName(p, e.by) : ''), note: e.note };
+      });
+      const sig = JSON.stringify(items);
+      if (list.tkPainted !== sig) {
+        list.replaceChildren(...items.map((it) => {
+          const li = document.createElement('li');
+          const head = document.createElement('div');
+          head.className = 'why';
+          head.textContent = it.head;
+          li.append(head, document.createTextNode(it.note));
+          return li;
+        }));
+        list.tkPainted = sig;
+      }
+      row.hidden = !items.length;
+    } }
   /* #8464 item 2: the checks, each with what an agent says about it, written as text (an agent's words never reach
      innerHTML). Rebuilt only when it changed, so the five-second poll does not redraw it under the person. */
   { const row = document.getElementById('tk-donewhen-row');
@@ -79498,7 +79553,7 @@ function paintTaskPage() {
       const items = (results || []).map((r, i) => ({ check: String(t.doneWhen[i]),
         says: !r ? 'Not reported yet' : (r.by ? tkMemberName(p, r.by) : 'An agent') + ' says ' + (r.met ? 'met' : 'not met') + ': ' + r.how
           + (typeof tkReplacedWords === 'function' ? tkReplacedWords(r) : ''),   // kosmos#9803; typeof: tests lift functions alone
-        movedTo: r && r.movedTo ? r.movedTo : null }));
+        movedTo: r && r.movedTo ? r.movedTo : null, file: r && r.file ? r.file : null }));
       /* #8668: the unmet checks of other tasks on this project that say their part moved HERE, worked out from theirs
          (the link is stored once, on the reporting task, as #6923's replaced-by is). Each names the task it came from. */
       const movedHere = [];
@@ -79517,6 +79572,9 @@ function paintTaskPage() {
           says.textContent = it.says;
           if (it.movedTo) says.append(document.createTextNode((/[.!?]$/.test(it.says) ? ' ' : '. ') + 'Moved to '), link(it.movedTo));   // the activity row's join
           li.append(document.createTextNode(it.check), says);
+          // kosmos#10697: the file the check carries. pjAttachmentCard escapes every value it writes.
+          const card = it.file && typeof tkCheckFileCard === 'function' ? tkCheckFileCard(it.file) : '';
+          if (card) { const f = document.createElement('div'); f.className = 'tk-checkfile'; f.innerHTML = card; li.append(f); }
           return li;
         }));
         const here = document.getElementById('tk-movedhere');
