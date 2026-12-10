@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphy-10648
-diff_hash: 5ecc9816bb85cd4fdca88514f0d938eb46a1e278217575ba6a3789d03aa0b2ee
+diff_hash: 1cfe3a1f9bee899f33efec5727708fda6d9ab00ba8251f6939614152dc3a8cb5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-10T05:42:13Z
+timestamp: 2026-12-10T18:14:19Z
 iterations: 23
 converged: false
 ---
@@ -149,3 +149,5 @@ None.
 - Preview markup is static; every value from GIPHY or the person enters as text.
 - Ordinary sends are unchanged: every new branch runs only with a GIF attachment, which no earlier caller passed.
 - The preview's lifecycle (switches, double Send, Cancel during a copy, focus while disabled, picture still loading) each has a true sentence and a browser check that fails without its fix.
+
+**Rebased 2026-12-10 12:14 CST** onto main afa296c8ba (165 commits): range of 30 patches, patch id unchanged (83e9a34cdf). Final validation re-run on the rebased head 21ff5ba5e1: PASSED (validation-log hash 1cfe3a1f9bee; 6075 tests, 0 fail, 7 skipped); subdir CLAUDE.md audit passed. diff_hash restamped for the new base only.
