@@ -93,6 +93,10 @@ function openParts(session, projects, now = Date.now(), seen = null) {
                when to record what it has and move on (taskrepeat.recordBy; none when it has already passed). */
             const by = tr.recordBy(t.repeat, at);
             due = { dueWords: tr.whenWords(at), ...(at > slot ? { dueEarlier: true } : {}), ...(by !== null ? { byWords: tr.whenWords(by) } : {}) };
+            /* kosmos#10696 review 7: with the Prompter on this is the holder's due line, so it asks about a holder's room
+               post in the run's window too, as engine/repeatdue.js does with the Prompter off. */
+            const post = tr.runPostFor(t, p.id, at, tr.roomPostsOf(p.id), Date.now());
+            if (post) due.runPost = { id: post.id, words: tr.runPostWords(post, Date.now(), undefined, session) };
           }
         }
         /* #6421 (10-17 feedback: a delivered parent whose subtasks were built, not closed, was nudged with no reason): the
@@ -145,7 +149,16 @@ function nudgeText(part) {
   // Not all dots: both CLIs refuse such an id (review 4).
   const id = (typeof part.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(part.projectId) && /[^.]/.test(part.projectId)) ? part.projectId : '';
   /* #4787: a repeating task's due run, named with how to record it, so a missed run is rerun and recorded, not lost. */
-  const due = typeof part.dueWords === 'string' && part.dueWords
+  const ran = 'kosmos task ran ' + (id ? id + ' ' + part.n : '<project-id> <task-number>');
+  const by = typeof part.byWords === 'string' && part.byWords ? plainWords(part.byWords, 60) : '';
+  /* kosmos#10696 review 7: a holder's post in the run's window may have been the run, so it asks, as repeatdue does. */
+  const asked = part.runPost && typeof part.runPost.id === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(part.runPost.id) && typeof part.runPost.words === 'string';
+  const due = asked && typeof part.dueWords === 'string' && part.dueWords
+    ? ' No run is recorded for its scheduled run (' + plainWords(part.dueWords, 60) + '), but ' + part.runPost.words
+      + ' If it was, record it' + (by ? ' before ' + by : '') + ' with ' + ran + ' --note "the run was ' + part.runPost.id + '".'
+      + ' If not, run it now and record it with ' + ran + (by ? ', also before ' + by : '') + '.'
+      + (part.dueEarlier === true ? ' Earlier runs have not been reported either.' : '')
+    : typeof part.dueWords === 'string' && part.dueWords
     ? ' Its scheduled run (' + plainWords(part.dueWords, 60) + ')' + (part.dueEarlier === true ? ', and earlier ones,' : '')
       + ' has not been reported: run it now'
       + (typeof part.byWords === 'string' && part.byWords ? ' (record it before ' + plainWords(part.byWords, 60) + ', ahead of the next one; if it is still going then, stop it, record it as it stands with what stopped it, and start the next)' : '')

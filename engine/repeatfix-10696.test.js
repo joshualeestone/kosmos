@@ -217,7 +217,7 @@ test('#10696 review 2: the holder\'s question keeps the earlier runs and the rec
   const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   assert.equal(item.earlier, true, 'three runs are owed');
   const text = rd.tellText(item, NOW, REX);
-  assert.match(text, /record it before tomorrow at 9am with kosmos task ran \S+ \d+ --note "the run was m\d+"\. If not, run it now and record it the same way, also before then \(ahead of the next one\)\. Earlier runs have not been reported either\./);
+  assert.match(text, /record it before tomorrow at 9am with kosmos task ran \S+ \d+ --note "the run was m\d+"\. If not, run it now and record it with kosmos task ran \S+ \d+, also before then \(ahead of the next one\)\. Earlier runs have not been reported either\./);
   const one = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
   const [single] = rd.owed(only(one.id), NOW, [post(one.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.doesNotMatch(rd.tellText(single, NOW, REX), /earlier runs/, 'control');
@@ -293,7 +293,7 @@ test('#10696 review 4: each line ends the command\'s sentence, puts earlier runs
   const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null, lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
   const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   const text = rd.tellText(item, NOW, ADA, (s) => (s === REX ? 'Rex' : s));
-  assert.match(text, new RegExp(', but Rex posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + id + ' ' + n + ' --note "the run was m\\d+"\\. If not, run it now and record it the same way, also before then \\(ahead of the next one\\)\\. Earlier runs have not been reported either\\.$'));
+  assert.match(text, new RegExp(', but Rex posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + id + ' ' + n + ' --note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n + ', also before then \\(ahead of the next one\\)\\. Earlier runs have not been reported either\\.$'));
   const rv = fixture();
   const [one] = mt.owed(only(rv.id), NOW, [post(rv.id, REX, at(2026, 11, 16, 9, 40))]);
   const said = mt.tellText(one, (s) => s, NOW);
@@ -366,4 +366,57 @@ test('#10696 review 6: the reviewer line keeps a lower-case roster name as it is
   const self = fixture({ repeatReviewer: REX });
   const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.match(mt.tellText(mine, (s) => s, NOW), /\. You posted m\d+ /);
+});
+
+/* Review 7 fixes. */
+const nudge = require('../engine/agentnudge');
+test('#10696 review 7: with the Prompter on, the holder\'s nudge asks about a post in the run\'s window; control: no post', () => {
+  const now = Date.now();
+  const slotAt = new Date(now - 2 * 3600000);
+  const hhmm = String(slotAt.getHours()).padStart(2, '0') + ':' + String(slotAt.getMinutes()).padStart(2, '0');
+  const ago = iso(now - 3 * 86400000);
+  const { id, n } = fixture({ repeat: { every: 'day', at: hhmm }, repeatSetAt: ago, lastRunAt: iso(now - 26 * 3600000), repeatReviewer: null, repeatReviewerSetAt: null });
+  const messages = require('../engine/messages');
+  fs.rmSync(messages.LOG_FILE, { force: true });
+  const partOf = () => nudge.openParts(REX, only(id), now).find((x) => x.projectId === id && x.n === n);
+  const plainPart = partOf();
+  assert.ok(plainPart && plainPart.dueWords, 'the run is due');
+  assert.equal(plainPart.runPost, undefined, 'control: no post');
+  assert.match(nudge.nudgeText(plainPart), /has not been reported: run it now/);
+  fs.writeFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, slotAt.getTime() + 5 * 60000)) + '\n');
+  try {
+    const part = partOf();
+    assert.ok(part.runPost, 'the post reaches the part');
+    const text = nudge.nudgeText(part);
+    assert.match(text, /No run is recorded for its scheduled run \([^)]+\), but you posted m\d+ in the room today at \d+:\d+[ap]m: was that the run\? If it was, record it/);
+    assert.match(text, new RegExp('--note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n));
+    assert.doesNotMatch(text, /has not been reported/);
+  } finally { fs.rmSync(messages.LOG_FILE, { force: true }); }
+});
+
+test('#10696 review 7: "If not" gives the plain command (no --note); the line says "No run is recorded yet"; controls', () => {
+  const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
+  const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
+  const text = rd.tellText(item, NOW, REX);
+  assert.match(text, new RegExp('If not, run it now and record it with kosmos task ran ' + id + ' ' + n + ', also before then'));
+  assert.equal((text.match(/--note/g) || []).length, 1, 'the note is on the "if it was" command only');
+  const neverRan = { sentence: 'x', repeat: { every: 'day', at: '09:30' }, repeatSetAt: iso(NOW - 3 * 86400000) };
+  assert.match(taskrepeat.missedLine(neverRan, NOW, [], { asked: true }), /^No run is recorded yet; /);
+  assert.match(taskrepeat.missedLine(neverRan, NOW, []), /^No run yet; /, 'control: without the question');
+});
+
+test('#10696 review 7: a reviewer who also runs it records it; the window never starts before the task\'s birth; the page file name is plain', () => {
+  const ago = iso(NOW - 27 * 86400000);
+  const both = fixture({ repeatReviewer: ADA, parts: [{ n: 1, sentence: 'c', who: REX, createdAt: ago }, { n: 2, sentence: 'c', who: ADA, createdAt: ago }] });
+  const [item] = mt.owed(only(both.id), NOW, [post(both.id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.match(mt.tellText(item, (s) => s, NOW), / If it was, record it before /, 'Ada runs it too');
+  const t = { ...taskOf(both.id, both.n), repeatSetAt: undefined, lastRunAt: undefined, createdAt: iso(at(2026, 11, 16, 9, 20)) };
+  assert.equal(taskrepeat.runPostFor(t, both.id, SLOT, [post(both.id, REX, at(2026, 11, 16, 9, 10))], NOW), null, 'a post before the task existed');
+  assert.ok(taskrepeat.runPostFor(t, both.id, SLOT, [post(both.id, REX, at(2026, 11, 16, 9, 25))], NOW), 'control: after it');
+  const log = path.join(store.ROOT, 'messages.jsonl');
+  fs.writeFileSync(log, JSON.stringify(post(both.id, REX, at(2026, 11, 16, 9, 40), { attachments: [{ id: 'f', name: 'a\u0007b' + 'x'.repeat(200) + '.md' }] })) + '\n');
+  try {
+    const f = taskrepeat.fieldsOf({ ...taskOf(both.id, both.n), projectId: both.id }, NOW);
+    assert.ok(f.repeatRunPostFile.length <= 80 && !/\u0007/.test(f.repeatRunPostFile), 'plain words, capped');
+  } finally { fs.rmSync(log, { force: true }); }
 });
