@@ -195,8 +195,19 @@ test('kosmos#10627: a restart leftover (unreachable, before this board, this ses
 
 test('kosmos#10627 CONTROLS: each condition missing keeps Not reporting', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
-  const fresh = launched(); unreachable(dir, fresh); runRecord(fresh.name, process.pid, Date.now());
-  assert.deepEqual(status.reportsOffFields(fresh.name, NONE, dir), { reportsOff: true }, 'a mark written since this board began answering was cleared');
+  status.noteBoardListening(Date.now() - 10 * 60000);   // listening ten minutes ago, past the grace window
+  try {
+    const fresh = launched(); unreachable(dir, fresh); runRecord(fresh.name, process.pid, Date.now());
+    assert.deepEqual(status.reportsOffFields(fresh.name, NONE, dir), { reportsOff: true }, 'a mark written after the grace window was cleared');
+    const failedSince = launched(); markAs(dir, failedSince, 'sess-' + failedSince.name + '\nunreachable\n' + new Date().toISOString());
+    const longAgo = (Date.now() - 20 * 60000) / 1000;   // the mark itself predates the board's listening
+    fs.utimesSync(hook.reportOffMarkFor(failedSince.token, dir), longAgo, longAgo); runRecord(failedSince.name, process.pid, Date.now());
+    assert.deepEqual(status.reportsOffFields(failedSince.name, NONE, dir), { reportsOff: true }, 'a later no-board failure (line 3) was ignored');
+    // CONTROL: the same mark with no line 3 is a leftover, so the line above is what kept it.
+    const noLater = launched(); unreachable(dir, noLater);
+    fs.utimesSync(hook.reportOffMarkFor(noLater.token, dir), longAgo, longAgo); runRecord(noLater.name, process.pid, Date.now());
+    assert.deepEqual(status.reportsOffFields(noLater.name, NONE, dir), {}, 'premise: an aged unreachable mark is a leftover');
+  } finally { status.noteBoardListening(null); }
   const refused = launched(); markAs(dir, refused, 'sess-' + refused.name + '\nrefused'); beforeBoard(dir, refused); runRecord(refused.name, process.pid, Date.now());
   assert.deepEqual(status.reportsOffFields(refused.name, NONE, dir), { reportsOff: true }, 'a refusal was cleared');
   const old = launched(); markAs(dir, old, 'sess-' + old.name); beforeBoard(dir, old); runRecord(old.name, process.pid, Date.now());
@@ -211,12 +222,22 @@ test('kosmos#10627 CONTROLS: each condition missing keeps Not reporting', () => 
   assert.deepEqual(status.reportsOffFields(stale.name, NONE, dir), { reportsOff: true }, 'a record from before this computer started was read as up');
 });
 
+test('kosmos#10627: a mark written within the grace window after the board listened is a leftover too', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
+  status.noteBoardListening(Date.now() - 30000);
+  try {
+    const soon = launched(); unreachable(dir, soon); runRecord(soon.name, process.pid, Date.now());
+    assert.deepEqual(status.reportsOffFields(soon.name, NONE, dir), {}, 'a session told unreachable 30 s after listening still reads Not reporting');
+  } finally { status.noteBoardListening(null); }
+});
+
 test('kosmos#10627: a mark written after the process started but before the board listened is a leftover too', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thr-'));
   const gap = launched(); unreachable(dir, gap); runRecord(gap.name, process.pid, Date.now());
-  assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), { reportsOff: true }, 'premise: before listening is known, the process start is the line');
-  status.noteBoardListening(Date.now() + 60000);
   try {
+    status.noteBoardListening(Date.now() - 10 * 60000);
+    assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), { reportsOff: true }, 'premise: a board listening long before the mark keeps it');
+    status.noteBoardListening(Date.now() + 60000);
     assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), {}, 'a mark from before the board listened still reads Not reporting');
   } finally { status.noteBoardListening(null); }
 });
