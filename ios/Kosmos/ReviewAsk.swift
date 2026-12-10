@@ -9,7 +9,8 @@ import UIKit
 final class ReviewAsker {
     static let shared = ReviewAsker()
 
-    private var defaults: UserDefaults
+    private let defaults: UserDefaults
+    private var key = ReviewAskLogic.key
     private var record: ReviewAskLogic
     private var coldCounted = false
     /// An error seen before the cold start was counted, applied to that open once it is.
@@ -40,8 +41,8 @@ final class ReviewAsker {
         // A Debug build only: KOSMOS_SAMPLE_REVIEW_OPENS=4 starts the count there, so this launch is the 5th open.
         let env = ProcessInfo.processInfo.environment
         if let s = env["KOSMOS_SAMPLE_REVIEW_OPENS"], let n = Int(s) {
-            // Its own store, so a seeded run never replaces the record of the person using this build.
-            self.defaults = UserDefaults(suiteName: "kosmos.reviewAsk.sample") ?? defaults
+            // Its own key, so a seeded run never replaces the record of the person using this build.
+            key = ReviewAskLogic.key + ".sample"
             record = ReviewAskLogic(); record.opens = n
         } else if env.keys.contains(where: { $0.hasPrefix("KOSMOS_") }) {
             off = true
@@ -119,7 +120,7 @@ final class ReviewAsker {
         }
     }
 
-    private func save() { record.save(defaults) }
+    private func save() { record.save(defaults, key: key) }
 }
 
 extension BoardClient.Phase {
