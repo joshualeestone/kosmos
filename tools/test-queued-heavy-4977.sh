@@ -367,8 +367,9 @@ qh_fetch10628 fetchold $S/o10628.git; : > $S/l5923-fetchold/work/kosmos-bc-main-
 perl -e 'my $t = time - 660; utime $t, $t, shift' $S/l5923-fetchold/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried
 run5923 fetchold
 ok "#10628 CONTROL: an attempt 11 min ago does not, nor does a FETCH_HEAD written just now by someone else: origin/main is fetched (whether it is then moved depends on the fixture's history, so that is not asserted)" '[ "$rc" = 0 ] && [ "$(lm5923 fetchold)" = "$O10628_MAIN" ] && [[ "$o" != *"could not fetch"* ]]'
-run5923 fetchfail
-ok "#10628: a failed attempt counts: the next join within 10 min does not try again" '[ "$rc" = 0 ] && [[ "$o" != *"could not fetch"* ]] && [[ "$o" == *"files match origin/main"* ]]'
+FF_STAMP=$S/l5923-fetchfail/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried; FF_M0=$(perl -e 'print +(stat shift)[9] // "none"' $FF_STAMP)
+run5923 fetchfail; FF_M1=$(perl -e 'print +(stat shift)[9] // "none"' $FF_STAMP)
+ok "#10628: a failed attempt counts: the next join within 10 min does not try again (its stamp untouched: $FF_M0 $FF_M1)" '[ "$rc" = 0 ] && [ "$FF_M0" != none ] && [ "$FF_M0" = "$FF_M1" ] && [[ "$o" != *"could not fetch"* ]] && [[ "$o" == *"files match origin/main"* ]]'
 qh_lib5923 $S/l5923-fetchnone; printf '1 0 /sbin/launchd\n' > $S/ps5923-fetchnone
 run5923 fetchnone
 ok "#10628: a checkout with no origin remote says so, and the check goes on with the origin/main ref it has (here: moved to it)" '[ "$rc" = 0 ] && [[ "$o" == *"has no remote named origin, so origin/main is not fetched"* ]] && [ "$(lh5923 fetchnone)" = "$(lm5923 fetchnone)" ]'

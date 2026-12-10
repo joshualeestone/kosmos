@@ -84,3 +84,6 @@ exiting perl without re-raising the signal reds 8.
   5 min wait; a comment on the doubled setpgrp.
 - Iteration 7 (only NITs): the once-per-10-min comment named the no-perl exception; a ref .lock left by a killed
   git named as a residual; the Ctrl-C arm runs under the suite deadline like every other wrapper run.
+- Iteration 8 (the last under the 8-round rule; no BLOCKER): a failure from an origin that wants credentials says
+  so; the once-per-10-min comment says per checkout and states the no-perl case on its own; the failed-attempt
+  arm also asserts its stamp was not touched.

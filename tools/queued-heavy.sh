@@ -424,9 +424,11 @@ _qh_libceil() { dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P |
 _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(_qh_libceil)" git -C "$LIB_CHECKOUT" "$@"; }
 # #10628: bring the default checkout's origin/main up to date: origin's main branch only, no tags, no gc or maintenance
 # started on a repo other agents share. It runs inside the lock every joiner waits on, so:
-# - at most one ATTEMPT per 10 min, failed ones and "no origin" ones included (with no perl, which reads the stamp, every join): the stamp below is this check's own (an unrelated fetch
-#   by someone else does not count), touched before each try, and kept in the checkout's own git dir (per worktree,
-#   where the checkout is one) with the last log, which is git's words unedited and readable by this user only;
+# - at most one ATTEMPT per 10 min per checkout, failed and "no origin" ones included. The stamp is this check's own
+#   (an unrelated fetch by someone else does not count), touched before each try, and kept in the checkout's own git
+#   dir: per worktree, so two worktrees of one repo each try once per 10 min against the same origin/main ref. With
+#   no perl, which reads the stamp, every join tries (and says perl is missing). The last log sits beside the stamp:
+#   git's words unedited, readable by this user only;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
 #   (git-remote-https, ssh), whose output goes to that log file, not a pipe, so nothing left behind can hold this script;
 # - nothing can ask anyone: no terminal prompt (GIT_TERMINAL_PROMPT=0, stdin /dev/null), no credential helper and
@@ -478,6 +480,7 @@ _qh_lib_fetch() {
   if [ "$rc" != 0 ]; then
     out="$(tr '\n' ' ' < "$log" 2>/dev/null | sed -e 's#://[^/@ ]*@#://#g' | cut -c1-160)"
     if [ "$rc" = 124 ]; then out="cut off at the ${secs} s bound${out:+; $out}"; else out="git exit $rc${out:+; $out}"; fi
+    case "$out" in *"could not read Username"*|*[Aa]uthentication*) out="$out; origin wants credentials, which this fetch never uses" ;; esac
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not fetch origin/main ($out); comparing with the origin/main it already has (#10628)"
   fi
   return 0
