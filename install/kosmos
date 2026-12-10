@@ -7837,21 +7837,34 @@ _task_check_json() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\010\013\014\016-\0
 # KOSMOS_KG_N/V/H/T (number, verdict, how, moved-to) and KOSMOS_KG_BUILT. A mistake anywhere in the line is said and
 # exits 2, so a line is sent whole or not at all. Takes the usage, then the command's words (project and task first).
 # Counts, never "${arr[@]}" of an empty array: this runs under set -u, and bash 3.2 calls that unbound.
+# Whether the words (after project and task) are whole checks: three words each, and two more after one that is
+# followed by --moved-to. The shape alone, so the command can say its usage before it reads any word's meaning.
+_task_check_whole() {
+  local _n=$# _i=1 _j
+  [ "$_n" -ge 3 ] || return 1
+  while [ "$_i" -le "$_n" ]; do
+    [ $((_n - _i + 1)) -ge 3 ] || return 1
+    _i=$((_i + 3))
+    if [ "$_i" -le "$_n" ] && [ "${!_i}" = --moved-to ]; then _j=$((_i + 1)); [ "$_j" -le "$_n" ] || return 1; _i=$((_i + 2)); fi
+  done
+  return 0
+}
+# Whether the last word is the --built flag: it is, only when the words before it are whole checks (so a check whose
+# "how" is the word --built is refused as an option, as it was before --built existed).
+_task_check_built_last() {
+  [ "$#" -ge 4 ] && [ "${!#}" = --built ] && _task_check_whole "${@:1:$(($# - 1))}"
+}
 _task_check_groups() {
   local _kusage="$1"; shift
   KOSMOS_KG_N=(); KOSMOS_KG_V=(); KOSMOS_KG_H=(); KOSMOS_KG_T=(); KOSMOS_KG_BUILT=0
   local _n=$(($# - 2)) _i=0 _seen=" " _kn _kv _kh _kt _g=0
-  [ "$_n" -ge 1 ] || { say "$_kusage"; exit 2; }
-  local -a _w; _w=("${@:3}")
-  if [ "${_w[$((_n - 1))]}" = --built ]; then KOSMOS_KG_BUILT=1; _n=$((_n - 1)); fi
   [ "$_n" -ge 3 ] || { say "$_kusage"; exit 2; }
+  local -a _w; _w=("${@:3}")
+  if _task_check_built_last "${@:3}"; then KOSMOS_KG_BUILT=1; _n=$((_n - 1));
+  else _task_check_whole "${@:3}" || { say "$_kusage"; exit 2; }; fi
   while [ "$_i" -lt "$_n" ]; do
-    # A group is three words, and two more for --moved-to; a word left over, or an option where a check starts, is the usage.
-    [ $((_n - _i)) -ge 3 ] || { say "$_kusage"; exit 2; }
     _kn="${_w[$_i]}"; _kv="${_w[$((_i + 1))]}"; _kh="${_w[$((_i + 2))]}"; _kt=""; _i=$((_i + 3))
-    case "$_kn" in --*) say "$_kusage"; exit 2 ;; esac
     if [ "$_i" -lt "$_n" ] && [ "${_w[$_i]}" = --moved-to ]; then
-      [ $((_i + 1)) -lt "$_n" ] || { say "$_kusage"; exit 2; }
       _kt="${_w[$((_i + 1))]}"; _i=$((_i + 2))
     fi
     # One digit, and no arithmetic, as done-when --check: a task holds up to 3.
@@ -8139,6 +8152,8 @@ cmd_task() {
       # kosmos#10650: several checks in one line, and --built last; the whole line is read before anything is sent.
       local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [<check-number> met|unmet \"<how>\" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)"
       { [ "$#" -ge 5 ] && [ -n "${1:-}" ]; } || { say "$_kusage"; exit 2; }
+      # The shape first, as the word count was before several checks: a line that is not whole checks is the usage.
+      _task_check_built_last "${@:3}" || _task_check_whole "${@:3}" || { say "$_kusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       _task_check_groups "$_kusage" "$@" ;;
     close)
@@ -9181,7 +9196,8 @@ KOSMOS_PIECES
         body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/check" \
           -H 'content-type: application/json' \
           --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
-        if [ "$rc" -ne 0 ]; then say_unreached "report that check" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; exit 1; fi
+        local _kwhat="report that check"; [ "$_kcount" -le 1 ] || _kwhat="report check $_kn"
+        if [ "$rc" -ne 0 ]; then say_unreached "$_kwhat" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; exit 1; fi
         case "$body" in
           '{"task":'*)
             local _kword="met"; [ "$_kmet" = true ] || _kword="not met"
@@ -9208,9 +9224,13 @@ KOSMOS_PIECES
       # kosmos#10650: --built is the bare mark `kosmos task built` makes, in its own words; the board takes it when every
       # check is reported met and otherwise asks for a note, which is passed on with the checks still recorded.
       if [ "${KOSMOS_KG_BUILT:-0}" = 1 ]; then
+        # Not `( ... ) || rc=$?`: a status tested by || turns set -e off inside the whole subshell, and the built arm
+        # relies on it. set +e outside, set -e again inside, then read the status.
         local _krc=0
-        ( cmd_task built "$project" "$num" ) || _krc=$?
-        [ "$_krc" = 0 ] || { say "The checks above are recorded; task $num was not marked built. To mark it with a note: kosmos task built $project $num \"<what is left>\""; exit "$_krc"; }
+        set +e; ( set -e; cmd_task built "$project" "$num" ); _krc=$?; set -e
+        # The board's own words (or the unreached ones) say what happened to the mark and what to do; this says only
+        # what is sure: the checks are recorded.
+        [ "$_krc" = 0 ] || { say "The checks above are recorded."; exit "$_krc"; }
       fi
       ;;
     repeat|ran|told)

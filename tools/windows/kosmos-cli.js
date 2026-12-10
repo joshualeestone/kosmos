@@ -2880,24 +2880,34 @@ async function taskDoneWhen(ctx, args) {
    the same route in turn, so the task's history is what as many single commands would write. */
 const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [<check-number> met|unmet "<how>" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)';
 const MOVED_TO_NEEDS = '--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>.';
+/* kosmos#10650, as install/kosmos _task_check_whole: whether the words (after project and task) are whole checks, three
+   words each and two more after one followed by --moved-to. The shape alone, said before any word's meaning is read. */
+function checkWhole(w) {
+  if (w.length < 3) return false;
+  let i = 0;
+  while (i < w.length) {
+    if (w.length - i < 3) return false;
+    i += 3;
+    if (i < w.length && w[i] === '--moved-to') { if (i + 1 >= w.length) return false; i += 2; }
+  }
+  return true;
+}
+/* As install/kosmos _task_check_built_last: the last word is the --built flag only when the words before it are whole
+   checks, so a check whose "how" is the word --built is refused as an option, as it was before --built existed. */
+function checkBuiltLast(w) { return w.length >= 4 && w[w.length - 1] === '--built' && checkWhole(w.slice(0, -1)); }
 /* kosmos#10650, as install/kosmos _task_check_groups: the groups of a line, or { error, code } for the first mistake. */
 function checkGroups(words) {
-  const usage = { error: CHECK_USAGE, code: 2 };
-  let w = words.slice();
-  let built = false;
-  if (w.length && w[w.length - 1] === '--built') { built = true; w = w.slice(0, -1); }
-  if (w.length < 3) return usage;
+  const built = checkBuiltLast(words);
+  const w = built ? words.slice(0, -1) : words.slice();
+  if (!checkWhole(w)) return { error: CHECK_USAGE, code: 2 };
   const groups = [];
   const seen = new Set();
   let i = 0;
   while (i < w.length) {
-    if (w.length - i < 3) return usage;
     const [which, verdict, rawHow] = w.slice(i, i + 3);
     i += 3;
-    if (String(which).startsWith('--')) return usage;
     let movedToWord = null;
     if (i < w.length && w[i] === '--moved-to') {
-      if (i + 1 >= w.length) return usage;
       movedToWord = w[i + 1];
       i += 2;
     }
@@ -2918,6 +2928,8 @@ function checkGroups(words) {
 }
 async function taskCheck(ctx, args) {
   if (args.length < 5 || !args[0]) { ctx.err(CHECK_USAGE); return 2; }
+  // The shape first, as install/kosmos (and as the word count was before several checks).
+  if (!checkBuiltLast(args.slice(2)) && !checkWhole(args.slice(2))) { ctx.err(CHECK_USAGE); return 2; }
   const [project, num] = args;
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
   const line = checkGroups(args.slice(2));
@@ -2934,7 +2946,7 @@ async function taskCheck(ctx, args) {
     const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), from_pane: '' });
     if (!r.reached) {
       const rc = r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-        : ctx.unreachable('report that check');
+        : ctx.unreachable(groups.length > 1 ? 'report check ' + which : 'report that check');
       if (stop) ctx.err(stop.trim());
       return rc;
     }
@@ -2960,7 +2972,9 @@ async function taskCheck(ctx, args) {
   // it when every check is reported met and otherwise asks for a note, which is passed on with the checks recorded.
   if (built) {
     const rc = await taskBuilt(ctx, [project, num]);
-    if (rc !== 0) ctx.err('The checks above are recorded; task ' + num + ' was not marked built. To mark it with a note: kosmos task built ' + project + ' ' + num + ' "<what is left>"');
+    // The board's own words (or the unreached ones) say what happened to the mark and what to do; this says only what is
+    // sure: the checks are recorded.
+    if (rc !== 0) ctx.err('The checks above are recorded.');
     return rc;
   }
   return 0;

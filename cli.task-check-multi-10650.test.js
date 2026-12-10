@@ -55,7 +55,7 @@ function makeHome() {
 
 /* install/kosmos against a stub board; returns its exit code, its words and the POSTs the board saw, in order. */
 function sh(args, o = {}) {
-  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt) };
+  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt), dropCheck: o.dropCheck || null };
   const home = makeHome();
   const posts = [];
   const server = http.createServer((req, res) => {
@@ -66,6 +66,7 @@ function sh(args, o = {}) {
       req.on('end', () => {
         let body; try { body = JSON.parse(raw); } catch { body = { unparseable: raw }; }
         posts.push({ route, body });
+        if (opts.dropCheck !== null && route.endsWith('/check') && body.check === opts.dropCheck) { req.socket.destroy(); return; }
         const [status, json] = answer(route, body, opts);
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(json));
@@ -90,7 +91,7 @@ function sh(args, o = {}) {
 
 /* The Windows CLI with an injected fetch; the same return shape. */
 async function win(args, o = {}) {
-  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt) };
+  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt), dropCheck: o.dropCheck || null };
   const posts = []; const out = [];
   const code = await wincli.main(['task', 'check', ...args], {
     env: { KOSMOS_AGENT_TOKEN: TOKEN },
@@ -101,6 +102,7 @@ async function win(args, o = {}) {
       if (init.method !== 'POST') return { status: 200, text: async () => '{}' };
       const body = init.body ? JSON.parse(init.body) : null;
       posts.push({ route, body });
+      if (opts.dropCheck !== null && route.endsWith('/check') && body && body.check === opts.dropCheck) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
       const [status, json] = answer(route, body, opts);
       return { status, text: async () => JSON.stringify(json) };
     },
@@ -136,13 +138,15 @@ for (const [name, run, skip] of CLIS) {
   });
 
   test(name + ': without --built, several checks send no mark; a check moved to another task keeps its link', { skip }, async () => {
-    const r = await run(['p10650', '3', '1', 'unmet', 'no Windows box', '--moved-to', '012', '2', 'met', 'ok']);
+    const r = await run(['p10650', '3', '1', 'unmet', 'no Windows box', '--moved-to', '012', '2', 'met', 'ok', '3', 'unmet', 'no Linux box', '--moved-to', '7']);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.posts.map((p) => p.route), [ROUTE + '/check', ROUTE + '/check']);
+    assert.deepEqual(r.posts.map((p) => p.route), [ROUTE + '/check', ROUTE + '/check', ROUTE + '/check']);
     assert.deepEqual(r.posts.map((p) => bodyOf(p.body)), [
       { check: 1, met: false, how: 'no Windows box', movedTo: 12 },
       { check: 2, met: true, how: 'ok', movedTo: undefined },
+      { check: 3, met: false, how: 'no Linux box', movedTo: 7 },
     ]);
+    assert.match(r.out, /moved to task 7\./);
     assert.match(r.out, /moved to task 12\./);
   });
 
@@ -164,7 +168,39 @@ for (const [name, run, skip] of CLIS) {
     assert.notEqual(r.code, 0, r.out);
     assert.equal(r.posts.length, 4);
     assert.match(r.out, /1 of 3 is not reported met/);
-    assert.match(r.out, /The checks above are recorded; task 3 was not marked built\. To mark it with a note: kosmos task built p10650 3 "<what is left>"/);
+    assert.match(r.out, /The checks above are recorded\./);
+    // The board's reason says what to do next; the CLI adds no second instruction of its own.
+    assert.doesNotMatch(r.out, /To mark it with a note/);
+  });
+
+  test(name + ': a check that gets no answer stops the line, names that check, and says what was recorded and not sent', { skip }, async () => {
+    const r = await run([...THREE, '--built'], { dropCheck: 2 });
+    assert.notEqual(r.code, 0, r.out);
+    assert.deepEqual(r.posts.map((p) => p.body.check), [1, 2]);
+    assert.match(r.out, /check 2/);
+    assert.match(r.out, /Recorded before it: check 1\. Not sent: check 3\. Task 3 was not marked built\./);
+  });
+
+  test(name + ': one check with --built, refused, says the task was not marked built and sends no mark', { skip }, async () => {
+    const r = await run(['p10650', '3', '2', 'met', 'ok', '--built'], { refuseChecks: [2] });
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.posts.length, 1);
+    assert.match(r.out, /a check Kosmos already accepted is unchanged\. Task 3 was not marked built\./);
+    assert.doesNotMatch(r.out, /Recorded before it|Not sent/);
+  });
+
+  test(name + ': a malformed single check is refused in the words it had before several checks', { skip }, async () => {
+    for (const [args, said, notSaid] of [
+      [['p10650', '3', '--x', 'met', 'how'], /The check number must be the one kosmos task list shows/, null],
+      [['p10650', '3', '1', 'met', '--built'], /That looks like an option, not how you checked it/, null],
+      [['p10650', 'x3', '1', 'met', 'how', 'extra'], /Usage: kosmos task check/, /The task number must be a number/],
+    ]) {
+      const r = await run(args);
+      assert.equal(r.code, 2, args.join(' ') + '\n' + r.out);
+      assert.match(r.out, said, args.join(' '));
+      if (notSaid) assert.doesNotMatch(r.out, notSaid, args.join(' '));
+      assert.equal(r.posts.length, 0);
+    }
   });
 
   test(name + ': a mistake anywhere in the line sends nothing', { skip }, async () => {
@@ -174,8 +210,10 @@ for (const [name, run, skip] of CLIS) {
       [['p10650', '3', '1', 'met', 'a', '2', 'met'], /Usage: kosmos task check/],
       [['p10650', '3', '1', 'met', 'a', '2', 'met', 'b', '--moved-to', '9'], /Only an unmet check can be moved to another task/],
       [['p10650', '3', '1', 'met', 'a', '--built', '2', 'met', 'b'], /Usage: kosmos task check/],
-      // The last --built is the flag, so check 2 has no words for how it was checked.
-      [['p10650', '3', '1', 'met', 'a', '2', 'met', '--built'], /Usage: kosmos task check/],
+      // The words before --built are not whole checks, so --built is check 2's "how", refused as an option.
+      [['p10650', '3', '1', 'met', 'a', '2', 'met', '--built'], /That looks like an option, not how you checked it/],
+      // --built after a check cut short is not the flag: the line is not whole checks, so it is the usage.
+      [['p10650', '3', '1', 'met', 'a', '2', '--built'], /Usage: kosmos task check/],
       [['p10650', '3', '1', 'met', 'a', '2', 'met', '--done'], /That looks like an option, not how you checked it/],
       [['p10650', '3', '1', 'met', 'a', '4x', 'met', 'b'], /The check number must be the one kosmos task list shows/],
       [['p10650', '3', '--built'], /Usage: kosmos task check/],
