@@ -8335,7 +8335,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
 .gif-preview-msg { margin: 6px 0 0; font-size: .8125rem; color: var(--k-ink-2); }
-.gif-preview-msg:empty { display: none; }
+.gif-preview-msg { min-height: 1.2em; }   /* always rendered, so its words are announced */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
@@ -49754,20 +49754,22 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (st.busy) return;
     look(!st.gif ? Math.max(st.offset, 0) : (st.offset + 1 > GIF_MAX_OFFSET ? 0 : st.offset + 1));
   });
-  const cancel = () => { gifPreviewClose(key); if (input) input.focus(); };
+  // Not while Send is copying: the copy would be left stored with nothing sent. Send finishes, or says why not.
+  const cancel = () => { if (st.sending) return; gifPreviewClose(key); if (input) input.focus(); };
   el.querySelector('[data-gif="cancel"]').addEventListener('click', cancel);
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
   bSend.addEventListener('click', async () => {
     if (st.busy || !st.gif) return;
     if (current && current() !== key) { gifPreviewClose(key); return; }
     if (blocked && blocked()) { say('Still sending your last message. Press Send again in a moment.'); return; }
-    st.busy = true; settle();
+    st.busy = true; st.sending = true; settle();
     say('Sending…');
     let body = null;
     try {
       const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
       body = await r.json().catch(() => null);
     } catch { body = null; }
+    st.sending = false;
     if (st.gone) return;
     if (!body || body.ok !== true || !body.attachment) {
       st.busy = false;

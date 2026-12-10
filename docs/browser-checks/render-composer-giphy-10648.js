@@ -145,6 +145,17 @@ function chk(ok, label, extra) {
     chk(open.focus === 'send', 'the first GIF takes the keyboard to Send', String(open.focus));
     chk(/^\/api\/gifs\/image\?url=/.test(open.src) && open.loaded, 'the picture is drawn from the board\'s own address, and it loaded', open.src + ' ' + JSON.stringify(imageAnswers));
     chk(open.alt === 'GIF: high five 0', 'the picture has a text alternative', open.alt);
+    // WCAG AA: the preview's small text against what it is drawn on (4.5:1).
+    const contrast = await p.evaluate(() => {
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 4).map(Number);
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > 0)) return c; } return [255, 255, 255]; };
+      return [...document.querySelectorAll('.gif-preview-only, .gif-preview-by, .gif-preview-msg')].map((el) => {
+        const a = lum(rgb(getComputedStyle(el).color)), b = lum(bgOf(el));
+        return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+      });
+    });
+    chk(contrast.length === 3 && contrast.every((r) => r >= 4.5), 'the preview\'s small text meets AA contrast (4.5:1)', JSON.stringify(contrast));
     chk(open.send && open.shuffle && open.cancel, 'Send, Shuffle and Cancel are offered');
     chk((await rowsNow()) === rows0, 'opening the preview posted nothing to the room');
     await p.screenshot({ path: path.join(OUT, 'giphy-preview-room.png') });

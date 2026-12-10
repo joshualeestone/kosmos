@@ -180,6 +180,7 @@ test('refused before anything is signed: no words, too many, past the last shuff
     [{ q: 'cat', offset: -1 }, /no more GIFs/],
     [{ q: 'cat', offset: '3' }, /not a place in the results/],
     [{ q: 'cat', offset: 1.5 }, /not a place in the results/],
+    [{ q: { a: 1 } }, /type some words/],
   ];
   for (const [body, re] of cases) {
     const r = await call('POST', '/api/gifs/search', body);

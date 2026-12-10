@@ -83,7 +83,7 @@ function refusalSentence(r) {
  * { ok: false, because }. `gif: null` means nothing (more) was found.
  */
 async function search(words, offset) {
-  const q = foldWords(words);
+  const q = typeof words === 'string' ? foldWords(words) : '';
   if (!q) return { ok: false, because: 'type some words after /giphy, like /giphy high five' };
   if (q.length > MAX_QUERY_CHARS) return { ok: false, because: `keep the words to ${MAX_QUERY_CHARS} characters or fewer` };
   // No offset is the first result; anything else must be a whole number (a "3" is refused, never read as 0).
