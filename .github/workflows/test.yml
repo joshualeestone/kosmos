@@ -304,7 +304,7 @@ jobs:
     # or skip more there (tools/node-macos-only.txt) stay on a Mac; the product's own Linux refusals are in that list.
     # #6791: test:shell is different, and MEASURED: originally each of its 264 commands run alone on ubuntu-latest
     # (probe run 39535595626), 238 passed, 8 of them only by skipping their macOS work (probe run 39538876370). The
-    # rest run on ubuntu-latest in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
+    # rest run on hosted ubuntu (ubuntu-24.04 since kosmos#10658) in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
     # tools/shell-macos-only.txt (its header has how many it lists) and run in `shell macOS` on macos-latest. They can
     # reach the self-hosted Mac only when KOSMOS_CI_SHELL_SHARDS names `mac` AND the node part goes there (kosmos#10214),
     # under #4601's conditions at that variable (some shell tests touch launchd and sweep processes by pattern). `shell macOS` also runs
@@ -313,7 +313,7 @@ jobs:
     # instead of two (none when `mac` is named and routed).
     # #5488 part b: scope's choice (see there); for the node part, macos-latest whenever scope gave none (it failed or
     # timed out). #5488 part c: the node part takes scope's choice. #4601: a linux shell shard takes it too, only when
-    # named in KOSMOS_CI_SHELL_SHARDS (see scope); otherwise, and whenever scope gave none, ubuntu-latest (#6791). The
+    # named in KOSMOS_CI_SHELL_SHARDS (see scope); otherwise, and whenever scope gave none, ubuntu-24.04 (#6791, kosmos#10658). The
     # macOS-only shell job is macos-latest unless KOSMOS_CI_SHELL_SHARDS names `mac`, when it takes scope's choice too
     # (kosmos#10214), and macos-latest whenever scope gave none.
     # Measured 2026-10-07: the self-hosted Mac runs the node part in 4.3 min (GitHub: 22.2) but is ONE runner,
@@ -322,7 +322,7 @@ jobs:
     # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
-    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-24.04"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-24.04"') }}
     # run-tests.sh boots boards and servers; bound a hung run rather than let it
     # sit on the 360-minute default. The suite now runs ~14m (#3499; it has grown well
     # past the old "~2-3 min"), so 15 left almost no margin -- a single slow run could
@@ -374,8 +374,8 @@ jobs:
       # starts its own tmux server (#5073) and reads it through status.snapshot();
       # macos-latest ships no tmux, so without this that test cannot start a server.
       # (The no-server path is covered in engine/status.test.js.)
-      # #6791: a Linux shell shard gets the tools its commands use (as linux.yml installs them); ubuntu-latest ships
-      # no tmux. The step below then finds tmux and does nothing.
+      # #6791: a Linux job (a shell shard, or a split pull request's linux node share) gets the tools test:shell uses
+      # (as linux.yml installs them); the hosted image ships no tmux. kosmos#10658: every such job runs on ubuntu-24.04.
       - name: Linux tools for test:shell (#6791)
         if: runner.os == 'Linux'
         # Three tries of update and install together: two Linux shards a run double a mirror hiccup's chance of
