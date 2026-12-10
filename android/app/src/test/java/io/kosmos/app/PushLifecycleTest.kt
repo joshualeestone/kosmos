@@ -62,4 +62,13 @@ class PushLifecycleTest {
         l.lifecycle.stop("a"); l.drain()
         assertEquals(listOf("auto false", "delete t1"), l.calls)
     }
+
+    /** A refreshed token that did not register lets the same session's next start send again (tokenChanged). */
+    @Test fun retryNextLetsTheSameSessionSendAgain() {
+        val l = Lane()
+        l.lifecycle.start("a"); l.drain()
+        l.lifecycle.retryNext()
+        l.lifecycle.start("a"); l.drain()
+        assertEquals(2, l.calls.count { it.startsWith("register") })
+    }
 }

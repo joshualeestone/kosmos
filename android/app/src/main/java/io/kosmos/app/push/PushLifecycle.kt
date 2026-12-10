@@ -40,6 +40,9 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
         }
     }
 
+    /** A refreshed token's registration did not succeed: the next [start] in this process sends again. */
+    fun retryNext() { startedFor.set(null) }
+
     /** Unregister, then delete the token so it is never reused. Queued at once, so a start that follows waits for it. */
     fun stop(session: String?) {
         startedFor.set(null)
