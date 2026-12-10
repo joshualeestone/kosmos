@@ -28,7 +28,7 @@ import java.util.TimeZone
  * the person's own row (operator: true) with the words as sent, so the room's next read shows it and the poller settles
  * the faded bubble by its words (Rooms.flat, the function the Android regex BLOCKER was in).
  * `adb shell am start -n io.kosmos.app/.rooms.RoomsFixtureActivity`, then open "Fixture room".
- * The fake Mac and the poller are kept for the process (held below), as the app keeps its poller, so a rotation or a
+ * The fake Mac and the poller are kept for the process (held by RoomsPollers), as the app keeps its poller, so a rotation or a
  * theme change mid-run keeps the room, its posts and a post on its way.
  * Logs under the tag KosmosRoomsFixture: posts received and each change in the number of posts still settling, counts
  * only, never words.
@@ -78,9 +78,12 @@ class RoomsFixtureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val poller = held ?: FakeMac(intent.getLongExtra("delay", 800L)).let { mac ->
+        // Held by RoomsPollers, as the app's poller is: RoomsHost sends posts in that holder's scope, and a poller it does
+        // not hold posts nothing.
+        val poller = RoomsPollers.get(SESSION) {
+            val mac = FakeMac(intent.getLongExtra("delay", 800L))
             RoomsPoller(send = { mac.answer(it) }, cookie = { "fixture" })
-        }.also { held = it }
+        }
         setContent {
             AppTextSize {
                 MaterialTheme {
@@ -101,8 +104,8 @@ class RoomsFixtureActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** The fixture's poller (and through it its fake Mac), kept for the process; a new process starts afresh. */
-        var held: RoomsPoller? = null
+        /** The fixture's session name in RoomsPollers: its poller (and through it its fake Mac) is kept for the process. */
+        const val SESSION = "fixture"
         const val TAG = "KosmosRoomsFixture"
         const val MAC = "https://fixture.kosmosplus.invalid/"
     }
