@@ -6045,6 +6045,7 @@ async function deletePostAsync({ projectId, id, roster } = {}) {
 }
 
 module.exports = { MAX_BODY /* kosmos#10148 */,
+  LOG_FILE: LOG,   // kosmos#10696 review 2: taskrepeat keys its room-post cache on this file's stat
   displayNameTarget, NO_SUCH_AGENT,   // kosmos#10423
   tellHeldStill,   // kosmos#7936
   namedIn,   // #4926: server.js asks it who a room post asked by name

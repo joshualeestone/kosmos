@@ -195,3 +195,64 @@ test('#10696 review 1: the page reads one project\'s posts, grouped once per cha
   assert.deepEqual(taskrepeat.roomPostsOf(id).map((r) => r.id), [a.id, b.id], 'a new post is seen');
   fs.rmSync(log, { force: true });
 });
+
+/* Review 2 fixes. */
+test('#10696 review 2: beside the question the missed line says "not recorded", never "did not happen"; control: no post', () => {
+  const { id, n } = fixture();
+  const log = path.join(store.ROOT, 'messages.jsonl');
+  fs.rmSync(log, { force: true });
+  const t = { ...taskOf(id, n), projectId: id };
+  assert.match(taskrepeat.fieldsOf(t, NOW).repeatMissedLine, /did not happen/, 'control: no post, the old words');
+  fs.writeFileSync(log, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 40))) + '\n');
+  const asked = taskrepeat.fieldsOf(t, NOW);
+  assert.ok(asked.repeatRunPost);
+  assert.match(asked.repeatMissedLine, /the run due today at 9:30am is not recorded\./);
+  assert.doesNotMatch(asked.repeatMissedLine, /did not happen/);
+  fs.rmSync(log, { force: true });
+});
+
+test('#10696 review 2: the holder\'s question keeps the earlier runs and the record-by time; control: one run, no earlier words', () => {
+  const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null, lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
+  const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.equal(item.earlier, true, 'three runs are owed');
+  const text = rd.tellText(item, NOW, REX);
+  assert.match(text, /; earlier runs have not been reported either; if not, run it now \(record it before tomorrow at 9am, ahead of the next one\) and record it the same way\./);
+  const one = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
+  const [single] = rd.owed(only(one.id), NOW, [post(one.id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.doesNotMatch(rd.tellText(single, NOW, REX), /earlier runs/, 'control');
+  assert.match(rd.tellText(single, NOW, REX), new RegExp('kosmos task ran ' + one.id + ' ' + one.n));
+  void n;
+});
+
+test('#10696 review 2: an unchanged log is not read again for the page; a changed one is', () => {
+  const { id } = fixture();
+  const messages = require('../engine/messages');
+  const log = messages.LOG_FILE;
+  fs.writeFileSync(log, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 40))) + '\n');
+  const real = messages.record;
+  let reads = 0;
+  messages.record = (...a) => { reads += 1; return real.apply(messages, a); };
+  try {
+    taskrepeat.roomPostsOf(id);
+    const after = reads;
+    taskrepeat.roomPostsOf(id); taskrepeat.roomPostsOf(id);
+    assert.equal(reads, after, 'two more lookups, no read');
+    fs.appendFileSync(log, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 45))) + '\n');
+    assert.equal(taskrepeat.roomPostsOf(id).length, 2);
+    assert.equal(reads, after + 1, 'control: a changed log is read once');
+  } finally { messages.record = real; fs.rmSync(log, { force: true }); }
+});
+
+test('#10696 review 2: with the projects\' birth stamps unknown, no post is used; control: known, it is', () => {
+  const { id } = fixture();
+  const messages = require('../engine/messages');
+  fs.writeFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 40))) + '\n');
+  const real = messages.record;
+  try {
+    assert.equal(taskrepeat.roomRows().length, 1, 'control');
+    messages.record = (...a) => ({ ...real.apply(messages, a), stampsUnknown: true });
+    assert.equal(taskrepeat.roomRows().length, 0, 'the sweeps use none');
+    fs.appendFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 41))) + '\n');   // a change, so the page reads again
+    assert.deepEqual(taskrepeat.roomPostsOf(id), [], 'the page uses none');
+  } finally { messages.record = real; fs.rmSync(messages.LOG_FILE, { force: true }); }
+});
