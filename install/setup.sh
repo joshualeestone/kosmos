@@ -1714,6 +1714,21 @@ install_kosmos() {
     _stuck_at="$(find "$dest/$part" -type d ! -empty ! \( -exec test -r {} \; -exec test -w {} \; -exec test -e {}/. \; \) -print 2>/dev/null | sed -n '1p' || true)"
     [ -z "$_stuck_at" ] || _stuck_why=permissions
   done
+  # kosmos#10082: macOS App Management. macOS can mark an app bundle (the com.apple.macl attribute) so that from then
+  # on only a program allowed to manage apps may change what is inside it. The board's own node can never be allowed
+  # (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. A
+  # permissions refusal at or inside a marked bundle is named for what it is, so the advice points at Terminal and
+  # the board stops retrying (engine/update.js). xattr from PATH, so the test can stand in for it: no test can read or
+  # set the real mark, which macOS protects. Rejected: renaming the marked bundle aside and going on. macOS allows the
+  # rename, but the aside copy can then never be removed by the board, and the rename was not measured under the
+  # board's own node (a shell on the fleet Mac is allowed by App Management, so it cannot reproduce the refusal).
+  if [ "$_stuck_why" = permissions ] && [ "$(uname -s)" = "Darwin" ]; then
+    for _p in "$dest"/app/*.app; do
+      [ -d "$_p" ] || continue
+      case "$_stuck_at" in "$_p"|"$_p"/*) ;; *) continue ;; esac
+      if xattr -p com.apple.macl "$_p" >/dev/null 2>&1; then _stuck_why=appmanagement; break; fi
+    done
+  fi
   if [ -n "$_stuck_at" ]; then
     info "the installed Kosmos cannot be replaced, because this cannot be removed:"
     info "  $_stuck_at"
@@ -1729,6 +1744,11 @@ install_kosmos() {
       info "It is marked immutable or append-only, which only an administrator can clear, with this line:"
       info "  sudo chattr -R -i -a$_stuck_part"
       info "then paste the install line again."
+    elif [ "$_stuck_why" = appmanagement ]; then
+      info "macOS stopped it: this copy of the Kosmos app may now be changed only by a program allowed to manage apps."
+      info "Paste the install line in Terminal. If macOS asks whether Terminal may manage apps, press Allow."
+      info "If it is refused without asking, turn on Terminal under System Settings, Privacy and Security,"
+      info "App Management, then paste the install line again."
     else
       info "This account may not change that folder. Give it back to this account, then paste the install line again."
     fi
