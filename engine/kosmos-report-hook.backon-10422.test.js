@@ -159,12 +159,25 @@ test('kosmos#10422: when the missed startup summary (#9601) is said at the same 
   assert.equal(marked(dir), false);
 });
 
+/* kosmos#10627, through the real proof path: at a restart the board proof runs first and finds nothing listening, so
+   no send is made. (The helper above stubs the proof as passed, which production never does with the board down.) */
+async function runProved(event, throttleDir, proveBoard, fetchImpl, sid) {
+  await hook.main({
+    input: evt(event, event === 'SessionStart' ? 'startup' : undefined, sid), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD,
+    platform: 'win32', ppid: 10422, throttleDir, now: () => 1000, stdout: () => {}, retryPauseMs: 5, sleep: async () => {},
+    proveBoard, fetchImpl,
+  });
+}
+const REFUSED_PROOF = async () => ({ ok: false, why: 'request failed: ECONNREFUSED' });
+const SLOW_PROOF = async () => ({ ok: false, why: 'timed out' });
+const IMPOSTOR_PROOF = async () => ({ ok: false, why: 'the listener did not hold the token' });
+
 /* kosmos#10627: the mark names the session on line 1 and says why on line 2, so the board can tell a restart's
    "could not be reached" from a refusal; the hook's own back-on check still reads line 1. */
 test('kosmos#10627: an unreachable board marks "unreachable", a refusal "refused"; line 1 is the session', async () => {
   const body = (dir) => fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff'))), 'utf8');
   const down = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
-  await run('SessionStart', down, DOWN, 'startup', 'sess-down');
+  await runProved('SessionStart', down, REFUSED_PROOF, UP, 'sess-down');
   assert.equal(body(down), 'sess-down\nunreachable');
   const REFUSE = async (u) => (String(u).includes('/api/report') ? reply('{"recorded":false,"because":"no such agent"}', 403) : reply('', 204));
   const refused = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
@@ -178,34 +191,22 @@ test('kosmos#10627: an unreachable board marks "unreachable", a refusal "refused
   assert.equal(marked(refused), false, 'another session\'s prompt left the mark');
 });
 
-test('kosmos#10627: a 5xx answer is "refused" (a board that answered); a send that timed out or was reset after the proof too', async () => {
+test('kosmos#10627: a 5xx answer is "refused" (a board that answered); a send that failed after the proof passed too', async () => {
   const body = (dir) => fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff'))), 'utf8');
   const FAILING = async (u) => (String(u).includes('/api/report') ? reply('', 503) : reply('', 204));
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
   await run('SessionStart', dir, FAILING, 'startup', 'sess-503');
   assert.equal(body(dir), 'sess-503\nrefused');
-  // A send that timed out, or was reset, after the proof passed: a board was there.
+  // A send that timed out, was reset or was refused after the proof passed: a board was there moments before.
   const ABORTED = async (u) => { if (String(u).includes('/api/report')) throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }); return reply('', 204); };
   const RESET = async (u) => { if (String(u).includes('/api/report')) throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }); return reply('', 204); };
-  for (const [fetchImpl, sid] of [[ABORTED, 'sess-aborted'], [RESET, 'sess-reset']]) {
+  for (const [fetchImpl, sid] of [[ABORTED, 'sess-aborted'], [RESET, 'sess-reset'], [DOWN, 'sess-refusedsend']]) {
     const d = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
     await run('SessionStart', d, fetchImpl, 'startup', sid);
     assert.equal(body(d), sid + '\nrefused');
   }
 });
 
-/* kosmos#10627, through the real proof path: at a restart the board proof runs first and finds nothing listening, so
-   no send is made. (The helper above stubs the proof as passed, which production never does with the board down.) */
-async function runProved(event, throttleDir, proveBoard, fetchImpl, sid) {
-  await hook.main({
-    input: evt(event, event === 'SessionStart' ? 'startup' : undefined, sid), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD,
-    platform: 'win32', ppid: 10422, throttleDir, now: () => 1000, stdout: () => {}, retryPauseMs: 5, sleep: async () => {},
-    proveBoard, fetchImpl,
-  });
-}
-const REFUSED_PROOF = async () => ({ ok: false, why: 'request failed: ECONNREFUSED' });
-const SLOW_PROOF = async () => ({ ok: false, why: 'timed out' });
-const IMPOSTOR_PROOF = async () => ({ ok: false, why: 'the listener did not hold the token' });
 
 test('kosmos#10627: a board proof that finds nothing listening (refused or no answer in time) marks "unreachable"', async () => {
   const body = (dir) => fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff'))), 'utf8');

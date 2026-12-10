@@ -1706,7 +1706,7 @@ function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_ST
 const RESTART_GRACE_MS = 2 * 60 * 1000;
 /* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), written,
    with any later no-board failure (line 3), before this board began answering plus RESTART_GRACE_MS, for the session the supervisor records as running now (line 1
-   against its state file), whose recorded process is alive and whose record was written since this computer started.
+   against its state file), whose recorded process is alive and whose run began since this computer started.
    A refusal, another session, a dead process or no record keeps "Not reporting". Two limits: "alive" is a process
    number check, so a reused number reads alive; and the boot line is os.uptime(), which on Windows counts from the
    last full boot (Fast Startup skips it, as liveNames in win32streamstate says) and moves with a clock step. The session

@@ -465,16 +465,12 @@ function noteTurnEnd(ctx, key, report, verdict, how, opts = {}) {
 function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
 /* kosmos#9601: where a startup's away read that the board never answered is marked for this agent's next prompt. */
 function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
-/* kosmos#10627: whether a failed report found no board answering: the board proof found nothing listening (a refused
-   connection, no route, or no answer in time: boardproof's nothingThere), or a send that failed with one of those same
-   connection codes. Everything else is not: a listener that answered with any status or a cut-off answer, a listener
-   that could not prove itself, a send that timed out or was reset after the proof passed (a board was there), a send
-   that ran out of time, and 'no fetch available' (this runtime, not the board). */
+/* kosmos#10627: whether a failed report found no board answering: the board proof, which runs before every send,
+   found nothing listening (a refused connection, no route, or no answer in time: boardproof's nothingThere). Every
+   other failure had a board there or is about this runtime: an answer of any status or a cut-off one, a listener that
+   could not prove itself, any failure of a send made after the proof passed, and 'no fetch available'. */
 function unreachableVerdict(v) {
-  if (!v || v.ok || v.cutOff || v.wrongWorld) return false;
-  if (v.notProven) return v.nothingThere === true;
-  if (v.timedOut || !v.error || Number.isInteger(v.status)) return false;
-  return /\b(ECONNREFUSED|EADDRNOTAVAIL|EHOSTUNREACH|ENETUNREACH)\b/.test(String(v.error));
+  return Boolean(v && !v.ok && v.notProven && v.nothingThere === true);
 }
 /* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
    the board takes can say it is on again. */
@@ -1030,9 +1026,9 @@ async function main(io) {
   /* kosmos#10627: a later report that also found no board writes its time on line 3 of a standing mark, so a board
      that started listening before that failure does not take the mark for a restart's leftover. The mark's own time is
      kept: the board compares this run's recorded reports against it. Only a no-board failure: an answer, even a
-     cut-off one, or a send that timed out (the board may have kept it) writes nothing. A proof that timed out does
-     (nothing was sent). */
-  if (event !== 'SessionStart' && unreachableVerdict(verdict) && !verdict.timedOut) {
+     cut-off one, or any failure of a send after the proof passed (the board may have kept it) writes nothing. A proof
+     that timed out does (nothing was sent). */
+  if (event !== 'SessionStart' && unreachableVerdict(verdict)) {
     const off = reportOffFile(ctx, throttleKey(env, ppid));
     try {
       const st = fs.statSync(off);

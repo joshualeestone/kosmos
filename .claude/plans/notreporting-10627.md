@@ -8,18 +8,17 @@ restart, so the report hook tells each at its start that reporting is off and wr
 report from that run clears it, and an idle agent sends none.
 
 **Change:**
-- `engine/kosmos-report-hook.js`: the mark keeps the session on line 1 and adds why on line 2: `unreachable` (no board
-  answering: the board proof found nothing listening, refused or not in time, which is what a restart gives since the
-  proof runs before any send; or a send that failed with one of the same nothing-listening codes) or `refused` (a
-  listener answered with any status, a cut-off answer, a listener that could not prove it is this Kosmos, a send that
-  timed out, was reset or ran out of time after the proof passed, or "no fetch available", which is this runtime). The hook's own back-on check reads line 1. A later report that also
-  found no board writes its time on line 3 and keeps the mark's own time (the board compares the run's recorded reports
-  against that); a send that timed out (the board may have kept it) writes nothing, a proof that timed out does.
+- `engine/kosmos-report-hook.js`: the mark keeps the session on line 1 and adds why on line 2: `unreachable` (the board
+  proof, which runs before every send, found nothing listening: refused or not in time, which is what a restart gives)
+  or `refused` (anything else: a listener answered with any status or a cut-off answer, a listener that could not
+  prove it is this Kosmos, any failure of a send made after the proof passed, or "no fetch available"). The hook's own
+  back-on check reads line 1. A later report whose proof also found nothing writes its time on line 3 and keeps the
+  mark's own time (the board compares the run's recorded reports against that).
 - `engine/status.js`: `restartLeftover` clears the card's reporting-off reading only when ALL hold: line 2 is
   `unreachable`; the mark, and any line 3, are older than when this board began answering plus a 2-minute grace
   (`noteBoardListening`, called from server.js's `listening` handler; the process start until then); the supervisor's
   state record (`win32streamstate.runRecord`) names the same session as line 1; that process (pid > 0) is alive; and
-  its record was written since this computer started.
+  its run began since this computer started.
 - `engine/win32streamstate.js`: `runRecord` (pid, session, start in one read) and `processAlive` exported.
 
 **Rejected:** typing "are you there" into each session at board start (the card's literal ask): one model turn per
@@ -36,7 +35,8 @@ before this computer's boot line; a mark with no reason (written by an older hoo
   a clock step, as `liveNames` already says. The session match carries the weight against a record left from before a
   restart: that record names its old session.
 - The grace window: a board that has just started listening can be too busy to answer a proof in time, so sessions
-  starting then are marked unreachable too. Failures in the first 2 minutes after listening count as the restart's.
+  starting then are marked unreachable too. Failures in the first 2 minutes after listening count as the restart's. A
+  boot that keeps the board too busy for longer than that leaves later sessions with the original symptom.
 - **Accepted, after any restart (of the computer or the board alone):** an idle agent whose hook can never reach the
   board (a wrong address or port reads as refused connection, so `unreachable`) looks exactly like a restart leftover.
   Its card reads as reporting until its next turn, whose failed report writes line 3 and brings "Not reporting" back. An
@@ -54,11 +54,11 @@ before this computer's boot line; a mark with no reason (written by an older hoo
   listened, are cleared.
 - `engine/kosmos-report-hook.backon-10422.test.js`: through the real proof path (the proof stubbed to fail as the real
   check does), nothing listening and no answer in time mark `unreachable`, a listener that cannot prove itself marks
-  `refused`; with the proof passed, a refused connection marks `unreachable`, a 403, a 503, a timed-out send and a reset `refused`; line 1 is the
-  session and the back-on check reads it; a later report whose proof found nothing, or timed out, writes line 3 and
-  keeps the mark's time, while an answered refusal and a send that timed out write nothing.
+  `refused`; with the proof passed, a 503, a 403, and a send that timed out, was reset or was refused all mark
+  `refused`; line 1 is the session and the back-on check reads it; a later report whose proof found nothing, or timed
+  out, writes line 3 and keeps the mark's time, while an answered refusal and a send that timed out write nothing.
 - Measured by hand (no script is committed): removing the reason check, the session check, the listening time, the
-  grace window, the line-3 check, the line-1 read, the timed-out exclusions, the mark-time restore, the proof arm, the
-  5xx exclusion or pid > 0 each reds a test.
+  grace window, the line-3 check, the line-1 read, the mark-time restore, the proof arm or pid > 0 each reds
+  a test, and so does putting back a send arm that counts a refused send as unreachable.
 
 **Windows:** an engine change read on Windows cards; told to Homer.
