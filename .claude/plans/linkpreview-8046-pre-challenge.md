@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: linkpreview-8046
-diff_hash: 220d9728c16ad589994a0b4166f476375b40eca5e752b4a9c3229cf43d91dfa8
-validation: passed (Android unit tests through kosmos heavy: 975 tests, 0 failures, gradle exit 0 at 40e58c3104, the compile and test tasks run, not restored from the build cache; LinkPreviewTest 33, LinkPreviewPicturesTest 11, ChatWayThroughTest 18; judged by exit code and that run's result files; ef761cef42 after it changes the plan text only)
+diff_hash: 63db49e85e8611504c1da14b0639990bd6fddb069884a9b7d7675f439ddb6b6d
+validation: passed (Android unit tests through kosmos heavy: 975 tests, 0 failures, gradle exit 0 at 1057c06422, the compile and test tasks run, not restored from the build cache; LinkPreviewTest 33, LinkPreviewPicturesTest 11, ChatWayThroughTest 18; judged by exit code and that run's result files. Full tools/run-tests.sh at 2e98773178, before the fix: exit 0, Node 33318 tests, 0 failures, 662 skipped, 4 shell shards green)
 subdir_audit: passed (no CLAUDE.md under android/; the root CLAUDE.md is the only one in scope)
-timestamp: 2026-12-10T00:18:30Z
+timestamp: 2026-12-10T01:39:22Z
 iterations: 9
 converged: false
 ---
@@ -58,9 +58,17 @@ branch lp-pre-rebase-a2e7dcfe9d.
   pull-to-refresh still passed through with no base line removed, room row reading and order, EXIF matrices 5 and 7,
   the generation guard, in-flight chat fetches cancelled.
 
+## After the PR opened: Kano's second review (#10646), fixed in 1057c06422
+- [WARNING] (Kano, confirmed by Liu Kang) 40e58c3104 took the newest card from thread.rows.lastOrNull(), while
+  Chat.followKey takes the last row with the Mac's time. With a time-less row last (the account line, the
+  not-picked-up line) the newest card's picture never counted, so it still slid the message under the composer.
+  Fixed: both use Chat.newestRow; LinkPreviewTest puts a time-less row last. No new review round (past the cap, m9401):
+  Liu Kang reads the fix and Kano checks it against his finding.
+- [NIT] (Liu Kang) newestPictureKept had been inserted between spoken()'s KDoc and spoken(); moved above it, same commit.
+
 ## Not reviewed by a second reader
 `git diff 3c2288ddd1 HEAD` minus the rebase: f0fffa6d62, 3164f2de8a, a8e3532552 (read by Liu Kang), 39a5402b26
-(argument order), 40e58c3104 (the round-9 fix), ef761cef42 (plan text).
+(argument order), 40e58c3104 (the round-9 fix), ef761cef42 (plan text), 1057c06422 (the fix to Kano's finding).
 
 ## Iterations 1 to 4 (Opus, Sonnet, Opus, Sonnet)
 - Fixed: retry rules to the iPhone's (refusal settles, server error retries), hosts read as Swift reads them (an
