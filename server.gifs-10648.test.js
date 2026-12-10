@@ -231,11 +231,19 @@ test('GET /api/gifs/image: a GIPHY picture comes back sandboxed; anything else i
   assert.equal(fetched.length, 0, 'nothing off GIPHY\'s media hosts was fetched');
 });
 
-test('a picture that is not a GIF is refused', async () => {
+test('a picture that is not a GIF is refused, by its label or by its bytes', async () => {
   unfurl.image = async (url) => { fetched.push(url); return { ok: true, type: 'image/png', bytes: GIF }; };
   try {
     const r = await call('GET', '/api/gifs/image?url=' + encodeURIComponent(MEDIA('a', '200.gif')));
     assert.equal(r.status, 404);
+    // Labelled a GIF, but PNG bytes.
+    unfurl.image = async (url) => { fetched.push(url); return { ok: true, type: 'image/gif', bytes: Buffer.from('\x89PNG\r\n\x1a\nrest', 'latin1') }; };
+    const b = await call('GET', '/api/gifs/image?url=' + encodeURIComponent(MEDIA('a', '200.gif')));
+    assert.equal(b.status, 404, 'PNG bytes under a GIF label are refused');
+    // CONTROL: real GIF bytes under the same label are served.
+    unfurl.image = async (url) => { fetched.push(url); return { ok: true, type: 'image/gif', bytes: GIF }; };
+    const ok = await call('GET', '/api/gifs/image?url=' + encodeURIComponent(MEDIA('a', '200.gif')));
+    assert.equal(ok.status, 200);
   } finally {
     unfurl.image = async (url) => { fetched.push(url); return { ok: true, type: 'image/gif', bytes: GIF }; };
   }

@@ -124,7 +124,9 @@ async function picture(url) {
   try { got = await require('./unfurl').image(url); } catch { got = null; }
   if (!got || !got.ok) console.warn('[gifs] picture not fetched: ' + ((got && got.because) || 'no answer'));
   if (!got || !got.ok) return { ok: false, because: (got && got.because) || 'we could not fetch that GIF' };
-  if (got.type !== 'image/gif') return { ok: false, because: 'that GIF came back as something else' };
+  // The label and the bytes both: a GIF starts with GIF87a or GIF89a.
+  const head = got.bytes && Buffer.from(got.bytes.subarray(0, 6)).toString('latin1');
+  if (got.type !== 'image/gif' || (head !== 'GIF87a' && head !== 'GIF89a')) return { ok: false, because: 'that GIF came back as something else' };
   return got;
 }
 
