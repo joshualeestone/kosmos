@@ -44,9 +44,10 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
   const browser = await playwright.chromium.launch({ headless: !HEADED });
 
   /* `projects` replaces the board's list; 'fail' answers 500 instead. */
-  async function open(projects, viewport, colorScheme) {
+  async function open(projects, viewport, colorScheme, pre = null) {
     const ctx = await browser.newContext({ viewport, colorScheme, locale: 'en-US' });
     const page = await ctx.newPage();
+    if (pre) await pre(page);
     const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
     await page.route('**/api/projects', async (route) => {
       try {
@@ -148,6 +149,45 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
     check('CONTROL Computer keeps Your day and holds none of the moved boxes', g.heads.includes('Your day') && g.moved.length === 0
       && !g.heads.includes('Sounds') && !g.heads.includes('App icon'), JSON.stringify(g));
     await o.ctx.close();
+  }
+
+  /* kosmos#10618 slice 2: the kind switches have their own box, What Kosmos notifies you about, second in the section.
+     In the Mac app (a stand-in for its message bridge) it shows with phone notifications off, since the switches decide
+     the Mac's own notices; CONTROL: on the plain page with the phone off it stays hidden, as there they change nothing. */
+  {
+    const phoneOff = async (page) => {
+      await page.route('**/api/phone-notify', (route) => (route.request().method() === 'GET'
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, on: false, connected: false,
+          kinds: { needsYou: true, replied: false, postedMention: true, ready: true, postedRoom: false }, offByChoice: true, defaultBecause: null }) })
+        : route.continue()));
+    };
+    const macApp = async (page) => {
+      await phoneOff(page);
+      await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} } } }; });
+    };
+    const look = (page) => page.evaluate(() => {
+      const sec = document.getElementById('s-sec-notify');
+      const box = document.getElementById('nk-box');
+      const r = box && box.getBoundingClientRect();
+      return { shown: !!box && !box.hidden && r.width > 0 && r.height > 0,
+        heads: [...sec.querySelectorAll('h3.dlab')].map((h) => h.textContent).filter((h, i, all) => {
+          const el = [...sec.querySelectorAll('h3.dlab')][i].closest('section.dbox'); return el && !el.hidden; }),
+        replied: (document.getElementById('pn-kind-replied') || {}).textContent, inPhoneBox: !!document.querySelector('#phone-notify #phone-notify-kinds') };
+    });
+    for (const [size, viewport] of SIZES) {
+      const o = await open(THREE, viewport, 'light', macApp);
+      await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
+      const g = await look(o.page);
+      check(`${size}: in the Mac app with phone notifications off, What Kosmos notifies you about shows, second, with each switch as the board holds it`,
+        g.shown && g.heads[0] === 'Notifications on this computer' && g.heads[1] === 'What Kosmos notifies you about' && g.replied === 'Off' && !g.inPhoneBox && o.errs.length === 0,
+        JSON.stringify({ ...g, errs: o.errs }));
+      await o.ctx.close();
+    }
+    const c = await open(THREE, SIZES[0][1], 'light', phoneOff);
+    await c.page.waitForTimeout(800);
+    const h = await look(c.page);
+    check('CONTROL: on the plain page with phone notifications off, the box stays hidden', !h.shown && c.errs.length === 0, JSON.stringify(h));
+    await c.ctx.close();
   }
 
   await browser.close();

@@ -359,7 +359,10 @@ test('#6254: the client exposes kosmosPhoneNotifyKindToggle()', async () => {
 test('#6254: the page carries the sub-switch container and one button per kind, hidden to start', () => {
   const start = PAGE.indexOf('<div id="phone-notify-kinds"');
   assert.ok(start > -1, 'the sub-switch container is gone');
-  assert.match(PAGE.slice(start, start + 70), /hidden/, 'the sub-switch container is not hidden in the markup');
+  // kosmos#10618 slice 2: the switches have their own box now, which is what starts hidden (paintKinds shows both).
+  const box = PAGE.lastIndexOf('<section class="dbox" id="nk-box"', start);
+  assert.ok(box > -1 && PAGE.indexOf('</section>', box) > start, 'the sub-switch container is not inside its own box');
+  assert.match(PAGE.slice(box, box + 60), /hidden/, 'the box holding the sub-switches is not hidden in the markup');
   for (const name of ['needsYou', 'replied', 'postedMention', 'ready', 'postedRoom']) {
     assert.match(PAGE, new RegExp('id="pn-kind-' + name + '"[^>]*data-kind="' + name + '"'), 'missing the ' + name + ' sub-switch button');
   }

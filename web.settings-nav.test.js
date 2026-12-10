@@ -150,7 +150,7 @@ test('#2054/#3138/#2619/#4288: Automation holds Auto-save, Prompter, Agent Commu
   const headsOf = (sec) => [...sec.matchAll(/<h3 class="dlab">([^<]+)<\/h3>/g)].map((m) => m[1]);
   const notifySec = secOf('notify'), macSec = secOf('mac');
   const notifyHeadings = headsOf(notifySec);
-  assert.deepEqual(notifyHeadings, ['Notifications on this computer', 'Phone notifications', 'Projects', 'App icon', 'Sounds'],
+  assert.deepEqual(notifyHeadings, ['Notifications on this computer', 'What Kosmos notifies you about', 'Phone notifications', 'Projects', 'App icon', 'Sounds'],
     'kosmos#10618: the Notifications section holds the notification boxes in this order, Sounds last (#3138)');
   assert.ok(notifySec.includes('id="snd-toggle"') && notifySec.includes('id="mn-box"') && notifySec.includes('id="phone-notify"') && notifySec.includes('id="wb-toggle"'),
     'kosmos#10618: the boxes moved with their ids');
