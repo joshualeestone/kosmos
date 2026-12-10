@@ -19,6 +19,10 @@ import java.util.concurrent.Executors
 object FirebasePush {
     private const val TAG = "KosmosPush"
     private val io = Executors.newSingleThreadExecutor()
+    /** How long the one push thread waits on Play services for a token or a delete, so a stall (offline, Play services
+     *  slow) never holds a sign-out or the next sign-in behind it for good (iteration 4 review). A timeout fails as any
+     *  error does: a start tries again at the next launch. */
+    private const val WAIT_SECS = 30L
 
     /** The settings, or null when any is missing: a partial set would register tokens nobody can send to. */
     fun options(
@@ -70,7 +74,7 @@ object FirebasePush {
         io.execute {
             try {
                 FirebaseMessaging.getInstance().isAutoInitEnabled = true
-                val token = com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token)
+                val token = com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token, WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS)
                 val outcome = registrar(ctx).register(session, token)
                 Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
                 if (outcome != PushLogic.Outcome.OK) startedFor.compareAndSet(session, null)
@@ -107,10 +111,10 @@ object FirebasePush {
         io.execute {
             try {
                 FirebaseMessaging.getInstance().isAutoInitEnabled = false
-                val token = runCatching { com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token) }.getOrNull()
+                val token = runCatching { com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token, WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
                 // With no token there is nothing to name to the coordinator; deleting still stops this phone hearing.
                 if (token != null) registrar(ctx).unregister(session, token)
-                com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().deleteToken())
+                com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().deleteToken(), WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS)
             } catch (e: Exception) {
                 Log.w(TAG, "could not stop FCM: ${e.javaClass.simpleName}")
             }
