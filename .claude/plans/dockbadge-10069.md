@@ -32,3 +32,12 @@ in System Settings" for allowed == false: kept, that is the switch to turn back 
 helper's comment says what bounds it. applog-5481 pins 16 callers, each new one exactly; computer-mode-4356's guard pin
 allows the note. swiftc build 0 errors, badge selftest 24 rows all good; the 55 files reading main.swift 681 tests,
 664 pass, 0 fail, 17 skipped.
+
+#### Iteration 2
+Blind review (sonnet), whole branch: CLEAN, no [BLOCKER] or [SHOULD-FIX]. It checked every new logToSystem caller (the state
+line through badgeStateWords' digit-only filter, the HTTP-code failing line, two fixed recovered lines; 16 pinned), that
+badgeLabel is assigned in exactly three places and each notes, run to connect and back (the first run-mode state after
+connect always differs and logs), stale callbacks returning before the note with the Dock unchanged, and main-thread use.
+[NIT]s, recorded, not changed: (1) a Mac launched already in connect mode never sets a badge, so it writes no line; nothing
+was on the Dock to explain. (2) after three missed reads the "no number" line follows the failing-read line, which names
+the cause.
