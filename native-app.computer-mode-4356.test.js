@@ -211,7 +211,7 @@ test('#4356: Run agents refuses until every stop of ours has finished; a count, 
 
 test('#4356: no Dock badge on a connect computer, even from a page still posting while the stop runs', () => {
   assert.match(body('func pageSaidWaiting(_ body: Any)'), /guard computerMode != \.connect else \{ return \}/);
-  assert.match(body('private func showBadge(_ label: String?, asked: Int)'), /guard self\.computerMode != \.connect else \{ NSApp\.dockTile\.badgeLabel = nil; return \}/);
+  assert.match(body('private func showBadge(_ label: String?, asked: Int)'), /guard self\.computerMode != \.connect else \{ NSApp\.dockTile\.badgeLabel = nil; (self\.noteBadgeState\("[^"]*"\); )?return \}/);   // kosmos#10069: it may say so in the log
 });
 
 test('#4356: a connect computer that cannot reach Kosmos Plus says so, not a blank window', () => {

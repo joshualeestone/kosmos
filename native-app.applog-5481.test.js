@@ -62,9 +62,14 @@ test('#5481: logToSystem writes the unified log with a fixed format, and the har
 
 test('#5481: only the fixed-word lines go to the unified log (voice, #5311 voice ended, tls-pin, failed download, #8121, the #9901 restart, the #10116 idle restart, the #10619 notice permission, the #10069 dock badge), and none carries a URL, title, name or path', () => {
   const calls = systemCalls();
-  assert.equal(calls.length, 13, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
+  assert.equal(calls.length, 16, 'logToSystem has ' + calls.length + ' callers; each new one needs its content checked and this count raised:\n' + calls.join('\n'));
   // kosmos#10069: the Dock badge's state, fixed words and the count from badgeStateWords (pinned in native-app.dock-badge-3996.test.js).
   assert.ok(calls.some((c) => c === 'logToSystem("dock badge: " + state)'), 'the #10069 dock badge line is not one of them, as written');
+  // kosmos#10069 review 1: a failing board read, and its recovery, so the log never reads a failure as nothing waiting.
+  for (const c of ['logToSystem("dock badge: /api/status " + (code.map { "answered \\($0)" } ?? "did not answer") + "; the badge clears if it keeps failing")',
+    'logToSystem("dock badge: the board answers again")', 'logToSystem("dock badge: the board answers again (through the page)")']) {
+    assert.ok(calls.includes(c), 'a #10069 badge read line is not one of them, as written: ' + c);
+  }
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: back from Settings (')), 'the return-from-Settings line is not one of them');
   assert.ok(calls.some((c) => c.startsWith('logToSystem("voice: speech permission ')), 'the speech permission answer line is not one of them');
   // kosmos#10619: macOS's answer to the notification question; its values are pinned in native-app.noprompt-10619.test.js.
