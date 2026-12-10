@@ -76,5 +76,8 @@ named by the ImageIO header (CGImageAnimation.h: "The system executes this block
   hosted UI test taps it.
 - On the device: Josh's install of the next build, with a GIF sent from the board slice.
 - A playing GIF has no pause control of its own: it stops under Reduce Motion and, from iOS 17, under Auto-Play
-  Animated Images off, the system's own switches (WCAG 2.2.2 is met through them, not in the card).
+  Animated Images off, the system's own switches. A deliberate call matching the web board's <img>, not a claim of
+  WCAG 2.2.2 compliance, which asks for a pause control in the content itself.
+- A row's GIF-only task stops at its next GIF once cancelled (a memory warning re-keys it), so a cancelled task never
+  marks a later GIF as asked under the new one.
 

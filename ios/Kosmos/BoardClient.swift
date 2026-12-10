@@ -1599,7 +1599,7 @@ final class BoardClient: ObservableObject {
         guard epoch == chatEpoch else { return }
         if Board.gifTyped(a) {
             if gifLoading[a.id] == generation { gifLoading[a.id] = nil }
-            // Released by a memory warning while on its way, and asked again since: this answer is not used.
+            // Released by a memory warning while on its way: this answer is not used.
             if generation != gifGeneration { return }
         }
         guard let (data, response) = answer else { thumbnailAsked.remove(a.id); return }
