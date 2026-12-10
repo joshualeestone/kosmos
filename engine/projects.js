@@ -4317,7 +4317,7 @@ function blockRules(sessionName, cliShown) {
       /* #5300: every member showed its agent's one role (five Project Managers on one project). */
       '',
       `Say in a few words what you do on each project, so \`${cliShown} project show <project-id>\` lists it beside you:`,
-      `\`${cliShown} project role <project-id> "what you do here"\` (an empty "" clears it).`,
+      `\`${cliShown} project role <project-id> "what you do here"\` (${ROLE_HERE_MAX} characters at most, as its help says; an empty "" clears it).`,   // kosmos#10698
       /* #7429: say what the role changes, in the forms reviewOnlyHere matches. */
       'If you only review on a project, make that the whole role: "reviewer", "code reviewer", "QA", "review only" or',
       '"QA only", nothing more. Then the automatic Assigner hands you none of that project\'s tasks; your person still can.',
