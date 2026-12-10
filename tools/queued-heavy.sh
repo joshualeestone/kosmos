@@ -269,10 +269,15 @@ if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
   { printf '%s\n%s\n%s\n' "$_qa_label" "$_qa_now" "$_qa_until" > "$_qa_f.tmp.$$" && mv -f "$_qa_f.tmp.$$" "$_qa_f"; } 2>/dev/null \
     || { rm -f "$_qa_f.tmp.$$" 2>/dev/null; echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT announced: could not write $_qa_f"; exit 5; }
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') announced \"$_qa_label\" for $_qa_min min${_qa_cur:+ (extended)}: ordinary runs hold behind it until --announce-end \"$_qa_label\". Run it with KOSMOS_ANNOUNCED_RUN=\"$_qa_label\" so its own queued steps are not held."
+  # Review 4: the runs this wrapper starts hold only if the lib they load knows announcements; say so when it does not.
+  _qa_lib="${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh"
+  grep -q '^_kosmos_release_announce_live()' "$_qa_lib" 2>/dev/null \
+    || echo "QUEUED-HEAVY WARNING: $_qa_lib does not know announcements (kosmos#10628), so runs that load it are NOT held; update that checkout"
   exit 0
 fi
 # kosmos#10628: `queued-heavy.sh --where "<label>"`: one line per live run with that label, waiting (with how many are
-# ahead of it) or running, plus a line naming a live announcement. Changes nothing of its own (like every reader, it removes markers whose run is
+# ahead of it) or running, plus a line naming a live announcement. It finds only runs this wrapper started (they write qh-label.<pid>); a bare
+# run-tests.sh suite has no label. Changes nothing of its own (like every reader, it removes markers whose run is
 # gone). Exit 0 one or more found, 1 none, 2 usage.
 if [ "${1:-}" = --where ]; then
   _qw="${2:-}"; { [ -n "$_qw" ] && [ "$#" = 2 ]; } || { echo "usage: queued-heavy.sh --where \"<label>\"" >&2; exit 2; }
