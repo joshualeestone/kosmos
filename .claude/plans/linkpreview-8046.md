@@ -70,3 +70,15 @@ That the card is right without a device check: it is checked by unit tests and r
 for this slice. (Checked, not assumed: room pages pass through the same server.js withPreviews as chat rows, at
 server.js:28697 and :28704 on origin/main ba0cf85d98, so a room post carries `preview` in the chat's shape, and
 Kosmos's own and outside rows never carry one.)
+
+## After the rebase onto 2304331920 (waypill, tablelinks, fileslabel, pullrefresh merged)
+- 13 of 16 commits applied unchanged. Three were merged by hand in ChatScreen.kt: the Conversation and MessageRow
+  calls now carry previews beside onPull and onOpenBoard; the file row's card moved into fileslabel's new layout, still
+  under the words, now inside that row's one long-press menu (a long press on the card opens the message menu there,
+  as on its file cards; on a text row the card stays outside the menu, as the iPhone).
+- previews is passed before files on the MessageRow call so ChatWayThroughTest's pinned call shape holds.
+- Review round 9 (on the rebased total diff): the newest card's picture landing after its row did not follow the
+  chat down; the follow key now carries it (LinkPreview.newestPictureKept).
+- Stated, not changed (round 9 nits): a card coming back on screen in the gap before a skipped fetch is cleared waits
+  for the next retry tick or scroll; retry counts are not reset when a picture loads; a way-through ATTACHMENT row
+  whose files the board does not name draws no words and so no card (a gap on the base, not from this slice).
