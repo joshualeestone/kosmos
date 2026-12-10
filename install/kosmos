@@ -6584,7 +6584,9 @@ _claim_many() {
   local -a _ids=() _parts=()
   local _id _seen="," _n=0
   # A trailing comma is refused here, as on Windows (read -a would drop it quietly).
-  case "$post" in *,) say "Several posts are written as their ids with commas and no spaces, like m12,m13,m14. Nothing was claimed."; exit 2 ;; esac
+  local _nl='
+'
+  case "$post" in *,|*"$_nl"*) say "Several posts are written as their ids with commas and no spaces, like m12,m13,m14. Nothing was claimed."; exit 2 ;; esac
   # read -a, not an unquoted $post, so a * in what was typed is never expanded to file names.
   IFS=',' read -r -a _parts <<KOSMOS_CLAIM_IDS
 $post
@@ -6603,9 +6605,14 @@ KOSMOS_CLAIM_IDS
   local _won="" _not="" _nwon=0 _ntheirs=0 _out _rc _worst=0 _line
   for _id in "${_ids[@]}"; do
     _rc=0
-    if [ -n "$_mode" ]; then _out=$( (cmd_claim "$project" "$_id" "$_mode") 2>&1 ) || _rc=$?
-    else _out=$( (cmd_claim "$project" "$_id") 2>&1 ) || _rc=$?; fi
-    while IFS= read -r _line; do _line="${_line#"${_line%%[![:space:]]*}"}"; [ -n "$_line" ] && say "[$_id] $_line"; done <<KOSMOS_CLAIM_LINES
+    # set -e inside: bash clears errexit in a command substitution, and this one sits left of ||.
+    _out=$(set -e; cmd_claim "$project" "$_id" ${_mode:+"$_mode"} 2>&1) || _rc=$?
+    while IFS= read -r _line; do
+      _line="${_line#"${_line%%[![:space:]]*}"}"
+      # Under --say what you will say is posted below, so the one-post advice to say it is left out.
+      [ "$saying" = 1 ] && _line="${_line% Say in the room what you are doing with it.}"
+      [ -n "$_line" ] && say "[$_id] $_line"
+    done <<KOSMOS_CLAIM_LINES
 $_out
 KOSMOS_CLAIM_LINES
     case "$_rc" in
@@ -6621,7 +6628,20 @@ KOSMOS_CLAIM_LINES
   if [ "$_nwon" -gt 0 ] && [ "$_nwon" -lt "$_n" ]; then say "Yours: $_won. Not claimed: $_not."; fi
   if [ "$saying" = 1 ]; then
     if [ "$_nwon" -eq 0 ]; then say "None of those posts is yours, so nothing was posted."
-    else post="$_won"; ( _say_after_claim ) || exit $?; fi
+    else
+      # Run with errexit kept (a call left of || would run without it), as the one-post path does.
+      local _src=0
+      post="$_won"
+      set +e; ( _say_after_claim ); _src=$?; set -e
+      [ "$_src" -eq 0 ] || exit "$_src"
+      # Posted: a rerun of this same command would post it again, whatever a line above says about running it again.
+      if [ "$_nwon" -lt "$_n" ]; then say "What you will say was posted, for $_won. Do not run this command again: claim $_not with kosmos claim $project $_not, without --say."
+      else say "What you will say was posted."; fi
+      # kosmos#10651: once it is posted, 0 for any refusal that is someone else's (the Yours line names them); a real
+      # failure keeps its status, read with the line above.
+      [ "$_worst" -ne 0 ] && exit "$_worst"
+      exit 0
+    fi
   elif [ "$_nwon" -gt 1 ]; then
     say "To answer them in one post, so each shows as answered: kosmos post --in-reply-to $_won $project <your answer>"
   fi

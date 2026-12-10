@@ -57,7 +57,9 @@ function guideText() {
     'Answer them in one post with `kosmos post --in-reply-to m12,m13,m14 <project>`, so each shows',
     'as answered. With `--say` every post is claimed first, and what you will say is posted once, only',
     'if at least one is yours. The exit status is 0 when every post is yours, 4 when the only ones',
-    'not claimed are someone else\'s, otherwise as for one post.',
+    'not claimed are someone else\'s, otherwise as for one post. Under `--say` with several posts, 4',
+    'means none was yours and nothing was posted; once it says what you will say was posted, never run',
+    'the same command again (it would post it twice): claim the rest without `--say`.',
   ].join('\n');
 }
 
