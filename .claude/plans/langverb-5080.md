@@ -27,7 +27,9 @@ read from the fallback without the `sure` flag alone.
 
 - A text command, not `--json`: the route is already JSON for a script that wants fields, and now carries `via`.
 - A read that is not sure is never said as the agents' language. personlanguage.tellAgent then only takes out a block
-  an earlier choice in Settings wrote, and the line says exactly that (review 1).
+  an earlier choice in Settings wrote, and only when Automatic was saved; the route's new `saved` says which, and the
+  line says "taken out" only then (reviews 1 and 2).
+- The override line comes before the could-not-read line, since read() checks the override first (review 2).
 - The AGENT_WORKFORCE_PERSON_LOCALE override comes before the choice in read(), so when Automatic's `via` is the
   override, the line names the override as the agents' language whatever the choice says (review 1).
 - Board token only, as `kosmos accounts`: the route's GET takes no agent token.

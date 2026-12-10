@@ -57,6 +57,7 @@ test('#5080: GET says Automatic with no file, and lists the three languages', as
   const r = await (await fetch(base + '/api/agent-language')).json();
   assert.equal(r.choice, 'auto');
   assert.equal(r.ok, true);
+  assert.equal(r.saved, false, '#5080 item 4: no choice file is not a saved choice');
   assert.deepEqual(r.options, [{ tag: 'en', name: 'English' }, { tag: 'es-419', name: 'Spanish (Latin America)' }, { tag: 'pt-BR', name: 'Portuguese (Brazil)' }]);
   assert.deepEqual(r.automatic, { tag: 'en-US', name: 'English', sure: false, via: 'fallback' }, 'Automatic is what this computer reads, said as not sure off a Mac');
 });
@@ -79,7 +80,9 @@ test('#5080: PUT saves and changes running agents at once; English takes the blo
     assert.equal(r.body.changed, 1);
     assert.equal(r.body.removed, 1, 'a removal was not reported apart, so the page would promise a switch that never comes');
     assert.equal(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8'), original, 'English did not take the block out');
-    assert.equal((await (await fetch(base + '/api/agent-language')).json()).choice, 'en');
+    const after = await (await fetch(base + '/api/agent-language')).json();
+    assert.equal(after.choice, 'en');
+    assert.equal(after.saved, true, '#5080 item 4: a saved choice is said as saved');
     // Review 1: back to Automatic on a computer the board cannot read (this one, Linux in the seam) also takes out the
     // block an earlier choice wrote, since the page then says English.
     await put({ choice: 'es-419' });

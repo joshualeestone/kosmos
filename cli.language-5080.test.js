@@ -75,7 +75,7 @@ function cli(port, args, extraEnv = {}) {
 const { answer } = require('./engine/languageline');
 const wincli = require('./tools/windows/kosmos-cli');
 const OPTIONS = [{ tag: 'en', name: 'English' }, { tag: 'es-419', name: 'Spanish (Latin America)' }, { tag: 'pt-BR', name: 'Portuguese (Brazil)' }];
-const body = (choice, automatic, ok = true) => ({ choice, ok, options: OPTIONS, automatic });
+const body = (choice, automatic, ok = true, saved = true) => ({ choice, ok, saved: ok && saved, options: OPTIONS, automatic });
 
 test('#5080 item 4: the words say the language, whether it was chosen or read, and from where', () => {
   assert.deepEqual(answer(200, body('auto', { tag: 'en-US', name: 'English', sure: true, via: 'windows-languages' })).lines,
@@ -86,12 +86,15 @@ test('#5080 item 4: the words say the language, whether it was chosen or read, a
   const fb = answer(200, body('auto', { tag: 'en-US', name: 'English', sure: false, via: 'fallback' })).lines.join('\n');
   assert.match(fb, /^Automatic could not be sure of this computer's language \(it found English in this computer's locale setting, a fallback\), so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English\.$/);
   assert.doesNotMatch(fb, /Agents write to you in/, 'a fallback was said as the agents\' language');
+  // No choice ever saved: tellAgent takes nothing out, so nothing is said to be taken out.
+  assert.match(answer(200, body('auto', { tag: 'en-US', name: 'English', sure: false, via: 'fallback' }, true, false)).lines[0],
+    /a fallback\), so nothing changes: each agent keeps the language it has\.$/);
   assert.deepEqual(answer(200, body('pt-BR', { tag: 'en-US', name: 'English', sure: true, via: 'mac-languages' })).lines,
     ['Agents write to you in Portuguese (Brazil), chosen in Settings.', 'Automatic would be English, from this computer\'s language list (macOS).']);
   assert.match(answer(200, body(null, null, false)).lines[0], /could not be read, so nothing changes/);
   // The override comes before the choice (personlanguage.read), so a chosen language is not said to be the agents'.
-  for (const choice of ['auto', 'pt-BR']) {
-    assert.deepEqual(answer(200, body(choice, { tag: 'es', name: 'Spanish', sure: true, via: 'override' })).lines,
+  for (const [choice, ok] of [['auto', true], ['pt-BR', true], [null, false]]) {
+    assert.deepEqual(answer(200, body(choice, { tag: 'es', name: 'Spanish', sure: true, via: 'override' }, ok)).lines,
       ['Agents write to you in Spanish, set by the AGENT_WORKFORCE_PERSON_LOCALE setting, which comes before the choice in Settings.'], choice);
   }
   assert.match(answer(200, body('auto', { tag: 'en', name: 'English', sure: true, via: 'something-new' })).lines[0], /from a source Kosmos did not name\.$/, 'an unknown source was printed raw');
