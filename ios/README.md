@@ -312,7 +312,10 @@ paged as exactly as posts. A cursor that names no row of the room is a 400 with 
 not read just now is a 503, never an empty page. A post is
 dated when its send starts and written when delivery ends, so it can land after a page was read: re-read the newest
 page and merge by each row's `key` (its exact place, the cursor's own form, which Kosmos lines carry too), rather than
-trusting a page read once. A `replyTo`, a claim or an `unanswered` entry can name a post on an older page: that post is
+trusting a page read once. That page carries every row from its first row's time on (every live row when
+`olderCount` is 0), so a row shown inside that span that it no longer carries was deleted or is now hidden, and the
+phone takes it out (`Board.withoutGone`, kosmos#10664); rows in the first row's own second, older rows and rows with no
+time stay. A `replyTo`, a claim or an `unanswered` entry can name a post on an older page: that post is
 not gone, it is not loaded yet. An empty `cursor` is the newest page. Without `n` the route is what the computer's board reads:
 the whole room.
 
