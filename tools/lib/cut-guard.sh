@@ -899,6 +899,9 @@ _kosmos_queue_rank_legacy() {
 _kosmos_suite_waiters_ahead() {
   local dir f pid mine_ts mine_pid ts cls rank mine_rank mine_cls now legacy=0 seen="" lines first_canary=""
   dir="$(_kosmos_marker_dir)"; [ -d "$dir" ] || return 0
+  # kosmos#10628: the announced run has no waiter ahead of it. The waiters an announcement holds keep their places, and
+  # counted as ahead they would hold the announced run in turn until its bound ran out (review 1 reproduced it).
+  if command -v _kosmos_is_announced_run >/dev/null 2>&1 && _kosmos_is_announced_run; then return 0; fi
   # A caller that already read this run's queue time passes it (the bound, review 23), so there is no gap between a
   # check that the marker exists and this read; otherwise it is read here.
   if [ $# -ge 2 ]; then mine_ts="$1"; mine_pid="$2"
@@ -1453,11 +1456,13 @@ kosmos_refuse_if_prepush_build_live() {
 }
 
 # kosmos#10628: an announced cut or promote holds the queue. `queued-heavy.sh --announce "<label>"` writes
-# <marker dir>/release-announce: line 1 the label, line 2 the epoch it was made, line 3 the epoch it expires, line 4 the
-# announcer's process start. While it is live (line 3 is a number later than now), every ordinary run reads the box as
-# not clear and keeps its place in the queue; it starts once the announcement is ended (--announce-end) or expires. The
-# announced run's own processes are not held: they carry KOSMOS_ANNOUNCED_RUN set to the same label (inherited, so the
-# promote's own queued gate goes). An older lib has no such check and does not hold.
+# <marker dir>/release-announce: line 1 the label, line 2 the epoch it was made, line 3 the epoch it expires. While it is
+# live (line 3 is a number later than now), every ordinary run reads the box as not clear and keeps its place in the
+# queue; it starts once the announcement is ended (--announce-end) or expires, unless its own wait bound runs out first.
+# Not held: the announced run's own processes, which carry KOSMOS_ANNOUNCED_RUN set to the same label (inherited, so the
+# promote's own queued gate goes), and a run that holds the live machine claim (a cut's own steps). The announced run
+# also has no waiter ahead of it (_kosmos_suite_waiters_ahead), so the runs it holds cannot hold it in turn. An older
+# lib has no such check and does not hold.
 _kosmos_release_announce_file() { printf '%s/release-announce' "$(_kosmos_marker_dir)"; }
 # _kosmos_release_announce_live: prints "<expiry epoch> <label>" when a live announcement exists; returns 1 otherwise
 # (none, unreadable, malformed, or expired).
@@ -1472,13 +1477,21 @@ _kosmos_release_announce_live() {
   [ "$exp" -gt "$now" ] || return 1
   printf '%s %s\n' "$exp" "$label"
 }
+# _kosmos_is_announced_run: 0 when an announcement is live and this process carries its label in KOSMOS_ANNOUNCED_RUN.
+_kosmos_is_announced_run() {
+  local live
+  [ -n "${KOSMOS_ANNOUNCED_RUN:-}" ] || return 1
+  live="$(_kosmos_release_announce_live)" || return 1
+  [ "${live#* }" = "$KOSMOS_ANNOUNCED_RUN" ]
+}
 kosmos_refuse_if_release_announced() {
   local what="${1:-this run}" live exp label now left
   live="$(_kosmos_release_announce_live)" || return 0
   exp="${live%% *}"; label="${live#* }"
   [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$label" ] && return 0
+  kosmos_holds_machine_claim 2>/dev/null && return 0   # a cut's own steps (it holds the claim) are not held
   now="$(_kosmos_now_epoch)"; left=$(( (exp - now + 59) / 60 ))
-  echo "\"$label\" is announced on this machine (kosmos#10628), so $what waits behind it and keeps its place; it starts when that is ended (queued-heavy.sh --announce-end \"$label\") or in ${left} min at most, when the announcement expires." >&2
+  echo "\"$label\" is announced on this machine (kosmos#10628), so $what waits behind it and keeps its place; it starts when the owner of \"$label\" ends the announcement, or when it expires in ${left} min, if this run's own wait bound has not run out first." >&2
   return 1
 }
 
