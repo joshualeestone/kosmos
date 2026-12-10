@@ -1,6 +1,7 @@
 # bridge-8046: the page bridge on the coordinator's origin (kosmos#10663, part of #8046)
 
-Side branch off android-shell-8046 (dc8aaab729), side PR into android-shell-8046, merged by Liu Kang (m9428).
+Side branch off android-shell-8046 (dc8aaab729; rebased onto 43200968f7 once shellfix-8046 merged as #10669), side PR
+into android-shell-8046, merged by Liu Kang (m9428).
 
 ## Finished when
 - The Kosmos+ pages inside the app (board Settings > View account, sign-up) know they are inside a Kosmos app: no
