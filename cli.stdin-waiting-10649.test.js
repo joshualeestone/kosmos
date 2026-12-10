@@ -81,6 +81,7 @@ for (const v of VERBS) {
     assert.ok(r.hintAt >= 2500 && r.hintAt < 5500, 'the waiting line came at ' + r.hintAt + ' ms');
     assert.equal((r.err.match(new RegExp(HINT.source, 'g')) || []).length, 1, 'said once');
     assert.match(r.both, new RegExp('Nothing was ' + v.verbed + ': nothing arrived on stdin for 6 seconds'));
+    assert.match(r.both, /If a command writes it slowly, save its output to a file first/, 'review 3: a slow producer is told what to do');
     assert.doesNotMatch(r.both, /Kosmos is not running/, 'it reached the send: ' + r.both);
     assert.ok(r.ms >= 5500 && r.ms < 15000, 'it gave up at ' + r.ms + ' ms');
   });
@@ -145,7 +146,8 @@ test('kosmos#10649 Windows CONTROL: text that came at once, or a short read, nev
 
 test('kosmos#10649 Windows: readPipedMessage passes the waiting line, and main hands it through', () => {
   const src = fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8');
-  assert.match(src, /ctx\.readStdin\(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES,\s*\(\) => ctx\.err\('Waiting for the message text on stdin/);
+  assert.match(src, /ctx\.readStdin\(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES,\s*verb === 'written'/);
+  assert.match(src, /verb === 'written' \? undefined : \(\) => ctx\.err\('Waiting for the message text on stdin/, 'review 3: notice (jobs) has no line on Windows either');
   assert.match(src, /readStdin: o\.readStdin \|\| \(\(quietMs, maxBytes, onWaiting\) => readStandardInput\(undefined, quietMs, maxBytes, onWaiting\)\)/);
 });
 
