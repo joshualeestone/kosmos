@@ -50,3 +50,9 @@ only Object.create contexts are postSaid and the per-post one), and the suffix s
 already do; accepted, the words and exits agree. (2) tests added: a real failure beside a refusal exits with the failure,
 not 4; --say with every post won (one "already yours") says posted and exits 0. (3) uppercase M12: the server takes
 only /^m\d+$/ (server.js), so one post refuses it too; no change. Both test files 19 of 19.
+
+#### Iteration 3 (CI)
+PR CI: cli.exit-code-mapping-3628 refused cli.claim-many-10651's spawn site. The harness checked `typeof code`, and the
+guard requires the `.code !== 'number'` form leading into a reject; copied from claimsay-9937 I had shortened its
+`got.code`. Restored `got.code`. Locally the guard and the file 16 of 16; the 34 test files that scan the tree
+(readdirSync or git ls-files) all pass from the repo root (68 and 249 tests). No behaviour changed.
