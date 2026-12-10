@@ -109,6 +109,8 @@ classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:11"
 # kosmos#8959 slice D1a: AutomationUITests, Settings' Automation row opening the native screen, a switch saved, and the
 #   Recommender's guards under the page's heading (1 check; no chat list, so this lazy-arm run only). Its own line, as above.
 classes="$classes AutomationUITests:1"
+# kosmos#10691: ReviewAskUITests, the App Store rating ask on the 5th open and not the 4th (2 checks; no chat list, so this lazy-arm run only). Its own line, as above.
+classes="$classes ReviewAskUITests:2"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
 # and held in the project's needs notice (3 checks; the projects and Tasks tabs and one room, no chat list, so this
 # lazy-arm run only).

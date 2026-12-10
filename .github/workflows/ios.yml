@@ -388,6 +388,13 @@ jobs:
           ios/LogicTests/run-hop.sh | tee "$RUNNER_TEMP/hop.log"
           grep -q '^VERDICT: PASS' "$RUNNER_TEMP/hop.log"
 
+      # kosmos#10691: the App Store rating ask on the 5th open (its rules, ReviewAskLogic.swift).
+      - name: Review ask logic tests
+        run: |
+          set -o pipefail
+          ios/LogicTests/run-review.sh | tee "$RUNNER_TEMP/review.log"
+          grep -q '^VERDICT: PASS' "$RUNNER_TEMP/review.log"
+
       # kosmos#7954: the board's Sweep loader (eight dots on a ring) on the first-connect wait, against the board's numbers.
       # kosmos#7945: it also checks the launch screen (the same ring) against the palette, that its PNGs are current, and
       # that the wait centres its ring on the screen where the launch screen draws it.
