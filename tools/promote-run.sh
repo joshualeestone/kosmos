@@ -32,9 +32,10 @@
 #
 # While its gates run it holds this machine's heavy-run queue behind "promote <V>" (kosmos#10628): ordinary runs keep
 # their places and start after it (tools/queued-heavy.sh --where "<label>" shows a run's place). It ends that on every
-# way out bash sees. A kill -9 or a reboot leaves it until it expires (50 min); end it by hand with
-# tools/queued-heavy.sh --announce-end "promote <V>". A different label already announced here stops the run before the
-# gates (they would wait behind it), unless this run carries that label in KOSMOS_ANNOUNCED_RUN.
+# way out bash sees. A kill -9 or a reboot leaves it until it expires (50 min); the next promote run ends a leftover of
+# its own (any version) first, or end it by hand with tools/queued-heavy.sh --announce-end "promote <V>". The same label
+# announced by hand first is used and left for whoever announced it to end. A different label announced here stops
+# the run before the gates (they would wait behind it), unless this run carries that label in KOSMOS_ANNOUNCED_RUN.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -95,19 +96,25 @@ verdict() { VERDICT=1; echo "$1"; }
 # 3.2 dies on a TERM at once, while promote-channel.sh and its gates may run on; the trap then ends the hold under them.
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
-# Review 2: a file that says THIS wrapper made the announcement, so a rerun after a kill -9 or a reboot recognises
-# its own leftover (and ends it) instead of reading it as a person's and leaving the queue held.
-OWNMARK="$HOME/.cache/kosmos-promote-run/announced-$V"
+# Review 2/3: a file per version that says THIS wrapper made that announcement, holding the epoch it was made, so a
+# later run after a kill -9 or a reboot recognises its own leftover (and ends it) instead of reading it as a person's.
+# A marker older than the announcement can live (50 min, plus 5) is stale: its announcement has lapsed, so a live
+# one under that label now is somebody else's. The marker goes only when the announcement is known to be gone.
+MDIR="$HOME/.cache/kosmos-promote-run"; OWNMARK="$MDIR/announced-$V"
+own_fresh() {   # $1 = a marker file
+  local t; t="$(head -n 1 "$1" 2>/dev/null)"
+  case "$t" in ''|*[!0-9]*) return 1 ;; esac
+  [ $(( $(date +%s) - t )) -lt 3300 ]
+}
 end_announce() {
   [ "$ANNOUNCED" = 1 ] || return 0
   ANNOUNCED=0
   local out rc
   out="$(bash "$QUEUE" --announce-end "$ANN" 2>&1)"; rc=$?
-  rm -f "$OWNMARK" 2>/dev/null
   case "$rc:$out" in
-    0:*) printf '%s\n' "$out" ;;
-    1:*"no live announcement"*) echo "promote-run: the queue announcement \"$ANN\" had already lapsed; nothing to end" ;;
-    *) printf '%s\n' "$out"; echo "promote-run: could not end the queue announcement \"$ANN\" (it expires on its own); end it with tools/queued-heavy.sh --announce-end \"$ANN\"" ;;
+    0:*) rm -f "$OWNMARK" 2>/dev/null; printf '%s\n' "$out" ;;
+    1:*"no live announcement"*) rm -f "$OWNMARK" 2>/dev/null; echo "promote-run: the queue announcement \"$ANN\" had already lapsed; nothing to end" ;;
+    *) printf '%s\n' "$out"; echo "promote-run: could not end the queue announcement \"$ANN\" (it expires on its own; the next promote run ends it); end it with tools/queued-heavy.sh --announce-end \"$ANN\"" ;;
   esac
 }
 trap '_rc=$?; end_announce >&2; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
@@ -194,20 +201,30 @@ else
   # kosmos#10628: hold the queue for the gates, for queued-heavy.sh's default 50 min (under relay CI's 60-min job limit;
   # once the agent-spawn gate holds the machine claim, the claim keeps other runs out whatever the announcement does).
   if [ -f "$QUEUE" ]; then
-    ann_out="$(bash "$QUEUE" --announce "$ANN" 2>&1)"; ann_rc=$?
-    [ -z "$ann_out" ] || printf '%s\n' "$ann_out"
+    announce_once() {
+      ann_out="$(bash "$QUEUE" --announce "$ANN" 2>&1)"; ann_rc=$?
+      [ -z "$ann_out" ] || printf '%s\n' "$ann_out"
+      live="$(printf '%s\n' "$ann_out" | sed -n 's/.*NOT announced: "\(.*\)" is announced until.*/\1/p' | head -n 1)"
+    }
+    announce_once
+    # Another live label that an earlier run of this script left (a kill -9 or a reboot, another version): end it, once.
+    old_v="${live#promote }"
+    if [ "$ann_rc" = 6 ] && [ "$live" != "$old_v" ] && [ "$live" != "$ANN" ] \
+       && case "$old_v" in *[!0-9A-Za-z.-]*|'') false ;; *) true ;; esac && own_fresh "$MDIR/announced-$old_v"; then
+      echo "promote-run: \"$live\" was left by an earlier run of this script; ending it first"
+      if bash "$QUEUE" --announce-end "$live" 2>&1; then rm -f "$MDIR/announced-$old_v" 2>/dev/null; announce_once; fi
+    fi
     if [ "$ann_rc" = 0 ]; then
       export KOSMOS_ANNOUNCED_RUN="$ANN"
       case "$ann_out" in
         *"(extended)"*)
-          if [ -f "$OWNMARK" ]; then ANNOUNCED=1; echo "promote-run: \"$ANN\" was left by an earlier run of this script; this run ends it"
-          else echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end"; fi ;;
+          if own_fresh "$OWNMARK"; then ANNOUNCED=1; echo "promote-run: \"$ANN\" was left by an earlier run of this script; this run ends it"
+          else rm -f "$OWNMARK" 2>/dev/null; echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end"; fi ;;
         *) ANNOUNCED=1 ;;
       esac
-      [ "$ANNOUNCED" = 1 ] && { mkdir -p "${OWNMARK%/*}" 2>/dev/null; : > "$OWNMARK" 2>/dev/null; }
+      [ "$ANNOUNCED" = 1 ] && { mkdir -p "$MDIR" 2>/dev/null; date +%s > "$OWNMARK" 2>/dev/null; }
     elif [ "$ann_rc" = 6 ]; then
       # Another label is live: the gates' queued steps would wait behind it, unless this run carries that label.
-      live="$(printf '%s\n' "$ann_out" | sed -n 's/.*NOT announced: "\(.*\)" is announced until.*/\1/p' | head -n 1)"
       [ -n "$live" ] && [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$live" ] \
         || stop "\"${live:-another run}\" is announced on this machine (tools/queued-heavy.sh), so the gates would wait behind it. End it (tools/queued-heavy.sh --announce-end \"${live:-<its label>}\") or, if this promote is that run, start it with KOSMOS_ANNOUNCED_RUN=\"${live:-<its label>}\""
       echo "promote-run: \"$live\" is announced here and this run carries it; the gates run under it"

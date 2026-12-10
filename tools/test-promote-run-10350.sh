@@ -320,6 +320,27 @@ for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
 [ -e "$AFILE" ] && [ -e "$HOME/.cache/kosmos-promote-run/announced-$V" ] && pass "announce: a kill -9 leaves the announcement and this script's marker" || bad "announce k9: nothing left to recover (file $( [ -e "$AFILE" ] && echo live || echo gone))"
 go
 [ "$rc" = 0 ] && has "$out" "was left by an earlier run of this script; this run ends it" && [ ! -e "$AFILE" ] && [ ! -e "$HOME/.cache/kosmos-promote-run/announced-$V" ] && pass "announce: the rerun recognises its own leftover and ends it" || bad "announce k9 rerun: rc $rc, file $( [ -e "$AFILE" ] && echo left || echo gone): $out"
+# Review 3: a STALE marker (older than an announcement can live) next to a person's same-label announcement: theirs.
+MK="$HOME/.cache/kosmos-promote-run"
+newsite ann-stale; export STUB_MODE=hold
+bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; echo 1000 > "$MK/announced-$V"; go
+[ "$rc" = 20 ] && has "$out" "left for whoever announced it to end" && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && [ ! -e "$MK/announced-$V" ] && pass "announce: a stale own marker does not claim a person's announcement (left live, marker dropped)" || bad "announce stale: rc $rc: $out"
+bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1
+# A leftover of ANOTHER version this script made (fresh marker): ended first, then this promote announces and runs.
+newsite ann-otherv; export STUB_MODE=pass
+bash "$HERE/queued-heavy.sh" --announce "promote 9.9.8" >/dev/null 2>&1; date +%s > "$MK/announced-9.9.8"; go
+[ "$rc" = 0 ] && has "$out" "\"promote 9.9.8\" was left by an earlier run of this script; ending it first" && [ "$(cat "$STUB_ANN")" = "ann=promote $V live=promote $V" ] && [ ! -e "$AFILE" ] && [ ! -e "$MK/announced-9.9.8" ] && pass "announce: another version's own leftover is ended first; the gates run under this one" || bad "announce other version: rc $rc, gates saw '$(cat "$STUB_ANN")': $out"
+# The same with a STALE marker for it: not ours to end, so the run stops before the gates.
+newsite ann-otherv-stale; export STUB_MODE=pass
+bash "$HERE/queued-heavy.sh" --announce "promote 9.9.8" >/dev/null 2>&1; echo 1000 > "$MK/announced-9.9.8"; go
+[ "$rc" = 22 ] && has "$last" "\"promote 9.9.8\" is announced on this machine" && [ "$(sed -n 1p "$AFILE")" = "promote 9.9.8" ] && pass "announce: another version with a stale marker is not ended; stopped before the gates" || bad "announce other version stale: rc $rc, last '$last'"
+bash "$HERE/queued-heavy.sh" --announce-end "promote 9.9.8" >/dev/null 2>&1; rm -f "$MK/announced-9.9.8"
+# An end that fails (exit 5) keeps the marker, so the next run still knows the leftover is its own.
+newsite ann-endfail; export STUB_MODE=hold
+printf '#!/usr/bin/env bash\ncase "$1" in --announce) echo "QUEUED-HEAVY announced"; exit 0 ;; *) echo "QUEUED-HEAVY NOT ended: lock held"; exit 5 ;; esac\n' > "$SD/queue-endfail.sh"
+KOSMOS_PROMOTE_RUN_QUEUE="$SD/queue-endfail.sh" go
+[ "$rc" = 20 ] && has "$out" "could not end the queue announcement" && [ -s "$MK/announced-$V" ] && pass "announce: a failed end keeps this script's marker" || bad "announce endfail: rc $rc, marker $( [ -e "$MK/announced-$V" ] && echo kept || echo gone): $out"
+rm -f "$MK/announced-$V"
 
 [ "$fail" = 0 ] && echo "test-promote-run-10350: all passed" || echo "test-promote-run-10350: FAILED"
 exit "$fail"

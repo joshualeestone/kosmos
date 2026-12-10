@@ -49,3 +49,8 @@ a failed announce is said; a TERM during the gates ends it through the trap.
   rerun after a kill -9 or a reboot recognises its own leftover and ends it (a person's same-label announcement has no
   marker and is still left alone). An end that finds the announcement already lapsed says so plainly. The kill arms
   run quietly. Accepted, as stated in Decisions: gates past 50 min before the claim is taken are not covered.
+- Iteration 3: the marker holds the epoch it was made and counts only while its announcement could still be live
+  (55 min); a stale one is dropped, so a person's same-label announcement made later is never ended by this script.
+  The marker goes only when the end succeeded or found the announcement lapsed. A live "promote <X>" that this script
+  left (fresh marker for X, another version) is ended first and the announce tried once more, so a kill -9 of one
+  promote does not stop the next. Mutants for all three are red.
