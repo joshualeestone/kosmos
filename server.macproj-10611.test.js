@@ -165,3 +165,16 @@ test('#10611: a listed push is forgotten after 10 minutes', async () => {
   t += 2 * 60 * 1000;
   assert.deepEqual((await poll()).macNotices, [], 'gone at 11');
 });
+
+/* kosmos#10618 slice 2 review 2: a demo or test install (#7448) never reaches a phone, and this computer's own list is
+   still filled, since it never leaves the computer and the Mac app shows that same board. */
+test('#10618 slice 2: a demo or test install lists for the Mac and sends the phone nothing', async () => {
+  const before = process.env.KOSMOS_NO_PHONE_NOTICES;
+  process.env.KOSMOS_NO_PHONE_NOTICES = '1';
+  try {
+    assert.equal(phonenotify.noPush(), true, 'CONTROL: the install is marked');
+    assert.equal(needsYou(), false, 'a demo install returned true');
+    assert.equal(sent.length, 0, 'a demo install sent the phone something');
+    assert.deepEqual((await poll()).macNotices.map((x) => x.kind), ['needs_you'], 'the Mac was not told on a demo install');
+  } finally { if (before === undefined) delete process.env.KOSMOS_NO_PHONE_NOTICES; else process.env.KOSMOS_NO_PHONE_NOTICES = before; }
+});

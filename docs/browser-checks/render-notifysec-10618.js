@@ -172,14 +172,17 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
       return { shown: !!box && !box.hidden && r.width > 0 && r.height > 0,
         heads: [...sec.querySelectorAll('h3.dlab')].map((h) => h.textContent).filter((h, i, all) => {
           const el = [...sec.querySelectorAll('h3.dlab')][i].closest('section.dbox'); return el && !el.hidden; }),
+        where: (document.getElementById('nk-where') || {}).textContent,
         replied: (document.getElementById('pn-kind-replied') || {}).textContent, inPhoneBox: !!document.querySelector('#phone-notify #phone-notify-kinds') };
     });
     for (const [size, viewport] of SIZES) {
       const o = await open(THREE, viewport, 'light', macApp);
       await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
       const g = await look(o.page);
-      check(`${size}: in the Mac app with phone notifications off, What Kosmos notifies you about shows, second, with each switch as the board holds it`,
-        g.shown && g.heads[0] === 'Notifications on this computer' && g.heads[1] === 'What Kosmos notifies you about' && g.replied === 'Off' && !g.inPhoneBox && o.errs.length === 0,
+      check(`${size}: in the Mac app with phone notifications off, What Kosmos notifies you about shows, second, with each switch as the board holds it (an older app: phone sentence)`,
+        g.shown && g.heads[0] === 'Notifications on this computer' && g.heads[1] === 'What Kosmos notifies you about' && g.replied === 'Off' && !g.inPhoneBox && o.errs.length === 0
+        // An app from before notices (badge bridge only) cannot show them, so the box says only the phone's (review 2).
+        && g.where === 'These choices apply to what Kosmos sends your phone.',
         JSON.stringify({ ...g, errs: o.errs }));
       await o.ctx.close();
     }
@@ -194,7 +197,7 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
           if (req.method() === 'PUT') { const b = JSON.parse(req.postData() || '{}'); puts.push(b); kinds[b.kind] = b.on; }
           return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, on: false, connected: false, kinds, offByChoice: true, defaultBecause: null }) });
         });
-        await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} } } }; });
+        await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} }, kosmosNotify: { postMessage() {} } } }; });
       });
       await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
       await o.page.click('#pn-kind-replied').catch(() => {});
