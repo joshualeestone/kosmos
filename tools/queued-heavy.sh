@@ -19,8 +19,8 @@
 # #4977: this file in the repo (tools/queued-heavy.sh) is the reviewed source; tools/test-queued-heavy-4977.sh pins it
 # in CI. The copy agents run, ~/.cache/claude-handoffs/queued-heavy.sh, is installed separately; since #10676 it
 # replaces itself with origin/main's when it joins (_qh_self_update below says when). heavy-gate.sh's BUSY hint names
-# that installed copy when it AND its lib exist, and a repo copy otherwise (#5446). That hint does not check that the lib is new enough (this script's own #5923 check below does),
-# and the installed copy is not reviewed here.
+# that installed copy when it AND its lib exist, and a repo copy otherwise (#5446). That hint does not check that the
+# lib is new enough (this script's own #5923 check below does), and the installed copy is not reviewed here.
 # TO CHANGE THE INSTALLED COPY: write the new version beside it and mv it over. Never edit it in place: waiters are
 # running it, and bash reads a script by byte offset, so an in-place edit kills them.
 set -u
@@ -649,14 +649,10 @@ _qh_self_update() {
   ib="$($g hash-object --no-filters -- "$inst" 2>/dev/null)" || return 0
   [ "$ib" = "$mb" ] && return 0   # already origin/main's: the common case, said nowhere
   said="$HOME/.cache/claude-handoffs/.queued-heavy-update-said"
-  if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb" ]; then
-    said_t="$(perl -e 'print time - (stat shift)[9]' "$said" 2>/dev/null)"
-    [ -n "$said_t" ] && [ "$said_t" -lt 600 ] && return 0   # this pair was refused under 10 min ago: not again yet
-  fi
   if ! $g diff --quiet "$main" -- tools/lib/cut-guard.sh tools/lib/process-fixture.sh >/dev/null 2>&1; then
     why="its lib $LIB_CHECKOUT does not have origin/main's queue files"
   elif [ -L "$inst" ]; then why="it is a link"
-  elif ! $g log --no-abbrev --raw --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
+  elif ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
     why="its content (blob ${ib:0:9}) is no version origin/main ever had, so it was installed from elsewhere on purpose"
   fi
   if [ -z "$why" ]; then
@@ -665,10 +661,13 @@ _qh_self_update() {
     elif [ "$($g hash-object --no-filters -- "$tmp" 2>/dev/null)" != "$mb" ]; then why="the copy written was not origin/main's"
     elif ! bash -n "$tmp" 2>/dev/null; then why="origin/main's copy does not parse (bash -n)"
     else
-      mode="$(stat -f %Lp "$inst" 2>/dev/null || stat -c %a "$inst" 2>/dev/null)"
-      chmod "${mode:-555}" "$tmp" 2>/dev/null
+      mode="$(perl -e 'printf "%o", (stat shift)[2] & 07777' "$inst" 2>/dev/null)"
+      case "$mode" in ''|*[!0-7]*) mode="$(stat -c %a "$inst" 2>/dev/null)" ;; esac   # GNU first: BSD refuses -c
+      case "$mode" in ''|*[!0-7]*) mode="$(stat -f %Lp "$inst" 2>/dev/null)" ;; esac
       # The old copy is kept as .bak through a new file and mv, because cp cannot write over a read-only .bak.
-      if ! { cp -p "$inst" "$bk" && mv -f "$bk" "$inst.bak"; } 2>/dev/null; then why="could not keep the old copy as $inst.bak"
+      if case "$mode" in ''|*[!0-7]*) true ;; *) false ;; esac; then why="could not read its file mode"
+      elif ! chmod "$mode" "$tmp" 2>/dev/null; then why="could not set mode $mode on $tmp"
+      elif ! { cp -p "$inst" "$bk" && mv -f "$bk" "$inst.bak"; } 2>/dev/null; then why="could not keep the old copy as $inst.bak"
       elif ! mv -f "$tmp" "$inst" 2>/dev/null; then why="mv over it failed"
       else
         rm -f "$said"
@@ -677,6 +676,11 @@ _qh_self_update() {
       fi
     fi
     rm -f "$tmp" "$bk"
+  fi
+  # Every join tries again; only the line is limited, to once per 10 min for the same pair of versions.
+  if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb" ]; then
+    said_t="$(perl -e 'print time - (stat shift)[9]' "$said" 2>/dev/null)"
+    [ -n "$said_t" ] && [ "$said_t" -lt 600 ] && return 0
   fi
   printf '%s\n' "$ib $mb" > "$said" 2>/dev/null
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst DIFFERS from origin/main ${main:0:9}; not updated ($why) (#10676)"
