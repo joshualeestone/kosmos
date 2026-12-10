@@ -60,7 +60,7 @@ const BASELINE = {
   "engine/groklimits.js": 1,
   "engine/instructions.js": 2,
   "engine/invitestep.js": 1,
-  "engine/kosmos-report-hook.js": 9,   // kosmos#9422: the lost turn-end mark, a one-line best-effort note in the throttle folder (a torn one is read as text and deleted); kosmos#9601: the missed-greeting mark, read only for whether it exists; kosmos#10422: the reporting-off mark, holding a session id (a torn one reads as no id, and that session is simply told)
+  "engine/kosmos-report-hook.js": 10,   // kosmos#9422: the lost turn-end mark, a one-line best-effort note in the throttle folder (a torn one is read as text and deleted); kosmos#9601: the missed-greeting mark, read only for whether it exists; kosmos#10422: the reporting-off mark, holding a session id (a torn one reads as no id, and that session is simply told) kosmos#10627: line 3 of the reporting-off mark, written to a temp beside it and renamed over it (a torn one reads as no session, so the card keeps Not reporting).
   "engine/kosmos-statusline.js": 1,
   "engine/linuxboard.js": 5,   // kosmos#8786: the Cloud nightly service and timer unit files, written as the pause check's are
   "engine/linuxjob.js": 1,
