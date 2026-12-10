@@ -392,8 +392,7 @@ fi
 # origin/main's:
 # commit distance is the wrong measure (2,058 commits behind and both files unchanged). origin/main is read from the
 # checkout's own refs. The DEFAULT checkout's origin/main is fetched first (#10628): on Mortals nothing else fetches that
-# checkout, and it sat at 12-01 while main moved on. The fetch is bounded (30 s, perl alarm), never prompts for a
-# password, and a failed one is said and changes nothing else: the check goes on with the origin/main it already has.
+# checkout, and it sat at 12-01 while main moved on. _qh_lib_fetch below says how it is bounded and what it covers.
 # Only the DEFAULT checkout (QUEUED_HEAVY_LIB unset, no #5446 fallback) is ever moved, and only when moving it cannot
 # put two lib generations in one queue (#4977): detached and clean, no other queued-heavy.sh process (waiter or
 # holder), and no queue marker (suitewait.*, a machine claim, a side claim). A stale marker only blocks the move; the
@@ -421,19 +420,48 @@ QH_NEED_BASE="kosmos_wait_until_clear kosmos_mark_suite_waiting kosmos_unmark_su
 # GIT_CEILING_DIRECTORIES: git must never walk up out of the lib folder to an enclosing repo (a lib that lost its .git,
 # or whose .git is not a repo, would otherwise be read, and moved, as some other checkout). Built from the RESOLVED path,
 # because git compares the ceiling with the physical one: a symlinked lib path would otherwise not stop it.
-_qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P || printf '%s' "$LIB_CHECKOUT")")" git -C "$LIB_CHECKOUT" "$@"; }
-# #10628: bring the default checkout's origin/main up to date. Only origin's main branch, no tags. No prompt: with no
-# terminal, git or a credential helper would wait for an answer nobody can give, inside the lock every joiner waits on.
+_qh_libceil() { dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P || printf '%s' "$LIB_CHECKOUT")"; }   # also the fetch's
+_qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(_qh_libceil)" git -C "$LIB_CHECKOUT" "$@"; }
+# #10628: bring the default checkout's origin/main up to date: origin's main branch only, no tags, no gc or maintenance
+# started on a repo other agents share. It runs inside the lock every joiner waits on, so:
+# - at most once per 10 min (a FETCH_HEAD younger than that skips it, whoever fetched);
+# - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
+#   (git-remote-https, ssh), whose output goes to a file, not a pipe, so nothing left behind can hold this script;
+# - git's own prompts are off (GIT_TERMINAL_PROMPT=0, credential.interactive=never, stdin /dev/null), and ssh runs
+#   with BatchMode when nothing else sets how git runs ssh. Not covered: a credential helper that opens a window
+#   (the macOS keychain asking to unlock) is not stopped; the bound ends the wait, and the window stays open.
+# A failure is said in one line and changes nothing else: the check goes on with the origin/main it already has.
 _qh_lib_fetch() {
-  local secs=30 out
-  [ -n "${QH_TEST_FETCH_SECS:-}" ] && secs="$QH_TEST_FETCH_SECS"
+  local secs=30 out="" log fh age rc
+  case "${QH_TEST_FETCH_SECS:-}" in ''|*[!0-9]*|0) : ;; *) secs="$QH_TEST_FETCH_SECS" ;; esac
   command -v perl >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: perl is missing, so origin/main is not fetched (#10628)"; return 0; }
   _qh_libgit remote get-url origin >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
-  out="$(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never perl -e 'alarm shift; exec @ARGV or exit 127' "$secs" \
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES="$(dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P || printf '%s' "$LIB_CHECKOUT")")" \
-    git -C "$LIB_CHECKOUT" -c credential.interactive=never fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main 2>&1 < /dev/null)" || {
-    out="$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"
-    echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not fetch origin/main within ${secs} s${out:+ ($out)}; comparing with the origin/main it already has (#10628)"; }
+  fh="$(_qh_libgit rev-parse --path-format=absolute --git-path FETCH_HEAD 2>/dev/null)"
+  if [ -n "$fh" ] && [ -f "$fh" ]; then
+    age="$(perl -e 'my @s = stat shift; print @s ? time - $s[9] : 999999' "$fh" 2>/dev/null)"
+    case "$age" in ''|*[!0-9]*) : ;; *) [ "$age" -lt 600 ] && return 0 ;; esac
+  fi
+  log="$(mktemp "${TMPDIR:-/tmp}/queued-heavy-fetch.XXXXXX" 2>/dev/null)" || log=/dev/null
+  local ssh_env=()
+  [ -z "${GIT_SSH_COMMAND:-}" ] && [ -z "${GIT_SSH:-}" ] && [ -z "$(_qh_libgit config --get core.sshCommand 2>/dev/null)" ] \
+    && ssh_env=(GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15")
+  GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never perl -e '
+    my $s = shift; my $pid = fork; defined $pid or exit 126;
+    if (!$pid) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    setpgrp($pid, $pid);
+    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { kill "KILL", -$pid; exit 130 };   # its group would outlive this script
+    $SIG{ALRM} = sub { kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid; waitpid($pid, 0); exit 124 };
+    alarm $s; waitpid($pid, 0); alarm 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$secs" \
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES="$(_qh_libceil)" ${ssh_env[@]+"${ssh_env[@]}"} \
+    git -C "$LIB_CHECKOUT" -c credential.interactive=never -c maintenance.auto=false -c gc.auto=0 \
+    fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main < /dev/null > "$log" 2>&1
+  rc=$?
+  if [ "$rc" != 0 ]; then
+    [ "$log" = /dev/null ] || out="$(tr '\n' ' ' < "$log" | cut -c1-160)"
+    if [ "$rc" = 124 ]; then out="cut off at the ${secs} s bound${out:+; $out}"; else out="git exit $rc${out:+; $out}"; fi
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not fetch origin/main ($out); comparing with the origin/main it already has (#10628)"
+  fi
+  [ "$log" = /dev/null ] || rm -f "$log"
   return 0
 }
 _qh_lib_check() {
