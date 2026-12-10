@@ -660,6 +660,7 @@ _qh_self_update() {
   # shellcheck disable=SC2086 # the lists are split into paths on purpose
   if [ -e "$inst.hold" ]; then why="$inst.hold exists"
   elif [ -z "$qf" ]; then why="could not read origin/main's QH_QUEUE_FILES line"
+  elif case "$QH_QUEUE_FILES $qf" in *[\*\?\[]*) true ;; *) false ;; esac; then why="a QH_QUEUE_FILES list holds a glob character"
   elif ! $g diff --quiet "$main" -- $QH_QUEUE_FILES $qf >/dev/null 2>&1; then
     why="its lib $LIB_CHECKOUT does not have origin/main's queue files"
   elif [ -L "$inst" ]; then why="it is a link"
