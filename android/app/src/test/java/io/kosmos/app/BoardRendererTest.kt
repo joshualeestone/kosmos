@@ -32,7 +32,16 @@ class BoardRendererTest {
 
     @Test fun theHostRebuildsTheBoardWebView() {
         val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
-        assertTrue(src.contains("onRendererGone = { webGeneration++ }"))
+        assertTrue(src.contains("loadOnBuild = ShellLoad.reloadsAfterRendererGone(rendererDeaths, now)"))
+        assertTrue(src.contains("webGeneration++"))
+        assertTrue(src.contains("if (loadOnBuild) loadUrl(boardUrl)"))
         assertTrue(src.contains("androidx.compose.runtime.key(webGeneration) { AndroidView("))
+    }
+
+    /** Round 9 review: one rebuild loads the board again; a second death within a minute waits for Try again. */
+    @Test fun aSecondDeathWithinAMinuteDoesNotReloadByItself() {
+        assertTrue(ShellLoad.reloadsAfterRendererGone(listOf(1_000L), 1_000L))
+        assertEquals(false, ShellLoad.reloadsAfterRendererGone(listOf(1_000L, 30_000L), 30_000L))
+        assertTrue("a minute apart", ShellLoad.reloadsAfterRendererGone(listOf(1_000L, 61_000L), 61_000L))
     }
 }

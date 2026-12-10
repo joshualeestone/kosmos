@@ -219,18 +219,20 @@ fun RoomsHost(
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
+    // Keyed on the poller too (round 9 review): a page sign-in that changes the session makes a new poller, and the
+    // loops must move to it, not keep reading for the old one.
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.
-    LaunchedEffect(reading, mac) { if (reading) poller.runList(mac!!) }
+    LaunchedEffect(poller, reading, mac) { if (reading) poller.runList(mac!!) }
     // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
     val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
     // The pictures belong to the room on the tab: another room, none, another tab or a board page over it starts the store
     // afresh (roomPicturesKey). Not the app going to the background: that is the memory signal's to decide, so a quick
     // trip away keeps the cards and the list does not shift as they come back.
     LaunchedEffect(previews, roomPicturesKey(open, projectsTab, boardOver)) { previews?.drop() }
-    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
+    LaunchedEffect(poller, roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
     // kosmos#10064 piece 3b: the room's own status read for its working line, only while the room can be on screen.
-    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
+    LaunchedEffect(poller, roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
 
     // A room's ended session closes it: the list hands back to the board page as the list's own rule says. The list's
     // session ending first closes it too (its loop stops with the list hidden, before the room could see it end), so

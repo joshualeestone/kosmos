@@ -42,6 +42,19 @@ class SignInFlightTest {
         assertEquals(second, flight.take(flight.landed.value))
     }
 
+    /** Round 9 review: an answer nobody took within a minute is dropped, not applied to a later sign-in screen. */
+    @Test fun aStaleAnswerIsNotApplied() {
+        var clock = 1_000L
+        val f = SignInFlight(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)) { clock }
+        f.run { done }
+        clock += SignInFlight.MAX_AGE_MS
+        assertEquals("a minute is still in time", done, f.take(f.landed.value))
+        f.run { done }
+        clock += SignInFlight.MAX_AGE_MS + 1
+        assertNull("too old", f.take(f.landed.value))
+        assertNull("and gone", f.landed.value)
+    }
+
     /** Iteration 6 review: a request that throws lands as "could not reach Kosmos+", never ends the app. */
     @Test fun aThrowingRequestLandsAsUnreachable() {
         flight.run { throw IllegalStateException("a bug") }

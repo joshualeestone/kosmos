@@ -155,7 +155,7 @@ jobs:
       # is, not first at that upload.
       - name: assembleRelease (unsigned, always-on)
         working-directory: android
-        run: ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+        run: ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
 
       # #2854: the app's JVM unit tests. A test task that runs zero tests exits 0 and reads
       # green, so the step also reads every report and fails unless every suite named below is
@@ -218,4 +218,4 @@ jobs:
           # #8046: native push needs KOSMOS_FIREBASE_CONFIG (android/README.md, Push), which CI does not carry, so a
           # release signed here has no native push. Said on the run, so it is never uploaded to Play by mistake.
           echo "::warning::This signed release has no native push (KOSMOS_FIREBASE_CONFIG is not set in CI). Do not upload it to Play."
-          ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+          ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"

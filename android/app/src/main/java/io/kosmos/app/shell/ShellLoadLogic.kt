@@ -146,6 +146,11 @@ object ShellLoad {
     fun certErrorIsThePage(errorUrl: String, started: String?, viewUrl: String?): Boolean =
         errorUrl == started || errorUrl == viewUrl
 
+    /** After the board's renderer died at [now] (every death's time in [deaths], this one included): whether the new
+     *  WebView loads the board by itself. The first death in a minute does; a second within the minute does not, and
+     *  the failure page offers Try again instead, so a page that kills the renderer each time cannot loop (round 9). */
+    fun reloadsAfterRendererGone(deaths: List<Long>, now: Long): Boolean = deaths.count { now - it < 60_000L } <= 1
+
     fun retryAction(failed: String?, current: String?, home: String): RetryAction = when {
         failed != null -> RetryAction.Load(failed)
         current == null -> RetryAction.Load(home)

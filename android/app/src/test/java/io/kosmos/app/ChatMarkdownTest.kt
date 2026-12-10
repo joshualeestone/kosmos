@@ -255,4 +255,16 @@ class ChatMarkdownTest {
         // Control: a single star or underscore with no partner stays as typed.
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
     }
+
+    /** Round 9 review: kept readings can be let go, and are read again when next asked for. */
+    @Test fun keptReadingsAreForgottenAndReadAgain() {
+        val text = "| a | b |\n|---|---|\n| 1 | 2 |\nforget-test-" + System.nanoTime()
+        ChatMarkdown.blocks(text)
+        val after = ChatMarkdown.keptReadings
+        ChatMarkdown.blocks(text)
+        assertEquals("kept: no new reading", after, ChatMarkdown.keptReadings)
+        ChatMarkdown.forget()
+        ChatMarkdown.blocks(text)
+        assertEquals("forgotten: read again", after + 1, ChatMarkdown.keptReadings)
+    }
 }

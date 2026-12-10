@@ -15,10 +15,14 @@ import kotlinx.coroutines.launch
  * Main thread only ([app] runs on Dispatchers.Main.immediate). One request at a time, as the screen's busy flag already
  * keeps it.
  */
-class SignInFlight(private val scope: CoroutineScope) {
+class SignInFlight(
+    private val scope: CoroutineScope,
+    /** A monotonic clock in milliseconds (not the wall clock, which the person can change). */
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
 
-    /** An answer waiting for a screen to take it. [seq] tells two equal outcomes apart. */
-    data class Landed(val seq: Long, val outcome: NativeSignIn.Outcome)
+    /** An answer waiting for a screen to take it. [seq] tells two equal outcomes apart; [at] is when it landed. */
+    data class Landed(val seq: Long, val outcome: NativeSignIn.Outcome, val at: Long = 0)
 
     private val _landed = MutableStateFlow<Landed?>(null)
     val landed: StateFlow<Landed?> = _landed
@@ -37,18 +41,23 @@ class SignInFlight(private val scope: CoroutineScope) {
                 runCatching { android.util.Log.w("KosmosSignIn", "a sign-in request failed: ${e.javaClass.simpleName}") }
                 NativeSignIn.Outcome(NativeSignIn.Screen.Email, NativeSignIn.unreachable)
             } finally { pending = false }
-            _landed.value = Landed(++seq, outcome)
+            _landed.value = Landed(++seq, outcome, now())
         }
     }
 
-    /** The outcome of [l] if it is still the one waiting, and then no longer waiting: each answer is applied once. */
+    /** The outcome of [l] if it is still the one waiting, and then no longer waiting: each answer is applied once. An
+     *  answer older than [MAX_AGE_MS] is dropped: it was for a screen the person left (Back on the email step finishes
+     *  the activity), and a later sign-in screen must not jump to its step or sign in from it (round 9 review). */
     fun take(l: Landed?): NativeSignIn.Outcome? {
         if (l == null || _landed.value != l) return null
         _landed.value = null
+        if (now() - l.at > MAX_AGE_MS) return null
         return l.outcome
     }
 
     companion object {
+        /** Long enough for any rotation or recreation to take its answer; far shorter than a person coming back. */
+        const val MAX_AGE_MS = 60_000L
         val app: SignInFlight by lazy { SignInFlight(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
     }
 }

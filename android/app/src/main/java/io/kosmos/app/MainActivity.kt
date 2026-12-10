@@ -124,6 +124,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The chat's kept message readings go on the same signal that drops link pictures (ChatMarkdown.forget). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (io.kosmos.app.board.LinkPreview.dropsOnTrim(level)) io.kosmos.app.board.ChatMarkdown.forget()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -223,6 +229,9 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     var webView by remember { mutableStateOf<WebView?>(null) }
     /** Counts board WebViews: a renderer that died moves it on, and a new WebView is built for the same page. */
     var webGeneration by remember { mutableIntStateOf(0) }
+    /** When the board's renderer died, and whether the next WebView loads the board itself (ShellLoad.reloadsAfterRendererGone). */
+    val rendererDeaths = remember { mutableListOf<Long>() }
+    var loadOnBuild by remember { mutableStateOf(true) }
     // Whether the board WebView has a page to go back to (BoardWebViewClient.onHistory), for the Back key.
     var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
@@ -432,7 +441,13 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
                                 onHistory = { boardCanGoBack = webView?.canGoBack() == true },
-                                onRendererGone = { webGeneration++ },
+                                onRendererGone = {
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    rendererDeaths.add(now)
+                                    loadOnBuild = ShellLoad.reloadsAfterRendererGone(rendererDeaths, now)
+                                    if (loadOnBuild) poller.loadStarted() else poller.loadFailed(ShellLoad.LoadFailure.OTHER)
+                                    webGeneration++
+                                },
                             )
                             webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
@@ -442,7 +457,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
                             ).also { it.apply(textSize) }
                             // Not through PressHold.requested: the first load has no earlier load whose finish could come late.
-                            loadUrl(boardUrl)
+                            if (loadOnBuild) loadUrl(boardUrl)
                         }
                     },
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so

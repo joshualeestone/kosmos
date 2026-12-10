@@ -382,8 +382,9 @@ token to the coordinator (`push/FirebasePush.kt`); `push/KosmosMessagingService.
 shows what arrives, and a tap opens the app itself. The Firebase app's settings are
 read at build time from the `google-services.json` named by the environment variable
 `KOSMOS_FIREBASE_CONFIG` (filed as a secret, never committed; `app/build.gradle`).
-**With the variable unset the build still succeeds and has no native push**, so a
-release meant for Play must be built with it set. CI does not set it.
+With the variable unset a debug build still succeeds and has no native push; a
+release build fails instead, unless `-PkosmosNoPush` says that is meant. CI does not
+set the variable, so its release builds pass that flag.
 
 ### Web push (notification delegation, the earlier app)
 

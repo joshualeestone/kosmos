@@ -100,6 +100,7 @@ object ChatPollers {
         scopes.values.forEach { it.cancel() }
         scopes.clear(); pollers.clear()
         ChatOpeners.clear()
+        io.kosmos.app.board.ChatMarkdown.forget()
     }
 }
 
