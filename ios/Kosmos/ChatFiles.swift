@@ -260,12 +260,20 @@ struct FileCard: View {
     private var lines: Int { typeSize.isAccessibilitySize ? 3 : typeSize >= .xLarge ? 2 : 1 }
 
     var body: some View {
+        // kosmos#10648: read once per draw. Its pixel size, when the picture is a kept GIF (BoardClient keeps GIF bytes only
+        // for one that moves).
+        let gifSize = thumbnail.flatMap(Board.gifPixelSize)
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
-                // kosmos#10648: a GIF that moves plays above its name, at its own shape, as the board draws it.
-                if let gif { GifPicture(data: gif).frame(maxWidth: .infinity).frame(maxHeight: 200) }
+                // kosmos#10648: a GIF that moves plays above its name, at its own shape, as the board draws it: as wide as
+                // the card allows and no taller than 200 pt.
+                if let gifSize, let thumbnail {
+                    GifPicture(data: thumbnail, key: file.id)
+                        .aspectRatio(gifSize.width / gifSize.height, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 200)
+                }
                 HStack(spacing: 12) {
-                    if gif == nil { picture }
+                    if gifSize == nil { picture }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
                             .lineLimit(lines).truncationMode(.middle)
@@ -273,8 +281,8 @@ struct FileCard: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, gif == nil ? 0 : 12)
-                .padding(.vertical, gif == nil ? 0 : 8)
+                .padding(.leading, gifSize == nil ? 0 : 12)
+                .padding(.vertical, gifSize == nil ? 0 : 8)
                 .padding(.trailing, 12)
             }
             // 64 pt at the default text size; taller when the text is, so nothing is cut off.
@@ -296,9 +304,6 @@ struct FileCard: View {
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }
     }
-
-    // kosmos#10648: the bytes of a GIF that moves (BoardClient keeps them whole for one), else nil.
-    private var gif: Data? { thumbnail.flatMap { Board.animatedGif($0) ? $0 : nil } }
 
     // A 64 pt picture for an image or a PDF with a preview; otherwise a symbol in a 40 pt rounded square.
     @ViewBuilder private var picture: some View {
@@ -328,44 +333,70 @@ struct FileCard: View {
 }
 
 // kosmos#10648: a GIF, playing. SwiftUI's Image draws only a GIF's first frame, so this is a UIImageView fed one frame at
-// a time by ImageIO (CGAnimateImageDataWithBlock decodes each as it is due, so a long GIF does not sit decoded in memory),
-// at the GIF's own shape inside the space it is given. With Reduce Motion on it shows the first frame and stays still.
-// Stopped when it leaves the screen (dismantleUIView), so a scrolled-away GIF costs nothing.
+// a time by ImageIO (CGAnimateImageDataWithBlock decodes each as it is due, rather than every frame up front). The first
+// frame is set at once, so the picture is never drawn empty. Still under Reduce Motion or with Auto-Play Animated Images
+// off. It plays only while the view is in a window (GifImageView), and stops when SwiftUI removes it.
 struct GifPicture: UIViewRepresentable {
     let data: Data
+    // Which picture this is (the attachment id), so a redraw compares a short string, not the bytes.
+    let key: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Each start takes a new generation; a running animation stops at its next frame once its generation is not the
-    // current one (a new GIF, Reduce Motion turned on, or the view gone).
-    final class Coordinator { var generation = 0; var shown: (data: Data, still: Bool)? }
+    // current one.
+    final class Coordinator {
+        var generation = 0
+        var key: String?
+        var still = false
+        var data = Data()
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView()
+    func makeUIView(context: Context) -> GifImageView {
+        let view = GifImageView()
         view.contentMode = .scaleAspectFit
         view.clipsToBounds = true
         view.isAccessibilityElement = false   // the card says what it is (FileCard's label)
+        view.accessibilityIgnoresInvertColors = true   // a picture, not interface
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        let c = context.coordinator
+        view.windowChanged = { [weak view, weak c] in
+            guard let view, let c else { return }
+            if view.window == nil { c.generation += 1 } else if !c.still, !c.data.isEmpty { Self.play(view, c) }
+        }
         return view
     }
 
-    func updateUIView(_ view: UIImageView, context: Context) {
+    func updateUIView(_ view: GifImageView, context: Context) {
+        var still = reduceMotion
+        if #available(iOS 17.0, *) { still = still || !context.environment.accessibilityPlayAnimatedImages }
         let c = context.coordinator
-        if let shown = c.shown, shown.data == data, shown.still == reduceMotion { return }
+        if c.key == key, c.still == still { return }
         c.generation += 1
-        c.shown = (data, reduceMotion)
-        if reduceMotion {
-            view.image = CGImageSourceCreateWithData(data as CFData, nil)
-                .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }.map { UIImage(cgImage: $0) }
-            return
-        }
+        c.key = key; c.still = still; c.data = data
+        view.image = CGImageSourceCreateWithData(data as CFData, nil)
+            .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }.map { UIImage(cgImage: $0) }
+        if !still, view.window != nil { Self.play(view, c) }
+    }
+
+    private static func play(_ view: GifImageView, _ c: Coordinator) {
+        c.generation += 1
         let mine = c.generation
-        CGAnimateImageDataWithBlock(data as CFData, nil) { [weak view, weak c] _, image, stop in
+        CGAnimateImageDataWithBlock(c.data as CFData, nil) { [weak view, weak c] _, image, stop in
             guard let view, let c, c.generation == mine else { stop.pointee = true; return }
             view.image = UIImage(cgImage: image)
         }
     }
 
-    static func dismantleUIView(_ view: UIImageView, coordinator: Coordinator) { coordinator.generation += 1 }
+    static func dismantleUIView(_ view: GifImageView, coordinator: Coordinator) { coordinator.generation += 1 }
+}
+
+// Tells GifPicture when it enters or leaves a window, so a GIF scrolled out of the chat stops decoding frames.
+final class GifImageView: UIImageView {
+    var windowChanged: (() -> Void)?
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        windowChanged?()
+    }
 }

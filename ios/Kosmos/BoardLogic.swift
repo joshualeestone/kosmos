@@ -2733,6 +2733,16 @@ enum Board {
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
         return CGImageSourceGetCount(source) > 1
     }
+    // A kept GIF's size in pixels, read from its header (cheap: no frame is decoded, the file is not walked), or nil when
+    // the bytes are not a GIF. FileCard calls it on every draw; BoardClient keeps GIF bytes only for one that moves
+    // (animatedGif), so "GIF bytes in thumbnails" already means "moves".
+    static func gifPixelSize(_ data: Data) -> CGSize? {
+        guard data.starts(with: Array("GIF8".utf8)), let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let p = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = (p[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let h = (p[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, w > 0, h > 0 else { return nil }
+        return CGSize(width: w, height: h)
+    }
 
     static func hasThumbnail(_ a: Attachment) -> Bool {
         guard a.preview != nil else { return false }
