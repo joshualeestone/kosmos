@@ -378,7 +378,7 @@ jobs:
       # (as linux.yml installs them); the hosted image ships no tmux. kosmos#10658: the shell shards run on ubuntu-24.04;
       # the linux node shares stay on ubuntu-latest (26.04), because their tests depend on it (tmux and more: on 24.04
       # engine/sessionccd-6095.test.js and install.connect-pause-4676.test.js failed, PR #10660's run 48488285004), so
-      # on the 26.04 image version with no zsh candidate (20261207.23) they can still fail at this step.
+      # on image version 20261207.23, which has no zsh candidate, they can still fail at this step.
       - name: Linux tools for test:shell (#6791)
         if: runner.os == 'Linux'
         # Three tries of update and install together: two Linux shards a run double a mirror hiccup's chance of
