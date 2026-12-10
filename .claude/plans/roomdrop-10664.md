@@ -29,7 +29,8 @@ exists only on android-shell-8046; the card says so.
    middle is not that: a reader up on one tall post that was deleted, or on a run of rows a block now hides, was sent
    to the oldest loaded row. So on a plain re-read (no archive move) `roomRowsDropped(..., merged: page)` leaves the
    rows `withoutGone` took out of the comparison; ProjectsView passes the page only when `archiveMoved` returned nil.
-   A replace (no row shared) and an archive move still count as before.
+   A replace (no row shared) and an archive move still count as before; `roomRowsDropped` itself skips the filter on a
+   replace, so a replace of rows that all sort past the edge is still a drop (review 8, fixed after the round cap).
 
 ## Edges, and why each is kept
 
