@@ -27161,12 +27161,13 @@ const server = http.createServer(async (req, res) => {
     const keptSaid = { ...(listOrder && allProjects && every ? { every: true } : {}), ...((listOn && !every) || (tokenProjects && listOrder && !mineCaller) ? { member: true } : {}) };
     /* kosmos#9177: and its groups are the caller's: a task another holder marked built is still open for it. */
     const mineWho = mineCaller ? (n) => heldByCaller(n, mineCaller) : null;
-    /* kosmos#10624 (feedback: a task read as finished while the reader's own part was open): the plain one-project read
-       that kosmos task show sends on an agent's own token (no order, no state, no quietDays) carries the same per-row mark for the agent
-       the token names, for show's State line. Marking only: rows are not regrouped, and the lists (order=state) are not
-       marked. No membership check here: the mark says only whether the reader's OWN open part is covered, so an agent on
-       no part of a task is never marked, and nothing about another agent is said. */
-    const readerCaller = mineCaller || (projectScope && !forTasksView && !listOrder && !listOnly && quietRaw === null && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
+    /* kosmos#10624 (feedback: a task read as finished while the reader's own part was open): one project's tasks read on an
+       agent's own token (kosmos task show, and since kosmos#10640 kosmos task list <project> in every form) are read for
+       the agent the token names, as its --mine list is (#9177): grouped by its own rule, so a task another holder marked
+       built while its part is open is in its open group, and each such row marked. The Tasks view and the person's
+       board-token read are unchanged. No membership check here: the mark and the group say only whether the reader's OWN
+       open part is covered, so an agent on no part of a task reads it as before, and nothing about another agent is said. */
+    const readerCaller = mineCaller || (projectScope && !forTasksView && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
     const readerWho = readerCaller ? (n) => heldByCaller(n, readerCaller) : null;
     /* kosmos#9177: a row that carries a mark which does not cover the caller (another holder's, while the caller's own
        part is open) says so, so the list does not print it as waiting on a review (engine/tasklist.js waitsWords). Not a
@@ -27192,7 +27193,7 @@ const server = http.createServer(async (req, res) => {
         if (!(days >= 1 && days <= 3650)) { sendJson(res, 400, { error: 'quietDays must be a whole number of days, 1 to 3650' }); return; }
         if (listOnly !== null && listOnly !== 'open') { sendJson(res, 400, { error: 'only open tasks are listed by how quiet they are' }); return; }
         const cutoff = Date.now() - days * 86400000;
-        const quiet = tasks.inListOrder(scoped, 'open', mineWho)
+        const quiet = tasks.inListOrder(scoped, 'open', readerWho)
           .map((t) => ({ t, at: tasks.lastActivityOf(t.projectId, t) }))
           .map((x) => ({ ...x, ms: x.at ? Date.parse(x.at) : NaN }))
           .filter((x) => !Number.isFinite(x.ms) || x.ms <= cutoff)
@@ -27210,7 +27211,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { tasks: quiet, count: quiet.length, project: projectScope, listState: 'open', quietDays: days, ...(allProjects ? { all: true } : {}), ...keptSaid, ...(mineCaller ? { mine: true } : {}) });
         return;
       }
-      const rows = listOrder || listOnly ? tasks.inListOrder(scoped, listOnly, mineWho) : scoped;   // #5705
+      const rows = listOrder || listOnly ? tasks.inListOrder(scoped, listOnly, readerWho) : scoped;   // #5705; kosmos#10640: the reader's groups
       /* #5705 review 1: say which group was kept, so a command can tell a filtered answer from an older board that
          ignored the filter and listed everything. kosmos#7057: and that every project was read (all). */
       /* kosmos#7875 item 3: on the built list only, when the person last viewed each task (engine/taskseen.js, #6947), so

@@ -87,7 +87,8 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
-    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : ''));
+    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : '')
+    + (group === 'open' && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : ''));   // kosmos#10640
   const n = tasks.length;
   lines.push(n + ' ' + state + ' task' + (n === 1 ? '' : 's') + ' in ' + one(project) + '.');
   if (Number.isInteger(body.count) && body.count !== n) {
@@ -197,6 +198,8 @@ function builtMineWords(body, label, project) {
 /* kosmos#10425: the [built] tag of the plain `kosmos task list <id>` row, for both CLIs: what the mark waits on
    (kosmos#8934) and since when (kosmos#9347's words). With no readable time, the tag is the one both CLIs printed before. */
 function builtTag(x) {
+  // kosmos#10640: on an agent's own read, a mark that does not cover its open part (the board groups the row as open).
+  if (x && x.builtForCaller === false) return '[built, not for you: your part is still open] ';
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
   const since = builtSinceWords(x);   // " since <time>", with its leading space

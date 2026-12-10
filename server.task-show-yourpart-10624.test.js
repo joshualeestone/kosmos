@@ -3,8 +3,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#10624 (feedback: a shared task read as finished to the agent whose own part was still open; only the idle
- * reminder told it otherwise): one project's task list read on an agent's own token with no order or state
- * (GET /api/tasks?project=, what `kosmos task show` reads; the lists send order=state and are not marked) marks a row whose mark does not cover that agent, as the
+ * reminder told it otherwise): one project's task list read on an agent's own token
+ * (GET /api/tasks?project=, what `kosmos task show` reads; the lists, since kosmos#10640, in their own test) marks a row whose mark does not cover that agent, as the
  * agent's --mine list does (#9177), and `kosmos task show` says so beside the state, with the command that records its
  * own part. Harness as server.tasks-mine-built-9177.test.js.
  *
@@ -95,12 +95,7 @@ test('#10624: one project\'s list on an agent\'s token marks the rows whose mark
   const pair = await get('/api/tasks?project=projS', { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': readerToken });
   assert.equal(pair.code, 200, pair.text.slice(0, 300));
   assert.deepEqual(marked(pair.text), [1, 5, 7, 8, 9, 10]);
-  // The lists (order=state, and a state) are not marked: their rows read as before.
-  for (const q of ['&order=state', '&order=state&state=built', '&order=state&state=open', '&quietDays=1']) {   // quietDays cannot fail today (the stale list keeps only open rows; these group built): kept to pin the guard
-    const l = await get('/api/tasks?project=projS' + q, { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': readerToken });
-    assert.equal(l.code, 200, q + ': ' + l.text.slice(0, 300));
-    assert.deepEqual(marked(l.text), [], q);
-  }
+  // The lists are read for the reader too since kosmos#10640 (server.task-list-reader-10640.test.js).
   // The other holder sees the mirror image: its own mark covers it, the reader's does not.
   const other = await get('/api/tasks?project=projS', { 'x-kosmos-agent-token': otherToken });
   assert.equal(other.code, 200, other.text.slice(0, 300));
