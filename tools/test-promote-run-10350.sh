@@ -351,6 +351,32 @@ newsite ann-51; export STUB_MODE=hold
 bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; echo "$(( $(date +%s) - 3060 ))" > "$MK/announced-$V"; go
 [ "$rc" = 20 ] && has "$out" "left for whoever announced it to end" && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && pass "announce: a 51-minute-old marker does not claim a live announcement" || bad "announce 51: rc $rc: $out"
 bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1; rm -f "$MK/announced-$V"
+# Review 5: while the gates run the announcement is renewed (seam: every 1 s), and the renewer is gone afterwards.
+newsite ann-renew; export STUB_MODE=pass
+SLOW3="$SD/slow3.sh"; printf '#!/usr/bin/env bash\nsed -n 3p "$KOSMOS_RUN_MARKER_DIR/release-announce" > "$STUB_ANN.e1"; perl -e "select(undef, undef, undef, 3.5)"; sed -n 3p "$KOSMOS_RUN_MARKER_DIR/release-announce" > "$STUB_ANN.e2"; sed -n 3p "$HOME/.cache/kosmos-promote-run/announced-$1" >/dev/null 2>&1; exit 0\n' > "$SLOW3"
+KOSMOS_PROMOTE_RUN_RENEW=1 KOSMOS_PROMOTE_RUN_CHANNEL="$SLOW3" go
+e1="$(cat "$STUB_ANN.e1" 2>/dev/null)"; e2="$(cat "$STUB_ANN.e2" 2>/dev/null)"
+[ -n "$e1" ] && [ -n "$e2" ] && [ "$e2" -gt "$e1" ] && [ ! -e "$AFILE" ] && pass "announce: renewed while the gates run (expiry $e1 -> $e2), ended after" || bad "announce renew: expiry '$e1' -> '$e2', file $( [ -e "$AFILE" ] && echo left || echo gone): $out"
+perl -e 'select(undef, undef, undef, 1.5)'
+[ ! -e "$AFILE" ] && pass "announce: no renewal after the end (the renewer is stopped first)" || bad "announce renew: announced again after the end"
+rm -f "$STUB_ANN.e1" "$STUB_ANN.e2"
+# A kill -9 of the wrapper ALONE leaves the gates running: the next run must not end their hold.
+newsite ann-orphan; export STUB_MODE=pass
+KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/orphan.out" 2>&1 &
+kp=$!
+for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
+{ kill -KILL "$kp"; wait "$kp"; } 2>/dev/null
+newsite ann-orphan2; export STUB_MODE=hold; go
+[ "$rc" = 20 ] && has "$out" "another run of this script for $V is still running" && [ -e "$AFILE" ] && pass "announce: gates orphaned by a kill -9 of the wrapper keep their hold" || bad "announce orphan: rc $rc, file $( [ -e "$AFILE" ] && echo live || echo gone): $out"
+{ kill -TERM "$(cat "$STUB_ANN.pid")"; } 2>/dev/null; rm -f "$STUB_ANN.pid"
+for i in $(seq 1 20); do [ "$(sed -n 1p "$HOME/.cache/kosmos-promote-run/announced-$V" | cut -d' ' -f3)" != "" ] && ! kill -0 "$(cut -d' ' -f3 "$HOME/.cache/kosmos-promote-run/announced-$V")" 2>/dev/null && break; sleep 0.5; done
+newsite ann-orphan3; export STUB_MODE=hold; go
+[ "$rc" = 20 ] && has "$out" "was left by an earlier run of this script; this run ends it" && [ ! -e "$AFILE" ] && pass "announce: once those gates end, the next run ends the leftover" || bad "announce orphan after: rc $rc: $out"
+# A same-label announcement by hand with no marker prints no read error.
+newsite ann-noerr; export STUB_MODE=hold
+bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; rm -f "$HOME/.cache/kosmos-promote-run/announced-$V"; go
+! has "$out" "No such file" && pass "announce: no marker, no read error in the output" || bad "announce noerr: $out"
+bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1
 # An end that fails (exit 5) keeps the marker, so the next run still knows the leftover is its own.
 newsite ann-endfail; export STUB_MODE=hold
 printf '#!/usr/bin/env bash\ncase "$1" in --announce) echo "QUEUED-HEAVY announced"; exit 0 ;; *) echo "QUEUED-HEAVY NOT ended: lock held"; exit 5 ;; esac\n' > "$SD/queue-endfail.sh"

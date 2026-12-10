@@ -8,15 +8,21 @@ the 12-09 case (an ordinary run started between the GO and the promote's own gat
 
 ## What
 In `tools/promote-run.sh`, only when the gates are about to run (not on a rerun that skips them):
-1. `queued-heavy.sh --announce "promote <V>"` (its default 50 min) (this checkout's `tools/queued-heavy.sh`; test seam
-   `KOSMOS_PROMOTE_RUN_QUEUE`, refused without `KOSMOS_PROMOTE_RUN_TEST=1` like the other seams).
-2. On exit 0: `export KOSMOS_ANNOUNCED_RUN="promote <V>"`, so promote-channel.sh and the gates it queues
-   (queued-heavy.sh for the experience gate) are not held by it.
-3. Exit 6 (another label is live): go on only if this run carries that label in `KOSMOS_ANNOUNCED_RUN`; otherwise stop
-   before the gates (they would wait behind it). Any other failure: print one line saying the queue is NOT held, and
-   go on. The same label already announced by hand is extended and left for its owner to end.
-4. End it (`--announce-end`) as soon as the gates return, and again from the EXIT trap as a backstop (a stop, an
-   error, a signal). Each end runs at most once.
+1. `queued-heavy.sh --announce "promote <V>"` (its default 50 min) through this checkout's `tools/queued-heavy.sh`
+   (test seam `KOSMOS_PROMOTE_RUN_QUEUE`, refused without `KOSMOS_PROMOTE_RUN_TEST=1` like the other seams).
+2. On exit 0: `export KOSMOS_ANNOUNCED_RUN="promote <V>"`, so promote-channel.sh and the gates it queues are not held
+   by it. The gates run in the background so their pid is known; a renewer re-announces every 10 min while they run
+   (seam `KOSMOS_PROMOTE_RUN_RENEW`), because only the agent-spawn gate holds the machine claim.
+3. A marker `~/.cache/kosmos-promote-run/announced-<V>` ("<epoch> <wrapper pid> <gates pid>", rewritten on each
+   renewal) says this script made the announcement. A later run treats a live "promote <X>" as its own LEFTOVER only
+   when the marker was renewed under 50 min ago and neither pid is alive: it ends it (same version: takes it over and
+   ends it after its gates; another version: ends it first and announces again once). A marker with a live pid means
+   that run still owns its hold, and it is never ended by another. A stale marker is dropped.
+4. Exit 6 (another label live, not a leftover of ours): go on only if this run carries that label in
+   `KOSMOS_ANNOUNCED_RUN`; otherwise stop before the gates. The same label announced by hand (no marker) is used and
+   left for its owner to end. Any other failure: one line saying the queue is NOT held, and the gates run anyway.
+5. End it (`--announce-end`) as soon as the gates return, and from the EXIT trap as a backstop (lines to stderr there,
+   so the verdict stays last). The marker goes only when the end succeeded or found the announcement lapsed.
 
 ## Decisions
 - **50 min (queued-heavy's default).** Under relay CI's 60-min job limit, so an announcement a SIGKILL leaves behind
@@ -33,11 +39,11 @@ one launched through launchd or ssh would not inherit `KOSMOS_ANNOUNCED_RUN` and
 until the announcement runs out. Read in promote-channel.sh: its queue is `tools/queued-heavy.sh` run directly.
 
 ## Test
-`tools/test-promote-run-10350.sh` gains arms with the real queued-heavy.sh on a private marker dir: the channel
-stand-in records `KOSMOS_ANNOUNCED_RUN` and whether the announcement file is live while it runs; after the run the
-file is gone (pass, hold, refuse, stop paths); a rerun that skips the gates announces nothing; another label already
-live is carried (gates run under it) or stops the run (not carried); the same label by hand is left for its owner;
-a failed announce is said; a TERM during the gates ends it through the trap.
+`tools/test-promote-run-10350.sh` section 10, with the real queued-heavy.sh on a private marker dir and HOME: the gates
+see the label and the live announcement; it is gone after pass, hold, refuse, a stop, TERM; renewed while the gates run;
+kill -9 of the wrapper with the gates dead (rerun ends it) and alive (their hold kept); stale, 51-minute and live-pid
+markers; another version's leftover ended first; another live label carried or stopping the run; the same label by
+hand left to its owner; a failed announce and a failed end. Mutants for each rule are red.
 
 ## Review changes (challenge loop)
 - Iteration 1: another label already live and not carried by this run now STOPS the promote before the gates (they
@@ -50,7 +56,7 @@ a failed announce is said; a TERM during the gates ends it through the trap.
   marker and is still left alone). An end that finds the announcement already lapsed says so plainly. The kill arms
   run quietly. Accepted, as stated in Decisions: gates past 50 min before the claim is taken are not covered.
 - Iteration 3: the marker holds the epoch it was made and counts only while its announcement could still be live
-  (55 min); a stale one is dropped, so a person's same-label announcement made later is never ended by this script.
+  (55 min; iteration 4 made it 50); a stale one is dropped, so a person's later same-label announcement is not claimed.
   The marker goes only when the end succeeded or found the announcement lapsed. A live "promote <X>" that this script
   left (fresh marker for X, another version) is ended first and the announce tried once more, so a kill -9 of one
   promote does not stop the next. Mutants for all three are red.
@@ -58,3 +64,8 @@ a failed announce is said; a TERM during the gates ends it through the trap.
   so it cannot have lapsed and been made again by someone else) whose run is gone; a run still alive owns its hold, so
   neither a rerun of the same version nor a promote of another version ends it. A failed marker write is said.
   Accepted, as in Decisions: gates past 50 min before the machine claim are not covered.
+- Iteration 5: renewal every 10 min while the gates run (the later gates hold no machine claim); the gates' own pid
+  in the marker, so gates orphaned by a kill -9 of the wrapper keep their hold; no read error for a missing marker;
+  a lapse found while ending another version's leftover counts as ended. Found while testing it: the renewer's sleep
+  held the run's stdout open after it was killed (a caller reading to EOF waited 10 min per run), so it sleeps in 5 s
+  steps with no inherited output. What and Test above rewritten to match the code.

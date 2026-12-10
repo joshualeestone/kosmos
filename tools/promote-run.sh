@@ -73,7 +73,7 @@ SITE_REPO="$(git -C "$SITE" remote get-url origin 2>/dev/null | sed -n 's#.*gith
 if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD")
 elif [ -n "$SITE_REPO" ]; then HOLD=(gh variable list --repo "$SITE_REPO")
 else HOLD=(false); fi
-for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG KOSMOS_PROMOTE_RUN_QUEUE; do
+for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG KOSMOS_PROMOTE_RUN_QUEUE KOSMOS_PROMOTE_RUN_RENEW; do
   [ -z "${!_seam:-}" ] && continue
   [ "${KOSMOS_PROMOTE_RUN_TEST:-}" = 1 ] || usage "$_seam is set but KOSMOS_PROMOTE_RUN_TEST=1 is not: a test seam in a real promote would replace a gate, the hold check or the deploy. Unset it."
   echo "promote-run: TEST SEAM $_seam is set (${!_seam}): this is not a real promote"
@@ -96,21 +96,33 @@ verdict() { VERDICT=1; echo "$1"; }
 # 3.2 dies on a TERM at once, while promote-channel.sh and its gates may run on; the trap then ends the hold under them.
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
-# Review 2-4: a file per version that says THIS wrapper made that announcement ("<epoch> <pid>"), so a later run after
-# a kill -9 or a reboot recognises its own leftover (and ends it) instead of reading it as a person's. A leftover is
-# one made less than 50 min ago (the announcement's own life, so it cannot have lapsed and been re-made by somebody
-# else) whose run is gone. A run still alive owns its hold: nobody else ends it. The marker goes only when the
-# announcement is known to be gone.
-MDIR="$HOME/.cache/kosmos-promote-run"; OWNMARK="$MDIR/announced-$V"
+# Review 2-5: a file per version that says THIS wrapper made that announcement ("<epoch> <wrapper pid> [<gates pid>]"),
+# so a later run after a kill -9 or a reboot recognises its own leftover (and ends it) instead of reading it as a
+# person's. A leftover was last renewed less than 50 min ago (the announcement's own life, so it has not lapsed) and
+# neither its wrapper nor its gates (promote-channel.sh, which a kill -9 of the wrapper alone leaves running) is
+# alive; one with either alive owns its hold, and nobody else ends it. Not told apart: a person who ends a leftover
+# by hand and announces the same label again within those 50 min (this script then takes it over and ends it; it is
+# the same promote). The marker goes only when the announcement is known to be gone.
+MDIR="$HOME/.cache/kosmos-promote-run"; OWNMARK="$MDIR/announced-$V"; GPID=""; RENEWER=""
 mark_state() {   # $1 = a marker file; prints leftover | running | stale
-  local t p; read -r t p < "$1" 2>/dev/null || { echo stale; return; }
+  local t p g; { read -r t p g < "$1"; } 2>/dev/null || { echo stale; return; }
   case "$t" in ''|*[!0-9]*) echo stale; return ;; esac
   [ $(( $(date +%s) - t )) -lt 3000 ] || { echo stale; return; }
-  case "${p:-}" in ''|*[!0-9]*) echo leftover ;; *) if [ "$p" != "$$" ] && kill -0 "$p" 2>/dev/null; then echo running; else echo leftover; fi ;; esac
+  for x in ${p:-} ${g:-}; do
+    case "$x" in *[!0-9]*) continue ;; esac
+    [ "$x" != "$$" ] && kill -0 "$x" 2>/dev/null && { echo running; return; }
+  done
+  echo leftover
+}
+write_mark() {
+  { mkdir -p "$MDIR" && printf '%s %s %s\n' "$(date +%s)" "$$" "$GPID" > "$OWNMARK"; } 2>/dev/null \
+    || echo "promote-run: could not write $OWNMARK; if this run is killed, end \"$ANN\" by hand (a rerun will not know it is its own)"
 }
 end_announce() {
   [ "$ANNOUNCED" = 1 ] || return 0
   ANNOUNCED=0
+  # The renewer first (it also stops itself once the gates are gone; this closes the second in between).
+  [ -z "$RENEWER" ] || { kill "$RENEWER" 2>/dev/null; wait "$RENEWER" 2>/dev/null; RENEWER=""; }
   local out rc
   out="$(bash "$QUEUE" --announce-end "$ANN" 2>&1)"; rc=$?
   case "$rc:$out" in
@@ -214,7 +226,8 @@ else
     if [ "$ann_rc" = 6 ] && [ "$live" != "$old_v" ] && [ "$live" != "$ANN" ] \
        && case "$old_v" in *[!0-9A-Za-z.-]*|'') false ;; *) true ;; esac && [ "$(mark_state "$MDIR/announced-$old_v")" = leftover ]; then
       echo "promote-run: \"$live\" was left by an earlier run of this script; ending it first"
-      if bash "$QUEUE" --announce-end "$live" 2>&1; then rm -f "$MDIR/announced-$old_v" 2>/dev/null; announce_once; fi
+      old_out="$(bash "$QUEUE" --announce-end "$live" 2>&1)"; old_rc=$?; [ -z "$old_out" ] || printf '%s\n' "$old_out"
+      case "$old_rc:$old_out" in 0:*|1:*"no live announcement"*) rm -f "$MDIR/announced-$old_v" 2>/dev/null; announce_once ;; esac
     fi
     if [ "$ann_rc" = 0 ]; then
       export KOSMOS_ANNOUNCED_RUN="$ANN"
@@ -227,10 +240,7 @@ else
           esac ;;
         *) ANNOUNCED=1 ;;
       esac
-      if [ "$ANNOUNCED" = 1 ]; then
-        { mkdir -p "$MDIR" && printf '%s %s\n' "$(date +%s)" "$$" > "$OWNMARK"; } 2>/dev/null \
-          || echo "promote-run: could not write $OWNMARK; if this run is killed, end \"$ANN\" by hand (a rerun will not know it is its own)"
-      fi
+      [ "$ANNOUNCED" = 1 ] && write_mark
     elif [ "$ann_rc" = 6 ]; then
       # Another label is live: the gates' queued steps would wait behind it, unless this run carries that label.
       [ -n "$live" ] && [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$live" ] \
@@ -243,7 +253,25 @@ else
     echo "promote-run: no $QUEUE, so the queue is NOT held behind this promote; the gates run anyway"
   fi
   echo "== promote-channel.sh ${args[*]}: the gates can take 30 minutes or more and print nothing here until they end (full output: $LOG) =="
-  "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1; rc=$?
+  # In the background so its pid goes in the marker (a kill -9 of this wrapper alone leaves it running, and its hold
+  # must not be ended under it). While it runs, the announcement is renewed every 10 min: only the agent-spawn gate
+  # holds the machine claim, so gates past 50 min would otherwise run unheld. The renewer stops if this wrapper dies.
+  "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1 &
+  GPID=$!
+  if [ "$ANNOUNCED" = 1 ]; then
+    write_mark
+    # Short sleeps, and no inherited output: a killed renewer must not leave a long sleep holding this run's stdout
+    # open (a caller reading the output to its end would wait for it).
+    every="${KOSMOS_PROMOTE_RUN_RENEW:-600}"; wpid=$$; step=5; [ "$every" -ge 5 ] || step="$every"
+    ( n=0
+      while sleep "$step"; do
+        kill -0 "$wpid" 2>/dev/null && kill -0 "$GPID" 2>/dev/null || exit 0
+        n=$((n + step)); [ "$n" -ge "$every" ] || continue; n=0
+        bash "$QUEUE" --announce "$ANN" >/dev/null 2>&1 && printf '%s %s %s\n' "$(date +%s)" "$wpid" "$GPID" > "$OWNMARK"
+      done ) < /dev/null > /dev/null 2>&1 &
+    RENEWER=$!
+  fi
+  wait "$GPID"; rc=$?
   end_announce
   grep -E "gate (PASSED|FAILED|could not run|could not tell)|HOLD|REFUSING|forced|--force was given|Linux check" "$LOG"
   tail -n 6 "$LOG"
