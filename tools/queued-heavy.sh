@@ -391,7 +391,9 @@ fi
 # the two files the queue loads (cut-guard.sh and the process-fixture.sh it sources), as they are on disk, with
 # origin/main's:
 # commit distance is the wrong measure (2,058 commits behind and both files unchanged). origin/main is read from the
-# checkout's own refs; on Agent1s it is a worktree of ~/work/kosmos, whose refs every agent fetches. Nothing is fetched.
+# checkout's own refs. The DEFAULT checkout's origin/main is fetched first (#10628): on Mortals nothing else fetches that
+# checkout, and it sat at 12-01 while main moved on. The fetch is bounded (30 s, perl alarm), never prompts for a
+# password, and a failed one is said and changes nothing else: the check goes on with the origin/main it already has.
 # Only the DEFAULT checkout (QUEUED_HEAVY_LIB unset, no #5446 fallback) is ever moved, and only when moving it cannot
 # put two lib generations in one queue (#4977): detached and clean, no other queued-heavy.sh process (waiter or
 # holder), and no queue marker (suitewait.*, a machine claim, a side claim). A stale marker only blocks the move; the
@@ -407,8 +409,8 @@ fi
 # QH_TEST_PS_NAME replaces the script name matched (queued-heavy.sh), so a test sees only its own processes;
 # QH_TEST_CWD names a command printing lsof -Fn style lines (n<directory>) in place of the working-directory probe;
 # QH_TEST_MOVE_FAIL stands in for a checkout stopped part way (=nochange: one that failed before touching anything);
-# QH_TEST_RESTORE_FAIL stands in for the forced checkout back failing too.
-# All five are ignored when HOME is this user's real home (every test arm runs under a scratch HOME), so one left
+# QH_TEST_RESTORE_FAIL stands in for the forced checkout back failing too; QH_TEST_FETCH_SECS shortens the fetch's bound.
+# All six are ignored when HOME is this user's real home (every test arm runs under a scratch HOME), so one left
 # exported in a shell cannot swap out a safety probe or append to the shared lib.
 QH_LIB_LOCK=""
 # The functions this script calls unguarded from the lib (checked again after the load, below). Before a move they
@@ -420,6 +422,20 @@ QH_NEED_BASE="kosmos_wait_until_clear kosmos_mark_suite_waiting kosmos_unmark_su
 # or whose .git is not a repo, would otherwise be read, and moved, as some other checkout). Built from the RESOLVED path,
 # because git compares the ceiling with the physical one: a symlinked lib path would otherwise not stop it.
 _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P || printf '%s' "$LIB_CHECKOUT")")" git -C "$LIB_CHECKOUT" "$@"; }
+# #10628: bring the default checkout's origin/main up to date. Only origin's main branch, no tags. No prompt: with no
+# terminal, git or a credential helper would wait for an answer nobody can give, inside the lock every joiner waits on.
+_qh_lib_fetch() {
+  local secs=30 out
+  [ -n "${QH_TEST_FETCH_SECS:-}" ] && secs="$QH_TEST_FETCH_SECS"
+  command -v perl >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: perl is missing, so origin/main is not fetched (#10628)"; return 0; }
+  _qh_libgit remote get-url origin >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
+  out="$(GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never perl -e 'alarm shift; exec @ARGV or exit 127' "$secs" \
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES="$(dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P || printf '%s' "$LIB_CHECKOUT")")" \
+    git -C "$LIB_CHECKOUT" -c credential.interactive=never fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main 2>&1 < /dev/null)" || {
+    out="$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not fetch origin/main within ${secs} s${out:+ ($out)}; comparing with the origin/main it already has (#10628)"; }
+  return 0
+}
 _qh_lib_check() {
   # The files the queue loads: cut-guard.sh and what it sources itself (process-fixture.sh, at its top). Kept by hand:
   # if cut-guard.sh ever sources another lib file, add it here, or this check says "match" while that file differs.
@@ -427,11 +443,12 @@ _qh_lib_check() {
   local rh; rh="$(eval "printf '%s' ~$(id -un)" 2>/dev/null)"   # the account's home, by name (not $HOME)
   rh="$(CDPATH= cd -- "$rh" 2>/dev/null && pwd -P)"   # both resolved, so a trailing slash or a symlinked spelling still matches
   if [ -z "$rh" ] || [ "$(CDPATH= cd -- "${HOME:-/}" 2>/dev/null && pwd -P)" = "$rh" ]; then   # the real home (or unknown): no test seams
-    local QH_TEST_PS="" QH_TEST_CWD="" QH_TEST_PS_NAME="" QH_TEST_MOVE_FAIL="" QH_TEST_RESTORE_FAIL=""
+    local QH_TEST_PS="" QH_TEST_CWD="" QH_TEST_PS_NAME="" QH_TEST_MOVE_FAIL="" QH_TEST_RESTORE_FAIL="" QH_TEST_FETCH_SECS=""
   fi
   [ -e "$LIB_CHECKOUT/.git" ] || return 0   # not a git checkout (a test fixture): nothing to say, and nothing above it is read
   head="$($g rev-parse --verify -q HEAD 2>/dev/null)" || {
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: git could not read this checkout, so it is loaded unchecked (#5923)"; return 0; }
+  [ -z "${QUEUED_HEAVY_LIB:-}" ] && [ -z "$QH_LIB_FALLBACK" ] && _qh_lib_fetch   # only the checkout this script may move
   main="$($g rev-parse --verify -q refs/remotes/origin/main 2>/dev/null)" || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT at ${head:0:9}; it has no origin/main to compare with (#5923)"; return 0; }
   # The files on disk (what is sourced), against origin/main's.
   for f in $files; do
