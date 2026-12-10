@@ -339,7 +339,11 @@ ok "#10628: a fetch that fails is said, and the join goes on with the origin/mai
 # A fetch that never answers: the origin's upload-pack is a stand-in that waits 20 s whatever happens to git, with
 # git's stderr still open (as a stalled git-remote-https or ssh would be). Only killing git's whole group ends it.
 HANG10628="hang10628marker-${S##*/}"   # this run's own, so another run of this suite on the machine is not counted
-left10628() { ps -axww -o command= | awk -v m="$HANG10628" '$1 == "perl" && index($0, m) { n++ } END { print n + 0 }'; }   # not this awk or a grep, whose argv names the marker too
+left10628() {   # stand-ins of this run still alive, after up to 2 s for a killed one to be reaped (not this awk: its argv names the marker too)
+  local i=0 n; while :; do
+    n=$(ps -axww -o command= | awk -v m="$HANG10628" '$1 == "perl" && index($0, m) { n++ } END { print n + 0 }')
+    [ "$n" = 0 ] || [ "$i" -ge 10 ] && { echo "$n"; return; }; i=$((i + 1)); perl -e 'select(undef, undef, undef, 0.2)'
+  done; }
 printf '#!/bin/sh\nexec perl -e '"'"'select(undef,undef,undef,20)'"'"' %s\n' "$HANG10628" > $S/hang10628.sh; chmod +x $S/hang10628.sh
 qh_fetch10628 fetchhang $S/o10628.git; $GE git -C $S/l5923-fetchhang/work/kosmos-bc-main-4610 config remote.origin.uploadpack $S/hang10628.sh
 FH_T0=$(date +%s); run5923 fetchhang QH_TEST_FETCH_SECS=2; FH_T=$(( $(date +%s) - FH_T0 )); FH_LEFT=$(left10628)
@@ -351,7 +355,7 @@ FI_T0=$(date +%s)
 o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-fetchint KOSMOS_RUN_MARKER_DIR=$S/ml5923-fetchint QH_TEST_PS="cat $S/ps5923-fetchint" QH_TEST_CWD="cat $S/cwd5923" \
   perl -e '$SIG{INT} = "DEFAULT"; my $p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 } select(undef, undef, undef, 2); kill "INT", -$p; waitpid($p, 0); exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' \
   /bin/bash "$REAL_QH" lib-fetchint touch $S/l5923-fetchint-ran 2>&1); rc=$?; FI_T=$(( $(date +%s) - FI_T0 )); FI_LEFT=$(left10628)
-ok "#10628: a Ctrl-C while the fetch waits stops the run (rc $rc, ${FI_T} s, ${FI_LEFT} left): not run, nothing joined" '[ "$rc" = 130 ] && [ ! -e $S/l5923-fetchint-ran ] && [ "$FI_T" -lt 10 ] && [ "$FI_LEFT" = 0 ] && [[ "$o" != *"waiting for a turn"* ]]'
+ok "#10628: a Ctrl-C while the fetch waits stops the run (rc $rc, ${FI_T} s, ${FI_LEFT} left): the fetch had begun, not run, nothing joined" '[ "$rc" = 130 ] && [ -e $S/l5923-fetchint/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried ] && [ ! -e $S/l5923-fetchint-ran ] && [ "$FI_T" -lt 10 ] && [ "$FI_LEFT" = 0 ] && [[ "$o" != *"waiting for a turn"* ]]'
 # At most one attempt per 10 min, by the check's own stamp: one younger than that skips the fetch; one older does not;
 # a failed attempt counts too. An unrelated fetch (FETCH_HEAD written by someone else) does not.
 qh_fetch10628 fetchrate $S/o10628.git; FR_BEFORE=$(lm5923 fetchrate); : > $S/l5923-fetchrate/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried

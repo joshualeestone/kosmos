@@ -17,8 +17,9 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
     30 s try per 10 min, not one per joiner. An unrelated fetch by someone else does not count;
   - bounded at 30 s: perl forks git into its own process group and, at the bound, kills the whole group, so a
     stalled git-remote-https or ssh goes too. git's output goes to that log file, not a pipe, so nothing left behind
-    can hold the script. INT, TERM or HUP to that perl kills the group and then perl by the same signal, so a
-    Ctrl-C still stops the run as it did before the fetch;
+    can hold the script. INT, TERM or HUP that reaches that perl (a terminal Ctrl-C does)
+    kills the group and then perl by the same signal, so the run stops as before. A signal sent to the script's pid
+    alone does not reach it: the fetch then ends at its bound (it moves only the origin/main ref);
   - git's own prompts are off (GIT_TERMINAL_PROMPT=0, GCM_INTERACTIVE=never, credential.interactive=never, stdin
     /dev/null), and ssh runs with BatchMode and a 15 s connect timeout unless GIT_SSH_COMMAND, GIT_SSH or
     core.sshCommand already says how. NOT covered, ended only by the bound: a credential helper or askpass that opens
@@ -65,3 +66,7 @@ exiting perl without re-raising the signal reds 8.
 - Iteration 3: a Ctrl-C during the fetch let the run go on (perl exited normally): perl now dies by the signal;
   credentials in a URL are taken out of the failure line; no submodule recursion; alarm/reap race closed; the
   leftover-helper count is scoped to this run and skips its own awk/grep; Ctrl-C arm added.
+- Iteration 4: the signal comment claimed more than the code (a TERM to the script alone does not reach the fetch):
+  narrowed; perl's handlers set before the fork; the log readable by this user only; origin read with config
+  --get (any git); the stamp noted as per worktree; the leftover count polls 2 s for a reap; the Ctrl-C arm also
+  proves the fetch had begun.
