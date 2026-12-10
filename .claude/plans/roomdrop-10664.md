@@ -16,7 +16,8 @@ exists only on android-shell-8046; the card says so.
    start of the live part (`olderCount` 0). A shown row is taken out when all of these hold:
    - the page does not carry its id;
    - it has a time of its own (`at`, else its raw time parsed);
-   - that time is in a later whole second than the page's oldest row, or the page reaches the live start.
+   - its stored time sorts after the page's oldest stored time AS TEXT (the computer's own order), or the page
+     reaches the live start.
 2. `Board.refreshRoom`'s merge path calls it before `mergeRoom`. The replace path (a page sharing no row with the rows
    shown) and `archiveMoved` are unchanged; `archiveMoved` reaches the merge through `refreshRoom`, so a re-read after an
    archive move drops gone rows too.
@@ -33,11 +34,15 @@ exists only on android-shell-8046; the card says so.
 ## Edges, and why each is kept
 
 - A row OLDER than the page's oldest: an earlier page read before; this page says nothing about it. Kept.
-- A row in the same whole second as the page's oldest row (review 1): rows sharing a time can fall either side of a
-  page's edge, and the computer orders rows by their stored time as TEXT (server.js, `localeCompare` on `at`), so a time
-  kept without milliseconds ("…:00Z") sorts after "…:00.300Z" though it is earlier. Inside the edge's second the
-  computer's order and the parsed times can disagree, so that whole second is kept.
-- A row with no time of its own: it cannot be placed against the span. Kept.
+- A row whose stored time sorts AT or before the page's oldest, as text (reviews 1 and 4). The computer sorts the room
+  with `localeCompare` on the stored `at` (server.js room route) and serves the last rows, so text order, not the
+  parsed date, says which side of the edge a row is on: "…:00Z" sorts after "…:00.300Z" though it is earlier, and a
+  parsed comparison dropped a live row there (review 1). Rows sharing the edge's exact text can fall either side: kept.
+  Assumption: stored times are ISO in Z, with or without milliseconds (Date.toISOString and the older form), where
+  Swift's text order and localeCompare agree; a "+hh:mm" suffix could order differently at one character. Not seen.
+- A row with no stored time: the computer sorts it first, so it is never past the edge. Kept.
+- An empty page at the live start (`olderCount` 0, no rows): the room is empty (its last post deleted), so every timed
+  row goes (review 4: pinned by a check).
 - The computer could not read the room's log (`page.unread`, ok:false with no rows): nothing goes. A defence only: the
   paged route answers an unreadable log with a 503, which is `roomFailed` before any merge.
 - A paged page (`olderCount` > 0) with no timed row: no span to measure from, nothing goes.
