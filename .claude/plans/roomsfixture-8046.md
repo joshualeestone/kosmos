@@ -22,6 +22,15 @@ guard test covers src/main, but only a device can show the fix. The test account
   is added to the room as the person's own row with the words as sent, so the next read settles it by its words.
 - debug/AndroidManifest.xml: the activity, exported like the other fixtures so `adb shell am start` can open it.
 
+- Follow-ups from the post-cap blind review of shellfix 0e4a7ff401 (Liu Kang m9455: one fresh blind reviewer per
+  commit after the cap), here because #10669 was already in its merge checks:
+  - MainActivity: Try again sets the board to load on the next rebuild again; the renderer deaths kept are the last
+    minute's only.
+  - ChatMarkdown.trimmed(level): the low-memory decision moved out of MainActivity so it is tested; MainActivity calls
+    it. ChatPollersTest: an account change (ChatPollers.clear) lets the kept readings go.
+  - Not changed: the renderer handler's wiring is still pinned by source text, not driven; the pure decision is
+    unit-tested and the reload runs on the device.
+
 ## Decisions
 - Debug source set only, like ChatFixtureActivity: the release build never compiles it. Proven on the APK, not
   assumed from the source set.

@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
     /** The chat's kept message readings go on the same signal that drops link pictures (ChatMarkdown.forget). */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (io.kosmos.app.board.LinkPreview.dropsOnTrim(level)) io.kosmos.app.board.ChatMarkdown.forget()
+        io.kosmos.app.board.ChatMarkdown.trimmed(level)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -455,6 +455,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                                 onHistory = { boardCanGoBack = webView?.canGoBack() == true },
                                 onRendererGone = {
                                     val now = android.os.SystemClock.elapsedRealtime()
+                                    rendererDeaths.removeAll { now - it >= 60_000L }   // only the last minute counts
                                     rendererDeaths.add(now)
                                     loadOnBuild = ShellLoad.reloadsAfterRendererGone(rendererDeaths, now)
                                     if (loadOnBuild) poller.loadStarted() else poller.loadFailed(ShellLoad.LoadFailure.OTHER)
@@ -510,6 +511,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                     BoardErrorPane(
                         failure = f,
                         onRetry = {
+                            loadOnBuild = true   // a later rebuild loads the board again (post-cap review)
                             poller.loadStarted()
                             webView?.let { w ->
                                 // A reload() with no page committed starts nothing, so with none the board's home is

@@ -98,6 +98,10 @@ object ChatMarkdown {
      *  for the next (ChatPollers.clear). They are read again when next shown. */
     fun forget() { keptBlocks.clear(); keptSpoken.clear(); keptLinks.clear() }
 
+    /** The system's trim-memory [level]: lets the kept readings go on the levels that drop link pictures
+     *  (LinkPreview.dropsOnTrim). True when it did. */
+    fun trimmed(level: Int): Boolean = LinkPreview.dropsOnTrim(level).also { if (it) forget() }
+
     /** How many real readings the kept readings have done (a test reads it to see that a second reading of a text adds
      *  none, as the iPhone's logic suite does). */
     private val readings = java.util.concurrent.atomic.AtomicInteger()
