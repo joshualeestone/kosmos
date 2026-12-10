@@ -211,6 +211,18 @@ fun ChatHost(
             foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
         )
     }
+    // kosmos#8046 (audit item 1): the link preview cards' pictures, in the same scope (they go when the chat closes, as
+    // the iPhone's releasePreviewImages), dropped on a low-memory signal (its memory warning).
+    val previews = remember(poller, mac) {
+        val net = UrlBoardNet()
+        linkPreviewPictures(
+            mac,
+            cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
+            scope = openScope,
+            fetch = { request, cap -> net.fetchBytes(request, cap) },
+        )
+    }
+    DropPicturesOnLowMemory(previews)
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
@@ -242,6 +254,6 @@ fun ChatHost(
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval,
-        files = files, modifier = modifier,
+        files = files, previews = previews, modifier = modifier,
     )
 }

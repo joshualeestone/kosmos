@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -119,6 +121,7 @@ import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
+import io.kosmos.app.board.LinkPreview
 import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
@@ -248,6 +251,8 @@ fun ChatScreen(
     onRetryEarlier: () -> Unit = {},
     /** kosmos#8046 slice E1: opens a row's files on the phone; null draws the plain "open it on your computer" line. */
     files: ChatFileOpener? = null,
+    /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     /** kosmos#8046 slice C2: Send as a new message, on a phone-sent reply the Mac refused because its original is gone. */
     onSendAsNew: suspend (String) -> Unit = {},
     /** kosmos#8046 slice C2 part 3: toggle the person's reaction (emoji) on the agent's message at `at`. */
@@ -372,7 +377,7 @@ fun ChatScreen(
             when {
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
-                    loaded = shown.loaded, files = files, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
+                    loaded = shown.loaded, files = files, previews = previews, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
                     onPull = onPull, onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
@@ -607,6 +612,8 @@ private fun Conversation(
     /** While the search row is open: the whole conversation as loaded, for reply lines (ChatSearch.Loaded). */
     loaded: ChatSearch.Loaded? = null,
     files: ChatFileOpener? = null,
+    /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     onReply: (Chat.Row) -> Unit = {}, onSendAsNew: suspend (String) -> Unit = {},
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
@@ -768,8 +775,14 @@ private fun Conversation(
     // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
     // And waiting/approval: the agent starting to wait turns the newest ask's line into "Answer it on your computer.",
     // which can wrap onto a second line.
+    // And the newest message's link card getting its picture (kosmos#8046): it lands after the row and grows it.
+    val pictureStore = previews?.store?.collectAsState()
+    val newestPreview = Chat.newestRow(thread)?.preview
+    val newestPicture by remember(pictureStore, newestPreview) {
+        derivedStateOf { LinkPreview.newestPictureKept(newestPreview, pictureStore?.value?.kept ?: emptyMap<String, Any>()) } }
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
+        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey +
+        "|" + newestPicture
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
@@ -1012,7 +1025,7 @@ private fun Conversation(
                                 headHidden = it.row.id in headsHidden,
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
-                                onRetry = { r -> scope.launch { onRetryRow(r) } }, files = files, onOpenBoard = onOpenBoard)
+                                onRetry = { r -> scope.launch { onRetryRow(r) } }, previews = previews, files = files, onOpenBoard = onOpenBoard)
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
@@ -1270,6 +1283,8 @@ private fun MessageRow(
     /** kosmos#8046 slice C2 part 3: toggles a reaction, where the message takes them (the agent's own); null elsewhere. */
     react: ((String) -> Unit)? = null, onRetry: (Chat.Row) -> Unit,
     files: ChatFileOpener? = null,
+    /** kosmos#8046 (audit item 1): the pictures of this chat's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     /** kosmos#8046: opens this agent's chat on the computer's board, for a way-through row that is a button. */
     onOpenBoard: () -> Unit,
 ) {
@@ -1304,6 +1319,12 @@ private fun MessageRow(
                         if (words.isNotBlank()) {
                             Bubble(words, mine, p, maxWidth, lastOfRun = false,
                                 actions = Modifier.menuActions(actions), spoken = spoken)
+                            // kosmos#8046 (audit item 1): a link in the words keeps its card here too, under the words as the
+                            // iPhone's ChatBubble draws it for a file row with words.
+                            r.preview?.let { pv ->
+                                LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                                    modifier = Modifier.padding(top = 2.dp))
+                            }
                             Spacer(Modifier.height(6.dp))
                         }
                         // Every card takes the reactions and Reply (Chat.cardItems); Copy text stays on the words.
@@ -1371,6 +1392,12 @@ private fun MessageRow(
                     links = remember(r.text) { ChatMarkdown.tableMessageLinks(r.text) }) { actions, _ ->
                     // CopyMenu offers a table message's links with its other actions; the bubble offers none itself.
                     Bubble(r.text, mine, p, maxWidth, lastOfRun = item.lastOfRun, actions = Modifier.menuActions(actions), spoken = spoken)
+                }
+                // kosmos#8046 (audit item 1): the link's preview under the bubble (the iPhone's LinkPreviewCard), its own
+                // TalkBack stop, as a file card is (the bubble's words stay who, when and the text).
+                r.preview?.let { pv ->
+                    LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                        modifier = Modifier.padding(top = 2.dp))
                 }
                 if (r.reactions.isNotEmpty()) ReactionPills(r.reactions, p, react, trailing = mine)
                 if (item.lastOfRun) r.at?.let { Text(time(it), color = p.secondary, fontSize = 11.sp,

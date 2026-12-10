@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -65,6 +67,9 @@ import io.kosmos.app.agents.agentsPalette
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
+import io.kosmos.app.chat.LinkPreviewColors
+import io.kosmos.app.chat.LinkPreviewPictures
+import io.kosmos.app.chat.LinkPreviewUnder
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.delay
 
@@ -290,6 +295,8 @@ fun RoomScreen(
      */
     onDismissNeeds: (Rooms.NeedsRow, (String?) -> Unit) -> Unit = { _, done -> done(null) },
     onClearNeedsFailed: () -> Unit = {},
+    /** kosmos#8046 (audit item 1): the pictures of the room's link preview cards; null draws cards without them. */
+    previews: LinkPreviewPictures<ImageBitmap>? = null,
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
@@ -417,7 +424,7 @@ fun RoomScreen(
                     itemsIndexed(rows.asReversed(), key = { _, r -> r.id }) { ri, row ->
                         val i = n - 1 - ri
                         RoomRow(p, row, first = Rooms.startsRun(rows, i), last = i == n - 1 || Rooms.startsRun(rows, i + 1),
-                            name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) })
+                            name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) }, previews = previews)
                     }
                     // Reversed, so this last item is the top: the start of the live part with messages archived.
                     if (Rooms.archiveBoundaryShown(state)) item(key = "meta:archived") { ArchivedBoundary(p, onOpenBoard) }
@@ -476,7 +483,8 @@ fun RoomScreen(
 }
 
 @Composable
-private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Boolean, name: String, time: String?) {
+private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Boolean, name: String, time: String?,
+                    previews: LinkPreviewPictures<ImageBitmap>? = null) {
     if (row.kind == Rooms.Kind.KOSMOS) {
         // Kosmos's own lines (notes, valve bands, refusals): centred, quiet, no bubble.
         Text(row.text, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -484,30 +492,42 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
         return
     }
     val mine = row.byPerson
-    Column(
-        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-        modifier = Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp)
-            .clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
-    ) {
-        if (first && !mine) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Text(name, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                // The iPhone's tag on a message from outside this Kosmos (RoomBubble).
-                if (row.kind == Rooms.Kind.EXTERNAL) Text(if (row.externalAgent) "  External agent" else "  External", color = p.secondary, fontSize = 11.sp)
+    val align = if (mine) Alignment.End else Alignment.Start
+    // kosmos#8046 (audit item 1): the post is one TalkBack stop (Rooms.spoken); a link preview under it is its own stop,
+    // in the iPhone's spoken words, so it sits outside the post's cleared part, and the lines after it stay unread as before.
+    Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp)) {
+        Column(
+            horizontalAlignment = align,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
+        ) {
+            if (first && !mine) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Text(name, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    // The iPhone's tag on a message from outside this Kosmos (RoomBubble).
+                    if (row.kind == Rooms.Kind.EXTERNAL) Text(if (row.externalAgent) "  External agent" else "  External", color = p.secondary, fontSize = 11.sp)
+                }
+            }
+            // The bubble takes the width its words need, up to its share of the row, on the sender's side.
+            Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                Text(
+                    Rooms.shownText(row), color = if (mine) p.card else p.primary, fontSize = 15.sp,
+                    fontStyle = if (row.text.isBlank()) FontStyle.Italic else FontStyle.Normal,
+                    modifier = Modifier.background(if (mine) p.primary else p.card, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
-        // The bubble takes the width its words need, up to its share of the row, on the sender's side.
-        Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-            Text(
-                Rooms.shownText(row), color = if (mine) p.card else p.primary, fontSize = 15.sp,
-                fontStyle = if (row.text.isBlank()) FontStyle.Italic else FontStyle.Normal,
-                modifier = Modifier.background(if (mine) p.primary else p.card, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+        row.preview?.let { pv ->
+            BoxWithConstraints(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                LinkPreviewUnder(pv, previews, maxWidth, LinkPreviewColors(p.card, p.separator, p.primary, p.secondary),
+                    modifier = Modifier.padding(top = 2.dp))
+            }
         }
-        if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
-        Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
-        if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+            if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+            if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
     }
 }
 

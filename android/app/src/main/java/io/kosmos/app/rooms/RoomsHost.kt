@@ -23,6 +23,8 @@ import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.board.UrlBoardNet
+import io.kosmos.app.chat.DropPicturesOnLowMemory
+import io.kosmos.app.chat.linkPreviewPictures
 import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,6 +39,14 @@ fun rememberRoomsPoller(): RoomsPoller = remember {
         cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
     )
 }
+
+/**
+ * kosmos#8046 (audit item 1): what the rooms' link preview pictures belong to: the open room while it is on the Projects
+ * tab with no board page over it, else nothing. When it changes the pictures are dropped. The app's foreground is left
+ * out on purpose: going to the background is the memory signal's to decide.
+ */
+fun roomPicturesKey(open: String?, projectsTab: Boolean, boardOver: Boolean): String? =
+    if (projectsTab && !boardOver) open else null
 
 /**
  * Whether the native Projects list covers the board page: the tab up, a list read from [mac], its session not ended,
@@ -137,6 +147,22 @@ fun RoomsHost(
     // Outlives the screens (this host stays composed on every tab), so a post or an earlier page on its way when the
     // tab changes still lands.
     val scope = rememberCoroutineScope()
+    // kosmos#8046 (audit item 1): the rooms' link preview pictures, one store per Mac, dropped whenever the open room
+    // changes or closes, another tab is shown (a chat opened from the room included) or a board page covers it
+    // (roomPicturesKey, below), and on the phone's memory signal. Going to the background alone drops nothing. The
+    // iPhone's room keeps its pictures behind another tab; here they go, so a room and a chat never hold two stores.
+    val previews = remember(mac) {
+        mac?.let { m ->
+            val net = UrlBoardNet()
+            linkPreviewPictures(
+                m,
+                cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(m)) }.getOrNull() } },
+                scope = scope,
+                fetch = { request, cap -> net.fetchBytes(request, cap) },
+            )
+        }
+    }
+    previews?.let { DropPicturesOnLowMemory(it) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
@@ -174,6 +200,10 @@ fun RoomsHost(
     LaunchedEffect(reading, mac) { if (reading) poller.runList(mac!!) }
     // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
     val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
+    // The pictures belong to the room on the tab: another room, none, another tab or a board page over it starts the store
+    // afresh (roomPicturesKey). Not the app going to the background: that is the memory signal's to decide, so a quick
+    // trip away keeps the cards and the list does not shift as they come back.
+    LaunchedEffect(previews, roomPicturesKey(open, projectsTab, boardOver)) { previews?.drop() }
     LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
     // kosmos#10064 piece 3b: the room's own status read for its working line, only while the room can be on screen.
     LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
@@ -238,6 +268,7 @@ fun RoomsHost(
             pending = pending[project.id].orEmpty(),
             onDiscard = { poller.discard(project.id, it) },
             onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
+            previews = previews,
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },
             needsFailed = needsFailed[project.id],
