@@ -29,6 +29,8 @@
 #   TWOLOCKS  locks in two parts: the advice names both, and not the third (macOS only)
 #   LINUXSTUB the Linux branch, on any OS, with stub uname and lsattr: a flagged dot-file refuses, a flagged part
 #             folder refuses as immutable, and uppercase I and A or a flagged .. do not
+#   APPMGMT   a refusal at a bundle macOS marked for App Management (stub uname, chmod, xattr): named appmanagement,
+#             with the Terminal advice; unmarked, or stuck outside the bundle, stays permissions (kosmos#10082)
 #   REALIMMUTABLE  a real chattr +i file (Linux with passwordless sudo, the CI runner); skipped elsewhere
 #
 # On Linux the Darwin-only block (LOCKED, RELOCK, CONTROL, GNUFIND, TWOLOCKS) skips. The installer turns pipefail on only
@@ -280,6 +282,31 @@ printf '#!/bin/sh\ncase "$1 $2" in "-d "*/app) echo "----i---------e------- %s/a
 OUT="$(run_block "$D" "$LS/self")"
 case "$OUT" in *"RC=1"*) ok "LINUXSTUB SELF: an immutable part folder refuses the update" ;; *) bad "LINUXSTUB SELF: not refused: $OUT" ;; esac
 [ "$(refused_key "$D" why)" = immutable ] && ok "LINUXSTUB SELF: as immutable, not as a permissions problem" || bad "LINUXSTUB SELF: the record's why is '$(refused_key "$D" why)'"
+
+# ---- APPMGMT (kosmos#10082): a permissions refusal at or inside a bundle macOS has marked for App Management. Driven on
+# any OS by stubs: uname answers Darwin, chmod fails (as macOS refuses it on a marked bundle), and xattr answers for the
+# mark, which no test can set for real. Three arms on the same fixture: marked, unmarked (the control: the same refusal
+# stays "permissions", so the arm can fail), and marked but the stuck folder outside the bundle (stays "permissions").
+AM="${SB:?}/am"; mkdir -p "$AM/mark" "$AM/nomark" || exit 1
+for d in mark nomark; do printf '#!/bin/sh\necho Darwin\n' > "$AM/$d/uname"; printf '#!/bin/sh\nexit 1\n' > "$AM/$d/chmod"; done
+printf '#!/bin/sh\n[ "$1" = -p ] && [ "$2" = com.apple.macl ] && case "$3" in */app/Kosmos.app) exit 0 ;; esac\nexit 1\n' > "$AM/mark/xattr"
+printf '#!/bin/sh\nexit 1\n' > "$AM/nomark/xattr"
+/bin/chmod +x "$AM/mark/uname" "$AM/mark/chmod" "$AM/mark/xattr" "$AM/nomark/uname" "$AM/nomark/chmod" "$AM/nomark/xattr"
+mk_bundle() { mkdir -p "$1/app/Kosmos.app/Contents/MacOS" || exit 1; echo b > "$1/app/Kosmos.app/Contents/MacOS/Kosmos"; /bin/chmod -R a-w "$1/app/Kosmos.app"; }
+D="$(mk_install appmgmt)"; in_sb "$D"; mk_bundle "$D"
+OUT="$(run_block "$D" "$AM/mark")"
+case "$OUT" in *"RC=1"*) ok "APPMGMT: a marked bundle that cannot be changed refuses the update" ;; *) bad "APPMGMT: not refused: $OUT" ;; esac
+[ "$(refused_key "$D" why)" = appmanagement ] && ok "APPMGMT: the record says why: appmanagement" || bad "APPMGMT: the record's why is '$(refused_key "$D" why)'"
+[ "$(refused_key "$D" at)" = "$D/app/Kosmos.app" ] && ok "APPMGMT: the record names the bundle" || bad "APPMGMT: the record's at is '$(refused_key "$D" at)'"
+case "$OUT" in *"macOS stopped it"*"Paste the install line in Terminal"*"press Allow"*"App Management, then paste the install line again"*) ok "APPMGMT: it names macOS and gives the Terminal way" ;; *) bad "APPMGMT: the wrong advice: $OUT" ;; esac
+case "$OUT" in *"Give it back to this account"*) bad "APPMGMT: it still tells the person to give the folder back" ;; *) ok "APPMGMT: no give-it-back advice" ;; esac
+all_there "$D" && ok "APPMGMT: bin, app and runtime are all still there" || bad "APPMGMT: a part was removed"
+D="$(mk_install appmgmt-nomark)"; in_sb "$D"; mk_bundle "$D"
+OUT="$(run_block "$D" "$AM/nomark")"
+[ "$(refused_key "$D" why)" = permissions ] && ok "CONTROL APPMGMT: the same refusal with no mark stays permissions" || bad "CONTROL APPMGMT: no mark, why is '$(refused_key "$D" why)'"
+D="$(mk_install appmgmt-outside)"; in_sb "$D"; mk_bundle "$D"; /bin/chmod -R u+w "${D:?}/app/Kosmos.app"; /bin/chmod a-w "${D:?}/app/engine"
+OUT="$(run_block "$D" "$AM/mark")"
+[ "$(refused_key "$D" at)" = "$D/app/engine" ] && [ "$(refused_key "$D" why)" = permissions ] && ok "APPMGMT: a stuck folder outside the marked bundle stays permissions" || bad "APPMGMT: outside the bundle, why '$(refused_key "$D" why)' at '$(refused_key "$D" at)'"
 
 # ---- REALIMMUTABLE (#6149 point 9): a real chattr +i file, where one can be set (Linux, with sudo that asks for no
 # password: the CI runner). Skipped elsewhere, said so.

@@ -85,3 +85,16 @@ test('an immutable refusal (Linux) names the path and gives the administrator ch
   assert.match(t, /<code>sudo chattr -R -i -a '\/k\/app'<\/code>/);
   assert.doesNotMatch(t, /chflags/, 'not the macOS line');
 });
+
+test('kosmos#10082: an App Management refusal names macOS, says Kosmos will not retry, and gives the Terminal way', () => {
+  const { updateSettleText } = lifted();
+  const t = updateSettleText('failed', '0.8.47', { code: 1, refused: { why: 'appmanagement', at: '/k/app/Kosmos.app', parts: [], paths: [], ts: 'x' } }, LOG, 'darwin');
+  assert.ok(t.startsWith('<b>The update did not take.</b>The installer stopped (code 1). Kosmos is still on 0.8.47.'), t);
+  assert.match(t, /macOS stopped it: this copy of the Kosmos app may now be changed only by a program allowed to manage apps\./);
+  assert.match(t, /Nothing was removed, and Kosmos will not try again on its own\./);
+  assert.match(t, /Paste the line you installed Kosmos with in Terminal again\. If macOS asks whether Terminal may manage apps, press Allow\./);
+  assert.match(t, /turn on Terminal under System Settings, Privacy and Security, App Management, then paste it again\./);
+  assert.doesNotMatch(t, /Give that folder back|chflags/, 'not the permissions or lock advice');
+  assert.doesNotMatch(t, /installkosmos\.com/, 'no site line: on a staging board the site\'s line installs prod');
+  assert.ok(t.endsWith(' The installer\'s notes are at <code>/k/logs/install.log</code>.'), 'the notes stay last');
+});

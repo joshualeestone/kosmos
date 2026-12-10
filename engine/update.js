@@ -861,6 +861,12 @@ function autoGatesBesidesOwner() {
   if (!(autoPref() || {}).on) return false;
   seedAutoFailure();   // kosmos#9915: a failure the LAST board life recorded holds this one back too
   if (autoFailedAt && Date.now() - autoFailedAt < AUTO_RETRY_AFTER) return false;
+  /* kosmos#10082: macOS App Management refused the last swap. The board's own node can never be allowed to manage apps,
+     so every automatic retry would be refused the same way and repeat macOS's notification. Hold until a swap goes
+     through: the installer removes the record then (a paste in Terminal), which lifts this. The Update button is not
+     held; the page tells the person to use Terminal. */
+  const refusal = updateRefused();
+  if (refusal && refusal.why === 'appmanagement') return false;
   /* #6173: not while an account move restarts agents; the install restarts the board, and a board restarted between
      an agent's bootout and bootstrap leaves it unloaded. The next look installs. */
   if (autoDefer && autoDefer()) return false;
@@ -1542,7 +1548,8 @@ function lastAttemptView() {
 }
 /* #6149 point 8: the record setup.sh leaves when an update refuses before removing anything (a locked part, or a
    folder this account may not change), and removes once a swap goes through. Returns { why, at, parts, paths, ts } or null.
-   why is 'locked' (macOS flags), 'immutable' (Linux chattr +i or +a) or 'permissions'; at is the first stuck path; parts are the locked parts' names (bin, app or
+   why is 'locked' (macOS flags), 'immutable' (Linux chattr +i or +a), 'appmanagement' (macOS App Management, kosmos#10082)
+   or 'permissions'; at is the first stuck path; parts are the locked parts' names (bin, app or
    runtime) and paths their full paths here, for the unlock line. A key written twice, a why it does not know, or a missing at is damage: null. */
 function updateRefusedFile() { return installedRoot() ? path.join(installedRoot(), 'logs', 'update-refused') : null; }
 function updateRefused() {
@@ -1561,7 +1568,7 @@ function updateRefused() {
     kv[m[1]] = m[2];
   }
   if (twice.has('why') || twice.has('at') || twice.has('ts')) return null;
-  if (kv.why !== 'locked' && kv.why !== 'permissions' && kv.why !== 'immutable') return null;
+  if (kv.why !== 'locked' && kv.why !== 'permissions' && kv.why !== 'immutable' && kv.why !== 'appmanagement') return null;
   if (!kv.at) return null;
   const root = installedRoot();
   return { why: kv.why, at: kv.at, parts, paths: parts.map((x) => path.join(root, x)), ts: kv.ts || null };
