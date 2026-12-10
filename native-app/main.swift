@@ -3410,6 +3410,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var lastPageBadgeAt: TimeInterval?   // systemUptime: a clock that never steps backwards
     private var badgeAsked = 0
     private var badgeShown = 0
+    /// kosmos#10069: the Dock badge's last state written to macOS's log, so a change is written once.
+    private var badgeStateLogged: String?
     private var badgeReadFailing = false
     private var badgeEverAnswered = false
     private var badgeMisses = 0
@@ -7195,6 +7197,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 self.badgeShown = asked
                 let next = allowed ? label : nil
                 if NSApp.dockTile.badgeLabel != next { NSApp.dockTile.badgeLabel = next }
+                /* kosmos#10069: what the Dock now carries, in macOS's log, once per change, so "the Dock shows no number" can be
+                   read on any Mac (log show --predicate 'process == "Kosmos"') without the test log or accessibility access.
+                   The label is a whole number or "999+" (badgeLabel); the rest are fixed words. */
+                let state = Self.badgeStateWords(label: label, allowed: allowed)
+                if state != self.badgeStateLogged { self.badgeStateLogged = state; logToSystem("dock badge: " + state) }
             }
         }
     }
@@ -7214,6 +7221,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               let counts = obj["counts"] as? [String: Any] else { return nil }
         return badgeLabel(fromCount: counts["waiting"])
     }
+    /// kosmos#10069: PURE. The Dock badge's state in fixed words and the count, for macOS's log.
+    static func badgeStateWords(label: String?, allowed: Bool) -> String {
+        guard let label, label == "999+" || (!label.isEmpty && label.allSatisfy({ $0.isASCII && $0.isNumber })) else { return "no number (nothing waiting, or the board gave no count)" }
+        return allowed ? "shows " + label : "hidden, " + label + " waiting (badges are off for Kosmos in System Settings)"
+    }
     static func badgeLabel(fromCount value: Any?) -> String? {
         guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }   // true is an NSNumber too
         let d = n.doubleValue
@@ -7223,8 +7235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     /* A forward check, not a switch the person can reach today: macOS lists an app under
        Notifications (with its Badges switch) only once it has asked for notification permission,
-       and Kosmos does not ask (a system dialog nobody asked for). So this reads .notSupported and
-       the badge shows; if Kosmos ever asks, turning badges off there will hide it. The in-app off
+       and since kosmos#9827 Kosmos asks. Until it has asked this reads .notSupported and the badge shows; after,
+       badges turned off there hide it, while a refusal of notices keeps it (below). The in-app off
        switch is Settings > Computer > App icon (#4025): off, the board serves counts.waiting as null
        and the badge clears. UNUserNotificationCenter needs a real bundle, so a bare binary
        (a selftest, the prototype build) skips the question. */
@@ -12208,7 +12220,20 @@ if CommandLine.arguments.contains("--kosmos-app-badge-selftest") {
     reads(#"{"counts":{}}"#, true, "a status from an older board (no count) still reads: it clears, it is not a miss")
     reads(#"{"counts":{"wait"#, false, "A 200 CUT OFF MID-BODY IS A MISS, not a reason to clear at once")
     reads(#"{"version":"0.6.98"}"#, false, "an answer with no counts is not the status")
-    let expected = 18
+    // kosmos#10069: the state written to macOS's log. Only a whole number or "999+" ever reaches the line.
+    func state(_ label: String?, _ allowed: Bool, _ want: String, _ why: String) {
+        ran += 1
+        let got = AppDelegate.badgeStateWords(label: label, allowed: allowed)
+        if got != want { bad += 1 }
+        print((got == want ? "PASS  " : "FAIL  ") + "state  " + why + (got == want ? "" : " (got: " + got + ")"))
+    }
+    state("232", true, "shows 232", "a number on the Dock is said with its count")
+    state("999+", true, "shows 999+", "over 999 is said as the Dock shows it")
+    state("3", false, "hidden, 3 waiting (badges are off for Kosmos in System Settings)", "HIDDEN BY THE SETTING is told apart from nothing waiting")
+    state(nil, true, "no number (nothing waiting, or the board gave no count)", "no label is no number")
+    state("<a>", true, "no number (nothing waiting, or the board gave no count)", "anything but a count never reaches the log")
+    state("", true, "no number (nothing waiting, or the board gave no count)", "nor an empty label")
+    let expected = 24
     if ran != expected {
         print("\nbadge-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)
