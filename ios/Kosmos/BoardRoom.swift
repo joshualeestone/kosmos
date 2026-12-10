@@ -470,25 +470,28 @@ extension Board {
     // row the board now hides from this person, #8625) stayed until the room was opened again. The newest page carries
     // every row from its oldest row's time on, and every row when it reaches the start of the live part (olderCount 0),
     // so a row shown in that span which the page does not carry has gone, and is taken out before the merge.
-    // Kept: a row older than the page's oldest (an earlier page read before, not covered by this one); a row AT that
-    // time (rows sharing a time can fall either side of a page's edge); a row with no time of its own (it cannot be
-    // placed against the span); and everything when the computer could not read the room's log (unread), or when a
-    // paged page carries no row with a time. A send on its way or failed is never in these rows: it lives in the
-    // store's pending list until a read shows it kept (RoomStore.settle), so this cannot take it.
+    // Kept: a row older than the page's oldest (an earlier page read before, not covered by this one); a row in the
+    // same whole second as that oldest row (rows sharing a time can fall either side of a page's edge, and the computer
+    // orders by its stored time as TEXT, so "…:00Z" sorts after "…:00.500Z" though it is earlier: within the edge's
+    // second the two orders disagree); a row with no time of its own (it cannot be placed against the span); and every
+    // row when a paged page carries no row with a time. `unread` (ok:false) is kept out too, as a defence only: the
+    // paged route answers an unreadable log with a 503 (roomFailed), so such a page does not reach a refresh today.
+    // A send on its way or failed is never in these rows: it lives in the store's pending list until a read shows it
+    // kept (RoomStore.settle), so this cannot take it.
     static func withoutGone(_ shown: [RoomRow], page: RoomPage) -> [RoomRow] {
         guard !page.unread else { return shown }
         let carried = Set(page.rows.map(\.id))
         let time = { (r: RoomRow) in r.at ?? r.atRaw.flatMap { isoDate($0) } }
-        var floor: Date? = nil
+        var cut: Date? = nil   // rows from here on are the page's to carry; nil: all of them
         if page.olderCount > 0 {
             guard let oldest = page.rows.compactMap(time).min() else { return shown }
-            floor = oldest
+            cut = Date(timeIntervalSince1970: (oldest.timeIntervalSince1970.rounded(.down)) + 1)   // the next whole second
         }
         return shown.filter { r in
             if carried.contains(r.id) { return true }
             guard let t = time(r) else { return true }
-            guard let floor else { return false }
-            return t <= floor
+            guard let cut else { return false }
+            return t < cut
         }
     }
 

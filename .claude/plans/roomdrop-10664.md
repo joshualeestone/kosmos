@@ -16,7 +16,7 @@ exists only on android-shell-8046; the card says so.
    start of the live part (`olderCount` 0). A shown row is taken out when all of these hold:
    - the page does not carry its id;
    - it has a time of its own (`at`, else its raw time parsed);
-   - that time is AFTER the page's oldest row time (strictly), or the page reaches the live start.
+   - that time is in a later whole second than the page's oldest row, or the page reaches the live start.
 2. `Board.refreshRoom`'s merge path calls it before `mergeRoom`. The replace path (a page sharing no row with the rows
    shown) and `archiveMoved` are unchanged; `archiveMoved` reaches the merge through `refreshRoom`, so a re-read after an
    archive move drops gone rows too.
@@ -25,9 +25,13 @@ exists only on android-shell-8046; the card says so.
 ## Edges, and why each is kept
 
 - A row OLDER than the page's oldest: an earlier page read before; this page says nothing about it. Kept.
-- A row AT the page's oldest time exactly: rows sharing a time can fall either side of a page's edge. Kept.
+- A row in the same whole second as the page's oldest row (review 1): rows sharing a time can fall either side of a
+  page's edge, and the computer orders rows by their stored time as TEXT (server.js, `localeCompare` on `at`), so a time
+  kept without milliseconds ("…:00Z") sorts after "…:00.300Z" though it is earlier. Inside the edge's second the
+  computer's order and the parsed times can disagree, so that whole second is kept.
 - A row with no time of its own: it cannot be placed against the span. Kept.
-- The computer could not read the room's log (`page.unread`, ok:false with no rows): nothing goes.
+- The computer could not read the room's log (`page.unread`, ok:false with no rows): nothing goes. A defence only: the
+  paged route answers an unreadable log with a 503, which is `roomFailed` before any merge.
 - A paged page (`olderCount` > 0) with no timed row: no span to measure from, nothing goes.
 - A send on its way, or one that failed or is not confirmed: never in these rows. It lives in `RoomStore.pending`
   until a read shows it kept (`RoomStore.settle`), and is drawn from there, so `withoutGone` cannot reach it.
@@ -42,6 +46,12 @@ exists only on android-shell-8046; the card says so.
 - The list's place: `roomRowsDropped` now also sees a gone row, which bumps the list's `dropped`; ChatList moves a
   reader only when no row on screen is left (`pagesDropped ... !shown.contains(where: kept.contains)`), so one deleted
   post among others does not move the reader.
+
+- `older` (the earlier-page cursor) on the merge path. When the live part shrinks below a page (deletes or a block
+  elsewhere), the page reaches the live start (`olderCount` 0) while the kept cursor still offers an earlier page; its
+  rows are then shown or gone and `mergeRoom` dedups them, so nothing breaks. That is main's behaviour before this
+  change too; taking the page's cursor there is a separate change to how the room pages (review 1 NIT, deferred).
+- `ios/README.md`'s room paragraph gains one sentence on the drop (review 1).
 
 ## Weakest part
 
