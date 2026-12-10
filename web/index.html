@@ -49799,8 +49799,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   });
   look(0);
 }
-/* Called first by each composer's send: true when `text` was the /giphy command (the preview is open and the box is
-   cleared), so the caller sends nothing. A bare "/giphy" says what to type instead. */
+/* Called first by each composer's send: true when `text` was the /giphy command, so the caller sends nothing. */
 function gifIntercept(key, input, scope, owner, text, msgEl, send, blocked, current) {
   const cmd = gifCommandOf(text);
   if (!cmd) return false;
