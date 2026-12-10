@@ -915,8 +915,12 @@ object Chat {
         return java.text.SimpleDateFormat(pattern, Locale.UK).apply { timeZone = zone }.format(java.util.Date(day))
     }
 
+    /** The newest message: the last row that has the Mac's time (a time-less line such as the account line is not one).
+     *  The one rule for followKey and for the newest card's picture in ChatScreen's follow key, so the two cannot drift. */
+    fun newestRow(thread: Thread): Row? = thread.rows.lastOrNull { it.atRaw != null }
+
     /** What changes when a new message arrives: the count with the last row that has the Mac's time (followKey). */
-    fun followKey(thread: Thread): String = "${thread.rows.size}|" + (thread.rows.lastOrNull { it.atRaw != null }?.id ?: "")
+    fun followKey(thread: Thread): String = "${thread.rows.size}|" + (newestRow(thread)?.id ?: "")
 
     // MARK: sending
 

@@ -366,7 +366,16 @@ class LinkPreviewTest {
         assertFalse(LinkPreview.newestPictureKept(withPic.copy(image = null), mapOf(pic to 1)))
         assertFalse(LinkPreview.newestPictureKept(withPic, emptyMap<String, Int>()))
         assertTrue(LinkPreview.newestPictureKept(withPic, mapOf(pic to 1)))
+        // A time-less row last (the account line, a not-picked-up line) is not the newest message: the card above it is.
+        val card = Chat.Row("m1", "2026-12-08T10:00:00Z", 1L, "see example.com", Chat.Who.AGENT, preview = withPic)
+        val line = Chat.Row("acct", null, null, "Signed in as the work account", Chat.Who.KOSMOS)
+        val thread = Chat.Thread(listOf(card, line), olderCount = 0)
+        assertEquals("m1", Chat.newestRow(thread)?.id)
+        assertTrue(LinkPreview.newestPictureKept(Chat.newestRow(thread)?.preview, mapOf(pic to 1)))
+        assertEquals("2|m1", Chat.followKey(thread))
+        assertNull(Chat.newestRow(Chat.Thread(listOf(line), olderCount = 0)))
         val src = java.io.File("src/main/java/io/kosmos/app/chat/ChatScreen.kt").readText()
+        assertTrue("the picture is the newest row's, by Chat.newestRow", src.contains("val newestPreview = Chat.newestRow(thread)?.preview"))
         assertTrue("the follow key carries it", Regex("""state\.unsureKey \+\s*"\|" \+ newestPicture""").containsMatchIn(src))
     }
 }

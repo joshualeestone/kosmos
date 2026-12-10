@@ -777,7 +777,7 @@ private fun Conversation(
     // which can wrap onto a second line.
     // And the newest message's link card getting its picture (kosmos#8046): it lands after the row and grows it.
     val pictureStore = previews?.store?.collectAsState()
-    val newestPreview = thread.rows.lastOrNull()?.preview
+    val newestPreview = Chat.newestRow(thread)?.preview
     val newestPicture by remember(pictureStore, newestPreview) {
         derivedStateOf { LinkPreview.newestPictureKept(newestPreview, pictureStore?.value?.kept ?: emptyMap<String, Any>()) } }
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
