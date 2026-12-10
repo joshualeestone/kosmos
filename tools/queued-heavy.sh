@@ -653,9 +653,7 @@ _qh_self_update() {
   ib="$($g hash-object --no-filters -- "$inst" 2>/dev/null)" || return 0
   [ "$ib" = "$mb" ] && return 0   # already origin/main's: the common case, said nowhere
   said="$HOME/.cache/claude-handoffs/.queued-heavy-update-said"
-  # For the same pair of versions the history answer cannot change (main's copy is the same blob), so a refusal for it
-  # is kept in the stamp and the history walk is not repeated on every join.
-  [ "$(cat "$said" 2>/dev/null)" = "$ib $mb history" ] && hist=cached
+  [ "$(cat "$said" 2>/dev/null)" = "$ib $mb history $main" ] && hist=cached   # history refusal kept per origin/main commit
   # The queue files are this copy's list AND the new copy's (read from its blob): a newer copy may load a lib file this
   # one does not know, and it must not be installed beside a lib that lacks origin/main's version of it.
   local qf; qf="$($g cat-file blob "$mb" 2>/dev/null | sed -n 's/^QH_QUEUE_FILES="\(.*\)"$/\1/p' | head -1)"
@@ -679,7 +677,9 @@ _qh_self_update() {
       # The old copy is kept as .bak through a new file and mv, because cp cannot write over a read-only .bak.
       if case "$mode" in ''|*[!0-7]*) true ;; *) false ;; esac; then why="could not read its file mode"
       elif ! chmod "$mode" "$tmp" 2>/dev/null; then why="could not set mode $mode on $tmp"
-      elif ! { cp -p "$inst" "$bk" && mv -f "$bk" "$inst.bak"; } 2>/dev/null; then why="could not keep the old copy as $inst.bak"
+      elif ! cp -p "$inst" "$bk" 2>/dev/null; then why="could not keep the old copy as $inst.bak"
+      elif [ "$($g hash-object --no-filters -- "$bk" 2>/dev/null)" != "$ib" ]; then why="it changed while being updated"
+      elif ! mv -f "$bk" "$inst.bak" 2>/dev/null; then why="could not keep the old copy as $inst.bak"
       elif ! mv -f "$tmp" "$inst" 2>/dev/null; then why="mv over it failed"
       else
         rm -f "$said"
@@ -690,11 +690,11 @@ _qh_self_update() {
     rm -f "$tmp" "$bk"
   fi
   # Every join tries again; only the line is limited, to once per 10 min for the same pair of versions.
-  if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb${hist:+ history}" ]; then
+  if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb${hist:+ history $main}" ]; then
     said_t="$(perl -e 'print time - (stat shift)[9]' "$said" 2>/dev/null)"
     [ -n "$said_t" ] && [ "$said_t" -ge 0 ] && [ "$said_t" -lt 600 ] && return 0   # a stamp from the future is ignored
   fi
-  printf '%s\n' "$ib $mb${hist:+ history}" > "$said" 2>/dev/null
+  printf '%s\n' "$ib $mb${hist:+ history $main}" > "$said" 2>/dev/null
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst DIFFERS from origin/main ${main:0:9}; not updated ($why) (#10676)"
 }
 # Removes the lib lock only while it is still this run's (a joiner may have taken it over).

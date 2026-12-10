@@ -434,7 +434,7 @@ qh_self10676 selfhand; chmod 755 $S/l5923-selfhand/.cache/claude-handoffs/queued
 run10676 selfhand
 ok "#10676: an installed copy that is no version origin/main had is left alone, and the line says why" '[ "$rc" = 0 ] && [ "$(ib10676 selfhand)" = "$HAND10676" ] && [[ "$o" == *"not updated"*"installed from elsewhere"* ]] && [ ! -e $S/l5923-selfhand/.cache/claude-handoffs/queued-heavy.sh.bak ]'
 run10676 selfhand
-ok "#10676: the same refusal is not said again within 10 min, and the stamp keeps the history verdict for that pair" '[ "$rc" = 0 ] && [[ "$o" != *"installed copy"* ]] && [ "$(ib10676 selfhand)" = "$HAND10676" ] && [[ "$(cat $S/l5923-selfhand/.cache/claude-handoffs/.queued-heavy-update-said)" == *" history" ]]'
+ok "#10676: the same refusal is not said again within 10 min, and the stamp keeps the history verdict with the origin/main commit" '[ "$rc" = 0 ] && [[ "$o" != *"installed copy"* ]] && [ "$(ib10676 selfhand)" = "$HAND10676" ] && [[ "$(cat $S/l5923-selfhand/.cache/claude-handoffs/.queued-heavy-update-said)" == *" history $($GE git -C $S/l5923-selfhand/work/kosmos-bc-main-4610 rev-parse refs/remotes/origin/main)" ]]'
 perl -e '$t = time - 660; utime $t, $t, shift' $S/l5923-selfhand/.cache/claude-handoffs/.queued-heavy-update-said
 run10676 selfhand
 ok "#10676 control: an 11-minute-old refusal is said again" '[ "$rc" = 0 ] && [[ "$o" == *"not updated"*"installed from elsewhere"* ]]'
