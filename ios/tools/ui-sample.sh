@@ -255,14 +255,12 @@ if [ "$uikit" = 1 ]; then
   classes="$classes RoomListUITests:9"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
-# inside its limit: the one job took 75 of its 80 minutes on PR #8447. 1/2 is the earlier-pages classes (their pages are
-# held back 16 s each, the longest checks) and the two short 260-message ones; 2/2 is every other class. A class is in 2/2
-# unless it is named here, so together the halves are always the whole list (ios.ui-sample-shard-8453.test.js checks it).
-# At the split (main's run 42940677400, old numbers now, see kosmos#10692 below), BEFORE #8443 doubled the earlier-pages classes' page delay: 1/2 about 27
-# min, 2/2 about 26. Move a class across if a run shows a half near the job's limit.
+# inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`
+# below; a class is in 2/2 unless it is named there, so together the halves are always the whole list
+# (ios.ui-sample-shard-8453.test.js checks it). Move a class across if a run shows a half near the job's limit.
 # kosmos#10692: over the 23 runs before 12-10 evening 1/2 jobs took 17 to 36 minutes (median 28) and passing 2/2 jobs 45
-# to 66, with one cancelled at 75. RoomListUITests (median 11.6 minutes of tests over 18 passing runs, the largest class
-# in 2/2) moved to 1/2; times since are not recorded here.
+# to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
+# the largest class in 2/2.
 earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests "
 # kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
