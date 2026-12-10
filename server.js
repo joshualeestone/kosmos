@@ -1887,12 +1887,20 @@ const INSTRUCTION_REREAD_MS = 5 * 60 * 1000;
 const NUDGE_DIGEST_IDLE = new Map();
 let nudgeDigestSent = [];   // the board-wide hourly nudge log (AGENT_NUDGE_SENT), set when the Prompter's block starts
 let nudgeDigestRunning = false;
+let nudgeDigestUnreadableSaid = false;
 async function nudgeDigestPass() {
   if (nudgeDigestRunning) return;
   nudgeDigestRunning = true;
   try {
     const nd = require('./engine/nudgedigest');
-    if (!Object.keys(nd.read()).length) { NUDGE_DIGEST_IDLE.clear(); return; }
+    const held = nd.read();
+    if (held === null) {
+      if (!nudgeDigestUnreadableSaid) process.stderr.write('nudge digest: its queue file cannot be read; held lines go straight through until it is fixed\n');
+      nudgeDigestUnreadableSaid = true;   // said once, not every pass
+      return;
+    }
+    nudgeDigestUnreadableSaid = false;
+    if (!Object.keys(held).length) { NUDGE_DIGEST_IDLE.clear(); return; }
     const an = require('./engine/agentnudge');
     const cb = require('./engine/communityblock');
     let roster;
@@ -1900,7 +1908,7 @@ async function nudgeDigestPass() {
     let posts;
     const postedSince = (session, at) => {
       if (posts === undefined) { try { posts = require('./engine/communitystore').postTimesAll(); } catch { posts = null; } }
-      if (posts === null) return false;   // unreadable: unknown, so the kind is kept, never dropped on a guess
+      if (posts === null) return null;   // unreadable: unknown
       return (posts.get(String(session).trim().toLowerCase()) || []).some((t) => Date.parse(t) >= at);
     };
     const cap = () => {
@@ -1915,7 +1923,11 @@ async function nudgeDigestPass() {
       allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
       // true: type it; false: a switch is off, keep it for later (its sender booked it as told); 'stale': drop it.
       wanted: (s, kind, at) => {
-        if (kind !== 'replies' && postedSince(s, at)) return 'stale';   // a post made since: nothing to prompt
+        if (kind !== 'replies') {
+          const since = postedSince(s, at);
+          if (since === null) return false;   // posts unreadable: keep it, neither typed nor dropped on a guess
+          if (since) return 'stale';          // a post made since: nothing to prompt
+        }
         return communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
           && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
           && (kind === 'replies' || !communityturn.brakeOn(process.env));

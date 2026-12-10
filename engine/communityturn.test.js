@@ -945,3 +945,27 @@ test('#8567 workedWithin and onNoProject', () => {
   assert.equal(ct.onNoProject('ann', [{ agents: ['bob'] }]), true);
   assert.equal(ct.onNoProject('ann', [{ agents: ['ann'] }]), false);
 });
+
+/* kosmos#10642: a line the board's digest held (deliver answers placed with digest: true) is booked as told but takes no
+   slot of the shared hourly log, on both senders; a typed line still takes one (control). A never-posted agent's
+   introduction is never offered to the digest. */
+test('kosmos#10642: a line held for the digest takes no hourly slot; a typed one does (control)', async () => {
+  for (const [why, answer, slots] of [['held for the digest', { state: D.PLACED, digest: true }, 0], ['typed', { state: D.PLACED }, 2]]) {
+    const sync = tickArgs({ deliver: () => answer });
+    assert.deepEqual(ct.tickOnce(sync.o).map((x) => x.act), ['prompted', 'prompted'], why);
+    assert.equal(sync.o.sent.length, slots, 'tickOnce, ' + why);
+    const asyncArgs = tickArgs({ deliver: () => Promise.resolve(answer) });
+    await ct.tickOnceAsync(asyncArgs.o);
+    assert.equal(asyncArgs.o.sent.length, slots, 'tickOnceAsync, ' + why);
+  }
+});
+
+test('kosmos#10642: the introduction line is never held for the digest; the floor line may be', () => {
+  const metas = [];
+  const { o } = tickArgs({ postTimes: (s) => (s === 'ann' ? [] : [ago(30 * H)]), deliver: (s, t, r, meta) => { metas.push([s, meta]); return { state: D.PLACED }; } });
+  ct.tickOnce(o);
+  const by = Object.fromEntries(metas);
+  assert.equal(by.ann, undefined, 'never posted: typed at once');
+  assert.deepEqual(by.bea, { digest: 'post' });
+});
+
