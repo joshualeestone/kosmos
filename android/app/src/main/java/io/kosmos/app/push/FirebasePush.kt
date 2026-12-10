@@ -53,36 +53,30 @@ object FirebasePush {
     fun registrar(context: Context): PushRegistrar =
         PushRegistrar("https://" + context.getString(R.string.hostName), context.packageName)
 
-    /** The session this process already registered for, so a rotation (which runs start again) sends nothing. */
-    private val startedFor = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    /** The one lane for start and stop (PushLifecycle), made on first use with the app's context. */
+    @Volatile private var lane: PushLifecycle? = null
 
-    /**
-     * After sign-in, and at each launch with a session: get the token and register it with [session]. A registration
-     * that got no answer or a retry clears [startedFor], so the next start in the same process tries again.
-     */
+    private fun lane(context: Context): PushLifecycle = lane ?: synchronized(this) {
+        lane ?: PushLifecycle(io, RealFcm(context.applicationContext)).also { lane = it }
+    }
+
+    private class RealFcm(private val ctx: Context) : PushLifecycle.Fcm {
+        private fun <T> wait(task: com.google.android.gms.tasks.Task<T>): T =
+            com.google.android.gms.tasks.Tasks.await(task, WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS)
+        override fun setAutoInit(on: Boolean) { FirebaseMessaging.getInstance().isAutoInitEnabled = on }
+        override fun token(): String = wait(FirebaseMessaging.getInstance().token)
+        override fun deleteToken() { wait(FirebaseMessaging.getInstance().deleteToken()) }
+        override fun register(session: String, token: String) = registrar(ctx).register(session, token)
+        override fun unregister(session: String?, token: String) { registrar(ctx).unregister(session, token) }
+    }
+
+    /** After sign-in, and at each launch with a session: register this phone's token with [session] (PushLifecycle). */
     fun start(context: Context, session: String) {
-        if (startedFor.get() == session) return
         if (app(context) == null) {
             Log.i(TAG, "push is off in this build (no Firebase settings)")
             return
         }
-        val ctx = context.applicationContext
-        startedFor.set(session)
-        // On the one push thread, behind any stop still running (signout-8046, iteration 3 review): a sign-in right after
-        // a sign-out asks for the token only once the old one is unregistered and deleted, so it never registers the
-        // token just deleted.
-        io.execute {
-            try {
-                FirebaseMessaging.getInstance().isAutoInitEnabled = true
-                val token = com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token, WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS)
-                val outcome = registrar(ctx).register(session, token)
-                Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
-                if (PushLogic.sendAgainThisProcess(outcome)) startedFor.compareAndSet(session, null)
-            } catch (e: Exception) {
-                startedFor.compareAndSet(session, null)
-                Log.w(TAG, "could not start FCM: ${e.javaClass.simpleName}")
-            }
-        }
+        lane(context).start(session)
     }
 
     /** Register [token], off the main thread, with [session] or else the saved one (a token refresh has only that). */
@@ -105,19 +99,6 @@ object FirebasePush {
     /** At sign-out, before the session is forgotten: unregister, then delete the token so it is never reused. */
     fun stop(context: Context, session: String?) {
         app(context) ?: return
-        val ctx = context.applicationContext
-        startedFor.set(null)
-        // Queued on the push thread at once, so a start that follows waits for it (see [start]).
-        io.execute {
-            try {
-                FirebaseMessaging.getInstance().isAutoInitEnabled = false
-                val token = runCatching { com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token, WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
-                // With no token there is nothing to name to the coordinator; deleting still stops this phone hearing.
-                if (token != null) registrar(ctx).unregister(session, token)
-                com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().deleteToken(), WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS)
-            } catch (e: Exception) {
-                Log.w(TAG, "could not stop FCM: ${e.javaClass.simpleName}")
-            }
-        }
+        lane(context).stop(session)
     }
 }

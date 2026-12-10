@@ -293,7 +293,5 @@ class PushLogicTest {
         assertFalse(PushLogic.sendAgainThisProcess(PushLogic.Outcome.OK))
         assertFalse(PushLogic.sendAgainThisProcess(PushLogic.Outcome.REFUSED))
         assertFalse(PushLogic.sendAgainThisProcess(PushLogic.Outcome.SESSION_REJECTED))
-        val src = java.io.File("src/main/java/io/kosmos/app/push/FirebasePush.kt").readText()
-        assertTrue("start uses it", src.contains("if (PushLogic.sendAgainThisProcess(outcome)) startedFor.compareAndSet(session, null)"))
     }
 }
