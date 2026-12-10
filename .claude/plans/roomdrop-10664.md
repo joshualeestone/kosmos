@@ -1,0 +1,60 @@
+# roomdrop-10664: iPhone, an open project room drops a post deleted (or hidden) on the board at the next refresh
+
+## Why
+
+kosmos#10664: the phone's room refreshes by merging the newest page into what it already shows
+(`Board.refreshRoom` -> `Board.mergeRoom`). A merge only adds or replaces rows, so a row the computer stops sending
+stays on screen until the room is opened again: a post deleted on the board (the room's delete route), and a row the
+board now hides from this person (the block filter, #8625). Liu Kang (m9464): the iPhone half only, into main. The
+Android half (`RoomsLogic.kt`, `merge()` from `refresh()`) waits for the Android shell to reach main, since that file
+exists only on android-shell-8046; the card says so.
+
+## What changes (ios/ only)
+
+1. `Board.withoutGone(shown, page:)` (BoardRoom.swift): the rows shown, less those the newest page should carry and
+   does not. The newest page carries every row from its oldest row's time on, and every live row when it reaches the
+   start of the live part (`olderCount` 0). A shown row is taken out when all of these hold:
+   - the page does not carry its id;
+   - it has a time of its own (`at`, else its raw time parsed);
+   - that time is AFTER the page's oldest row time (strictly), or the page reaches the live start.
+2. `Board.refreshRoom`'s merge path calls it before `mergeRoom`. The replace path (a page sharing no row with the rows
+   shown) and `archiveMoved` are unchanged; `archiveMoved` reaches the merge through `refreshRoom`, so a re-read after an
+   archive move drops gone rows too.
+3. LogicTests (ios/LogicTests/room/main.swift), section "kosmos#10664".
+
+## Edges, and why each is kept
+
+- A row OLDER than the page's oldest: an earlier page read before; this page says nothing about it. Kept.
+- A row AT the page's oldest time exactly: rows sharing a time can fall either side of a page's edge. Kept.
+- A row with no time of its own: it cannot be placed against the span. Kept.
+- The computer could not read the room's log (`page.unread`, ok:false with no rows): nothing goes.
+- A paged page (`olderCount` > 0) with no timed row: no span to measure from, nothing goes.
+- A send on its way, or one that failed or is not confirmed: never in these rows. It lives in `RoomStore.pending`
+  until a read shows it kept (`RoomStore.settle`), and is drawn from there, so `withoutGone` cannot reach it.
+- The newest row deleted (the common case: deleting your own last post): newer than the page's oldest, so it goes.
+- A row the person deleted here is already kept out by `Board.withoutDeleted`; unchanged.
+
+## Not changed
+
+- `mergeRoom` itself, used also for earlier pages and the sample room's paged reads: an earlier page carries only its
+  own span and must never take rows away.
+- The sample room (Debug, KOSMOS_SAMPLE_*) does not go through `refreshRoom`, so the UI samples are unaffected.
+- The list's place: `roomRowsDropped` now also sees a gone row, which bumps the list's `dropped`; ChatList moves a
+  reader only when no row on screen is left (`pagesDropped ... !shown.contains(where: kept.contains)`), so one deleted
+  post among others does not move the reader.
+
+## Weakest part
+
+Two reads in flight together: a read that STARTED later but whose snapshot the computer took earlier could lack a
+post an earlier-started read showed, which would then go and come back on the next read. Reads that land out of order
+are already dropped (`roomLanded`); this residual needs the computer to answer two reads in reverse order of their
+snapshots, and it heals at the next refresh. Not handled.
+
+## Done when
+
+- A post deleted on the board, and a row the board now hides, leave an open room at the next refresh (LogicTests on
+  `refreshRoom`; not seen on a device or simulator: this Mac has no simulator runtime).
+- A test: a row inside the newest page's span but absent from it is dropped; a row older than that span is kept; the
+  edges above each have a check; a broken copy (the call removed) fails the new checks.
+- Room, files, newtask, taskpage and models LogicTests pass; the iOS 16.0 typecheck has no errors; full run-tests
+  through queued-heavy at the proof head.
