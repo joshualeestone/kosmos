@@ -622,6 +622,14 @@ struct ContentView: View {
             signedOutCheck(fresh: true, inFront: true)
         }
         .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
+        // kosmos#10691: what covers the screen, for the App Store rating ask (ReviewAsk.swift), which waits for a calm Agents list.
+        .onChange(of: isUnlocked) { open in ReviewAsker.shared.locked = !open }
+        .onChange(of: nativeSignIn) { on in ReviewAsker.shared.signingIn = on }
+        .onChange(of: [newAgentOpen, newProjectOpen, board.inviteStep != nil]) { open in ReviewAsker.shared.settingUp = open.contains(true) }
+        .onChange(of: shell.failure) { failure in
+            ReviewAsker.shared.connectionFailed = failure != nil
+            if failure != nil { ReviewAsker.shared.sawError() }
+        }
         .onChange(of: web.tasksTab) { shown in
             NSLog("[Chat] the tab bar's Tasks tab is now %@", shown == true ? "shown" : "hidden")   // kosmos#8055: a redraw trigger
             board.noteTabsChange(shown == true ? "the Tasks tab joined the bar" : "the Tasks tab left the bar")
@@ -637,6 +645,10 @@ struct ContentView: View {
             // Cold launch: onChange does not fire for scenePhase's initial value,
             // so prompt here when we start locked.
             if !isUnlocked { unlock() }
+            // kosmos#10691: the cold start is an open, and the onChange handlers above start from these values.
+            ReviewAsker.shared.locked = !isUnlocked
+            ReviewAsker.shared.signingIn = nativeSignIn
+            ReviewAsker.shared.launched()
         }
         .onChange(of: scenePhase) { newPhase in
             // Back at the front after a real background: the bar may take Tasks now. Mona Lisa: the bar changes at
@@ -645,6 +657,7 @@ struct ContentView: View {
             // kosmos#8055: when the app really came back (not Control Center), cleared while it is away, and each phase logged so
             // the device log shows what came just before an open chat closed.
             NSLog("[Chat] scene %@", String(describing: newPhase))
+            ReviewAsker.shared.phase(newPhase)   // kosmos#10691: a return after 30 minutes away is an open
             if newPhase == .background { board.cameBackAt = nil }
             if newPhase != .background && tabsBackgrounded && board.cameBackAt == nil { board.cameBackAt = Date(); board.noteTabsChange("the app came back to the front") }   // the first step back
             // kosmos#7050 slice C: here, not on the sign-in screen, so it runs even when the lock takes the screen away.
