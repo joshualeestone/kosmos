@@ -49,7 +49,17 @@ function chk(ok, label, extra) {
 const NAVY = 'rgb(23, 35, 61)';
 // The Settings page's sections on this board, in order, by their words (never read back from the page: a list read
 // with the code's own method would agree with the code even when both are wrong).
-const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', 'AI Policies', 'Computer', 'Automation', 'Token Usage', 'Text Size', 'Updates', 'Kosmos+', 'Advanced'];
+const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', 'AI Policies', 'Computer', 'Notifications', 'Automation', 'Token Usage', 'Text Size', 'Updates', 'Kosmos+', 'Advanced'];
+
+/* kosmos#10226 (kosmos#6725's predicate, the same line, pinned by render-leaving-rejection-6725): WebKit reports each
+   request a navigation cancels as "Fetch API cannot load <url> due to access control checks." and Playwright passes it
+   on as a page error, though no page code raised it. LO1's Log out reloads the page, and four nightly runs (12-06 to
+   12-10) failed "no page errors" on exactly that: /api/status, /api/tips and /api/setup-guide on remote.test, WebKit
+   only, right after LO1. Ignored only for THIS board's own address and only while LO1's reload is in flight (LEAVING);
+   a cross-origin failure, or one at any other moment, still counts. */
+const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
+  && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
+const LEAVING = new WeakSet();
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -168,7 +178,7 @@ const teardownFails = [];
       }
       const page = await ctx.newPage();
       live.set(ctx, page);
-      page.on('pageerror', (e) => errs.push(engine + ' ' + theme + ': ' + e.message));
+      page.on('pageerror', (e) => { if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) return; errs.push(engine + ' ' + theme + ': ' + e.message); });
       // A known context reading and an unread message, so the ring and the bubbles have something to show.
       /* #6022: a poll can be in flight when the check closes the browser; inside the try, its late rejection is caught
          (and a real failure mid-check aborts the request, so it fails fast), instead of crashing the check after it passed. */
@@ -406,8 +416,11 @@ const teardownFails = [];
         await page.evaluate(() => document.querySelector('[data-pnav-go="settings"]').click());
         await page.waitForFunction(() => { const b = document.getElementById('pnav-logout'); return b && b.offsetParent !== null; }, null, { timeout: 5000 }).catch(() => {});
         await page.evaluate(() => { window.__before = true; });
+        LEAVING.add(page);   // kosmos#10226: the reload's cut-off requests, and only those, from here until it has loaded
         await page.click('#pnav-logout');
         await page.waitForFunction(() => !window.__before, null, { timeout: 8000 }).catch(() => {});
+        await page.waitForLoadState('load').catch(() => {});
+        LEAVING.delete(page);
         const s5 = await page.evaluate(() => ({ reloaded: !window.__before, path: location.pathname, hash: location.hash, host: location.hostname }));
         chk(asked === 1 && s5.reloaded && s5.path + s5.hash === '/#signed-out' && s5.host === 'remote.test',
           E + 'LO1 the phone menu\'s Log out that works posts once and lands on the address\'s start, signed out', JSON.stringify({ asked, lo1: s5 }));
