@@ -24,10 +24,19 @@ class ChromeClientGuardTest {
         error("no src/main/java above ${System.getProperty("user.dir")}")
     }
 
-    /** Every assignment of a WebView's chrome client in [files], as "file: line". */
+    /** Every assignment of a WebView's chrome client in [files], as "file: line". Clearing it to null (a released
+     *  WebView, so no callback reaches a composition that left) sets no client, so it is not one. */
     fun assignments(files: Map<String, String>): List<String> = files.flatMap { (path, text) ->
         text.lines().filter { Regex("""(\.|^|\s)webChromeClient\s*=[^=]""").containsMatchIn(it) || it.contains("setWebChromeClient(") }
+            .filterNot { Regex("""webChromeClient\s*=\s*null\s*$""").containsMatchIn(it.trim()) || it.contains("setWebChromeClient(null)") }
             .map { File(path).name + ": " + it.trim() }
+    }
+
+    @Test fun clearingTheClientIsNotASecondOneButASecondClientStillIs() {
+        val f = "a/X.kt"
+        assertEquals(emptyList<String>(), assignments(mapOf(f to "w.webChromeClient = null\nw.setWebChromeClient(null)")))
+        assertEquals(listOf("X.kt: w.webChromeClient = other"), assignments(mapOf(f to "w.webChromeClient = other")))
+        assertEquals(listOf("X.kt: w.webChromeClient = nullSafeClient"), assignments(mapOf(f to "w.webChromeClient = nullSafeClient")))
     }
 
     private fun sources() = srcMain().walkTopDown().filter { it.extension == "kt" || it.extension == "java" }
