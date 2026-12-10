@@ -247,7 +247,8 @@ const USAGE = {
     '       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)',
     '       kosmos feedback day note "<what you did>"  (one line of your own work outside Kosmos, for that day; on this computer only)',
     '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
-    '       kosmos feedback triage [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
+    '       kosmos feedback triage [--new] [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
+    '       (--new: only the pulled reports no earlier triage of that folder read)',
     "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)",
     '       (write reads piped text to its END: text that stops for 3 s without ending is refused, not saved)',
     '       (triage --cards - waits for the piped list to END, through up to 120 s of silence, then refuses rather than use part of a list)',
@@ -4356,9 +4357,10 @@ async function feedbackList(ctx, args) {
    CLIs differ only in how they parse flags. */
 const TRIAGE_OPTION_NEEDS = { since: '--since needs a YYYY-MM-DD', dir: '--dir needs a path', cards: '--cards needs a file or -' };
 async function feedbackTriage(ctx, args) {
-  const o = { since: '', dir: '', cards: '' };
+  const o = { since: '', dir: '', cards: '', onlyNew: false };
   while (args.length) {
     const a = args.shift();
+    if (a === '--new') { o.onlyNew = true; continue; }   // kosmos#10698, as install/kosmos
     const m = /^--(since|dir|cards)$/.exec(a);
     if (!m) { ctx.err('Unknown option: kosmos feedback triage ' + a); return 2; }
     if (!args.length) { ctx.err(TRIAGE_OPTION_NEEDS[m[1]]); return 2; }
@@ -4384,10 +4386,12 @@ async function feedbackTriage(ctx, args) {
     // kosmos#9803 review 1: an empty file (a failed redirect) is said plainly too, as an empty pipe is.
     if (!/\S/.test(cardsText)) { ctx.err('Nothing was triaged: the cards file ' + o.cards + ' is empty, so every item would show as new. Leave out --cards, or put the titles in it.'); return 2; }
   }
-  const got = ctx.engine('feedback').reportsForTriage({ since: o.since, dir: o.dir });
+  const fb = ctx.engine('feedback');
+  const got = fb.reportsForTriage({ since: o.since, dir: o.dir, onlyNew: o.onlyNew });
   for (const note of got.notes) ctx.err(note);
   if (!got.ok) { ctx.err(got.because); return 2; }
   ctx.out(ctx.engine('feedback-triage').digestFor(got.reports, cardsText));
+  if (typeof fb.markTriaged === 'function') { const m = fb.markTriaged(got); if (!m.ok) ctx.err(m.note); }   // kosmos#10698
   return 0;
 }
 

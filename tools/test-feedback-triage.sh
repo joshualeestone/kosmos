@@ -77,4 +77,15 @@ run --dir "$REPORTS" --since not-a-date >/dev/null 2>&1; rc=$?
 run --dir "$REPORTS" --bogus >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 2 ] || fail "an unknown flag should exit 2, got $rc"
 
-echo "PASS: kosmos feedback triage (--dir, --since, --cards, guarded read, exit codes)"
+# 7. kosmos#10698: --new shows only the reports no earlier triage of this folder read. The runs above
+# triaged $REPORTS, so one more report is the only new one; plain triage still reads them all.
+printf -- '---\ndate: 2026-09-04\ninstall: inst-bbb\n---\n- A report that arrived after the last triage.\n' > "$REPORTS/2026-09-04__inst-bbb.md"
+outn="$(run --dir "$REPORTS" --new 2>&1)" || fail "triage --new exited non-zero"
+printf '%s\n' "$outn" | grep -q "1 report(s)" || fail "--new did not show just the one new report: $(printf '%s' "$outn" | grep -i 'summary\|--new')"
+printf '%s\n' "$outn" | grep -q "triage --new: 1 new of" || fail "--new did not say how many were new"
+outa="$(run --dir "$REPORTS" 2>/dev/null)" || fail "plain triage after --new exited non-zero"
+printf '%s\n' "$outa" | grep -q "1 report(s)" && fail "plain triage narrowed to the new report; it must read them all"
+outz="$(run --dir "$REPORTS" --new 2>/dev/null)" || fail "a second triage --new exited non-zero"
+printf '%s\n' "$outz" | grep -q "0 report(s)" || fail "a second --new with nothing pulled since did not read as none: $(printf '%s' "$outz" | grep -i summary)"
+
+echo "PASS: kosmos feedback triage (--dir, --since, --cards, --new, guarded read, exit codes)"

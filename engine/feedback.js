@@ -490,7 +490,7 @@ function readFolder(folder, since, reports, notes) {
     try { raw = fs.readFileSync(path.join(folder, name), 'utf8'); } catch { notes.push('skipping unreadable report: ' + name); continue; }
     const date = /^\d{4}-\d{2}-\d{2}\.md$/.test(name) ? name.slice(0, -3) : frontmatterDate(raw);
     if (since && (date === null || date < since)) continue;
-    reports.push({ date, ...frontmatterVersion(raw), body: stripFrontmatter(raw) });   // kosmos#9924
+    reports.push({ date, ...frontmatterVersion(raw), body: stripFrontmatter(raw), file: name });   // kosmos#9924; file: kosmos#10698
   }
   return true;
 }
@@ -513,7 +513,52 @@ function readFolder(folder, since, reports, notes) {
  * neither has a null date, which a --since filter skips because it cannot confirm
  * the day.
  */
+/* kosmos#10698: `feedback triage --new`. A triage of a FOLDER (the pulled reports, or a plain --dir) records the report
+   files it read in TRIAGED_FILE there; --new then leaves out every file an earlier triage of that folder recorded, so a
+   pull that brought one report shows one report, not every report ever collected. Plain triage reads and prints as
+   before and only records. This computer's own store is not a folder of pulled files, so --new refuses it. */
+const TRIAGED_FILE = '.triaged.json';
+function triagedNames(folder) {
+  let raw;
+  try { raw = fs.readFileSync(path.join(folder, TRIAGED_FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
+  const v = JSON.parse(raw);
+  if (!v || !Array.isArray(v.files)) throw new Error('not a triage record');
+  return v.files.filter((n) => typeof n === 'string');
+}
 function reportsForTriage(opts) {
+  const o = opts || {};
+  const got = readForTriage(o);
+  if (!got.ok || !o.onlyNew) return got;
+  if (!got.folder) {
+    return { ok: false, because: '--new reads a folder of pulled reports (kosmos feedback pull fills one); this computer\'s own reports are not one. Leave out --new, or use --since YYYY-MM-DD.', reports: [], notes: got.notes };
+  }
+  let seen;
+  try { seen = new Set(triagedNames(got.read)); } catch {
+    return { ok: false, because: 'Kosmos could not read the record of earlier triages (' + path.join(got.read, TRIAGED_FILE) + '), so it cannot tell which reports are new. Leave out --new.', reports: [], notes: got.notes };
+  }
+  const fresh = got.reports.filter((r) => !seen.has(r.file));
+  got.notes.push(seen.size === 0
+    ? 'triage --new: no earlier triage of this folder is recorded, so all ' + fresh.length + ' reports are new'
+    : 'triage --new: ' + fresh.length + ' new of ' + got.reports.length + ' (the rest were read by an earlier triage of this folder)');
+  return { ...got, reports: fresh, all: got.reports };
+}
+/* kosmos#10698: after a triage printed its digest, record the folder's files it read. Never fails the triage: an
+   unwritable record is a line on stderr ({ ok: false, note }). Own-store reads record nothing. */
+function markTriaged(got) {
+  if (!got || !got.ok || !got.folder) return { ok: true };
+  const read = (got.all || got.reports).map((r) => r.file).filter((n) => typeof n === 'string');
+  const file = path.join(got.read, TRIAGED_FILE);
+  try {
+    let prev = [];
+    try { prev = triagedNames(got.read); } catch { prev = []; }
+    const files = [...new Set([...prev, ...read])].sort();
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ files }, null, 1) + '\n');
+    fs.renameSync(tmp, file);
+    return { ok: true };
+  } catch { return { ok: false, note: 'triage could not record which reports it read (' + file + '), so the next --new may show them again' }; }
+}
+function readForTriage(opts) {
   const o = opts || {};
   const since = o.since || '';
   const notes = [];
@@ -530,7 +575,7 @@ function reportsForTriage(opts) {
   if (o.dir) {
     if (!readFolder(o.dir, since, reports, notes)) return { ok: false, because: 'cannot read --dir: ' + o.dir, reports: [], notes };
     notes.push('triage read the reports in ' + o.dir);
-    return { ok: true, reports, notes, read: o.dir };
+    return { ok: true, reports, notes, read: o.dir, folder: true };
   }
   /* kosmos#6265: with no --dir, the reports `kosmos feedback pull` collected are what a triage is for, so their folder
      is read when it holds any; only when it does not are this computer's own daily reports read. Either way the run
@@ -543,7 +588,7 @@ function reportsForTriage(opts) {
     /* Review 7: report files that all failed to read are not "undated". */
     const what = !reports.length && since ? 'none on or after ' + since : !reports.length ? 'none could be read' : last ? 'newest dated ' + last : 'none dated';
     notes.push('triage read the pulled reports in ' + pulled + ' (kosmos feedback pull fills it; ' + what + '); --dir ' + shellArg(dir()) + ' reads this computer\'s own');
-    return { ok: true, reports, notes, read: pulled };
+    return { ok: true, reports, notes, read: pulled, folder: true };
   }
   readOwn(since, reports);
   /* Review 2: a pulled folder that held reports but could not be read (gone between the two looks) says so. */
@@ -640,4 +685,4 @@ function mineLines(from) {
   return mine.length ? mine : [noneOfYoursWords()];
 }
 module.exports = {
-  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, restampVersion, has, list, reportsForTriage, samePath, shellArg };
+  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, restampVersion, has, list, reportsForTriage, markTriaged, TRIAGED_FILE, samePath, shellArg };
