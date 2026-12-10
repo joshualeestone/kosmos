@@ -40,3 +40,13 @@ err) became a method writing through this.err, so unreachable lines are marked w
 without it). [NIT] accepted: a dead board costs each post its own wait (one per post, at most 20; the command still ends
 with every post's line). Tests added: a failed --say post names the won posts to give back; unreachable mid-run marked.
 Unit: 790 tests, 782 pass, 0 fail, 8 Windows-only skipped (every Windows CLI test file and the claim and guard tests).
+
+#### Iteration 2
+Blind review (sonnet), whole branch: CLEAN, no [BLOCKER] or [SHOULD-FIX]. It checked bash 3.2 and set -euo pipefail
+(no empty array, errexit kept in the substitution and the --say subshell), every bad list refused in both CLIs, exit codes
+identical, stdin read once before the loop, every ctx.unreachable caller (all ctx.unreachable(...) in the one file, the
+only Object.create contexts are postSaid and the per-post one), and the suffix strip matching the win text.
+[NIT]s: (1) streams differ, bash prints each post's lines on stdout, Windows keeps err on stderr, as their one-post paths
+already do; accepted, the words and exits agree. (2) tests added: a real failure beside a refusal exits with the failure,
+not 4; --say with every post won (one "already yours") says posted and exits 0. (3) uppercase M12: the server takes
+only /^m\d+$/ (server.js), so one post refuses it too; no change. Both test files 19 of 19.
