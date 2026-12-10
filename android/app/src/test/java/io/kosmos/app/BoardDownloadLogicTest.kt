@@ -65,6 +65,9 @@ class BoardDownloadLogicTest {
         assertNull("a route with more after it", t("$m/api/agent/ada/files/download/x"))
         assertNull("an attachment id of the wrong length", t("$m/api/attachment/0123"))
         assertNull("dot segments", t("$m/api/agent/../files/download"))
+        assertNull("an escaped dot segment", t("$m/api/agent/%2e%2e/files/download"))
+        assertNull("an escaped slash in a name", t("$m/api/agent/a%2Fb/files/download"))
+        assertEquals("the same name unescaped", BoardDownload.Target(m, "/api/agent/ab/files/download"), t("$m/api/agent/ab/files/download"))
         assertNull("a check=1 look", t("$m/api/agent/ada/files/download?check=1&name=a"))
         assertNull("check=1 spelled %31", t("$m/api/agent/ada/files/download?check=%31&name=a"))
         assertEquals("check=10 is not a look", BoardDownload.Target(m, "/api/agent/ada/files/download?check=10&name=a"),
@@ -100,6 +103,20 @@ class BoardDownloadLogicTest {
         assertEquals("a type the phone does not know", BoardDownload.notOnPhoneLine, BoardDownload.refusal("data.qqq", "application/octet-stream", 1000, mime))
         assertEquals("over the cap", BoardDownload.tooBigLine, BoardDownload.refusal("big.zip", "application/zip", ChatFiles.maxFileBytes + 1, mime))
         assertNull("at the cap", BoardDownload.refusal("big.zip", "application/zip", ChatFiles.maxFileBytes, mime))
+    }
+
+    /** prepare is what start() asks: the refusal is asked of the SAVED name, from the answer's disposition. */
+    @Test fun prepareAsksTheRuleOfTheSavedName() {
+        val u = "https://studio.kosmosplus.com/api/agent/ada/files/download?name=notes.pdf"
+        assertEquals(BoardDownload.Prepared("q3.pdf", null),
+            BoardDownload.prepare(u, "attachment; filename*=UTF-8''q3.pdf", "application/octet-stream", 1000, mime))
+        // The link says .pdf, the answer says .html: the saved name is the answer's, and it is refused.
+        assertEquals(BoardDownload.notOnPhoneLine,
+            BoardDownload.prepare(u, "attachment; filename*=UTF-8''page.html", "application/octet-stream", 1000, mime).refusal)
+        assertEquals("length unknown (-1) is not over the cap", null,
+            BoardDownload.prepare(u, "attachment; filename*=UTF-8''q3.pdf", "application/octet-stream", -1, mime).refusal)
+        assertEquals(BoardDownload.tooBigLine,
+            BoardDownload.prepare(u, "attachment; filename*=UTF-8''q3.pdf", "application/octet-stream", ChatFiles.maxFileBytes + 1, mime).refusal)
     }
 
     @Test fun aFailureSaysNoAppOnlyWhenThatIsWhy() {

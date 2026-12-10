@@ -6,7 +6,6 @@ import android.webkit.CookieManager
 import android.widget.Toast
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.Board
-import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatFiles.CardState
 import io.kosmos.app.chat.ChatFileFetch
 import io.kosmos.app.chat.ChatFileHandOver
@@ -51,11 +50,9 @@ class BoardDownloader(
     fun start(url: String, disposition: String?, mimetype: String?, contentLength: Long, pageUrl: String?) {
         val target = BoardDownload.target(url, pageUrl, coordinatorHost) ?: run { say(BoardDownload.notHereLine); return }
         if (busy || !scope.isActive) return
-        // The chat's own rule for what is handed to another app, asked of the name it is saved under: never a web page,
-        // an installer or certificate, a type the phone does not know, or a file over the cap.
-        val type = mimetype.orEmpty()
-        val name = ChatFiles.savedName(BoardDownload.name(url, disposition), type, PhoneMime)
-        BoardDownload.refusal(name, type, contentLength.takeIf { it >= 0 }, PhoneMime)?.let { say(it); return }
+        val prepared = BoardDownload.prepare(url, disposition, mimetype, contentLength, PhoneMime)
+        prepared.refusal?.let { say(it); return }
+        val name = prepared.name
         busy = true
         say(BoardDownload.startedLine)
         scope.launch {

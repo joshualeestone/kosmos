@@ -54,6 +54,18 @@ object BoardDownload {
      * null when it does: the chat's own rule for a file it hands to another app (ChatFiles.opensHere), so a board
      * download is never handed over where a chat file would not be. Asked before the fetch, of the saved name.
      */
+    /** A download as the app takes it: the [name] it is saved under, and why the phone does not take it ([refusal],
+     *  null when it does). */
+    data class Prepared(val name: String, val refusal: String?)
+
+    /** What start() asks of the WebView's onDownloadStart before any fetch: the saved name (ChatFiles.savedName of
+     *  [name]) and [refusal] asked of that saved name, never of the raw one. [contentLength] is -1 when unknown. */
+    fun prepare(url: String, disposition: String?, mimetype: String?, contentLength: Long, lookup: ChatFiles.MimeLookup): Prepared {
+        val type = mimetype.orEmpty()
+        val saved = ChatFiles.savedName(name(url, disposition), type, lookup)
+        return Prepared(saved, refusal(saved, type, contentLength.takeIf { it >= 0 }, lookup))
+    }
+
     fun refusal(name: String, type: String, size: Long?, lookup: ChatFiles.MimeLookup): String? {
         if (size != null && size > ChatFiles.maxFileBytes) return tooBigLine
         val a = ChatFiles.Attachment(id = "board-download", name = name, type = type, size = size, kind = "file", url = "")
@@ -77,7 +89,9 @@ object BoardDownload {
         val origin = originOf(u) ?: return null
         if (origin != mac) return null
         val path = u.rawPath ?: return null
-        if (!ChatFiles.isBoardPath(path) || routes.none { it.matches(path) }) return null
+        // No percent-escape in the path: the board's own download links never carry one (agent and project names are
+        // plain), and an escaped dot or slash would match a route here as something else.
+        if (path.contains('%') || !ChatFiles.isBoardPath(path) || routes.none { it.matches(path) }) return null
         val params = (u.rawQuery ?: "").split('&').filter { it.isNotEmpty() }
         if (params.any { it.substringBefore('=') == "check" && decode(it.substringAfter('=', "")) == "1" }) return null
         val kept = params.filterNot { it == "bdl" || it.startsWith("bdl=") }
