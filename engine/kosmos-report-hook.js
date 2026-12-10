@@ -465,15 +465,16 @@ function noteTurnEnd(ctx, key, report, verdict, how, opts = {}) {
 function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
 /* kosmos#9601: where a startup's away read that the board never answered is marked for this agent's next prompt. */
 function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
-/* kosmos#10627: whether a failed report found no board answering: the board proof found nothing listening (refused,
-   or no answer in time), or a send that could not connect or timed out. A listener that answered (any status, a
-   cut-off answer, a listener that could not prove itself), a send that ran out of time after the proof passed, and
-   'no fetch available' (this runtime, not the board) are not this. */
+/* kosmos#10627: whether a failed report found no board answering: the board proof found nothing listening (a refused
+   connection, no route, or no answer in time: boardproof's nothingThere), or a send that failed with one of those same
+   connection codes. Everything else is not: a listener that answered with any status or a cut-off answer, a listener
+   that could not prove itself, a send that timed out or was reset after the proof passed (a board was there), a send
+   that ran out of time, and 'no fetch available' (this runtime, not the board). */
 function unreachableVerdict(v) {
   if (!v || v.ok || v.cutOff || v.wrongWorld) return false;
   if (v.notProven) return v.nothingThere === true;
-  if (!v.error || Number.isInteger(v.status)) return false;
-  return v.error !== 'no fetch available' && v.error !== 'out of time before the report could be sent';
+  if (v.timedOut || !v.error || Number.isInteger(v.status)) return false;
+  return /\b(ECONNREFUSED|EADDRNOTAVAIL|EHOSTUNREACH|ENETUNREACH)\b/.test(String(v.error));
 }
 /* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
    the board takes can say it is on again. */

@@ -10,9 +10,9 @@ report from that run clears it, and an idle agent sends none.
 **Change:**
 - `engine/kosmos-report-hook.js`: the mark keeps the session on line 1 and adds why on line 2: `unreachable` (no board
   answering: the board proof found nothing listening, refused or not in time, which is what a restart gives since the
-  proof runs before any send; or a send that could not connect) or `refused` (a listener answered with any status, a
-  cut-off answer, a listener that could not prove it is this Kosmos, a send that ran out of time after the proof passed,
-  or "no fetch available", which is this runtime). The hook's own back-on check reads line 1. A later report that also
+  proof runs before any send; or a send that failed with one of the same nothing-listening codes) or `refused` (a
+  listener answered with any status, a cut-off answer, a listener that could not prove it is this Kosmos, a send that
+  timed out, was reset or ran out of time after the proof passed, or "no fetch available", which is this runtime). The hook's own back-on check reads line 1. A later report that also
   found no board writes its time on line 3 and keeps the mark's own time (the board compares the run's recorded reports
   against that); a send that timed out (the board may have kept it) writes nothing, a proof that timed out does.
 - `engine/status.js`: `restartLeftover` clears the card's reporting-off reading only when ALL hold: line 2 is
@@ -42,6 +42,8 @@ before this computer's boot line; a mark with no reason (written by an older hoo
   Its card reads as reporting until its next turn, whose failed report writes line 3 and brings "Not reporting" back. An
   agent that stays idle stays hidden that long. Requiring a recent boot would narrow it, but on Windows uptime counts
   from the last full boot, so a Fast Startup power-on (the common restart) would no longer be cleared.
+- Writing line 3 rewrites the mark and then restores its time; between the two the board can read it as new for one
+  tick (it then keeps "Not reporting", the safe side), and two hooks of one agent racing an unlink could recreate it.
 - **What would change my mind:** a supervisor that relaunches with the same session id (`--resume`) before it rewrites
   the state record, leaving an old pid under the current session's id.
 
@@ -52,11 +54,11 @@ before this computer's boot line; a mark with no reason (written by an older hoo
   listened, are cleared.
 - `engine/kosmos-report-hook.backon-10422.test.js`: through the real proof path (the proof stubbed to fail as the real
   check does), nothing listening and no answer in time mark `unreachable`, a listener that cannot prove itself marks
-  `refused`; with the proof passed, a refused connection marks `unreachable`, a 403 and a 503 `refused`; line 1 is the
+  `refused`; with the proof passed, a refused connection marks `unreachable`, a 403, a 503, a timed-out send and a reset `refused`; line 1 is the
   session and the back-on check reads it; a later report whose proof found nothing, or timed out, writes line 3 and
   keeps the mark's time, while an answered refusal and a send that timed out write nothing.
 - Measured by hand (no script is committed): removing the reason check, the session check, the listening time, the
-  grace window, the line-3 check, the line-1 read, the timed-out exclusion, the mark-time restore, the proof arm, the
+  grace window, the line-3 check, the line-1 read, the timed-out exclusions, the mark-time restore, the proof arm, the
   5xx exclusion or pid > 0 each reds a test.
 
 **Windows:** an engine change read on Windows cards; told to Homer.
