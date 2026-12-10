@@ -14493,7 +14493,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   /* #5080: "The language your agents write to you in", Settings > Automation (engine/personlanguage.js).
-     GET: the choice (`auto` or a tag on the list), the list, and what Automatic reads on this computer now.
+     GET: the choice (`auto` or a tag on the list), the list, and what Automatic reads on this computer now and where.
+     `kosmos language` prints it (engine/languageline.js).
      PUT { choice }: the person's, so an agent's token is refused. Saved, then every agent's language block is brought
      in line at once, the boot sweep's own call, so running agents change now rather than at the next board start. */
   const agentLanguageBody = () => {
@@ -14503,7 +14504,8 @@ const server = http.createServer(async (req, res) => {
       choice: c.ok ? c.choice : null,
       ok: c.ok,
       options: personlanguage.CHOICES,
-      automatic: { tag: auto.tag, name: auto.tag ? personlanguage.languageName(auto.tag) : null, sure: auto.sure },
+      // #5080 item 4: `via`, which source Automatic read (personlanguage.read), so a script can tell a real read from the fallback.
+      automatic: { tag: auto.tag, name: auto.tag ? personlanguage.languageName(auto.tag) : null, sure: auto.sure, via: auto.via || null },
     };
   };
   if (pathname === '/api/agent-language' && (req.method === 'GET' || req.method === 'HEAD')) {

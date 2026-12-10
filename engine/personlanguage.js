@@ -130,7 +130,9 @@ function winPreferred(run, env, key = WIN_LANG_KEY) {   // `key`: a test seam (t
 }
 
 /**
- * The person's locale and how it was read: `{ tag, sure }`. The override, a Mac's `defaults` answer and Windows's
+ * The person's locale and how it was read: `{ tag, sure, from, via }`. `via` names the one source that answered (#5080 item 4):
+ * 'override' (AGENT_WORKFORCE_PERSON_LOCALE), 'settings' (the person's choice), 'mac-languages' (the Mac's language list),
+ * 'windows-languages' (Windows's language list) or 'fallback' (Node's Intl locale, below). The override, a Mac's `defaults` answer and Windows's
  * language list are sure; Node's Intl locale is a fallback (LANG on Linux, or a Mac or Windows computer whose read failed or timed out; on
  * Windows it is the region setting), and a fallback changes nothing: one bad read at a busy boot must not strip every agent's block, and a
  * region setting must not put agents into a language the person does not read. `o` is a test seam
@@ -164,24 +166,24 @@ function read(o) {
   // a (wrong) tag that reads as a sure non-English language (review 11).
   const forcedRaw = normalise(env.AGENT_WORKFORCE_PERSON_LOCALE);
   const forced = forcedRaw && /^[a-z]{2,3}(-|$)/i.test(forcedRaw) ? forcedRaw : null;
-  if (forced) return { tag: forced, sure: true, from: 'computer' };
+  if (forced) return { tag: forced, sure: true, from: 'computer', via: 'override' };
   // #5080: the person's choice in Settings comes before the computer's setting, on every platform. One that cannot be
   // read is not sure: nothing changes (see readChoice). `o.choice` is the test seam for the stored choice.
   const picked = opts.choice !== undefined ? opts.choice : readChoice();
-  if (!picked.ok) return { tag: null, sure: false, from: 'settings' };
-  if (picked.choice !== AUTO) return { tag: picked.choice, sure: true, from: 'settings' };
+  if (!picked.ok) return { tag: null, sure: false, from: 'settings', via: 'settings' };
+  if (picked.choice !== AUTO) return { tag: picked.choice, sure: true, from: 'settings', via: 'settings' };
   if ((opts.platform || process.platform) === 'darwin') {
     const mac = macPreferred(opts.run);
-    if (mac) return { tag: mac, sure: true, from: 'computer' };
+    if (mac) return { tag: mac, sure: true, from: 'computer', via: 'mac-languages' };
   }
   if ((opts.platform || process.platform) === 'win32') {
     const win = winPreferred(opts.run, env);
-    if (win) return { tag: win, sure: true, from: 'computer' };
+    if (win) return { tag: win, sure: true, from: 'computer', via: 'windows-languages' };
   }
   let tag = null;
   try { tag = normalise(opts.intl !== undefined ? opts.intl : Intl.DateTimeFormat().resolvedOptions().locale); } catch { tag = null; }
   // `auto`: Automatic was read from the file, so a block that names Settings as its source is known to be stale.
-  return picked.none ? { tag, sure: false, from: 'computer' } : { tag, sure: false, from: 'computer', auto: true };
+  return picked.none ? { tag, sure: false, from: 'computer', via: 'fallback' } : { tag, sure: false, from: 'computer', via: 'fallback', auto: true };
 }
 /* A reused Automatic read, with its `auto` mark (take out a stale Settings block) from the choice as it is now: a saved
    Automatic carries it, Automatic with no choice ever saved does not. A sure read carries none either way. */

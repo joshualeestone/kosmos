@@ -216,14 +216,14 @@ test('#5050 review 3/4: a sure read is kept for the process; a fallback is kept 
   const src = { env: {}, platform: 'darwin', intl: 'en-US', run: () => { calls += 1; if (!macAnswer) throw new Error('timed out'); return macAnswer; } };
   try {
     pl._resetForTests(src);
-    assert.deepEqual(pl.read(), { tag: 'en-US', sure: false, from: 'computer' }, 'CONTROL: the first read is the fallback');
+    assert.deepEqual(pl.read(), { tag: 'en-US', sure: false, from: 'computer', via: 'fallback' }, 'CONTROL: the first read is the fallback');
     macAnswer = '(\n    "es-MX"\n)\n';
-    assert.deepEqual(pl.read(), { tag: 'en-US', sure: false, from: 'computer' }, 'a fallback was not kept: a hanging defaults would stall every create');
+    assert.deepEqual(pl.read(), { tag: 'en-US', sure: false, from: 'computer', via: 'fallback' }, 'a fallback was not kept: a hanging defaults would stall every create');
     assert.equal(calls, 1, 'defaults was asked again inside the window');
     pl._ageFallbackForTests();
-    assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer' }, 'a fallback was kept past its window, so the Mac answering later was ignored');
+    assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer', via: 'mac-languages' }, 'a fallback was kept past its window, so the Mac answering later was ignored');
     macAnswer = '(\n    "ja-JP"\n)\n';
-    assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer' }, 'a sure read was not kept for the process');
+    assert.deepEqual(pl.read(), { tag: 'es-MX', sure: true, from: 'computer', via: 'mac-languages' }, 'a sure read was not kept for the process');
     assert.equal(calls, 2);
   } finally { pl._resetForTests(); }
 });
@@ -273,7 +273,7 @@ test('#5050 review 11: an override that is not a 2 or 3 letter language is ignor
     const got = pl.read({ env: { AGENT_WORKFORCE_PERSON_LOCALE: bad }, platform: 'linux', intl: 'en-US' });
     assert.equal(got.sure, false, bad + ' was taken as a sure language');
   }
-  assert.deepEqual(pl.read({ env: { AGENT_WORKFORCE_PERSON_LOCALE: 'es' }, platform: 'linux' }), { tag: 'es', sure: true, from: 'computer' });
+  assert.deepEqual(pl.read({ env: { AGENT_WORKFORCE_PERSON_LOCALE: 'es' }, platform: 'linux' }), { tag: 'es', sure: true, from: 'computer', via: 'override' });
 });
 
 test('#5050 review 11/15: the block-delivery report knows the language block (cannot tell on an unsure read)', () => {

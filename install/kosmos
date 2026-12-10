@@ -4706,6 +4706,36 @@ cmd_accounts() {
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts."; exit 1; fi
 }
 
+# ---- kosmos language     (kosmos#5080 item 4)
+# The language agents write to the person in, and where Automatic read it on this computer, from GET
+# /api/agent-language, so a script can tell a real read from the fallback without opening Settings. The words live once,
+# in engine/languageline.js, which the Windows CLI's verbLanguage calls too.
+cmd_language() {
+  if ! healthy; then
+    say_not_up "it cannot say which language agents write in"
+    exit 1
+  fi
+  local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to read the board's answer."; exit 1; }
+  local _bt; _bt="$(board_token || true)"
+  local body rc=0 code
+  body=$(kosmos_curl "$_bt" "" -sS -m 30 -w $'\n%{http_code}' "$URL/api/agent-language" 2>/dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then say_unreached "read which language agents write in" "$rc"; exit 1; fi
+  code="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  local prc=0
+  printf '%s' "$body" | KOSMOS_HTTP_CODE="$code" KOSMOS_LANG_INDENT="${KOSMOS_SAY_INDENT:-  }" "$_node" -e '
+    let answer; try { ({ answer } = require(process.argv[1])); } catch { process.exit(4); }   // a partial install: no stack trace, no path
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+      let j = null; try { j = JSON.parse(s); } catch { j = null; }
+      const r = answer(Number(process.env.KOSMOS_HTTP_CODE), j);
+      if (r.fail) { console.log((process.env.KOSMOS_LANG_INDENT || "") + r.fail); process.exit(3); }   // the indent say() would use
+      for (const l of r.lines) console.log(l);
+    });' "$(kosmos_engine_module languageline).js" || prc=$?
+  if [ "$prc" -eq 3 ]; then exit 1; fi
+  if [ "$prc" -eq 4 ]; then say "Kosmos could not find its own reader for the agents' language; this install looks incomplete."; exit 1; fi
+  if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about the agents' language."; exit 1; fi
+}
+
 # ---- kosmos find  (kosmos#9488)
 # Where a file made before is, by name: GET /api/find (engine/find.js), which decides what the caller may see and gives
 # the words, the same on Windows. The words go as form data, never into the address by hand.
@@ -7393,6 +7423,7 @@ kosmos_command_list() {
   printf '  kosmos connections   list the outside services and which are connected (--how: how connecting one works)\n'
   printf '  kosmos start-check   say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)\n'
   printf '  kosmos accounts      list the provider accounts and whether each is signed in\n'
+  printf '  kosmos language      the language agents write to you in, and where Automatic read it\n'
   printf '  kosmos whats-new     what changed in each version, and which fixes need your agents restarted\n'
   printf '  kosmos connect       connect an outside service with its token\n\n'
   printf '  For how to use one: kosmos <command> --help (agents, accounts, msg, post, reply, reply-channel, heavy, inbox, react, claim, report,\n'
@@ -7456,6 +7487,10 @@ if [ "$_kosmos_help" = 1 ]; then
     whats-new)
       # kosmos#7411: run bare it prints the newest notes (a local read); --help says only what it does.
       printf 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)\n'
+      exit 0 ;;
+    language)
+      # kosmos#5080 item 4: run bare it reads the board, which --help must not do.
+      printf 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)\n'
       exit 0 ;;
     accounts)
       # #5359: not with the read-only group below. Run bare it checks every account live, which --help must not do.
@@ -10979,6 +11014,7 @@ case "${1:-}" in
   away) shift; cmd_away "$@" ;;
   connections) shift; _how_hint connections "$@"; cmd_connections "$@" ;;
   accounts) cmd_accounts ;;
+  language) cmd_language ;;   # kosmos#5080 item 4
   start-check) shift; cmd_start_check "$@" ;;   # kosmos#8865
   whats-new) shift; cmd_whats_new "$@" ;;   # kosmos#7411
   connect) shift; cmd_connect "$@" ;;
