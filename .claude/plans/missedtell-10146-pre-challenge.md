@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: missedtell-10146
-diff_hash: d34cc3a75fb03d7f4a5143614fffc9a94f3f6eb80af5b703dd462ac7b9f63f5f
+diff_hash: f336f02a39ec187d79cd1674a3f25ce2533411ef086ddd64b5d5ce0035bd9264
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T23:47:08Z
@@ -92,3 +92,5 @@ row of a run missed while Kosmos was not running (Needs Your Decision, Mona Lisa
 with the same miss and no down time kept as its control: All checks passed. No product code changed; diff_hash recomputed.
 
 Rebased onto main f7ecc7f1e1 on 2026-12-07 23:10 CST. One conflict, resolved by hand: server.test.js UNREAD_ON_PURPOSE, where main added the boardMemory entries (kosmos#10380) and this branch adds missedForYou; both kept, nothing else changed. The full engine and server tests ran: 1337 pass, 1 fail in engine/replynudge.allowance-10151.test.js, a main file this branch does not touch, refused by main's #10167 sandbox guard when run outside the repo runner. diff_hash recomputed.
+
+Rebase onto main 2026-12-10 (Ice Cream Kitty): one conflict, server.test.js UNREAD_ON_PURPOSE, where main rewrote the boardMemory entries (#10380); kept main's lines and added only missedForYou. range-diff: 19 of 20 commits identical; commit 2 has identical changed lines, only its context moved. diff_hash restamped.
