@@ -621,9 +621,11 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             signedOutCheck(fresh: true, inFront: true)
         }
-        .onChange(of: isUnlocked) { open in NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut") }
+        .onChange(of: isUnlocked) { open in
+            NSLog("[Chat] the lock is %@", open ? "open" : "shut"); board.noteTabsChange(open ? "the lock opened" : "the lock shut")
+            ReviewAsker.shared.locked = !open   // kosmos#10691, as below
+        }
         // kosmos#10691: what covers the screen, for the App Store rating ask (ReviewAsk.swift), which waits for a calm Agents list.
-        .onChange(of: isUnlocked) { open in ReviewAsker.shared.locked = !open }
         .onChange(of: nativeSignIn) { on in ReviewAsker.shared.signingIn = on }
         .onChange(of: [newAgentOpen, newProjectOpen, board.inviteStep != nil]) { open in ReviewAsker.shared.settingUp = open.contains(true) }
         .onChange(of: shell.failure) { failure in

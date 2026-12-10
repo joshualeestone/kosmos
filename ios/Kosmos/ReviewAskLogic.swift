@@ -31,7 +31,7 @@ struct ReviewAskLogic: Codable, Equatable {
 
     mutating func wentToBackground(now: Date) { leftAt = now }
 
-    /// Something failed in this open (a load failure, the list going stale): this open does not ask.
+    /// Something failed in this open (a load failure, the board failing to reach the computer): this open does not ask.
     mutating func sawError() { errorInOpen = opens }
 
     /// What is on screen at the moment of a possible ask.
@@ -41,7 +41,6 @@ struct ReviewAskLogic: Codable, Equatable {
         /// How long that has been so, in seconds.
         var listUpFor: TimeInterval = 0
         var typing = false
-        var inCall = false
         var signingIn = false
         var locked = false
         var settingUp = false
@@ -49,7 +48,7 @@ struct ReviewAskLogic: Codable, Equatable {
     }
 
     static func calm(_ m: Moment) -> Bool {
-        m.onAgentsList && m.listUpFor >= settle && !m.typing && !m.inCall && !m.signingIn && !m.locked && !m.settingUp
+        m.onAgentsList && m.listUpFor >= settle && !m.typing && !m.signingIn && !m.locked && !m.settingUp
             && !m.connectionFailed
     }
 

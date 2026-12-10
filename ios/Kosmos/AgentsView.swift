@@ -273,6 +273,7 @@ struct AgentsView: View {
         // marks it so until the next read (BoardClient.start sets fresh to false).
         .onChange(of: reviewCalm) { calm in ReviewAsker.shared.listCalm(calm, ask: askForReview) }
         .onAppear { ReviewAsker.shared.listCalm(reviewCalm, ask: askForReview) }
+        .onDisappear { ReviewAsker.shared.listCalm(false, ask: nil) }   // onChange may not run for a view going away
         #if DEBUG
         // kosmos#10691: a mark a UI test can read once the ask was made (Apple's sheet is not in the app's tree).
         .overlay(alignment: .bottomTrailing) {
@@ -473,8 +474,6 @@ struct AgentsView: View {
         }
     }
 
-    // kosmos#10691: the calm moment for the App Store rating ask: this list on screen with at least one agent, no chat open,
-    // live and not marked stale. What covers it (sign-in, the lock, setup, a call, the keyboard) ReviewAsker checks itself.
     private func askForReview() {
         requestReview()
         #if DEBUG
@@ -482,6 +481,9 @@ struct AgentsView: View {
         #endif
     }
 
+    // kosmos#10691: the calm moment for the App Store rating ask: this list on screen with at least one agent, no chat open,
+    // live and not marked stale. What covers it (sign-in, the lock, setup, the keyboard, the scene not active) ReviewAsker
+    // checks itself.
     private var reviewCalm: Bool {
         guard visible, openAgent == nil, !client.agents.isEmpty, shownList == false else { return false }
         guard case .live = client.phase else { return false }
