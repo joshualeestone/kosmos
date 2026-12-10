@@ -1903,8 +1903,10 @@ async function nudgeDigestPass() {
     if (!Object.keys(held).length) { NUDGE_DIGEST_IDLE.clear(); return; }
     const an = require('./engine/agentnudge');
     const cb = require('./engine/communityblock');
-    let roster;
-    const rosterNow = () => { if (roster === undefined) { roster = []; try { const r = safeRoster(); if (Array.isArray(r)) roster = r; } catch { /* none */ } } return roster; };
+    /* Review 7 (kosmos#9486): decide on the board's shared reading, never a blocking read each minute; read fresh only
+       for the one agent about to get the digest, and type only if it is still idle from a live look (stillIdleIn). */
+    let shared = null;
+    try { shared = await sweepRosterWait(); } catch { shared = null; }
     let posts;
     const postedSince = (session, at) => {
       if (posts === undefined) { try { posts = require('./engine/communitystore').postTimesAll(); } catch { posts = null; } }
@@ -1917,9 +1919,9 @@ async function nudgeDigestPass() {
       return limit.on === true && Number.isInteger(limit.perHour) ? limit.perHour : Infinity;
     };
     const done = await nd.passOnce({
-      roster: rosterNow,
+      roster: () => shared,
       isIdle: (c) => an.nudgeableCard(c),
-      busy: (s) => chat.paneBusyVerdict(s, rosterNow()) !== null,   // null: no other message is being placed
+      busy: (s) => chat.paneBusyVerdict(s, shared) !== null,   // null: no other message is being placed
       allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
       // true: type it; false: a switch is off, keep it for later (its sender booked it as told); 'stale': drop it.
       wanted: (s, kind, at) => {
@@ -1938,7 +1940,15 @@ async function nudgeDigestPass() {
       // The shared hourly log every agent nudge uses (Agent Communication's limit): a digest takes one slot.
       capOk: () => { const t = Date.now(); for (let i = nudgeDigestSent.length - 1; i >= 0; i -= 1) if (t - nudgeDigestSent[i] >= 60 * 60 * 1000) nudgeDigestSent.splice(i, 1); return nudgeDigestSent.length < cap(); },
       took: () => { const t = Date.now(); let i = nudgeDigestSent.length; while (i > 0 && nudgeDigestSent[i - 1] > t) i -= 1; nudgeDigestSent.splice(i, 0, t); },
-      deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
+      deliver: (s, text, r) => {
+        const card = (Array.isArray(r) ? r : []).find((c) => c && typeof c.sessionName === 'string' && c.sessionName.toLowerCase() === String(s).toLowerCase());
+        const name = card ? card.sessionName : s;
+        let fresh = null;
+        try { fresh = safeRoster(); } catch { fresh = null; }
+        if (!Array.isArray(fresh)) return { state: chat.DELIVERY.COULD_NOT, held: true, heldBy: 'unread' };
+        if (!stillIdleIn(fresh, name)) return { state: chat.DELIVERY.COULD_NOT, held: true, heldBy: 'busy' };
+        return chat.deliverAutomaticAsync(name, text, fresh, undefined, undefined);
+      },
       idleSince: NUDGE_DIGEST_IDLE,
       // Review 5, 6: the reply sender recorded those comments as told when it handed them over; a replies kind the digest
       // drops gives exactly those ids back, so the sender names them again at its next line and nothing else.
@@ -1954,7 +1964,7 @@ async function nudgeDigestPass() {
     for (const d of done) {
       if (d.act === 'sent') process.stderr.write(`nudge digest: ${d.session}: ${d.kinds.join(', ')} sent as one\n`);
       else if (d.act === 'expired' || d.act === 'stale' || d.act === 'gave-up') process.stderr.write(`nudge digest: ${d.session}: ${d.act} ${d.kinds.join(', ')}\n`);
-      else if (d.act === 'unreadable' || d.act === 'unwritable') process.stderr.write(`nudge digest: its queue file is ${d.act}; held lines go straight through until it is fixed\n`);
+      else if (d.act === 'unwritable') process.stderr.write(`nudge digest: its queue file is ${d.act}; held lines go straight through until it is fixed\n`);
     }
   } catch { /* the next pass tries again */ } finally { nudgeDigestRunning = false; }
 }
