@@ -47,7 +47,8 @@ test('#3996: while the page polls, the app asks the board nothing extra; otherwi
   assert.match(refresh, /x-kosmos-board-token/, 'an enforcing board refuses a request without its token');
   assert.match(refresh, /answered \? Self\.badgeLabel\(fromStatusJSON: data\) : nil/, 'a refused or failed read does not clear the badge');
   assert.match(refresh, /let answered = code == 200 && Self\.readsAsStatus\(data\)/, 'a 200 cut off mid-body skips the three-miss rule');
-  assert.match(refresh, /logLine\("dock badge: \/api\/status " \+ \(code\.map/, 'a missing badge leaves no trace in the log');
+  // kosmos#10069: logToSystem, which writes the test log too and macOS's log, readable on a person's Mac.
+  assert.match(refresh, /logToSystem\("dock badge: \/api\/status " \+ \(code\.map/, 'a missing badge leaves no trace in the log');
   assert.match(refresh, /self\.badgeEverAnswered \|\| code != nil/, 'a board that refuses from the start is never logged');
   assert.match(refresh, /if answered \|\| self\.badgeMisses >= 3 \{ self\.showBadge\(label, asked: asked\) \}/, 'one slow answer blanks the badge');
   const said = body('func pageSaidWaiting(_ body: Any)');
@@ -118,10 +119,14 @@ test('#3996: the board serves the one number the badge shows', () => {
 test('kosmos#10069: what the Dock carries is written to macOS\'s log once per change, in fixed words and the count', () => {
   const show = body('private func showBadge(');
   const set = show.indexOf('NSApp.dockTile.badgeLabel = next');
-  const said = show.indexOf('logToSystem("dock badge: " + state)');
-  assert.ok(set > -1 && said > set, 'the state is not logged after the label is set');
-  assert.match(show, /let state = Self\.badgeStateWords\(label: label, allowed: allowed\)/, 'the logged state is not built from the label and the setting');
-  assert.match(show, /if state != self\.badgeStateLogged \{ self\.badgeStateLogged = state; logToSystem/, 'it is not logged once per change');
+  const said = show.indexOf('self.noteBadgeState(Self.badgeStateWords(label: label, allowed: allowed))');
+  assert.ok(set > -1 && said > set, 'the state is not logged after the label is set, or not from the label and the setting');
+  assert.match(body('private func noteBadgeState('), /if state != badgeStateLogged \{ badgeStateLogged = state; logToSystem\("dock badge: " \+ state\) \}/, 'it is not logged once per change');
+  // Review 1: every place that clears the Dock says so, so the log never says "shows N" over an empty Dock.
+  const CONN = 'noteBadgeState("no number (this computer connects to agents on another computer)")';
+  assert.match(show, /guard self\.computerMode != \.connect else \{ NSApp\.dockTile\.badgeLabel = nil; self\.noteBadgeState\("no number \(this computer connects/, 'the connect guard in showBadge clears the Dock unsaid');
+  const clears = SRC.split('NSApp.dockTile.badgeLabel = nil').length - 1;
+  assert.equal(SRC.split(CONN).length - 1, clears, 'a place that clears the Dock does not say so in the log (' + clears + ' clears)');
   const words = body('static func badgeStateWords(');
   assert.match(words, /label == "999\+" \|\| \(!label\.isEmpty && label\.allSatisfy\(\{ \$0\.isASCII && \$0\.isNumber \}\)\)/, 'a label that is not a count could reach the log');
   // The rows that drive it run at bundle build (--kosmos-app-badge-selftest).

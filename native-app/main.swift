@@ -4261,6 +4261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         promptRequestTimer?.invalidate(); promptRequestTimer = nil
         stopBoardWakeWatch()   // #4342: no board of its own here any more; nothing to recover on wake
         NSApp.dockTile.badgeLabel = nil
+        noteBadgeState("no number (this computer connects to agents on another computer)")   // kosmos#10069
         updateRunAgentsItem()
         let port = modePort   // read here, on the main thread, not from the queue below
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -7107,9 +7108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                    is not logged before the first answer (at a cold launch the board is still starting);
                    an answer that is a REFUSAL (a wrong token: 403) is logged at once, with its code. */
                 if !answered && !self.badgeReadFailing && (self.badgeEverAnswered || code != nil) {
-                    logLine("dock badge: /api/status " + (code.map { "answered \($0)" } ?? "did not answer") + "; the badge clears if it keeps failing")
+                    // kosmos#10069: to macOS's log too (fixed words and an HTTP code), so a failing read is not read there as nothing waiting.
+                    logToSystem("dock badge: /api/status " + (code.map { "answered \($0)" } ?? "did not answer") + "; the badge clears if it keeps failing")
                 }
-                if answered && self.badgeReadFailing { logLine("dock badge: the board answers again") }
+                if answered && self.badgeReadFailing { logToSystem("dock badge: the board answers again") }
                 if answered { self.badgeEverAnswered = true; self.badgeMisses = 0 } else { self.badgeMisses += 1 }
                 self.badgeReadFailing = !answered && (self.badgeEverAnswered || code != nil)
                 /* One slow answer on a busy board is not a board that is gone: the badge clears only after
@@ -7183,7 +7185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
            add up to a later "three in a row". */
         badgeMisses = 0
         boardAnsweredForSignIn()   // #6358: a read that worked proves the window's last sign-in
-        if badgeReadFailing { badgeReadFailing = false; logLine("dock badge: the board answers again (through the page)") }
+        if badgeReadFailing { badgeReadFailing = false; logToSystem("dock badge: the board answers again (through the page)") }
         badgeAsked += 1
         showBadge(Self.badgeLabel(fromCount: body), asked: badgeAsked)
     }
@@ -7192,7 +7194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func showBadge(_ label: String?, asked: Int) {
         Self.badgesAllowed { allowed in
             DispatchQueue.main.async {
-                guard self.computerMode != .connect else { NSApp.dockTile.badgeLabel = nil; return }
+                guard self.computerMode != .connect else { NSApp.dockTile.badgeLabel = nil; self.noteBadgeState("no number (this computer connects to agents on another computer)"); return }
                 guard asked >= self.badgeShown else { return }
                 self.badgeShown = asked
                 let next = allowed ? label : nil
@@ -7200,10 +7202,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 /* kosmos#10069: what the Dock now carries, in macOS's log, once per change, so "the Dock shows no number" can be
                    read on any Mac (log show --predicate 'process == "Kosmos"') without the test log or accessibility access.
                    The label is a whole number or "999+" (badgeLabel); the rest are fixed words. */
-                let state = Self.badgeStateWords(label: label, allowed: allowed)
-                if state != self.badgeStateLogged { self.badgeStateLogged = state; logToSystem("dock badge: " + state) }
+                self.noteBadgeState(Self.badgeStateWords(label: label, allowed: allowed))
             }
         }
+    }
+
+    /* kosmos#10069: every change of what the Dock carries goes through here, written once per change. Main thread only.
+       At most one line per page post (about every 5 s) and only when the state differs, so a count that changes on every
+       post is the worst case, a few thousand short lines a day; a steady count writes nothing. */
+    private func noteBadgeState(_ state: String) {
+        if state != badgeStateLogged { badgeStateLogged = state; logToSystem("dock badge: " + state) }
     }
 
     /* 🔑 PURE, so --kosmos-app-badge-selftest can drive it (the callers are a URLSession callback
