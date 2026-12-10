@@ -27177,7 +27177,7 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#9177: a row that carries a mark which does not cover the caller (another holder's, while the caller's own
        part is open) says so, so the list does not print it as waiting on a review (engine/tasklist.js waitsWords). Not a
        closed row. Absent on every other row and on older boards. */
-    const mineMark = (t) => (readerWho && typeof t.builtAt === 'string' && t.builtAt && t.isClosed !== true
+    const readerMark = (t) => (readerWho && typeof t.builtAt === 'string' && t.builtAt && t.isClosed !== true
       && !tasks.progressOf(t).closed && !tasks.builtForReader(t, readerWho) ? Object.assign({}, t, { builtForCaller: false }) : t);
     /* The fields below cost a board snapshot plus a transcript read per task, so only the
        Tasks view (?view=tasks, which the project View-all door also opens since #3703) pays for
@@ -27203,7 +27203,7 @@ const server = http.createServer(async (req, res) => {
           .map((x) => ({ ...x, ms: x.at ? Date.parse(x.at) : NaN }))
           .filter((x) => !Number.isFinite(x.ms) || x.ms <= cutoff)
           .sort((a, b) => (Number.isFinite(a.ms) ? a.ms : -Infinity) - (Number.isFinite(b.ms) ? b.ms : -Infinity))
-          .map((x) => Object.assign({}, memberMark(mineMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null }));
+          .map((x) => Object.assign({}, memberMark(readerMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null }));
         /* kosmos#7151 (feedback): a quiet task an agent left under work that has since finished is OFFERED for retiring
            (`leftUnder`, the closed parent's number); nothing is retired here. The rule is tasks.retireOffers'. The
            roster (a board snapshot) and each candidate's transcript are read only when some row would be offered. */
@@ -27257,7 +27257,7 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#10425: on the caller's own open list, how many of its tasks are built and waiting, so an empty list can say
          so ("no open tasks" while built work waits read as nothing to do). From the same scoped rows: no extra read. */
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives
