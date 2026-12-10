@@ -36,18 +36,16 @@ function answer(status, json) {
     return { lines: ['Agents write to you in ' + str(a.name) + ', set by the AGENT_WORKFORCE_PERSON_LOCALE environment variable on this board, which comes before the choice in Settings.'] };
   }
   if (!json.ok) {
-    return { lines: ['The language choice saved in Settings could not be read, so nothing changes: each agent keeps the language it has, and a new agent writes in English.'] };
+    return { lines: ['The language choice saved in Settings could not be read, so it is not used.'] };
   }
   // personlanguage.tellAgent: a read that is not sure changes nothing, except that with Automatic SAVED (`saved`) it takes
   // out a language an earlier choice in Settings wrote.
   const found = '(' + (a && str(a.name) ? 'it found ' + str(a.name) + ' in ' + sourceWords(a) : 'it found nothing it could read') + ')';
   const notSure = 'Automatic could not be sure of this computer\'s language ' + found + (json.saved === true
-    ? ', so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English.'
-    : ', so nothing changes: each agent keeps the language it has, and a new agent writes in English.');
+    ? ', so it is not used, and a language an earlier choice in Settings gave an agent is taken out.'
+    : ', so it is not used.');
   if (json.choice === 'auto') {
-    // personlanguage.syncEveryone runs when the board starts and when Settings changes, so a sure read made later (after a
-    // failed one at start) reaches running agents only then; a new agent gets it at once (create.js).
-    return { lines: [sure ? 'Settings has Automatic, which reads ' + str(a.name) + ' from ' + sourceWords(a) + '. A new agent writes to you in it at once; running agents are told it when Kosmos starts.' : notSure] };
+    return { lines: [sure ? 'Settings has Automatic, which reads ' + str(a.name) + ' from ' + sourceWords(a) + '.' : notSure] };
   }
   const options = Array.isArray(json.options) ? json.options : [];
   const picked = options.find((o) => o && o.tag === json.choice);

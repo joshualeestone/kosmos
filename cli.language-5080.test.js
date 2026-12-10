@@ -79,25 +79,25 @@ const body = (choice, automatic, ok = true, saved = true) => ({ choice, ok, save
 
 test('#5080 item 4: the words say the language, whether it was chosen or read, and from where', () => {
   assert.deepEqual(answer(200, body('auto', { tag: 'en-US', name: 'English', sure: true, via: 'windows-languages' })).lines,
-    ['Settings has Automatic, which reads English from this computer\'s language list (Windows). A new agent writes to you in it at once; running agents are told it when Kosmos starts.']);
+    ['Settings has Automatic, which reads English from this computer\'s language list (Windows).']);
   assert.deepEqual(answer(200, body('auto', { tag: 'es-MX', name: 'Spanish', sure: true, via: 'mac-languages' })).lines,
-    ['Settings has Automatic, which reads Spanish from this computer\'s language list (macOS). A new agent writes to you in it at once; running agents are told it when Kosmos starts.']);
+    ['Settings has Automatic, which reads Spanish from this computer\'s language list (macOS).']);
   // The fallback is never said as the agents' language: a read that is not sure changes nothing (personlanguage.read).
   const fb = answer(200, body('auto', { tag: 'en-US', name: 'English', sure: false, via: 'fallback' })).lines.join('\n');
-  assert.match(fb, /^Automatic could not be sure of this computer's language \(it found English in this computer's region or locale setting, a fallback\), so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English\.$/);
+  assert.match(fb, /^Automatic could not be sure of this computer's language \(it found English in this computer's region or locale setting, a fallback\), so it is not used, and a language an earlier choice in Settings gave an agent is taken out\.$/);
   assert.doesNotMatch(fb, /Agents write to you in/, 'a fallback was said as the agents\' language');
   // No choice ever saved: tellAgent takes nothing out, so nothing is said to be taken out.
   assert.match(answer(200, body('auto', { tag: 'en-US', name: 'English', sure: false, via: 'fallback' }, true, false)).lines[0],
-    /a fallback\), so nothing changes: each agent keeps the language it has, and a new agent writes in English\.$/);
+    /a fallback\), so it is not used\.$/);
   assert.deepEqual(answer(200, body('pt-BR', { tag: 'en-US', name: 'English', sure: true, via: 'mac-languages' })).lines,
     ['Agents write to you in Portuguese (Brazil), chosen in Settings.', 'Automatic would be English, from this computer\'s language list (macOS).']);
-  assert.match(answer(200, body(null, null, false)).lines[0], /could not be read, so nothing changes/);
+  assert.match(answer(200, body(null, null, false)).lines[0], /could not be read, so it is not used\.$/);
   // The override comes before the choice (personlanguage.read), so a chosen language is not said to be the agents'.
   for (const [choice, ok] of [['auto', true], ['pt-BR', true], [null, false]]) {
     assert.deepEqual(answer(200, body(choice, { tag: 'es', name: 'Spanish', sure: true, via: 'override' }, ok)).lines,
       ['Agents write to you in Spanish, set by the AGENT_WORKFORCE_PERSON_LOCALE environment variable on this board, which comes before the choice in Settings.'], choice);
   }
-  assert.match(answer(200, body('auto', { tag: 'en', name: 'English', sure: true, via: 'something-new' })).lines[0], /from a source Kosmos did not name\. A new agent/, 'an unknown source was printed raw');
+  assert.match(answer(200, body('auto', { tag: 'en', name: 'English', sure: true, via: 'something-new' })).lines[0], /from a source Kosmos did not name\.$/, 'an unknown source was printed raw');
   assert.match(answer(200, body('auto', { tag: 'en', name: 'Eng\nlish', sure: true, via: 'mac-languages' })).lines[0], /^Settings has Automatic, which reads Eng lish from/, 'board text printed as an extra line');
   assert.equal(answer(500, { error: 'no' }).fail, 'Kosmos could not read the agents\' language just now: no. Try again in a minute.');
   assert.equal(answer(403, { error: 'that needs the board token' }).fail, 'Kosmos refused that request: that needs the board token.');
