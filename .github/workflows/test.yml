@@ -187,10 +187,12 @@ jobs:
           # KOSMOS_CI_SHELL_SHARDS (any of "1/2", "2/2" and "mac", comma-separated) AND the node part goes there
           # (the same own-code and kill-switch rules, inherited through $mac). Measured 2026-10-09 (numbers on #4601): a shell shard queued a
           # median 56 to 77 min for macos-latest.
-          # #6791: otherwise, the variable unset included, shells 1/2 and 2/2 run on ubuntu-latest: they hold only the
+          # #6791: otherwise, the variable unset included, shells 1/2 and 2/2 run on hosted ubuntu: they hold only the
           # test:shell commands measured to pass on Linux (every one not in tools/shell-macos-only.txt), and GitHub's
           # Linux pool is far larger than its macOS one. The macOS-only commands run in their own job (see suite).
-          s1='"ubuntu-latest"'; s2='"ubuntu-latest"'
+          # kosmos#10658: pinned to ubuntu-24.04, not ubuntu-latest: on the ubuntu-26.04 image (20261207.23) apt has no
+          # zsh candidate, so both shards failed before testing. Back to ubuntu-latest once 26.04 installs zsh.
+          s1='"ubuntu-24.04"'; s2='"ubuntu-24.04"'
           # kosmos#10214: the macOS-only shell job (shard name `mac` in the same variable) joins the node part on the
           # self-hosted Mac the same way, through the same switch; otherwise it stays on macos-latest. If that Mac is
           # offline, a routed job waits exactly as the node part already does there, until KOSMOS_CI_RUNNER is not `on`.
@@ -215,7 +217,7 @@ jobs:
           # Said in the log, so a misspelt value (one that routes nothing) is visible without echoing the value itself.
           echo "shell shards: 1/2 -> $s1, 2/2 -> $s2, macOS -> $sm (shard names read from KOSMOS_CI_SHELL_SHARDS: '${shards#,}')"
           if [ -n "${CI_SHELL_SHARDS//[[:space:],]/}" ] && [ -z "$shards" ]; then
-            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so 1/2 and 2/2 stay on ubuntu-latest and macOS on macos-latest"
+            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so 1/2 and 2/2 stay on ubuntu-24.04 and macOS on macos-latest"
           fi
           # kosmos#10135: the suite's matrix (tools/ci-suite-matrix.js). On a PULL REQUEST, while the repo variable
           # KOSMOS_CI_NODE_SPLIT is `on`, the node files that run anywhere go to hosted ubuntu in three jobs and only
@@ -320,7 +322,7 @@ jobs:
     # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
-    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-24.04"') }}
     # run-tests.sh boots boards and servers; bound a hung run rather than let it
     # sit on the 360-minute default. The suite now runs ~14m (#3499; it has grown well
     # past the old "~2-3 min"), so 15 left almost no margin -- a single slow run could

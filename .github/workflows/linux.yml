@@ -50,7 +50,9 @@ env:
 jobs:
   suite:
     name: suite (linux)
-    runs-on: ubuntu-latest
+    # kosmos#10658: pinned to ubuntu-24.04, not ubuntu-latest: on the ubuntu-26.04 image (20261207.23) apt has no zsh
+    # candidate, so the tools step below failed before testing. Back to ubuntu-latest once 26.04 installs zsh.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
