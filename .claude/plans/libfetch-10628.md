@@ -11,10 +11,12 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
 - `tools/queued-heavy.sh`: in `_qh_lib_check`, for the DEFAULT checkout only (QUEUED_HEAVY_LIB unset, no #5446
   fallback, the same condition that lets it be moved), `_qh_lib_fetch` runs before `origin/main` is read:
   `git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main`.
-  - at most once per 10 min: a FETCH_HEAD younger than that (whoever fetched) skips it, since it runs inside the
-    lib-check lock every joiner waits on (that wait gives up after 5 min);
+  - at most one ATTEMPT per 10 min, failed ones included, by a stamp of its own in the checkout's git dir
+    (`queued-heavy-fetch-tried`, touched before each try; the last log sits beside it as `queued-heavy-fetch.log`).
+    It runs inside the lib-check lock every joiner waits on (that wait gives up after 5 min), so an outage costs one
+    30 s try per 10 min, not one per joiner. An unrelated fetch by someone else does not count;
   - bounded at 30 s: perl forks git into its own process group and, at the bound, kills the whole group, so a
-    stalled git-remote-https or ssh goes too. git's output goes to a temp file, not a pipe, so nothing left behind
+    stalled git-remote-https or ssh goes too. git's output goes to that log file, not a pipe, so nothing left behind
     can hold the script. INT, TERM or HUP to that perl kills the group as well;
   - git's own prompts are off (GIT_TERMINAL_PROMPT=0, GCM_INTERACTIVE=never, credential.interactive=never, stdin
     /dev/null), and ssh runs with BatchMode and a 15 s connect timeout unless GIT_SSH_COMMAND, GIT_SSH or
@@ -35,15 +37,16 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
   `origin/main` ref every agent already fetches. No other ref is touched.
 
 ## Tests
-`tools/test-queued-heavy-4977.sh`, seven arms on the #5923 fixture with a bare origin whose main is one commit ahead:
+`tools/test-queued-heavy-4977.sh`, eight arms on the #5923 fixture with a bare origin whose main is one commit ahead:
 1. a stale `origin/main` ref is fetched and the checkout moves to the fetched main (Splinter's "a stale checkout
    catches up on its next quiet join");
 2. CONTROL: a checkout named by QUEUED_HEAVY_LIB is neither fetched nor moved;
 3. a failing fetch is said (git's exit) and the join goes on with the old ref;
 4. a fetch whose upload-pack waits 20 s with git's stderr open, whatever happens to git, is cut off at a 2 s bound,
    said, the run runs, and no stand-in is left running;
-5. a FETCH_HEAD under 10 min old skips the fetch; 6. CONTROL: one 11 min old does not;
-7. no origin remote: said, and the check goes on to "files match".
+5. an attempt under 10 min ago skips the fetch; 6. CONTROL: one 11 min ago does not (nor a fresh FETCH_HEAD written by
+   someone else); 7. a failed attempt is not retried on the next join;
+8. no origin remote: said, and the check goes on to "files match".
 Mutants: no fetch call reds 1, 6 (and 4, 5's wording); killing git alone instead of its group reds 4; no rate limit reds 5.
 
 ## Review changes
@@ -51,3 +54,6 @@ Mutants: no fetch call reds 1, 6 (and 4, 5's wording); killing git alone instead
   (BLOCKER): process group, killed whole, output to a file; the hang test now keeps stderr open and outlives git.
   ssh BatchMode; once per 10 min; no gc; failure line names the cause; the seam is checked for digits; one
   `_qh_libceil` for both git calls; the no-remote arm also asserts "files match".
+- Iteration 2: the rate limit read FETCH_HEAD, which a failed fetch never writes (every joiner retried during an
+  outage) and an unrelated fetch does (suppressing this one): replaced by the check's own attempt stamp. The log
+  moved from a temp file to the git dir (nothing left in TMPDIR if the script dies).
