@@ -15,7 +15,7 @@
  *   - SEND keeps a COPY: the picture is stored as an ordinary attachment, so it shows on the desktop, the web and the
  *     iPhone through the path every attached image already takes, and it survives GIPHY removing it.
  *
- * 🛑 The search words are never logged. Nothing here writes them anywhere but to the coordinator.
+ * 🛑 The search words are never logged.
  */
 
 const MAX_QUERY_CHARS = 50;   // the coordinator's own limit (kosmos-relay coordinator/src/gifs.rs)
