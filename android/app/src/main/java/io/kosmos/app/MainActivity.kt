@@ -452,6 +452,10 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                             webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             BoardSessionScripts(this, coordinatorOrigin).apply(session)
+                            // kosmos#10663: the page bridge on the coordinator's origin, so its pages know they are inside
+                            // the app (no purchase offered there) and can say when the person signs in or out. What the app
+                            // does with that is signout-8046's (#10662); until then a message is only received.
+                            io.kosmos.app.shell.PageBridge.install(this, coordinatorOrigin, onMessage = {})
                             textSizeScript = BoardTextSizeScript(
                                 this, coordinatorOrigin,
                                 rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
