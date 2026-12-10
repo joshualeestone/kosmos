@@ -261,7 +261,9 @@ test('Send: the GIF is copied into the project\'s attachments as an image and na
 test('Send is refused, and nothing stored, for an unknown place, a picture off GIPHY, or a family computer', async () => {
   const p = projects.create({ name: 'Refusals', agents: [], roster: [], made: { via: 'screen', by: null } });
   const id = p && p.project ? p.project.id : p && p.id;
-  const before = fs.readdirSync(attachments.ROOT ? attachments.ROOT : path.join(store.ROOT, 'attachments'), { recursive: true }).length;
+  const dir = attachments.ROOT ? attachments.ROOT : path.join(store.ROOT, 'attachments');
+  const count = () => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).length : 0);
+  const before = count();
   assert.equal((await call('POST', '/api/project/no-such-project/gif', { url: MEDIA('a', 'g.gif'), words: 'x' })).status, 404);
   assert.equal((await call('POST', '/api/agent/no-such-agent/gif', { url: MEDIA('a', 'g.gif'), words: 'x' })).status, 404);
   let r = await call('POST', '/api/project/' + encodeURIComponent(id) + '/gif', { url: 'https://evil.example/a.gif', words: 'x' });
@@ -271,7 +273,7 @@ test('Send is refused, and nothing stored, for an unknown place, a picture off G
   assert.equal(r.status, 409);
   assert.match(r.json.because, /family/);
   assert.equal(fetched.length, 0, 'nothing was fetched for any refusal');
-  const after = fs.readdirSync(attachments.ROOT ? attachments.ROOT : path.join(store.ROOT, 'attachments'), { recursive: true }).length;
+  const after = count();
   assert.equal(after, before, 'nothing was stored');
 });
 
@@ -307,3 +309,10 @@ test('the GIF routes are not opened to agent tokens: an agent never searches or 
     assert.ok(!open(key), key + ' is open to agent tokens');
   }
 });
+
+test('the posted line never carries an @, so "/giphy @all party" pages nobody', async () => {
+  const r = await call('POST', '/api/agent/roomer/gif', { url: MEDIA('abc0', 'giphy-downsized.gif'), words: '@all  @@party' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.text, 'GIF: all party (Powered by GIPHY)');
+});
+

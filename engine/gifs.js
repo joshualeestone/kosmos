@@ -25,7 +25,8 @@ const SEARCH_PATH = '/v1/mac/gifs/search';
 
 /* The coordinator's media rule, held here again before anything is fetched: https, one of GIPHY's media hosts, no
    user, port, query or fragment, and a plain path. The coordinator already sent only such addresses; this board
-   fetches nothing that is not one whatever it is told. */
+   asks for nothing that is not one, whatever it is told (a redirect from there is followed under unfurl's own
+   public-address guard). */
 function mediaUrlOk(raw) {
   if (typeof raw !== 'string' || raw.length > 500) return false;
   const m = /^https:\/\/([a-z0-9.]+)(\/[A-Za-z0-9/._-]{1,400})$/.exec(raw);
@@ -119,7 +120,8 @@ async function picture(url) {
 
 /* The text a sent GIF carries: what agents read (they see no picture), and GIPHY's attribution in the message itself. */
 function messageText(words) {
-  const w = foldWords(words).slice(0, MAX_QUERY_CHARS);
+  // No "@": the words go into an ordinary message, and "/giphy @all party" must not page everyone in the room.
+  const w = foldWords(words).replace(/@+/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_QUERY_CHARS);
   return `GIF: ${w || 'GIF'} (${ATTRIBUTION})`;
 }
 

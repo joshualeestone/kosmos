@@ -49684,6 +49684,7 @@ const GIF_MAX_OFFSET = 49;   // engine/gifs.js MAX_OFFSET: Shuffle starts again 
    the GIF; `send(attachmentId, text)` posts it the composer's own way. `blocked()` names a send already in flight (the
    preview then stays, to send again); `current()` is the composer's key now, so Send never posts under another. */
 function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current) {
+  const openFocus = document.activeElement;   // the composer's own Post, or its box, when the command was sent
   gifPreviewsKeep(key);
   gifPreviewClose(key);
   const box = (input && input.closest('.composerbox')) || (input && input.parentElement);
@@ -49704,6 +49705,12 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   const st = { key, el, words, offset: 0, gif: null, busy: false, gone: false, focused: false };
   GIF_PREVIEWS.set(key, st);
   const pic = el.querySelector('.gif-preview-pic');
+  // A picture the board could not fetch is hidden and cannot be sent; Shuffle finds another.
+  pic.addEventListener('error', () => {
+    if (st.gone || !st.gif) return;
+    st.gif = null; pic.hidden = true; settle();
+    say('That GIF did not load. Shuffle for another, or Cancel.');
+  });
   const msg = el.querySelector('.gif-preview-msg');
   const bSend = el.querySelector('[data-gif="send"]');
   const bShuffle = el.querySelector('[data-gif="shuffle"]');
@@ -49720,7 +49727,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     } catch { body = null; }
     if (st.gone) return;
     st.busy = false;
-    if (!body || body.ok !== true) { say((body && body.because) ? 'Could not search: ' + body.because + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
+    if (!body || body.ok !== true) { const why = body && (body.because || body.error); say(why ? 'Could not search: ' + why + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
     if (!body.gif) {
       // Nothing at all, or nothing more: Shuffle starts again from the first result.
       say(offset === 0 ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '". Shuffle starts again from the first.');
@@ -49734,8 +49741,13 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     pic.hidden = false;
     say('Showing a GIF for "' + words + '". Send, Shuffle or Cancel.');
     settle();
-    // The first GIF takes the keyboard to Send, so Enter sends it and Tab reaches Shuffle and Cancel.
-    if (!st.focused) { st.focused = true; bSend.focus(); }
+    // The first GIF takes the keyboard to Send, so Enter sends it and Tab reaches Shuffle and Cancel; but only while
+    // the box is still empty and the keys are where the command left them, so a person already typing keeps theirs.
+    if (!st.focused) {
+      st.focused = true;
+      const a = document.activeElement;
+      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus();
+    }
   };
   // The next result; past the last one the coordinator serves, or when nothing has been shown yet, the first again.
   bShuffle.addEventListener('click', () => {
@@ -49759,7 +49771,8 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (st.gone) return;
     if (!body || body.ok !== true || !body.attachment) {
       st.busy = false;
-      say((body && body.because) ? 'Could not send: ' + body.because + '.' : 'Could not send that GIF. Try again.');
+      const why = body && (body.because || body.error);
+      say(why ? 'Could not send: ' + why + '.' : 'Could not send that GIF. Try again.');
       settle(); return;
     }
     // The copy took time: a move away, or a send started meanwhile, keeps it from posting under the wrong composer.
@@ -49813,7 +49826,7 @@ async function sendTalk(text, attachment) {
   }
   if (!CURRENT) return;
   /* kosmos#10648: "/giphy <words>" opens the private preview instead of sending; its Send comes back here with the GIF. */
-  // Only text the person typed in the box: a retry or a quick reply passing its own text is never taken for the command.
+  // Only when the box holds the text being sent, so an attachment-only send (its text is the file names) is never the command.
   if (!attachment && document.getElementById('d-say').value.trim() === String(text).trim() && gifIntercept('talk:' + CURRENT.sessionName, document.getElementById('d-say'), 'agent', CURRENT.sessionName,
     text, document.getElementById('d-say-msg'), (id, line) => sendTalk(line, id),
     () => TALK_SENDING || DM_CHOICE_INFLIGHT.has(CURRENT && CURRENT.sessionName),

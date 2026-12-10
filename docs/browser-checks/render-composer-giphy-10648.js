@@ -72,6 +72,9 @@ function chk(ok, label, extra) {
       const r1 = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'GIF check' }) });
       if (!r1.ok) return { error: 'project create ' + r1.status };
       const id = (await r1.json()).project.id;
+      // A second project, to switch to while a preview is open.
+      const r2 = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'GIF other' }) });
+      if (!r2.ok) return { error: 'project create 2 ' + r2.status };
       await fetch('/api/project/' + id + '/agent/roomer', { method: 'POST', headers: { 'content-type': 'application/json' } });
       const bytes = Uint8Array.from(atob(gif64), (c) => c.charCodeAt(0));
       const up = await fetch('/api/project/' + id + '/attachment', { method: 'PUT', headers: { 'content-type': 'image/gif', 'x-attachment-name': 'giphy-high-five.gif', 'x-attachment-size': String(bytes.length) }, body: bytes });
@@ -84,14 +87,19 @@ function chk(ok, label, extra) {
 
     const searches = [];
     const sends = [];
+    let searchDelay = 0;   // set to answer a search late, as a slow coordinator would
     await p.route('**/api/gifs/search', async (route) => {
       const body = JSON.parse(route.request().postData() || '{}');
       searches.push(body);
       const n = body.offset;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
-        id: 'g' + n, title: 'high five ' + n,
-        preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/g' + n + '/200.gif'), width: 200, height: 150 },
-        send: { url: 'https://media1.giphy.com/media/g' + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
+      // A late answer can land after the page closed at teardown (#6022): it is dropped, never a crash.
+      try {
+        if (searchDelay) await new Promise((r) => setTimeout(r, searchDelay));
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
+          id: 'g' + n, title: 'high five ' + n,
+          preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/g' + n + '/200.gif'), width: 200, height: 150 },
+          send: { url: 'https://media1.giphy.com/media/g' + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
+      } catch { /* the page is gone */ }
     });
     await p.route((u) => u.pathname === '/api/gifs/image', (route) => route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }));
     await p.route('**/api/project/*/gif', async (route) => {
@@ -190,6 +198,37 @@ function chk(ok, label, extra) {
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows1, { timeout: 10000 });
     chk((await p.locator('.gif-preview').count()) === 0 && /\/giphys are fun/.test(await p.evaluate(() => { const r = [...document.querySelectorAll('#pj-room .msg')]; return r[r.length - 1].textContent; })),
       '"/giphys are fun" is ordinary text and posts as typed');
+
+    // Typing while the search is still on its way: the GIF arriving does not take the keys, and a Send afterwards
+    // posts the GIF and leaves the person's words in the box.
+    searchDelay = 800;
+    await p.fill('#pj-post', '/giphy late');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview', { timeout: 5000 });
+    await p.focus('#pj-post');
+    await p.keyboard.type('my next message');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    searchDelay = 0;
+    const late = await p.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, box: document.getElementById('pj-post').value }));
+    chk(late.focus === 'pj-post' && late.box === 'my next message', 'a GIF arriving while the person types leaves the keyboard and their words in the box', JSON.stringify(late));
+    const rows2 = await rowsNow();
+    await p.click('.gif-preview [data-gif="send"]');
+    await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows2, { timeout: 10000 });
+    await p.waitForTimeout(400);
+    chk((await p.inputValue('#pj-post')) === 'my next message' && sends.length === 2, 'Send posts the GIF and the words typed meanwhile stay in the box, unsent', await p.inputValue('#pj-post'));
+    await p.fill('#pj-post', '');
+
+    // Moving to another project closes this room's preview, so its Send can never post into the other room.
+    await p.fill('#pj-post', '/giphy away');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await p.click('[data-tab="projects"]');
+    await p.locator('#pj-list').getByText('GIF other', { exact: true }).first().click();
+    await p.waitForFunction(() => document.querySelector('#pj-post') && document.querySelector('#pj-post').offsetParent !== null, null, { timeout: 10000 });
+    await p.waitForTimeout(600);
+    chk((await p.locator('.gif-preview').count()) === 0 && sends.length === 2, 'moving to another project closes the preview and copies nothing');
+    // CONTROL: the preview really was open before the move (the line above is not true of a preview that never opened).
+    chk(searches.some((s) => s.q === 'away'), 'CONTROL: the preview for the move had searched');
 
 
     // The agent chat: the same command, the same preview above its box, and Send goes out through the chat's own send.
