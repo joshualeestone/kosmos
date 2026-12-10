@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomedges-10063
-diff_hash: e9dd1969fa92e8270e02a6f508df2e57c3a1df73b5c1b517c59d41248f5a3fb5
-validation: passed
+diff_hash: daf24b191a48812024e08144a519b26b1d4f2a7f8082df845f6517297529e298
+validation: passed Rebased onto current main for its UI turn (no conflicts, the same 4 files): run-room.sh 1320/1320, run.sh 3146/3146, iOS routes and board parity 30/30.
 subdir_audit: passed
-timestamp: 2026-12-05T12:59:39Z
+timestamp: 2026-12-10T10:59:24Z
 iterations: 2
 converged: true
 ---
