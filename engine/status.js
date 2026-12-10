@@ -1700,8 +1700,12 @@ const PROCESS_STARTED_MS = Date.now() - process.uptime() * 1000;
 let boardListeningMs = null;
 function noteBoardListening(ms) { boardListeningMs = ms === null ? null : (Number.isFinite(ms) ? ms : Date.now()); }   // null: back to the process start (tests); no number: now
 function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_STARTED_MS : boardListeningMs; }
-/* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), not renewed
-   by a failed report since this board began answering, for the session the supervisor records as running now (line 1
+/* kosmos#10627: a board that has just started listening can still be too busy booting to answer a proof in time, so a
+   session that starts then is told it could not reach the board too. Failures this soon after listening count as the
+   restart's. The cost: a hook that truly cannot reach the board, failing only in this window, reads as reporting. */
+const RESTART_GRACE_MS = 2 * 60 * 1000;
+/* kosmos#10627: the restart leftover: a reporting-off mark that says the board could not be reached (line 2), written,
+   with any later no-board failure (line 3), before this board began answering plus RESTART_GRACE_MS, for the session the supervisor records as running now (line 1
    against its state file), whose recorded process is alive and whose record was written since this computer started.
    A refusal, another session, a dead process or no record keeps "Not reporting". Two limits: "alive" is a process
    number check, so a reused number reads alive; and the boot line is os.uptime(), which on Windows counts from the
@@ -1710,10 +1714,12 @@ function boardAnsweringSinceMs() { return boardListeningMs === null ? PROCESS_ST
    the board now, so a board restarted alone while an idle agent's hook cannot reach it clears that card until the
    agent's next failed report renews the mark (requiring a recent boot would also stop a Fast Startup power-on). */
 function restartLeftover(name, markPath, markMs) {
-  if (!(markMs < boardAnsweringSinceMs())) return false;
+  const line = boardAnsweringSinceMs() + RESTART_GRACE_MS;
+  if (!(markMs < line)) return false;
   try {
-    const [session, why] = String(fs.readFileSync(markPath, 'utf8')).split('\n').map((x) => x.trim());
+    const [session, why, failedAt] = String(fs.readFileSync(markPath, 'utf8')).split('\n').map((x) => x.trim());
     if (why !== 'unreachable' || !session) return false;
+    if (failedAt && !(Date.parse(failedAt) < line)) return false;   // a later report found no board too (line 3)
     const ss = require('./win32streamstate');
     const rec = ss.runRecord(name);
     if (!rec || rec.sessionId !== session || !ss.processAlive(rec.pid)) return false;

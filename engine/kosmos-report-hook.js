@@ -466,14 +466,14 @@ function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.repo
 /* kosmos#9601: where a startup's away read that the board never answered is marked for this agent's next prompt. */
 function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.awaymissed'); }
 /* kosmos#10627: whether a failed report found no board answering: the board proof found nothing listening (refused,
-   or no answer in time), a send that could not connect or timed out, or a 5xx (a proxy with no board behind it). A
-   listener that answered (a cut-off answer, any 4xx, a listener that could not prove itself) is not this, nor is
-   'no fetch available', which is this runtime and not the board. */
+   or no answer in time), or a send that could not connect or timed out. A listener that answered (any status, a
+   cut-off answer, a listener that could not prove itself), a send that ran out of time after the proof passed, and
+   'no fetch available' (this runtime, not the board) are not this. */
 function unreachableVerdict(v) {
   if (!v || v.ok || v.cutOff || v.wrongWorld) return false;
   if (v.notProven) return v.nothingThere === true;
-  if (v.error) return v.error !== 'no fetch available';
-  return Number.isInteger(v.status) && v.status >= 500;
+  if (!v.error || Number.isInteger(v.status)) return false;
+  return v.error !== 'no fetch available' && v.error !== 'out of time before the report could be sent';
 }
 /* kosmos#10422: where a startup that told the session "reporting is OFF" is marked, so the first later prompt whose report
    the board takes can say it is on again. */
@@ -1026,13 +1026,19 @@ async function main(io) {
   /* kosmos#8014: after the working report, as on the Mac, hand this agent its file-owner notices as this turn's
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
-  /* kosmos#10627: a later report that also found no board renews a standing mark, so a board that started listening
-     since the mark was written still reads this run as not reporting (the board clears only a mark older than its
-     listening). Only that: an answer, even a cut-off one, or a send that timed out (the board may have kept it) renews
-     nothing. A proof that timed out, or no time left to send, does renew: nothing was sent, so nothing was kept. */
+  /* kosmos#10627: a later report that also found no board writes its time on line 3 of a standing mark, so a board
+     that started listening before that failure does not take the mark for a restart's leftover. The mark's own time is
+     kept: the board compares this run's recorded reports against it. Only a no-board failure: an answer, even a
+     cut-off one, or a send that timed out (the board may have kept it) writes nothing. A proof that timed out does
+     (nothing was sent). */
   if (event !== 'SessionStart' && unreachableVerdict(verdict) && !verdict.timedOut) {
     const off = reportOffFile(ctx, throttleKey(env, ppid));
-    try { const t = new Date(); fs.utimesSync(off, t, t); } catch { /* no mark: nothing to renew */ }
+    try {
+      const st = fs.statSync(off);
+      const [session, why] = String(fs.readFileSync(off, 'utf8')).split('\n');
+      fs.writeFileSync(off, [session || '', why || '', new Date().toISOString()].join('\n'));
+      fs.utimesSync(off, st.atime, st.mtime);
+    } catch { /* no mark: nothing to note */ }
   }
   if (event === 'UserPromptSubmit') {
     /* kosmos#10422: this session was told at its start that reporting was off, and the board recorded this prompt's report. */
