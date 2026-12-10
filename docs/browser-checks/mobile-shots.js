@@ -1536,7 +1536,7 @@ const SCREENS = [
       line: 'Kosmos is in the App Store. Read and answer your agents, and get their notifications, wherever you are.' }]
       .concat(news.highlights.filter((h) => !h.platforms).slice(0, 4));
     await page.evaluate(([v, h]) => wnOpen(v, h), [news.version, hl]);
-    await page.waitForSelector('#whatsnew .wn-badge img', { state: 'visible', timeout: 15000 });
+    await page.waitForSelector('#whatsnew .wn-badge', { state: 'visible', timeout: 15000 });
     await page.waitForFunction(() => [...document.querySelectorAll('#whatsnew .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   } },
   { name: 'restart-unknown', owner: 'Angel', noServiceWorker: true, go: async (page) => {
