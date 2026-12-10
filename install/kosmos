@@ -7938,7 +7938,7 @@ cmd_feedback() {
         for (const note of got.notes) console.error(note);
         if (!got.ok) { console.error(got.because); process.exit(2); }
         /* kosmos#10698: --new records only when the digest was written without an error. The digest is a summary (about 1 KB for 1,500
-           measured reports), so a reader that stops early (| head) normally still got it whole, and the record follows. */
+           measured reports), so a reader that stops early normally still got it whole, and the record follows. */
         process.stdout.on("error", () => {});
         process.stdout.write(tri.digestFor(got.reports, process.env.KOSMOS_TRIAGE_CARDS || "") + "\n", (e) => {
           if (typeof fb.markTriaged !== "function") return;

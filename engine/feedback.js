@@ -603,9 +603,7 @@ function markTriaged(got) {
     for (const r of read) seen[r.file] = r.sum;
     const sorted = {};
     for (const k of Object.keys(seen).sort()) sorted[k] = seen[k];
-    const tmp = file + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ seen: sorted }, null, 1) + '\n');
-    try { fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* gone already */ } throw e; }
+    store.saveFlushed(file, JSON.stringify({ seen: sorted }, null, 1) + '\n');   // #5434: flushed, then renamed into place
     return { ok: true, note: 'triage recorded ' + read.length + ' report(s) as read in ' + file + ' (--new leaves them out next time' + (replaced ? '; the earlier record could not be read and was replaced' : '') + ')' };
   } catch { return { ok: false, note: 'triage could not record which reports it read (' + file + '), so the next --new may show them again' }; }
 }
