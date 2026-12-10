@@ -2731,7 +2731,15 @@ enum Board {
     static func animatedGif(_ data: Data) -> Bool {
         guard data.count <= thumbnailMaxImageBytes, data.starts(with: Array("GIF8".utf8)),
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-        return CGImageSourceGetCount(source) > 1
+        return gifPixelSize(data) != nil && CGImageSourceGetCount(source) > 1
+    }
+    // kosmos#10648: the order the phone keeps whole GIFs in, oldest first, after `id` arrives: `id` moves to the end, and
+    // the oldest beyond `cap` are returned as `stilled` (BoardClient turns those back into still pictures).
+    static func gifKeepOrder(_ order: [String], adding id: String, cap: Int) -> (order: [String], stilled: [String]) {
+        var next = order.filter { $0 != id }
+        next.append(id)
+        let over = max(0, next.count - max(cap, 0))
+        return (Array(next.dropFirst(over)), Array(next.prefix(over)))
     }
     // A GIF's size: its logical screen width and height, the two little-endian 16-bit numbers at bytes 6 to 9, or nil
     // when the bytes are not a GIF or either is 0. FileCard reads it on every draw; BoardClient keeps GIF bytes only for

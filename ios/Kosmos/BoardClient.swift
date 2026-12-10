@@ -1564,15 +1564,16 @@ final class BoardClient: ObservableObject {
     private var gifOrder: [String] = []
     private func keepGif(_ data: Data, for id: String) {
         thumbnails[id] = data
-        gifOrder.removeAll { $0 == id }
-        gifOrder.append(id)
-        while gifOrder.count > Self.gifKeepCap { stillGif(gifOrder.removeFirst()) }
+        let kept = Board.gifKeepOrder(gifOrder, adding: id, cap: Self.gifKeepCap)
+        gifOrder = kept.order
+        for old in kept.stilled { stillGif(old) }
     }
-    // A kept GIF becomes its first frame, drawn small like any picture.
+    // A kept GIF becomes its first frame, drawn small like any picture, and is fetched whole again when its card is next
+    // drawn (it leaves the asked set), as a dropped link-preview picture is.
     private func stillGif(_ id: String) {
         guard let data = thumbnails[id] else { return }
-        if let small = Self.smallPicture(data) { thumbnails[id] = small }
-        else { thumbnails[id] = nil; thumbnailAsked.remove(id) }   // no still copy: the symbol, and asked again when drawn
+        thumbnails[id] = Self.smallPicture(data)
+        thumbnailAsked.remove(id)
     }
 
     func loadThumbnail(_ a: Board.Attachment) async {

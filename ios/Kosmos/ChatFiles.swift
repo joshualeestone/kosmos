@@ -265,12 +265,15 @@ struct FileCard: View {
         let gifSize = thumbnail.flatMap(Board.gifPixelSize)
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
-                // kosmos#10648: a GIF that moves plays above its name, at its own shape, as the board draws it: as wide as
-                // the card allows and no taller than 200 pt.
+                // kosmos#10648: a GIF that moves plays above its name, at its own shape, as wide as the card allows and no
+                // taller than 200 pt: the width is capped at 200 pt times its ratio, so its height never passes 200
+                // whether or not the bubble offers one.
                 if let gifSize, let thumbnail {
+                    let ratio = gifSize.width / gifSize.height
                     GifPicture(data: thumbnail, key: file.id)
-                        .aspectRatio(gifSize.width / gifSize.height, contentMode: .fit)
-                        .frame(maxWidth: .infinity, maxHeight: 200)
+                        .aspectRatio(ratio, contentMode: .fit)
+                        .frame(maxWidth: 200 * ratio)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(spacing: 12) {
                     if gifSize == nil { picture }
@@ -401,7 +404,7 @@ struct GifPicture: UIViewRepresentable {
     static func dismantleUIView(_ view: GifImageView, coordinator: Coordinator) { coordinator.generation += 1 }
 }
 
-// Tells GifPicture when it enters or leaves a window, so a GIF scrolled out of the chat stops decoding frames.
+// Tells GifPicture when it enters or leaves a window.
 final class GifImageView: UIImageView {
     var windowChanged: (() -> Void)?
     override func didMoveToWindow() {

@@ -22,12 +22,18 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
   TimelineView over frames (re-decodes or caches every frame itself).
 - A generation counter stops a running animation when the GIF changes, Reduce Motion turns on, or the view goes.
 - Still (first frame) under Reduce Motion and, from iOS 17, with Auto-Play Animated Images off.
-- Plays only while in a window (a UIImageView subclass reports didMoveToWindow), so a GIF scrolled out of a reused
-  collection cell stops decoding.
+- Plays only while in a window (a UIImageView subclass reports didMoveToWindow). Known residual: a collection-view
+  cell kept hidden in the hierarchy for reuse is still in a window, so its GIF can keep decoding until the cell is
+  reused or removed. Accepted: at most 8 GIFs are ever kept whole (gifKeepCap), so at most 8 can play, and each
+  decodes one frame at a time.
 - Laid out from the GIF's header size (aspectRatio, up to the card's width, at most 200 pt tall) with the first frame
   set at once, so the cell is measured at its real height before any frame plays.
-- Memory: at most the newest 8 kept whole (BoardClient.gifKeepCap); older ones, and all of them on a memory warning,
-  become the usual still 192 px copy.
+- Memory: at most the newest 8 kept whole (BoardClient.gifKeepCap, order in Board.gifKeepOrder); older ones, and all
+  of them on a memory warning, become the usual still 192 px copy and are fetched whole again when their card is next
+  drawn, so a GIF scrolled back to plays again. A GIF still loading when a memory warning arrives is kept still.
+- Layout: width capped at 200 pt times the GIF's ratio, so its height never passes 200 whether or not the bubble
+  offers a height; aligned left with the name. To check on the hosted build with a square and a portrait GIF in a
+  person's and an agent's bubble.
 - Room and chat both draw files with FileCard and load pictures with BoardClient.loadThumbnail, so one change covers
   both.
 
