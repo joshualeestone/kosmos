@@ -139,7 +139,7 @@ function taskChanges(files, readTask, names, date, dateKey) {
   return out.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : a.number - b.number));
 }
 
-/* kosmos#10698: the notes (task messages, 'said' rows) this agent wrote on tasks on `date`: [{ project, number, count }],
+/* kosmos#10698: the messages ('said' rows) this agent wrote on tasks on `date`: [{ project, number, count }],
    by project then number. Kept apart from taskChanges, which lists state and check changes only (kosmos#9945): a note
    is work on a task, not a change to it, so it is counted here and never listed there. A note the person wrote
    (person: true) or one that names no writer is nobody's here. */
@@ -368,7 +368,8 @@ function digest(o) {
   }
   lines.push('');
   let changes;
-  try { changes = taskChanges(listTaskFiles(), readTask, names, date, dateKey); } catch { changes = null; }
+  let taskFiles = null;   // kosmos#10698: listed once, for the changes and the messages alike
+  try { taskFiles = listTaskFiles(); changes = taskChanges(taskFiles, readTask, names, date, dateKey); } catch { changes = null; }
   if (changes == null) lines.push('Tasks you changed ' + when + ': Kosmos could not read them on this computer.');
   else if (changes.length === 0) lines.push('Tasks you changed ' + when + ': none.');
   else {
@@ -376,12 +377,12 @@ function digest(o) {
     for (const c of changes) lines.push('  ' + c.project + ' #' + c.number + ': ' + c.kinds.join(', '));
   }
   let notes;
-  try { notes = taskNotes(listTaskFiles(), readTask, names, date, dateKey); } catch { notes = null; }
-  if (notes == null) lines.push('Notes you added to tasks ' + when + ': Kosmos could not read them on this computer.');
-  else if (notes.length === 0) lines.push('Notes you added to tasks ' + when + ': none.');
+  try { notes = taskFiles == null ? null : taskNotes(taskFiles, readTask, names, date, dateKey); } catch { notes = null; }
+  if (notes == null) lines.push('Messages you wrote on tasks ' + when + ': Kosmos could not read them on this computer.');
+  else if (notes.length === 0) lines.push('Messages you wrote on tasks ' + when + ': none.');
   else {
     const total = notes.reduce((n, t) => n + t.count, 0);
-    lines.push('Notes you added to tasks ' + when + ': ' + total + ' (counts only; read one with kosmos task activity <project> <number>)');
+    lines.push('Messages you wrote on tasks ' + when + ': ' + total + ' (counts only; read one with kosmos task activity <project> <number>)');
     for (const t of notes) lines.push('  ' + t.project + ' #' + t.number + ': ' + t.count);
   }
   /* kosmos#9943: a day spent in rooms and messages, which the task list above cannot show. */

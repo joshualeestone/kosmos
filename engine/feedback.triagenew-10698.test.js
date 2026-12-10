@@ -92,13 +92,36 @@ test('kosmos#10698: --new on a plain --dir folder works the same, kept per folde
   assert.deepEqual(files(feedback.reportsForTriage({ onlyNew: true })), ['2026-12-01__a.md'], 'the pulled folder has its own record');
 });
 
+test('kosmos#10698 review 3: the Windows CLI takes --new among its other options and records only a --new run', async () => {
+  reset();
+  pulled('2026-12-01__a.md', '2026-12-01');
+  const cli = require('../tools/windows/kosmos-cli');
+  const call = async (args) => {
+    const out = []; const err = [];
+    const rc = await cli.main(['feedback', 'triage', ...args], { out: (t) => out.push(t), err: (t) => err.push(t), engine: { feedback, 'feedback-triage': require('./feedback-triage') } });
+    return { rc, out: out.join('\n'), err: err.join('\n') };
+  };
+  const plain = await call(['--since', '2026-11-01']);
+  assert.equal(plain.rc, 0, plain.err);
+  assert.ok(!fs.existsSync(path.join(PULLED, feedback.TRIAGED_FILE)), 'a plain triage records nothing');
+  const first = await call(['--since', '2026-11-01', '--new']);
+  assert.equal(first.rc, 0, first.err);
+  assert.match(first.out, /^Summary: 1 report\(s\)/m);
+  assert.match(first.err, /triage recorded 1 report\(s\) as read/);
+  pulled('2026-12-02__b.md', '2026-12-02');
+  const next = await call(['--new', '--since', '2026-11-01']);
+  assert.match(next.out, /^Summary: 1 report\(s\)/m, next.out);
+  assert.match(next.err, /1 new of 2/);
+  const none = await call(['--new']);
+  assert.match(none.out, /^Summary: 0 report\(s\)/m, 'CONTROL: nothing pulled since: ' + none.out);
+});
+
 test('kosmos#10698: --new refuses this computer\'s own reports and an unreadable record, rather than guess', () => {
   reset();   // no pulled reports: the own store is read
   const own = feedback.reportsForTriage({ onlyNew: true });
   assert.equal(own.ok, false);
   assert.match(own.because, /--new reads a folder of pulled reports/);
   assert.deepEqual(feedback.markTriaged(feedback.reportsForTriage({})), { ok: true }, 'an own-store read records nothing');
-  assert.ok(!fs.existsSync(path.join(OWN, feedback.TRIAGED_FILE)));
   assert.ok(!fs.existsSync(path.join(OWN, feedback.TRIAGED_FILE)));
   pulled('2026-12-01__a.md', '2026-12-01');
   fs.writeFileSync(path.join(PULLED, feedback.TRIAGED_FILE), 'not json');
