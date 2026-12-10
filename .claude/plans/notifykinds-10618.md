@@ -69,3 +69,10 @@ has a control. Two [NIT]s accepted: with "Notify me on this computer" off or mac
 computer-only sentence still shows (the Mac box directly above says notifications are off there, and the switches keep
 the choice for when they come back on); a retried id keeps its entry and the Mac cooldown set at its first add, the
 same rule as the phone's cooldown. Converged.
+
+#### Iteration 5 (CI)
+PR CI found two pins on sentences slice 2 reworded: the iPhone settings drift check (ios/LogicTests/settings, run by
+ios.board-parity-7084) reads the board's postedRoom hint, now "does not fill your notifications. At most one per room
+every few minutes." for both places, so ios/Kosmos/SettingsLogic.swift takes the same words; web.no-email-hint-6489
+pinned the phone hint's old "choose below", now "above, under What Kosmos notifies you about". Both were red in CI and
+are green locally (ios.board-parity-7084 settings suite, 6489, 7010, 718: 36 tests). No behaviour changed.
