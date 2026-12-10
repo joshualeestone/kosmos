@@ -3816,9 +3816,14 @@ _read_piped_message() {
   # Windows CLI's limit for this read, CARDS_STDIN_QUIET_LIMIT_MS). Once any byte has come the read waits for the end, as
   # before (a slow `gh ... |` is never cut). Input that ends at once (a pipe, a heredoc, a file) is read as before, with
   # no line and no wait. With no node at all it is the old head read.
-  local _qn _prc=0
-  if _qn="$(kosmos_engine_node)"; then
-    KOSMOS_RAW="$_raw" KOSMOS_RAW_MAX="$((POST_BODY_MAX_BYTES + 1))" KOSMOS_HINT_S="$KOSMOS_STDIN_QUIET_S" KOSMOS_EMPTY_S="$KOSMOS_PIPED_EMPTY_S" "$_qn" -e '
+  # Review 1: a node that is there but cannot run (a wrong CPU type, a bad NODE_OPTIONS) would read nothing and lose
+  # the message, and these verbs did not need node before: it is tried first (it reads nothing), else the old head read.
+  # `notice` (written) is fed by jobs, whose first line can be slow and which cannot use agent advice: no line and no
+  # limit there, the read as before.
+  local _qn _prc=0 _hint_s="$KOSMOS_STDIN_QUIET_S" _empty_s="$KOSMOS_PIPED_EMPTY_S"
+  if [ "$_verb" = written ]; then _hint_s=0; _empty_s=0; fi
+  if _qn="$(kosmos_engine_node)" && "$_qn" -e 0 </dev/null >/dev/null 2>&1; then
+    KOSMOS_RAW="$_raw" KOSMOS_RAW_MAX="$((POST_BODY_MAX_BYTES + 1))" KOSMOS_HINT_S="$_hint_s" KOSMOS_EMPTY_S="$_empty_s" "$_qn" -e '
       const fs = require("fs"); const input = process.stdin; const max = Number(process.env.KOSMOS_RAW_MAX);
       let fd; try { fd = fs.openSync(process.env.KOSMOS_RAW, "w"); } catch { process.exit(7); }
       let total = 0; let done = false;
@@ -3829,8 +3834,9 @@ _read_piped_message() {
         try { fs.closeSync(fd); } catch { process.exit(7); }
         process.exit(code);
       };
-      const hint = setTimeout(() => { if (total === 0) process.stderr.write("  Waiting for the message text on stdin: pipe it in, or give it in a quoted heredoc (<<\x27KOSMOS_END\x27 ... KOSMOS_END). Nothing is sent until it arrives.\n"); }, Number(process.env.KOSMOS_HINT_S) * 1000);
-      const empty = setTimeout(() => { if (total === 0) finish(5); }, Number(process.env.KOSMOS_EMPTY_S) * 1000);
+      const hintS = Number(process.env.KOSMOS_HINT_S); const emptyS = Number(process.env.KOSMOS_EMPTY_S);   // 0: none
+      const hint = hintS > 0 && setTimeout(() => { if (total === 0) process.stderr.write("  Waiting for the message text on stdin: pipe it in, or give it in a quoted heredoc (<<\x27KOSMOS_END\x27 ... KOSMOS_END). Nothing is sent until it arrives.\n"); }, hintS * 1000);
+      const empty = emptyS > 0 && setTimeout(() => { if (total === 0) finish(5); }, emptyS * 1000);
       input.on("data", (d) => {
         if (done) return;
         const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
