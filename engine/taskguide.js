@@ -47,6 +47,12 @@ function guideText() {
   "When an unmet check's part goes to another task, add `--moved-to <that task's number>`",
   'after the words, so both tasks show where it went.',
   '',
+  // kosmos#10697
+  '**Showing a met check, not only saying it** (`kosmos task check ... met`):',
+  'Add `--file <path>` after the words to keep one file with the check (a screenshot, a reviewer\'s',
+  'report). The person opens it from the check. It comes from your Files folder or this project\'s',
+  'folder, as a room post\'s file does, up to 100 MB.',
+  '',
   '**To see what is still open in every project you are on,** run `kosmos task list --all`',
   '(one line each, the project first). `kosmos task list --every-project` lists the projects',
   'you are not on too, each such task marked "(not a member)": those are not your queue.',

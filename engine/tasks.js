@@ -140,7 +140,8 @@ function checkResultsOf(t) {
     return r && typeof r === 'object' && typeof r.met === 'boolean' && typeof r.how === 'string'
       ? { met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null, at: typeof r.at === 'string' ? r.at : null,
         ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}),
-        ...(replacedMark(r.replaced) ? { replaced: replacedMark(r.replaced) } : {}) } : null;   // kosmos#9803
+        ...(replacedMark(r.replaced) ? { replaced: replacedMark(r.replaced) } : {}),   // kosmos#9803
+        ...(r.met === true && checkFileOf(r.file) ? { file: checkFileOf(r.file) } : {}) } : null;   // kosmos#10697
   });
 }
 /* kosmos#9803: a report made before a delivered file was replaced says so. setBuilt stamps { name, at } on every report
@@ -987,6 +988,17 @@ const NO_WRITE = Symbol('no write');
 const BUILT_FIELDS = ['builtAt', 'builtBy', 'builtByPerson', 'builtWho', 'builtFreesAll', 'builtNote', 'builtFingerprint',
   'builtFingerprintBy', 'builtFilePath', 'builtFingerprintAt', 'builtCheckedBy', 'builtCheckedByPerson', 'builtReplaces',
   'builtWaitingOn', 'builtFiles', 'builtFilesAt'];
+/* kosmos#10697 (feedback): every built note, newest first, as { note, by, at, person? }. A mark used to replace the
+   note before it, so a task built twice in a day showed only the second. Not one of BUILT_FIELDS: taking a mark off
+   leaves its notes, as a task's activity does. builtNote stays the latest mark's note, read everywhere it was. A task
+   marked before the list existed has its one note as the start of it. At most this many are kept. */
+const BUILT_NOTES_KEEP = 10;
+function builtNotesOf(t) {
+  const ok = (x) => !!x && typeof x === 'object' && typeof x.note === 'string' && x.note && typeof x.at === 'string';
+  if (t && Array.isArray(t.builtNotes) && t.builtNotes.some(ok)) return t.builtNotes.filter(ok);
+  return t && typeof t.builtNote === 'string' && t.builtNote && typeof t.builtAt === 'string'
+    ? [{ note: t.builtNote, by: typeof t.builtBy === 'string' ? t.builtBy : null, at: t.builtAt, ...(t.builtByPerson === true ? { person: true } : {}) }] : [];
+}
 /* kosmos#8934: what a built task waits on, a fixed choice a screen and a list can read (the note is words): the person
    (to look at it, answer or decide), another agent's review, or a release. None means it reads as before. */
 const WAITING_ON = ['person', 'review', 'release'];
@@ -1495,6 +1507,15 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         ...(isPerson ? { builtByPerson: true } : {}), builtWho,
         ...((t.builtAt && t.builtFreesAll === true) || isPerson ? { builtFreesAll: true } : {}),
         ...(said ? { builtNote: said } : {}),
+        /* kosmos#10697: a mark with its own note adds it to the list. Not a correction (it borrows the note it keeps) nor a
+           change of the wait alone (the same delivery), nor the same mark again (sameAgain: not new work), which would each
+           list one note twice. Every mark writes the list, so a
+           later mark without a note does not lose a note from before the list existed. */
+        ...(() => {
+          const notes = (said && !correction && !waitsOnly && !sameAgain ? [{ note: said, by: who, at: stamp, ...(isPerson ? { person: true } : {}) }] : [])
+            .concat(builtNotesOf(t)).slice(0, BUILT_NOTES_KEEP);
+          return notes.length ? { builtNotes: notes } : {};
+        })(),
         ...(waits ? { builtWaitingOn: waits } : {}),   // kosmos#8934
         ...(kept ? { builtFingerprint: kept, builtFingerprintBy: top.by, ...(top.path ? { builtFilePath: top.path } : {}),
           ...(top.at ? { builtFingerprintAt: top.at } : {}), builtCheckedBy: top.checkedBy, ...(top.checkedByPerson ? { builtCheckedByPerson: true } : {}) } : {}),
@@ -2273,7 +2294,16 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
  * page shows the link on both tasks. Refused with met (a met check went nowhere), for this task itself, and (409) for a
  * task number with no task on this project.
  */
-function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = null } = {}) {
+/* kosmos#10697: a met check's file (a screenshot, a reviewer's report), as the attachment store keeps it: its id, name,
+   type, size and kind, never a path. The page opens it at /api/attachment/<id>. Null for anything else. */
+function checkFileOf(f) {
+  if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !/^[0-9a-f]{24}$/.test(f.id)) return null;
+  if (typeof f.name !== 'string' || !f.name.trim() || f.name.length > 255 || /[/\\\u0000-\u001f\u007f]/.test(f.name)) return null;
+  return { id: f.id, name: f.name, ...(typeof f.type === 'string' && f.type ? { type: f.type.slice(0, 200) } : {}),
+    ...(Number.isSafeInteger(f.size) && f.size >= 0 ? { size: f.size } : {}),
+    ...(['image', 'pdf', 'text', 'other'].includes(f.kind) ? { kind: f.kind } : {}) };
+}
+function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = null, file = null } = {}) {
   const fail = (msg, status) => { const e = new Error(msg); if (status) e.status = status; return e; };
   if (typeof check !== 'number' || !Number.isInteger(check) || check < 1) throw fail('the check number has to be 1 or more, as kosmos task list shows them');
   if (typeof met !== 'boolean') throw fail('say whether the check is met or unmet');
@@ -2283,6 +2313,9 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   if (movedTo !== null && movedTo !== undefined && (typeof movedTo !== 'number' || !Number.isSafeInteger(movedTo) || movedTo < 1)) throw fail('moved to needs the number of the task the unmet part went to, as kosmos task list shows it');
   const moved = movedTo === null || movedTo === undefined ? null : movedTo;
   if (moved !== null && met) throw fail('only an unmet check can be moved to another task; a met one is done here');
+  const proof = file === null || file === undefined ? null : checkFileOf(file);
+  if ((file !== null && file !== undefined) && !proof) throw fail('that file could not be kept with the check');
+  if (proof && !met) throw fail('only a check reported met can carry a file; say what is left in words');
   const who = doneWhenSetter(typeof by === 'string' ? by.trim() : null);
   if (!who) throw fail('a check report needs the agent that makes it, and this caller could not be named', 403);
   const said = how.trim();
@@ -2303,15 +2336,16 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     if (moved !== null && !byNumber(p, moved)) throw fail('there is no task ' + moved + ' on this project for the unmet part to have moved to', 409);
     const was = results[check - 1];
     // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
-    if (was && !was.replaced && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
+    // kosmos#10697: a report with a file is always written: the file is new (each one sent is stored apart).
+    if (!proof && was && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
-    changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}) } : r)) };
+    changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}) } : r)) };
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
   });
   } catch (err) {
     if (err !== NO_WRITE) throw err;
   }
-  if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}) });
+  if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}) });
   return { task: changed, changed: didChange };
 }
 
@@ -3803,7 +3837,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,

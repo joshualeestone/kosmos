@@ -30905,12 +30905,29 @@ const server = http.createServer(async (req, res) => {
       const who = processCaller(req, body, safeRoster(), false, 'the check was not reported');
       const refusal = who.refusal || notOnProjectRefusal(who, id, 'report on its tasks', 'the check was not reported', 'report a check');
       if (refusal) { sendJson(res, refusal[0], { error: refusal[1] }); return; }
+      /* kosmos#10697: `file`, the path of one file a met check carries (a screenshot, a reviewer's report). Taken as a room
+         post's file is (#9242 review 3): from the agent's Files folder or this project's own folder, with the same size
+         limit, only from an agent token, and only from this computer, since everyone on the project can open it. */
+      if (body.file !== undefined && body.file !== null && (typeof body.file !== 'string' || !body.file)) { sendJson(res, 400, { error: 'file is the path of one file' }); return; }
+      const checkFile = typeof body.file === 'string' ? body.file : null;
+      let proof = null;
+      if (checkFile) {
+        if (body.met !== true) { sendJson(res, 400, { error: 'only a check reported met can carry a file; say what is left in words' }); return; }
+        if (isRemoteRequest(req)) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent running on this computer' }); return; }
+        if (!presentedAgentToken(req, body) || !who.card) { sendJson(res, 403, { error: 'a file can be kept with a check only by an agent Kosmos started with its own agent token; nothing was reported' }); return; }
+        const got = require('./engine/replyfile').attach(who.card.sessionName, checkFile, { roster: safeRoster(), scope: 'project', owner: id, onlyProject: id });
+        if (!got.ok) { sendJson(res, 400, { error: got.because + ', so the check was not reported' }); return; }
+        proof = got.rec;
+      }
       try {
         const by = who.card ? who.card.sessionName : null;
         // #4733, as the built note: the setup guide's words are masked before they are stored.
-        const out = tasks.setCheckResult(id, taskCheck[2], body.check, body.met, typeof body.how === 'string' ? guideMasked(by, body.how) : body.how, { by, movedTo: body.movedTo === undefined ? null : body.movedTo });   // #8668
-        sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed });
+        const out = tasks.setCheckResult(id, taskCheck[2], body.check, body.met, typeof body.how === 'string' ? guideMasked(by, body.how) : body.how, { by, movedTo: body.movedTo === undefined ? null : body.movedTo,   // #8668
+          ...(proof ? { file: { id: proof.id, name: proof.name, type: proof.type, size: proof.size, kind: proof.kind } } : {}) });
+        if (proof && !out.changed) require('./engine/replyfile').discard(proof);
+        sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed, ...(proof && out.changed ? { attached: proof.name } : {}) });
       } catch (err) {
+        if (proof) require('./engine/replyfile').discard(proof);   // a copy no check carries is taken back
         const msg = String((err && err.message) || '');
         sendJson(res, /^there is no (project by that name|task by that number)/.test(msg) ? 404 : err && err.code === 'UNREADABLE' ? 500 : (err && err.status) || 400,   // kosmos#8828: anchored, a "no check N" refusal carries the checks' own words
           { error: msg || 'we could not report that check' });
