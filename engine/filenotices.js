@@ -26,7 +26,8 @@ const store = require('./store');
    cannot grow the file or the context it is handed into. The room still has every owner notice the throttle allowed (a last writer's,
    kosmos#10700, is only here). */
 const MAX_PENDING = 10;
-/* A notice older than this is not handed over: an owner that has not taken a turn in a day reads the room anyway. */
+/* A notice older than this is not handed over: an owner that has not taken a turn in a day reads the room anyway
+   (a last writer's notice, kosmos#10700, is not in the room: after a day it is gone). */
 const KEEP_MS = 24 * 60 * 60 * 1000;
 /* A session name as Kosmos makes one (filewriters SESSION_NAME_RE), so a name can never reach outside the folder. */
 const SESSION_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
