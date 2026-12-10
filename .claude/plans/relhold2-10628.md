@@ -45,3 +45,7 @@ a failed announce is said; a TERM during the gates ends it through the trap.
   by hand first is extended and left for its owner to end. --for dropped to the default 50. Stated, not changed:
   /bin/bash 3.2 dies on a TERM at once, so the trap ends the hold while promote-channel.sh may run on. The header
   documents the hold; the slow stand-in sleeps through perl; a failed announce (exit 5) is tested via the seam.
+- Iteration 2: the wrapper keeps a marker (~/.cache/kosmos-promote-run/announced-<V>) while it holds the queue, so a
+  rerun after a kill -9 or a reboot recognises its own leftover and ends it (a person's same-label announcement has no
+  marker and is still left alone). An end that finds the announcement already lapsed says so plainly. The kill arms
+  run quietly. Accepted, as stated in Decisions: gates past 50 min before the claim is taken are not covered.

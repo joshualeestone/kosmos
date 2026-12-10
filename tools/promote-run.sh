@@ -95,10 +95,20 @@ verdict() { VERDICT=1; echo "$1"; }
 # 3.2 dies on a TERM at once, while promote-channel.sh and its gates may run on; the trap then ends the hold under them.
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
+# Review 2: a file that says THIS wrapper made the announcement, so a rerun after a kill -9 or a reboot recognises
+# its own leftover (and ends it) instead of reading it as a person's and leaving the queue held.
+OWNMARK="$HOME/.cache/kosmos-promote-run/announced-$V"
 end_announce() {
   [ "$ANNOUNCED" = 1 ] || return 0
   ANNOUNCED=0
-  bash "$QUEUE" --announce-end "$ANN" 2>&1 || echo "promote-run: could not end the queue announcement \"$ANN\" (it expires on its own); end it with tools/queued-heavy.sh --announce-end \"$ANN\""
+  local out rc
+  out="$(bash "$QUEUE" --announce-end "$ANN" 2>&1)"; rc=$?
+  rm -f "$OWNMARK" 2>/dev/null
+  case "$rc:$out" in
+    0:*) printf '%s\n' "$out" ;;
+    1:*"no live announcement"*) echo "promote-run: the queue announcement \"$ANN\" had already lapsed; nothing to end" ;;
+    *) printf '%s\n' "$out"; echo "promote-run: could not end the queue announcement \"$ANN\" (it expires on its own); end it with tools/queued-heavy.sh --announce-end \"$ANN\"" ;;
+  esac
 }
 trap '_rc=$?; end_announce >&2; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
 stop()  { verdict "PROMOTE-STOPPED $V: $(one_line "$*")"; exit 22; }
@@ -189,9 +199,12 @@ else
     if [ "$ann_rc" = 0 ]; then
       export KOSMOS_ANNOUNCED_RUN="$ANN"
       case "$ann_out" in
-        *"(extended)"*) echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end" ;;
+        *"(extended)"*)
+          if [ -f "$OWNMARK" ]; then ANNOUNCED=1; echo "promote-run: \"$ANN\" was left by an earlier run of this script; this run ends it"
+          else echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end"; fi ;;
         *) ANNOUNCED=1 ;;
       esac
+      [ "$ANNOUNCED" = 1 ] && { mkdir -p "${OWNMARK%/*}" 2>/dev/null; : > "$OWNMARK" 2>/dev/null; }
     elif [ "$ann_rc" = 6 ]; then
       # Another label is live: the gates' queued steps would wait behind it, unless this run carries that label.
       live="$(printf '%s\n' "$ann_out" | sed -n 's/.*NOT announced: "\(.*\)" is announced until.*/\1/p' | head -n 1)"
