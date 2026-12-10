@@ -1,4 +1,4 @@
-// Browser-check-surface: pj-post pj-post-go pj-room pj-room-msg gif-preview
+// Browser-check-surface: pj-post pj-post-go pj-room pj-room-msg gif-preview d-say d-send
 'use strict';
 /* kosmos#10648: `/giphy <words>` in the room composer, in the real page on a real (sandboxed) board.
  *
@@ -6,6 +6,7 @@
  * this", with one GIF, "Powered by GIPHY", and Send, Shuffle and Cancel. Shuffle asks for the next result; Send posts
  * the GIF into the room as an ordinary message with its text; Cancel throws the preview away and posts nothing.
  * "/giphy" alone says what to type; "/giphys cat" is ordinary text and posts as typed.
+ * The agent chat takes the same command: the preview opens above its box, and Send goes out through the chat's send.
  *
  * The board's three GIF routes are answered by this check (page.route): the search, the picture and Send's copy.
  * Those routes, and the coordinator and GIPHY behind them, are tested in server.gifs-10648.test.js; here the subject is
@@ -175,6 +176,41 @@ function chk(ok, label, extra) {
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows1, { timeout: 10000 });
     chk((await p.locator('.gif-preview').count()) === 0 && /\/giphys are fun/.test(await p.evaluate(() => { const r = [...document.querySelectorAll('#pj-room .msg')]; return r[r.length - 1].textContent; })),
       '"/giphys are fun" is ordinary text and posts as typed');
+
+
+    // The agent chat: the same command, the same preview above its box, and Send goes out through the chat's own send.
+    const dmAtt = await p.evaluate(async (gif64) => {
+      const bytes = Uint8Array.from(atob(gif64), (c) => c.charCodeAt(0));
+      const up = await fetch('/api/agent/roomer/attachment', { method: 'PUT', headers: { 'content-type': 'image/gif', 'x-attachment-name': 'giphy-wave.gif', 'x-attachment-size': String(bytes.length) }, body: bytes });
+      const j = await up.json().catch(() => null);
+      return up.ok && j ? (j.attachment || j) : { error: up.status };
+    }, GIF.toString('base64'));
+    chk(dmAtt && dmAtt.kind === 'image', 'CONTROL: a real GIF attachment exists for the agent chat', JSON.stringify(dmAtt).slice(0, 120));
+    const dmSends = [];
+    const says = [];
+    p.on('request', (r) => { if (r.method() === 'POST' && /\/api\/agent\/roomer\/thread$/.test(new URL(r.url()).pathname)) says.push(r.postData() || ''); });
+    await p.route('**/api/agent/*/gif', async (route) => {
+      dmSends.push(JSON.parse(route.request().postData() || '{}'));
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attachment: dmAtt, text: 'GIF: wave (Powered by GIPHY)' }) });
+    });
+    await p.click('[data-tab="agents"]');
+    await p.click('.acard[data-agent="roomer"]');
+    await p.waitForSelector('#d-say', { state: 'visible', timeout: 10000 });
+    await p.fill('#d-say', '/giphy wave');
+    await p.click('#d-send');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    const dmOpen = await p.evaluate(() => {
+      const el = document.querySelector('.gif-preview');
+      return { above: el.nextElementSibling === document.getElementById('d-say').closest('.composerbox'), box: document.getElementById('d-say').value };
+    });
+    chk(dmOpen.above && dmOpen.box === '' && says.length === 0, 'in the agent chat the preview opens above its box, the box is cleared, nothing is sent', JSON.stringify(dmOpen));
+    await p.screenshot({ path: path.join(OUT, 'giphy-preview-agent.png') });
+    await p.click('.gif-preview [data-gif="send"]');
+    await p.waitForFunction(() => !document.querySelector('.gif-preview'), null, { timeout: 5000 });
+    await p.waitForTimeout(600);
+    chk(dmSends.length === 1 && dmSends[0].words === 'wave', 'Send in the agent chat copies the GIF for that agent', JSON.stringify(dmSends));
+    chk(says.length === 1 && says[0].includes(dmAtt.id) && says[0].includes('GIF: wave (Powered by GIPHY)'),
+      'the agent chat sends the GIF with its text, through its own send', says.join(' | ').slice(0, 200));
 
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
   } finally {
