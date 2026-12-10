@@ -176,6 +176,7 @@ fun BoardApp(pushTap: PushTap? = null) {
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
     var token by remember { mutableStateOf(savedToken) }
+    val appSession = remember { io.kosmos.app.signin.AppSession.forApp(context) }
     // Saved, so a rotation on the web sign-in page keeps it rather than putting the native screen back (Raiden, #10290).
     // Defensive: NativeSignInScreen does not call onWeb today (no step is a web page), so nothing sets it.
     var skipNative by rememberSaveable { mutableStateOf(false) }
@@ -210,13 +211,19 @@ fun BoardApp(pushTap: PushTap? = null) {
         LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }
         // A chat open before a recreation comes back only when this activity started with a saved session
         // (NativeSignIn.appScreen).
+        // kosmos#10662: a Kosmos+ page's sign-out (Sign out, a 401, Delete account) or sign-in, through the page bridge.
+        // A sign-out ends the board and the native sign-in comes back; reload or relaunch reads the cleared store.
         BoardHost(session = token, pushTap = PushTap.forBoard(pushTap, token != null, signedOutThrough),
-            restoreChat = screen.restoreChat)
+            restoreChat = screen.restoreChat,
+            onPageSession = { m -> val next = appSession.take(m, token); if (next != token) token = next })
     }
 }
 
 @Composable
-private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean) {
+private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
+                      onPageSession: (io.kosmos.app.shell.PageBridge.Message) -> Unit = {}) {
+    // The bridge is installed once, in the WebView's factory: it calls the latest wiring.
+    val pageSession by androidx.compose.runtime.rememberUpdatedState(onPageSession)
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val coordinatorHost = remember { context.getString(R.string.hostName) }
@@ -451,11 +458,12 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                             )
                             webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
-                            BoardSessionScripts(this, coordinatorOrigin).apply(session)
+                            // With the sessions signed out this launch, so a copy the page kept is removed before it can
+                            // be handed back (kosmos#10662, the iPhone's forget).
+                            BoardSessionScripts(this, coordinatorOrigin).apply(session, io.kosmos.app.signin.AppSession.forgotten)
                             // kosmos#10663: the page bridge on the coordinator's origin, so its pages know they are inside
-                            // the app (no purchase offered there) and can say when the person signs in or out. What the app
-                            // does with that is signout-8046's (#10662); until then a message is only received.
-                            io.kosmos.app.shell.PageBridge.install(this, coordinatorOrigin, onMessage = {})
+                            // the app (no purchase offered there) and can say when the person signs in or out (#10662).
+                            io.kosmos.app.shell.PageBridge.install(this, coordinatorOrigin, onMessage = { pageSession(it) })
                             textSizeScript = BoardTextSizeScript(
                                 this, coordinatorOrigin,
                                 rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
