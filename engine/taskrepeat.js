@@ -525,7 +525,10 @@ function fieldsOf(t, now = Date.now()) {
   /* kosmos#10696 part 1: a holder's post inside the missed run's window, asked about beside the line. */
   if (missed && typeof t.projectId === 'string') {
     const post = runPostFor(t, t.projectId, missed.lastAt, roomRows(), now);
-    if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostWords: runPostWords(post, now) });
+    /* The page names the agent as the board does (tskAgentName), so the parts go separately; repeatRunPostWords is the
+       same question in session names, for a reader without the roster. */
+    if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostFrom: post.from, repeatRunPostWhen: whenWords(post.at, now),
+      ...(post.file ? { repeatRunPostFile: post.file } : {}), repeatRunPostWords: runPostWords(post, now) });
   }
   return out;
 }

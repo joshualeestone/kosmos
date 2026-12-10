@@ -118,6 +118,8 @@ test('#10696 part 1: wired: the sweeps and the task page read the room log itsel
   const f = taskrepeat.fieldsOf({ ...tasks.byNumber(page, n), projectId: id }, NOW);
   assert.equal(f.repeatRunPost, p.id, 'the task page names the post');
   assert.match(f.repeatRunPostWords, /was that the run\?$/);
+  assert.equal(f.repeatRunPostFrom, REX, 'the poster, for the page to name');
+  assert.equal(f.repeatRunPostWhen, 'today at 9:40am');
   const noRoom = taskrepeat.fieldsOf({ ...tasks.byNumber(page, n) }, NOW);
   assert.equal(noRoom.repeatRunPost, undefined, 'without its project the page does not guess a room');
   assert.ok(noRoom.repeatMissedLine, 'and still says the run was missed');

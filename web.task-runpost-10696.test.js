@@ -1,0 +1,28 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10696 part 1: the task page's missed line, from the page's real function (tskRepeatMissed). When the board
+   found a holder's room post inside the missed run's window, the line asks "Was that the run?" and names the agent as
+   the board does; without one it says the run was missed, as before. */
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const page = require('./test-support/page');
+
+const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8'));
+const { tskRepeatMissed } = new Function('tskAgentName',
+  page.liftAll(SCRIPT, ['tskRepeatMissed']) + '\nreturn { tskRepeatMissed };')((s) => (s === 'rex' ? 'Rex' : s));
+
+const missed = { repeatMissed: 1, repeatMissedWords: 'today at 9:30am' };
+const post = { repeatRunPost: 'm42', repeatRunPostFrom: 'rex', repeatRunPostWhen: 'today at 9:40am' };
+
+test('#10696: a post in the window turns "Missed" into a question, naming the agent and the file', () => {
+  assert.equal(tskRepeatMissed({ ...missed, ...post }), 'No run is recorded for the one due today at 9:30am; Rex posted m42 in the room today at 9:40am. Was that the run?');
+  assert.equal(tskRepeatMissed({ ...missed, ...post, repeatRunPostFile: 'feed.md', repeatMissed: 3 }),
+    'No run is recorded for 3 runs, the latest due today at 9:30am; Rex posted m42 with the file feed.md in the room today at 9:40am. Was that the run?');
+});
+
+test('#10696: controls: no post says missed as before; a post with no missed run says nothing', () => {
+  assert.equal(tskRepeatMissed(missed), 'Missed the run due today at 9:30am.');
+  assert.equal(tskRepeatMissed({ ...post }), '', 'no missed run, no line');
+});
