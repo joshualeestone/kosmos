@@ -308,6 +308,11 @@ enum Updates {
         case "immutable":
             return " Part of it is marked immutable or append-only: " + at + ". Nothing was removed. Only an administrator can clear that, with this line in a terminal, then update again: "
                 + "sudo chattr -R -i -a " + list
+        case "appmanagement":   // kosmos#10082: macOS App Management, which only an install from Terminal gets past
+            return " macOS stopped it: this copy of the Kosmos app may now be changed only by a program allowed to manage apps. "
+                + "Nothing was removed, and Kosmos will not try again on its own. Paste the line you installed Kosmos with "
+                + "in Terminal again. If macOS asks whether Terminal may manage apps, press Allow. If it is refused without asking, turn on "
+                + "Terminal under System Settings, Privacy and Security, App Management, then paste it again."
         case "permissions":
             return " This account may not change " + at + ". Nothing was removed. Give that folder back to this account, then update again."
         default: return ""

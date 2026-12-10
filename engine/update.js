@@ -865,11 +865,23 @@ function autoGatesBesidesOwner() {
      so every automatic retry would be refused the same way and repeat macOS's notification. Hold until a swap goes
      through: the installer removes the record then (a paste in Terminal), which lifts this. The Update button is not
      held; the page tells the person to use Terminal. */
-  const refusal = updateRefused();
-  if (refusal && refusal.why === 'appmanagement') return false;
+  if (appManagementHold()) return false;
   /* #6173: not while an account move restarts agents; the install restarts the board, and a board restarted between
      an agent's bootout and bootstrap leaves it unloaded. The next look installs. */
   if (autoDefer && autoDefer()) return false;
+  return true;
+}
+/* kosmos#10082: true while the last refusal was macOS App Management AND the copy it refused is still the one there. A
+   record the installer could not remove (the app replaced some other way) must not hold a board that would now update:
+   the refused path gone, or created after the refusal (birth time, which a chmod does not move), ends the hold. A file
+   system that reports no birth time keeps the hold, as the record says. */
+function appManagementHold() {
+  const r = updateRefused();
+  if (!r || r.why !== 'appmanagement') return false;
+  let st;
+  try { st = fs.statSync(r.at); } catch { return false; }
+  const ts = Date.parse(r.ts || '');
+  if (st.birthtimeMs > 0 && Number.isFinite(ts) && st.birthtimeMs > ts + 1000) return false;
   return true;
 }
 /* kosmos#9560: one board-log line, once per board life, when the install owner alone holds a ready automatic install
@@ -1206,9 +1218,12 @@ function installIsThisBoards(platform = updatePlatform()) { return installOwner(
    Kosmos Cloud computer the switch is the nightly update's off switch (engine/cloudnightly.js), which asks no owner, so
    "no effect here" would be false there whatever board.pid says. */
 const AUTO_HELD_HERE = 'This board does not update its install, so this setting has no effect here.';
+/* kosmos#10082: the switch's caption while macOS App Management holds automatic updates (appManagementHold). */
+const AUTO_HELD_APPMGMT = 'macOS stopped the last update, so Kosmos will not update itself until it is installed again from Terminal.';
 function autoHeldHere(platform = updatePlatform()) {
   if (!platformGate.canSelfInstall(platform)) return null;
-  return installOwner(platform) === 'this' ? null : AUTO_HELD_HERE;
+  if (installOwner(platform) !== 'this') return AUTO_HELD_HERE;
+  return appManagementHold() ? AUTO_HELD_APPMGMT : null;   // kosmos#10082
 }
 /* kosmos#9557: on Windows, the owner's sentence when this board may not roll back (or update) the install, else null (read
    once). Null off Windows: rollback is Windows-only, and the Mac and Linux keep #9560's answers where they already ask. */
