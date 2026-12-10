@@ -502,6 +502,23 @@ function roomRows() {
   try { const got = require('./messages').record(); return got && got.ok && Array.isArray(got.rows) ? got.rows : []; } catch { return []; }
 }
 
+/* kosmos#10696 part 2: a title that names a weekday the rule never runs on ("Monday report" repeating every Friday) is
+   said, once when the rule is saved and on the task page: '' when they agree. Only a weekly rule can disagree: an
+   hourly, daily or minutes rule runs on every day, the named one too. Only whole day names count, singular or plural
+   and in any case ("monday", "Mondays"): a short form like "Sat" or "Sun" is an ordinary word too often to read as a
+   day. A title naming several days agrees when one of them is the rule's day. */
+const TITLE_DAY_RE = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/gi;
+function titleDayClash(sentence, rule) {
+  const r = rule && typeof rule === 'object' ? normalise(rule) : null;
+  if (!r || r.every !== 'week' || !Number.isInteger(r.day) || typeof sentence !== 'string') return '';
+  const named = [...new Set([...sentence.matchAll(TITLE_DAY_RE)].map((m) => m[1].toLowerCase()))];
+  if (named.length === 0 || named.includes(DAY_NAMES[r.day].toLowerCase())) return '';
+  const cap = (d) => d.charAt(0).toUpperCase() + d.slice(1);
+  const list = named.map(cap);
+  const said = list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+  return 'The title says ' + said + ', but it repeats on ' + DAY_NAMES[r.day] + 's.';
+}
+
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
    task has no next run. */
@@ -509,6 +526,8 @@ function fieldsOf(t, now = Date.now()) {
   if (!t || !t.repeat || t.isClosed === true || t.closedAt) return {};
   const nextAt = nextAfter(t.repeat, now);
   const out = { repeatWords: describe(t.repeat), repeatNextAt: nextAt, repeatNextWords: whenWords(nextAt, now) };
+  const clash = titleDayClash(t.sentence, t.repeat);   // kosmos#10696 part 2
+  if (clash) out.repeatTitleClash = clash;
   /* review 5: when the next slot would become missed, so an open screen knows when to read again. Review 6: the first
      slot whose grace has NOT yet passed (read at 09:05 for a 9am slot, that is 09:15 today, not 09:15 tomorrow). */
   const grace = missGraceFor(t.repeat);
@@ -678,4 +697,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { runPostFor, runPostWords, roomRows, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomRows, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };

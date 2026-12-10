@@ -3143,6 +3143,8 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
         : reviewerOnly ? reviewerOnly + ' will be told when task ' + num + ' on ' + project + ' misses a run.'
         : 'Task ' + num + ' on ' + project + ' now repeats ' + (r.json.words || 'on that schedule') + '.' + (alsoReviewer ? ' ' + alsoReviewer + ' will be told when it misses a run.' : '') + ' Each time its job runs, record it with: kosmos task ran ' + project + ' ' + num);
     if (which === 'ran' && body && body.value !== undefined) { const line = vsToldLine(project, num, r.json.vs_told); if (line) ctx.out(line); }
+    // kosmos#10696 part 2: the board says when the title names a weekday the rule never runs on (as the Mac CLI).
+    if (which === 'repeat' && typeof r.json.title_clash === 'string' && r.json.title_clash) ctx.out('Check the day: ' + r.json.title_clash);
     return 0;
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not change that task: ' + ctx.refusedBy(r) + '.'); return 1; }
