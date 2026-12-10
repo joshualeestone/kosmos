@@ -107,7 +107,7 @@ object ChatFileStore {
      * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails,
      * so a download that does not land never costs the copy already kept. The other kept files stay until this one
      * has been handed over ([forgetKeptBut], from the opener), so placing never clears a file the same opener has not
-     * yet handed over. (A file another opener placed is not protected; the app runs one chat, so one opener, at a time.)
+     * yet handed over. (A file another opener placed is not protected.)
      */
     fun place(dir: File, id: String, name: String, staging: File): File {
         val folder = File(dir, id)
@@ -200,7 +200,12 @@ class ChatFileOpener(
     /** Hands [file] to an app that opens its type (by its saved name, ChatFiles.intentType), never crashing the app:
      *  null when it went, else the card's line, the "no app" one only when no app answers, so another failure (the
      *  file gone, a path the provider does not share) offers a try again. Internal for ChatFileHandOverTest. */
-    internal fun hand(file: File): String? = try {
+    internal fun hand(file: File): String? = ChatFileHandOver.hand(context, file)
+}
+
+/** The hand-over [ChatFileOpener.hand] and a board download (kosmos#10666, shell/BoardDownloader) share. */
+object ChatFileHandOver {
+    fun hand(context: Context, file: File): String? = try {
         val uri = FileProvider.getUriForFile(context, context.getString(R.string.providerAuthority), file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, ChatFiles.intentType(file.name, PhoneMime))
