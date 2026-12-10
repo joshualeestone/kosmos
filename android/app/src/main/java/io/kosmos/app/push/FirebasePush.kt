@@ -93,6 +93,7 @@ object FirebasePush {
     /** A new token from FCM: register it with the saved session. If that does not succeed, the next [start] in this
      *  process sends again rather than returning early on a session it already started for. */
     fun tokenChanged(context: Context, token: String) {
+        lane(context).refreshed(token)
         registerAsync(context, token) { ok -> if (!ok) lane(context).retryNext() }
     }
 

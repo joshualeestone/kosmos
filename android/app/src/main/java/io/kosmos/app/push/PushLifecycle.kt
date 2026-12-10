@@ -22,6 +22,9 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
 
     /** The session this process already registered for, so a rotation (which starts again) sends nothing. */
     private val startedFor = AtomicReference<String?>(null)
+    /** The token this process last sent to the coordinator; touched only on [run]. A stop names it, and asks Firebase
+     *  for none: getToken() makes a token when there is none (round 9 review). */
+    private var sentToken: String? = null
 
     /** Get the token and register it with [session]; a retry, no answer or an error clears the mark for the next start. */
     fun start(session: String) {
@@ -30,7 +33,9 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
         run.execute {
             try {
                 fcm.setAutoInit(true)
-                val outcome = fcm.register(session, fcm.token())
+                val token = fcm.token()
+                sentToken = token
+                val outcome = fcm.register(session, token)
                 Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
                 if (PushLogic.sendAgainThisProcess(outcome)) startedFor.compareAndSet(session, null)
             } catch (e: Exception) {
@@ -39,6 +44,10 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
             }
         }
     }
+
+    /** A refreshed token is being sent (FirebasePush.tokenChanged): a later stop names it. Queued on [run], ahead of the
+     *  registration that follows it there. */
+    fun refreshed(token: String) { run.execute { sentToken = token } }
 
     /** A refreshed token's registration did not succeed: the next [start] in this process sends again. */
     fun retryNext() { startedFor.set(null) }
@@ -49,9 +58,9 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
         run.execute {
             try {
                 fcm.setAutoInit(false)
-                // With no token there is nothing to name to the coordinator; deleting still stops this phone hearing.
-                val token = runCatching { fcm.token() }.getOrNull()
-                if (token != null) fcm.unregister(session, token)
+                // Only a token this process sent is named to the coordinator; deleting still stops this phone hearing.
+                sentToken?.let { fcm.unregister(session, it) }
+                sentToken = null
                 fcm.deleteToken()
             } catch (e: Exception) {
                 Log.w(TAG, "could not stop FCM: ${e.javaClass.simpleName}")

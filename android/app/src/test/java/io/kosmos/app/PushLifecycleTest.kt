@@ -32,7 +32,7 @@ class PushLifecycleTest {
         l.lifecycle.stop("a")
         l.lifecycle.start("b")   // queued before the stop has run
         l.drain()
-        assertEquals(listOf("auto false", "token t1", "unregister a t1", "delete t1", "auto true", "token t2", "register b t2"), l.calls)
+        assertEquals(listOf("auto false", "unregister a t1", "delete t1", "auto true", "token t2", "register b t2"), l.calls)
     }
 
     @Test fun aRegisteredSessionIsNotSentAgainInTheSameProcess() {
@@ -57,8 +57,9 @@ class PushLifecycleTest {
         assertEquals(1, l.calls.count { it.startsWith("register") })
     }
 
-    @Test fun aStopWithNoTokenStillDeletes() {
-        val l = Lane(tokenFails = true)
+    /** Round 9 review: a stop with nothing sent in this process asks Firebase for no token (that would make one). */
+    @Test fun aStopWithNothingSentAsksForNoTokenAndStillDeletes() {
+        val l = Lane()
         l.lifecycle.stop("a"); l.drain()
         assertEquals(listOf("auto false", "delete t1"), l.calls)
     }
@@ -70,5 +71,14 @@ class PushLifecycleTest {
         l.lifecycle.retryNext()
         l.lifecycle.start("a"); l.drain()
         assertEquals(2, l.calls.count { it.startsWith("register") })
+    }
+
+    /** A refreshed token is the one a later stop names. */
+    @Test fun aStopNamesTheRefreshedToken() {
+        val l = Lane()
+        l.lifecycle.start("a"); l.drain(); l.calls.clear()
+        l.lifecycle.refreshed("t9")
+        l.lifecycle.stop("a"); l.drain()
+        assertEquals(listOf("auto false", "unregister a t9", "delete t1"), l.calls)
     }
 }
