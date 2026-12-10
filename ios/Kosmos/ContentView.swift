@@ -651,7 +651,9 @@ struct ContentView: View {
             // kosmos#10691: the cold start is an open, and the onChange handlers above start from these values.
             ReviewAsker.shared.locked = !isUnlocked
             ReviewAsker.shared.signingIn = nativeSignIn
+            ReviewAsker.shared.connectionFailed = shell.failure != nil
             ReviewAsker.shared.launched()
+            if shell.failure != nil || board.phase.failedForReviewAsk { ReviewAsker.shared.sawError() }
         }
         .onChange(of: scenePhase) { newPhase in
             // Back at the front after a real background: the bar may take Tasks now. Mona Lisa: the bar changes at
