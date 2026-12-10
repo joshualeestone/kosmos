@@ -28,9 +28,13 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
   decodes one frame at a time.
 - Laid out from the GIF's header size (aspectRatio, up to the card's width, at most 200 pt tall) with the first frame
   set at once, so the cell is measured at its real height before any frame plays.
-- Memory: at most the newest 8 kept whole (BoardClient.gifKeepCap, order in Board.gifKeepOrder); older ones, and all
-  of them on a memory warning, become the usual still 192 px copy and are fetched whole again when their card is next
-  drawn, so a GIF scrolled back to plays again. A GIF still loading when a memory warning arrives is kept still.
+- Memory: at most 8 kept whole (BoardClient.gifKeepCap, order in Board.gifKeepOrder), ordered by when their row last
+  appeared, so the cap stills the GIFs off screen longest. A stilled one becomes the usual still 192 px copy and is
+  fetched whole again when its row next appears. All kept GIFs are stilled when a chat closes and on a memory warning
+  (on-screen ones then show still until their row appears again); one still loading then is shown still too.
+  Residual: a single message carrying more than 8 GIFs re-downloads them each time its row appears and one of them
+  stays still. Accepted: /giphy sends one GIF per message.
+- Layout ratio clamped to 1:4 .. 4:1 so an extreme GIF stays visible; the picture fits inside its box.
 - Layout: width capped at 200 pt times the GIF's ratio, so its height never passes 200 whether or not the bubble
   offers a height; aligned left with the name. To check on the hosted build with a square and a portrait GIF in a
   person's and an agent's bubble.

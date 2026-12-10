@@ -1882,6 +1882,9 @@ do {
     check(!Board.animatedGif(gif(frames: 2, as: "public.tiff")), "a two-frame TIFF is refused as not a GIF")
     check(!Board.animatedGif(Data()) && !Board.animatedGif(Data("GIF89a".utf8)), "nothing, or a GIF header alone, is not a GIF")
     var big = moving; big.append(Data(count: Board.thumbnailMaxImageBytes + 1 - moving.count))
+    var atCap = moving; atCap.append(Data(count: Board.thumbnailMaxImageBytes - moving.count))
+    check(atCap.count == Board.thumbnailMaxImageBytes && Board.animatedGif(atCap),
+          "CONTROL: the same padded GIF exactly at the cap is still kept, so the size is what refuses the next one")
     check(big.count == Board.thumbnailMaxImageBytes + 1 && !Board.animatedGif(big), "a GIF over the 3 MB picture cap is not kept whole")
     check(Board.gifPixelSize(moving) == CGSize(width: 2, height: 2), "a kept GIF's size is read from its header")
     check(Board.gifPixelSize(Data("GIF89a".utf8) + Data([0x2C, 0x01, 0xC8, 0x00])) == CGSize(width: 300, height: 200)

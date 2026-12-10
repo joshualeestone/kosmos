@@ -1568,8 +1568,8 @@ final class BoardClient: ObservableObject {
         gifOrder = kept.order
         for old in kept.stilled { stillGif(old) }
     }
-    // A kept GIF becomes its first frame, drawn small like any picture, and is fetched whole again when its card is next
-    // drawn (it leaves the asked set), as a dropped link-preview picture is.
+    // A kept GIF becomes its first frame, drawn small like any picture, and leaves the asked set, so it is fetched whole
+    // again when its row next appears (the row's load task runs on appear).
     private func stillGif(_ id: String) {
         guard let data = thumbnails[id] else { return }
         thumbnails[id] = Self.smallPicture(data)
@@ -1577,6 +1577,9 @@ final class BoardClient: ObservableObject {
     }
 
     func loadThumbnail(_ a: Board.Attachment) async {
+        // kosmos#10648: a kept GIF whose row appears again becomes the newest kept, so the cap stills GIFs that have been
+        // off screen longest, not the ones on screen.
+        if gifOrder.contains(a.id) { gifOrder = Board.gifKeepOrder(gifOrder, adding: a.id, cap: Self.gifKeepCap).order; return }
         guard Board.hasThumbnail(a), let path = a.preview, !thumbnailAsked.contains(a.id) else { return }
         thumbnailAsked.insert(a.id)
         #if DEBUG && canImport(UIKit)
@@ -1593,7 +1596,11 @@ final class BoardClient: ObservableObject {
         let ok = (200...299).contains(response.statusCode)
         // kosmos#10648: a GIF that moves is kept as it came, so its card can play it; anything else is drawn small.
         if ok, isImage, generation == previewGeneration, Board.animatedGif(data) { keepGif(data, for: a.id) }
-        else if ok, isImage { if let small = Self.smallPicture(data) { thumbnails[a.id] = small } }
+        else if ok, isImage {
+            if let small = Self.smallPicture(data) { thumbnails[a.id] = small }
+            // A GIF that arrived after a memory warning is shown still, and asked again when its row next appears.
+            if generation != previewGeneration, Board.animatedGif(data) { thumbnailAsked.remove(a.id) }
+        }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again on the next draw.
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.
         else if response.statusCode >= 500 || (ok && !isImage) { thumbnailAsked.remove(a.id) }
@@ -1618,9 +1625,6 @@ final class BoardClient: ObservableObject {
     func dropPreviewImages() {
         releasePreviewImages()
         previewGeneration += 1
-        // kosmos#10648: the memory warning that calls this also stills every kept GIF (BoardClient.keepGif).
-        for id in gifOrder { stillGif(id) }
-        gifOrder = []
     }
     // A chat closing: the pictures kept so far go, without the generation, so the next chat's pictures already on their way
     // are kept. A load of the closing chat's still on its way can land after this; it is one of the capped 12, and goes
@@ -1629,6 +1633,9 @@ final class BoardClient: ObservableObject {
         if !previewImages.isEmpty { previewImages = [:] }   // no redraw for nothing
         previewImageAsked = []
         previewImageOrder = []
+        // kosmos#10648: and the kept GIFs, which hold their whole bytes.
+        for id in gifOrder { stillGif(id) }
+        gifOrder = []
     }
     private func keepPreviewImage(_ image: CGImage, at path: String) {
         previewImages[path] = image

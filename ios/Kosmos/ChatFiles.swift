@@ -269,7 +269,8 @@ struct FileCard: View {
                 // taller than 200 pt: the width is capped at 200 pt times its ratio, so its height never passes 200
                 // whether or not the bubble offers one.
                 if let gifSize, let thumbnail {
-                    let ratio = gifSize.width / gifSize.height
+                    // Very tall or very wide GIFs are laid out as at most 4:1, so they stay visible; the picture fits inside.
+                    let ratio = min(max(gifSize.width / gifSize.height, 0.25), 4)
                     GifPicture(data: thumbnail, key: file.id, ratio: ratio)
                         .aspectRatio(ratio, contentMode: .fit)
                         .frame(maxWidth: 200 * ratio)
@@ -379,6 +380,8 @@ struct GifPicture: UIViewRepresentable {
 
     func updateUIView(_ view: GifImageView, context: Context) {
         var still = reduceMotion
+        // Read from the context: an @Environment property for it would need iOS 17. SwiftUI updates a representable when
+        // its environment changes.
         if #available(iOS 17.0, *) { still = still || !context.environment.accessibilityPlayAnimatedImages }
         let c = context.coordinator
         if c.key == key, c.still == still { return }
