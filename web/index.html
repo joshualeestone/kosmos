@@ -49730,13 +49730,13 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (!body || body.ok !== true) { const why = body && (body.because || body.error); say(why ? 'Could not search: ' + why + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
     if (!body.gif) {
       // Nothing at all, or nothing more: Shuffle starts again from the first result.
-      // Nothing at all for these words: Shuffle would only ask the same empty question again, so it is turned off.
-      if (offset === 0 && !st.gif) st.empty = true;
-      say(offset === 0 && !st.gif ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '".' + (st.gif ? ' You can still send this one, or Shuffle to start again from the first.' : ' Shuffle starts again from the first.'));
+      // Nothing at all for these words (no GIF was ever shown): Shuffle would only ask the same empty question again.
+      if (offset === 0 && !st.shown) st.empty = true;
+      say(offset === 0 && !st.shown ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '".' + (st.gif ? ' You can still send this one, or Shuffle to start again from the first.' : ' Shuffle starts again from the first.'));
       if (offset !== 0) st.offset = -1;
       settle(); return;
     }
-    st.gif = body.gif; st.offset = offset; st.failed = false; st.copied = null;
+    st.gif = body.gif; st.offset = offset; st.failed = false; st.copied = null; st.shown = true;
     pic.src = body.gif.preview.src;
     pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
     pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
@@ -90305,7 +90305,10 @@ async function pjPostSend(attachment) {
       const typed = input.value;
       input.value = line; pjPostSend(id);
       // Whether it went or stopped before taking the box, the box holds the person's own words again, never the line.
-      if (input.value === line || typed.trim()) { input.value = typed; pjGrowComposer(input); }
+      if (input.value === line || typed.trim()) {
+        input.value = typed; pjGrowComposer(input);
+        input.dispatchEvent(new Event('input', { bubbles: true }));   // the draft follows, as a keystroke would
+      }
     }, () => PJ_POSTING, () => (PJ_CURRENT ? 'room:' + PJ_CURRENT : ''))) return;
   }
   /* Files with no words go as their names (the card hides the duplicate).
