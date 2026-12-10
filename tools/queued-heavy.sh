@@ -224,11 +224,13 @@ fi
 # kosmos#10628: announce a cut or promote, so ordinary runs hold behind it (the lib's kosmos_refuse_if_release_announced
 # reads the file; its header says the format). Exit 0 written or removed; 1 (--announce-end) no live announcement with
 # that label; 2 usage; 5 could not write; 6 (--announce) another label is live (named), so nothing is written.
-# --announce for an already-live SAME label extends it. --for is minutes, default 90, at most 720. The default is under
-# the queue's own wait bound (6300 s), so a forgotten announcement lapses before the runs it holds give up; a cut, which
-# runs longer, is announced with a longer --for, and waiters past their bound then say "run it again later".
+# --announce for an already-live SAME label extends it. --for is minutes, default 50, at most 720. The default is chosen
+# so that an announcement nobody ends (a killed promote) lapses before relay CI's 60-minute job limit cancels the capped
+# runs it holds. It does not keep every waiter: the queue's 6300 s bound counts from when a run ahead last left, so a
+# waiter that had already waited long can still give up with "run it again later" during the hold. A cut, which runs
+# longer, is announced with a longer --for.
 if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
-  _qa_verb="$1"; _qa_label="${2:-}"; _qa_min=90
+  _qa_verb="$1"; _qa_label="${2:-}"; _qa_min=50
   if [ "$_qa_verb" = --announce ] && [ "${3:-}" = --for ]; then _qa_min="${4:-}"; _qa_n=4; else _qa_n=2; fi
   case "$_qa_min" in ''|*[!0-9]*|?????*) _qa_min="" ;; esac   # five digits or more is a typo, not a long hold
   { [ -n "$_qa_label" ] && [ "$_qa_label" = "$(printf '%s' "$_qa_label" | head -1)" ] && [ "$#" = "$_qa_n" ] && [ -n "$_qa_min" ]; } \

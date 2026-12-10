@@ -34,8 +34,8 @@ ok "with no announcement the hold passes (rc=$rc)" '[ "$rc" = 0 ] && [ -z "$o" ]
 
 # 2. --announce writes it; the hold then refuses a plain run and names the label and the way to end it.
 o=$(qh --announce "promote 9.9.9" 2>&1); rc=$?
-ok "--announce exits 0 and says so, 90 min by default (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "announced \"promote 9.9.9\" for 90 min"'
-ok "the file has the label and two epochs, 90 min apart, and no lock is left" '[ "$(sed -n 1p "$AF")" = "promote 9.9.9" ] && [ "$(sed -n "\$=" "$AF")" = 3 ] && [ $(( $(sed -n 3p "$AF") - $(sed -n 2p "$AF") )) = 5400 ] && [ ! -e "$AF.lock" ]'
+ok "--announce exits 0 and says so, 50 min by default (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "announced \"promote 9.9.9\" for 50 min"'
+ok "the file has the label and two epochs, 50 min apart, and no lock is left" '[ "$(sed -n 1p "$AF")" = "promote 9.9.9" ] && [ "$(sed -n "\$=" "$AF")" = 3 ] && [ $(( $(sed -n 3p "$AF") - $(sed -n 2p "$AF") )) = 3000 ] && [ ! -e "$AF.lock" ]'
 o=$(lib 'kosmos_refuse_if_release_announced "t2" 2>&1'); rc=$?
 ok "a plain run is held while it is live (rc=$rc)" '[ "$rc" = 1 ]'
 ok "the hold names the label, keeping its place, and who ends it" 'printf "%s" "$o" | grep -q "\"promote 9.9.9\" is announced" && printf "%s" "$o" | grep -q "keeps its place" && printf "%s" "$o" | grep -q "the owner of \"promote 9.9.9\" ends"'
@@ -150,7 +150,11 @@ ok "after the end the early waiter ran and ended 0" '[ -e "$S/w-ran" ] && grep -
 # runs out; it waits past the cap and starts after the end. Control: with no announcement the same cap does not hold it.
 qh --announce "promote cap" >/dev/null 2>&1
 rm -f "$S/cap-ran"; ( QUEUED_HEAVY_CAP_S=2 KOSMOS_WAIT_EVERY_S=1 qh "capped run" touch "$S/cap-ran" > "$S/cap.out" 2>&1; echo "rc=$?" >> "$S/cap.out" ) & KIDS="$KIDS $!"
-sleep 6
+# Review 5: wait for the wrapper's own line saying its cap ran out under the announcement, not a fixed sleep (a loaded
+# machine could still be starting it), then a little more for a beside start to have shown.
+for i in $(seq 1 60); do grep -q "the cap (2s) ran out while a promote or cut is announced" "$S/cap.out" 2>/dev/null && break; sleep 0.5; done
+ok "the capped run reached its cap under the announcement" 'grep -q "the cap (2s) ran out while a promote or cut is announced" "$S/cap.out"'
+sleep 2
 ok "a capped run is still held 4 s past its cap, not beside" '[ ! -e "$S/cap-ran" ] && ! grep -q "RUNNING BESIDE" "$S/cap.out"'
 qh --announce-end "promote cap" >/dev/null 2>&1
 for i in $(seq 1 40); do grep -q '^rc=' "$S/cap.out" 2>/dev/null && break; sleep 0.5; done
@@ -190,8 +194,13 @@ rm -f "$S/go2"; ( qh "first holder" sh -c 'while [ ! -e "$1" ]; do sleep 0.3; do
 holder_bg() { local f; for f in "$S/m"/qh-label.*; do [ -e "$f" ] || continue; [ "$(sed -n 1p "$f")" = "first holder" ] && [ "$(sed -n 2p "$f")" = bg ] && return 0; done; return 1; }
 for i in $(seq 1 40); do holder_bg && break; sleep 0.5; done
 ok "the first holder holds the box" 'holder_bg'
-( qh "waiter one" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"; sleep 1.5
-( qh "waiter two" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"; sleep 1.5
+# Review 5: each waiter starts only once the one before it has its queue marker (and a second has passed, since queue
+# times are whole seconds), so their order cannot swap on a busy machine.
+nmarks() { ls "$S/m"/suitewait.* 2>/dev/null | wc -l | tr -d ' '; }
+( qh "waiter one" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"
+for i in $(seq 1 40); do [ "$(nmarks)" -ge 1 ] && break; sleep 0.5; done; sleep 1.2
+( qh "waiter two" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"
+for i in $(seq 1 40); do [ "$(nmarks)" -ge 2 ] && break; sleep 0.5; done; sleep 1.2
 # A light waiter, newest of the three, with no side turn: it ranks ahead of both heavy ones (#4609), so --where must read
 # ITS class from ITS marker, not the asking process's (which has none and is heavy).
 ( KOSMOS_SIDE_LANE=0 qh --light "waiter light" true >/dev/null 2>&1 ) & KIDS="$KIDS $!"

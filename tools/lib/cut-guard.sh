@@ -1460,10 +1460,13 @@ kosmos_refuse_if_prepush_build_live() {
 # live (line 3 is a number later than now), every ordinary run reads the box as not clear and keeps its place in the
 # queue; it starts once the announcement is ended (--announce-end) or expires, unless its own wait bound runs out first.
 # Not held: the announced run's own processes, which carry KOSMOS_ANNOUNCED_RUN set to the same label (inherited, so the
-# promote's own queued gate goes), and a run that holds the live machine claim (a cut's own steps). The announced run
+# promote's own queued gate goes), and a run that holds the live machine claim: a cut's own steps, and also the steps of
+# an ordinary queued turn that took the box before the announcement (narrowing this would make that turn's inner suite
+# wait on the announcement while the announced run waits on the turn). The announced run
 # also has no waiter ahead of it (_kosmos_suite_waiters_ahead), so the runs it holds cannot hold it in turn; several of
 # its own queued steps each read none ahead, and their order rests on the machine claim and the live-suite cap. Not
-# held either: a run-tests.sh --only run (no queue wait at all, #4929). An older
+# held either: a run-tests.sh --only run (no queue wait at all, #4929), and browser-checks.sh or test-install.sh started
+# directly (they gate on the machine claim only). An older
 # lib, or an older wrapper that does not call this check, does not hold.
 _kosmos_release_announce_file() { printf '%s/release-announce' "$(_kosmos_marker_dir)"; }
 # _kosmos_release_announce_live: prints "<expiry epoch> <label>" when a live announcement exists; returns 1 otherwise
@@ -1491,7 +1494,7 @@ kosmos_refuse_if_release_announced() {
   live="$(_kosmos_release_announce_live)" || return 0
   exp="${live%% *}"; label="${live#* }"
   [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$label" ] && return 0
-  kosmos_holds_machine_claim 2>/dev/null && return 0   # a cut's own steps (it holds the claim) are not held
+  kosmos_holds_machine_claim 2>/dev/null && return 0   # any claim holder's steps go (the header says why)
   now="$(_kosmos_now_epoch)"; left=$(( (exp - now + 59) / 60 ))
   echo "\"$label\" is announced on this machine (kosmos#10628), so $what waits behind it and keeps its place; it starts when the owner of \"$label\" ends the announcement (tools/queued-heavy.sh --announce-end \"$label\"; only if that run has ended), or when it expires in ${left} min, if this run's own wait bound has not run out first. tools/queued-heavy.sh --where \"<label>\" shows a run's place." >&2
   return 1
