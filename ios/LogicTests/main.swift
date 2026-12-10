@@ -1891,13 +1891,13 @@ do {
           && Board.gifPixelSize(Data("GIF89a".utf8) + Data([0x00, 0x00, 0xC8, 0x00])) == nil,
           "the size is the little-endian width and height at bytes 6 to 9, and a zero is no size")
     let k1 = Board.gifKeepOrder(["a", "b"], adding: "c", cap: 3)
-    check(k1.order == ["a", "b", "c"] && k1.stilled.isEmpty, "under the cap a new GIF is kept and none is stilled")
+    check(k1.order == ["a", "b", "c"] && k1.dropped.isEmpty, "under the cap a new GIF is kept and none is dropped")
     let k2 = Board.gifKeepOrder(["a", "b", "c"], adding: "d", cap: 3)
-    check(k2.order == ["b", "c", "d"] && k2.stilled == ["a"], "past the cap the oldest is stilled, exactly one")
+    check(k2.order == ["b", "c", "d"] && k2.dropped == ["a"], "past the cap the oldest is dropped, exactly one")
     let k3 = Board.gifKeepOrder(["a", "b", "c"], adding: "a", cap: 3)
-    check(k3.order == ["b", "c", "a"] && k3.stilled.isEmpty, "a GIF kept again moves to newest and stills nothing")
+    check(k3.order == ["b", "c", "a"] && k3.dropped.isEmpty, "a GIF kept again moves to newest and drops nothing")
     let k4 = Board.gifKeepOrder(["a", "b", "c", "d"], adding: "e", cap: 2)
-    check(k4.order == ["d", "e"] && k4.stilled == ["a", "b", "c"], "a lowered cap stills every GIF over it, oldest first")
+    check(k4.order == ["d", "e"] && k4.dropped == ["a", "b", "c"], "a lowered cap drops every GIF over it, oldest first")
     check(Board.gifPixelSize(gif(frames: 1, as: "public.png")) == nil && Board.gifPixelSize(Data("GIF89a".utf8)) == nil,
           "a PNG (the still copy every other picture becomes), or a GIF header alone, has no GIF size: the card draws it as before")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")

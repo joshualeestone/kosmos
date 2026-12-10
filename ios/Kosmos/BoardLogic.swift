@@ -2734,8 +2734,8 @@ enum Board {
         return gifPixelSize(data) != nil && CGImageSourceGetCount(source) > 1
     }
     // kosmos#10648: the order the phone keeps whole GIFs in, oldest first, after `id` arrives: `id` moves to the end, and
-    // the oldest beyond `cap` are returned as `stilled` (BoardClient turns those back into still pictures).
-    static func gifKeepOrder(_ order: [String], adding id: String, cap: Int) -> (order: [String], stilled: [String]) {
+    // the oldest beyond `cap` are returned as `dropped` (BoardClient lets their bytes go).
+    static func gifKeepOrder(_ order: [String], adding id: String, cap: Int) -> (order: [String], dropped: [String]) {
         var next = order.filter { $0 != id }
         next.append(id)
         let over = max(0, next.count - max(cap, 0))

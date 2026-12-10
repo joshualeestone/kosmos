@@ -29,11 +29,14 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
 - Laid out from the GIF's header size (aspectRatio, up to the card's width, at most 200 pt tall) with the first frame
   set at once, so the cell is measured at its real height before any frame plays.
 - Memory: at most 8 kept whole (BoardClient.gifKeepCap, order in Board.gifKeepOrder), ordered by when their row last
-  appeared, so the cap stills the GIFs off screen longest. A stilled one becomes the usual still 192 px copy and is
-  fetched whole again when its row next appears. All kept GIFs are stilled when a chat closes and on a memory warning
-  (on-screen ones then show still until their row appears again); one still loading then is shown still too.
+  appeared, so the cap drops the GIFs off screen longest. A dropped GIF's bytes go without any decoding: its card
+  shows the file's symbol and it is fetched whole again when its row next appears. All kept GIFs go when a chat closes
+  and on a memory warning (on-screen cards then show the symbol until their row appears again), and a GIF still on its
+  way then is not kept (gifGeneration).
   Residual: a single message carrying more than 8 GIFs re-downloads them each time its row appears and one of them
-  stays still. Accepted: /giphy sends one GIF per message.
+  shows the symbol. Accepted: /giphy sends one GIF per message.
+- Deferred: FileCard and GifPicture hold the GIF's bytes as a field. FileCard already held its picture's bytes before
+  this change; Data keeps them behind a reference, and GifPicture compares the attachment id, not the bytes.
 - Layout ratio clamped to 1:4 .. 4:1 so an extreme GIF stays visible; the picture fits inside its box.
 - Layout: width capped at 200 pt times the GIF's ratio, so its height never passes 200 whether or not the bubble
   offers a height; aligned left with the name. To check on the hosted build with a square and a portrait GIF in a
