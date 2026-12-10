@@ -1,7 +1,8 @@
 # roomsfixture-8046: a debug-only rooms fixture, so a room post settles on a device (kosmos#8046)
 
 Side branch stacked on signout-8046 (which is on bridge-8046, on shellfix-8046), side PR into android-shell-8046 after
-signout, merged by Liu Kang. Ruled by Liu Kang m9444: the shell-to-main PR waits for this one.
+signout, merged by Liu Kang. Ruled by Liu Kang m9444: the shell-to-main PR waits for this one. Rebased onto
+android-shell-8046 2c063da1fe once signout-8046 merged as #10675 (bridge #10674, shellfix #10669).
 
 ## Why
 The shell-to-main loop found a BLOCKER that JVM tests passed twice: Rooms.flat used a regex flag Android's ICU engine
@@ -28,6 +29,10 @@ guard test covers src/main, but only a device can show the fix. The test account
     minute's only.
   - ChatMarkdown.trimmed(level): the low-memory decision moved out of MainActivity so it is tested; MainActivity calls
     it. ChatPollersTest: an account change (ChatPollers.clear) lets the kept readings go.
+  - RoomsPollers.get(session, make) (found by the fixture's first device run): it takes the poller to build for a new
+    session, the network one by default, so the app's path is unchanged; the fixture passes one over its fake Mac.
+    RoomsHost posts in the scope RoomsPollers holds for its poller, so a poller it does not hold posted nothing. In a
+    debug process, opening the fixture ends the app's held poller, as a change of session does.
   - Not changed: the renderer handler's wiring is still pinned by source text, not driven; the pure decision is
     unit-tested and the reload runs on the device.
 
