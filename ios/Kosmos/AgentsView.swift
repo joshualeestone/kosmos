@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -29,6 +30,10 @@ struct AgentsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @TwoPanes private var twoPanes
     @State private var visible = false
+    @Environment(\.requestReview) private var requestReview   // kosmos#10691: Apple's own rating sheet
+    #if DEBUG
+    @State private var reviewAsked = false
+    #endif
     @State private var wasBackground = false
     // The agent whose chat is open (kosmos#7008), as it was tapped (the chat follows the list for its status).
     @State private var openAgent: Board.Agent?
@@ -263,6 +268,20 @@ struct AgentsView: View {
         .onChange(of: [openAgent != nil, shownList != nil]) { now in client.samplePage(open: now[0], list: now[1]) }
         .onAppear { client.samplePage(open: openAgent != nil, list: shownList != nil) }
         #endif
+        // kosmos#10691: the App Store rating ask waits for this list, calm (ReviewAsk.swift). A list that goes stale while it
+        // is on screen counts as an error in this open, which then does not ask.
+        .onChange(of: reviewCalm) { calm in ReviewAsker.shared.listCalm(calm, ask: askForReview) }
+        .onAppear { ReviewAsker.shared.listCalm(reviewCalm, ask: askForReview) }
+        #if DEBUG
+        // kosmos#10691: a mark a UI test can read once the ask was made (Apple's sheet is not in the app's tree).
+        .overlay(alignment: .bottomTrailing) {
+            if reviewAsked {
+                Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel("review asked")
+                    .accessibilityIdentifier("sample-review-asked").allowsHitTesting(false)
+            }
+        }
+        #endif
+        .onChange(of: shownList) { s in if visible && s == true { ReviewAsker.shared.sawError() } }
         // No polling in the background: stop when the app leaves the screen, resume when it comes back.
         .onChange(of: scenePhase) { phase in
             guard visible else { return }
@@ -443,6 +462,21 @@ struct AgentsView: View {
         agentRequest = nil
         openAgent = client.agents.first(where: { $0.session == target.session })
             ?? Board.Agent(session: target.session, name: target.name, role: nil, state: "idle", task: nil, needsYou: false)
+    }
+
+    // kosmos#10691: the calm moment for the App Store rating ask: this list on screen with at least one agent, no chat open,
+    // live and not marked stale. What covers it (sign-in, the lock, setup, a call, the keyboard) ReviewAsker checks itself.
+    private func askForReview() {
+        requestReview()
+        #if DEBUG
+        reviewAsked = true
+        #endif
+    }
+
+    private var reviewCalm: Bool {
+        guard visible, openAgent == nil, !client.agents.isEmpty, shownList == false else { return false }
+        guard case .live = client.phase else { return false }
+        return true
     }
 
     // Whether the list is on screen, and if so whether it is marked not updating. Decided once, so the list is drawn
