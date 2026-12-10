@@ -279,6 +279,35 @@ check(boardPage.contains("'Opening the archive\\u2026'") && Board.Archive.openin
 check(Board.roomRequest(mac: mac, project: "../x", n: 50) == nil && Board.roomRequest(mac: mac, project: "Spring", n: 50) == nil, "a project id the board cannot have is refused")
 check(Board.roomRequest(mac: mac, project: "p", n: 0) == nil && Board.roomRequest(mac: mac, project: "p", n: 201) == nil, "n outside 1 to 200 is refused")
 
+section("kosmos#10664: a row the newest page no longer carries goes from an open room")
+// Rows m1 to m6 shown (an earlier page m1 to m2 read before, the newest m3 to m6); the newest page now starts at m3,
+// with 2 earlier live rows. The board deleted m4, and hides m6 now (#8625).
+let goneShown = archPg([1, 2, 3, 4, 5, 6], archived: 0).rows
+let goneRead = Board.refreshRoom(goneShown, older: (0, nil), page: archPg([3, 5], archived: 0, older: 2, cursor: "c"))
+check(goneRead.rows.map(\.id) == ["m1", "m2", "m3", "m5"],
+      "a row inside the newest page's span but absent from it goes (deleted m4, hidden m6, the newest); older rows stay: \(goneRead.rows.map(\.id))")
+check(Board.refreshRoom(goneShown, older: (0, nil), page: archPg([3, 4, 5, 6], archived: 0, older: 2, cursor: "c")).rows.map(\.id) == goneShown.map(\.id),
+      "CONTROL: a page carrying every row from its start drops nothing")
+// A row at the page's oldest time exactly, not on it (rows sharing a time can fall either side of a page's edge): kept.
+let edgeTwin = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"t3","text":"twin","at":"2026-10-22T15:03:00.000Z"}],"olderCount":0}"#.utf8))!.rows
+let edgeRead = Board.refreshRoom(edgeTwin + archPg([3, 4], archived: 0).rows, older: (0, nil), page: archPg([3, 4], archived: 0, older: 2, cursor: "c"))
+check(edgeRead.rows.map(\.id).contains("t3"), "a row at the page's oldest time exactly stays: \(edgeRead.rows.map(\.id))")
+// A row with no time of its own cannot be placed against the span: kept.
+let untimedGone = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"mz","text":"z","at":null}],"olderCount":0}"#.utf8))!.rows
+check(Board.refreshRoom(archPg([3, 4], archived: 0).rows + untimedGone, older: (0, nil), page: archPg([3], archived: 0, older: 2, cursor: "c")).rows.map(\.id) == ["m3", "mz"],
+      "a row with no time stays; the timed m4 the page dropped goes")
+// The page reaches the start of the live part (olderCount 0): it carries every live row, so an older row it lacks goes too.
+check(Board.refreshRoom(archPg([1, 2, 3], archived: 0).rows, older: (0, nil), page: archPg([2, 3], archived: 0)).rows.map(\.id) == ["m2", "m3"],
+      "a page from the live start: the deleted first row goes")
+// The computer could not read the room's log (unread): nothing goes.
+var unreadPage = archPg([3], archived: 0)
+unreadPage.unread = true
+check(Board.withoutGone(archPg([1, 2, 3], archived: 0).rows, page: unreadPage).count == 3, "a page the computer could not read takes nothing away")
+// A paged page with no timed row has no span: nothing goes.
+let noSpan = Board.RoomPage(rows: untimedGone, olderCount: 4, olderCursor: "c", held: false)
+check(Board.withoutGone(archPg([1, 2], archived: 0).rows, page: noSpan).count == 2, "a paged page with no time to measure from takes nothing away")
+check(Board.roomRowsDropped(before: goneShown, after: goneRead.rows), "the rows gone count as a drop for the list (it keeps a reader on a row that stays)")
+
 section("the Projects list: the real route's answer")
 let projData = (try? Data(contentsOf: here.appendingPathComponent("projects.json"))) ?? Data()
 let plist = Board.parseProjects(projData)
