@@ -456,8 +456,10 @@ function missedLine(t, now = Date.now(), downs = [], opts = {}) {
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
   if (!ranUnderRule) {
-    return single ? 'No run yet; the run due ' + latest + ' ' + gone.one + offWords + '.'
-      : 'No run yet; ' + many + ' ' + gone.many + offWords + ', the latest due ' + latest + '.';
+    // Review 7: beside the question, "no run is recorded yet", never "no run yet".
+    const none = opts && opts.asked === true ? 'No run is recorded yet; ' : 'No run yet; ';
+    return single ? none + 'the run due ' + latest + ' ' + gone.one + offWords + '.'
+      : none + many + ' ' + gone.many + offWords + ', the latest due ' + latest + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
   return single ? since + 'the run due ' + latest + ' ' + gone.one + offWords + '.'
@@ -477,7 +479,7 @@ function runPostFor(t, projectId, slot, rows, now = Date.now()) {
   let from = slot - earlyWindowFor(t.repeat);
   const lastRun = Date.parse(t.lastRunAt || '');
   if (Number.isFinite(lastRun) && lastRun >= from) from = lastRun + 1;   // a post before the last run was that run's
-  const ruleAt = Date.parse(t.repeatSetAt || '');
+  const ruleAt = Date.parse(t.repeatSetAt || t.createdAt || '');   // review 7: as missedLine, the task's birth when no rule time
   if (Number.isFinite(ruleAt) && ruleAt > from) from = ruleAt;
   /* Review 1: up to the next slot's early window, where a run answers that slot instead (answersEarly). */
   const next = nextAfter(t.repeat, slot);
@@ -584,7 +586,7 @@ function fieldsOf(t, now = Date.now()) {
   /* The page names the agent as the board does (tskAgentName), so the parts go separately; repeatRunPostWords is the
      same question in session names, for a reader without the roster. */
   if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostFrom: post.from, repeatRunPostWhen: whenWords(post.at, now),
-    ...(post.file ? { repeatRunPostFile: post.file } : {}), repeatRunPostWords: runPostWords(post, now) });
+    ...(post.file ? { repeatRunPostFile: require('./agentnudge').plainWords(post.file, 80) } : {}), repeatRunPostWords: runPostWords(post, now) });   // review 7: the file name as the agent lines have it
   return out;
 }
 

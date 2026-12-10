@@ -119,7 +119,8 @@ function tellText(item, now = Date.now(), to = null, nameOf = (s) => s) {
       /* Review 3: recorded after this time, a run answers the next slot instead (answeredSlot). Review 4: the time before
          the command, so the command ends its sentence and can be copied whole. */
       + ' If it was, record it' + (item.byWords ? ' before ' + plain(item.byWords, 60) : '') + ' with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '".'
-      + ' If not, run it now and record it the same way' + (item.byWords ? ', also before then (ahead of the next one)' : '') + '.'
+      // Review 7: a fresh run is recorded with the plain command: its note must not say the post was the run.
+      + ' If not, run it now and record it with kosmos task ran ' + id + ' ' + item.n + (item.byWords ? ', also before then (ahead of the next one)' : '') + '.'
       /* Review 2: the plain line's other part stays: earlier unreported runs (review 4: its own sentence, last). */
       + (item.earlier ? ' Earlier runs have not been reported either.' : '');
   }
