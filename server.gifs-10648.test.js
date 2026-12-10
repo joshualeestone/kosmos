@@ -240,6 +240,21 @@ test('a picture that is not a GIF is refused', async () => {
   }
 });
 
+test('Send: a GIF over the picture size cap is refused with a sentence about sending', async () => {
+  const p = projects.create({ name: 'Big GIF', agents: [], roster: [], made: { via: 'screen', by: null } });
+  const id = p && p.project ? p.project.id : p && p.id;
+  unfurl.image = async (url) => { fetched.push(url); return { ok: false, because: 'that image is too large to show' }; };
+  try {
+    const r = await call('POST', '/api/project/' + encodeURIComponent(id) + '/gif', { url: MEDIA('big', 'giphy-downsized.gif'), words: 'big' });
+    assert.match(JSON.stringify(r.json), /too large to send; Shuffle for another/);
+  } finally {
+    unfurl.image = async (url) => { fetched.push(url); return { ok: true, type: 'image/gif', bytes: GIF }; };
+  }
+  // CONTROL: the same Send with the picture fetched is copied.
+  const ok = await call('POST', '/api/project/' + encodeURIComponent(id) + '/gif', { url: MEDIA('big', 'giphy-downsized.gif'), words: 'big' });
+  assert.equal(ok.json && ok.json.ok, true, JSON.stringify(ok.json));
+});
+
 test('Send: the GIF is copied into the project\'s attachments as an image and named for the agents', async () => {
   const p = projects.create({ name: 'Launch party', agents: [], roster: [], made: { via: 'screen', by: null } });
   const id = p && p.project ? p.project.id : p && p.id;

@@ -141,6 +141,8 @@ async function attach(scope, owner, { url, words }) {
   const can = available();
   if (!can.ok) return { ok: false, because: can.because };
   const got = await picture(url);
+  // unfurl's own words for its size cap say "show"; here the person is sending.
+  if (!got.ok && /too large/.test(got.because || '')) return { ok: false, because: 'that GIF is too large to send; Shuffle for another' };
   if (!got.ok) return got;
   const attachments = require('./attachments');
   let rec;
