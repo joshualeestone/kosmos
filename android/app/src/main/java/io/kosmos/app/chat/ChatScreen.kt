@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +121,7 @@ import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
+import io.kosmos.app.board.LinkPreview
 import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
 import io.kosmos.app.sweep.SweepRing
@@ -773,8 +775,14 @@ private fun Conversation(
     // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
     // And waiting/approval: the agent starting to wait turns the newest ask's line into "Answer it on your computer.",
     // which can wrap onto a second line.
+    // And the newest message's link card getting its picture (kosmos#8046): it lands after the row and grows it.
+    val pictureStore = previews?.store?.collectAsState()
+    val newestPreview = thread.rows.lastOrNull()?.preview
+    val newestPicture by remember(pictureStore, newestPreview) {
+        derivedStateOf { LinkPreview.newestPictureKept(newestPreview, pictureStore?.value?.kept ?: emptyMap<String, Any>()) } }
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey
+        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey +
+        "|" + newestPicture
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {

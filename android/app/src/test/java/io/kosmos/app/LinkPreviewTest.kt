@@ -358,4 +358,15 @@ class LinkPreviewTest {
         assertEquals("Example", page.rows.first { it.kind == Rooms.Kind.POST }.preview?.title)
         assertNull(page.rows.first { it.kind == Rooms.Kind.EXTERNAL }.preview)
     }
+
+    @Test fun theNewestCardsPictureIsPartOfTheFollowKey() {
+        val pic = LinkPreview.imagePrefix + "https%3A%2F%2Fexample.com%2Fa.png"
+        val withPic = LinkPreview.Preview("https://example.com/a", "Example", "T", null, pic)
+        assertFalse(LinkPreview.newestPictureKept(null, mapOf(pic to 1)))
+        assertFalse(LinkPreview.newestPictureKept(withPic.copy(image = null), mapOf(pic to 1)))
+        assertFalse(LinkPreview.newestPictureKept(withPic, emptyMap<String, Int>()))
+        assertTrue(LinkPreview.newestPictureKept(withPic, mapOf(pic to 1)))
+        val src = java.io.File("src/main/java/io/kosmos/app/chat/ChatScreen.kt").readText()
+        assertTrue("the follow key carries it", Regex("""state\.unsureKey \+\s*"\|" \+ newestPicture""").containsMatchIn(src))
+    }
 }

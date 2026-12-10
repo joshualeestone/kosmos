@@ -97,6 +97,12 @@ object LinkPreview {
 
     /** linkPreviewSpoken: "Link: title, host" (the address's own host, never the page's site name, which a page can make
      *  up), then the page's words, cut at 160 with an ellipsis. */
+    /**
+     * Whether the newest message's card has its picture (part of ChatScreen's follow key): the picture lands after its
+     * row and makes the card taller, which follows down like any row growing in place when the reader was at the end.
+     */
+    fun newestPictureKept(newest: Preview?, kept: Map<String, *>): Boolean = newest?.image?.let { kept.containsKey(it) } == true
+
     fun spoken(p: Preview): String {
         val host = hostOf(p.url) ?: p.url
         val head = if (p.title == host) "Link: " + p.title else "Link: " + p.title + ", " + host
