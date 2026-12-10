@@ -645,7 +645,7 @@ _qh_lib_check() {
 # origin/main once had, and origin/main's copy differs and parses under /bin/bash (the bash it re-executes under).
 # A file beside the copy, queued-heavy.sh.hold, stops it: put an older copy back and create that file to keep it.
 _qh_self_update() {
-  local inst="$HOME/.cache/claude-handoffs/queued-heavy.sh" g=_qh_libgit main ib mb tmp bk mode why="" said said_t hist=""
+  local inst="$HOME/.cache/claude-handoffs/queued-heavy.sh" g=_qh_libgit main ib mb tmp bk mode why="" said said_t hist="" hc=""
   [ -f "$inst" ] && [ "$inst" -ef "${BASH_SOURCE[0]}" ] || return 0   # only the installed copy, run as itself
   [ -z "${QUEUED_HEAVY_LIB:-}" ] && [ -z "$QH_LIB_FALLBACK" ] && [ -e "$LIB_CHECKOUT/.git" ] || return 0
   main="$($g rev-parse --verify -q refs/remotes/origin/main 2>/dev/null)" || return 0
@@ -653,16 +653,17 @@ _qh_self_update() {
   ib="$($g hash-object --no-filters -- "$inst" 2>/dev/null)" || return 0
   [ "$ib" = "$mb" ] && return 0   # already origin/main's: the common case, said nowhere
   said="$HOME/.cache/claude-handoffs/.queued-heavy-update-said"
-  [ "$(cat "$said" 2>/dev/null)" = "$ib $mb history $main" ] && hist=cached   # history refusal kept per origin/main commit
+  [ "$(cat "$said" 2>/dev/null)" = "$ib $mb history $main" ] && hc=1   # history refusal kept per origin/main commit
   # The queue files are this copy's list AND the new copy's (read from its blob): a newer copy may load a lib file this
   # one does not know, and it must not be installed beside a lib that lacks origin/main's version of it.
-  local qf; qf="$($g cat-file blob "$mb" 2>/dev/null | sed -n 's/^QH_QUEUE_FILES="\(.*\)"$/\1/p' | head -1)"
+  local qf; qf="$($g cat-file blob "$mb" 2>/dev/null | sed -n 's/^QH_QUEUE_FILES="\([^"]*\)".*/\1/p' | head -1)"
   # shellcheck disable=SC2086 # the lists are split into paths on purpose
   if [ -e "$inst.hold" ]; then why="$inst.hold exists"
+  elif [ -z "$qf" ]; then why="could not read origin/main's QH_QUEUE_FILES line"
   elif ! $g diff --quiet "$main" -- $QH_QUEUE_FILES $qf >/dev/null 2>&1; then
     why="its lib $LIB_CHECKOUT does not have origin/main's queue files"
   elif [ -L "$inst" ]; then why="it is a link"
-  elif [ -n "$hist" ] || ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
+  elif [ -n "$hc" ] || ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
     hist=yes; why="its content (blob ${ib:0:9}) is no version origin/main ever had, so it was installed from elsewhere on purpose"
   fi
   if [ -z "$why" ]; then
