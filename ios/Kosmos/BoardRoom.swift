@@ -498,6 +498,9 @@ extension Board {
             if carried.contains(r.id) { return true }
             guard let t = r.atRaw, !t.isEmpty else { return true }
             guard let edge else { return false }
+            // Text order matches the computer's localeCompare for ISO times in Z (with or without milliseconds), the
+            // forms Kosmos stores; any other form could order differently, so such a row is kept rather than dropped.
+            guard t.hasSuffix("Z"), edge.hasSuffix("Z") else { return true }
             return t <= edge
         }
     }
