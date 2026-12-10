@@ -456,7 +456,11 @@ extension Board {
     // out of the comparison, and the list keeps the reader where the rows around it are.
     static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow], merged page: RoomPage? = nil) -> Bool {
         guard var before, !before.isEmpty else { return false }
-        if let page { before = withoutGone(before, page: page) }
+        // Review 8: only on the merge path. A page sharing no row with what was shown (refreshRoom's replace) swaps the
+        // list out, which is a drop whatever withoutGone would say of the rows it replaced.
+        let ids = Set(before.map(\.id))
+        let replaced = page.map { $0.olderCount > 0 && !$0.rows.contains { ids.contains($0.id) } } ?? false
+        if let page, !replaced { before = withoutGone(before, page: page) }
         let now = Set(after.map { $0.id })
         return before.contains { !now.contains($0.id) }
     }
