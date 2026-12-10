@@ -75,3 +75,8 @@ the hold exists to save a manager a hand withdraw, not to defend against a colle
   command and --where). Several queued steps of the announced run each see no waiter ahead; their order among
   themselves rests on the machine claim (queued-heavy) and the live-suite cap (run-tests), as for two waiters tied on
   queue time before this change.
+- Iteration 4: --announce warns when the lib that queued runs load (QUEUED_HEAVY_LIB, default
+  ~/work/kosmos-bc-main-4610) does not know announcements. Rollout step: update that checkout to a main with this
+  change before the first --announce. Stated, not changed: a run-tests.sh --only run is not held (#4929: it has no
+  queue wait at all, and it is one test file); --where finds only queued-heavy runs; a run that skips the suite queue
+  (KOSMOS_TESTS_IGNORE_SUITE=1) waits its 1200 s non-queue bound, then gives up with "run it again later".

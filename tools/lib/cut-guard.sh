@@ -1461,7 +1461,9 @@ kosmos_refuse_if_prepush_build_live() {
 # queue; it starts once the announcement is ended (--announce-end) or expires, unless its own wait bound runs out first.
 # Not held: the announced run's own processes, which carry KOSMOS_ANNOUNCED_RUN set to the same label (inherited, so the
 # promote's own queued gate goes), and a run that holds the live machine claim (a cut's own steps). The announced run
-# also has no waiter ahead of it (_kosmos_suite_waiters_ahead), so the runs it holds cannot hold it in turn. An older
+# also has no waiter ahead of it (_kosmos_suite_waiters_ahead), so the runs it holds cannot hold it in turn; several of
+# its own queued steps each read none ahead, and their order rests on the machine claim and the live-suite cap. Not
+# held either: a run-tests.sh --only run (no queue wait at all, #4929). An older
 # lib, or an older wrapper that does not call this check, does not hold.
 _kosmos_release_announce_file() { printf '%s/release-announce' "$(_kosmos_marker_dir)"; }
 # _kosmos_release_announce_live: prints "<expiry epoch> <label>" when a live announcement exists; returns 1 otherwise

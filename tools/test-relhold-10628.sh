@@ -59,6 +59,13 @@ o=$(QUEUED_HEAVY_ANNOUNCE_LOCK_TRIES=3 qh --announce "promote 9.9.9" 2>&1); rc=$
 ok "a lock held by a live process refuses with exit 5 and is left alone (rc=$rc)" '[ "$rc" = 5 ] && [ "$(cat "$AF.lock")" = "$$" ] && printf "%s" "$o" | grep -q "held by a live process"'
 rm -f "$AF.lock"
 
+# 3d. --announce warns when the lib queued runs load does not know announcements (an old checkout), and not otherwise.
+o=$(qh --announce "promote 9.9.9" 2>&1)
+ok "no warning when QUEUED_HEAVY_LIB knows announcements" 'printf "%s" "$o" | grep -q "announced \"promote 9.9.9\"" && ! printf "%s" "$o" | grep -q WARNING'
+mkdir -p "$S/oldlib/tools/lib" && printf '%s\n' '# an old lib' > "$S/oldlib/tools/lib/cut-guard.sh"
+o=$(QUEUED_HEAVY_LIB="$S/oldlib" qh --announce "promote 9.9.9" 2>&1)
+ok "a warning naming the old lib when it does not" 'printf "%s" "$o" | grep -q "WARNING: $S/oldlib/tools/lib/cut-guard.sh does not know announcements"'
+
 # 4. A second label is refused while the first is live (exit 6, names it); the same label extends it.
 o=$(qh --announce "cut 9.9.10" 2>&1); rc=$?
 ok "a second label is refused with exit 6 and names the live one (rc=$rc)" '[ "$rc" = 6 ] && printf "%s" "$o" | grep -q "\"promote 9.9.9\" is announced" && [ "$(sed -n 1p "$AF")" = "promote 9.9.9" ]'
