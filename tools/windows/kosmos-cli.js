@@ -413,8 +413,10 @@ const STDIN_QUIET_LIMIT_MS = 3000;
  *   (default STDIN_QUIET_LIMIT_MS), whichever is first, so an open pipe nobody
  *   writes to can never hang the command.
  * `stream` and `quietMs` are also the seams a test drives.
+ * - kosmos#10649: `onWaiting`, when given, is called once if nothing at all has arrived after STDIN_QUIET_LIMIT_MS, so
+ *   a long read can say it is waiting instead of sitting silent.
  */
-function readStandardInput(stream, quietMs, maxBytes) {
+function readStandardInput(stream, quietMs, maxBytes, onWaiting) {
   const input = stream || process.stdin;
   if (input.isTTY) return Promise.resolve({ text: '', ended: false });
   const limit = quietMs || STDIN_QUIET_LIMIT_MS;
@@ -424,10 +426,14 @@ function readStandardInput(stream, quietMs, maxBytes) {
     let done = false;
     let total = 0;
     let overflow = false;
+    const waiting = typeof onWaiting === 'function' && limit > STDIN_QUIET_LIMIT_MS
+      ? setTimeout(() => { if (!done && total === 0) { try { onWaiting(); } catch (_) { /* a line, not the read */ } } }, STDIN_QUIET_LIMIT_MS)
+      : null;
     const finish = (ended) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearTimeout(waiting);
       input.removeListener('data', onData);
       /* Let go of the pipe: a read still pending on it keeps this process alive. */
       input.pause();
@@ -600,7 +606,9 @@ async function readPipedMessage(ctx, verb, usage, empty, psInstead) {   // empty
     return { code: 2 };
   }
   /* The long limit feedback triage uses: a command piped in (gh, git log) can be slow to start. */
-  const piped = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES);
+  /* kosmos#10649: after 3 s with nothing arrived, one line on stderr says it is waiting, as install/kosmos does. */
+  const piped = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES,
+    () => ctx.err('Waiting for the message text on stdin: pipe it in. Nothing is sent until it arrives.'));
   if (piped.overflow) { ctx.err('Nothing was ' + verb + ': the piped message is over the 6 MB the board accepts, so only its start was read and no copy was kept. Send a summary, or split it.'); return { code: 2 }; }
   /* Drop C0 controls other than tab/LF/CR, and DEL, as install/kosmos does (colored tool
      output carries ESC); then the trailing CR/LF run. */
@@ -5634,7 +5642,7 @@ async function main(argv, io) {
     err,
     call,
     outbox,
-    readStdin: o.readStdin || ((quietMs, maxBytes) => readStandardInput(undefined, quietMs, maxBytes)),
+    readStdin: o.readStdin || ((quietMs, maxBytes, onWaiting) => readStandardInput(undefined, quietMs, maxBytes, onWaiting)),
     // kosmos#9238: the real probe only for the command itself (main called with no io, from the bottom of this file);
     // a caller running main() in-process owns its own stdin, so the probe answers nothing waiting unless handed in.
     stdinHasText: o.stdinHasText || (io === undefined ? (() => stdinHasText()) : (async () => false)),
