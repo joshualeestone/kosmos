@@ -158,7 +158,10 @@ test('#10640: in a paused project the reader\'s row is on hold, and its first ma
   assert.equal(held.code, 200, held.text.slice(0, 300));
   assert.deepEqual(nums(held.text), [1]);
   const row = JSON.parse(held.text).tasks[0];
-  assert.ok(tasklist.builtTag(row).startsWith('[on hold] [your part still open'), tasklist.builtTag(row));
+  // kosmos#10625: held only by its paused project, the first mark is [project paused], not [on hold].
+  assert.equal(tasklist.builtTag(row), '[project paused] [your part still open, though marked built] ');
+  // A task with its own hold: the list prints [on hold] first, so the tag adds no second mark.
+  assert.equal(tasklist.builtTag({ ...row, onHold: true }), '[your part still open, though marked built] ');
   const lines = tasklist.compactLines(JSON.parse(held.text), 'blocked', 'projP').lines;
   assert.ok(lines[0].endsWith('  (marked built, but not for you: your part is still open)'), lines.join('\n'));
 });
@@ -169,4 +172,29 @@ test('#10640: the stale list keeps the reader\'s open row', async (t) => {
   assert.equal(quiet.code, 200, quiet.text.slice(0, 300));
   assert.deepEqual(nums(quiet.text), [1, 5], quiet.text.slice(0, 400));
   assert.deepEqual(marked(quiet.text), [1]);
+});
+
+/* kosmos#10625 with #10640: through the Windows CLI's own printer, a paused-project row regrouped for the reader leads with
+   [project paused] (held only by the pause) and prints it once; with its own hold it leads with [on hold]. */
+test('#10640 Windows CLI: a paused row regrouped for the reader prints [project paused] first, once', async (t) => {
+  const cli = require('./tools/windows/kosmos-cli');
+  const realAll = projectsEngine.readAll;
+  projectsEngine.readAll = () => [{ id: 'projQ', name: 'projQ', agents: ['reader-agent', 'other-agent'], paused: true, tasks: [
+    { number: 1, sentence: 'paused, delivered by other', parts: both(), builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
+    { number: 2, sentence: 'paused and held, delivered by other', parts: both(), onHold: true, builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
+  ] }];
+  t.after(() => { projectsEngine.readAll = realAll; });
+  const out = []; const err = [];
+  const code = await cli.main(['task', 'list', 'projQ'], {
+    env: {}, url: base,
+    hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => readerToken },
+    out: (s) => out.push(s), err: (s) => err.push(s),
+  });
+  const text = out.join('\n');
+  assert.equal(code, 0, err.join('\n'));
+  const line = (k) => text.split('\n').find((x) => x.includes(k)) || '';
+  assert.match(line('paused, delivered'), /^\[1\] \[project paused\] \[your part still open, though marked built\] /, text);
+  assert.equal(line('paused, delivered').split('[project paused]').length - 1, 1, 'printed once: ' + text);
+  assert.match(line('paused and held'), /^\[2\] \[on hold\] \[your part still open, though marked built\] /, text);
+  assert.doesNotMatch(line('paused and held'), /\[project paused\]/, text);
 });
