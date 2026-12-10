@@ -178,3 +178,25 @@ test('#10618 slice 2: a demo or test install lists for the Mac and sends the pho
     assert.deepEqual((await poll()).macNotices.map((x) => x.kind), ['needs_you'], 'the Mac was not told on a demo install');
   } finally { if (before === undefined) delete process.env.KOSMOS_NO_PHONE_NOTICES; else process.env.KOSMOS_NO_PHONE_NOTICES = before; }
 });
+
+/* kosmos#10618 slice 2 review 3: a caller that retries each minute while happened() is false (a stall, a sign-in warning)
+   sends the same id again, and with the phone off that is every time. The Mac list holds it once, so repeats cannot fill
+   the list and push a new notice out. CONTROL: a different id is still added; an id past the list's 10 minutes is new. */
+test('#10618 slice 2: the same notice retried is listed once', async () => {
+  let t = Date.now();
+  phonenotify.setClock(() => t);
+  phoneOn(false);
+  const again = () => phonenotify.happened({ kind: 'needs_you', id: 'stall:same', agent: 'Bo', session: 'bo-same', project: null });
+  for (let i = 0; i < 12; i++) { assert.equal(again(), false, 'CONTROL: the phone is off'); t += 60 * 1000; }
+  let list = (await poll()).macNotices;
+  assert.deepEqual(list.map((x) => x.id), ['stall:same'], 'a retried notice was listed more than once');
+  assert.ok(list[0].at >= t - 60 * 1000, 'the repeat did not keep the entry fresh, so it could leave the list while still retried');
+  needsYou();
+  assert.equal((await poll()).macNotices.length, 2, 'CONTROL: a different notice is still listed');
+  phonenotify.resetMacListForTests();
+  again();
+  t += 11 * 60 * 1000;
+  assert.deepEqual((await poll()).macNotices, [], 'CONTROL: gone at 11 minutes');
+  again();
+  assert.deepEqual((await poll()).macNotices.map((x) => x.id), ['stall:same'], 'CONTROL: after the window the same id is new again');
+});
