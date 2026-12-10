@@ -413,8 +413,9 @@ function digest(o) {
     for (const n of noted) lines.push('  ' + hhmm(n.d) + ' ' + n.text);
   }
   /* kosmos#8948 part 3: a session resumed across days (an account switch) has its work on an earlier day, so an empty
-     today points there instead of standing as the whole answer. Only when all four were read and are empty. */
-  if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(noted) && noted.length === 0
+     today points there instead of standing as the whole answer. Only when every section was read and is empty
+     (kosmos#10698: the task notes too). */
+  if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(notes) && notes.length === 0 && Array.isArray(noted) && noted.length === 0
     && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0) {
     const before = dayBefore(date, dateKey);
     if (before) lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
@@ -445,8 +446,10 @@ function hadDay(o) {
   const readTask = o.readTask || ((p, n) => require('./taskchat').read(p, n));
   const readLog = o.readLog || (() => require('./messages').record());
   try { if (conversation(readThread(names[0]), names, date, dateKey).length) return true; } catch { return true; }
-  try { if (taskChanges(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }
-  try { if (taskNotes(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }   // kosmos#10698
+  let files;
+  try { files = listTaskFiles(); } catch { return true; }
+  try { if (taskChanges(files, readTask, names, date, dateKey).length) return true; } catch { return true; }
+  try { if (taskNotes(files, readTask, names, date, dateKey).length) return true; } catch { return true; }   // kosmos#10698
   try { if (notesBy(names, date, dateKey, o).length) return true; } catch { return true; }   // kosmos#9552
   /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it).
      Counted by roomActivity (kosmos#9943), so this answer and the digest's room section never disagree about a day. */

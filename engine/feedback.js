@@ -490,9 +490,26 @@ function readFolder(folder, since, reports, notes) {
     try { raw = fs.readFileSync(path.join(folder, name), 'utf8'); } catch { notes.push('skipping unreadable report: ' + name); continue; }
     const date = /^\d{4}-\d{2}-\d{2}\.md$/.test(name) ? name.slice(0, -3) : frontmatterDate(raw);
     if (since && (date === null || date < since)) continue;
-    reports.push({ date, ...frontmatterVersion(raw), body: stripFrontmatter(raw), file: name });   // kosmos#9924; file: kosmos#10698
+    reports.push({ date, ...frontmatterVersion(raw), body: stripFrontmatter(raw), file: name, sum: require('node:crypto').createHash('sha256').update(raw).digest('hex').slice(0, 16) });   // kosmos#9924; file, sum: kosmos#10698
   }
   return true;
+}
+/* kosmos#10698: `feedback triage --new`. A triage of a FOLDER (the pulled reports, or a plain --dir) records each report
+   file it read, by name and a hash of its bytes, in TRIAGED_FILE there; --new then leaves out a file whose name and
+   bytes an earlier triage of that folder recorded. A `pull --all` refetch of the same bytes stays not new; a report its
+   install sent again with new text (the same file name) is new. Plain triage reads and prints as before, and records
+   (the CLIs say so on stderr). This computer's own store is not a folder of pulled files, so --new refuses it.
+   Known limit: the record is read, merged and replaced without a lock, so two triages of one folder at the same moment
+   can lose one's additions; the next --new then shows those reports again (the safe direction). */
+const TRIAGED_FILE = '.triaged.json';
+function triagedSeen(folder) {
+  let raw;
+  try { raw = fs.readFileSync(path.join(folder, TRIAGED_FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return {}; throw e; }
+  const v = JSON.parse(raw);
+  if (!v || typeof v.seen !== 'object' || v.seen === null || Array.isArray(v.seen)) throw new Error('not a triage record');
+  const out = {};
+  for (const [k, h] of Object.entries(v.seen)) if (typeof h === 'string') out[k] = h;
+  return out;
 }
 /**
  * The reports `kosmos feedback triage` reads (#2246), optionally only those on or
@@ -502,7 +519,8 @@ function readFolder(folder, since, reports, notes) {
  * tools/windows/kosmos-cli.js), so the two cannot disagree about which reports a
  * digest covers (win32-cli-verbs).
  *
- * Returns { ok, reports: [{date, body}], notes, read, because }. `read` is the folder
+ * Returns { ok, reports: [{date, body, file?, sum?}], notes, read, folder?, because } (file, sum and folder for a
+ * folder read, kosmos#10698; reportsForTriage below adds --new's filter and `all`). `read` is the folder
  * read (a --dir naming this computer's own store reads it as the store). `notes` are the per-file skips (a subdirectory named x.md, a file that cannot
  * be read) and one line naming the folder read, which the caller prints on stderr and
  * carries on past; `ok:false` is a refusal (a bad --since,
@@ -513,51 +531,6 @@ function readFolder(folder, since, reports, notes) {
  * neither has a null date, which a --since filter skips because it cannot confirm
  * the day.
  */
-/* kosmos#10698: `feedback triage --new`. A triage of a FOLDER (the pulled reports, or a plain --dir) records the report
-   files it read in TRIAGED_FILE there; --new then leaves out every file an earlier triage of that folder recorded, so a
-   pull that brought one report shows one report, not every report ever collected. Plain triage reads and prints as
-   before and only records. This computer's own store is not a folder of pulled files, so --new refuses it. */
-const TRIAGED_FILE = '.triaged.json';
-function triagedNames(folder) {
-  let raw;
-  try { raw = fs.readFileSync(path.join(folder, TRIAGED_FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
-  const v = JSON.parse(raw);
-  if (!v || !Array.isArray(v.files)) throw new Error('not a triage record');
-  return v.files.filter((n) => typeof n === 'string');
-}
-function reportsForTriage(opts) {
-  const o = opts || {};
-  const got = readForTriage(o);
-  if (!got.ok || !o.onlyNew) return got;
-  if (!got.folder) {
-    return { ok: false, because: '--new reads a folder of pulled reports (kosmos feedback pull fills one); this computer\'s own reports are not one. Leave out --new, or use --since YYYY-MM-DD.', reports: [], notes: got.notes };
-  }
-  let seen;
-  try { seen = new Set(triagedNames(got.read)); } catch {
-    return { ok: false, because: 'Kosmos could not read the record of earlier triages (' + path.join(got.read, TRIAGED_FILE) + '), so it cannot tell which reports are new. Leave out --new.', reports: [], notes: got.notes };
-  }
-  const fresh = got.reports.filter((r) => !seen.has(r.file));
-  got.notes.push(seen.size === 0
-    ? 'triage --new: no earlier triage of this folder is recorded, so all ' + fresh.length + ' reports are new'
-    : 'triage --new: ' + fresh.length + ' new of ' + got.reports.length + ' (the rest were read by an earlier triage of this folder)');
-  return { ...got, reports: fresh, all: got.reports };
-}
-/* kosmos#10698: after a triage printed its digest, record the folder's files it read. Never fails the triage: an
-   unwritable record is a line on stderr ({ ok: false, note }). Own-store reads record nothing. */
-function markTriaged(got) {
-  if (!got || !got.ok || !got.folder) return { ok: true };
-  const read = (got.all || got.reports).map((r) => r.file).filter((n) => typeof n === 'string');
-  const file = path.join(got.read, TRIAGED_FILE);
-  try {
-    let prev = [];
-    try { prev = triagedNames(got.read); } catch { prev = []; }
-    const files = [...new Set([...prev, ...read])].sort();
-    const tmp = file + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ files }, null, 1) + '\n');
-    fs.renameSync(tmp, file);
-    return { ok: true };
-  } catch { return { ok: false, note: 'triage could not record which reports it read (' + file + '), so the next --new may show them again' }; }
-}
 function readForTriage(opts) {
   const o = opts || {};
   const since = o.since || '';
@@ -594,6 +567,41 @@ function readForTriage(opts) {
   /* Review 2: a pulled folder that held reports but could not be read (gone between the two looks) says so. */
   notes.push('triage read this computer\'s own reports in ' + dir() + ': ' + (pulledThere ? 'the pulled reports in ' + pulled + ' could not be read' : 'there are no pulled reports in ' + pulled + ' (kosmos feedback pull fetches them)'));
   return { ok: true, reports, notes, read: dir() };
+}
+function reportsForTriage(opts) {
+  const o = opts || {};
+  const got = readForTriage(o);
+  if (!got.ok || !o.onlyNew) return got;
+  if (!got.folder) {
+    return { ok: false, because: '--new reads a folder of pulled reports (kosmos feedback pull fills one); this computer\'s own reports are not one. Leave out --new, or use --since YYYY-MM-DD.', reports: [], notes: got.notes };
+  }
+  let seen;
+  try { seen = triagedSeen(got.read); } catch {
+    return { ok: false, because: 'Kosmos could not read the record of earlier triages (' + path.join(got.read, TRIAGED_FILE) + '), so it cannot tell which reports are new. Leave out --new.', reports: [], notes: got.notes };
+  }
+  const fresh = got.reports.filter((r) => seen[r.file] !== r.sum);
+  got.notes.push(Object.keys(seen).length === 0
+    ? 'triage --new: no earlier triage of this folder is recorded, so all ' + fresh.length + ' reports are new'
+    : 'triage --new: ' + fresh.length + ' new of ' + got.reports.length + ' (the rest an earlier triage of this folder read, unchanged since)');
+  return { ...got, reports: fresh, all: got.reports };
+}
+/* kosmos#10698: after a triage printed its digest, record the folder's files it read. Never fails the triage: an
+   unwritable record is a line on stderr ({ ok: false, note }). Own-store reads record nothing. */
+function markTriaged(got) {
+  if (!got || !got.ok || !got.folder) return { ok: true };
+  const read = (got.all || got.reports).filter((r) => typeof r.file === 'string' && typeof r.sum === 'string');
+  const file = path.join(got.read, TRIAGED_FILE);
+  try {
+    let seen = {};
+    try { seen = triagedSeen(got.read); } catch { seen = {}; }
+    for (const r of read) seen[r.file] = r.sum;
+    const sorted = {};
+    for (const k of Object.keys(seen).sort()) sorted[k] = seen[k];
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ seen: sorted }, null, 1) + '\n');
+    fs.renameSync(tmp, file);
+    return { ok: true, note: 'triage recorded ' + read.length + ' report(s) as read in ' + file + ' (--new leaves them out next time)' };
+  } catch { return { ok: false, note: 'triage could not record which reports it read (' + file + '), so the next --new may show them again' }; }
 }
 
 /**

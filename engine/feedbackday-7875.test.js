@@ -142,6 +142,12 @@ test('kosmos#10698: notes added to tasks are counted per task, apart from the ch
   assert.ok(text.includes('  launch #2: checked'), 'CONTROL: the change list still lists the change, without the note');
   const none = run({ readThread: () => [], listTaskFiles: () => [], readTask: () => [] }).join('\n');
   assert.ok(none.includes('Notes you added to tasks today: none.'), none);
+  // review 1: a day of only task notes is not "Nothing here today"; CONTROL: an empty day still points back.
+  const onlyNotes = { 'catalog.task-3': [{ at: at(10, 0), kind: 'said', text: 'NOTE-DELTA', by: 'Dana' }] };
+  const notesDay = run({ readThread: () => [], listTaskFiles: () => ['catalog.task-3.jsonl'], readTask: (p, n) => onlyNotes[p + '.task-' + n] || [] }).join('\n');
+  assert.ok(notesDay.includes('Notes you added to tasks today: 1'), notesDay);
+  assert.ok(!notesDay.includes('Nothing here today'), notesDay);
+  assert.ok(none.includes('Nothing here today'), 'CONTROL: ' + none);
   const broken = run({ readThread: () => [], listTaskFiles: () => { throw new Error('x'); }, readTask: () => [] }).join('\n');
   assert.ok(broken.includes('Notes you added to tasks today: Kosmos could not read them on this computer.'), broken);
 });

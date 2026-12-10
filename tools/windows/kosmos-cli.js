@@ -248,7 +248,7 @@ const USAGE = {
     '       kosmos feedback day note "<what you did>"  (one line of your own work outside Kosmos, for that day; on this computer only)',
     '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
     '       kosmos feedback triage [--new] [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
-    '       (--new: only the pulled reports no earlier triage of that folder read)',
+    '       (--new: only the reports no earlier triage of that folder read; every triage of a folder notes what it read in .triaged.json there)',
     "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)",
     '       (write reads piped text to its END: text that stops for 3 s without ending is refused, not saved)',
     '       (triage --cards - waits for the piped list to END, through up to 120 s of silence, then refuses rather than use part of a list)',
@@ -4387,11 +4387,12 @@ async function feedbackTriage(ctx, args) {
     if (!/\S/.test(cardsText)) { ctx.err('Nothing was triaged: the cards file ' + o.cards + ' is empty, so every item would show as new. Leave out --cards, or put the titles in it.'); return 2; }
   }
   const fb = ctx.engine('feedback');
+  if (o.onlyNew && typeof fb.markTriaged !== 'function') { ctx.err('This Kosmos is older than --new. Update it, or leave out --new.'); return 2; }
   const got = fb.reportsForTriage({ since: o.since, dir: o.dir, onlyNew: o.onlyNew });
   for (const note of got.notes) ctx.err(note);
   if (!got.ok) { ctx.err(got.because); return 2; }
   ctx.out(ctx.engine('feedback-triage').digestFor(got.reports, cardsText));
-  if (typeof fb.markTriaged === 'function') { const m = fb.markTriaged(got); if (!m.ok) ctx.err(m.note); }   // kosmos#10698
+  if (typeof fb.markTriaged === 'function') { const m = fb.markTriaged(got); if (m.note) ctx.err(m.note); }   // kosmos#10698
   return 0;
 }
 
