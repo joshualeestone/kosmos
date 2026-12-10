@@ -163,10 +163,10 @@ test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted 
   assert.match(rd.tellText(item, NOW, ADA), new RegExp(', but ' + REX + ' posted '), 'control: another holder is told the name');
   const self = fixture({ repeatReviewer: REX });
   const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it with kosmos task ran ' + self.id + ' ' + self.n + ';'));
+  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it with kosmos task ran ' + self.id + ' ' + self.n + ' before tomorrow at 9am;'));
   const other = fixture();
   const [theirs] = mt.owed(only(other.id), NOW, [post(other.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it with kosmos task ran ' + other.id + ' ' + other.n + ';'));
+  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it with kosmos task ran ' + other.id + ' ' + other.n + ' before tomorrow at 9am;'));
 });
 
 test('#10696 review 1: kosmos task show says both lines; control: without the fields it says neither', () => {
@@ -189,7 +189,8 @@ test('#10696 review 1: the page reads one project\'s posts, grouped once per cha
   fs.writeFileSync(log, JSON.stringify(a) + '\n' + JSON.stringify(post('other-room', REX, at(2026, 11, 16, 9, 41))) + '\n');
   const first = taskrepeat.roomPostsOf(id);
   assert.deepEqual(first.map((r) => r.id), [a.id], 'only this project\'s posts');
-  assert.equal(taskrepeat.roomPostsOf(id), first, 'the same list while the log is unchanged');
+  assert.deepEqual(taskrepeat.roomPostsOf(id), first, 'the same posts while the log is unchanged');
+  assert.notEqual(taskrepeat.roomPostsOf(id), first, 'review 3: a copy each time, never the cached list');
   const b = post(id, REX, at(2026, 11, 16, 9, 45));
   fs.appendFileSync(log, JSON.stringify(b) + '\n');
   assert.deepEqual(taskrepeat.roomPostsOf(id).map((r) => r.id), [a.id, b.id], 'a new post is seen');
@@ -216,7 +217,7 @@ test('#10696 review 2: the holder\'s question keeps the earlier runs and the rec
   const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   assert.equal(item.earlier, true, 'three runs are owed');
   const text = rd.tellText(item, NOW, REX);
-  assert.match(text, /; earlier runs have not been reported either; if not, run it now \(record it before tomorrow at 9am, ahead of the next one\) and record it the same way\./);
+  assert.match(text, /--note "the run was m\d+" before tomorrow at 9am; earlier runs have not been reported either; if not, run it now and record it the same way, by then too \(ahead of the next one\)\./);
   const one = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
   const [single] = rd.owed(only(one.id), NOW, [post(one.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.doesNotMatch(rd.tellText(single, NOW, REX), /earlier runs/, 'control');
@@ -254,5 +255,36 @@ test('#10696 review 2: with the projects\' birth stamps unknown, no post is used
     assert.equal(taskrepeat.roomRows().length, 0, 'the sweeps use none');
     fs.appendFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 41))) + '\n');   // a change, so the page reads again
     assert.deepEqual(taskrepeat.roomPostsOf(id), [], 'the page uses none');
+  } finally { messages.record = real; fs.rmSync(messages.LOG_FILE, { force: true }); }
+});
+
+/* Review 3 fixes. */
+test('#10696 review 3: the reviewer\'s line says "has no run recorded" and gives the record-by time; control: no post says missed', () => {
+  const { id, n } = fixture();
+  const [item] = mt.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
+  const text = mt.tellText(item, (s) => s, NOW);
+  assert.match(text, /", has no run recorded for its run due today at 9:30am\. /);
+  assert.doesNotMatch(text, /missed/);
+  assert.match(text, new RegExp('kosmos task ran ' + id + ' ' + n + ' before tomorrow at 9am; if not, '));
+  const [none] = mt.owed(only(id), NOW, []);
+  assert.match(mt.tellText(none, (s) => s, NOW), /", missed its run due today at 9:30am\. /, 'control');
+});
+
+test('#10696 review 3: unknown birth stamps are cached as "no posts" until a file changes; control: known stamps give the post', () => {
+  const { id } = fixture();
+  const messages = require('../engine/messages');
+  fs.writeFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 40))) + '\n');
+  const real = messages.record;
+  let reads = 0;
+  try {
+    messages.record = (...a) => { reads += 1; return { ...real.apply(messages, a), stampsUnknown: true }; };
+    fs.appendFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 41))) + '\n');
+    assert.deepEqual(taskrepeat.roomPostsOf(id), []);
+    const after = reads;
+    assert.deepEqual(taskrepeat.roomPostsOf(id), []);
+    assert.equal(reads, after, 'one stat, no read');
+    messages.record = real;
+    fs.appendFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 42))) + '\n');
+    assert.equal(taskrepeat.roomPostsOf(id).length, 3, 'control: known stamps, the posts');
   } finally { messages.record = real; fs.rmSync(messages.LOG_FILE, { force: true }); }
 });
