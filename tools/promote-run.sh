@@ -96,15 +96,17 @@ verdict() { VERDICT=1; echo "$1"; }
 # 3.2 dies on a TERM at once, while promote-channel.sh and its gates may run on; the trap then ends the hold under them.
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
-# Review 2/3: a file per version that says THIS wrapper made that announcement, holding the epoch it was made, so a
-# later run after a kill -9 or a reboot recognises its own leftover (and ends it) instead of reading it as a person's.
-# A marker older than the announcement can live (50 min, plus 5) is stale: its announcement has lapsed, so a live
-# one under that label now is somebody else's. The marker goes only when the announcement is known to be gone.
+# Review 2-4: a file per version that says THIS wrapper made that announcement ("<epoch> <pid>"), so a later run after
+# a kill -9 or a reboot recognises its own leftover (and ends it) instead of reading it as a person's. A leftover is
+# one made less than 50 min ago (the announcement's own life, so it cannot have lapsed and been re-made by somebody
+# else) whose run is gone. A run still alive owns its hold: nobody else ends it. The marker goes only when the
+# announcement is known to be gone.
 MDIR="$HOME/.cache/kosmos-promote-run"; OWNMARK="$MDIR/announced-$V"
-own_fresh() {   # $1 = a marker file
-  local t; t="$(head -n 1 "$1" 2>/dev/null)"
-  case "$t" in ''|*[!0-9]*) return 1 ;; esac
-  [ $(( $(date +%s) - t )) -lt 3300 ]
+mark_state() {   # $1 = a marker file; prints leftover | running | stale
+  local t p; read -r t p < "$1" 2>/dev/null || { echo stale; return; }
+  case "$t" in ''|*[!0-9]*) echo stale; return ;; esac
+  [ $(( $(date +%s) - t )) -lt 3000 ] || { echo stale; return; }
+  case "${p:-}" in ''|*[!0-9]*) echo leftover ;; *) if [ "$p" != "$$" ] && kill -0 "$p" 2>/dev/null; then echo running; else echo leftover; fi ;; esac
 }
 end_announce() {
   [ "$ANNOUNCED" = 1 ] || return 0
@@ -210,7 +212,7 @@ else
     # Another live label that an earlier run of this script left (a kill -9 or a reboot, another version): end it, once.
     old_v="${live#promote }"
     if [ "$ann_rc" = 6 ] && [ "$live" != "$old_v" ] && [ "$live" != "$ANN" ] \
-       && case "$old_v" in *[!0-9A-Za-z.-]*|'') false ;; *) true ;; esac && own_fresh "$MDIR/announced-$old_v"; then
+       && case "$old_v" in *[!0-9A-Za-z.-]*|'') false ;; *) true ;; esac && [ "$(mark_state "$MDIR/announced-$old_v")" = leftover ]; then
       echo "promote-run: \"$live\" was left by an earlier run of this script; ending it first"
       if bash "$QUEUE" --announce-end "$live" 2>&1; then rm -f "$MDIR/announced-$old_v" 2>/dev/null; announce_once; fi
     fi
@@ -218,11 +220,17 @@ else
       export KOSMOS_ANNOUNCED_RUN="$ANN"
       case "$ann_out" in
         *"(extended)"*)
-          if own_fresh "$OWNMARK"; then ANNOUNCED=1; echo "promote-run: \"$ANN\" was left by an earlier run of this script; this run ends it"
-          else rm -f "$OWNMARK" 2>/dev/null; echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end"; fi ;;
+          case "$(mark_state "$OWNMARK")" in
+            leftover) ANNOUNCED=1; echo "promote-run: \"$ANN\" was left by an earlier run of this script; this run ends it" ;;
+            running) echo "promote-run: another run of this script for $V is still running and holds \"$ANN\"; it is left for that run to end" ;;
+            *) rm -f "$OWNMARK" 2>/dev/null; echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end" ;;
+          esac ;;
         *) ANNOUNCED=1 ;;
       esac
-      [ "$ANNOUNCED" = 1 ] && { mkdir -p "$MDIR" 2>/dev/null; date +%s > "$OWNMARK" 2>/dev/null; }
+      if [ "$ANNOUNCED" = 1 ]; then
+        { mkdir -p "$MDIR" && printf '%s %s\n' "$(date +%s)" "$$" > "$OWNMARK"; } 2>/dev/null \
+          || echo "promote-run: could not write $OWNMARK; if this run is killed, end \"$ANN\" by hand (a rerun will not know it is its own)"
+      fi
     elif [ "$ann_rc" = 6 ]; then
       # Another label is live: the gates' queued steps would wait behind it, unless this run carries that label.
       [ -n "$live" ] && [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$live" ] \
