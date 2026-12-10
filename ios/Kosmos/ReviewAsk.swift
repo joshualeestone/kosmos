@@ -24,7 +24,8 @@ final class ReviewAsker {
     /// Apple's sheet would not show and the ask would be spent for nothing.
     private var inFront = true
 
-    // What covers the screen. ContentView keeps the last four current; each one ending starts the settle time again.
+    // What covers the screen; each one ending starts the settle time again. ContentView keeps signingIn, locked,
+    // settingUp and connectionFailed current.
     private var keyboardUp = false { didSet { coverChanged(was: oldValue, now: keyboardUp) } }
     var signingIn = false { didSet { coverChanged(was: oldValue, now: signingIn) } }
     var locked = false { didSet { coverChanged(was: oldValue, now: locked) } }
@@ -34,6 +35,7 @@ final class ReviewAsker {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         record = ReviewAskLogic.load(defaults)
+        record.processStarted()
         #if DEBUG
         // A Debug build only: KOSMOS_SAMPLE_REVIEW_OPENS=4 starts the count there, so this launch is the 5th open.
         let env = ProcessInfo.processInfo.environment
@@ -116,4 +118,14 @@ final class ReviewAsker {
     }
 
     private func save() { record.save(defaults) }
+}
+
+extension BoardClient.Phase {
+    /// kosmos#10691: the board could not reach the computer, or Kosmos+ or the computer refused it: an error in this open.
+    var failedForReviewAsk: Bool {
+        switch self {
+        case .unreachable, .kosmosPlusDown, .kosmosPlusRefused, .macRefused: return true
+        default: return false
+        }
+    }
 }

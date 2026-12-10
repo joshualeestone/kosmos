@@ -36,6 +36,17 @@ check(o.opens == 2, "a return with no background before it (Control Center, Face
 o.wentToBackground(now: t0); o.cameToFront(cold: true, now: t0.addingTimeInterval(5))
 check(o.opens == 3, "a cold start is an open however short the time away")
 
+// A process ended in the background: its saved leftAt is dropped at the next launch, so that launch is one open,
+// whichever of the return and the cold start the app hears first.
+var k = ReviewAskLogic(); k.cameToFront(cold: true, now: t0); k.wentToBackground(now: t0)
+let hoursLater = t0.addingTimeInterval(5 * 3600)
+var k1 = k; k1.processStarted(); k1.cameToFront(cold: false, now: hoursLater); k1.cameToFront(cold: true, now: hoursLater)
+check(k1.opens == 2, "a launch after the process ended is one open, return heard first (\(k1.opens) opens)")
+var k2 = k; k2.processStarted(); k2.cameToFront(cold: true, now: hoursLater); k2.cameToFront(cold: false, now: hoursLater)
+check(k2.opens == 2, "a launch after the process ended is one open, cold start heard first (\(k2.opens) opens)")
+var k3 = k; k3.cameToFront(cold: false, now: hoursLater); k3.cameToFront(cold: true, now: hoursLater)
+check(k3.opens == 3, "CONTROL: without processStarted the same launch counts twice")
+
 // Each excluded state refuses at the 5th open, and the calm moment beside it asks.
 func atFifth() -> ReviewAskLogic { var x = ReviewAskLogic(); for _ in 1...5 { x.cameToFront(cold: true, now: t0) }; return x }
 let five = atFifth()

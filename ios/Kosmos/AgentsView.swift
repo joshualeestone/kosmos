@@ -268,9 +268,8 @@ struct AgentsView: View {
         .onChange(of: [openAgent != nil, shownList != nil]) { now in client.samplePage(open: now[0], list: now[1]) }
         .onAppear { client.samplePage(open: openAgent != nil, list: shownList != nil) }
         #endif
-        // kosmos#10691: the App Store rating ask waits for this list, calm (ReviewAsk.swift). The board failing to reach the
-        // computer is an error in this open, which then does not ask. A list marked not updating is not: every return
-        // marks it so until the next read (BoardClient.start sets fresh to false).
+        // kosmos#10691: the App Store rating ask waits for this list, calm (ReviewAsk.swift). A list marked not updating is
+        // not an error (ContentView watches the board's failures): every return marks it so until the next read.
         .onChange(of: reviewCalm) { calm in ReviewAsker.shared.listCalm(calm, ask: askForReview) }
         .onAppear { ReviewAsker.shared.listCalm(reviewCalm, ask: askForReview) }
         .onDisappear { ReviewAsker.shared.listCalm(false, ask: nil) }   // onChange may not run for a view going away
@@ -283,7 +282,6 @@ struct AgentsView: View {
             }
         }
         #endif
-        .onChange(of: boardFailed) { failed in if failed { ReviewAsker.shared.sawError() } }
         // No polling in the background: stop when the app leaves the screen, resume when it comes back.
         .onChange(of: scenePhase) { phase in
             guard visible else { return }
@@ -464,14 +462,6 @@ struct AgentsView: View {
         agentRequest = nil
         openAgent = client.agents.first(where: { $0.session == target.session })
             ?? Board.Agent(session: target.session, name: target.name, role: nil, state: "idle", task: nil, needsYou: false)
-    }
-
-    // kosmos#10691: the board could not reach the computer, or Kosmos+ or the computer refused it.
-    private var boardFailed: Bool {
-        switch client.phase {
-        case .unreachable, .kosmosPlusDown, .kosmosPlusRefused, .macRefused: return true
-        default: return false
-        }
     }
 
     private func askForReview() {
