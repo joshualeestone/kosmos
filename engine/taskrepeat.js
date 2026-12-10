@@ -461,6 +461,47 @@ function missedLine(t, now = Date.now(), downs = []) {
     : since + many + ' since then did not happen' + offWords + '.';
 }
 
+/* kosmos#10696 part 1: before a missed run is called missed, look for it. The latest post in the task's own project room
+   by one of its holders (an open part's agent) inside the missed run's window: from the slot's early window (a run that
+   early answers it, earlyWindowFor), never before the last recorded run or the rule itself, up to the next slot or now.
+   { id, at, from, file } (file: the post's first attached file's name, or null), or null. `rows` as messages.record()
+   gives them; a post the person deleted is not in them. Kosmos never records the run itself: the post may be about
+   something else, so the line asks. Pure. */
+function runPostFor(t, projectId, slot, rows, now = Date.now()) {
+  if (!t || !t.repeat || typeof projectId !== 'string' || !Number.isFinite(slot) || !Array.isArray(rows) || rows.length === 0) return null;
+  const who = new Set(require('./tasks').partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who));
+  if (who.size === 0) return null;
+  let from = slot - earlyWindowFor(t.repeat);
+  const lastRun = Date.parse(t.lastRunAt || '');
+  if (Number.isFinite(lastRun) && lastRun >= from) from = lastRun + 1;   // a post before the last run was that run's
+  const ruleAt = Date.parse(t.repeatSetAt || '');
+  if (Number.isFinite(ruleAt) && ruleAt > from) from = ruleAt;
+  const next = nextAfter(t.repeat, slot);
+  const to = Number.isFinite(next) ? Math.min(now, next) : now;
+  let best = null;
+  for (const r of rows) {
+    if (!r || r.kind !== 'post' || r.project !== projectId || !who.has(r.from) || typeof r.id !== 'string') continue;
+    const at = Date.parse(r.at);
+    if (!Number.isFinite(at) || at < from || at > to || (best && at < best.at)) continue;
+    const f = Array.isArray(r.attachments) && r.attachments[0] ? r.attachments[0] : r.attachment;
+    best = { id: r.id, at, from: r.from, file: f && typeof f.name === 'string' && f.name ? f.name : null };
+  }
+  return best;
+}
+
+/* kosmos#10696 part 1: the words that ask, for every line that would say a run was missed. `nameOf` names the poster. */
+function runPostWords(post, now = Date.now(), nameOf = (s) => s) {
+  if (!post) return '';
+  const name = require('./agentnudge').plainWords(nameOf(post.from), 60);
+  const file = post.file ? ' with the file ' + require('./agentnudge').plainWords(post.file, 80) : '';
+  return name + ' posted ' + post.id + file + ' in the room ' + whenWords(post.at, now) + ': was that the run?';
+}
+
+/* The room's posts for runPostFor, best effort: none when the log cannot be read (the line then says missed, as before). */
+function roomRows() {
+  try { const got = require('./messages').record(); return got && got.ok && Array.isArray(got.rows) ? got.rows : []; } catch { return []; }
+}
+
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
    task has no next run. */
@@ -481,6 +522,11 @@ function fieldsOf(t, now = Date.now()) {
   try { downs = require('./boardup').downs(now); } catch { downs = []; }   // slice B: best effort, a courtesy in the words
   const line = missedLine(t, now, downs);
   if (line) out.repeatMissedLine = line;
+  /* kosmos#10696 part 1: a holder's post inside the missed run's window, asked about beside the line. */
+  if (missed && typeof t.projectId === 'string') {
+    const post = runPostFor(t, t.projectId, missed.lastAt, roomRows(), now);
+    if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostWords: runPostWords(post, now) });
+  }
   return out;
 }
 
@@ -629,4 +675,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { runPostFor, runPostWords, roomRows, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
