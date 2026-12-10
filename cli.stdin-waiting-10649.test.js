@@ -55,9 +55,9 @@ function run(cli, args, { home, data }, stdin) {
     child.on('close', (code, signal) => {
       clearTimeout(killer); clearTimeout(lateTimer);
       try { child.stdin.destroy(); } catch {}
-      const ms = Date.now() - started;
-      if (typeof code !== 'number') { reject(new Error('no exit code (' + signal + ') after ' + ms + ' ms: it hung')); return; }
-      resolve({ code, out, err, both: out + err, ms, hintAt });
+      const res = { code, out, err, both: out + err, ms: Date.now() - started, hintAt };
+      if (typeof res.code !== 'number') { reject(new Error('no exit code (' + signal + ') after ' + res.ms + ' ms: it hung')); return; }
+      resolve(res);
     });
     child.stdin.on('error', () => {});
     if (typeof stdin === 'string') child.stdin.end(stdin);
