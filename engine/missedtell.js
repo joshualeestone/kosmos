@@ -35,8 +35,8 @@ function owed(projects, now = Date.now(), rows = undefined) {
   const tasks = require('./tasks');
   const out = [];
   /* kosmos#10696 part 1: the room's posts, read once and only when a miss is owed (`rows` given by a test). */
-  let room = Array.isArray(rows) ? rows : null;
-  const roomOf = () => { if (!room) room = taskrepeat.roomRows(); return room; };
+  /* Review 4: one project's posts, from the page's cache (taskrepeat.roomPostsOf: grouped once per change of the log). */
+  const roomOf = (projectId) => (Array.isArray(rows) ? rows : taskrepeat.roomPostsOf(projectId));
   for (const p of Array.isArray(projects) ? projects : []) {
     if (!p || p.archived === true || require('./projects').isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
@@ -64,7 +64,7 @@ function owed(projects, now = Date.now(), rows = undefined) {
         owners: [...new Set(tasks.partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who))], members: Array.isArray(p.agents) ? p.agents.slice() : [],
         quiet: t.missQuiet || null, lastRunAt: t.lastRunAt || null, repeatSetAt: t.repeatSetAt || null, repeatReviewerSetAt: t.repeatReviewerSetAt || null,
         ...(() => {   // kosmos#10696 part 1; review 3: and when a run must be recorded by to answer this slot
-          const post = taskrepeat.runPostFor(t, p.id, missed.lastAt, roomOf(), now);
+          const post = taskrepeat.runPostFor(t, p.id, missed.lastAt, roomOf(p.id), now);
           const by = post ? taskrepeat.recordBy(t.repeat, missed.lastAt, now) : null;
           return post ? { post, byWords: by !== null ? taskrepeat.whenWords(by, now) : '' } : {};
         })(),
@@ -80,15 +80,18 @@ function tellText(item, nameOf = (s) => s, now = Date.now()) {
   const owners = (item.owners || []).filter((s) => s !== item.reviewer).map((s) => plain(nameOf(s), 60)).filter(Boolean);
   const runs = item.count > 1 || item.more ? (item.more ? 'more than ' + item.count : item.count) + ' runs, the latest due ' + item.words : 'its run due ' + item.words;
   /* kosmos#10696 review 3: beside the question it says no run is recorded, never that the run was missed. */
-  return 'Kosmos: task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", ' + (item.post ? 'has no run recorded for ' : 'missed ') + runs + '. '
+  // Review 4: "for the one due X", as the holder's line and the page say it.
+  const notRecorded = item.count > 1 || item.more ? runs : 'the one due ' + item.words;
+  return 'Kosmos: task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", ' + (item.post ? 'has no run recorded for ' + notRecorded : 'missed ' + runs) + '. '
     + (self ? 'You run it and review its results' : 'You review its results') + (owners.length ? '; ' + owners.join(' and ') + (owners.length > 1 ? ' run it' : ' runs it') + (self ? ' too' : '') : '') + '. '
     /* kosmos#10696 part 1: a holder's post inside the run's window may have been the run: ask, do not assert. */
     /* Review 1: the reviewer who posted it records it; anyone else asks the poster, with the whole command. */
     + (item.post ? ((w) => w.charAt(0).toUpperCase() + w.slice(1))(taskrepeat.runPostWords(item.post, now, (s) => nameOf(s), item.reviewer))
-      + (item.post.from === item.reviewer ? ' If it was, record it with ' : ' If it was, ask them to record it with ')
-      + 'kosmos task ran ' + (/^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>') + ' ' + item.n
-      /* Review 3: a run recorded after this time answers the next slot instead (answeredSlot), so the time is given. */
-      + (item.byWords ? ' before ' + plain(item.byWords, 60) : '') + '; if not, ' : '')
+      + (item.post.from === item.reviewer ? ' If it was, record it' : ' If it was, ask them to record it')
+      /* Review 3: a run recorded after this time answers the next slot instead (answeredSlot), so the time is given;
+         review 4: before the command, so the command ends its sentence. */
+      + (item.byWords ? ' before ' + plain(item.byWords, 60) : '')
+      + ' with kosmos task ran ' + (/^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>') + ' ' + item.n + '. If not, ' : '')
     + (item.post ? 'check whether it ran and tell the person if something is wrong.' : 'Check whether it ran and tell the person if something is wrong.');
 }
 

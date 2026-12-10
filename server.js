@@ -34871,6 +34871,8 @@ function start(port = PORT) {
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
             DELIVERY: chat.DELIVERY,
+            // kosmos#10696 review 4: a holder's post is named as the missed-run tell names it (the roster's name).
+            nameOf: (sn) => { const c = Array.isArray(r) ? r.find((a) => a && a.sessionName === sn) : null; return (c && c.name) || sn; },
             log: (x) => process.stdout.write(`repeat-due tell: task #${x.task} (${x.project}) to ${x.holder} reached=${x.reached} delivery=${x.delivery} try ${x.tries}\n`),
           });
         } catch { /* best-effort, like the missed-run tell */ }
