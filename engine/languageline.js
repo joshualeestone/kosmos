@@ -14,7 +14,7 @@ const SOURCES = {
   'mac-languages': "this computer's language list (macOS)",
   'windows-languages': "this computer's language list (Windows)",
   override: 'the AGENT_WORKFORCE_PERSON_LOCALE setting',
-  fallback: "this computer's region setting, a fallback",
+  fallback: "this computer's locale setting, a fallback",
 };
 
 /* Where Automatic read its language: "this computer's language list (Windows)". */
@@ -31,11 +31,17 @@ function answer(status, json) {
   const a = json.automatic && typeof json.automatic === 'object' ? json.automatic : null;
   const sure = !!(a && a.sure === true && str(a.name));
   // personlanguage: a read that is not sure changes nothing, so no agent is moved to the fallback's language.
+  // personlanguage.tellAgent: a read that is not sure only ever takes out a language an earlier choice in Settings wrote.
   const notSure = 'Automatic could not be sure of this computer\'s language ('
     + (a && str(a.name) ? 'it found ' + str(a.name) + ' in ' + sourceWords(a) : 'it found nothing it could read')
-    + '), so nothing changes: each agent keeps the language it has.';
+    + '), so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English.';
   if (!json.ok) {
     return { lines: ['The language choice saved in Settings could not be read, so nothing changes: each agent keeps the language it has.'] };
+  }
+  // personlanguage.read: the AGENT_WORKFORCE_PERSON_LOCALE override comes before the choice in Settings, so it is the
+  // language every agent's block is written in, whatever the choice says.
+  if (sure && a.via === 'override') {
+    return { lines: ['Agents write to you in ' + str(a.name) + ', set by the AGENT_WORKFORCE_PERSON_LOCALE setting, which comes before the choice in Settings.'] };
   }
   if (json.choice === 'auto') {
     return { lines: [sure ? 'Agents write to you in ' + str(a.name) + '. Settings has Automatic, which read it from ' + sourceWords(a) + '.' : notSure] };

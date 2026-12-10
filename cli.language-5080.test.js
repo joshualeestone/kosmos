@@ -84,12 +84,16 @@ test('#5080 item 4: the words say the language, whether it was chosen or read, a
     ['Agents write to you in Spanish. Settings has Automatic, which read it from this computer\'s language list (macOS).']);
   // The fallback is never said as the agents' language: a read that is not sure changes nothing (personlanguage.read).
   const fb = answer(200, body('auto', { tag: 'en-US', name: 'English', sure: false, via: 'fallback' })).lines.join('\n');
-  assert.match(fb, /^Automatic could not be sure of this computer's language \(it found English in this computer's region setting, a fallback\), so nothing changes: each agent keeps the language it has\.$/);
+  assert.match(fb, /^Automatic could not be sure of this computer's language \(it found English in this computer's locale setting, a fallback\), so it changes nothing, except that a language an earlier choice in Settings gave an agent is taken out, and that agent writes in English\.$/);
   assert.doesNotMatch(fb, /Agents write to you in/, 'a fallback was said as the agents\' language');
   assert.deepEqual(answer(200, body('pt-BR', { tag: 'en-US', name: 'English', sure: true, via: 'mac-languages' })).lines,
     ['Agents write to you in Portuguese (Brazil), chosen in Settings.', 'Automatic would be English, from this computer\'s language list (macOS).']);
   assert.match(answer(200, body(null, null, false)).lines[0], /could not be read, so nothing changes/);
-  assert.match(answer(200, body('auto', { tag: 'en', name: 'English', sure: true, via: 'override' })).lines[0], /from the AGENT_WORKFORCE_PERSON_LOCALE setting\.$/);
+  // The override comes before the choice (personlanguage.read), so a chosen language is not said to be the agents'.
+  for (const choice of ['auto', 'pt-BR']) {
+    assert.deepEqual(answer(200, body(choice, { tag: 'es', name: 'Spanish', sure: true, via: 'override' })).lines,
+      ['Agents write to you in Spanish, set by the AGENT_WORKFORCE_PERSON_LOCALE setting, which comes before the choice in Settings.'], choice);
+  }
   assert.match(answer(200, body('auto', { tag: 'en', name: 'English', sure: true, via: 'something-new' })).lines[0], /from a source Kosmos did not name\.$/, 'an unknown source was printed raw');
   assert.match(answer(200, body('auto', { tag: 'en', name: 'Eng\nlish', sure: true, via: 'mac-languages' })).lines[0], /^Agents write to you in Eng lish\./, 'board text printed as an extra line');
   assert.equal(answer(500, { error: 'no' }).fail, 'Kosmos could not read the agents\' language just now: no. Try again in a minute.');
@@ -163,6 +167,10 @@ test('#5080 item 4: kosmos language (Windows CLI) prints the same words, with th
   assert.equal(h.sent[0].headers['x-kosmos-board-token'], 'board-tok');
   assert.ok(!('x-kosmos-agent-token' in h.sent[0].headers), 'the agent token was sent to a board-token route');
   assert.deepEqual(h.lines.out, answer(200, ROUTE).lines);
+  const help = winHarness(() => [200, ROUTE]);
+  assert.equal(await wincli.main(['language', '--help'], help.io), 0);
+  assert.match(help.lines.out.concat(help.lines.err).join('\n'), /^Usage: kosmos language /m);
+  assert.equal(help.sent.length, 0, '--help read the board');
   const bad = winHarness(() => [500, { error: 'that setting could not be read' }]);
   assert.equal(await wincli.main(['language'], bad.io), 1);
   assert.match(bad.lines.err.join('\n'), /Kosmos could not read the agents' language just now: that setting could not be read\./);
