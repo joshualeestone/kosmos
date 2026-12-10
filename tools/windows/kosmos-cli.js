@@ -281,6 +281,7 @@ const USAGE = {
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
   version: 'Usage: kosmos version   (also --version or -v: the version of this Kosmos and the build it was made from; sends nothing)',
   language: 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)',
+  images: 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)',   // kosmos#10695
   accounts: 'Usage: kosmos accounts   (the provider accounts this board has, and whether each is signed in, as Settings > AI Models shows it; most are checked when you ask, so not for a loop)',
   connect: 'Usage: kosmos connect <service>   (the token on stdin, never as an argument, e.g. printf \'%s\' "$TOKEN" | kosmos connect brave-search; kosmos connections lists the services)\n       (in PowerShell, text piped into kosmos does not reach it: run it from Git Bash)',
 };
@@ -4955,6 +4956,15 @@ async function verbStartCheck(ctx, args) {
   return 0;
 }
 
+/* kosmos#10695, as install/kosmos cmd_images: prints engine/imagesguide.js guideText, a local read (bare or --how). */
+async function verbImages(ctx, args) {
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--how')) { ctx.err('Usage: kosmos images --how'); return 2; }
+  let guide;
+  try { guide = ctx.engine('imagesguide').guideText(); } catch { ctx.err('Kosmos could not find its own runtime to print this.'); return 1; }
+  ctx.out(guide);
+  return 0;
+}
+
 /* #4451, as install/kosmos cmd_connections: what is connected, read CHEAPLY. The board answers from
    its disk (is a token stored?), never by checking with each service: GET /api/connections checks every
    service live and Brave, Exa, Tavily and Serper bill the person for each check. Board token only. */
@@ -5474,6 +5484,7 @@ const VERB_HANDLERS = {
   community: verbCommunity,   // kosmos#8735: --how, as install/kosmos; anything else not a subcommand is the usage
   connections: verbConnections,
   'start-check': verbStartCheck,   // kosmos#8865
+  images: verbImages,   // kosmos#10695
   accounts: verbAccounts,
   language: verbLanguage,
   connect: verbConnect,
@@ -5542,6 +5553,7 @@ const DESCRIBE = {
   community: 'post to or read the Kosmos+ community (--how: how to take part)',
   connections: 'list the outside services and which are connected (--how: how connecting one works)',
   'start-check': 'say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)',
+  images: 'how to make or change a picture with what is connected here (--how)',
   accounts: 'list the provider accounts and whether each is signed in',
   language: 'the language agents write to you in, and where Automatic read it',
   connect: 'connect an outside service with its token',

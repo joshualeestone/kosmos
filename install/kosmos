@@ -4539,6 +4539,19 @@ cmd_heavy() {
     });' "$pid" 2>/dev/null || { rc=$?; [ "$rc" -eq 10 ] && exit 10; token_refused_hint "$_tok" "$ans"; exit 1; }
 }
 
+# ---- kosmos images --how      (kosmos#10695)
+# Prints engine/imagesguide.js guideText: how an agent makes or changes a picture with what is already connected here. A
+# local read, like `kosmos connections --how`: no board needed. Bare, it prints the same (there is nothing else to show).
+cmd_images() {
+  case "$#:${1:-}" in 0:|1:--how) ;; *) say "Usage: kosmos images --how"; exit 2 ;; esac
+  local _gn _gm; _gn="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to print this."; exit 1; }
+  _gm="$(kosmos_engine_module imagesguide).js"   # requires nothing, so only this file can fail
+  [ -f "$_gm" ] || { say "Kosmos could not find its own runtime to print this."; exit 1; }
+  "$_gn" -e 'process.stdout.write(require(process.argv[1]).guideText() + "\n")' "$_gm" 2>/dev/null \
+    || { say "Kosmos could not find its own runtime to print this."; exit 1; }
+  exit 0
+}
+
 # ---- kosmos connections      (#4451)
 # What is connected in Settings > Connections, read CHEAPLY: the board answers from its disk (is a
 # token stored?), never by checking with each service. The page's own read checks every service
@@ -7422,6 +7435,7 @@ kosmos_command_list() {
   printf '  kosmos preview       draw one page of a PDF as a PNG on this computer and print its path, to look at a design yourself\n'
   printf '  kosmos connections   list the outside services and which are connected (--how: how connecting one works)\n'
   printf '  kosmos start-check   say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)\n'
+  printf '  kosmos images        how to make or change a picture with what is connected here (--how)\n'
   printf '  kosmos accounts      list the provider accounts and whether each is signed in\n'
   printf '  kosmos language      the language agents write to you in, and where Automatic read it\n'
   printf '  kosmos whats-new     what changed in each version, and which fixes need your agents restarted\n'
@@ -7506,6 +7520,9 @@ if [ "$_kosmos_help" = 1 ]; then
     file-notices)
       # kosmos#7989: not with the read-only group either. Run bare, it takes (clears) your notices.
       printf 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first, or the latest, seen changing; run by hand, this clears them; Kosmos'"'"'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos'"'"'s own hook runs; --ack-file: where it keeps the ids it was handed)\n'
+      exit 0 ;;
+    images)
+      printf '%s\n' 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)'
       exit 0 ;;
     attachments)
       # kosmos#9836: it reads the board and changes nothing, but it takes no argument, so --help says it here.
@@ -11026,6 +11043,7 @@ case "${1:-}" in
   file-notices) shift; cmd_file_notices "$@" ;;
   away) shift; cmd_away "$@" ;;
   connections) shift; _how_hint connections "$@"; cmd_connections "$@" ;;
+  images) shift; cmd_images "$@" ;;   # kosmos#10695
   accounts) cmd_accounts ;;
   language) cmd_language ;;   # kosmos#5080 item 4
   start-check) shift; cmd_start_check "$@" ;;   # kosmos#8865
