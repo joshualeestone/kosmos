@@ -125,3 +125,14 @@ test('kosmos#10082: the switch caption says why while the hold lasts, and nothin
     assert.equal(update.autoHeldHere(), null, 'CONTROL: no record, no caption');
   } finally { clear(); }
 });
+
+test('kosmos#10082: a record naming a folder deep inside the refused copy holds too (the permissions-derived case)', async () => {
+  try {
+    const b = boardLife((root) => {
+      fs.mkdirSync(path.join(root, 'app', 'Kosmos.app', 'Contents', 'MacOS'), { recursive: true });
+      return `why=appmanagement\nat=${path.join(root, 'app', 'Kosmos.app', 'Contents', 'MacOS')}\nts=${stampNow()}\n`;
+    });
+    await update.refresh();
+    assert.equal(b.children.length, 0, 'a deep stuck path released the hold');
+  } finally { clear(); }
+});

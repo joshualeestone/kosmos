@@ -57,3 +57,17 @@ Fresh reviewer (opus). No blockers; five SHOULD-FIX, three NITs.
 
 Validation: 4455 test 89 of 89; iPhone updates 136 of 136 and run.sh 3135 of 3135; node 333 pass, 0 fail, 5 skip over
 every engine/update* file, the 10026, 6149, 6533, win32-settle, iOS routes and parity files, and the tree guards.
+
+#### Iteration 2
+
+Fresh reviewer (sonnet). No blockers, no SHOULD-FIX. Converged.
+
+- [NIT] The write probe's removal is best-effort: an installer killed between create and remove leaves a file in the
+  bundle. Kept: a swap that goes through replaces the whole bundle, and a mktemp elsewhere would not test the bundle.
+- [NIT] A marked bundle this account owns, stuck for another reason (a read-only volume), is named appmanagement.
+  Kept: a permissions failure inside an owned bundle is almost always App Management; the hold ends with a reinstall.
+- [NIT] Held on purpose: a replacement that keeps the old birth time (a restore), and a clock stepped back after the
+  refusal. Both keep automatic updates off only; the Update button is not held.
+- [NIT] The caption shows with the switch off too. Kept: the sentence is still true then.
+- [NIT] Coverage: ADDED an engine test where the record names a folder deep inside the bundle (holds). The 1 s
+  boundary and a bundle with no Contents are not tested (the code skips the probe there).
