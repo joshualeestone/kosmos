@@ -93,13 +93,14 @@ verdict() { VERDICT=1; echo "$1"; }
 # kosmos#10628: while the gates run, this machine's queue holds ordinary runs behind "promote <V>" (queued-heavy.sh
 # --announce). Ended when the gates return, and from the EXIT trap on any other way out; at most once. In the trap
 # its lines go to stderr, so a verdict already printed stays the last line on stdout. An INT, TERM or HUP while the gates
-# run is passed on to promote-channel.sh and waited for (review 6). Not covered (review 7): promote-channel.sh traps no
+# run is waited for; a TERM or HUP is passed on to promote-channel.sh first (an INT is not: a terminal Ctrl-C already
+# reaches the whole process group, and a second one could cut its cleanup short). Not covered: promote-channel.sh traps no
 # TERM or HUP, so a passed-on TERM ends it at once while a gate it runs in the foreground may run on; the hold then ends
 # under that gate (the agent-spawn gate still holds the machine claim; the others do not). A terminal Ctrl-C reaches
 # the whole process group, gates included.
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
-# Review 2-5: a file per version that says THIS wrapper made that announcement ("<epoch> <wrapper pid> [<gates pid>]"),
+# A file per version that says THIS wrapper made that announcement ("<epoch> <wrapper pid> [<gates pid>]"),
 # so a later run after a kill -9 or a reboot recognises its own leftover (and ends it) instead of reading it as a
 # person's. A leftover was last renewed less than 50 min ago (the announcement's own life, so it has not lapsed) and
 # neither its wrapper nor its gates (promote-channel.sh, which a kill -9 of the wrapper alone leaves running) is
@@ -263,7 +264,7 @@ else
   _restore=(); command -v perl >/dev/null 2>&1 && _restore=(perl -e '$SIG{INT}="DEFAULT"; $SIG{QUIT}="DEFAULT"; exec @ARGV or exit 127' --)
   # The traps first, so a signal between the start and the traps cannot skip the pass-on (an empty GPID is harmless).
   GPID=""
-  pass_on() { [ -z "$GPID" ] || { kill -"$1" "$GPID" 2>/dev/null; wait "$GPID" 2>/dev/null; }; exit "$2"; }
+  pass_on() { [ -z "$GPID" ] || { [ "$1" = INT ] || kill -"$1" "$GPID" 2>/dev/null; wait "$GPID" 2>/dev/null; }; exit "$2"; }
   trap 'pass_on INT 130' INT; trap 'pass_on TERM 143' TERM; trap 'pass_on HUP 129' HUP
   ${_restore[@]+"${_restore[@]}"} "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1 &   # bash 3.2: an empty array under set -u
   GPID=$!
