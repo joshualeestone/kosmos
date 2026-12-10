@@ -49813,7 +49813,8 @@ async function sendTalk(text, attachment) {
   }
   if (!CURRENT) return;
   /* kosmos#10648: "/giphy <words>" opens the private preview instead of sending; its Send comes back here with the GIF. */
-  if (!attachment && gifIntercept('talk:' + CURRENT.sessionName, document.getElementById('d-say'), 'agent', CURRENT.sessionName,
+  // Only text the person typed in the box: a retry or a quick reply passing its own text is never taken for the command.
+  if (!attachment && document.getElementById('d-say').value.trim() === String(text).trim() && gifIntercept('talk:' + CURRENT.sessionName, document.getElementById('d-say'), 'agent', CURRENT.sessionName,
     text, document.getElementById('d-say-msg'), (id, line) => sendTalk(line, id),
     () => TALK_SENDING || DM_CHOICE_INFLIGHT.has(CURRENT && CURRENT.sessionName),
     () => (CURRENT ? 'talk:' + CURRENT.sessionName : ''))) return;
@@ -90256,7 +90257,8 @@ async function pjPostSend(attachment) {
          once; its success path clears the box only when it still holds exactly the sent line, which it then does not. */
       const typed = input.value;
       input.value = line; pjPostSend(id);
-      if (typed.trim()) { input.value = typed; pjGrowComposer(input); }
+      // Whether it went or stopped before taking the box, the box holds the person's own words again, never the line.
+      if (input.value === line || typed.trim()) { input.value = typed; pjGrowComposer(input); }
     }, () => PJ_POSTING, () => (PJ_CURRENT ? 'room:' + PJ_CURRENT : ''))) return;
   }
   /* Files with no words go as their names (the card hides the duplicate).
