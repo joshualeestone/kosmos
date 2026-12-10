@@ -49,6 +49,15 @@ function guideText() {
     'posted. Any other status but 0, a 3 included, can come from the claim or from the',
     'post after it, so read what it printed: if it says the claim is yours, run',
     '`kosmos room` before saying anything again.',
+    // kosmos#10651: the person sent several requests in a row, and each took its own claim and its own reply.
+    '',
+    'When the person sends several requests in a row, claim them in one command:',
+    '`kosmos claim <project> m12,m13,m14` (ids with commas and no spaces, up to 20). Each is claimed',
+    'in turn and its lines are marked with its id; one that is someone else\'s does not stop the others.',
+    'Answer them in one post with `kosmos post --in-reply-to m12,m13,m14 <project>`, so each shows',
+    'as answered. With `--say` every post is claimed first, and what you will say is posted once, only',
+    'if at least one is yours. The exit status is 0 when every post is yours, 4 when the only ones',
+    'not claimed are someone else\'s, otherwise as for one post.',
   ].join('\n');
 }
 

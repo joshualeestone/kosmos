@@ -124,7 +124,7 @@ const USAGE = {
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
   post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
-  claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
+  claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; several post ids, like m12,m13,m14, claim each in turn; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
   report: 'Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--held] [--auto] [what you want to say about it]\n  kosmos report show     (what the board has for you now; kosmos report status is the same)\n  kosmos report clear [why]    (take your needs_you or blocked off the board: the same as reporting working; over a question, your why stays in your chat with the person)\n  --until 2026-10-30 (or 2026-10-30T15:00Z): no stale reminder before then (a date runs to its end, UTC).\n  --until in words ("the owner says"): no stale reminder at all. Anything else with a number in it: as if no --until.\n  --held (needs_you only): the person asked you to hold questions until they are back. Nothing buzzes; you are told when they next message you directly.\n  --again (needs_you or blocked only): after a restart, bring back the wait you reported before it, exactly as you said it (held as before), without retyping it.',
   whoami: 'Usage: kosmos whoami   (asks the board which agent you are and which account you are on)',
@@ -5247,17 +5247,49 @@ async function verbClaim(ctx, args) {
     if (!/\S/.test(sayText)) { ctx.err(SAY_NONE); return 2; }
   }
   const nothingPosted = saying ? ' Nothing was posted.' : '';
-  const postSaid = () => {
+  const postSaid = (named = of) => {
     const c = Object.create(ctx);
     c.psPipeline = false;
     c.readStdin = async () => ({ text: sayText, ended: true, overflow: false });
     /* A post that fails after the claim was won leaves the claim held: say so, so it is not taken for a refused claim. */
     return verbPost(c, ['--send-anyway', '--stdin', project]).then((code) => {   // kosmos#10149: the claim is won; what it says goes with it
       /* As install/kosmos: any failure leaves the claim held and the post may still have arrived, so look first. */
-      if (code) ctx.err('The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim ' + project + ' ' + of + ' --release gives the claim back).');
+      if (code) ctx.err('The claim is still yours, and that post may or may not be in the room: run kosmos room before saying anything again (kosmos claim ' + project + ' ' + named + ' --release gives the claim back).');
       return code;
     });
   };
+  /* kosmos#10651, as install/kosmos _claim_many: several posts at once (m12,m13,m14) go one by one through this same
+     one-post path, each line marked with its id; one refused post never stops the others. Exit 0 when every post went
+     as asked, 4 when the only refusals are posts that are someone else's, otherwise the first other failure's. Under
+     --say the posts are claimed first and what you will say goes to the room once, only if at least one is yours. */
+  if (of.includes(',')) {
+    const BAD = 'Several posts are written as their ids with commas and no spaces, like m12,m13,m14. Nothing was claimed.';
+    const ids = [];
+    for (const id of of.split(',')) {
+      if (!/^m[0-9]+$/.test(id)) { ctx.err(BAD); return 2; }
+      if (!ids.includes(id)) ids.push(id);
+    }
+    if (ids.length > 20) { ctx.err('That is more than 20 posts. Claim at most 20 at a time (a reply can answer 20). Nothing was claimed.'); return 2; }
+    const won = [], not = [];
+    let theirs = 0, worst = 0;
+    for (const id of ids) {
+      const c = Object.create(ctx);
+      const mark = (say) => (text) => { for (const line of String(text).split('\n')) { const t = line.replace(/^\s+/, ''); if (t) say('[' + id + '] ' + t); } };
+      c.out = mark((t) => ctx.out(t));
+      c.err = mark((t) => ctx.err(t));
+      const code = await verbClaim(c, [project, id].concat(status ? ['--status'] : release ? ['--release'] : []));
+      if (code === 0) won.push(id);
+      else { not.push(id); if (code === 4) theirs++; else if (!worst) worst = code; }
+    }
+    if (status || release) return worst;
+    if (won.length && won.length < ids.length) ctx.out('Yours: ' + won.join(',') + '. Not claimed: ' + not.join(',') + '.');
+    if (saying) {
+      if (!won.length) ctx.out('None of those posts is yours, so nothing was posted.');
+      else { const code = await postSaid(won.join(',')); if (code) return code; }
+    } else if (won.length > 1) ctx.out('To answer them in one post, so each shows as answered: kosmos post --in-reply-to ' + won.join(',') + ' ' + project + ' <your answer>');
+    if (worst) return worst;
+    return theirs ? 4 : 0;
+  }
   const r = await ctx.call('POST', '/api/react', { project, of, claim: status ? 'status' : release ? 'release' : 'claim', from_pane: '' }, status ? { read: true } : undefined);
   if (!r.reached && status) { if (r.timedOut) { ctx.err('Kosmos was slow to answer and we stopped waiting, so we could not tell who holds that post. Nothing was claimed; run the same command again.'); return 1; } return ctx.unreachable('tell who holds that post'); }
   if (!r.reached && r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting.' + nothingPosted + ' Run the same command again: it is safe, and it says whether the claim is yours.');
