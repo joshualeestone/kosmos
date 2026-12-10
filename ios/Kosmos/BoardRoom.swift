@@ -480,7 +480,7 @@ extension Board {
     // review 1 and 4 found the two orders disagree ("...:00Z" sorts after "...:00.300Z"; another zone suffix), and only
     // the computer's own order says which side of the edge a row is on.
     // Kept: a row whose time sorts at or before the page's oldest (an earlier page, or a row sharing the edge's time,
-    // which can fall either side); a row with no stored time (the computer sorts it first, so never past the edge); and
+    // which can fall either side; a Kosmos line whose key moved there stays beside its new copy, as on main); a row with no stored time (the computer sorts it first, so never past the edge); and
     // every row when a paged page carries no timed row. An empty page at the live start is an empty room: every timed
     // row goes. `unread` (ok:false) is kept out too, as a defence only: the paged route answers an unreadable log with a
     // 503 (roomFailed), so such a page does not reach a refresh today. A send on its way or failed is never in these
@@ -490,7 +490,8 @@ extension Board {
         let carried = Set(page.rows.map(\.id))
         var edge: String? = nil   // rows sorting after this are the page's to carry; nil: all of them
         if page.olderCount > 0 {
-            guard let oldest = page.rows.compactMap({ $0.atRaw }).filter({ !$0.isEmpty }).min() else { return shown }
+            // The page arrives in the computer's order, so its first timed row is the edge by that order itself.
+            guard let oldest = page.rows.first(where: { !($0.atRaw ?? "").isEmpty })?.atRaw else { return shown }
             edge = oldest
         }
         return shown.filter { r in
