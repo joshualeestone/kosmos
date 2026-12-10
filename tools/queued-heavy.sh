@@ -77,6 +77,8 @@ else
   shopt -s execfail   # review 5: without it a failed exec ends this shell at once (126) and the line below never runs
   # Review 7: a script fed on stdin has no file to restart from; the exec below would then run nothing.
   [ -f "${BASH_SOURCE[0]:-}" ] || { rm -f "$_qh_af"; echo "QUEUED-HEAVY: run it as a file (bash tools/queued-heavy.sh), not on stdin" >&2; exit 3; }
+  # #10676: the installed copy can be replaced between the args file being written and this exec, so the copy that
+  # reads it may be a newer one: keep the --queued-args file format readable across versions.
   exec /bin/bash "${BASH_SOURCE[0]}" --queued-args "$_qh_af"
   _qh_rc=$?; rm -f "$_qh_af"   # by hand: bash clears the traps while it tries the exec (measured)
   echo "QUEUED-HEAVY: could not restart itself ($_qh_rc)" >&2; exit 3
@@ -654,9 +656,12 @@ _qh_self_update() {
   # For the same pair of versions the history answer cannot change (main's copy is the same blob), so a refusal for it
   # is kept in the stamp and the history walk is not repeated on every join.
   [ "$(cat "$said" 2>/dev/null)" = "$ib $mb history" ] && hist=cached
-  # shellcheck disable=SC2086 # the list is split into paths on purpose
+  # The queue files are this copy's list AND the new copy's (read from its blob): a newer copy may load a lib file this
+  # one does not know, and it must not be installed beside a lib that lacks origin/main's version of it.
+  local qf; qf="$($g cat-file blob "$mb" 2>/dev/null | sed -n 's/^QH_QUEUE_FILES="\(.*\)"$/\1/p' | head -1)"
+  # shellcheck disable=SC2086 # the lists are split into paths on purpose
   if [ -e "$inst.hold" ]; then why="$inst.hold exists"
-  elif ! $g diff --quiet "$main" -- $QH_QUEUE_FILES >/dev/null 2>&1; then
+  elif ! $g diff --quiet "$main" -- $QH_QUEUE_FILES $qf >/dev/null 2>&1; then
     why="its lib $LIB_CHECKOUT does not have origin/main's queue files"
   elif [ -L "$inst" ]; then why="it is a link"
   elif [ -n "$hist" ] || ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
@@ -687,7 +692,7 @@ _qh_self_update() {
   # Every join tries again; only the line is limited, to once per 10 min for the same pair of versions.
   if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb${hist:+ history}" ]; then
     said_t="$(perl -e 'print time - (stat shift)[9]' "$said" 2>/dev/null)"
-    [ -n "$said_t" ] && [ "$said_t" -lt 600 ] && return 0
+    [ -n "$said_t" ] && [ "$said_t" -ge 0 ] && [ "$said_t" -lt 600 ] && return 0   # a stamp from the future is ignored
   fi
   printf '%s\n' "$ib $mb${hist:+ history}" > "$said" 2>/dev/null
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst DIFFERS from origin/main ${main:0:9}; not updated ($why) (#10676)"
