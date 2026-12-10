@@ -25,9 +25,10 @@ object LinkPreview {
 
     private val HTTP = Regex("^https?://")   // case-sensitive, as the iPhone's
     private val AUTHORITY = Regex("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)")
-    /** RFC 3986's unreserved and reserved characters, and % for an escape. */
+    /** RFC 3986's unreserved and reserved characters, % for an escape, and | (the board's WHATWG-normalised addresses
+     *  leave it as typed, so `?tags=a|b` would otherwise lose its card; iteration 4 review). */
     private val URL_CHARS: Set<Char> =
-        (('A'..'Z') + ('a'..'z') + ('0'..'9') + "-._~:/?#[]@!$&'()*+,;=%".toList()).toSet()
+        (('A'..'Z') + ('a'..'z') + ('0'..'9') + "-._~:/?#[]@!$&'()*+,;=%|".toList()).toSet()
 
     /** parseLinkPreview: an http(s) address with a host; at least a title, words or a picture; the title falls back to
      *  the address and the site to its host (with its port); the words capped as the iPhone caps them. */
@@ -47,7 +48,7 @@ object LinkPreview {
         }
         val title = words("title", 300)
         val description = words("description", 500)
-        val image = (o["image"] as? String)?.takeIf { it.startsWith(imagePrefix) && ChatFiles.isBoardPath(it) }
+        val image = (o["image"] as? String)?.takeIf { isImagePath(it) }
         if (title == null && description == null && image == null) return null
         return Preview(url = s, site = words("site", 120) ?: host, title = title ?: s, description = description, image = image)
     }
@@ -111,19 +112,28 @@ object LinkPreview {
         return head + ". " + (if (words.codePointCount(0, words.length) > 160) capped(words, 160) + "…" else words)
     }
 
+    /** The Mac's picture route with one address after it, as server.js writes it (encodeURIComponent, which leaves
+     *  only letters, digits, %, and - _ . ! ~ * ' ( ) as they are). ".." is allowed there: a dot pair inside the
+     *  encoded address (photo..large.jpg) is part of a query, which no path resolution touches (iteration 2 review). */
+    fun isImagePath(path: String): Boolean {
+        if (!path.startsWith(imagePrefix)) return false
+        val v = path.removePrefix(imagePrefix)
+        return v.isNotEmpty() && v.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "%-_.!~*'()" }
+    }
+
     /** The picture's request: a GET through the chat's or room's own session, only for the unfurl route on an https Mac
      *  (ChatFiles.attachmentRequest's rules for the session cookie). Null also with no session yet, which is worth asking
      *  again later ([noSessionYet]); the other nulls never change. */
     fun imageRequest(mac: String, path: String, cookie: String?): BoardRequest? {
         if (!mac.lowercase(Locale.ROOT).startsWith("https://")) return null
-        if (!path.startsWith(imagePrefix) || !ChatFiles.isBoardPath(path)) return null
+        if (!isImagePath(path)) return null
         return Board.macRequest(mac, "GET", path.removePrefix("/"), cookie, accept = "image/*")
     }
 
     /** Whether a null [imageRequest] was only for want of a session (a cookie not read yet): asked again later, as the
      *  iPhone asks again when its request cannot be made. */
     fun noSessionYet(mac: String, path: String, cookie: String?): Boolean =
-        cookie.isNullOrEmpty() && mac.lowercase(Locale.ROOT).startsWith("https://") && path.startsWith(imagePrefix) && ChatFiles.isBoardPath(path)
+        cookie.isNullOrEmpty() && mac.lowercase(Locale.ROOT).startsWith("https://") && isImagePath(path)
 
     /** The longest side a picture is decoded at (the card's width at a phone's highest density). */
     const val pictureMaxSidePx = 900

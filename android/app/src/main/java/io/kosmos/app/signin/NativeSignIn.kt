@@ -91,7 +91,14 @@ object NativeSignIn {
      * The screen to show next, the one line of error to show with it (null when there is none), and [company], a
      * company's own sign-in page to open now in a Custom Tab (start said the company requires it).
      */
-    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null, val forgetKey: Boolean = false)
+    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null, val forgetKey: Boolean = false,
+                       /** Seconds before a send may be tried again (a 429's retry_after_secs), and a line to say with it
+                        *  ("Sent again."): carried here so the screen showing when the answer lands sets them, not the
+                        *  one that asked (SignInFlight, iteration 3 review). */
+                       val cooldown: Int? = null, val notice: String? = null,
+                       /** The review sign-in's effects on the screen showing when it lands (iteration 6 review): the
+                        *  typed password cleared, the review door closed. [clearCode] empties the code field. */
+                       val clearPassword: Boolean = false, val reviewClosed: Boolean = false, val clearCode: Boolean = false)
 
     /** SignInHttp's status for a request sent whose answer did not come in time (mirrored here, which is JVM-pure). */
     const val TIMED_OUT = -2
@@ -202,6 +209,7 @@ object NativeSignIn {
      */
     fun afterCompanyVerify(status: Int, body: Map<String, Any?>?, email: String, grant: String): Outcome {
         if (status < 0) return Outcome(Screen.Email, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(Screen.Email, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() } ?: termsVersion
@@ -216,6 +224,7 @@ object NativeSignIn {
      */
     fun afterTermsVerify(status: Int, body: Map<String, Any?>?, at: Screen.CompanyTerms): Outcome {
         if (status < 0) return Outcome(at, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() }
@@ -276,8 +285,15 @@ object NativeSignIn {
     }
 
     /** What verify said, mapped to the next screen. */
+    /** An answer from something other than Kosmos+'s own refusal: a 5xx, a 429 or a redirect with no reason in it (a
+     *  proxy's page). The code was not judged, so the step stays and says Kosmos+ could not be reached, never that the
+     *  code was wrong (iteration 4 review). */
+    fun notJudged(status: Int, body: Map<String, Any?>?): Boolean =
+        (status >= 500 || status == 429 || status in 300..399) && (body?.get("error") as? String).isNullOrEmpty()
+
     fun afterVerify(status: Int, body: Map<String, Any?>?, email: String): Outcome {
         if (status < 0) return Outcome(Screen.Code(email), noAnswer(status))
+        if (notJudged(status, body)) return Outcome(Screen.Code(email), unreachable)
         return fromAnswer(SignIn.answer(status, body), email)
     }
 
@@ -287,6 +303,7 @@ object NativeSignIn {
      */
     fun afterSecond(status: Int, body: Map<String, Any?>?, at: Screen.Second): Outcome {
         if (status < 0) return Outcome(at, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) return Outcome(at, answer.message ?: wrongSecond)
         return fromAnswer(answer, at.email, oneTap = oneTapAllow(at.kind))
@@ -325,6 +342,7 @@ object NativeSignIn {
      */
     fun afterConfirm(status: Int, body: Map<String, Any?>?, at: Screen, email: String): Outcome {
         if (status < 0) return Outcome(at, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) {
             if (SignIn.startsOver(answer.message)) return Outcome(Screen.Email, answer.message)
@@ -398,6 +416,11 @@ object NativeSignIn {
     /** The watch's [outcome] while the list holds it: an allow or a no is the list's to show; anything else applies. */
     fun watchApplies(outcome: Outcome, held: Boolean): Boolean =
         !(held && (outcome.screen is Screen.Done || outcome.screen is Screen.Denied))
+
+    /** A poll that says the same step, with no line and nothing else to do: the screen keeps its own state. */
+    fun pollChangesNothing(outcome: Outcome, shown: Screen): Boolean =
+        outcome.screen == shown && outcome.error == null && outcome.company == null && !outcome.forgetKey &&
+            outcome.cooldown == null && outcome.notice == null && !outcome.clearPassword && !outcome.clearCode && !outcome.reviewClosed
 
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */
     fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean): Outcome = when (read) {

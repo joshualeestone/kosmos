@@ -99,7 +99,42 @@ object ChatPollers {
     fun clear() {
         scopes.values.forEach { it.cancel() }
         scopes.clear(); pollers.clear()
+        ChatOpeners.clear()
+        io.kosmos.app.board.ChatMarkdown.forget()
     }
+}
+
+/** A chat's file opener and its scope, kept across a recreation of the activity and ended when the chat closes, another
+ *  chat takes its place, or the account changes ([ChatPollers.clear]). Keyed by the poller itself, as [ChatPollers]
+ *  scopes. Main thread only. */
+internal object ChatOpeners {
+    class Kept(val scope: kotlinx.coroutines.CoroutineScope) {
+        /** The composition on screen sets this; a composition that left sets false until the next one sets it again. */
+        @Volatile var foreground: () -> Boolean = { false }
+        lateinit var opener: ChatFileOpener
+    }
+    private val kept = java.util.IdentityHashMap<ChatPoller, Pair<String, Kept>>()
+    fun get(poller: ChatPoller, mac: String, make: (kotlinx.coroutines.CoroutineScope, () -> Boolean) -> ChatFileOpener): Kept {
+        kept[poller]?.let { (m, k) -> if (m == mac && k.scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) return k }
+        drop(poller, null)
+        val k = Kept(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate))
+        k.opener = make(k.scope) { k.foreground() }
+        kept[poller] = mac to k
+        return k
+    }
+    /** Ends [poller]'s opener (for [mac] only, when given): its fetch stops and nothing is handed over. */
+    fun drop(poller: ChatPoller, mac: String?) {
+        val (m, k) = kept[poller] ?: return
+        if (mac != null && m != mac) return
+        k.scope.cancel(); kept.remove(poller)
+    }
+    fun clear() { kept.values.forEach { it.second.scope.cancel() }; kept.clear() }
+}
+
+private tailrec fun android.content.Context.findHostActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }
 
 private fun makeChatPoller(mac: String, session: String): ChatPoller {
@@ -197,20 +232,33 @@ fun ChatHost(
     // kosmos#8046 slice E1: a file card's tap, in this open chat's own scope (closing the chat stops a fetch, so nothing is
     // handed over after the person left), and only while the chat's account is still the one signed in.
     val context = LocalContext.current.applicationContext
+    val activity = LocalContext.current.findHostActivity()
     // Its own scope per chat, ended when the chat closes or another agent's chat takes its place, so a fetch
-    // for one chat is never handed over in the next.
+    // for one chat is never handed over in the next. A recreation (rotation, a dark-mode switch) is not a close: the
+    // opener and its scope are kept across it (ChatOpeners), so a file on its way still opens (shell-to-main review).
+    val kept = remember(poller, mac) {
+        ChatOpeners.get(poller, mac) { scope, isForeground ->
+            ChatFileOpener(
+                context, mac,
+                // Only the blocking cookie read is in the try, so cancellation is never what it catches.
+                cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
+                scope = scope,
+                stillCurrent = { ChatPollers.scope(poller).coroutineContext[kotlinx.coroutines.Job]?.isActive != false },
+                foreground = isForeground,
+            )
+        }
+    }
+    // The kept opener asks this composition's lifecycle (the activity on screen now, never one a rotation replaced).
+    kept.foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+    DisposableEffect(kept) {
+        onDispose {
+            kept.foreground = { false }
+            if (activity?.isChangingConfigurations != true) ChatOpeners.drop(poller, mac)
+        }
+    }
+    val files = kept.opener
     val openScope = remember(poller, mac) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate) }
     DisposableEffect(openScope) { onDispose { openScope.cancel() } }
-    val files = remember(poller, mac) {
-        ChatFileOpener(
-            context, mac,
-            // Only the blocking cookie read is in the try, so cancellation is never what it catches.
-            cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
-            scope = openScope,
-            stillCurrent = { ChatPollers.scope(poller).coroutineContext[kotlinx.coroutines.Job]?.isActive != false },
-            foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
-        )
-    }
     // kosmos#8046 (audit item 1): the link preview cards' pictures, in the same scope (they go when the chat closes, as
     // the iPhone's releasePreviewImages), dropped on a low-memory signal (its memory warning).
     val previews = remember(poller, mac) {

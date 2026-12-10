@@ -5,10 +5,17 @@ unset KOSMOS_AGENT_TOKEN
 echo "AT $(git rev-parse --short=10 HEAD) dirty=$(git status --porcelain | grep -v '^?? .kotlin' | wc -l | tr -d ' ')"
 SDK=/opt/homebrew/share/android-commandlinetools
 OUT=${1:?usage: run.sh <output folder for the shots and dumps>}
-mkdir -p "$OUT"; rm -f "$OUT/wrong" "$OUT"/*.xml(N) "$OUT"/*.png(N) "$OUT"/*.raw(N)   # never read an earlier run's dump
+mkdir -p "$OUT"
+# Never read an earlier run's dump. find, not a zsh (N) glob, so the pre-PR check that parses every script with bash
+# can read this one too.
+find "$OUT" -maxdepth 1 -type f \( -name wrong -o -name '*.xml' -o -name '*.png' -o -name '*.raw' \) -delete
 APK=app/build/outputs/apk/debug/app-debug.apk
 ADB=($SDK/platform-tools/adb -s emulator-5590)
 FIX=io.kosmos.app/io.kosmos.app.chat.ChatFixtureActivity
+# Port 5590 may already be another agent's emulator: never install into, drive or kill one this script did not start.
+if $SDK/platform-tools/adb -s emulator-5590 get-state >/dev/null 2>&1 || lsof -nP -iTCP:5590 -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "emulator-5590 is already in use: not starting (it is not this script's to drive or kill)"; exit 1
+fi
 $SDK/emulator/emulator -avd moto-g-play-2024-api35 -port 5590 -read-only -no-window -no-audio -no-snapshot-save > $OUT/emu.log 2>&1 &
 EPID=$!
 echo "emulator pid $EPID"
@@ -127,7 +134,7 @@ bounds=lambda n: re.search(r'bounds="([^"]+)"',n).group(1)
 ns=[n for n in nodes if 'Table: Day' in html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1))]
 press=[bounds(n) for n in nodes if 'long-clickable="true"' in n]
 on_box = len(ns)==1 and ('long-clickable="true"' in ns[0] or bounds(ns[0]) in press)
-# And it says who first, as its kept row will (Chat.pendingSpoken, Kano's #10578): "You: The rooms: ...".
+# And it says who first, as its kept row will (Chat.pendingSpoken, #10578): "You: The rooms: ...".
 said = html.unescape(re.search(r'content-desc="([^"]*)"',ns[0]).group(1)) if ns else ''
 ok = on_box and said.startswith('You')
 print("  nodes saying the sending table: %d, on the long-pressable Box %s, first words %r (expect 1, True, 'You')%s" % (len(ns), on_box, said[:20], "" if ok else "  WRONG"))

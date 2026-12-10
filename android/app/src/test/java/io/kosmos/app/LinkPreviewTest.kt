@@ -54,7 +54,13 @@ class LinkPreviewTest {
         assertEquals(pic, img(pic))
         assertNull(img("https://example.com/hero.jpg"))   // the site itself: never
         assertNull(img("/api/attachment/0123456789abcdef01234567"))   // another board route
-        assertNull(img("/api/unfurl/image?url=../../secret"))   // not a board path
+        assertNull(img("/api/unfurl/image?url=../../secret"))   // a raw slash: not one encoded address
+        assertNull(img("/api/unfurl/image?url="))   // no address
+        assertNull(img("/api/unfurl/image?url=https://a.example/x.jpg"))   // not encoded
+        // An encoded address with a dot pair in its name keeps its picture (encodeURIComponent leaves dots).
+        val dots = "/api/unfurl/image?url=https%3A%2F%2Fa.example%2Fphoto..large.jpg"
+        assertEquals(dots, img(dots))
+        assertEquals(true, LinkPreview.imageRequest("https://m.kosmosplus.com", dots, "tok") != null)
     }
 
     @Test fun wordsAreTrimmedAndCapped() {
@@ -71,6 +77,11 @@ class LinkPreviewTest {
     @Test fun notAMapIsNoPreview() {
         assertNull(LinkPreview.parse(null))
         assertNull(LinkPreview.parse("https://example.com/"))
+    }
+
+    /** Iteration 4 review: the board leaves | as typed in an address, so such a link keeps its card. */
+    @Test fun anAddressWithAPipeKeepsItsCard() {
+        assertNotNull(LinkPreview.parse(raw("url" to "https://x.example/a?tags=a|b", "title" to "Tags")))
     }
 
     @Test fun anAddressABrowserCouldReadDifferentlyHasNoCard() {

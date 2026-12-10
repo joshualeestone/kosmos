@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -30,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,8 +93,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * with the SweepDots loader over it until the first page settles and a native load-error fallback on failure. The
  * tab chrome, the first native screen (Agents) and the upgrade check layer on top of this in following increments.
  *
- * Compile-verified only; its behaviour (does the native app launch, does the board open signed-in, does the
- * document-start hand-over beat the page's restore()) is device-verified through the signed debug APK handed to Josh.
+ * Checked on emulators and a phone, as android/evidence records; the unit tests cover the logic it calls.
  */
 class MainActivity : ComponentActivity() {
     // kosmos#8046 native push: the latest tapped notification. A tap is an event, so each carries its own number and a
@@ -121,6 +122,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The chat's kept message readings go on the same signal that drops link pictures (ChatMarkdown.forget). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (io.kosmos.app.board.LinkPreview.dropsOnTrim(level)) io.kosmos.app.board.ChatMarkdown.forget()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -188,7 +195,10 @@ fun BoardApp(pushTap: PushTap? = null) {
                 ChatPollers.clear()
                 ChatDrafts.clear()
                 ChatFileStore.forgetAll(context)   // kosmos#8046 slice E1: and no file kept from it (deleted off the main thread)
+                // Not kept (the Keystore or the write refused): signed in for this launch only, and the next launch asks
+                // again, as the iPhone does when its keychain refuses. Said in the log, never with the token.
                 runCatching { KeystoreSessionStore(context).save(t) }
+                    .onFailure { android.util.Log.w("Kosmos", "the session could not be kept: ${it.javaClass.simpleName}") }
                 token = t
             },
             onWeb = { skipNative = true },
@@ -217,9 +227,17 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val firstTap = remember { pushTap?.seq }
 
     var webView by remember { mutableStateOf<WebView?>(null) }
+    /** Counts board WebViews: a renderer that died moves it on, and a new WebView is built for the same page. */
+    var webGeneration by remember { mutableIntStateOf(0) }
+    /** When the board's renderer died, and whether the next WebView loads the board itself (ShellLoad.reloadsAfterRendererGone). */
+    val rendererDeaths = remember { mutableListOf<Long>() }
+    var loadOnBuild by remember { mutableStateOf(true) }
+    // Whether the board WebView has a page to go back to (BoardWebViewClient.onHistory), for the Back key.
+    var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
-    var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
+    // Saveable: a rotation or a theme change keeps the tab the person was on (iteration 5 review).
+    var selected by rememberSaveable { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
     val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
     var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
     val currentTextSize by rememberUpdatedState(textSize) // the WebView's client is made once; it reads the newest
@@ -235,7 +253,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val agentsTab = selected == AppTabs.Tab.AGENTS
     val listShown = Agents.listShown(agentsTab, tabState)
     // kosmos#8046 rooms: the native Projects list and room (rooms/RoomsHost), for the Mac the board is on.
-    val rooms = rememberRoomsPoller()
+    val rooms = rememberRoomsPoller(session)
     val projectsTab = selected == AppTabs.Tab.PROJECTS
     val roomsList by rooms.list.collectAsState()
     val roomsBoardOver by rooms.boardOver.collectAsState()
@@ -402,7 +420,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 }
             }
             androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                AndroidView(
+                androidx.compose.runtime.key(webGeneration) { AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -422,6 +440,14 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 },
                                 onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
+                                onHistory = { boardCanGoBack = webView?.canGoBack() == true },
+                                onRendererGone = {
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    rendererDeaths.add(now)
+                                    loadOnBuild = ShellLoad.reloadsAfterRendererGone(rendererDeaths, now)
+                                    if (loadOnBuild) poller.loadStarted() else poller.loadFailed(ShellLoad.LoadFailure.OTHER)
+                                    webGeneration++
+                                },
                             )
                             webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
@@ -431,7 +457,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 rememberedPx = loadPxPages(ctx), savePx = { pages -> savePxPages(ctx, pages) },
                             ).also { it.apply(textSize) }
                             // Not through PressHold.requested: the first load has no earlier load whose finish could come late.
-                            loadUrl(boardUrl)
+                            if (loadOnBuild) loadUrl(boardUrl)
                         }
                     },
                     // Hidden (not removed, so the board keeps its page and session) while the native list covers it, so
@@ -441,7 +467,22 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
                     // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
-                )
+                    // A recreation (rotation) or a sign-out ends this WebView: its renderer and scripts go with it rather
+                    // than waiting for a collection (iteration 2 review).
+                    onRelease = { w ->
+                        if (webView === w) webView = null
+                        w.stopLoading()
+                        w.webViewClient = android.webkit.WebViewClient()
+                        w.webChromeClient = null
+                        w.destroy()
+                    },
+                ) }
+                // Back on a board page goes back a page, as a browser does, while there is one to go back to; with none
+                // it leaves the app as before. The native screens' own Back (AgentsHost, RoomsHost, composed below)
+                // comes first whenever they cover the board.
+                androidx.activity.compose.BackHandler(enabled = !nativeShown && boardCanGoBack && tabState.load.failure == null) {
+                    webView?.goBack()
+                }
 
                 if (!nativeShown && tabState.load.loading && tabState.load.failure == null) {
                     AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
@@ -452,9 +493,15 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                         failure = f,
                         onRetry = {
                             poller.loadStarted()
-                            // A reload() with no page committed starts nothing, so it is not a page asked for.
-                            if (webView?.url != null) askedFor()
-                            webView?.reload()
+                            webView?.let { w ->
+                                // A reload() with no page committed starts nothing, so with none the board's home is
+                                // loaded instead (ShellLoad.retryAction), and it is a page asked for either way.
+                                askedFor()
+                                when (val a = ShellLoad.retryAction(null, w.url, boardUrl)) {
+                                    is ShellLoad.RetryAction.Load -> w.loadUrl(a.url)
+                                    ShellLoad.RetryAction.Reload -> w.reload()
+                                }
+                            }
                         },
                     )
                 }
@@ -490,7 +537,10 @@ internal fun BoardErrorPane(failure: ShellLoad.LoadFailure, onRetry: () -> Unit)
 
     // Scrolls: at a large text size the words can be taller than a short or landscape screen. Centred in at least the
     // screen's height, as before, when they fit.
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Opaque: the WebView stays under it and may draw its own error page (iteration 5 review).
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+    ) {
         val screen = maxHeight
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

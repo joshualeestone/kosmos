@@ -18,9 +18,13 @@ class PushRegistrar(
         fun post(url: String, session: String, body: String): Int?
     }
 
+    /** The session goes only to an https coordinator: a build pointed at a plain address sends nothing (round 8). */
+    private val secure = coordinatorOrigin.startsWith("https://")
+
     /** Register [token] for [session]. A malformed token, or no session, is never sent. */
     fun register(session: String?, token: String): PushLogic.Outcome? {
         if (session.isNullOrEmpty() || !PushLogic.tokenOk(token)) return null
+        if (!secure) return null
         val status = transport.post(coordinatorOrigin + PushLogic.REGISTER_PATH, session, PushLogic.registerBody(token, packageName))
         return PushLogic.outcome(status)
     }
@@ -28,6 +32,7 @@ class PushRegistrar(
     /** Forget [token] for [session], at sign-out, so the phone stops getting this account's notices. */
     fun unregister(session: String?, token: String): PushLogic.Outcome? {
         if (session.isNullOrEmpty() || !PushLogic.tokenOk(token)) return null
+        if (!secure) return null
         val status = transport.post(coordinatorOrigin + PushLogic.UNREGISTER_PATH, session, PushLogic.unregisterBody(token))
         return PushLogic.outcome(status)
     }

@@ -989,6 +989,9 @@ object Chat {
         }
         if (reply.status == 0 || reply.status >= 500) return SendResult.NoAnswer
         if (Agents.sessionEnded(reply.status, reply.contentType)) return SendResult.NoAnswer
+        // A 2xx with no delivery state (an older board, or something between answering 200): the Mac may have taken it,
+        // so it is not confirmed, never a failure (iteration 4 review).
+        if (reply.status in 200..299) return SendResult.Unconfirmed
         return SendResult.Refused(str(obj?.get("error")))
     }
 
@@ -1062,7 +1065,8 @@ object Chat {
     data class RetrySaid(val said: String, val refused: Boolean)
 
     fun retryResult(reply: BoardReply): RetrySaid {
-        if (reply.status == 0) return RetrySaid(retryNoAnswer, true)
+        // A 5xx may come from the relay after the Mac took it (sendResult): no answer, not a refusal.
+        if (reply.status == 0 || reply.status >= 500) return RetrySaid(retryNoAnswer, true)
         if (reply.status !in 200..299) return RetrySaid(sentence(str(reply.body?.get("error")) ?: "we could not send it again"), true)
         val state = (reply.body?.get("delivery") as? Map<*, *>)?.get("state") as? String
         return RetrySaid(when (state) {
@@ -1090,11 +1094,14 @@ object Chat {
         data class Link(val text: String, val url: String) : Span()
     }
 
-    /** A link is kept only when it opens a web page: http or https, with a host. */
+    /** A link is kept only when it opens a web page: http or https, with a host (LinkPreview.hostOf reads it, not
+     *  java.net.URI, which refuses `|`, `[]` in a query and other characters the board links). No backslash (a browser
+     *  reads it as a slash, so the host shown could differ from the one opened), whitespace or control character. */
     fun isWebLink(url: String): Boolean {
-        val u = try { java.net.URI(url) } catch (_: Exception) { return false }
-        val scheme = u.scheme?.lowercase() ?: return false
-        return (scheme == "http" || scheme == "https") && !u.host.isNullOrEmpty()
+        val scheme = url.substringBefore("://", "").lowercase(java.util.Locale.ROOT)
+        if (scheme != "http" && scheme != "https") return false
+        if (url.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return false
+        return LinkPreview.hostOf(url) != null
     }
 
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL
@@ -1108,7 +1115,9 @@ object Chat {
     // back), so the matcher steps by run, not by character: a long unclosed line cannot overflow its stack or backtrack.
     // The italic rules' word characters are written out ASCII, as JavaScript's \w is (the board's pjInline): Android's ICU
     // reads \w as any Unicode letter, so "café_x_" would stay plain on the phone and be italic on the board and in tests.
-    private val inline = Regex("""\[([^\]\n]+)]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
+    // A link's words are at most 2000 characters, so a long line of "[" with no "](" is scanned a bounded way from each
+    // one, never to the end of the line (iteration 4 review: quadratic on a pathological agent message).
+    private val inline = Regex("""\[([^\]\n]{1,2000})]\(([^)\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|~~([^~\n]+)~~|__([^_\n]+)__|(?<![*A-Za-z0-9_])\*((?:\*\*[^\n*]+\*\*|`[^`\n]+`|[^\n*`]++)+?)\*(?![*A-Za-z0-9_])|(?<![A-Za-z0-9_])_((?:__[^\n_]+__|`[^`\n]+`|[^\n_`]++)+?)_(?![A-Za-z0-9_])|(https?://[^\s\u000B\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000<>"]+)""")
 
     /** The bubble's runs: `[words](url)` (a link only for a web address; otherwise the words alone), `**bold**` and
      *  `__bold__`, `` `code` ``, `~~strike~~` (two tildes only, kosmos#9490), `*italic*` and `_italic_` (kosmos#8046 slice
@@ -1411,9 +1420,16 @@ object Chat {
 
     /** TalkBack's actions on one of the agent's messages (ChatView's replyActions): React with each quick reaction not yet
      *  the person's, then Remove your for each that is. */
-    fun reactActions(pills: List<Reaction>): List<Pair<String, String>> =
-        quickReactions.filter { e -> pills.none { it.emoji == e && it.mine } }.map { "React with $it" to it } +
-            pills.filter { it.mine }.map { "Remove your ${it.emoji}" to it.emoji }
+    fun reactActions(pills: List<Reaction>): List<Pair<String, String>> {
+        val add = quickReactions.filter { e -> pills.none { it.emoji == e && it.mine } }.map { "React with $it" to it }
+        val remove = pills.filter { it.mine }.map { "Remove your ${it.emoji}" to it.emoji }
+        // Never past Android's limit on one element (ChatMarkdown.maxCustomActions, a crash at 32) with the other actions
+        // a message can carry beside these (More, Reply, Copy text, a table's links): ChatReactActionsTest.
+        return (add + remove).take(maxReactActions)
+    }
+
+    /** The reactions' share of [ChatMarkdown.maxCustomActions]: the rest are More, Reply, Copy text and a table's links. */
+    const val maxReactActions = ChatMarkdown.maxCustomActions - 4
 
     /** A pill as drawn ("\uD83D\uDC4D 2") and as TalkBack says it ("\uD83D\uDC4D, 2, yours"), as ReactionPills. */
     fun pillShown(p: Reaction): String = p.emoji + if (p.count > 1) " ${p.count}" else ""

@@ -11,8 +11,9 @@
 # left to a human. So this is a second, visible signal the create-pr CI-watch already
 # honors, not a gate.
 #
-# WHAT GREEN CERTIFIES: the TWA skeleton still configures and assembles a debug APK
-# under a clean JDK-21 toolchain. It does NOT certify a signed release (that is the
+# WHAT GREEN CERTIFIES: the app (the native shell since #8046; the TWA before it) still
+# configures, assembles a debug APK and passes its JVM unit tests under a clean JDK-21
+# toolchain. It does NOT certify a signed release (that is the
 # conditional release STEP below -- one step in this single build job, inert until
 # signing secrets exist), the Play listing, or behavior on a device.
 #
@@ -149,6 +150,13 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
 
+      # #8046 (shell-to-main review, iteration 6): the release variant on every PR, unsigned (this step carries no
+      # signing secrets), so its manifest merge, lintVital and the release-only paths are built before a Play upload
+      # is, not first at that upload.
+      - name: assembleRelease (unsigned, always-on)
+        working-directory: android
+        run: ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+
       # #2854: the app's JVM unit tests. A test task that runs zero tests exits 0 and reads
       # green, so the step also reads every report and fails unless every suite named below is
       # among them (the security suites, the #4109 warmup decision, the #4151 icon guard and the
@@ -162,7 +170,12 @@ jobs:
           dir=app/build/test-results/testDebugUnitTest
           for suite in AddressChoiceTest OpenAddressActivityTest KosmosLauncherActivityTest BrowserWarmupTest IconResourceTest \
             TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest \
-            chat.ChatTableLinksTest; do
+            chat.ChatTableLinksTest BoardWebHandOffTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
+            SignInThemeTest ChatReactActionsTest chat.ChatPollersTest signin.SignInFlightTest SweepGuardTest \
+            FileChooserLogicTest rooms.RoomsPollersTest chat.ChatOpenersTest BoardWebRoutingTest AppTabsTest \
+            EdgeToEdgeGuardTest OpenableDocumentTest PressHoldTest UrlBoardNetTest chat.ChatFileCardBadgeTest \
+            RegexFlagGuardTest BoardRendererTest signin.SignInHttpTest ShellLoadLogicTest \
+            KosmosMessagingServiceTest; do
             test -f "$dir/TEST-io.kosmos.app.$suite.xml" || { echo "no $suite report in $dir: the suite did not run"; exit 1; }
           done
           for r in "$dir"/TEST-*.xml; do
@@ -202,4 +215,7 @@ jobs:
           # gradlew runs. Point build.gradle's KOSMOS_UPLOAD_KEYSTORE env var at it.
           base64 --decode <<< "$KOSMOS_UPLOAD_KEYSTORE_BASE64" > "$RUNNER_TEMP/kosmos-upload.jks"
           export KOSMOS_UPLOAD_KEYSTORE="$RUNNER_TEMP/kosmos-upload.jks"
-          ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+          # #8046: native push needs KOSMOS_FIREBASE_CONFIG (android/README.md, Push), which CI does not carry, so a
+          # release signed here has no native push. Said on the run, so it is never uploaded to Play by mistake.
+          echo "::warning::This signed release has no native push (KOSMOS_FIREBASE_CONFIG is not set in CI). Do not upload it to Play."
+          ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"

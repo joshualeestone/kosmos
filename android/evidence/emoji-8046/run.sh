@@ -11,6 +11,10 @@ mkdir -p "$OUT"; rm -f "$OUT/failed"
 APK=app/build/outputs/apk/debug/app-debug.apk
 ADB=($SDK/platform-tools/adb -s emulator-5590)
 FIX=io.kosmos.app/io.kosmos.app.chat.ChatFixtureActivity
+# Port 5590 may already be another agent's emulator: never install into, drive or kill one this script did not start.
+if $SDK/platform-tools/adb -s emulator-5590 get-state >/dev/null 2>&1 || lsof -nP -iTCP:5590 -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "emulator-5590 is already in use: not starting (it is not this script's to drive or kill)"; exit 1
+fi
 $SDK/emulator/emulator -avd moto-g-play-2024-api35 -port 5590 -read-only -no-window -no-audio -no-snapshot-save > $OUT/emu.log 2>&1 &
 EPID=$!
 echo "emulator pid $EPID"

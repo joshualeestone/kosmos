@@ -140,6 +140,21 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.unreachable, out.error)
     }
 
+    /** Iteration 4 review: a proxy's 5xx, a 429 or a redirect with no reason never says the code was wrong. */
+    @Test fun aServerFailureIsNotAWrongCode() {
+        for (st in listOf(502, 503, 429, 302)) {
+            val v = NativeSignIn.afterVerify(st, null, email)
+            assertEquals("$st", Screen.Code(email), v.screen)
+            assertEquals("$st", NativeSignIn.unreachable, v.error)
+            val s2 = NativeSignIn.afterSecond(st, null, second)
+            assertEquals("$st", second, s2.screen)
+            assertEquals("$st", NativeSignIn.unreachable, s2.error)
+        }
+        // Kosmos+'s own words on a 429 are still shown.
+        assertEquals("Too many tries.", NativeSignIn.afterSecond(429, mapOf("error" to "Too many tries."), second).error)
+        assertEquals(NativeSignIn.wrongCode, NativeSignIn.afterVerify(401, null, email).error)
+    }
+
     @Test fun wrongCodeKeepsTheCodeStepWithTheLine() {
         val out = NativeSignIn.afterVerify(401, null, email)
         assertEquals(Screen.Code(email), out.screen)
@@ -307,6 +322,30 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.Outcome(Screen.Email, NativeSignIn.unreachable), NativeSignIn.afterStart(NativeSignIn.TIMED_OUT, null, email))
         assertEquals(NativeSignIn.Outcome(second, NativeSignIn.unreachable), NativeSignIn.afterSecond(NativeSignIn.TIMED_OUT, null, second))
         assertEquals(NativeSignIn.Outcome(Screen.Password, NativeSignIn.unreachable), NativeSignIn.afterReview(NativeSignIn.TIMED_OUT, null, email))
+    }
+
+    /** Iteration 5 review: the setup, company and terms steps read a proxy failure as no answer too. */
+    @Test fun aServerFailureOnSetupCompanyAndTermsIsNotARefusal() {
+        val app = Screen.SetupConfirm("t", false, "otpauth://totp/x", "AB")
+        val terms = Screen.CompanyTerms(email, "ksso1_a", "2026-09-28")
+        for (st in listOf(502, 503, 429)) {
+            assertEquals("$st", NativeSignIn.Outcome(app, NativeSignIn.unreachable), NativeSignIn.afterConfirm(st, null, app, email))
+            assertEquals("$st", NativeSignIn.Outcome(terms, NativeSignIn.unreachable), NativeSignIn.afterTermsVerify(st, null, terms))
+            assertEquals("$st", NativeSignIn.Outcome(Screen.Email, NativeSignIn.unreachable),
+                NativeSignIn.afterCompanyVerify(st, null, email, "ksso1_a"))
+        }
+        // Control: a refusal with words still reads as one.
+        assertEquals(NativeSignIn.Outcome(app, "Too many tries."), NativeSignIn.afterConfirm(429, mapOf("error" to "Too many tries."), app, email))
+    }
+
+    /** Iteration 7 review: an Allow poll that changes nothing is not applied (it cleared the step's line). */
+    @Test fun anAllowPollThatChangesNothingIsNotApplied() {
+        val allow = Screen.Allow(session("pending"))
+        assertTrue(NativeSignIn.pollChangesNothing(NativeSignIn.Outcome(allow), allow))
+        assertFalse("a line to say", NativeSignIn.pollChangesNothing(NativeSignIn.Outcome(allow, "x"), allow))
+        assertFalse("another step", NativeSignIn.pollChangesNothing(NativeSignIn.Outcome(Screen.Email), allow))
+        val src = java.io.File("src/main/java/io/kosmos/app/signin/NativeSignInScreen.kt").readText()
+        assertTrue("the poll uses it", src.contains("if (NativeSignIn.pollChangesNothing(outcome, screen)) continue"))
     }
 
     @Test fun wrongSetupCodeStaysWithTheRightLine() {

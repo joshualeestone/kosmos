@@ -49,4 +49,4 @@ Android 15, rebuilt at the iteration 19 code: still `adjust=nothing` after Home 
 
 Not shown: Android 13 and earlier (the resize path is the same call, measured on 14 only); the tap on a real Agents
 list; and the real board WebView after a chat (the readings above use a debug ScrollView in its place). The last two
-need a signed-in Mac (no emulator sign-ins with the review account, Liu Kang m8113).
+need a signed-in Mac (no emulator sign-ins with the review account, a review ruling).

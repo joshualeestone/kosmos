@@ -102,4 +102,39 @@ class ShellLoadLogicTest {
         assertEquals("Back when nothing ever loaded: the board home", ShellLoad.BackAction.HOME, ShellLoad.backAction(provisional = true, current = null, canGoBack = false))
         assertEquals("Back with no history: the board home", ShellLoad.BackAction.HOME, ShellLoad.backAction(provisional = false, current = null, canGoBack = false))
     }
+
+    // kosmos#8046 (shell-to-main review, iteration 1): the failure page's Retry goes through retryAction, so a first load
+    // that failed with no page committed loads the home page rather than a reload() that starts nothing.
+    @Test fun aRefusedCertificateIsNeitherTheMacNorKosmosPlusNotAnswering() {
+        assertEquals(LoadFailure.OTHER, ShellLoad.certificateFailure(true))
+        assertEquals(LoadFailure.OFFLINE, ShellLoad.certificateFailure(false))
+        val web = java.io.File("src/main/java/io/kosmos/app/shell/BoardWeb.kt").readText()
+        val ssl = web.substringAfter("override fun onReceivedSslError").substringBefore("override fun onReceivedError")
+        assertTrue("the certificate handler uses it", ssl.contains("ShellLoad.certificateFailure(isOnline())"))
+        assertFalse("and no handshake code that reads as no answer", ssl.contains("ERROR_FAILED_SSL_HANDSHAKE"))
+    }
+
+    @Test fun aCertificateErrorIsThePageOnlyForItsOwnAddress() {
+        val page = "https://studio.kosmosplus.com/"
+        assertTrue("the page that started", ShellLoad.certErrorIsThePage(page, page, null))
+        assertTrue("before onPageStarted: the address the WebView is going to", ShellLoad.certErrorIsThePage(page, "https://login.kosmosplus.com/", page))
+        assertTrue("a first load", ShellLoad.certErrorIsThePage(page, null, page))
+        assertFalse("a picture on the page", ShellLoad.certErrorIsThePage("https://cdn.example/x.png", page, page))
+        assertFalse("nothing known", ShellLoad.certErrorIsThePage(page, null, null))
+    }
+
+    @Test fun theFailurePagesRetryUsesRetryAction() {
+        val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
+        assertTrue("Retry asks retryAction", src.contains("ShellLoad.retryAction(null, w.url, boardUrl)"))
+        assertTrue("and loads what it says", src.contains("is ShellLoad.RetryAction.Load -> w.loadUrl(a.url)"))
+    }
+
+    /** Iteration 2 review: Back on a board page goes back in its history, and the WebView is destroyed when it leaves. */
+    @Test fun backGoesBackAPageAndTheWebViewIsDestroyedOnRelease() {
+        val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
+        assertTrue("Back follows the history", src.contains("BackHandler(enabled = !nativeShown && boardCanGoBack") &&
+            src.contains("webView?.goBack()"))
+        assertTrue("the history is re-read", src.contains("onHistory = { boardCanGoBack = webView?.canGoBack() == true }"))
+        assertTrue("released WebViews are destroyed", src.contains("onRelease = { w ->") && src.contains("w.destroy()"))
+    }
 }

@@ -58,6 +58,11 @@ object ShellLoad {
     /** The same, told which host failed and the coordinator's host: a Mac's own address that did not answer
      *  is the Mac not answering, not Kosmos+. A DNS failure, a cert/other error, or any non-Mac host stays
      *  UNREACHABLE (or OFFLINE / OTHER). */
+    /** A certificate the WebView refused: something answered, with a certificate that is not the address's (a hotel
+     *  network's sign-in page, say), so it is never "your Mac isn't answering" nor Kosmos+ not answering; offline
+     *  still wins (iteration 5 review). */
+    fun certificateFailure(online: Boolean): LoadFailure = if (!online) LoadFailure.OFFLINE else LoadFailure.OTHER
+
     fun classify(online: Boolean, errorCode: Int, failingHost: String?, coordinatorHost: String?): LoadFailure {
         val base = classify(online, errorCode)
         if (base == LoadFailure.UNREACHABLE && errorCode in noAnswerCodes &&
@@ -130,6 +135,21 @@ object ShellLoad {
         data class Load(val url: String) : RetryAction
         data object Reload : RetryAction
     }
+
+    /**
+     * Whether a certificate error (onReceivedSslError, which names no frame) is the page being loaded: its address is
+     * the main frame's that started ([started]), or the WebView's own address now ([viewUrl]: for a load the app asked
+     * for, the address it is going to, which covers an error that comes before onPageStarted, iteration 3 review).
+     * An error for a picture or a frame names another address and changes nothing. Reasoned from the WebView's
+     * documented getUrl, not measured on a device.
+     */
+    fun certErrorIsThePage(errorUrl: String, started: String?, viewUrl: String?): Boolean =
+        errorUrl == started || errorUrl == viewUrl
+
+    /** After the board's renderer died at [now] (every death's time in [deaths], this one included): whether the new
+     *  WebView loads the board by itself. The first death in a minute does; a second within the minute does not, and
+     *  the failure page offers Try again instead, so a page that kills the renderer each time cannot loop (round 9). */
+    fun reloadsAfterRendererGone(deaths: List<Long>, now: Long): Boolean = deaths.count { now - it < 60_000L } <= 1
 
     fun retryAction(failed: String?, current: String?, home: String): RetryAction = when {
         failed != null -> RetryAction.Load(failed)

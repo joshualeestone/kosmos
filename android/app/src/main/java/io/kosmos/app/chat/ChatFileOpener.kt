@@ -160,6 +160,9 @@ class ChatFileOpener(
 
     fun open(a: ChatFiles.Attachment) {
         if (!opensHere(a) || !ChatFiles.mayOpen(_states.value)) return
+        // A scope already ended (the chat's account changed while it stayed on screen) would never run the open, and
+        // the card would say Opening for good while dimming every other one (iteration 4 review).
+        if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) return
         set(a.id, CardState.LOADING, null)
         scope.launch {
             ChatFileOpen.run(

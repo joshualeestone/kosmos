@@ -127,4 +127,11 @@ class AppTabsTest {
         assertNull(AppTabs.tasksTab(fromPage = null))
         assertNull("anything else says nothing", AppTabs.tasksTab(fromPage = "wrong key"))
     }
+
+    /** Iteration 7 review: strings.xml's hostName is the one place to repoint the app; this copy must follow it. */
+    @Test fun theSignInHostIsTheOneInStringsXml() {
+        val xml = java.io.File("src/main/res/values/strings.xml").readText()
+        val host = Regex("""<string name="hostName">([^<]+)</string>""").find(xml)?.groupValues?.get(1)
+        org.junit.Assert.assertEquals(host, io.kosmos.app.shell.AppTabs.signInHost)
+    }
 }

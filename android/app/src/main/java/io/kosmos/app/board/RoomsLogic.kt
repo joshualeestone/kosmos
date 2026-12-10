@@ -803,7 +803,7 @@ object Rooms {
     }
 
     /** Words compared as the board compares them: runs of whitespace as one space, trimmed (the iPhone's flatText). */
-    fun flat(s: String): String = s.trim().replace(Regex("(?U)\\s+"), " ")   // (?U): Unicode spaces too, as Swift's
+    fun flat(s: String): String = Chat.sameWords(s)   // Unicode spaces too, with no regex (RegexFlagGuardTest)
 
     /**
      * A post that could not be told, found in the room after all (the iPhone's settledPosts, for one post): the person's

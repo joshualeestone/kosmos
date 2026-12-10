@@ -1,7 +1,9 @@
 package io.kosmos.app
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,12 +45,15 @@ fun BoardTabBar(
     ) {
         for (tab in AppTabs.visible(tasksTab)) {
             val isSelected = tab == selected
+            // A tab TalkBack names as one, selected or not, with at least a 48dp target (iteration 5 review).
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { onSelect(tab) }
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = isSelected, role = Role.Tab) { onSelect(tab) }
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = tab.title,

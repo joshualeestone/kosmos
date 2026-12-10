@@ -18,7 +18,7 @@ class KosmosMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        FirebasePush.registerAsync(this, token)
+        FirebasePush.tokenChanged(this, token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

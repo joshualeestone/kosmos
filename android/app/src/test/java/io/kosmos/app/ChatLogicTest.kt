@@ -224,6 +224,9 @@ class ChatLogicTest {
         assertEquals(Chat.SendResult.NoAnswer, Chat.sendResult(BoardReply(500, mapOf("error" to "x"))))
         assertEquals(Chat.SendResult.NoAnswer, Chat.sendResult(BoardReply(0, null)))
         assertEquals(Chat.SendResult.Refused("Too long"), Chat.sendResult(BoardReply(400, mapOf("error" to "Too long"), contentType = json)))
+        // Iteration 4 review: a 2xx with no delivery state may have been taken, so it is not confirmed, never failed.
+        assertEquals(Chat.SendResult.Unconfirmed, Chat.sendResult(BoardReply(200, mapOf("ok" to true), contentType = json)))
+        assertEquals(Chat.SendResult.Unconfirmed, Chat.sendResult(BoardReply(204, null)))
     }
 
     private fun thread(vararg rows: Map<String, Any?>) = Chat.Thread(Chat.parseRows(rows.toList()), 0)
@@ -297,6 +300,8 @@ class ChatLogicTest {
 
     @Test fun whatTryAgainSays() {
         assertEquals(Chat.RetrySaid(Chat.retryNoAnswer, true), Chat.retryResult(BoardReply(0, null)))
+        // A relay 5xx may come after the Mac took it, so it reads as no answer, never as a refusal (as sendResult).
+        assertEquals(Chat.RetrySaid(Chat.retryNoAnswer, true), Chat.retryResult(BoardReply(502, mapOf("error" to "bad gateway"))))
         assertEquals(Chat.RetrySaid("Sent.", false), Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")))))
         assertEquals(Chat.RetrySaid("That message changed.", true), Chat.retryResult(BoardReply(409, mapOf("error" to "that message changed"))))
         assertEquals(Chat.RetrySaid("Message failed to deliver.", false), Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "could_not")))))
@@ -438,5 +443,23 @@ class ChatLogicTest {
         // As the screen composes them: the files label of a message with no words, then the first card (review 6).
         assertEquals("You, 9:00 AM: 1 file, not sent. Offline. notes.pdf, PDF 2 MB",
             Chat.fileCardSpoken(Chat.filesRowSpoken(true, "Dana", "9:00 AM", "", 1, "Not sent", "Offline."), "notes.pdf", "PDF 2 MB"))
+    }
+
+    /** Iteration 4 review: a long line of "[" with no "](" is scanned a bounded way, and a link's words still work. */
+    @Test fun aLongLineOfOpenBracketsIsQuickAndALinkStillReads() {
+        val t0 = System.nanoTime()
+        val spans = Chat.spans("[".repeat(50_000))
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(listOf<Chat.Span>(Chat.Span.Text("[".repeat(50_000))), spans)
+        assertTrue("took $ms ms", ms < 5_000)
+        assertEquals(Chat.Span.Link("words", "https://a.example/"), Chat.spans("see [words](https://a.example/)")[1])
+    }
+
+    /** Iteration 5 review: the line over a conversation that stopped updating, every branch. */
+    @Test fun theNotUpdatingLineSaysWhoAndWhenLastChecked() {
+        assertEquals("Not updating. Studio isn't answering. Last checked 4:02 PM.", Chat.notUpdatingLine("Studio", "4:02 PM"))
+        assertEquals("Not updating. Studio isn't answering.", Chat.notUpdatingLine(" Studio ", null))
+        assertEquals("Not updating. Your computer isn't answering.", Chat.notUpdatingLine(null, null))
+        assertEquals("Not updating. Your computer isn't answering. Last checked 9:00 AM.", Chat.notUpdatingLine("   ", "9:00 AM"))
     }
 }

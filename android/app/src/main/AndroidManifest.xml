@@ -25,7 +25,7 @@
         <!-- kosmos#8046 hybrid shell: the native entry point (Compose + the board WebView host). It replaces the
              TWA KosmosLauncherActivity below as the launcher. Deep-link (https VIEW) routing into the native shell
              is a later increment, so those filters are not carried over yet; until then https links fall back to
-             the browser. Device-verified via the signed debug APK. -->
+             the browser. What has been checked on a device is listed in android/README.md. -->
         <activity
             android:name="io.kosmos.app.MainActivity"
             android:exported="true"
@@ -41,10 +41,12 @@
         </activity>
 
         <!-- Demoted from launcher by kosmos#8046: kept declared for the TWA machinery OpenAddressActivity uses
-             (androidbrowserhelper). No longer the MAIN/LAUNCHER activity and no longer the https deep-link target. -->
+             (androidbrowserhelper). No longer the MAIN/LAUNCHER activity and no longer the https deep-link target.
+             Not exported: with no intent filter only this app starts it (LoadErrorActivity), so no other app can
+             (iteration 6 review). -->
         <activity
             android:name="io.kosmos.app.KosmosLauncherActivity"
-            android:exported="true">
+            android:exported="false">
 
             <meta-data
                 android:name="android.support.customtabs.trusted.DEFAULT_URL"

@@ -27,17 +27,41 @@ import io.kosmos.app.chat.DropPicturesOnLowMemory
 import io.kosmos.app.chat.linkPreviewPictures
 import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** kosmos#8046 rooms: the Projects tab's poller, on the network and the WebView's cookie jar (the Mac's gate session). */
 @Composable
-fun rememberRoomsPoller(): RoomsPoller = remember {
-    val net = UrlBoardNet()
-    RoomsPoller(
-        send = { r -> withContext(Dispatchers.IO) { net.send(r) } },
-        cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
-    )
+fun rememberRoomsPoller(session: String?): RoomsPoller = remember(session) { RoomsPollers.get(session) }
+
+/**
+ * The rooms poller and the scope its posts run in, kept for the app's process and its session, so a recreation (a
+ * rotation, a dark-mode switch) keeps the open room, its unsent words and a post on its way, as the Agents tab keeps its
+ * chat (ChatPollers, ChatDrafts). Another session (another account, or none) gets a new poller and ends the old one's
+ * posts (iteration 3 review). Main thread only.
+ */
+object RoomsPollers {
+    private var held: Triple<String?, RoomsPoller, kotlinx.coroutines.CoroutineScope>? = null
+
+    fun get(session: String?): RoomsPoller {
+        held?.let { (s, p, _) -> if (s == session) return p }
+        held?.third?.cancel()
+        val net = UrlBoardNet()
+        val p = RoomsPoller(
+            send = { r -> withContext(Dispatchers.IO) { net.send(r) } },
+            cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
+        )
+        held = Triple(session, p, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate))
+        return p
+    }
+
+    /** The scope [poller]'s posts run in: never cancelled by a recreation, only by a change of session. A poller no
+     *  longer held gets a cancelled one, so nothing goes out for a session that has ended. */
+    fun scope(poller: RoomsPoller): kotlinx.coroutines.CoroutineScope =
+        held?.takeIf { it.second === poller }?.third ?: dead
+
+    private val dead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().also { it.cancel() })
 }
 
 /**
@@ -195,18 +219,20 @@ fun RoomsHost(
     val reading = projectsTab && foreground && mac != null && !boardOver
     val open = room?.project
 
+    // Keyed on the poller too (round 9 review): a page sign-in that changes the session makes a new poller, and the
+    // loops must move to it, not keep reading for the old one.
     // The list is read all the while (so an open room's name, members and its project's removal stay current), and the
     // open room's newest page beside it.
-    LaunchedEffect(reading, mac) { if (reading) poller.runList(mac!!) }
+    LaunchedEffect(poller, reading, mac) { if (reading) poller.runList(mac!!) }
     // The room is read only while it can be on screen (the list shown): never marked seen behind the board page.
     val roomInView = reading && roomsListShown(projectsTab, mac, list, boardOver)
     // The pictures belong to the room on the tab: another room, none, another tab or a board page over it starts the store
     // afresh (roomPicturesKey). Not the app going to the background: that is the memory signal's to decide, so a quick
     // trip away keeps the cards and the list does not shift as they come back.
     LaunchedEffect(previews, roomPicturesKey(open, projectsTab, boardOver)) { previews?.drop() }
-    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
+    LaunchedEffect(poller, roomInView, mac, open) { if (roomInView && open != null) poller.runRoom(mac!!) }
     // kosmos#10064 piece 3b: the room's own status read for its working line, only while the room can be on screen.
-    LaunchedEffect(roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
+    LaunchedEffect(poller, roomInView, mac, open) { if (roomInView && open != null) poller.runStatus(mac!!) }
 
     // A room's ended session closes it: the list hands back to the board page as the list's own rule says. The list's
     // session ending first closes it too (its loop stops with the list hidden, before the room could see it end), so
@@ -267,7 +293,8 @@ fun RoomsHost(
             box = boxes[project.id] ?: RoomsPoller.Box(),
             pending = pending[project.id].orEmpty(),
             onDiscard = { poller.discard(project.id, it) },
-            onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
+            // In the poller's own scope, which a rotation does not end: the post is neither lost nor given back twice.
+            onPost = { words -> RoomsPollers.scope(poller).launch { poller.submit(mac!!, project.id, words) } },
             previews = previews,
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },

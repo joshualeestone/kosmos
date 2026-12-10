@@ -1,7 +1,7 @@
 # replyfiles-8046: the replying-to line above a message with files (kosmos#8046 slice C2 follow-up)
 
 Read-only emulator (moto-g-play-2024-api35, API 35, port 5590, headless, no sign-in), the debug chat fixture. Built at
-5a4d4038ce (rebased onto 92c49856f6, Kano's #10443; Gradle 877/0). `run.sh <output folder>` retakes every
+5a4d4038ce (rebased onto 92c49856f6, #10443; Gradle 877/0). `run.sh <output folder>` retakes every
 shot and checks each answer against the expected one (CHECKS_WRONG).
 
 | Shot | What it shows |

@@ -2,7 +2,7 @@ package io.kosmos.app.signin
 
 /**
  * kosmos#8046 slice 1 (board client): the board session token store, kept behind an interface (Liu Kang
- * 2026-11-06) so the Android Keystore / EncryptedSharedPreferences implementation is isolated and can be
+ * 2026-11-06) so the Android Keystore implementation (KeystoreSessionStore) is isolated and can be
  * reviewed on its own. The iOS analog is SessionKeychain. All sign-in / board-client logic depends only on
  * this interface, never on the concrete store.
  */

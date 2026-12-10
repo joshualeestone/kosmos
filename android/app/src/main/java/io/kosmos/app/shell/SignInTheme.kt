@@ -26,6 +26,15 @@ object SignInTheme {
         a { color: #8a6410 !important; }
     """.trimIndent()
 
+    /** Whether a finished page is the coordinator's own (its scheme and host, any path), the only place the theme
+     *  goes: a Mac-hosted board page is never re-skinned, whatever ids it carries (iteration 2 review). */
+    fun appliesTo(url: String?, coordinatorOrigin: String): Boolean {
+        val u = url ?: return false
+        val o = coordinatorOrigin.trimEnd('/').lowercase(java.util.Locale.ROOT)
+        val l = u.lowercase(java.util.Locale.ROOT)
+        return l == o || l.startsWith("$o/") || l.startsWith("$o?") || l.startsWith("$o#")
+    }
+
     /**
      * The script the WebView runs once the page has loaded. It adds the stylesheet only on the sign-in step, and only
      * once (a second run replaces the same style element rather than adding another).

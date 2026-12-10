@@ -79,6 +79,7 @@ object ChatMarkdown {
         private val map = LinkedHashMap<String, V>(16, 0.75f, true)
         private var cost = 0
         private fun costOf(k: String) = k.length * 20 + 256
+        @Synchronized fun clear() { map.clear(); cost = 0 }
         @Synchronized fun get(k: String, read: (String) -> V): V {
             map[k]?.let { return it }
             val v = read(k); readings.incrementAndGet()
@@ -91,6 +92,11 @@ object ChatMarkdown {
     private val keptBlocks = Kept<List<Block>>(20_000_000)
     private val keptSpoken = Kept<String>(20_000_000)
     private val keptLinks = Kept<List<String>>(5_000_000)
+
+    /** Lets every kept reading go (round 9 review): on the system's low-memory signal, where the iPhone's NSCache is
+     *  emptied for it (MainActivity.onTrimMemory), and at an account change, so one account's words are not kept
+     *  for the next (ChatPollers.clear). They are read again when next shown. */
+    fun forget() { keptBlocks.clear(); keptSpoken.clear(); keptLinks.clear() }
 
     /** How many real readings the kept readings have done (a test reads it to see that a second reading of a text adds
      *  none, as the iPhone's logic suite does). */
@@ -206,7 +212,9 @@ object ChatMarkdown {
 
     /** The site a link opens, as the iPhone names it; the address itself when it has none. */
     fun linkHost(url: String): String =
-        (try { java.net.URI(url).host } catch (_: Exception) { null })?.takeIf { it.isNotEmpty() } ?: url
+        (try { java.net.URI(url).host } catch (_: Exception) { null })?.takeIf { it.isNotEmpty() }
+            ?: LinkPreview.hostOf(url)?.let { h -> if (h.startsWith("[")) h else h.substringBefore(':') }?.takeIf { it.isNotEmpty() }
+            ?: url
 
     /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them: each
      *  link's words in the links sheet. */

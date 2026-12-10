@@ -44,14 +44,36 @@ class BoardWebViewClient(
     /** A main-frame load that did not get a 2xx page (an HTTP error, or no answer): its address. kosmos#8046 text
      *  size, Liu Kang's review of #10041: such a page (the relay's offline page) is not remembered as px. */
     private val onMainFrameNotOk: (String) -> Unit = {},
+    /** The page's history changed (a load, a pushState, a back): the host re-reads canGoBack for the Back key. */
+    private val onHistory: () -> Unit = {},
+    /** The renderer died (a crash, or the system took it back for memory): the host drops this WebView for a new one. */
+    private val onRendererGone: () -> Unit = {},
 ) : WebViewClient() {
+
+    /** Handled (true), so Android does not end the whole app with the renderer (API 26 and later; iteration 7 review).
+     *  This WebView cannot be used again: the host builds a fresh one (BoardRendererTest). */
+    @android.annotation.TargetApi(26)
+    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        onRendererGone()
+        return true
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        onHistory()
+    }
 
     /** The main-frame load in progress failed (onReceivedError), until the next one starts. */
     private var mainFrameFailed = false
 
+    /** The main-frame address loading now, so a certificate error ([onReceivedSslError], which says no frame) is
+     *  told apart from one in a picture or a frame. */
+    private var mainFrameUrl: String? = null
+
     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
         mainFrameFailed = false
+        mainFrameUrl = url
         onMainFrameStarted(url) // kosmos#8046 text size: the zoom for this page's origin
     }
 
@@ -60,15 +82,16 @@ class BoardWebViewClient(
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
-        view.evaluateJavascript(SignInTheme.script, null)
+        // Only on the coordinator's own pages: a Mac-hosted page carrying the same id is never re-skinned.
+        if (SignInTheme.appliesTo(url, coordinatorOrigin)) view.evaluateJavascript(SignInTheme.script, null)
         onPageUrl(url, mainFrameFailed)
         onMainFrameFinished()
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        // Subframe navigations do not come here as main-frame links; leave them to the WebView (ShellLink.allowsSubframe
-        // governs them through the chrome client in a later increment).
-        if (!request.isForMainFrame) return false
+        // A frame inside the page: https and about:blank / about:srcdoc only (ShellLink.allowsSubframe), so a frame
+        // cannot do what the main frame may not. Refused ones are swallowed.
+        if (!request.isForMainFrame) return !ShellLink.allowsSubframe(request.url.toString())
         val url = request.url.toString()
         // kosmos#8046 hand-off: a tap on the sign-in page's "Open my Kosmos" link opens OpenAddressActivity, and nothing else.
         if (request.hasGesture() && !request.isRedirect && ShellLink.handOffPackage(url) != null) {
@@ -84,6 +107,18 @@ class BoardWebViewClient(
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
         super.onReceivedHttpError(view, request, errorResponse)
         if (request.isForMainFrame) onMainFrameNotOk(request.url.toString())
+    }
+
+    /** A certificate the WebView refuses: never proceeded past (the default cancels), and when it is the page being
+     *  loaded, the failure pane says so instead of a blank page under a spinner (iteration 2 review). */
+    override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+        handler.cancel()
+        val url = error.url ?: return
+        if (!ShellLoad.certErrorIsThePage(url, mainFrameUrl, view.url)) return
+        mainFrameFailed = true
+        onMainFrameNotOk(url)
+        val host = runCatching { Uri.parse(url).host }.getOrNull()
+        onLoadFailure(ShellLoad.certificateFailure(isOnline()), host)
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -106,7 +141,10 @@ class BoardWebViewClient(
         runCatching {
             val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
             intent.component = ComponentName(context.packageName, OPEN_ADDRESS_ACTIVITY)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The page wrote this intent: none of its flags (URI grants among them), selector or clip data is kept.
+            intent.selector = null
+            intent.clipData = null
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
             context.startActivity(intent)
         }
         return true
@@ -133,7 +171,12 @@ class BoardSessionScripts(
 
     /** True if the scripts were armed at document-start; false when the WebView is too old for the feature. */
     fun apply(session: String?, forget: List<String> = emptyList()): Boolean {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
+        // A WebView too old for start scripts loads the board without the app's session (signed out), so it is said in
+        // the log rather than nowhere (iteration 4 review). Android System WebView updates itself, so it is rare.
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            android.util.Log.w("KosmosShell", "this WebView cannot run start scripts; the board opens without the app's session")
+            return false
+        }
         val origin = SignIn.pageOrigin(coordinatorOrigin) ?: return false
         handlers.forEach { it.remove() }
         handlers.clear()

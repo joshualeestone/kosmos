@@ -174,6 +174,19 @@ class ChatMarkdownTest {
         assertEquals("x.example", ChatMarkdown.linkHost("https://x.example/a/b"))
         assertEquals("mailto:a@b.example", ChatMarkdown.linkHost("mailto:a@b.example"))
         assertEquals("not a url", ChatMarkdown.linkHost("not a url"))
+        // An underscore in the host (java.net.URI reads no host there): still named by its host (iteration 3 review).
+        assertEquals("my_host.example.com", ChatMarkdown.linkHost("https://my_host.example.com/very/long/path"))
+        assertEquals("my_host.example.com", ChatMarkdown.linkHost("https://my_host.example.com:8443/x"))
+        assertEquals(true, io.kosmos.app.board.Chat.isWebLink("https://my_host.example.com/report"))
+        assertEquals(false, io.kosmos.app.board.Chat.isWebLink("ftp://my_host.example.com/report"))
+        assertEquals(false, io.kosmos.app.board.Chat.isWebLink("https:///nohost"))
+        // Round 8 review: characters java.net.URI refuses but the board links stay links.
+        for (u in listOf("https://site.example/list?tags=a|b", "https://site.example/?ids[]=1", "https://s.example/a{b}^c",
+            "https://s.example/100%", "HTTPS://S.EXAMPLE/x")) assertEquals(u, true, io.kosmos.app.board.Chat.isWebLink(u))
+        for (u in listOf("https://s.example\\@evil.example/", "javascript:alert(1)", "evil://http://s.example/",
+            "https://s.example/a b", "https://s.example/\u0007")) assertEquals(u, false, io.kosmos.app.board.Chat.isWebLink(u))
+        assertEquals(1, io.kosmos.app.board.Chat.spans("see https://site.example/list?tags=a|b now")
+            .count { it is io.kosmos.app.board.Chat.Span.Link })
         // Sixty links are sixty labels, numbered in order: none is dropped to fit an action limit.
         val many = (0 until 60).map { "https://x.example/$it" }
         val labels = ChatMarkdown.linkActionLabels(many)
@@ -241,5 +254,17 @@ class ChatMarkdownTest {
         assertEquals(listOf(Chat.Span.Text("_" + long)), Chat.spans("_" + long))
         // Control: a single star or underscore with no partner stays as typed.
         assertEquals(listOf(Chat.Span.Text("5 * 3 and _x")), Chat.spans("5 * 3 and _x"))
+    }
+
+    /** Round 9 review: kept readings can be let go, and are read again when next asked for. */
+    @Test fun keptReadingsAreForgottenAndReadAgain() {
+        val text = "| a | b |\n|---|---|\n| 1 | 2 |\nforget-test-" + System.nanoTime()
+        ChatMarkdown.blocks(text)
+        val after = ChatMarkdown.keptReadings
+        ChatMarkdown.blocks(text)
+        assertEquals("kept: no new reading", after, ChatMarkdown.keptReadings)
+        ChatMarkdown.forget()
+        ChatMarkdown.blocks(text)
+        assertEquals("forgotten: read again", after + 1, ChatMarkdown.keptReadings)
     }
 }

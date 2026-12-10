@@ -303,6 +303,26 @@ class ChatPollerTest {
         assertEquals(listOf("thread", "seen", "thread", "thread", "seen"), m.asked.map { it.url.substringAfterLast('/').substringBefore('?') })
     }
 
+    /** Iteration 7 review: a read that may not wait on /seen (a press's, a Try again's) brings Dana's reply; the loop's
+     *  next read no longer counts it as new, so the seen is owed and sent there. */
+    @Test fun aReplyBroughtByAPressReadIsMarkedSeenByTheLoopsNextRead() = runBlocking {
+        val reply = BoardReply(200, mapOf("messages" to listOf(mapOf("at" to "2026-12-05T10:00:00Z", "text" to "hi"),
+            mapOf("at" to "2026-12-05T10:00:05Z", "text" to "on it", "from" to "dana"))), contentType = json)
+        val m = Mac(thread("hi"), seen, reply, reply, reply, seen)
+        var p: ChatPoller? = null
+        var injected = false
+        // The loop's second read is in the air when a press's own read (markSeen = false) lands first with the reply.
+        val net: suspend (BoardRequest) -> BoardReply = { r ->
+            if (m.calls == 2 && !injected) { injected = true; p!!.readOnce() }
+            m.net(r)
+        }
+        p = ChatPoller(mac, "dana", net, { "tok" }, now = { io.kosmos.app.board.Agents.isoDate("2026-12-05T10:00:00Z")!! }, sleep = {})
+        p.runToEnd()
+        assertTrue(injected)
+        assertEquals(2, m.asked.count { it.url.endsWith("/seen") })
+        assertTrue(m.asked.last().url.endsWith("/seen"))
+    }
+
     @Test fun olderAgentRowsUnderAFirstPageAreNotNewSoNoSecondSeen() = runBlocking {
         fun row(at: String, text: String, agent: Boolean) =
             if (agent) mapOf("at" to at, "text" to text, "from" to "dana") else mapOf("at" to at, "text" to text)
