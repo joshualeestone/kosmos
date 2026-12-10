@@ -318,6 +318,8 @@ struct FileCard: View {
         .accessibilityHint(state == .failed ? "Tries again." : "Opens the file.")
         .onAppear { if let liveGifSize { seenGifSize = liveGifSize } }
         .onChange(of: liveGifSize) { now in if let now { seenGifSize = now } }
+        // Cards are placed by position, so a row whose files change can hand this card another file: its own size only.
+        .onChange(of: file.id) { _ in seenGifSize = liveGifSize }
         .onChange(of: state) { now in
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }
