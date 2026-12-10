@@ -424,7 +424,7 @@ _qh_libceil() { dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P |
 _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(_qh_libceil)" git -C "$LIB_CHECKOUT" "$@"; }
 # #10628: bring the default checkout's origin/main up to date: origin's main branch only, no tags, no gc or maintenance
 # started on a repo other agents share. It runs inside the lock every joiner waits on, so:
-# - at most one ATTEMPT per 10 min, failed ones included: the stamp below is this check's own (an unrelated fetch
+# - at most one ATTEMPT per 10 min, failed ones and "cannot fetch here" ones included: the stamp below is this check's own (an unrelated fetch
 #   by someone else does not count), touched before each try, and kept in the checkout's own git dir (per worktree,
 #   where the checkout is one) with the last log, which is git's words unedited and readable by this user only;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
@@ -443,19 +443,19 @@ _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FI
 # - git's words, when it fails, are shown with any user:password@ in a URL taken out.
 # A failure is said in one line and changes nothing else: the check goes on with the origin/main it already has.
 _qh_lib_fetch() {
-  local secs=30 out="" gd log stamp age rc
+  local secs=30 out="" gd log stamp age rc   # 30 s: far inside the 5 min the joiners behind this lock wait before giving up
   case "${QH_TEST_FETCH_SECS:-}" in ''|*[!0-9]*|0) : ;; *) secs="$QH_TEST_FETCH_SECS" ;; esac
-  command -v perl >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: perl is missing, so origin/main is not fetched (#10628)"; return 0; }
-  [ -n "$(_qh_libgit config --get remote.origin.url 2>/dev/null)" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
   gd="$(_qh_libgit rev-parse --absolute-git-dir 2>/dev/null)"
   [ -n "$gd" ] && [ -d "$gd" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: git did not name its git dir, so origin/main is not fetched (#10628)"; return 0; }
   stamp="$gd/queued-heavy-fetch-tried"; log="$gd/queued-heavy-fetch.log"
-  if [ -f "$stamp" ]; then
+  if [ -f "$stamp" ]; then   # with no perl, age reads empty and the attempt goes ahead (and says why it cannot fetch)
     age="$(perl -e 'my @s = stat shift; print @s ? time - $s[9] : 999999' "$stamp" 2>/dev/null)"
     case "$age" in ''|*[!0-9]*) : ;; *) [ "$age" -lt 600 ] && return 0 ;; esac
   fi
-  rm -f "$log" 2>/dev/null; ( umask 077; : > "$log" ) 2>/dev/null
   : > "$stamp" 2>/dev/null || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not write $stamp, so origin/main is not fetched (#10628)"; return 0; }
+  command -v perl >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: perl is missing, so origin/main is not fetched (#10628)"; return 0; }
+  [ -n "$(_qh_libgit config --get remote.origin.url 2>/dev/null)" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
+  rm -f "$log" 2>/dev/null; ( umask 077; : > "$log" ) 2>/dev/null
   local ssh_env=()
   [ -z "${GIT_SSH_COMMAND:-}" ] && [ -z "${GIT_SSH:-}" ] && [ -z "$(_qh_libgit config --get core.sshCommand 2>/dev/null)" ] \
     && ssh_env=(GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15")
@@ -467,7 +467,7 @@ _qh_lib_fetch() {
     $SIG{ALRM} = sub { return if $reaped; kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid; waitpid($pid, 0); exit 124 };
     $pid = fork; defined $pid or exit 126;
     if (!$pid) { $SIG{$_} = "DEFAULT" for qw(INT TERM HUP ALRM); setpgrp(0, 0); exec @ARGV; exit 127 }
-    setpgrp($pid, $pid);
+    setpgrp($pid, $pid);   # also done by the child itself; whichever runs first closes the window before it does
     alarm $s; waitpid($pid, 0); $reaped = 1; alarm 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$secs" \
     env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_ASKPASS -u SSH_ASKPASS GIT_CEILING_DIRECTORIES="$(_qh_libceil)" ${ssh_env[@]+"${ssh_env[@]}"} \
     git -C "$LIB_CHECKOUT" -c credential.helper= -c credential.interactive=never -c core.askPass= \

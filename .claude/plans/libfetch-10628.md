@@ -45,7 +45,7 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
   `origin/main` ref every agent already fetches. No other ref is touched.
 
 ## Tests
-`tools/test-queued-heavy-4977.sh`, nine arms on the #5923 fixture with a bare origin whose main is one commit ahead:
+`tools/test-queued-heavy-4977.sh`, ten arms on the #5923 fixture with a bare origin whose main is one commit ahead:
 1. a stale `origin/main` ref is fetched and the checkout moves to the fetched main (Splinter's "a stale checkout
    catches up on its next quiet join");
 2. CONTROL: a checkout named by QUEUED_HEAVY_LIB is neither fetched nor moved;
@@ -56,7 +56,8 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
    someone else); 7. a failed attempt is not retried on the next join;
 8. a Ctrl-C (INT to the run's process group) while the fetch waits stops the run: exit 130, nothing run, no
    helper left;
-9. no origin remote: said, and the check goes on to "files match".
+9. no origin remote: said, and the check goes on with the ref it has; 10. the next join within 10 min does not
+   say it again.
 Mutants: no fetch call reds four arms; killing git alone instead of its group reds 4; no rate limit reds 5 and 7;
 exiting perl without re-raising the signal reds 8.
 
@@ -78,3 +79,6 @@ exiting perl without re-raising the signal reds 8.
 - Iteration 5: a Ctrl-C KILLed git at once (a ref lock could be left in a shared git dir): TERM first, as at the
   bound; credential helpers and askpass off (no keychain window can open; kosmos is public); git's own stall limit;
   the long-outage residual stated; the Ctrl-C arm waits for the fetch to begin before sending INT.
+- Iteration 6: "no perl" / "no origin" lines came before the rate limit and printed on every join: the stamp now
+  comes first, so they are said once per 10 min (new arm); the 30 s bound is tied in a comment to the joiners'
+  5 min wait; a comment on the doubled setpgrp.
