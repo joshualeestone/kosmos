@@ -29,6 +29,12 @@
 # the deploy step (deploy-site.sh --promote) publishes the release notes on a forward promote when it runs to the end
 # (a rerun that finds the pointer already live publishes nothing, and says so). --port N names the fresh staging
 # board for the gates; without it promote-channel.sh uses KOSMOS_PORT, else 16180.
+#
+# While its gates run it holds this machine's heavy-run queue behind "promote <V>" (kosmos#10628): ordinary runs keep
+# their places and start after it (tools/queued-heavy.sh --where "<label>" shows a run's place). It ends that on every
+# way out bash sees. A kill -9 or a reboot leaves it until it expires (50 min); end it by hand with
+# tools/queued-heavy.sh --announce-end "promote <V>". A different label already announced here stops the run before the
+# gates (they would wait behind it), unless this run carries that label in KOSMOS_ANNOUNCED_RUN.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -84,8 +90,10 @@ one_line() { printf '%s' "$1" | LC_ALL=C tr '\n\t' '  ' | LC_ALL=C tr -d '[:cntr
 VERDICT=0
 verdict() { VERDICT=1; echo "$1"; }
 # kosmos#10628: while the gates run, this machine's queue holds ordinary runs behind "promote <V>" (queued-heavy.sh
-# --announce). Ended when the gates return, and from the EXIT trap on any other way out (a signal during the gates);
-# at most once. In the trap its lines go to stderr, so a verdict already printed stays the last line on stdout.
+# --announce). Ended when the gates return, and from the EXIT trap on any other way out; at most once. In the trap
+# its lines go to stderr, so a verdict already printed stays the last line on stdout. Not covered (review 1): /bin/bash
+# 3.2 dies on a TERM at once, while promote-channel.sh and its gates may run on; the trap then ends the hold under them.
+# One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
 end_announce() {
   [ "$ANNOUNCED" = 1 ] || return 0
@@ -173,13 +181,26 @@ if tree_names_v latest.json; then
 else
   args=("$SITE" ${PORT:+"$PORT"} --version "$V" --sha "$MSHA" --commit "$NC")
   [ "$FORCE" = 0 ] || args+=(--force --hand-check "$HAND")
-  # kosmos#10628: hold the queue for the gates. A failed announce is said and does not stop the promote; an inherited
-  # KOSMOS_ANNOUNCED_RUN (a person announced first) is then left as it is.
+  # kosmos#10628: hold the queue for the gates, for queued-heavy.sh's default 50 min (under relay CI's 60-min job limit;
+  # once the agent-spawn gate holds the machine claim, the claim keeps other runs out whatever the announcement does).
   if [ -f "$QUEUE" ]; then
-    ann_out="$(bash "$QUEUE" --announce "$ANN" --for 90 2>&1)"; ann_rc=$?
+    ann_out="$(bash "$QUEUE" --announce "$ANN" 2>&1)"; ann_rc=$?
     [ -z "$ann_out" ] || printf '%s\n' "$ann_out"
-    if [ "$ann_rc" = 0 ]; then ANNOUNCED=1; export KOSMOS_ANNOUNCED_RUN="$ANN"
-    else echo "promote-run: the queue is NOT held behind this promote (queued-heavy.sh --announce exited $ann_rc); the gates run anyway"; fi
+    if [ "$ann_rc" = 0 ]; then
+      export KOSMOS_ANNOUNCED_RUN="$ANN"
+      case "$ann_out" in
+        *"(extended)"*) echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end" ;;
+        *) ANNOUNCED=1 ;;
+      esac
+    elif [ "$ann_rc" = 6 ]; then
+      # Another label is live: the gates' queued steps would wait behind it, unless this run carries that label.
+      live="$(printf '%s\n' "$ann_out" | sed -n 's/.*NOT announced: "\(.*\)" is announced until.*/\1/p' | head -n 1)"
+      [ -n "$live" ] && [ "${KOSMOS_ANNOUNCED_RUN:-}" = "$live" ] \
+        || stop "\"${live:-another run}\" is announced on this machine (tools/queued-heavy.sh), so the gates would wait behind it. End it (tools/queued-heavy.sh --announce-end \"${live:-<its label>}\") or, if this promote is that run, start it with KOSMOS_ANNOUNCED_RUN=\"${live:-<its label>}\""
+      echo "promote-run: \"$live\" is announced here and this run carries it; the gates run under it"
+    else
+      echo "promote-run: the queue is NOT held behind this promote (queued-heavy.sh --announce exited $ann_rc); the gates run anyway"
+    fi
   else
     echo "promote-run: no $QUEUE, so the queue is NOT held behind this promote; the gates run anyway"
   fi

@@ -8,7 +8,7 @@ the 12-09 case (an ordinary run started between the GO and the promote's own gat
 
 ## What
 In `tools/promote-run.sh`, only when the gates are about to run (not on a rerun that skips them):
-1. `queued-heavy.sh --announce "promote <V>" --for 90` (this checkout's `tools/queued-heavy.sh`; test seam
+1. `queued-heavy.sh --announce "promote <V>"` (its default 50 min) (this checkout's `tools/queued-heavy.sh`; test seam
    `KOSMOS_PROMOTE_RUN_QUEUE`, refused without `KOSMOS_PROMOTE_RUN_TEST=1` like the other seams).
 2. On exit 0: `export KOSMOS_ANNOUNCED_RUN="promote <V>"`, so promote-channel.sh and the gates it queues
    (queued-heavy.sh for the experience gate) are not held by it.
@@ -18,8 +18,9 @@ In `tools/promote-run.sh`, only when the gates are about to run (not on a rerun 
    error, a signal). Each end runs at most once.
 
 ## Decisions
-- **90 min.** The gates "can take 30 minutes or more"; 0.8.55's run took about 16 min. Longer than relay CI's 60-min
-  job limit, but the trap ends it on every exit bash sees; only a SIGKILL or a reboot leaves it to expire.
+- **50 min (queued-heavy's default).** Under relay CI's 60-min job limit, so an announcement a SIGKILL leaves behind
+  lapses before it cancels held relay runs. Once the agent-spawn gate takes the machine claim, the claim keeps other
+  runs out whatever the announcement does, so gates longer than 50 min stay covered from then on.
 - **The cut is not changed.** release.sh already holds the machine claim through its steps (`step()`, the renewer),
   and the claim holds ordinary runs and capped relay runs alike. An announcement would add a 2-hour hold on top.
 - **A failed announce does not stop the promote.** The hold is a convenience for the fleet; the promote is the work.
@@ -34,3 +35,10 @@ until the 90 minutes run out. Read in promote-channel.sh: its queue is `tools/qu
 stand-in records `KOSMOS_ANNOUNCED_RUN` and whether the announcement file is live while it runs; after the run the
 file is gone (pass, hold, refuse, stop paths); a rerun that skips the gates announces nothing; another label already
 live leaves the promote going with the inherited variable untouched.
+
+## Review changes (challenge loop)
+- Iteration 1: another label already live and not carried by this run now STOPS the promote before the gates (they
+  would wait behind it), naming the label and both ways on; one this run carries is used. The same label announced
+  by hand first is extended and left for its owner to end. --for dropped to the default 50. Stated, not changed:
+  /bin/bash 3.2 dies on a TERM at once, so the trap ends the hold while promote-channel.sh may run on. The header
+  documents the hold; the slow stand-in sleeps through perl; a failed announce (exit 5) is tested via the seam.

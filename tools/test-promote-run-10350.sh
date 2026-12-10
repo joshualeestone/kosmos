@@ -269,7 +269,7 @@ has "$(cat "$STUB_ARGS")" "--force --hand-check spawned a Claude agent" && pass 
 AFILE="$KOSMOS_RUN_MARKER_DIR/release-announce"
 newsite ann; export STUB_MODE=pass; go
 [ "$rc" = 0 ] && [ "$(cat "$STUB_ANN")" = "ann=promote $V live=promote $V" ] && pass "announce: the gates ran with the queue announced and KOSMOS_ANNOUNCED_RUN set" || bad "announce: rc $rc, gates saw '$(cat "$STUB_ANN")'"
-[ ! -e "$AFILE" ] && has "$out" "announced \"promote $V\" for 90 min" && has "$out" "announcement \"promote $V\" ended" && pass "announce: ended after the gates, 90 min asked" || bad "announce: file left or lines missing: $out"
+[ ! -e "$AFILE" ] && has "$out" "announced \"promote $V\" for 50 min" && has "$out" "announcement \"promote $V\" ended" && pass "announce: ended after the gates, 50 min (the default)" || bad "announce: file left or lines missing: $out"
 ! has "$out" "QUEUED-HEAVY WARNING" && pass "announce: the lib this test loads knows announcements (no warning)" || bad "announce: warned: $out"
 go
 [ "$rc" = 0 ] && [ ! -s "$STUB_ANN" ] && ! has "$out" "announced \"promote" && [ ! -e "$AFILE" ] && pass "announce: a rerun that skips the gates announces nothing" || bad "announce rerun: rc $rc, out $out"
@@ -281,22 +281,34 @@ done
 newsite ann-other; export STUB_MODE=hold
 bash "$HERE/queued-heavy.sh" --announce "promote by hand" >/dev/null 2>&1
 KOSMOS_ANNOUNCED_RUN="promote by hand" go
-[ "$rc" = 20 ] && [ "$(cat "$STUB_ANN")" = "ann=promote by hand live=promote by hand" ] && has "$out" "the queue is NOT held behind this promote (queued-heavy.sh --announce exited 6)" && pass "announce: another live label: said, the gates ran with the inherited label" || bad "announce other: rc $rc, gates saw '$(cat "$STUB_ANN")': $out"
+[ "$rc" = 20 ] && [ "$(cat "$STUB_ANN")" = "ann=promote by hand live=promote by hand" ] && has "$out" "\"promote by hand\" is announced here and this run carries it" && pass "announce: another live label this run carries: said, the gates ran under it" || bad "announce other: rc $rc, gates saw '$(cat "$STUB_ANN")': $out"
 [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote by hand" ] && pass "announce: the person's own announcement is left for them to end" || bad "announce other: the person's announcement was changed or removed"
+go
+[ "$rc" = 22 ] && has "$last" "PROMOTE-STOPPED $V: \"promote by hand\" is announced on this machine" && [ ! -s "$STUB_ANN" ] && [ "$(sed -n 1p "$AFILE")" = "promote by hand" ] && pass "announce: another live label NOT carried by this run: stopped before the gates, theirs left" || bad "announce other, not inherited: rc $rc, last '$last'"
 bash "$HERE/queued-heavy.sh" --announce-end "promote by hand" >/dev/null 2>&1
+# The SAME label announced by hand first: the gates run under it, and it is left for its owner to end.
+newsite ann-same; export STUB_MODE=hold
+bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; go
+[ "$rc" = 20 ] && [ "$(cat "$STUB_ANN")" = "ann=promote $V live=promote $V" ] && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && has "$out" "left for whoever announced it to end" && pass "announce: same label announced by hand: gates under it, left for its owner" || bad "announce same: rc $rc, gates saw '$(cat "$STUB_ANN")': $out"
+bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1
+# A failed announce (the queue exits 5) is said and the gates run anyway (seam KOSMOS_PROMOTE_RUN_QUEUE).
+newsite ann-fail; export STUB_MODE=hold
+printf '#!/usr/bin/env bash\necho "QUEUED-HEAVY NOT announced: could not write"; exit 5\n' > "$SD/queue5.sh"
+KOSMOS_PROMOTE_RUN_QUEUE="$SD/queue5.sh" go
+[ "$rc" = 20 ] && [ "$(cat "$STUB_ANN")" = "ann= live=" ] && has "$out" "the queue is NOT held behind this promote (queued-heavy.sh --announce exited 5); the gates run anyway" && pass "announce: a failed announce is said; the gates run" || bad "announce fail: rc $rc: $out"
 # A stop after the gates were never reached announces nothing (control: the stop path runs before the gates).
 newsite ann-stop; export STUB_MODE=pass STUB_HOLD=unset; go; unset STUB_HOLD
 [ "$rc" = 22 ] && [ ! -s "$STUB_ANN" ] && [ ! -e "$AFILE" ] && ! has "$out" "announced \"promote" && pass "announce: a stop before the gates announces nothing" || bad "announce stop: rc $rc: $out"
 # A signal while the gates run: the EXIT trap ends it.
 newsite ann-kill; export STUB_MODE=pass
-SLOWCH="$SD/slow channel.sh"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$$" > "$STUB_ANN.pid"; sleep 30\n' > "$SLOWCH"
-# The wrapper itself is TERMed first (bash keeps the signal until the gate returns, then dies without reaching the line
-# after the gates), then the gate: only the EXIT trap can end the announcement.
+SLOWCH="$SD/slow channel.sh"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$$" > "$STUB_ANN.pid"; exec perl -e "select(undef, undef, undef, 30)"\n' > "$SLOWCH"
+# The wrapper is TERMed during the gate: it never reaches the line after the gates, so only the EXIT trap can end the
+# announcement (bash 3.2 dies at once; a newer bash may wait for the gate, which the second kill ends).
 KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/killed.out" 2>&1 &
 kp=$!
 for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
 [ -e "$AFILE" ] && pass "announce: live while the gates run" || bad "announce: not live while the gates run"
-kill -TERM "$kp" 2>/dev/null; sleep 0.5; kill -TERM "$(cat "$STUB_ANN.pid")" 2>/dev/null; wait "$kp" 2>/dev/null
+kill -TERM "$kp" 2>/dev/null; sleep 0.5; kill -TERM "$(cat "$STUB_ANN.pid")" 2>/dev/null; { wait "$kp"; } 2>/dev/null
 [ ! -e "$AFILE" ] && pass "announce: a TERM during the gates ends it (EXIT trap)" || bad "announce: left live after a TERM: $(cat "$T/killed.out")"
 rm -f "$STUB_ANN.pid"
 
