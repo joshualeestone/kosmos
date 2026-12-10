@@ -292,6 +292,12 @@ check(Board.refreshRoom(goneShown, older: (0, nil), page: archPg([3, 4, 5, 6], a
 let edgeTwin = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"t3","text":"twin","at":"2026-10-22T15:03:00.000Z"}],"olderCount":0}"#.utf8))!.rows
 let edgeRead = Board.refreshRoom(edgeTwin + archPg([3, 4], archived: 0).rows, older: (0, nil), page: archPg([3, 4], archived: 0, older: 2, cursor: "c"))
 check(edgeRead.rows.map(\.id).contains("t3"), "a row at the page's oldest time exactly stays: \(edgeRead.rows.map(\.id))")
+// Review 1: the computer orders by the stored time as text, so a page edge at a time kept without milliseconds
+// ("…:03:00Z", after "…:03:00.300Z" as text) can leave an earlier-dated row of that second off the page: kept.
+let secEdge = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"s1","text":"a","at":"2026-10-22T15:03:00.300Z"},{"kind":"post","id":"s2","text":"b","at":"2026-10-22T15:03:00Z"},{"kind":"post","id":"s3","text":"c","at":"2026-10-22T15:03:01.000Z"},{"kind":"post","id":"s4","text":"d","at":"2026-10-22T15:04:00.000Z"}],"olderCount":0}"#.utf8))!.rows
+let secPage = Board.RoomPage(rows: [secEdge[1], secEdge[3]], olderCount: 3, olderCursor: "c", held: false)
+check(Board.withoutGone(secEdge, page: secPage).map(\.id) == ["s1", "s2", "s4"],
+      "a row in the page edge's own second stays (s1); one a second later that the page lacks goes (s3): \(Board.withoutGone(secEdge, page: secPage).map(\.id))")
 // A row with no time of its own cannot be placed against the span: kept.
 let untimedGone = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"mz","text":"z","at":null}],"olderCount":0}"#.utf8))!.rows
 check(Board.refreshRoom(archPg([3, 4], archived: 0).rows + untimedGone, older: (0, nil), page: archPg([3], archived: 0, older: 2, cursor: "c")).rows.map(\.id) == ["m3", "mz"],
