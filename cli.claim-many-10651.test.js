@@ -66,8 +66,9 @@ function claim(port, args, input) {
     child.on('error', reject);
     child.on('close', (code, signal) => {
       clearTimeout(kill);
-      if (typeof code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '). ' + stderr)); return; }
-      resolve({ code, stdout, stderr, all: stdout + stderr });
+      const got = { code };
+      if (typeof got.code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '). ' + stderr)); return; }
+      resolve({ code: got.code, stdout, stderr, all: stdout + stderr });
     });
     child.stdin.end(input == null ? '' : input);
   });
