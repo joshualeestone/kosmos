@@ -20,7 +20,9 @@ exists only on android-shell-8046; the card says so.
 2. `Board.refreshRoom`'s merge path calls it before `mergeRoom`. The replace path (a page sharing no row with the rows
    shown) and `archiveMoved` are unchanged; `archiveMoved` reaches the merge through `refreshRoom`, so a re-read after an
    archive move drops gone rows too.
-3. LogicTests (ios/LogicTests/room/main.swift), section "kosmos#10664".
+3. LogicTests (ios/LogicTests/room/main.swift), section "kosmos#10664", including a re-read after an archive move
+   (`archiveMoved` reaching the merge with a gone row).
+4. `ios/README.md`'s room paragraph: one sentence on the drop.
 
 ## Edges, and why each is kept
 
@@ -46,12 +48,10 @@ exists only on android-shell-8046; the card says so.
 - The list's place: `roomRowsDropped` now also sees a gone row, which bumps the list's `dropped`; ChatList moves a
   reader only when no row on screen is left (`pagesDropped ... !shown.contains(where: kept.contains)`), so one deleted
   post among others does not move the reader.
-
 - `older` (the earlier-page cursor) on the merge path. When the live part shrinks below a page (deletes or a block
   elsewhere), the page reaches the live start (`olderCount` 0) while the kept cursor still offers an earlier page; its
   rows are then shown or gone and `mergeRoom` dedups them, so nothing breaks. That is main's behaviour before this
   change too; taking the page's cursor there is a separate change to how the room pages (review 1 NIT, deferred).
-- `ios/README.md`'s room paragraph gains one sentence on the drop (review 1).
 
 ## Weakest part
 
