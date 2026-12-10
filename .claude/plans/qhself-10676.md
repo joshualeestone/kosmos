@@ -13,7 +13,7 @@ Agents run the heavy-run queue through an installed copy, `~/.cache/claude-hando
 - this run is the installed copy (`-ef` against `BASH_SOURCE[0]`);
 - the lib is the default shared checkout (no QUEUED_HEAVY_LIB, no #5446 fallback), and its queue files on disk match origin/main's: the files in this copy's `QH_QUEUE_FILES` and in the new copy's (read from its blob, since a newer copy may load a lib file this one does not know), so the copy matches the lib it will load. The lib's commit does not need to be origin/main: a merge that changes only the script leaves the lib unmoved, and that is the common case;
 - the installed path is a plain file, not a link;
-- its content is a version origin/main once had (`git log --raw -m --full-history` blob ids). A copy installed from a branch or edited by hand is a deliberate choice: it is said and left alone;
+- its content is a version origin/main once had (`git log --raw -m --full-history` blob ids). A copy edited by hand, or installed from a branch commit that never reached origin/main, is a deliberate choice: it is said and left alone (a branch commit that later lands in origin/main's history, as a rebase merge lands every commit, counts as a main version and is replaced);
 - origin/main's copy differs, its blob id checks out, and it parses under `/bin/bash -n` (the bash the script re-executes under, not the one first on PATH).
 
 The queue-file list is one variable, `QH_QUEUE_FILES`, read by both the #5923 check and this one.
@@ -30,7 +30,7 @@ The new text comes from git's object, is written beside the copy with the old mo
 
 ## Tests
 
-`tools/test-queued-heavy-4977.sh`, sixteen arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
+`tools/test-queued-heavy-4977.sh`, nineteen arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
 
 - An installed copy at the older version, with the lib moved to origin/main: it is replaced by origin/main's, said, and the run runs.
 - A second, script-only merge (lib behind origin/main, its queue files matching) updates it again, over the read-only `.bak` the first update left, keeping mode 555.
@@ -43,6 +43,8 @@ The new text comes from git's object, is written beside the copy with the old mo
 - An origin/main copy that does not parse is not installed, and nothing is left beside it.
 - A link at the installed path is not replaced, said.
 - A newer main copy whose `QH_QUEUE_FILES` names a lib file the lib does not have at main's version is not installed.
+- origin/main's copy whose `QH_QUEUE_FILES` line cannot be read is not installed.
+- A copy that changes between the checks and the swap (a `cp` on PATH alters the copy it keeps aside) is refused and left as it is; so is an update whose `chmod` fails.
 - A `.hold` file stops the update and is named; with it removed, the next join updates (control).
 
-The full file passes: 270 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`; no default-checkout check; no hold check.
+The full file passes: 273 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`; no default-checkout check; no hold check.
