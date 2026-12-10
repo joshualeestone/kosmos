@@ -3792,6 +3792,7 @@ _keep_piped() {   # [maybe]: #4466, the board took the connection and cut it, so
   fi
 }
 
+KOSMOS_PIPED_EMPTY_S=120   # kosmos#10649: a --stdin message that never starts is refused after this; never taken from the caller's environment
 POST_BODY_MAX_BYTES=6291456   # #2909: the board's request-READ limit (server.js MAX_UPLOAD), past which it drops the connection; the room's own text cap is far lower and says so itself. Pinned by cli.post-stdin-2909.test.js
 # #2909: read a --stdin message into the caller's `text` (and `_orig`, the as-read copy), shared
 # by cmd_post, cmd_msg and cmd_reply (#4582). Refuses (exit 2) a terminal, a pipe over the board's limit, and blank
@@ -3809,7 +3810,48 @@ _read_piped_message() {
   # dropped, so an over-limit message is refused rather than truncated and posted.
   _raw="$(mktemp "${TMPDIR:-/tmp}/kosmos-stdin-read.XXXXXX")" && chmod 600 "$_raw" || { [ -n "${_raw:-}" ] && rm -f "$_raw"; say "Nothing was $_verb: the piped message could not be read."; exit 2; }
   trap 'rm -f "$_raw"' INT TERM   # a Ctrl-C while waiting on an open pipe must not leave the copy behind
-  if ! LC_ALL=C head -c "$((POST_BODY_MAX_BYTES + 1))" > "$_raw"; then
+  # kosmos#10649 (agent feedback): an open pipe nobody writes to (an agent's shell gives one when no heredoc or pipe was
+  # given) made this read wait for ever in silence. Now, while NOTHING has arrived: after KOSMOS_STDIN_QUIET_S seconds one
+  # line on stderr says it is waiting and how to give the text, and after KOSMOS_PIPED_EMPTY_S nothing is sent (the
+  # Windows CLI's limit for this read, CARDS_STDIN_QUIET_LIMIT_MS). Once any byte has come the read waits for the end, as
+  # before (a slow `gh ... |` is never cut). Input that ends at once (a pipe, a heredoc, a file) is read as before, with
+  # no line and no wait. With no node at all it is the old head read.
+  local _qn _prc=0
+  if _qn="$(kosmos_engine_node)"; then
+    KOSMOS_RAW="$_raw" KOSMOS_RAW_MAX="$((POST_BODY_MAX_BYTES + 1))" KOSMOS_HINT_S="$KOSMOS_STDIN_QUIET_S" KOSMOS_EMPTY_S="$KOSMOS_PIPED_EMPTY_S" "$_qn" -e '
+      const fs = require("fs"); const input = process.stdin; const max = Number(process.env.KOSMOS_RAW_MAX);
+      let fd; try { fd = fs.openSync(process.env.KOSMOS_RAW, "w"); } catch { process.exit(7); }
+      let total = 0; let done = false;
+      const finish = (code) => {
+        if (done) return; done = true; clearTimeout(hint); clearTimeout(empty);
+        /* kosmos#9448: never destroy stdin; paused and let go of, the process still ends */
+        input.pause(); if (typeof input.unref === "function") input.unref();
+        try { fs.closeSync(fd); } catch { process.exit(7); }
+        process.exit(code);
+      };
+      const hint = setTimeout(() => { if (total === 0) process.stderr.write("  Waiting for the message text on stdin: pipe it in, or give it in a quoted heredoc (<<\x27KOSMOS_END\x27 ... KOSMOS_END). Nothing is sent until it arrives.\n"); }, Number(process.env.KOSMOS_HINT_S) * 1000);
+      const empty = setTimeout(() => { if (total === 0) finish(5); }, Number(process.env.KOSMOS_EMPTY_S) * 1000);
+      input.on("data", (d) => {
+        if (done) return;
+        const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
+        const take = b.subarray(0, Math.max(0, max - total));
+        try { fs.writeSync(fd, take); } catch { finish(7); return; }
+        total += take.length;
+        clearTimeout(empty);
+        if (total >= max) finish(0);   // one byte past the limit is enough for the refusal below
+      });
+      input.once("end", () => finish(0));
+      input.once("error", () => finish(7));
+    ' || _prc=$?
+  else
+    LC_ALL=C head -c "$((POST_BODY_MAX_BYTES + 1))" > "$_raw" || _prc=7
+  fi
+  if [ "$_prc" -eq 5 ]; then
+    trap - INT TERM; rm -f "$_raw"
+    say "Nothing was $_verb: nothing arrived on stdin for $KOSMOS_PIPED_EMPTY_S seconds. Give the text in a quoted heredoc (<<'KOSMOS_END', the text, then KOSMOS_END on its own line) or pipe it in: $_usage"
+    exit 2
+  fi
+  if [ "$_prc" -ne 0 ]; then
     trap - INT TERM; rm -f "$_raw"; say "Nothing was $_verb: the piped message could not be read."; exit 2
   fi
   trap - INT TERM
