@@ -29,10 +29,11 @@ function opts(deliver, now, extra = {}) {
   return { roster: () => [card('ada'), card('bo')], isIdle: () => true, busy: () => false, allowed: () => true,
     wanted: () => true, capOk: () => true, took: () => {}, deliver, now, idleSince: new Map(), env: {}, ...extra };
 }
-/* Two passes: the first sees the agent idle (starts its settle clock), the second IDLE_MS later may send. */
+/* Passes a minute apart, as the board runs them, from IDLE_MS before `now`: the first starts the settle clock, the
+   last (at `now`) may send. Returns the last pass's result. */
 async function settled(deliver, now, extra = {}) {
   const o = opts(deliver, now - nd.IDLE_MS, extra);
-  await nd.passOnce(o);
+  for (let t = now - nd.IDLE_MS; t < now; t += nd.PASS_MS) await nd.passOnce({ ...o, now: t });
   return nd.passOnce({ ...o, now });
 }
 const hold = (s, kind, at, env = {}) => nd.wrap(recorder(), { env, now: () => at })(s, 'Kosmos here: the sender\'s own words', [], { digest: kind });
@@ -102,12 +103,47 @@ test('the agent must have been idle and not busy for IDLE_MS before the digest l
   hold('ada', 'post', 0);
   const board = recorder();
   const o = opts(board, HOUR);
-  assert.deepEqual((await nd.passOnce(o)).map((x) => x.act), ['settling'], 'just went idle');
-  assert.deepEqual((await nd.passOnce({ ...o, now: HOUR + 5 * MIN, busy: () => true })).map((x) => x.act), ['busy']);
-  assert.deepEqual((await nd.passOnce({ ...o, now: HOUR + 6 * MIN })).map((x) => x.act), ['settling'], 'busy reset the clock');
-  assert.deepEqual((await nd.passOnce({ ...o, now: HOUR + 15 * MIN })).map((x) => x.act), ['settling']);
-  assert.deepEqual((await nd.passOnce({ ...o, now: HOUR + 16 * MIN })).map((x) => x.act), ['sent']);
+  const at = async (m, extra = {}) => (await nd.passOnce({ ...o, now: HOUR + m * MIN, ...extra })).map((x) => x.act);
+  assert.deepEqual(await at(0), ['settling'], 'just went idle');
+  for (let m = 1; m < 5; m++) assert.deepEqual(await at(m), ['settling']);
+  assert.deepEqual(await at(5, { busy: () => true }), ['busy']);
+  for (let m = 6; m < 16; m++) assert.deepEqual(await at(m), ['settling'], 'busy reset the clock: minute ' + m);
+  assert.deepEqual(await at(16), ['sent']);
   assert.equal(board.calls.length, 1);
+});
+
+test('review 5: a gap in the passes, or a switch that was off, makes the agent settle again', async () => {
+  reset();
+  hold('ada', 'post', 0);
+  const board = recorder();
+  const idleSince = new Map();
+  const o = opts(board, 0, { idleSince });
+  for (let m = 50; m <= 55; m++) await nd.passOnce({ ...o, now: m * MIN });
+  assert.ok(idleSince.has('ada'), 'seen idle before the gap');
+  await nd.passOnce({ ...o, now: 56 * MIN, allowed: () => false });
+  assert.equal(idleSince.size, 0, 'a switched-off pass forgets the idle marks');
+  for (let m = 57; m <= 59; m++) await nd.passOnce({ ...o, now: m * MIN });
+  assert.deepEqual((await nd.passOnce({ ...o, now: 111 * MIN })).map((x) => x.act), ['settling'], 'an hour without passes: settle again');
+  assert.equal(board.calls.length, 0);
+});
+
+test('review 5: a kind that expires or gives up is handed to dropped (the board lets the reply sender tell again)', async () => {
+  reset();
+  hold('ada', 'replies', 0);
+  const drops = [];
+  await nd.passOnce(opts(recorder(), 25 * HOUR, { dropped: (s, k, why) => drops.push([s, k, why]) }));
+  assert.deepEqual(drops, [['ada', ['replies'], 'expired']]);
+  reset();
+  hold('ada', 'replies', 0);
+  drops.length = 0;
+  const board = recorder('could_not');
+  for (let i = 1; i <= nd.MAX_TRIES; i++) await nd.passOnce(opts(board, HOUR + i * MIN, { idleSince: new Map([['ada', 0]]), dropped: (s, k, why) => drops.push([s, k, why]) }));
+  assert.deepEqual(drops, [['ada', ['replies'], 'gave-up']]);
+  reset();
+  hold('ada', 'replies', 0);
+  drops.length = 0;
+  await settled(recorder(), HOUR, { dropped: (s, k, why) => drops.push([s, k, why]) });
+  assert.deepEqual(drops, [], 'control: a sent kind is not dropped');
 });
 
 test('a stale kind (a post made since) is dropped; a switched-off one waits and goes once the switch is back', async () => {
@@ -270,7 +306,8 @@ test('the senders opt in with the right kinds, and the board gates the pass (sou
   const pass = server.slice(at, at + 5000);
   for (const gate of [/heartbeatSetting\.read\(\)\.on === true/, /communitysend\.switchOn\(\) === true/, /communityswitch\.participating\(\) === true/,
     /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /if \(since\) return 'stale'/,
-    /if \(since === null\) return false;/, /if \(held === null\)/,
+    /if \(since === null\) return false;/, /if \(held === null\)/, /if \(allow && allow\.left === 0\) return false;/,
+    /dropped: \(s, kinds\) => \{ if \(kinds\.includes\('replies'\)\) require\('\.\/engine\/replynudge'\)\.writeNudged\(store\.ROOT, s, new Set\(\)\); \}/,
     /!communityturn\.brakeOn\(process\.env\)/, /nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/, /nudgeDigestSent\.length < cap\(\)/]) {
     assert.match(pass, gate, 'the digest pass does not read ' + gate);
   }

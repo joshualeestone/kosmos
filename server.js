@@ -1923,7 +1923,10 @@ async function nudgeDigestPass() {
       allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
       // true: type it; false: a switch is off, keep it for later (its sender booked it as told); 'stale': drop it.
       wanted: (s, kind, at) => {
-        if (kind !== 'replies') {
+        if (kind === 'replies') {
+          let allow = null; try { allow = communityAllowance(s); } catch { allow = null; }
+          if (allow && allow.left === 0) return false;   // no writes left now (kosmos#10151 slice 3): wait, as the sender does
+        } else {
           const since = postedSince(s, at);
           if (since === null) return false;   // posts unreadable: keep it, neither typed nor dropped on a guess
           if (since) return 'stale';          // a post made since: nothing to prompt
@@ -1937,6 +1940,9 @@ async function nudgeDigestPass() {
       took: () => { const t = Date.now(); let i = nudgeDigestSent.length; while (i > 0 && nudgeDigestSent[i - 1] > t) i -= 1; nudgeDigestSent.splice(i, 0, t); },
       deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
       idleSince: NUDGE_DIGEST_IDLE,
+      // Review 5: the reply sender recorded those comments as told when it handed them over; a replies kind the digest
+      // drops clears that record, so the sender names them again at its next line.
+      dropped: (s, kinds) => { if (kinds.includes('replies')) require('./engine/replynudge').writeNudged(store.ROOT, s, new Set()); },
       now: Date.now(),
     });
     for (const d of done) {

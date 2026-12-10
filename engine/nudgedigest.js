@@ -33,8 +33,9 @@
  *  - the shared hourly log has a free slot (`capOk`); the digest then takes one (`took`).
  * A delivery answers within DELIVER_DEADLINE_MS or counts as unconfirmed (review 3: one stuck delivery must not stop the
  * digest for good). A held or busy answer is not a try; other failures are retried up to MAX_TRIES. A kind noted more
- * than MAX_AGE_MS ago is dropped; what it pointed at is still in `kosmos community home`, and each sender offers it again
- * on its own schedule. Every drop is returned for the board's log.
+ * than MAX_AGE_MS ago is dropped. A dropped kind (expired, gave up) is handed to `dropped`: for replies the board clears
+ * that agent's told record, so the reply sender names those comments again (review 5); the post senders prompt again on
+ * their own daily schedule. Every drop is returned for the board's log.
  *
  * The queue lives in the data root (nudgedigest.json), so a board restart does not lose a noted kind. A missing file is
  * an empty queue; a file that cannot be read is NOT treated as empty (review 3: writing it back would wipe every other
@@ -125,7 +126,8 @@ function digestText(kinds) {
 /*
  * One pass. o = { roster() -> cards, isIdle(card) -> bool, busy(session, roster) -> bool,
  *   wanted(session, kind, at) -> true | false | 'stale', capOk() -> bool, took(), deliver(session, text, roster) ->
- *   { state } | Promise, allowed() -> bool, idleSince: Map (kept by the caller across passes), env, now }.
+ *   { state } | Promise, allowed() -> bool, idleSince: Map (kept by the caller across passes), dropped(session, kinds,
+ *   why) (review 5: a dropped replies kind lets its sender tell those comments again), env, now }.
  * Returns [{ session, act, ... }] for the log and the tests.
  */
 async function passOnce(o) {
@@ -133,20 +135,31 @@ async function passOnce(o) {
   const now = Number.isFinite(o && o.now) ? o.now : Date.now();
   const idleSince = o && o.idleSince instanceof Map ? o.idleSince : new Map();
   const flush = brakeOn(o && o.env ? o.env : process.env);
+  /* Review 5: an idle mark is only as good as the passes that kept it. A gap of more than two passes (a gate was off, the
+     board was busy typing) or a pass that did not look at the roster forgets them, so the agent settles again. */
+  const last = idleSince.lastPass;
+  idleSince.lastPass = now;
+  if (Number.isFinite(last) && now - last > 2 * PASS_MS) idleSince.clear();
+  const dropped = (s, kinds, why) => { try { if (typeof o.dropped === 'function') o.dropped(s, kinds, why); } catch { /* the log is not the work */ } };
   const q = read();
-  if (q === null) return [{ act: 'unreadable' }];
+  if (q === null) { idleSince.clear(); return [{ act: 'unreadable' }]; }
   let changed = false;
   for (const s of Object.keys(q)) {
     const keep = q[s].filter((i) => now - i.at < MAX_AGE_MS);
-    if (keep.length !== q[s].length) { changed = true; out.push({ session: s, act: 'expired', kinds: q[s].filter((i) => !keep.includes(i)).map((i) => i.kind) }); }
+    if (keep.length !== q[s].length) {
+      changed = true;
+      const kinds = q[s].filter((i) => !keep.includes(i)).map((i) => i.kind);
+      out.push({ session: s, act: 'expired', kinds });
+      dropped(s, kinds, 'expired');
+    }
     if (keep.length) q[s] = keep; else delete q[s];
   }
-  if (changed && !write(q)) return out.concat([{ act: 'unwritable' }]);
+  if (changed && !write(q)) { idleSince.clear(); return out.concat([{ act: 'unwritable' }]); }
   for (const s of [...idleSince.keys()]) if (!q[s]) idleSince.delete(s);
   if (!Object.keys(q).length) return out;
   let allowed = false;
   try { allowed = o.allowed() === true; } catch { allowed = false; }
-  if (!allowed) return out.concat([{ act: 'off' }]);
+  if (!allowed) { idleSince.clear(); return out.concat([{ act: 'off' }]); }
   let roster = [];
   try { roster = o.roster() || []; } catch { roster = []; }
   const ready = [];
@@ -198,6 +211,7 @@ async function passOnce(o) {
       if (tries >= MAX_TRIES) {
         update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
         out.push({ session: s, act: 'gave-up', kinds, state: st || null });
+        dropped(s, kinds, 'gave-up');
       } else {
         update(s, (items) => items.map((i) => (kinds.includes(i.kind) ? { ...i, tries } : i)));
         out.push({ session: s, act: 'kept', state: st || null });
