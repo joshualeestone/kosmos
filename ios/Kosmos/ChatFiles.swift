@@ -255,6 +255,9 @@ struct FileCard: View {
     let waiting: Bool
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    // kosmos#10648: the size of the GIF this card last drew, so a GIF let go while on screen (a memory warning) keeps its
+    // box, with the file's symbol in it, until its bytes come back, rather than the row shrinking and growing again.
+    @State private var seenGifSize: CGSize?
     // One line at the default sizes (the spec); two from xLarge up, so "Try again" is never cut off; three at the
     // accessibility sizes.
     private var lines: Int { typeSize.isAccessibilitySize ? 3 : typeSize >= .xLarge ? 2 : 1 }
@@ -262,19 +265,28 @@ struct FileCard: View {
     var body: some View {
         // kosmos#10648: read once per draw. Its pixel size, when the picture is a kept GIF (BoardClient keeps GIF bytes only
         // for one that moves).
-        let gifSize = thumbnail.flatMap(Board.gifPixelSize)
+        let liveGifSize = thumbnail.flatMap(Board.gifPixelSize)
+        let gifSize = liveGifSize ?? seenGifSize
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
                 // kosmos#10648: a GIF that moves plays above its name, at its own shape, as wide as the card allows and no
                 // taller than 200 pt: the width is capped at 200 pt times its ratio, so its height never passes 200
                 // whether or not the bubble offers one.
-                if let gifSize, let thumbnail {
+                if let gifSize {
                     // Very tall or very wide GIFs are laid out as at most 4:1, so they stay visible; the picture fits inside.
                     let ratio = min(max(gifSize.width / gifSize.height, 0.25), 4)
-                    GifPicture(data: thumbnail, key: file.id, ratio: ratio)
-                        .aspectRatio(ratio, contentMode: .fit)
-                        .frame(maxWidth: GifPicture.maxHeight * ratio)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        if let thumbnail, liveGifSize != nil {
+                            GifPicture(data: thumbnail, key: file.id, ratio: ratio)
+                        } else {
+                            Rectangle().fill(Palette.avatarFill)
+                                .overlay(Image(systemName: Board.fileSymbol(file)).font(.system(size: 18))
+                                    .foregroundColor(Palette.avatarLetter))
+                        }
+                    }
+                    .aspectRatio(ratio, contentMode: .fit)
+                    .frame(maxWidth: GifPicture.maxHeight * ratio)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(spacing: 12) {
                     if gifSize == nil { picture }
@@ -304,6 +316,8 @@ struct FileCard: View {
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
         .accessibilityValue(state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
         .accessibilityHint(state == .failed ? "Tries again." : "Opens the file.")
+        .onAppear { if let liveGifSize { seenGifSize = liveGifSize } }
+        .onChange(of: liveGifSize) { now in if let now { seenGifSize = now } }
         .onChange(of: state) { now in
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }

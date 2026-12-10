@@ -66,6 +66,10 @@ named by the ImageIO header (CGImageAnimation.h: "The system executes this block
   GIF header, and a GIF over the cap.
 - LogicTests: Board.gifTyped knows a GIF by its type (any case, with parameters) or its name, and not a PNG.
 - Compiles and logic tests run on the hosted Macs (ios.yml, on the PR). No simulator on the fleet Mac.
+- A GIF card grows from the 64 pt row to the GIF's height when its bytes first land (the attachment carries no size,
+  so it cannot be reserved). A GIF let go while its card is on screen keeps its box (FileCard's seenGifSize) with the
+  symbol in it until the bytes return. To check on the hosted build: a GIF arriving while the reader is at the end
+  of the chat, and a memory warning with one on screen.
 - On Josh's iPhone, at the card's done check: a tap ON the playing GIF (not its name row) opens Quick Look. The
   GIF is a UIImageView (user interaction off by default) inside the card's Button label with a content shape; no
   hosted UI test taps it.

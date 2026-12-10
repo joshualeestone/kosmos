@@ -1563,7 +1563,7 @@ final class BoardClient: ObservableObject {
     static let gifKeepCap = 8
     private var gifOrder: [String] = []
     // Bumped when every kept GIF is let go (a memory warning, the chats forgotten): one still on its way then is not kept,
-    // and each row's thumbnail task is keyed on it (ChatView, RoomView), so rows on screen fetch their GIF again.
+    // and each row's GIF-only load task is keyed on it (ChatView, RoomView), so rows on screen fetch their GIF again.
     private(set) var gifGeneration = 0
     // GIF loads on their way, by attachment id, with the generation each started under: a memory warning releases them
     // from the asked set, so the row's GIF task asks again at once instead of waiting for the stale answer.
