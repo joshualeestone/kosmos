@@ -1573,6 +1573,18 @@ do {
     check(links("|https://b.example/p?q=1|") == ["https://b.example/p?q=1"], "an address Markdown linked keeps no pipe")
     check(links("[the | sheet](https://b.example/a%7Cb)") == ["https://b.example/a%7Cb"],
           "CONTROL: a Markdown link with its own words keeps its address, pipe and all")
+    check(links("|https://b.example/\u{FC}?q=1|") == ["https://b.example/%C3%BC?q=1"], "a non-ASCII address Markdown linked keeps no pipe")
+    // A pipe inside an address is part of it, as on main: only a pipe at a cell's edge is cut.
+    check(links("https://fonts.example/css?family=Roboto|Open+Sans") == ["https://fonts.example/css?family=Roboto%7COpen+Sans"],
+          "a pipe inside an address stays in it")
+    check(links("see https://maps.example/s?m=red|40.7,-74.0 ok") == ["https://maps.example/s?m=red%7C40.7,-74.0"],
+          "a pipe inside a bare address with no query of Markdown's stays in it")
+    // A www. address is the detector's alone (Markdown leaves it), and main took its edge pipe in: http://www.a.example/p%7C.
+    check(links("|www.a.example/p|") == ["http://www.a.example/p"], "a www. address the detector links keeps no edge pipe")
+    check(links("go www.a.example/p|q now") == ["http://www.a.example/p%7Cq"], "a pipe inside an address only the detector links stays in it")
+    check(links("<https://a.example/p|q>") == ["https://a.example/p%7Cq"], "an autolink with a pipe inside keeps it")
+    check(links("[https://a.example/p|q](https://a.example/p%7Cq)") == ["https://a.example/p%7Cq"],
+          "a Markdown link whose words are its address keeps its address")
     check(links("| https://a.example |") == ["https://a.example"], "CONTROL: with spaces round it, as before")
     check(links("a|b and c|d").isEmpty, "pipes alone make no link")
     // The link sits on the address's own letters in the drawn text, not on the pipes beside it.
