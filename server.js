@@ -27161,13 +27161,16 @@ const server = http.createServer(async (req, res) => {
     const keptSaid = { ...(listOrder && allProjects && every ? { every: true } : {}), ...((listOn && !every) || (tokenProjects && listOrder && !mineCaller) ? { member: true } : {}) };
     /* kosmos#9177: and its groups are the caller's: a task another holder marked built is still open for it. */
     const mineWho = mineCaller ? (n) => heldByCaller(n, mineCaller) : null;
-    /* kosmos#10624 (feedback: a task read as finished while the reader's own part was open): one project's tasks read on an
-       agent's own token (kosmos task show, and since kosmos#10640 kosmos task list <project> in every form) are read for
-       the agent the token names, as its --mine list is (#9177): grouped by its own rule, so a task another holder marked
-       built while its part is open is in its open group, and each such row marked. The Tasks view and the person's
-       board-token read are unchanged. No membership check here: the mark and the group say only whether the reader's OWN
-       open part is covered, so an agent on no part of a task reads it as before, and nothing about another agent is said. */
-    const readerCaller = mineCaller || (projectScope && !forTasksView && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
+    /* kosmos#10624 (feedback: a task read as finished while the reader's own part was open), kosmos#10640: the task list an
+       agent reads on its own token is read for the agent the token names, as its --mine list is (#9177): grouped by its own
+       rule, so a task another holder marked built while its part is open is in its open group, and each such row marked.
+       That is kosmos task show (one project, no order), kosmos task list <project> in every form (order=state, or
+       quietDays), and --all (listCaller, all=1 with order=state). Not `task files` (state=built with no order): a delivered
+       file stays listed whoever's part is open. The Tasks view and the person's board-token read are unchanged. No
+       membership check for one project: the group and mark say only whether the reader's OWN open part is covered, so an
+       agent on no part of a task reads it as before, and nothing about another agent is said. */
+    const readerCaller = mineCaller || listCaller || (projectScope && !forTasksView && (listOrder || quietRaw !== null || !listOnly)
+      && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
     const readerWho = readerCaller ? (n) => heldByCaller(n, readerCaller) : null;
     /* kosmos#9177: a row that carries a mark which does not cover the caller (another holder's, while the caller's own
        part is open) says so, so the list does not print it as waiting on a review (engine/tasklist.js waitsWords). Not a

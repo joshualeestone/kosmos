@@ -199,7 +199,8 @@ function builtMineWords(body, label, project) {
    (kosmos#8934) and since when (kosmos#9347's words). With no readable time, the tag is the one both CLIs printed before. */
 function builtTag(x) {
   // kosmos#10640: on an agent's own read, a mark that does not cover its open part (the board groups the row as open).
-  if (x && x.builtForCaller === false) return '[built, not for you: your part is still open] ';
+  // The tag names no group of its own (#5705: the first mark names the group), so it does not start "[built".
+  if (x && x.builtForCaller === false) return '[your part still open, though marked built] ';
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
   const since = builtSinceWords(x);   // " since <time>", with its leading space
