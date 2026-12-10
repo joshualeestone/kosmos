@@ -622,8 +622,8 @@ object SignIn {
     // session out. The token goes in as a JSON string literal, NEVER spliced as text, so a quote in it is data.
     //
     // Android divergence (decided kosmos#8046): iOS verifies this by EXECUTING the script in a JSContext; JDK 21 has
-    // no Nashorn and the pure-JVM unit test has no JS engine. The JSON array is hand-rolled (as base64url is, since
-    // org.json is not on the unit-test classpath), and the test pins it by string content plus a dedicated escaper
+    // no Nashorn and the pure-JVM unit test has no JS engine. The JSON array is hand-rolled (as base64url is), so this
+    // file stays plain JVM with no Robolectric, and the test pins it by string content plus a dedicated escaper
     // assertion that a quote/backslash in the token is carried as data. The live behavioural round-trip (idempotent
     // write, replace-stale, storage-that-throws) is exercised in the WebView integration and the /challenge-loop.
 

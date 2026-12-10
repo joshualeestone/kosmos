@@ -92,6 +92,9 @@ class ChatPoller(
     private var showing = false
     /** Marked seen once in this opening, after the first read the Mac answered (not before: nothing was shown yet). */
     private var seenThisOpening = false
+    /** A read that may not wait on a /seen (a press's, a Try again's) brought a new agent message or question: the
+     *  loop's next read sends it (iteration 7 review: that read would not count the row as new any more). */
+    private var seenOwed = false
 
     /** Which run() is the current one: a newer run takes over, and an older loop stops at its next turn. */
     private var runGeneration = 0
@@ -104,6 +107,7 @@ class ChatPoller(
         val generation = ++runGeneration
         showing = true
         seenThisOpening = false
+        seenOwed = false
         try { kotlinx.coroutines.coroutineScope {
             _state.value = _state.value.copy(signedOut = false)
             while (coroutineContext.isActive && generation == runGeneration) {
@@ -204,19 +208,24 @@ class ChatPoller(
         // by date than the newest shown before (wherever it falls in the read: a Kosmos line or the person's own send can
         // land after it, and the shown newest may be gone from a later read). Older rows a whole window brings under a
         // first page are not new.
-        if (markSeen && showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
-            // A seen the Mac did not take is owed: the next read sends it again (the iPhone's markDmSeen runs again so
-            // "one that failed is sent again").
-            if (!seenThisOpening) seenThisOpening = seen()
-            else if (read is Chat.ThreadRead.Got && hadThread) {
-                fun newer(r: Chat.Row) = r.atRaw != null && (shownNewest == null || (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > shownNewest)
-                // A question or permission not shown before counts too (a needs-you to acknowledge, as the iPhone's
-                // markDmSeen ackDue): a live one with no `at`, a dated one newer than shown, or any once the whole window
-                // was already in (a reported one is dated by when it was asked, so it can sit above the newest).
-                val newAsk = read.thread.rows.any { it.id !in shownIds &&
-                    (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) &&
-                    (it.atRaw == null || wasWhole || newer(it)) }
-                if (newAsk || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) }) seenThisOpening = seen()
+        if (showing && (read is Chat.ThreadRead.Got || read == Chat.ThreadRead.Unchanged)) {
+            fun newer(r: Chat.Row) = r.atRaw != null && (shownNewest == null || (Agents.isoDate(r.atRaw) ?: Long.MIN_VALUE) > shownNewest)
+            // A question or permission not shown before counts too (a needs-you to acknowledge, as the iPhone's
+            // markDmSeen ackDue): a live one with no `at`, a dated one newer than shown, or any once the whole window
+            // was already in (a reported one is dated by when it was asked, so it can sit above the newest).
+            val brought = read is Chat.ThreadRead.Got && hadThread && (read.thread.rows.any { it.id !in shownIds &&
+                (it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION) &&
+                (it.atRaw == null || wasWhole || newer(it)) } || read.thread.rows.any { it.who == Chat.Who.AGENT && newer(it) })
+            if (!markSeen) {
+                if (seenThisOpening && brought) seenOwed = true
+            } else if (!seenThisOpening) {
+                // A seen the Mac did not take is owed: the next read sends it again (the iPhone's markDmSeen runs again so
+                // "one that failed is sent again").
+                seenThisOpening = seen()
+                if (seenThisOpening) seenOwed = false
+            } else if (brought || seenOwed) {
+                seenThisOpening = seen()
+                if (seenThisOpening) seenOwed = false
             }
         }
         return tail != null && read is Chat.ThreadRead.Got && !_state.value.fullRead

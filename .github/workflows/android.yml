@@ -173,7 +173,8 @@ jobs:
             chat.ChatTableLinksTest BoardWebHandOffTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
             SignInThemeTest ChatReactActionsTest chat.ChatPollersTest signin.SignInFlightTest SweepGuardTest \
             FileChooserLogicTest rooms.RoomsPollersTest chat.ChatOpenersTest BoardWebRoutingTest AppTabsTest \
-            EdgeToEdgeGuardTest OpenableDocumentTest PressHoldTest UrlBoardNetTest chat.ChatFileCardBadgeTest; do
+            EdgeToEdgeGuardTest OpenableDocumentTest PressHoldTest UrlBoardNetTest chat.ChatFileCardBadgeTest \
+            RegexFlagGuardTest BoardRendererTest signin.SignInHttpTest ShellLoadLogicTest; do
             test -f "$dir/TEST-io.kosmos.app.$suite.xml" || { echo "no $suite report in $dir: the suite did not run"; exit 1; }
           done
           for r in "$dir"/TEST-*.xml; do
@@ -213,4 +214,7 @@ jobs:
           # gradlew runs. Point build.gradle's KOSMOS_UPLOAD_KEYSTORE env var at it.
           base64 --decode <<< "$KOSMOS_UPLOAD_KEYSTORE_BASE64" > "$RUNNER_TEMP/kosmos-upload.jks"
           export KOSMOS_UPLOAD_KEYSTORE="$RUNNER_TEMP/kosmos-upload.jks"
+          # #8046: native push needs KOSMOS_FIREBASE_CONFIG (android/README.md, Push), which CI does not carry, so a
+          # release signed here has no native push. Said on the run, so it is never uploaded to Play by mistake.
+          echo "::warning::This signed release has no native push (KOSMOS_FIREBASE_CONFIG is not set in CI). Do not upload it to Play."
           ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"

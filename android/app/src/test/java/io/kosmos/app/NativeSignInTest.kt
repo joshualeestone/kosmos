@@ -338,6 +338,16 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.Outcome(app, "Too many tries."), NativeSignIn.afterConfirm(429, mapOf("error" to "Too many tries."), app, email))
     }
 
+    /** Iteration 7 review: an Allow poll that changes nothing is not applied (it cleared the step's line). */
+    @Test fun anAllowPollThatChangesNothingIsNotApplied() {
+        val allow = Screen.Allow(session("pending"))
+        assertTrue(NativeSignIn.pollChangesNothing(NativeSignIn.Outcome(allow), allow))
+        assertFalse("a line to say", NativeSignIn.pollChangesNothing(NativeSignIn.Outcome(allow, "x"), allow))
+        assertFalse("another step", NativeSignIn.pollChangesNothing(NativeSignIn.Outcome(Screen.Email), allow))
+        val src = java.io.File("src/main/java/io/kosmos/app/signin/NativeSignInScreen.kt").readText()
+        assertTrue("the poll uses it", src.contains("if (NativeSignIn.pollChangesNothing(outcome, screen)) continue"))
+    }
+
     @Test fun wrongSetupCodeStaysWithTheRightLine() {
         val app = Screen.SetupConfirm("t", false, "otpauth://totp/x", "AB")
         assertEquals(NativeSignIn.Outcome(app, SignIn.setupCodeRefused(texted = false)), NativeSignIn.afterConfirm(401, null, app, email))

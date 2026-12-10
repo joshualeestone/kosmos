@@ -46,7 +46,17 @@ class BoardWebViewClient(
     private val onMainFrameNotOk: (String) -> Unit = {},
     /** The page's history changed (a load, a pushState, a back): the host re-reads canGoBack for the Back key. */
     private val onHistory: () -> Unit = {},
+    /** The renderer died (a crash, or the system took it back for memory): the host drops this WebView for a new one. */
+    private val onRendererGone: () -> Unit = {},
 ) : WebViewClient() {
+
+    /** Handled (true), so Android does not end the whole app with the renderer (API 26 and later; iteration 7 review).
+     *  This WebView cannot be used again: the host builds a fresh one (BoardRendererTest). */
+    @android.annotation.TargetApi(26)
+    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        onRendererGone()
+        return true
+    }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         super.doUpdateVisitedHistory(view, url, isReload)

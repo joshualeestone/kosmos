@@ -14,8 +14,7 @@ import java.net.URL
  * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
  * unreachable line. Blocking: call it from Dispatchers.IO.
  *
- * Device-only: it uses org.json and HttpURLConnection, which the JVM unit tests do not run, so it is verified on a
- * device with the signed debug APK.
+ * Tested against a local server in SignInHttpTest (Robolectric supplies org.json).
  */
 private const val setupEmailPath = "/v1/setup-email"
 

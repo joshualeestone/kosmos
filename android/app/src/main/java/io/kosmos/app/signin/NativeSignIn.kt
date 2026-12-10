@@ -417,6 +417,11 @@ object NativeSignIn {
     fun watchApplies(outcome: Outcome, held: Boolean): Boolean =
         !(held && (outcome.screen is Screen.Done || outcome.screen is Screen.Denied))
 
+    /** A poll that says the same step, with no line and nothing else to do: the screen keeps its own state. */
+    fun pollChangesNothing(outcome: Outcome, shown: Screen): Boolean =
+        outcome.screen == shown && outcome.error == null && outcome.company == null && !outcome.forgetKey &&
+            outcome.cooldown == null && outcome.notice == null && !outcome.clearPassword && !outcome.clearCode && !outcome.reviewClosed
+
     /** One poll of the Allow (GET /v1/account/me), applied to the waiting [session]; a wait that goes on keeps [oneTap]. */
     fun afterAllow(read: SignIn.AllowRead, session: SignIn.Session, oneTap: Boolean): Outcome = when (read) {
         is SignIn.AllowRead.Status -> {

@@ -520,6 +520,9 @@ fun NativeSignInScreen(
             // Screen 10: while the list is up, a computer's answer is the list's to show; only its Continue or Done moves
             // on (the iPhone keeps the list over its .allow and .denied steps). A sign-out still ends it.
             if (!NativeSignIn.watchApplies(outcome, holdWatchNow)) continue
+            // Still waiting, nothing to say: not applied, so a line on this step stays and a busy flag is not dropped
+            // every 3 seconds (iteration 7 review).
+            if (NativeSignIn.pollChangesNothing(outcome, screen)) continue
             apply(outcome)
             if (outcome.screen !is NativeSignIn.Screen.Allow) break
         }

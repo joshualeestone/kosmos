@@ -201,9 +201,12 @@ Gradle 8.13's daemon criteria do **not** auto-download a JDK, so a JDK 21 must b
 
 Android CI runs in `.github/workflows/android.yml`: on every push/PR touching
 `android/**` it provisions JDK 21 (via `actions/setup-java`, which sets the
-`JAVA_HOME` the daemon-JVM criteria auto-detect) and runs `:app:assembleDebug` as
-an always-on advisory gate. A conditional `:app:assembleRelease` step signs only
-when the upload-keystore secrets are present, and stays inert otherwise.
+`JAVA_HOME` the daemon-JVM criteria auto-detect) and, on every run, builds
+`:app:assembleDebug` and an unsigned `:app:assembleRelease`, then runs the JVM unit
+tests and fails unless every suite on its must-run list reported with no failure.
+A further `:app:assembleRelease` step signs only when the upload-keystore secrets
+are present, and stays inert otherwise. CI does not carry the Firebase settings
+(Push, below), so a release signed in CI has no native push and says so on the run.
 
 ## Release signing (upload keystore)
 
@@ -370,9 +373,26 @@ mode intentionally allows to overlap. Without it, another suite can consume the 
 CPU and spoil browser-startup, paint, and jank measurements without making the gate
 read busy.
 
-## Push (notification delegation)
+## Push
 
-Push itself is the coordinator's web push, not anything in this module: the
+### Native push (#8046)
+
+The native app registers this phone with Firebase Cloud Messaging and gives the
+token to the coordinator (`push/FirebasePush.kt`); `push/KosmosMessagingService.kt`
+shows what arrives, and a tap opens the app itself. The Firebase app's settings are
+read at build time from the `google-services.json` named by the environment variable
+`KOSMOS_FIREBASE_CONFIG` (filed as a secret, never committed; `app/build.gradle`).
+**With the variable unset the build still succeeds and has no native push**, so a
+release meant for Play must be built with it set. CI does not set it.
+
+### Web push (notification delegation, the earlier app)
+
+The rest of this section describes the web push the browser-based app used, kept
+for the delegation that is still declared. The sign-in page's https link filter
+(`autoVerify`) is gone from the manifest, so a web-push tap on the sign-in address
+now opens in Chrome, not in this app; what follows about #174 is history.
+
+Web push itself is the coordinator's, not anything in this module: the
 coordinator's service worker (`/sw.js`) receives it and shows the notification.
 What this module adds is **notification delegation**: `AndroidManifest.xml`
 declares androidbrowserhelper's `DelegationService` and

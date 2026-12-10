@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -220,6 +221,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val firstTap = remember { pushTap?.seq }
 
     var webView by remember { mutableStateOf<WebView?>(null) }
+    /** Counts board WebViews: a renderer that died moves it on, and a new WebView is built for the same page. */
+    var webGeneration by remember { mutableIntStateOf(0) }
     // Whether the board WebView has a page to go back to (BoardWebViewClient.onHistory), for the Back key.
     var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
@@ -408,7 +411,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                 }
             }
             androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                AndroidView(
+                androidx.compose.runtime.key(webGeneration) { AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -429,6 +432,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
                                 onHistory = { boardCanGoBack = webView?.canGoBack() == true },
+                                onRendererGone = { webGeneration++ },
                             )
                             webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
@@ -457,7 +461,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                         w.webChromeClient = null
                         w.destroy()
                     },
-                )
+                ) }
                 // Back on a board page goes back a page, as a browser does, while there is one to go back to; with none
                 // it leaves the app as before. The native screens' own Back (AgentsHost, RoomsHost, composed below)
                 // comes first whenever they cover the board.
