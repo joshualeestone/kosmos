@@ -1884,6 +1884,9 @@ do {
     var big = moving; big.append(Data(count: Board.thumbnailMaxImageBytes + 1 - moving.count))
     check(big.count == Board.thumbnailMaxImageBytes + 1 && !Board.animatedGif(big), "a GIF over the 3 MB picture cap is not kept whole")
     check(Board.gifPixelSize(moving) == CGSize(width: 2, height: 2), "a kept GIF's size is read from its header")
+    check(Board.gifPixelSize(Data("GIF89a".utf8) + Data([0x2C, 0x01, 0xC8, 0x00])) == CGSize(width: 300, height: 200)
+          && Board.gifPixelSize(Data("GIF89a".utf8) + Data([0x00, 0x00, 0xC8, 0x00])) == nil,
+          "the size is the little-endian width and height at bytes 6 to 9, and a zero is no size")
     check(Board.gifPixelSize(gif(frames: 1, as: "public.png")) == nil && Board.gifPixelSize(Data("GIF89a".utf8)) == nil,
           "a PNG (the still copy every other picture becomes), or a GIF header alone, has no GIF size: the card draws it as before")
     check(!Board.savedName(String(repeating: "A", count: 190) + ".html..z").hasSuffix("."), "a cut name never ends in a dot")

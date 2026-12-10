@@ -1571,7 +1571,8 @@ final class BoardClient: ObservableObject {
     // A kept GIF becomes its first frame, drawn small like any picture.
     private func stillGif(_ id: String) {
         guard let data = thumbnails[id] else { return }
-        thumbnails[id] = Self.smallPicture(data)
+        if let small = Self.smallPicture(data) { thumbnails[id] = small }
+        else { thumbnails[id] = nil; thumbnailAsked.remove(id) }   // no still copy: the symbol, and asked again when drawn
     }
 
     func loadThumbnail(_ a: Board.Attachment) async {
@@ -1581,6 +1582,7 @@ final class BoardClient: ObservableObject {
         if let sample = sampleThumbnail(a) { thumbnails[a.id] = sample; return }
         #endif
         let epoch = chatEpoch
+        let generation = previewGeneration   // kosmos#10648: a memory warning while this is on its way stills the GIF
         guard let held = admitted, let request = Board.attachmentRequest(mac: held.url, path: path) else { thumbnailAsked.remove(a.id); return }
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
@@ -1589,7 +1591,7 @@ final class BoardClient: ObservableObject {
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
         // kosmos#10648: a GIF that moves is kept as it came, so its card can play it; anything else is drawn small.
-        if ok, isImage, Board.animatedGif(data) { keepGif(data, for: a.id) }
+        if ok, isImage, generation == previewGeneration, Board.animatedGif(data) { keepGif(data, for: a.id) }
         else if ok, isImage { if let small = Self.smallPicture(data) { thumbnails[a.id] = small } }
         // A passing failure (a 5xx, or the gate's sign-in page in place of a picture) is asked again on the next draw.
         // A 404, or a picture the phone cannot draw (an SVG, say), is not: it would be downloaded again on every scroll.

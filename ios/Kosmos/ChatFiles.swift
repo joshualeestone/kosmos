@@ -358,8 +358,10 @@ struct GifPicture: UIViewRepresentable {
         view.clipsToBounds = true
         view.isAccessibilityElement = false   // the card says what it is (FileCard's label)
         view.accessibilityIgnoresInvertColors = true   // a picture, not interface
-        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
+            view.setContentCompressionResistancePriority(.defaultLow, for: axis)
+            view.setContentHuggingPriority(.defaultLow, for: axis)
+        }
         let c = context.coordinator
         view.windowChanged = { [weak view, weak c] in
             guard let view, let c else { return }
@@ -378,6 +380,13 @@ struct GifPicture: UIViewRepresentable {
         view.image = CGImageSourceCreateWithData(data as CFData, nil)
             .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }.map { UIImage(cgImage: $0) }
         if !still, view.window != nil { Self.play(view, c) }
+    }
+
+    // The space SwiftUI offers (FileCard's aspectRatio box), not the picture's pixel size, so a small GIF fills the card's
+    // width as a large one does.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: GifImageView, context: Context) -> CGSize? {
+        guard let w = proposal.width, let h = proposal.height, w.isFinite, h.isFinite else { return nil }
+        return CGSize(width: w, height: h)
     }
 
     private static func play(_ view: GifImageView, _ c: Coordinator) {
