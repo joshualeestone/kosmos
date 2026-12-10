@@ -523,10 +523,13 @@ function roomPostsOf(projectId) {
     born = require('./projectborn').snapshot();
     key = st ? st.ino + ':' + st.size + ':' + st.mtimeMs : 'none';
   } catch { return []; }
-  if (ROOM_POSTS && ROOM_POSTS.key === key && ROOM_POSTS.stamp === born.stamp) return ROOM_POSTS.map.get(projectId) || [];
+  // Review 3: a copy, so a caller that sorts or splices it never changes what later reads see (as messages.record()).
+  if (ROOM_POSTS && ROOM_POSTS.key === key && ROOM_POSTS.stamp === born.stamp) return (ROOM_POSTS.map.get(projectId) || []).slice();
   let got;
   try { got = require('./messages').record(); } catch { return []; }
-  if (!got || !got.ok || got.stampsUnknown || !Array.isArray(got.rows)) { ROOM_POSTS = null; return []; }
+  if (!got || !got.ok || !Array.isArray(got.rows)) { ROOM_POSTS = null; return []; }
+  // Review 3: unknown birth stamps use no post, and that answer is kept too, so each poll is one stat until either file changes.
+  if (got.stampsUnknown) { ROOM_POSTS = { key, stamp: born.stamp, map: new Map() }; return []; }
   const rows = got.rows;
   const map = new Map();
   for (const r of rows) {
@@ -535,7 +538,7 @@ function roomPostsOf(projectId) {
     map.get(r.project).push(r);
   }
   ROOM_POSTS = { key, stamp: born.stamp, map };
-  return ROOM_POSTS.map.get(projectId) || [];
+  return (ROOM_POSTS.map.get(projectId) || []).slice();
 }
 
 /* kosmos#10696 part 2: a title that names a weekday the rule never runs on ("Monday report" repeating every Friday) is

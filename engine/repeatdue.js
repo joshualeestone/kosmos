@@ -117,10 +117,11 @@ function tellText(item, now = Date.now(), to = null) {
     return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '": '
       + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now, undefined, to)
       + ' If it was, record it with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '"'
+      // Review 3: recorded after this time, a run answers the next slot instead (answeredSlot).
+      + (item.byWords ? ' before ' + plain(item.byWords, 60) : '')
       /* Review 2: the plain line's two other parts stay: earlier unreported runs, and when to record it by. */
       + (item.earlier ? '; earlier runs have not been reported either' : '')
-      + '; if not, run it now' + (item.byWords ? ' (record it before ' + plain(item.byWords, 60) + ', ahead of the next one)' : '')
-      + ' and record it the same way.';
+      + '; if not, run it now and record it the same way' + (item.byWords ? ', by then too (ahead of the next one)' : '') + '.';
   }
   return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", is due: '
     + 'its run ' + plain(item.words, 60) + (item.earlier ? ' and earlier ones have' : ' has') + ' not been reported. Run it now'
