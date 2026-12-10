@@ -46,8 +46,10 @@ Card: kosmos#10697 (Splinter 2026-12-10 17:11, claimed for Renet Tilley). Builds
 
 ## Not done (on purpose)
 
-- The task activity line for a check report does not draw the file (the event records it; the check is where the
-  person opens it).
+- The task activity line for a check report does not draw the file (the event records its id and name; the check is
+  where the person opens it).
+- The task page lists the current note among the earlier ones on a closed task, because a closed task's row no longer
+  shows the built note; `kosmos task show` prints the built note on a closed task too, so it never lists it twice.
 - No removal of a stored check file when a later report replaces it (the attachment store keeps it, as a replaced
   message file is kept).
 
@@ -60,6 +62,6 @@ Card: kosmos#10697 (Splinter 2026-12-10 17:11, claimed for Renet Tilley). Builds
 
 ## Tests
 
-- engine/tasks.builtnotes-10697.test.js (8), server.check-file-10697.test.js (3), web.builtnotes-10697.test.js (5),
+- engine/tasks.builtnotes-10697.test.js, server.check-file-10697.test.js, web.builtnotes-10697.test.js,
   cli.task-check-file-10697.test.js (16). Each proven able to fail by a mutation of the code it covers.
 - docs/browser-checks/render-checkresults-8464.js extended: task 7 (built twice, a met check with a stored PNG).

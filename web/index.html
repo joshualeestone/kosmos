@@ -77875,6 +77875,7 @@ function tkCheckFileCard(f) {
 function tkEarlierBuiltNotes(t) {
   const list = t && Array.isArray(t.builtNotes) ? t.builtNotes : [];
   return list.filter((e) => e && typeof e === 'object' && typeof e.note === 'string' && e.note.trim() && typeof e.at === 'string'
+    // A closed task's row no longer shows the built note, so there the current one is listed here instead.
     && !(t.builtAt && !t.closedAt && e.at === t.builtAt && e.note === t.builtNote))
     .map((e) => ({ note: e.note, at: e.at, by: typeof e.by === 'string' && e.by ? e.by : null, person: e.person === true }));
 }
