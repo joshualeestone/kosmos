@@ -436,7 +436,10 @@ function missedWhileDown(t, now = Date.now(), downs = []) {
    yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
    did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
    in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
-function missedLine(t, now = Date.now(), downs = []) {
+/* kosmos#10696 review 2: `opts.asked`: a holder's post may have been the run, so the runs are "not recorded" rather than
+   "did not happen", beside the question. */
+function missedLine(t, now = Date.now(), downs = [], opts = {}) {
+  const gone = opts && opts.asked === true ? { one: 'is not recorded', many: 'are not recorded' } : { one: 'did not happen', many: 'did not happen' };
   if (restingOf(t)) return '';
   const missed = missedRuns(t, now);
   if (!missed || !(missed.count >= 1)) return '';
@@ -453,12 +456,12 @@ function missedLine(t, now = Date.now(), downs = []) {
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
   if (!ranUnderRule) {
-    return single ? 'No run yet; the run due ' + latest + ' did not happen' + offWords + '.'
-      : 'No run yet; ' + many + ' did not happen' + offWords + ', the latest due ' + latest + '.';
+    return single ? 'No run yet; the run due ' + latest + ' ' + gone.one + offWords + '.'
+      : 'No run yet; ' + many + ' ' + gone.many + offWords + ', the latest due ' + latest + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
-  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + '.'
-    : since + many + ' since then did not happen' + offWords + '.';
+  return single ? since + 'the run due ' + latest + ' ' + gone.one + offWords + '.'
+    : since + many + ' since then ' + gone.many + offWords + '.';
 }
 
 /* kosmos#10696 part 1: before a missed run is called missed, look for it. The latest post in the task's own project room
@@ -501,27 +504,37 @@ function runPostWords(post, now = Date.now(), nameOf = (s) => s, self = null) {
 
 /* The room's posts for runPostFor, best effort: none when the log cannot be read (the line then says missed, as before). */
 function roomRows() {
-  try { const got = require('./messages').record(); return got && got.ok && Array.isArray(got.rows) ? got.rows : []; } catch { return []; }
+  /* Review 2: with the projects file unreadable, an earlier project's posts under the same name are kept (#7367), so
+     none are used: the line says missed, as before, rather than naming another project's post. */
+  try { const got = require('./messages').record(); return got && got.ok && !got.stampsUnknown && Array.isArray(got.rows) ? got.rows : []; } catch { return []; }
 }
 /* Review 1 (cost): the task list reads fieldsOf for every task on every poll, so the page's lookup walks only one
    project's posts, grouped once per change of the log (its row count, last row and project stamps). */
 let ROOM_POSTS = null;
 function roomPostsOf(projectId) {
+  /* Review 2: keyed BEFORE the log is read: its file's identity, size and time, and the projects' birth stamp (a new
+     object whenever the projects file changes, projectborn), so an unchanged log costs one stat and no copy. */
+  let key;
+  let born;
+  try {
+    const messages = require('./messages');
+    let st = null;
+    try { st = require('node:fs').statSync(messages.LOG_FILE); } catch { st = null; }
+    born = require('./projectborn').snapshot();
+    key = st ? st.ino + ':' + st.size + ':' + st.mtimeMs : 'none';
+  } catch { return []; }
+  if (ROOM_POSTS && ROOM_POSTS.key === key && ROOM_POSTS.stamp === born.stamp) return ROOM_POSTS.map.get(projectId) || [];
   let got;
   try { got = require('./messages').record(); } catch { return []; }
-  if (!got || !got.ok || !Array.isArray(got.rows)) return [];
+  if (!got || !got.ok || got.stampsUnknown || !Array.isArray(got.rows)) { ROOM_POSTS = null; return []; }
   const rows = got.rows;
-  const last = rows[rows.length - 1];
-  const key = rows.length + '\n' + (last ? String(last.id || '') + '@' + String(last.at || '') : '') + '\n' + String(got.stamp || '');
-  if (!ROOM_POSTS || ROOM_POSTS.key !== key) {
-    const map = new Map();
-    for (const r of rows) {
-      if (!r || r.kind !== 'post' || typeof r.project !== 'string') continue;
-      if (!map.has(r.project)) map.set(r.project, []);
-      map.get(r.project).push(r);
-    }
-    ROOM_POSTS = { key, map };
+  const map = new Map();
+  for (const r of rows) {
+    if (!r || r.kind !== 'post' || typeof r.project !== 'string') continue;
+    if (!map.has(r.project)) map.set(r.project, []);
+    map.get(r.project).push(r);
   }
+  ROOM_POSTS = { key, stamp: born.stamp, map };
   return ROOM_POSTS.map.get(projectId) || [];
 }
 
@@ -562,16 +575,15 @@ function fieldsOf(t, now = Date.now()) {
   /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for `kosmos task show`. */
   let downs = [];
   try { downs = require('./boardup').downs(now); } catch { downs = []; }   // slice B: best effort, a courtesy in the words
-  const line = missedLine(t, now, downs);
+  /* kosmos#10696 part 1: a holder's post inside the missed run's window, asked about beside the line (review 2: which
+     then says the runs are not recorded, never that they did not happen). */
+  const post = missed && typeof t.projectId === 'string' ? runPostFor(t, t.projectId, missed.lastAt, roomPostsOf(t.projectId), now) : null;
+  const line = missedLine(t, now, downs, { asked: Boolean(post) });
   if (line) out.repeatMissedLine = line;
-  /* kosmos#10696 part 1: a holder's post inside the missed run's window, asked about beside the line. */
-  if (missed && typeof t.projectId === 'string') {
-    const post = runPostFor(t, t.projectId, missed.lastAt, roomPostsOf(t.projectId), now);
-    /* The page names the agent as the board does (tskAgentName), so the parts go separately; repeatRunPostWords is the
-       same question in session names, for a reader without the roster. */
-    if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostFrom: post.from, repeatRunPostWhen: whenWords(post.at, now),
-      ...(post.file ? { repeatRunPostFile: post.file } : {}), repeatRunPostWords: runPostWords(post, now) });
-  }
+  /* The page names the agent as the board does (tskAgentName), so the parts go separately; repeatRunPostWords is the
+     same question in session names, for a reader without the roster. */
+  if (post) Object.assign(out, { repeatRunPost: post.id, repeatRunPostFrom: post.from, repeatRunPostWhen: whenWords(post.at, now),
+    ...(post.file ? { repeatRunPostFile: post.file } : {}), repeatRunPostWords: runPostWords(post, now) });
   return out;
 }
 

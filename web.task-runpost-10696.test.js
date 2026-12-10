@@ -37,3 +37,9 @@ test('#10696 part 2: the repeat line says the title-day words; control: without 
     'Repeats every Friday at 9am. The title says Monday, but it repeats on Fridays. No run reported yet.');
   assert.doesNotMatch(tskRepeatSentence(t, Date.now()), /title says/);
 });
+
+test('#10696 review 2: a run missed while Kosmos was down, with a post, never adds "the run did not happen"; control: without a post it does', () => {
+  const t = { repeatWords: 'every day at 9:30am', repeatMissed: 1, repeatMissedWords: 'today at 9:30am', repeatMissedDown: true, state: 'decision' };
+  assert.match(tskRepeatSentence(t, Date.now()), /so the run did not happen/, 'control');
+  assert.doesNotMatch(tskRepeatSentence({ ...t, repeatRunPost: 'm42', repeatRunPostFrom: 'rex', repeatRunPostWhen: 'today at 9:40am' }, Date.now()), /did not happen/);
+});
