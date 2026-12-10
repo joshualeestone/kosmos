@@ -30,6 +30,8 @@ printf '%s\n' "$*" >> "$STUB_ARGS"
 site="$1"
 # kosmos#10628: what the gates see of the queue announcement while they run.
 printf 'ann=%s live=%s\n' "${KOSMOS_ANNOUNCED_RUN:-}" "$(sed -n 1p "$KOSMOS_RUN_MARKER_DIR/release-announce" 2>/dev/null)" >> "$STUB_ANN"
+# Review 6: the gates must be able to trap INT (promote-channel.sh's Ctrl-C handling); a background job would ignore it.
+trap 'echo trapped > "$STUB_ANN.int"' INT; kill -INT $$; trap - INT
 case "$STUB_MODE" in
   hold)    echo "gate PASSED experience"; echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board. HOLDING. Run this on a fresh staging board"
            echo "promote-channel: cleaning up the temp folder"; exit 2 ;;
@@ -269,6 +271,7 @@ has "$(cat "$STUB_ARGS")" "--force --hand-check spawned a Claude agent" && pass 
 AFILE="$KOSMOS_RUN_MARKER_DIR/release-announce"
 newsite ann; export STUB_MODE=pass; go
 [ "$rc" = 0 ] && [ "$(cat "$STUB_ANN")" = "ann=promote $V live=promote $V" ] && pass "announce: the gates ran with the queue announced and KOSMOS_ANNOUNCED_RUN set" || bad "announce: rc $rc, gates saw '$(cat "$STUB_ANN")'"
+[ "$(cat "$STUB_ANN.int" 2>/dev/null)" = trapped ] && pass "announce: the gates can trap INT (not ignored as a background job)" || bad "announce: the gates could not trap INT"; rm -f "$STUB_ANN.int"
 [ ! -e "$AFILE" ] && has "$out" "announced \"promote $V\" for 50 min" && has "$out" "announcement \"promote $V\" ended" && pass "announce: ended after the gates, 50 min (the default)" || bad "announce: file left or lines missing: $out"
 ! has "$out" "QUEUED-HEAVY WARNING" && pass "announce: the lib this test loads knows announcements (no warning)" || bad "announce: warned: $out"
 go
@@ -302,21 +305,23 @@ newsite ann-stop; export STUB_MODE=pass STUB_HOLD=unset; go; unset STUB_HOLD
 # A signal while the gates run: the EXIT trap ends it.
 newsite ann-kill; export STUB_MODE=pass
 SLOWCH="$SD/slow channel.sh"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$$" > "$STUB_ANN.pid"; exec perl -e "select(undef, undef, undef, 30)"\n' > "$SLOWCH"
-# The wrapper is TERMed during the gate: it never reaches the line after the gates, so only the EXIT trap can end the
-# announcement (bash 3.2 dies at once; a newer bash may wait for the gate, which the second kill ends).
-KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/killed.out" 2>&1 &
+# Review 6: the wrapper is TERMed during the gates. It passes the TERM on and waits for them, so the gates see the
+# announcement still live when they stop, and only then does the EXIT trap end it.
+SLOWT="$SD/slow term.sh"; printf '#!/usr/bin/env bash\ntrap '"'"'[ -e "$KOSMOS_RUN_MARKER_DIR/release-announce" ] && echo live > "$STUB_ANN.term" || echo gone > "$STUB_ANN.term"; exit 143'"'"' TERM\nprintf "%%s\\n" "$$" > "$STUB_ANN.pid"; perl -e "select(undef, undef, undef, 30)" & wait $!\n' > "$SLOWT"
+KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWT" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/killed.out" 2>&1 &
 kp=$!
 for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
 [ -e "$AFILE" ] && pass "announce: live while the gates run" || bad "announce: not live while the gates run"
-{ kill -TERM "$kp"; sleep 0.5; kill -TERM "$(cat "$STUB_ANN.pid")"; wait "$kp"; } 2>/dev/null   # quiet: no job notice
-[ ! -e "$AFILE" ] && pass "announce: a TERM during the gates ends it (EXIT trap)" || bad "announce: left live after a TERM: $(cat "$T/killed.out")"
-rm -f "$STUB_ANN.pid"
+{ kill -TERM "$kp"; wait "$kp"; } 2>/dev/null; krc=$?   # quiet: no job notice
+[ "$(cat "$STUB_ANN.term" 2>/dev/null)" = live ] && [ ! -e "$AFILE" ] && pass "announce: a TERM reaches the gates while the hold is live, then the hold ends" || bad "announce: TERM: gates saw '$(cat "$STUB_ANN.term" 2>/dev/null)', file $( [ -e "$AFILE" ] && echo left || echo gone): $(cat "$T/killed.out")"
+{ kill -TERM "$(cat "$STUB_ANN.pid")"; } 2>/dev/null; rm -f "$STUB_ANN.pid" "$STUB_ANN.term"
 # Review 2: a run killed with -9 during the gates leaves the announcement and its own marker; the rerun ends it.
 newsite ann-k9; export STUB_MODE=pass
 KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/k9.out" 2>&1 &
 kp=$!
 for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
-{ kill -KILL "$kp"; kill -TERM "$(cat "$STUB_ANN.pid")"; wait "$kp"; } 2>/dev/null; rm -f "$STUB_ANN.pid"
+gp="$(cat "$STUB_ANN.pid")"; { kill -KILL "$kp"; kill -TERM "$gp"; wait "$kp"; } 2>/dev/null; rm -f "$STUB_ANN.pid"
+for i in $(seq 1 40); do kill -0 "$gp" 2>/dev/null || break; sleep 0.25; done   # the gates gone before the rerun
 [ -e "$AFILE" ] && [ -e "$HOME/.cache/kosmos-promote-run/announced-$V" ] && pass "announce: a kill -9 leaves the announcement and this script's marker" || bad "announce k9: nothing left to recover (file $( [ -e "$AFILE" ] && echo live || echo gone))"
 go
 [ "$rc" = 0 ] && has "$out" "was left by an earlier run of this script; this run ends it" && [ ! -e "$AFILE" ] && [ ! -e "$HOME/.cache/kosmos-promote-run/announced-$V" ] && pass "announce: the rerun recognises its own leftover and ends it" || bad "announce k9 rerun: rc $rc, file $( [ -e "$AFILE" ] && echo left || echo gone): $out"
@@ -353,13 +358,19 @@ bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; echo "$(( 
 bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1; rm -f "$MK/announced-$V"
 # Review 5: while the gates run the announcement is renewed (seam: every 1 s), and the renewer is gone afterwards.
 newsite ann-renew; export STUB_MODE=pass
-SLOW3="$SD/slow3.sh"; printf '#!/usr/bin/env bash\nsed -n 3p "$KOSMOS_RUN_MARKER_DIR/release-announce" > "$STUB_ANN.e1"; perl -e "select(undef, undef, undef, 3.5)"; sed -n 3p "$KOSMOS_RUN_MARKER_DIR/release-announce" > "$STUB_ANN.e2"; sed -n 3p "$HOME/.cache/kosmos-promote-run/announced-$1" >/dev/null 2>&1; exit 0\n' > "$SLOW3"
+SLOW3="$SD/slow3.sh"; printf '#!/usr/bin/env bash\nsed -n 3p "$KOSMOS_RUN_MARKER_DIR/release-announce" > "$STUB_ANN.e1"; perl -e "select(undef, undef, undef, 3.5)"; sed -n 3p "$KOSMOS_RUN_MARKER_DIR/release-announce" > "$STUB_ANN.e2"; exit 0\n' > "$SLOW3"
 KOSMOS_PROMOTE_RUN_RENEW=1 KOSMOS_PROMOTE_RUN_CHANNEL="$SLOW3" go
 e1="$(cat "$STUB_ANN.e1" 2>/dev/null)"; e2="$(cat "$STUB_ANN.e2" 2>/dev/null)"
 [ -n "$e1" ] && [ -n "$e2" ] && [ "$e2" -gt "$e1" ] && [ ! -e "$AFILE" ] && pass "announce: renewed while the gates run (expiry $e1 -> $e2), ended after" || bad "announce renew: expiry '$e1' -> '$e2', file $( [ -e "$AFILE" ] && echo left || echo gone): $out"
 perl -e 'select(undef, undef, undef, 1.5)'
 [ ! -e "$AFILE" ] && pass "announce: no renewal after the end (the renewer is stopped first)" || bad "announce renew: announced again after the end"
 rm -f "$STUB_ANN.e1" "$STUB_ANN.e2"
+# Review 6: a person who ends the hold on purpose while the gates run: the renewer does not bring it back.
+newsite ann-handend; export STUB_MODE=pass
+SLOWE="$SD/slow end.sh"; printf '#!/usr/bin/env bash\nbash "%s" --announce-end "promote %s" >/dev/null 2>&1; perl -e "select(undef, undef, undef, 3.5)"; [ -e "$KOSMOS_RUN_MARKER_DIR/release-announce" ] && echo back > "$STUB_ANN.he" || echo ended > "$STUB_ANN.he"; exit 0\n' "$HERE/queued-heavy.sh" "$V" > "$SLOWE"
+KOSMOS_PROMOTE_RUN_RENEW=1 KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWE" go
+[ "$(cat "$STUB_ANN.he" 2>/dev/null)" = ended ] && pass "announce: a hold ended by hand during the gates stays ended" || bad "announce handend: '$(cat "$STUB_ANN.he" 2>/dev/null)', rc $rc: $out"
+rm -f "$STUB_ANN.he"
 # A kill -9 of the wrapper ALONE leaves the gates running: the next run must not end their hold.
 newsite ann-orphan; export STUB_MODE=pass
 KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/orphan.out" 2>&1 &

@@ -69,3 +69,10 @@ hand left to its owner; a failed announce and a failed end. Mutants for each rul
   a lapse found while ending another version's leftover counts as ended. Found while testing it: the renewer's sleep
   held the run's stdout open after it was killed (a caller reading to EOF waited 10 min per run), so it sleeps in 5 s
   steps with no inherited output. What and Test above rewritten to match the code.
+- Iteration 6: BLOCKER fixed. Backgrounding the gates made bash start them with INT ignored, so promote-channel.sh
+  could not trap a Ctrl-C. They now start through perl with INT and QUIT back to default, and the wrapper passes INT,
+  TERM and HUP on to them and waits before ending the hold (this also closes iteration 1's stated TERM gap). The
+  renewer renews only an announcement still carrying the label (one ended by hand stays ended). A TERM stops it at
+  once while it sleeps but lets a renewal in progress finish, so nothing is renewed after the end. Added from
+  Splinter's 22:16 report: queued-heavy.sh refuses an unknown --option as the first argument (exit 2) instead of
+  queuing it as "<what>" and running the next argument.

@@ -214,5 +214,11 @@ ok "the second heavy waiter has 2 ahead of it" 'printf "%s" "$o" | grep -q "\"wa
 : > "$S/go2"
 for i in $(seq 1 40); do ls "$S/m"/suitewait.* >/dev/null 2>&1 || break; sleep 0.5; done
 
+# kosmos#10628 slice 2: an unknown --option is refused (exit 2) and never queued as "<what>" with a command after it.
+o=$(qh --frobnicate "x" touch "$S/ran-unknown" 2>&1); rc=$?
+ok "unknown --option: exit 2, nothing run" '[ "$rc" = 2 ] && [ ! -e "$S/ran-unknown" ] && printf "%s" "$o" | grep -q "unknown option --frobnicate"'
+o=$(qh "--" touch "$S/ran-dashdash" 2>&1); rc=$?
+ok "a bare -- is refused the same way" '[ "$rc" = 2 ] && [ ! -e "$S/ran-dashdash" ]'
+
 echo "relhold-10628: $oks ok, $bads bad"
 [ "$bads" = 0 ] && [ "$oks" -gt 0 ]

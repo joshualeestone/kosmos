@@ -320,6 +320,9 @@ if [ "${1:-}" = --where ]; then
   exit 0
 fi
 if [ "${1:-}" = --light ]; then export KOSMOS_QUEUE_CLASS=light; shift; fi
+# kosmos#10628: an option this copy does not know (a newer verb, or a typo) is refused, never read as "<what>" with
+# the next argument run as the command. On 12-09 `--where "<label>"` on a copy older than --where joined the queue.
+case "${1:-}" in --*) echo "QUEUED-HEAVY: unknown option $1 (this copy knows --light, --withdraw, --where, --announce, --announce-end; an older copy may lack a newer one: run it from a current checkout of main)" >&2; exit 2 ;; esac
 WHAT="${1:?what}"; shift
 # 2026-09-30 10:44: a batch waited 97 minutes for its turn and then died "Permission denied" (rc 126): the script it
 # ran was never made executable. Refuse NOW, before the wait, when the command is a file that cannot be executed.
