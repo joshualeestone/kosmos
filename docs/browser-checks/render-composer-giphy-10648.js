@@ -125,11 +125,16 @@ function chk(ok, label, extra) {
       return { only: el.querySelector('.gif-preview-only').textContent, by: el.querySelector('.gif-preview-by').textContent,
         above: el.nextElementSibling === box, box: document.getElementById('pj-post').value,
         src: pic.getAttribute('src'), loaded: pic.complete && pic.naturalWidth > 0, alt: pic.alt,
-        send: !btn('send').disabled, shuffle: !btn('shuffle').disabled, cancel: !!btn('cancel') };
+        send: !btn('send').disabled, shuffle: !btn('shuffle').disabled, cancel: !!btn('cancel'),
+        focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.gif || null : null,
+        // the room's parked draft (PJ_ROOM_DRAFTS, a page global): the command must not be kept to come back
+        draft: typeof PJ_ROOM_DRAFTS === 'object' ? (PJ_ROOM_DRAFTS[PJ_CURRENT] || '') : 'no PJ_ROOM_DRAFTS' };
     });
     chk(open.only === 'Only you can see this' && open.by === 'Powered by GIPHY', 'the preview says only you can see it and credits GIPHY', JSON.stringify(open));
     chk(open.above, 'the preview sits right above the composer');
     chk(open.box === '', 'the composer is cleared when the preview opens');
+    chk(open.draft === '', 'the command is not kept as the room\'s draft, so it never comes back to the box', JSON.stringify(open.draft));
+    chk(open.focus === 'send', 'the first GIF takes the keyboard to Send', String(open.focus));
     chk(/^\/api\/gifs\/image\?url=/.test(open.src) && open.loaded, 'the picture is drawn from the board\'s own address, and it loaded', open.src + ' ' + JSON.stringify(imageAnswers));
     chk(open.alt === 'GIF: high five 0', 'the picture has a text alternative', open.alt);
     chk(open.send && open.shuffle && open.cancel, 'Send, Shuffle and Cancel are offered');
@@ -160,6 +165,15 @@ function chk(ok, label, extra) {
     chk(posted.img, 'the room message shows the GIF as a picture');
     chk((await p.inputValue('#pj-post')) === '', 'the composer is empty after Send');
     await p.screenshot({ path: path.join(OUT, 'giphy-sent-room.png') });
+
+    // Escape closes it like Cancel and gives the keyboard back to the box.
+    await p.fill('#pj-post', '/giphy dog');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview [data-gif="send"]:not([disabled])', { timeout: 5000 });
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    const esc = await p.evaluate(() => ({ open: !!document.querySelector('.gif-preview'), focus: document.activeElement && document.activeElement.id }));
+    chk(!esc.open && esc.focus === 'pj-post' && sends.length === 1, 'Escape closes the preview, posts nothing, and returns to the box', JSON.stringify(esc));
 
     // Cancel: nothing posted, nothing copied.
     const rows1 = await rowsNow();
@@ -201,9 +215,11 @@ function chk(ok, label, extra) {
     await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
     const dmOpen = await p.evaluate(() => {
       const el = document.querySelector('.gif-preview');
-      return { above: el.nextElementSibling === document.getElementById('d-say').closest('.composerbox'), box: document.getElementById('d-say').value };
+      return { above: el.nextElementSibling === document.getElementById('d-say').closest('.composerbox'), box: document.getElementById('d-say').value,
+        draft: typeof TALK_DRAFTS === 'object' ? (TALK_DRAFTS.roomer || '') : 'no TALK_DRAFTS' };
     });
     chk(dmOpen.above && dmOpen.box === '' && says.length === 0, 'in the agent chat the preview opens above its box, the box is cleared, nothing is sent', JSON.stringify(dmOpen));
+    chk(dmOpen.draft === '', 'the command is not kept as the agent chat\'s draft (the 5 s repaint would put it back)', JSON.stringify(dmOpen.draft));
     await p.screenshot({ path: path.join(OUT, 'giphy-preview-agent.png') });
     await p.click('.gif-preview [data-gif="send"]');
     await p.waitForFunction(() => !document.querySelector('.gif-preview'), null, { timeout: 5000 });
