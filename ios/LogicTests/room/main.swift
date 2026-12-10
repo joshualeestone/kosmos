@@ -2856,6 +2856,11 @@ do {
     check(room.contains(".onChange(of: roomScrolling) { s in if s { endJumps &+= 1; personScrolls &+= 1 } }"), "kosmos#9644: the person's scroll ends the pull")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
+    // kosmos#10664 review 5: RoomStore is not in this build, so its wiring is pinned by its text: the page goes to the
+    // drop check only on a plain re-read (no archive move), and the archive move is kept apart to say which.
+    check(store.contains("let moved = newest ? Board.archiveMoved(") && store.contains("let fresh = moved ?? Board.refreshRoom(")
+          && store.contains("Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil)"),
+          "kosmos#10664: a post gone from a plain re-read is not a drop for the list; an archive move still is")
 }
 section("kosmos#10858: a post held for an agent says so, and the room's reads take it back")
 do {

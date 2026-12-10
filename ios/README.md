@@ -315,8 +315,8 @@ page and merge by each row's `key` (its exact place, the cursor's own form, whic
 trusting a page read once. That page carries every row from its first row's time on (every live row when
 `olderCount` is 0), so a row shown inside that span that it no longer carries was deleted or is now hidden, and the
 phone takes it out (`Board.withoutGone`, kosmos#10664). Which side of the page's first row a row is on is the
-computer's order, its stored time as text; rows sorting at or before it, and rows with no time, stay. A `replyTo`, a claim or an `unanswered` entry can name a post on an older page: that post is
-not gone, it is not loaded yet. An empty `cursor` is the newest page. Without `n` the route is what the computer's board reads:
+computer's order, its stored time as text; rows sorting at or before it, and rows with no time, stay. A `replyTo`, a
+claim or an `unanswered` entry can name a post on an older page: that post is not gone, it is not loaded yet. An empty `cursor` is the newest page. Without `n` the route is what the computer's board reads:
 the whole room.
 
 ## Not in scope
