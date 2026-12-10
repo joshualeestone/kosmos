@@ -92,8 +92,8 @@ VERDICT=0
 verdict() { VERDICT=1; echo "$1"; }
 # kosmos#10628: while the gates run, this machine's queue holds ordinary runs behind "promote <V>" (queued-heavy.sh
 # --announce). Ended when the gates return, and from the EXIT trap on any other way out; at most once. In the trap
-# its lines go to stderr, so a verdict already printed stays the last line on stdout. Not covered (review 1): /bin/bash
-# 3.2 dies on a TERM at once, while promote-channel.sh and its gates may run on; the trap then ends the hold under them.
+# its lines go to stderr, so a verdict already printed stays the last line on stdout. An INT, TERM or HUP while the gates
+# run is passed on to them and waited for, so the hold ends only after they stop (review 6).
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
 # Review 2-5: a file per version that says THIS wrapper made that announcement ("<epoch> <wrapper pid> [<gates pid>]"),
@@ -254,24 +254,35 @@ else
   fi
   echo "== promote-channel.sh ${args[*]}: the gates can take 30 minutes or more and print nothing here until they end (full output: $LOG) =="
   # In the background so its pid goes in the marker (a kill -9 of this wrapper alone leaves it running, and its hold
-  # must not be ended under it). While it runs, the announcement is renewed every 10 min: only the agent-spawn gate
-  # holds the machine claim, so gates past 50 min would otherwise run unheld. The renewer stops if this wrapper dies.
-  "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1 &
+  # must not be ended under it). A non-interactive bash starts a background job with INT and QUIT ignored, which
+  # promote-channel.sh could then not trap (its Ctrl-C handling): perl puts them back to default before the exec.
+  # INT, TERM and HUP to this wrapper are passed on to it and waited for.
+  _restore=(); command -v perl >/dev/null 2>&1 && _restore=(perl -e '$SIG{INT}="DEFAULT"; $SIG{QUIT}="DEFAULT"; exec @ARGV or die "exec: $!\n"' --)
+  "${_restore[@]}" "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1 &
   GPID=$!
+  pass_on() { kill -"$1" "$GPID" 2>/dev/null; wait "$GPID" 2>/dev/null; exit "$2"; }
+  trap 'pass_on INT 130' INT; trap 'pass_on TERM 143' TERM; trap 'pass_on HUP 129' HUP
   if [ "$ANNOUNCED" = 1 ]; then
     write_mark
-    # Short sleeps, and no inherited output: a killed renewer must not leave a long sleep holding this run's stdout
-    # open (a caller reading the output to its end would wait for it).
-    every="${KOSMOS_PROMOTE_RUN_RENEW:-600}"; wpid=$$; step=5; [ "$every" -ge 5 ] || step="$every"
-    ( n=0
-      while sleep "$step"; do
+    # While the gates run the announcement is renewed every 10 min: only the agent-spawn gate holds the machine claim,
+    # so gates past 50 min would otherwise run unheld. It renews only an announcement that is still ours (one a person
+    # ended on purpose stays ended), stops when this wrapper or the gates are gone, and on a TERM stops at once while
+    # it sleeps but finishes a renewal it is in (so none lands after the end). Short sleeps and no inherited output: a long sleep would hold
+    # this run's stdout open for a caller reading it to the end.
+    every="${KOSMOS_PROMOTE_RUN_RENEW:-600}"; case "$every" in ''|*[!0-9]*|0) every=600 ;; esac
+    wpid=$$; step=5; [ "$every" -ge 5 ] || step="$every"
+    afile="${KOSMOS_RUN_MARKER_DIR:-$HOME/.cache/kosmos-run-markers}/release-announce"   # cut-guard.sh _kosmos_marker_dir
+    ( trap 'kill "$slp" 2>/dev/null; exit 0' TERM; n=0; slp=""
+      while sleep "$step" & slp=$!; wait "$slp"; do
         kill -0 "$wpid" 2>/dev/null && kill -0 "$GPID" 2>/dev/null || exit 0
         n=$((n + step)); [ "$n" -ge "$every" ] || continue; n=0
+        [ "$(sed -n 1p "$afile" 2>/dev/null)" = "$ANN" ] || exit 0
         bash "$QUEUE" --announce "$ANN" >/dev/null 2>&1 && printf '%s %s %s\n' "$(date +%s)" "$wpid" "$GPID" > "$OWNMARK"
       done ) < /dev/null > /dev/null 2>&1 &
     RENEWER=$!
   fi
   wait "$GPID"; rc=$?
+  trap - INT TERM HUP
   end_announce
   grep -E "gate (PASSED|FAILED|could not run|could not tell)|HOLD|REFUSING|forced|--force was given|Linux check" "$LOG"
   tail -n 6 "$LOG"
