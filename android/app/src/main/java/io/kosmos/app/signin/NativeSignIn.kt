@@ -95,7 +95,10 @@ object NativeSignIn {
                        /** Seconds before a send may be tried again (a 429's retry_after_secs), and a line to say with it
                         *  ("Sent again."): carried here so the screen showing when the answer lands sets them, not the
                         *  one that asked (SignInFlight, iteration 3 review). */
-                       val cooldown: Int? = null, val notice: String? = null)
+                       val cooldown: Int? = null, val notice: String? = null,
+                       /** The review sign-in's effects on the screen showing when it lands (iteration 6 review): the
+                        *  typed password cleared, the review door closed. [clearCode] empties the code field. */
+                       val clearPassword: Boolean = false, val reviewClosed: Boolean = false, val clearCode: Boolean = false)
 
     /** SignInHttp's status for a request sent whose answer did not come in time (mirrored here, which is JVM-pure). */
     const val TIMED_OUT = -2

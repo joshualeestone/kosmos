@@ -42,6 +42,13 @@ class SignInFlightTest {
         assertEquals(second, flight.take(flight.landed.value))
     }
 
+    /** Iteration 6 review: a request that throws lands as "could not reach Kosmos+", never ends the app. */
+    @Test fun aThrowingRequestLandsAsUnreachable() {
+        flight.run { throw IllegalStateException("a bug") }
+        assertFalse("no longer pending", flight.pending)
+        assertEquals(NativeSignIn.Outcome(NativeSignIn.Screen.Email, NativeSignIn.unreachable), flight.take(flight.landed.value))
+    }
+
     /** Iteration 3 review: a 429's wait and "Sent again." are set by the screen that takes the answer, never written
      *  by the request into the screen that asked (gone after a rotation). */
     @Test fun aRequestWritesNoScreenStateOfItsOwn() {
@@ -51,8 +58,12 @@ class SignInFlightTest {
         val requests = Regex("""request \{(.*?)\n        \}""", RegexOption.DOT_MATCHES_ALL).findAll(src).map { it.groupValues[1] }.toList()
         assertTrue("found the requests", requests.size >= 12)
         // An assignment, not a named argument (which follows "(" or ","): `if (x) notice = ...` is caught too.
-        val assigns = Regex("""(?<![(,]\s{0,40})\b(cooldown|notice) =""")
+        // Iteration 6 review: every piece of screen state, not only the two iteration 3 found.
+        val assigns = Regex("""(?<![(,]\s{0,40})\b(cooldown|notice|password|code|reviewDoor|reviewAsked|screen|busy|error) =(?!=)""")
         assertTrue("control: the old shape is caught", assigns.containsMatchIn("""if (ok) notice = "Sent again.""""))
+        assertTrue("control: the review writes are caught", assigns.containsMatchIn("if (closed) { reviewDoor = false; reviewAsked = false }"))
+        assertTrue("control: a code clear is caught", assigns.containsMatchIn("\n            code = \"\"\n"))
+        assertFalse("control: a comparison is not", assigns.containsMatchIn("outcome.error == null"))
         assertFalse("control: a named argument is not", assigns.containsMatchIn("x.copy(cooldown = 1,\n    notice = null)"))
         for (r in requests) assertFalse(r, assigns.containsMatchIn(r))
     }

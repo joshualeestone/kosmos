@@ -198,6 +198,9 @@ fun NativeSignInScreen(
         if (next is NativeSignIn.Screen.Done) onSignedIn(next.session.token) else screen = next
         outcome.cooldown?.let { cooldown = it }
         outcome.notice?.let { notice = it }
+        if (outcome.clearPassword) password = ""
+        if (outcome.clearCode) code = ""
+        if (outcome.reviewClosed) { reviewDoor = false; reviewAsked = false }
         outcome.company?.let { page ->
             if (companyReturns) openCompanyPage(page)
             else error = NativeSignIn.companyNotYet
@@ -230,9 +233,10 @@ fun NativeSignInScreen(
         busy = true
         error = null
         notice = null   // so a second Sent again. is a new line TalkBack announces
+        val company = (screen as? NativeSignIn.Screen.Code)?.company   // read now, not from a screen a rotation replaced
         request {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
-            val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, (screen as? NativeSignIn.Screen.Code)?.company), origin)
+            val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, company), origin)
             outcome.copy(cooldown = NativeSignIn.retryAfterSecs(reply.status, reply.body),
                 notice = "Sent again.".takeIf { outcome.error == null && outcome.screen is NativeSignIn.Screen.Code })
         }
@@ -320,14 +324,12 @@ fun NativeSignInScreen(
         error = null
         request {
             val reply = withContext(Dispatchers.IO) { http.review(typed, secret) }
-            if (reply.status >= 0) {
-                val answer = SignIn.reviewAnswer(reply.status, reply.body)
-                // m733: the review session is a device the server made, never this key, so a kept key goes.
-                if (SignIn.reviewDropsKey(answer)) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { KeystoreDeviceKey.forget() }
-                if (answer == SignIn.ReviewAnswer.Closed) { reviewDoor = false; reviewAsked = false }
-                if (answer !is SignIn.ReviewAnswer.Refused) password = ""
-            }
-            NativeSignIn.afterReview(reply.status, reply.body, typed)
+            val out = NativeSignIn.afterReview(reply.status, reply.body, typed)
+            if (reply.status < 0) return@request out
+            val answer = SignIn.reviewAnswer(reply.status, reply.body)
+            // m733: the review session is a device the server made, never this key, so a kept key goes.
+            if (SignIn.reviewDropsKey(answer)) withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { KeystoreDeviceKey.forget() }
+            out.copy(reviewClosed = answer == SignIn.ReviewAnswer.Closed, clearPassword = answer !is SignIn.ReviewAnswer.Refused)
         }
     }
 
@@ -349,8 +351,7 @@ fun NativeSignInScreen(
         error = null
         request {
             val reply = withContext(Dispatchers.IO) { http.enrol(at.token) }
-            code = ""
-            NativeSignIn.afterEnrol(reply.status, reply.body, at)
+            NativeSignIn.afterEnrol(reply.status, reply.body, at).copy(clearCode = true)
         }
     }
 
@@ -362,8 +363,7 @@ fun NativeSignInScreen(
         error = null
         request {
             val reply = withContext(Dispatchers.IO) { http.enrol(at.token, phone = number) }
-            code = ""
-            NativeSignIn.afterTextEnrol(reply.status, reply.body, at)
+            NativeSignIn.afterTextEnrol(reply.status, reply.body, at).copy(clearCode = true)
         }
     }
 

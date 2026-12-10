@@ -31,7 +31,12 @@ class SignInFlight(private val scope: CoroutineScope) {
     fun run(work: suspend () -> NativeSignIn.Outcome) {
         pending = true
         scope.launch {
-            val outcome = try { work() } finally { pending = false }
+            // A throw from the work (a bug: the HTTP layer turns its own failures into a status) lands as "could not
+            // reach Kosmos+" on the email step rather than ending the app mid sign-in (iteration 6 review).
+            val outcome = try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                runCatching { android.util.Log.w("KosmosSignIn", "a sign-in request failed: ${e.javaClass.simpleName}") }
+                NativeSignIn.Outcome(NativeSignIn.Screen.Email, NativeSignIn.unreachable)
+            } finally { pending = false }
             _landed.value = Landed(++seq, outcome)
         }
     }

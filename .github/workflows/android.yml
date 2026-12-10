@@ -150,6 +150,13 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
 
+      # #8046 (shell-to-main review, iteration 6): the release variant on every PR, unsigned (this step carries no
+      # signing secrets), so its manifest merge, lintVital and the release-only paths are built before a Play upload
+      # is, not first at that upload.
+      - name: assembleRelease (unsigned, always-on)
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+
       # #2854: the app's JVM unit tests. A test task that runs zero tests exits 0 and reads
       # green, so the step also reads every report and fails unless every suite named below is
       # among them (the security suites, the #4109 warmup decision, the #4151 icon guard and the
@@ -165,7 +172,8 @@ jobs:
             TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest \
             chat.ChatTableLinksTest BoardWebHandOffTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
             SignInThemeTest ChatReactActionsTest chat.ChatPollersTest signin.SignInFlightTest SweepGuardTest \
-            FileChooserLogicTest rooms.RoomsPollersTest chat.ChatOpenersTest; do
+            FileChooserLogicTest rooms.RoomsPollersTest chat.ChatOpenersTest BoardWebRoutingTest AppTabsTest \
+            EdgeToEdgeGuardTest OpenableDocumentTest PressHoldTest UrlBoardNetTest chat.ChatFileCardBadgeTest; do
             test -f "$dir/TEST-io.kosmos.app.$suite.xml" || { echo "no $suite report in $dir: the suite did not run"; exit 1; }
           done
           for r in "$dir"/TEST-*.xml; do

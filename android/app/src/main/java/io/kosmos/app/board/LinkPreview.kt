@@ -112,9 +112,6 @@ object LinkPreview {
         return head + ". " + (if (words.codePointCount(0, words.length) > 160) capped(words, 160) + "…" else words)
     }
 
-    /** The picture's request: a GET through the chat's or room's own session, only for the unfurl route on an https Mac
-     *  (ChatFiles.attachmentRequest's rules for the session cookie). Null also with no session yet, which is worth asking
-     *  again later ([noSessionYet]); the other nulls never change. */
     /** The Mac's picture route with one address after it, as server.js writes it (encodeURIComponent, which leaves
      *  only letters, digits, %, and - _ . ! ~ * ' ( ) as they are). ".." is allowed there: a dot pair inside the
      *  encoded address (photo..large.jpg) is part of a query, which no path resolution touches (iteration 2 review). */
@@ -124,6 +121,9 @@ object LinkPreview {
         return v.isNotEmpty() && v.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "%-_.!~*'()" }
     }
 
+    /** The picture's request: a GET through the chat's or room's own session, only for the unfurl route on an https Mac
+     *  (ChatFiles.attachmentRequest's rules for the session cookie). Null also with no session yet, which is worth asking
+     *  again later ([noSessionYet]); the other nulls never change. */
     fun imageRequest(mac: String, path: String, cookie: String?): BoardRequest? {
         if (!mac.lowercase(Locale.ROOT).startsWith("https://")) return null
         if (!isImagePath(path)) return null
