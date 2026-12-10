@@ -17,11 +17,13 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
     30 s try per 10 min, not one per joiner. An unrelated fetch by someone else does not count;
   - bounded at 30 s: perl forks git into its own process group and, at the bound, kills the whole group, so a
     stalled git-remote-https or ssh goes too. git's output goes to that log file, not a pipe, so nothing left behind
-    can hold the script. INT, TERM or HUP to that perl kills the group as well;
+    can hold the script. INT, TERM or HUP to that perl kills the group and then perl by the same signal, so a
+    Ctrl-C still stops the run as it did before the fetch;
   - git's own prompts are off (GIT_TERMINAL_PROMPT=0, GCM_INTERACTIVE=never, credential.interactive=never, stdin
     /dev/null), and ssh runs with BatchMode and a 15 s connect timeout unless GIT_SSH_COMMAND, GIT_SSH or
-    core.sshCommand already says how. NOT covered: a credential helper that opens a window (the macOS keychain
-    asking to be unlocked); the bound ends the wait, the window stays;
+    core.sshCommand already says how. NOT covered, ended only by the bound: a credential helper or askpass that opens
+    a window (the macOS keychain asking to be unlocked), and a configured ssh asking about a host key;
+  - no submodule recursion; git's words on a failure are shown with any user:password@ taken out of URLs;
   - no gc or maintenance started by the fetch (maintenance.auto=false, gc.auto=0; config keys, so an older git is fine);
   - a failure (offline, no access, cut off) is said in one line, with git's exit or "cut off at the bound", and
     changes nothing else: the check goes on with the origin/main it already has, exactly as before this slice;
@@ -37,7 +39,7 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
   `origin/main` ref every agent already fetches. No other ref is touched.
 
 ## Tests
-`tools/test-queued-heavy-4977.sh`, eight arms on the #5923 fixture with a bare origin whose main is one commit ahead:
+`tools/test-queued-heavy-4977.sh`, nine arms on the #5923 fixture with a bare origin whose main is one commit ahead:
 1. a stale `origin/main` ref is fetched and the checkout moves to the fetched main (Splinter's "a stale checkout
    catches up on its next quiet join");
 2. CONTROL: a checkout named by QUEUED_HEAVY_LIB is neither fetched nor moved;
@@ -46,8 +48,11 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
    said, the run runs, and no stand-in is left running;
 5. an attempt under 10 min ago skips the fetch; 6. CONTROL: one 11 min ago does not (nor a fresh FETCH_HEAD written by
    someone else); 7. a failed attempt is not retried on the next join;
-8. no origin remote: said, and the check goes on to "files match".
-Mutants: no fetch call reds 1, 6 (and 4, 5's wording); killing git alone instead of its group reds 4; no rate limit reds 5.
+8. a Ctrl-C (INT to the run's process group) while the fetch waits stops the run: exit 130, nothing run, no
+   helper left;
+9. no origin remote: said, and the check goes on to "files match".
+Mutants: no fetch call reds four arms; killing git alone instead of its group reds 4; no rate limit reds 5 and 7;
+exiting perl without re-raising the signal reds 8.
 
 ## Review changes
 - Iteration 1: the bound killed git alone, and a stalled helper holding the output pipe would have hung the lock
@@ -57,3 +62,6 @@ Mutants: no fetch call reds 1, 6 (and 4, 5's wording); killing git alone instead
 - Iteration 2: the rate limit read FETCH_HEAD, which a failed fetch never writes (every joiner retried during an
   outage) and an unrelated fetch does (suppressing this one): replaced by the check's own attempt stamp. The log
   moved from a temp file to the git dir (nothing left in TMPDIR if the script dies).
+- Iteration 3: a Ctrl-C during the fetch let the run go on (perl exited normally): perl now dies by the signal;
+  credentials in a URL are taken out of the failure line; no submodule recursion; alarm/reap race closed; the
+  leftover-helper count is scoped to this run and skips its own awk/grep; Ctrl-C arm added.
