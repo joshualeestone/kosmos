@@ -54,3 +54,7 @@ a failed announce is said; a TERM during the gates ends it through the trap.
   The marker goes only when the end succeeded or found the announcement lapsed. A live "promote <X>" that this script
   left (fresh marker for X, another version) is ended first and the announce tried once more, so a kill -9 of one
   promote does not stop the next. Mutants for all three are red.
+- Iteration 4: the marker holds "<epoch> <pid>". A leftover is a marker under 50 min old (the announcement's own life,
+  so it cannot have lapsed and been made again by someone else) whose run is gone; a run still alive owns its hold, so
+  neither a rerun of the same version nor a promote of another version ends it. A failed marker write is said.
+  Accepted, as in Decisions: gates past 50 min before the machine claim are not covered.

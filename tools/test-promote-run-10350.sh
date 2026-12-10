@@ -335,6 +335,22 @@ newsite ann-otherv-stale; export STUB_MODE=pass
 bash "$HERE/queued-heavy.sh" --announce "promote 9.9.8" >/dev/null 2>&1; echo 1000 > "$MK/announced-9.9.8"; go
 [ "$rc" = 22 ] && has "$last" "\"promote 9.9.8\" is announced on this machine" && [ "$(sed -n 1p "$AFILE")" = "promote 9.9.8" ] && pass "announce: another version with a stale marker is not ended; stopped before the gates" || bad "announce other version stale: rc $rc, last '$last'"
 bash "$HERE/queued-heavy.sh" --announce-end "promote 9.9.8" >/dev/null 2>&1; rm -f "$MK/announced-9.9.8"
+# Review 4: a marker whose run is still ALIVE (another promote of $V or of 9.9.8 running now): its hold is never ended.
+perl -e 'select(undef, undef, undef, 60)' & alive=$!
+newsite ann-alive-same; export STUB_MODE=hold
+bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; echo "$(date +%s) $alive" > "$MK/announced-$V"; go
+[ "$rc" = 20 ] && has "$out" "another run of this script for $V is still running" && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && pass "announce: a live run's same-version hold is left to it" || bad "announce alive same: rc $rc: $out"
+bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1; rm -f "$MK/announced-$V"
+newsite ann-alive-other; export STUB_MODE=pass
+bash "$HERE/queued-heavy.sh" --announce "promote 9.9.8" >/dev/null 2>&1; echo "$(date +%s) $alive" > "$MK/announced-9.9.8"; go
+[ "$rc" = 22 ] && has "$last" "\"promote 9.9.8\" is announced on this machine" && [ "$(sed -n 1p "$AFILE")" = "promote 9.9.8" ] && pass "announce: a live run of another version keeps its hold; this one stops" || bad "announce alive other: rc $rc, last '$last'"
+bash "$HERE/queued-heavy.sh" --announce-end "promote 9.9.8" >/dev/null 2>&1; rm -f "$MK/announced-9.9.8"
+{ kill "$alive"; wait "$alive"; } 2>/dev/null
+# A marker 51 minutes old with a gone run: its announcement lapsed, so a live one under that label is somebody else's.
+newsite ann-51; export STUB_MODE=hold
+bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; echo "$(( $(date +%s) - 3060 ))" > "$MK/announced-$V"; go
+[ "$rc" = 20 ] && has "$out" "left for whoever announced it to end" && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && pass "announce: a 51-minute-old marker does not claim a live announcement" || bad "announce 51: rc $rc: $out"
+bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1; rm -f "$MK/announced-$V"
 # An end that fails (exit 5) keeps the marker, so the next run still knows the leftover is its own.
 newsite ann-endfail; export STUB_MODE=hold
 printf '#!/usr/bin/env bash\ncase "$1" in --announce) echo "QUEUED-HEAVY announced"; exit 0 ;; *) echo "QUEUED-HEAVY NOT ended: lock held"; exit 5 ;; esac\n' > "$SD/queue-endfail.sh"
