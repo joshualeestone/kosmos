@@ -2354,7 +2354,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   } catch (err) {
     if (err !== NO_WRITE) throw err;
   }
-  if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}) });
+  if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { fileId: proof.id, fileName: proof.name } : {}) });
   return { task: changed, changed: didChange };
 }
 

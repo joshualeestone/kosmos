@@ -178,3 +178,14 @@ test('an incomplete upload stays marked on the check; a name with a backslash is
   assert.equal('incomplete' in tasks.checkResultsOf(stored(id, n))[0].file, false, 'control: a whole file is not marked');
   assert.match(status(() => tasks.setCheckResult(id, n, 1, true, 'looked', { by: 'mara', file: { ...FILE, name: 'a\\b.png' } }))[1], /backslash/);
 });
+
+test('the check report in the task history names the file by id and name, as plain values', () => {
+  const id = project();
+  const n = tasks.create(id, { sentence: 'Ship it', doneWhen: ['the page loads'] }).number;
+  tasks.setCheckResult(id, n, 1, true, 'looked', { by: 'mara', file: FILE });
+  const row = taskchat.read(id, n).filter((r) => r && r.kind === 'check-reported').pop();
+  assert.ok(row, 'control: the report was recorded');
+  assert.equal(row.fileId, FILE.id);
+  assert.equal(row.fileName, FILE.name);
+  assert.equal(JSON.stringify(row).includes('[object Object]'), false);
+});

@@ -30919,14 +30919,16 @@ const server = http.createServer(async (req, res) => {
         if (!got.ok) { sendJson(res, 400, { error: got.because + ', so the check was not reported' }); return; }
         proof = got.rec;
       }
+      let kept = false;   // true once the check is stored with the file, which then must not be discarded
       try {
         const by = who.card ? who.card.sessionName : null;
         // #4733, as the built note: the setup guide's words are masked before they are stored.
         const out = tasks.setCheckResult(id, taskCheck[2], body.check, body.met, typeof body.how === 'string' ? guideMasked(by, body.how) : body.how, { by, movedTo: body.movedTo === undefined ? null : body.movedTo,   // #8668
           ...(proof ? { file: { id: proof.id, name: proof.name, type: proof.type, size: proof.size, kind: proof.kind, ...(proof.incomplete === true ? { incomplete: true } : {}) } } : {}) });
+        kept = Boolean(proof && out.changed);
         sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed, ...(proof && out.changed ? { attached: proof.name } : {}) });
       } catch (err) {
-        if (proof) require('./engine/replyfile').discard(proof);   // a copy no check carries is taken back
+        if (proof && !kept) require('./engine/replyfile').discard(proof);
         const msg = String((err && err.message) || '');
         sendJson(res, /^there is no (project by that name|task by that number)/.test(msg) ? 404 : err && err.code === 'UNREADABLE' ? 500 : (err && err.status) || 400,   // kosmos#8828: anchored, a "no check N" refusal carries the checks' own words
           { error: msg || 'we could not report that check' });
