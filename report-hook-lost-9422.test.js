@@ -17,7 +17,7 @@ const MODE = path.join(SB, 'mode');      // "<fails-left> <unreached|refused> <s
 const CLI = path.join(SB, 'kosmos');   // indents its lines by two spaces, as install/kosmos's say() does
 const NOTE = path.join(SB, 'kosmos-report-throttle', 'turn-end-failures.log');
 fs.writeFileSync(CLI, '#!/bin/bash\n'
-  + '{ printf "%s|" "$@"; printf "\\n"; } >> "' + LOG + '"\n'
+  + 'L=$(printf "%s|" "$@"); printf "%s\\n" "$L" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\n'
   + 'if [ "$1" = report ] && [ "$2" = idle ]; then read n kind wait < "' + MODE + '"; sleep "${wait:-0}";\n'
   + '  if [ "$n" -gt 0 ]; then echo "$((n-1)) $kind 0" > "' + MODE + '";\n'

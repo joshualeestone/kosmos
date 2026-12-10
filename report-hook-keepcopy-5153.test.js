@@ -16,7 +16,7 @@ const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhkc-'));
 const LOG = path.join(SB, 'calls.log');
 const CLI = path.join(SB, 'kosmos');
 /* Speaks `report` (answers with the six words, as the hook's probe expects) and records every call. */
-fs.writeFileSync(CLI, '#!/bin/bash\nprintf "%s|" "$@" >> "' + LOG + '"; printf "\\n" >> "' + LOG + '"\n'
+fs.writeFileSync(CLI, '#!/bin/bash\nL=$(printf "%s|" "$@"); printf "%s\\n" "$L" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && echo "started working idle needs_you blocked stopped"\n'
   // kosmos#9950: keep-copy prints what KC_REPLY holds, as the real one prints the board's hook answer.
   + '[ "$1" = keep-copy ] && [ -n "${KC_REPLY:-}" ] && printf "%s\\n" "$KC_REPLY"\nexit 0\n');
