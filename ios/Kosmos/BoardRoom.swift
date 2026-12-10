@@ -463,7 +463,33 @@ extension Board {
         if page.olderCount > 0, !shown.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
             return (page.rows, (page.olderCount, page.olderCursor))
         }
-        return (withSilence(mergeRoom(shown, with: page.rows), page.silent), older)
+        return (withSilence(mergeRoom(withoutGone(shown, page: page), with: page.rows), page.silent), older)
+    }
+
+    // kosmos#10664: a merge only adds or replaces, so a row the computer stopped sending (a post deleted on the board, a
+    // row the board now hides from this person, #8625) stayed until the room was opened again. The newest page carries
+    // every row from its oldest row's time on, and every row when it reaches the start of the live part (olderCount 0),
+    // so a row shown in that span which the page does not carry has gone, and is taken out before the merge.
+    // Kept: a row older than the page's oldest (an earlier page read before, not covered by this one); a row AT that
+    // time (rows sharing a time can fall either side of a page's edge); a row with no time of its own (it cannot be
+    // placed against the span); and everything when the computer could not read the room's log (unread), or when a
+    // paged page carries no row with a time. A send on its way or failed is never in these rows: it lives in the
+    // store's pending list until a read shows it kept (RoomStore.settle), so this cannot take it.
+    static func withoutGone(_ shown: [RoomRow], page: RoomPage) -> [RoomRow] {
+        guard !page.unread else { return shown }
+        let carried = Set(page.rows.map(\.id))
+        let time = { (r: RoomRow) in r.at ?? r.atRaw.flatMap { isoDate($0) } }
+        var floor: Date? = nil
+        if page.olderCount > 0 {
+            guard let oldest = page.rows.compactMap(time).min() else { return shown }
+            floor = oldest
+        }
+        return shown.filter { r in
+            if carried.contains(r.id) { return true }
+            guard let t = time(r) else { return true }
+            guard let floor else { return false }
+            return t <= floor
+        }
     }
 
     // The room's silence lines, from a whole-room `unanswered` map, on every post shown: a post above the newest page
