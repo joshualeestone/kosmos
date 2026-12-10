@@ -184,8 +184,9 @@ test('every message row draws the attachment card, and the + and drop targets ar
   assert.match(SCRIPT, /const ATTACH_PENDING = \{ room: \{\}, agent: \{\} \};/, 'pending files are one list per composer, not keyed by target');
   assert.match(SCRIPT, /attachPaint\(ATTACH_AGENT\);\s*\/\/ this agent's pending files/, 'opening an agent does not repaint its own chips');
   assert.match(SCRIPT, /attachPaint\(ATTACH_ROOM\);\s*\/\/ this project's pending files/, 'opening a project does not repaint its own chips');
-  assert.match(SCRIPT, /if \(pendingIds\.length\) attachClear\(ATTACH_AGENT, sentName\);/, 'the talk sender clears the current composer rather than the sent agent');
-  assert.match(SCRIPT, /if \(pendingIds\.length\) attachClear\(ATTACH_ROOM, sentProject\);/, 'the room sender clears the current composer rather than the sent project');
+  // kosmos#10648: "&& !attachment": a send that brought its own file (a GIF) leaves the person's attached files alone.
+  assert.match(SCRIPT, /if \(pendingIds\.length && !attachment\) attachClear\(ATTACH_AGENT, sentName\);/, 'the talk sender clears the current composer rather than the sent agent');
+  assert.match(SCRIPT, /if \(pendingIds\.length && !attachment\) attachClear\(ATTACH_ROOM, sentProject\);/, 'the room sender clears the current composer rather than the sent project');
   /* The room reads its text AFTER the names are substituted in. */
   // #4359: a box holding only Reply's mention keeps it in front of the names.
   assert.match(SCRIPT, /input\.value = \(onlyMention \? replyMention : ''\) \+ attachList\(ATTACH_ROOM\)\.map\(\(r\) => r\.name\)\.join\(', '\);\n\s*const text = input\.value;/, 'the room sends the text captured before the names were put in the box');
