@@ -320,6 +320,11 @@ check(Board.withoutGone(archPg([1, 2], archived: 0).rows + untimedGone, page: em
       "an empty page at the live start empties the room of timed rows; an untimed row stays")
 // Review 4: a page sharing no row with what is shown replaces it; that is still a drop for the list.
 check(Board.roomRowsDropped(before: rows, after: gap.rows, merged: away), "a replace is still a drop for the list when the page is passed")
+// Review 8: a replace where every row shown sorts after the page's edge and is not on it: still a drop.
+let lateShown = archPg([5, 6], archived: 0).rows
+let farPage = archPg([3], archived: 0, older: 2, cursor: "c")
+check(Board.refreshRoom(lateShown, older: (0, nil), page: farPage).rows.map(\.id) == ["m3"], "premise: the page shares no row, so it replaces")
+check(Board.roomRowsDropped(before: lateShown, after: farPage.rows, merged: farPage), "a replace of rows all past the edge is still a drop")
 // The computer could not read the room's log (unread): nothing goes.
 var unreadPage = archPg([3], archived: 0)
 unreadPage.unread = true
