@@ -49692,6 +49692,17 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   GIF_PREVIEWS.set(key, st);
   const pic = el.querySelector('.gif-preview-pic');
   // A picture the board could not fetch is hidden and cannot be sent; Shuffle finds another.
+  pic.addEventListener('load', () => {
+    if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
+    st.loaded = true; settle();
+    // The first GIF seen takes the keyboard to Send (now pressable), so Enter sends it and Tab reaches Shuffle and Cancel;
+    // but only while the box is still empty and the keys are where the command left them, so a person typing keeps theirs.
+    if (!st.focused) {
+      st.focused = true;
+      const a = document.activeElement;
+      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus();
+    }
+  });
   pic.addEventListener('error', () => {
     // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
     if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
@@ -49706,7 +49717,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   el.tabIndex = -1;
   let parked = null;
   const settle = () => {
-    const sendOff = st.busy || !st.gif;
+    const sendOff = st.busy || !st.gif || !st.loaded;   // never a GIF the person has not seen
     const shuffleOff = st.busy || st.empty;
     const a = document.activeElement;
     if ((a === bSend && sendOff) || (a === bShuffle && shuffleOff)) { parked = a; el.focus(); }
@@ -49731,27 +49742,19 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     st.busy = false;
     if (!body || body.ok !== true) { const why = body && (body.because || body.error); say(why ? 'Could not search: ' + why + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
     if (!body.gif) {
-      // Nothing at all, or nothing more: Shuffle starts again from the first result.
       // Nothing at all for these words (no GIF was ever shown): Shuffle would only ask the same empty question again.
       if (offset === 0 && !st.shown) st.empty = true;
       say(offset === 0 && !st.shown ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '".' + (st.gif ? ' You can still send this one, or Shuffle to start again from the first.' : ' Shuffle starts again from the first.'));
       if (offset !== 0) st.offset = -1;
       settle(); return;
     }
-    st.gif = body.gif; st.offset = offset; st.failed = false; st.copied = null; st.shown = true;
+    st.gif = body.gif; st.offset = offset; st.failed = false; st.copied = null; st.shown = true; st.loaded = false;
     pic.src = body.gif.preview.src;
     pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
     pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
     pic.hidden = false;
     say('Showing a GIF for "' + words + '". Send, Shuffle or Cancel.');
     settle();
-    // The first GIF takes the keyboard to Send, so Enter sends it and Tab reaches Shuffle and Cancel; but only while
-    // the box is still empty and the keys are where the command left them, so a person already typing keeps theirs.
-    if (!st.focused) {
-      st.focused = true;
-      const a = document.activeElement;
-      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus();
-    }
   };
   // The next result; past the last one the coordinator serves, or when nothing has been shown yet, the first again.
   bShuffle.addEventListener('click', () => {
@@ -49766,7 +49769,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   bSend.addEventListener('click', async () => {
     if (st.busy || !st.gif) return;
     if (current && current() !== key) { gifPreviewClose(key); return; }
-    if (blocked && blocked()) { say('Still sending your last message. Press Send again in a moment.'); return; }
+    if (blocked && blocked()) { say('Still sending. Press Send again in a moment.'); return; }
     // A copy already made for this GIF (Send pressed again after "Still sending") is sent, never copied twice.
     if (!st.copied) {
       st.busy = true; st.sending = true; settle();
@@ -49788,7 +49791,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     }
     // The copy took time: a move away, or a send started meanwhile, keeps it from posting under the wrong composer.
     if (current && current() !== key) { gifPreviewClose(key); return; }
-    if (blocked && blocked()) { st.busy = false; settle(); say('Still sending your last message. Press Send again in a moment.'); return; }
+    if (blocked && blocked()) { st.busy = false; settle(); say('Still sending. Press Send again in a moment.'); return; }
     const copied = st.copied;
     gifPreviewClose(key);
     if (input) input.focus();
@@ -90304,7 +90307,8 @@ async function pjPostSend(attachment) {
     const replyAt = PJ_REPLY[PJ_CURRENT] && PJ_REPLY[PJ_CURRENT].mention;
     const lead = replyAt && /\s$/.test(replyAt) && input.value.startsWith(replyAt) && gifCommandOf(input.value.slice(replyAt.length)) ? replyAt : '';
     if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value.slice(lead.length), msg, (id, gifLine) => {
-      const line = lead + gifLine;
+      // A Reply closed while the preview was open takes its mention with it.
+      const line = (lead && PJ_REPLY[PJ_CURRENT] && PJ_REPLY[PJ_CURRENT].mention === lead ? lead : '') + gifLine;
       // A move closes the preview first (gifPreviewsKeep), so a move here only ever means nothing is sent.
       if (PJ_CURRENT !== sentFrom) return;
       // pjPostSend would return without a word for a project that is gone.

@@ -93,7 +93,7 @@ function chk(ok, label, extra) {
       const body = JSON.parse(route.request().postData() || '{}');
       searches.push(body);
       const n = body.offset;
-      const t = body.q === 'broken' ? 'b' : 'g';   // its own pictures, never one the page has already drawn and cached
+      const t = body.q === 'broken' ? 'b' : body.q === 'slowpic' ? 's' : 'g';   // its own pictures, never one the page has already drawn and cached
       // A late answer can land after the page closed at teardown (#6022): it is dropped, never a crash.
       try {
         if (searchDelay) await new Promise((r) => setTimeout(r, searchDelay));
@@ -107,8 +107,10 @@ function chk(ok, label, extra) {
           send: { url: 'https://media1.giphy.com/media/' + t + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
       } catch { /* the page is gone */ }
     });
+    let picGate = null;   // while set, a "slowpic" picture is held until it resolves
     await p.route((u) => u.pathname === '/api/gifs/image', async (route) => {
       try {
+        if (picGate && route.request().url().includes(encodeURIComponent('/media/s'))) await picGate;
         if (badPic && route.request().url().includes(encodeURIComponent('/media/' + badPic + '/'))) await route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"no"}' });
         else await route.fulfill({ status: 200, contentType: 'image/gif', body: GIF });
       } catch { /* the page is gone */ }
@@ -292,6 +294,18 @@ function chk(ok, label, extra) {
     chk(JSON.stringify(broken) === '[0,1]', 'Shuffle after a failed picture asks for the next result, not the failed one again', JSON.stringify(broken));
     badPic = '';
     await p.click('.gif-preview [data-gif="cancel"]');
+
+    // A picture still loading: Send stays off, so nothing unseen is sent; it comes on when the picture arrives.
+    let letPic; picGate = new Promise((r) => { letPic = r; });
+    await p.fill('#pj-post', '/giphy slowpic');
+    await p.click('#pj-post-go');
+    await p.waitForFunction(() => /Showing a GIF/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
+    const sendBefore = await p.evaluate(() => document.querySelector('.gif-preview [data-gif="send"]').disabled);
+    letPic(); picGate = null;
+    await p.waitForFunction(() => !document.querySelector('.gif-preview [data-gif="send"]').disabled, null, { timeout: 5000 });
+    chk(sendBefore === true, 'Send stays off until the picture has loaded, then comes on', String(sendBefore));
+    await p.click('.gif-preview [data-gif="cancel"]');
+    await p.waitForFunction(() => !document.querySelector('.gif-preview'), null, { timeout: 5000 });
 
     // Words the search would refuse: the box keeps the whole message and no preview opens.
     const long = '/giphy ' + 'so many words here '.repeat(4);
