@@ -72,3 +72,10 @@ test('the page has the row, hidden until there is a note, and draws the notes as
   assert.match(SCRIPT, /li\.append\(head, document\.createTextNode\(it\.note\)\);/, 'an agent\'s words never reach innerHTML');
   assert.match(SCRIPT, /row\.hidden = !items\.length;\s*\} \}\s*\/\* #8464 item 2/);
 });
+
+test('an incomplete upload is said beside the check\'s file, as in a message', () => {
+  const r = fns.tkCheckResults({ doneWhen: ['a'], doneWhenResults: [{ met: true, how: 'x', by: 'o', file: { ...FILE, incomplete: true } }] });
+  assert.equal(r[0].file.incomplete, true);
+  assert.match(fns.tkCheckFileCard(r[0].file), /incomplete upload, please send again/);
+  assert.doesNotMatch(fns.tkCheckFileCard(FILE), /incomplete upload/, 'control');
+});

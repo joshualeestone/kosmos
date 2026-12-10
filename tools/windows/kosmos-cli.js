@@ -2969,7 +2969,10 @@ async function taskCheck(ctx, args) {
     const here = () => { try { return ctx.cwd(); } catch { return ''; } };
     const whole = replyFileAbsolute(g.file, here, ctx.pathRules);
     if (whole === null || REPLY_FILE_CONTROL.test(whole)) {
-      ctx.err(whole === null ? 'Give the full path of the file for check ' + g.which + ' on this computer, starting with its drive (C:/... or C:\\...), so nothing was sent.' : CHECK_FILE_CONTROL);
+      const rel = !/^[A-Za-z]:/.test(g.file) && !/^[\\/]/.test(g.file);
+      ctx.err(whole !== null ? CHECK_FILE_CONTROL
+        : rel && !here() ? 'The folder this command runs in could not be read, so ' + g.file + ' cannot be joined onto it and nothing was sent. Give the file\'s full path.'
+        : 'Give the full path of the file for check ' + g.which + ' on this computer, starting with its drive (C:/... or C:\\...), so nothing was sent.');
       return 2;
     }
     g.file = whole;
@@ -2984,7 +2987,9 @@ async function taskCheck(ctx, args) {
       : '') + (built ? ' Task ' + num + ' was not marked built.' : '');
     const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), ...(file !== null ? { file } : {}), from_pane: '' });
     if (!r.reached) {
-      const rc = r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
+      const rc = r.timedOut ? maybe(ctx.err, file !== null
+        ? 'Kosmos was slow to answer and we stopped waiting. It may have been done: check with kosmos task show ' + project + ' ' + num + ' before sending it again, since each file sent is kept as a new copy.'
+        : 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
         : ctx.unreachable(groups.length > 1 ? 'report check ' + which : 'report that check');
       if (stop) ctx.err(stop.trim());
       return rc;

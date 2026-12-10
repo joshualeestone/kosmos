@@ -1512,8 +1512,12 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
            list one note twice. Every mark writes the list, so a
            later mark without a note does not lose a note from before the list existed. */
         ...(() => {
-          const notes = (said && !correction && !waitsOnly && !sameAgain ? [{ note: said, by: who, at: stamp, ...(isPerson ? { person: true } : {}) }] : [])
+          const added = Boolean(said) && !correction && !waitsOnly && !sameAgain;
+          const at = waitsOnly && t.builtAt ? t.builtAt : stamp;
+          let notes = (added ? [{ note: said, by: who, at, ...(isPerson ? { person: true } : {}) }] : [])
             .concat(builtNotesOf(t)).slice(0, BUILT_NOTES_KEEP);
+          // The current mark's entry keeps the mark's builtAt, which the readers match it by.
+          if (!added && said && notes[0] && notes[0].note === said && t.builtAt && notes[0].at === t.builtAt) notes = [{ ...notes[0], at }].concat(notes.slice(1));
           return notes.length ? { builtNotes: notes } : {};
         })(),
         ...(waits ? { builtWaitingOn: waits } : {}),   // kosmos#8934
@@ -2301,7 +2305,8 @@ function checkFileOf(f) {
   if (typeof f.name !== 'string' || !f.name.trim() || f.name.length > 255 || /[/\\\u0000-\u001f\u007f]/.test(f.name)) return null;
   return { id: f.id, name: f.name, ...(typeof f.type === 'string' && f.type ? { type: f.type.slice(0, 200) } : {}),
     ...(Number.isSafeInteger(f.size) && f.size >= 0 ? { size: f.size } : {}),
-    ...(['image', 'pdf', 'text', 'other'].includes(f.kind) ? { kind: f.kind } : {}) };
+    ...(['image', 'pdf', 'text', 'other'].includes(f.kind) ? { kind: f.kind } : {}),
+    ...(f.incomplete === true ? { incomplete: true } : {}) };   // kosmos#9016: shown beside the file, as in a message
 }
 function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = null, file = null } = {}) {
   const fail = (msg, status) => { const e = new Error(msg); if (status) e.status = status; return e; };
@@ -2314,7 +2319,11 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   const moved = movedTo === null || movedTo === undefined ? null : movedTo;
   if (moved !== null && met) throw fail('only an unmet check can be moved to another task; a met one is done here');
   const proof = file === null || file === undefined ? null : checkFileOf(file);
-  if ((file !== null && file !== undefined) && !proof) throw fail('that file could not be kept with the check');
+  if ((file !== null && file !== undefined) && !proof) {
+    throw fail(file && typeof file === 'object' && typeof file.name === 'string' && /[/\\\u0000-\u001f\u007f]/.test(file.name)
+      ? 'a file whose name holds a slash, a backslash or a control character cannot be kept with a check; rename it and send it again'
+      : 'that file could not be kept with the check');
+  }
   if (proof && !met) throw fail('only a check reported met can carry a file; say what is left in words');
   const who = doneWhenSetter(typeof by === 'string' ? by.trim() : null);
   if (!who) throw fail('a check report needs the agent that makes it, and this caller could not be named', 403);

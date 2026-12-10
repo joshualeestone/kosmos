@@ -30923,8 +30923,7 @@ const server = http.createServer(async (req, res) => {
         const by = who.card ? who.card.sessionName : null;
         // #4733, as the built note: the setup guide's words are masked before they are stored.
         const out = tasks.setCheckResult(id, taskCheck[2], body.check, body.met, typeof body.how === 'string' ? guideMasked(by, body.how) : body.how, { by, movedTo: body.movedTo === undefined ? null : body.movedTo,   // #8668
-          ...(proof ? { file: { id: proof.id, name: proof.name, type: proof.type, size: proof.size, kind: proof.kind } } : {}) });
-        if (proof && !out.changed) require('./engine/replyfile').discard(proof);
+          ...(proof ? { file: { id: proof.id, name: proof.name, type: proof.type, size: proof.size, kind: proof.kind, ...(proof.incomplete === true ? { incomplete: true } : {}) } } : {}) });
         sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed, ...(proof && out.changed ? { attached: proof.name } : {}) });
       } catch (err) {
         if (proof) require('./engine/replyfile').discard(proof);   // a copy no check carries is taken back

@@ -77844,7 +77844,7 @@ function tkCheckResults(t) {
       // kosmos#10697: the file a met check carries, as engine/tasks.js checkFileOf keeps it.
       ...(r.met === true && r.file && typeof r.file === 'object' && /^[0-9a-f]{24}$/.test(String(r.file.id)) && typeof r.file.name === 'string' && r.file.name
         ? { file: { id: r.file.id, name: r.file.name, type: typeof r.file.type === 'string' ? r.file.type : '', size: Number.isSafeInteger(r.file.size) ? r.file.size : null,
-          kind: ['image', 'pdf', 'text', 'other'].includes(r.file.kind) ? r.file.kind : 'other' } } : {}),
+          kind: ['image', 'pdf', 'text', 'other'].includes(r.file.kind) ? r.file.kind : 'other', ...(r.file.incomplete === true ? { incomplete: true } : {}) } } : {}),
       // kosmos#9803: reported before a delivered file was replaced (engine/tasks.js replacedMark).
       ...(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
         ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}) } : null;
@@ -77867,7 +77867,7 @@ function tkCheckFileCard(f) {
   if (!f || !/^[0-9a-f]{24}$/.test(String(f.id)) || typeof pjAttachmentCard !== 'function') return '';
   const url = '/api/attachment/' + f.id;
   const small = Number.isSafeInteger(f.size) && f.size <= 25 * 1024 * 1024;
-  return pjAttachmentCard({ url, name: f.name, type: f.type, size: f.size, kind: f.kind,
+  return pjAttachmentCard({ url, name: f.name, type: f.type, size: f.size, kind: f.kind, incomplete: f.incomplete === true,
     preview: (f.kind === 'image' || f.kind === 'pdf') && small ? url + '/preview' : null });
 }
 /* kosmos#10697: the notes of earlier built marks, newest first ({ note, by, at, person? }). The current mark's note is
