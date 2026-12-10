@@ -285,4 +285,15 @@ class PushLogicTest {
         assertEquals(PushLogic.Outcome.OK, ok.register("sess", "a".repeat(152)))
         assertEquals(1, sent)
     }
+
+    /** Iteration 6 review: a refused token or a dead session is not sent again on every rotation. */
+    @Test fun onlyARetryOrNoAnswerIsSentAgainInTheSameProcess() {
+        assertTrue(PushLogic.sendAgainThisProcess(null))
+        assertTrue(PushLogic.sendAgainThisProcess(PushLogic.Outcome.RETRY))
+        assertFalse(PushLogic.sendAgainThisProcess(PushLogic.Outcome.OK))
+        assertFalse(PushLogic.sendAgainThisProcess(PushLogic.Outcome.REFUSED))
+        assertFalse(PushLogic.sendAgainThisProcess(PushLogic.Outcome.SESSION_REJECTED))
+        val src = java.io.File("src/main/java/io/kosmos/app/push/FirebasePush.kt").readText()
+        assertTrue("start uses it", src.contains("if (PushLogic.sendAgainThisProcess(outcome)) startedFor.compareAndSet(session, null)"))
+    }
 }

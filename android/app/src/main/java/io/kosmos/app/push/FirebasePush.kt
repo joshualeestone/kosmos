@@ -58,7 +58,7 @@ object FirebasePush {
 
     /**
      * After sign-in, and at each launch with a session: get the token and register it with [session]. A registration
-     * that does not succeed clears [startedFor], so the next start in the same process tries again.
+     * that got no answer or a retry clears [startedFor], so the next start in the same process tries again.
      */
     fun start(context: Context, session: String) {
         if (startedFor.get() == session) return
@@ -77,7 +77,7 @@ object FirebasePush {
                 val token = com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token, WAIT_SECS, java.util.concurrent.TimeUnit.SECONDS)
                 val outcome = registrar(ctx).register(session, token)
                 Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
-                if (outcome != PushLogic.Outcome.OK) startedFor.compareAndSet(session, null)
+                if (PushLogic.sendAgainThisProcess(outcome)) startedFor.compareAndSet(session, null)
             } catch (e: Exception) {
                 startedFor.compareAndSet(session, null)
                 Log.w(TAG, "could not start FCM: ${e.javaClass.simpleName}")
