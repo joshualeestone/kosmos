@@ -18,7 +18,7 @@ Agents run the heavy-run queue through an installed copy, `~/.cache/claude-hando
 
 The queue-file list is one variable, `QH_QUEUE_FILES`, read by both the #5923 check and this one.
 
-The new text comes from git's object, is written beside the copy with the old mode, the old copy is kept as `.bak` (written to a new file and moved, since an installed copy is often mode 555 and so is its `.bak`), and an `mv` replaces it. A waiter already running the old copy keeps reading the old file, because bash holds the old inode open. A run that re-executes the script by path after the swap (the `--queued-args` re-exec) continues as the new copy. The current run goes on as the old copy; the next run starts the new one. One line says it happened, with the command to put the previous copy back. When this run is the installed copy, its lib is the default checkout, and the copy differs but is not replaced, one line gives the reason, at most once per 10 min for the same pair of versions (a stamp beside the copy). Every join still tries again. The mode is read with perl, then GNU `stat -c`, then BSD `stat -f`, and the update is refused if no octal mode comes back or chmod fails.
+The new text comes from git's object, is written beside the copy with the old mode, the old copy is kept as `.bak` (written to a new file and moved, since an installed copy is often mode 555 and so is its `.bak`), and an `mv` replaces it. A waiter already running the old copy keeps reading the old file, because bash holds the old inode open. The current run goes on as the old copy; the next run starts the new one. One line says it happened, with the command to put the previous copy back and keep it: a `queued-heavy.sh.hold` file beside the copy stops every update until it is removed (otherwise a restored copy, being a main version, would be updated again on the next join). When this run is the installed copy, its lib is the default checkout, and the copy differs but is not replaced, one line gives the reason, at most once per 10 min for the same pair of versions (a stamp beside the copy). Every join still tries again, except that a refusal because the copy is no main version is kept in that stamp for the same pair of versions, so the history walk (under the lib lock) is not repeated: main's copy being the same blob, that answer cannot change. The mode is read with perl, then GNU `stat -c`, then BSD `stat -f`, and the update is refused if no octal mode comes back or chmod fails.
 
 ## Not changed
 
@@ -29,7 +29,7 @@ The new text comes from git's object, is written beside the copy with the old mo
 
 ## Tests
 
-`tools/test-queued-heavy-4977.sh`, thirteen arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
+`tools/test-queued-heavy-4977.sh`, fifteen arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
 
 - An installed copy at the older version, with the lib moved to origin/main: it is replaced by origin/main's, said, and the run runs.
 - A second, script-only merge (lib behind origin/main, its queue files matching) updates it again, over the read-only `.bak` the first update left, keeping mode 555.
@@ -37,9 +37,10 @@ The new text comes from git's object, is written beside the copy with the old mo
 - The next run, already origin/main's, says nothing.
 - Control: the repo copy run on the same setup never writes the installed copy.
 - With QUEUED_HEAVY_LIB set (even to the same checkout), the installed copy is never written.
-- A hand-edited copy (no main version) is left alone, and the line says why; the same refusal is not said again within 10 min, and an 11-minute-old one is (control).
+- A hand-edited copy (no main version) is left alone, and the line says why; the same refusal is not said again within 10 min (the stamp keeps the history verdict), and an 11-minute-old one is (control).
 - A lib whose queue files differ from origin/main's (the check did not move it: a machine claim present) leaves the copy alone, said, and the run runs. With the claim gone, the next join updates it, though that refusal was said under 10 min ago: the stamp limits the line, never the retry.
 - An origin/main copy that does not parse is not installed, and nothing is left beside it.
 - A link at the installed path is not replaced, said.
+- A `.hold` file stops the update and is named; with it removed, the next join updates (control).
 
-The full file passes: 267 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`.
+The full file passes: 269 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`; no default-checkout check; no hold check.

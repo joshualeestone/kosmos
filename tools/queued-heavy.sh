@@ -641,8 +641,9 @@ _qh_lib_check() {
 # _qh_lib_check, only when this run IS the installed copy, the lib is the default shared checkout, the lib's queue
 # files (QH_QUEUE_FILES) on disk match origin/main's, the installed path is a plain file whose content is a version
 # origin/main once had, and origin/main's copy differs and parses under /bin/bash (the bash it re-executes under).
+# A file beside the copy, queued-heavy.sh.hold, stops it: put an older copy back and create that file to keep it.
 _qh_self_update() {
-  local inst="$HOME/.cache/claude-handoffs/queued-heavy.sh" g=_qh_libgit main ib mb tmp bk mode why="" said said_t
+  local inst="$HOME/.cache/claude-handoffs/queued-heavy.sh" g=_qh_libgit main ib mb tmp bk mode why="" said said_t hist=""
   [ -f "$inst" ] && [ "$inst" -ef "${BASH_SOURCE[0]}" ] || return 0   # only the installed copy, run as itself
   [ -z "${QUEUED_HEAVY_LIB:-}" ] && [ -z "$QH_LIB_FALLBACK" ] && [ -e "$LIB_CHECKOUT/.git" ] || return 0
   main="$($g rev-parse --verify -q refs/remotes/origin/main 2>/dev/null)" || return 0
@@ -650,12 +651,16 @@ _qh_self_update() {
   ib="$($g hash-object --no-filters -- "$inst" 2>/dev/null)" || return 0
   [ "$ib" = "$mb" ] && return 0   # already origin/main's: the common case, said nowhere
   said="$HOME/.cache/claude-handoffs/.queued-heavy-update-said"
+  # For the same pair of versions the history answer cannot change (main's copy is the same blob), so a refusal for it
+  # is kept in the stamp and the history walk is not repeated on every join.
+  [ "$(cat "$said" 2>/dev/null)" = "$ib $mb history" ] && hist=cached
   # shellcheck disable=SC2086 # the list is split into paths on purpose
-  if ! $g diff --quiet "$main" -- $QH_QUEUE_FILES >/dev/null 2>&1; then
+  if [ -e "$inst.hold" ]; then why="$inst.hold exists"
+  elif ! $g diff --quiet "$main" -- $QH_QUEUE_FILES >/dev/null 2>&1; then
     why="its lib $LIB_CHECKOUT does not have origin/main's queue files"
   elif [ -L "$inst" ]; then why="it is a link"
-  elif ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
-    why="its content (blob ${ib:0:9}) is no version origin/main ever had, so it was installed from elsewhere on purpose"
+  elif [ -n "$hist" ] || ! $g log --no-abbrev --raw -m --full-history --format= "$main" -- tools/queued-heavy.sh 2>/dev/null | awk '{ print $4 }' | grep -qx "$ib"; then
+    hist=yes; why="its content (blob ${ib:0:9}) is no version origin/main ever had, so it was installed from elsewhere on purpose"
   fi
   if [ -z "$why" ]; then
     tmp="$inst.new.$$"; bk="$inst.bak.$$"; rm -f "$tmp" "$bk"
@@ -673,18 +678,18 @@ _qh_self_update() {
       elif ! mv -f "$tmp" "$inst" 2>/dev/null; then why="mv over it failed"
       else
         rm -f "$said"
-        echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst updated to origin/main ${main:0:9} (blob ${ib:0:9} -> ${mb:0:9}); the next run starts the new copy (#10676; back with: mv -f '$inst.bak' '$inst')"
+        echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst updated to origin/main ${main:0:9} (blob ${ib:0:9} -> ${mb:0:9}); the next run starts the new copy (#10676; back, and kept back, with: mv -f '$inst.bak' '$inst' && touch '$inst.hold')"
         return 0
       fi
     fi
     rm -f "$tmp" "$bk"
   fi
   # Every join tries again; only the line is limited, to once per 10 min for the same pair of versions.
-  if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb" ]; then
+  if [ "$(cat "$said" 2>/dev/null)" = "$ib $mb${hist:+ history}" ]; then
     said_t="$(perl -e 'print time - (stat shift)[9]' "$said" 2>/dev/null)"
     [ -n "$said_t" ] && [ "$said_t" -lt 600 ] && return 0
   fi
-  printf '%s\n' "$ib $mb" > "$said" 2>/dev/null
+  printf '%s\n' "$ib $mb${hist:+ history}" > "$said" 2>/dev/null
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') installed copy $inst DIFFERS from origin/main ${main:0:9}; not updated ($why) (#10676)"
 }
 # Removes the lib lock only while it is still this run's (a joiner may have taken it over).
