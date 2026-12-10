@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const projects = require('../engine/projects');
 const tasks = require('../engine/tasks');
 const tasklist = require('../engine/tasklist');
+const taskchat = require('../engine/taskchat');
 
 test.after(() => {
   fs.rmSync(DATA, { recursive: true, force: true });
@@ -138,4 +139,42 @@ test('only a met check carries a file, and only a well-formed one', () => {
   // A stored file that is not well formed reads as none (checkResultsOf), and an unmet report never shows one.
   projects.mutate(id, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === n ? { ...x, doneWhenResults: [{ met: false, how: 'no', by: 'mara', file: FILE }] } : x)) }));
   assert.equal('file' in tasks.checkResultsOf(stored(id, n))[0], false);
+});
+
+const showOf = (id, n) => tasklist.showLines({ tasks: [{ ...stored(id, n), projectId: id, isClosed: false }] }, n, id).lines.join('\n');
+
+test('the same mark again after new input moves builtAt, and its note is still the current one, said once', async () => {
+  const id = project();
+  const n = tasks.create(id, { sentence: 'Ship it' }).number;
+  tasks.setBuilt(id, n, { by: 'rex', note: 'first cut' });
+  const was = stored(id, n).builtAt;
+  await new Promise((r) => setTimeout(r, 5));
+  tasks.say(id, n, 'please also cover the phone', { person: true });
+  await new Promise((r) => setTimeout(r, 5));
+  const r = tasks.setBuilt(id, n, { by: 'rex', note: 'first cut' });
+  assert.equal(r.sameAgain, true, 'control: this is the kosmos#9945 same-mark-again path');
+  const t = stored(id, n);
+  assert.notEqual(t.builtAt, was, 'control: the mark was restamped');
+  assert.deepEqual(t.builtNotes.map((e) => [e.note, e.at]), [['first cut', t.builtAt]], 'one entry, moved with the mark');
+  assert.doesNotMatch(showOf(id, n), /Earlier built notes/, 'not listed as an earlier note of itself');
+});
+
+test('a correction of the wait leaves the current note current', () => {
+  const id = project();
+  const n = tasks.create(id, { sentence: 'Ship it' }).number;
+  tasks.setBuilt(id, n, { by: 'mara', note: 'one' });
+  tasks.setBuilt(id, n, { by: 'mara', waitingOn: 'review' });
+  const t = stored(id, n);
+  assert.equal(t.builtNotes[0].at, t.builtAt);
+  assert.doesNotMatch(showOf(id, n), /Earlier built notes/);
+});
+
+test('an incomplete upload stays marked on the check; a name with a backslash is refused in words', () => {
+  const id = project();
+  const n = tasks.create(id, { sentence: 'Ship it', doneWhen: ['the page loads'] }).number;
+  tasks.setCheckResult(id, n, 1, true, 'looked', { by: 'mara', file: { ...FILE, incomplete: true } });
+  assert.equal(tasks.checkResultsOf(stored(id, n))[0].file.incomplete, true);
+  tasks.setCheckResult(id, n, 1, true, 'looked again', { by: 'mara', file: FILE });
+  assert.equal('incomplete' in tasks.checkResultsOf(stored(id, n))[0].file, false, 'control: a whole file is not marked');
+  assert.match(status(() => tasks.setCheckResult(id, n, 1, true, 'looked', { by: 'mara', file: { ...FILE, name: 'a\\b.png' } }))[1], /backslash/);
 });

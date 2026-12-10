@@ -36,7 +36,10 @@ Card: kosmos#10697 (Splinter 2026-12-10 17:11, claimed for Renet Tilley). Builds
   it: without that, reporting check 2 dropped check 1's file.
 - Same words again WITH a file is a new report (each file is stored apart); the same words without a file after one
   had a file is a change too (the file goes).
-- A copy no check carries is discarded: on a refusal after the copy, and on an unchanged report.
+- A copy no check carries is discarded on a refusal after the copy. A report with a file is always written, so a re-run
+  after a timeout keeps a second copy: the Mac CLI already says to check before doing it again, and the Windows CLI now
+  says so for a check with a file.
+- A file is copied before the engine checks the check number, as a room post's file is; a refused one is discarded.
 - Both CLIs (`install/kosmos`, `tools/windows/kosmos-cli.js`) take `--file <path>` after a check's words, beside
   `--moved-to`, per check; a relative path is made whole as `reply --file` makes it; a control character is refused.
   Windows half per Splinter's #4373 scope: built here, Homer asked to confirm one real run.
