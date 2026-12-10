@@ -234,6 +234,45 @@ final class RoomListUITests: XCTestCase {
         shot.lifetime = .keepAlways; add(shot)
     }
 
+    // kosmos#9964 (Josh: in a room, dragging the posts left the keyboard up): with words waiting in the box, a drag on the
+    // posts takes the keyboard down and the words stay; tapped again, the box goes on from them. The @ list of members is the
+    // one place in a room where a drag must leave the keyboard up (closing it would close the list), so it is dragged first.
+    func testRoomDragLowersTheKeyboardAndKeepsTheDraft() throws {
+        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
+        let (app, list, box) = try Self.open(self, long: "30")
+        let keyboard = app.keyboards.firstMatch
+        box.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "no on-screen keyboard")
+        Thread.sleep(forTimeInterval: 1.5)   // the keyboard's own move has finished
+        box.typeText("Half a thought @")
+        let members = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Agents on this project'")).firstMatch
+        XCTAssertTrue(members.waitForExistence(timeout: 5), "typing @ did not open the list of members")
+        members.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            .press(forDuration: 0.05, thenDragTo: members.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        Thread.sleep(forTimeInterval: 1)   // a keyboard on its way down has gone
+        XCTAssertTrue(keyboard.exists, "dragging the list of members took the keyboard down")
+        XCTAssertTrue(members.exists, "dragging the list of members closed it")
+        XCTAssertEqual(box.value as? String, "Half a thought @", "dragging the list of members changed the words in the box")
+        box.typeText(XCUIKeyboardKey.delete.rawValue)
+        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: members)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "the list of members stayed after the @ was deleted")
+
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: keyboard)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "the drag on the posts did not put the keyboard away")
+        let kept = (box.value as? String) ?? ""
+        XCTAssertTrue(kept.contains("Half a thought"), "the words in the box were lost with the keyboard: \"\(kept)\"")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-drag-keeps-draft"
+        shot.lifetime = .keepAlways; add(shot)
+
+        box.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the box did not bring the keyboard back")
+        box.typeText("more")
+        let after = (box.value as? String) ?? ""
+        XCTAssertTrue(after.contains("Half a thought") && after.contains("more"), "the box did not go on from its words: \"\(after)\"")
+    }
+
     private static func frame(_ el: XCUIElement) -> CGRect? {
         guard let f = try? el.snapshot().frame, !f.isNull, !f.isInfinite, f.height > 1 else { return nil }
         return f
