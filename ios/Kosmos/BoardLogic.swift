@@ -1947,21 +1947,30 @@ enum Board {
         // stay links; the words stay as text.
         let hidden = out.runs.compactMap { run in run.link.flatMap { isWebLink($0) ? nil : run.range } }
         for range in hidden { out[range].link = nil }
-        // kosmos#10659: Foundation's Markdown links some bare addresses itself, and one with a path or query written hard
-        // against a pipe takes the pipe in: "|https://b.example/p?q=1|" gave https://b.example/p?q=1%7C (measured on
-        // main). Such a link, whose own words are its address with the pipe, is taken off here; the detector below then
-        // links the address without it. A Markdown link with other words keeps its address, pipe or not.
-        let swallowed = out.runs.compactMap { run -> Range<AttributedString.Index>? in
-            guard let url = run.link else { return nil }
-            let words = String(out[run.range].characters)
-            return words.contains("|") && words.replacingOccurrences(of: "|", with: "%7C") == url.absoluteString ? run.range : nil
+        // kosmos#10659: Foundation's Markdown links an address with a path or query itself, pipes inside it and all
+        // ("family=Roboto|Open+Sans" stays one link; the inner-pipe checks in LogicTests fail if that changes). Written hard
+        // against a table pipe it takes that pipe in too: "|https://b.example/p?q=1|" gave https://b.example/p?q=1%7C
+        // (measured on main). A pipe that ends such a link is never part of the address, so the link loses the pipes its
+        // words end in, from its words and from its address; the rest stays linked.
+        var trimmed: [(keep: Range<AttributedString.Index>, pipes: Range<AttributedString.Index>, url: URL)] = []
+        for run in out.runs {
+            guard let url = run.link else { continue }
+            let words = Array(out[run.range].unicodeScalars)
+            var k = 0
+            while k < words.count, words[words.count - 1 - k] == "|" { k += 1 }
+            guard k > 0, k < words.count else { continue }
+            let address = url.absoluteString
+            let tail = String(repeating: "%7C", count: k)
+            guard address.uppercased().hasSuffix(tail), let kept = URL(string: String(address.dropLast(tail.count))) else { continue }
+            let cut = out.unicodeScalars.index(run.range.upperBound, offsetBy: -k)
+            trimmed.append((run.range.lowerBound..<cut, cut..<run.range.upperBound, kept))
         }
-        for range in swallowed { out[range].link = nil }
+        for t in trimmed { out[t.keep].link = t.url; out[t.pipes].link = nil }
         let plain = String(out.characters)
-        // kosmos#10659: the detector finds no link at all in an address with a pipe written hard after it, as a table
-        // cell has (`|https://a.example|`; measured: "https://a.example|" gives nothing, "|https://a.example" gives it).
-        // A pipe is never part of a web address (it is written %7C), so the detector reads the text with each pipe as a
-        // space. One UTF-16 unit for one, so every range it gives is the same range in `plain`.
+        // The detector finds no link at all in an address with a pipe hard after it (`|https://a.example|`; measured:
+        // "https://a.example|" gives nothing, "|https://a.example" gives it), so it reads the text with each pipe as a space.
+        // An address with a path or query is already linked above, inner pipes and all, and a host cannot hold a pipe. One
+        // UTF-16 unit for one, so every range it gives is the same range in `plain`.
         let scan = String(String.UnicodeScalarView(plain.unicodeScalars.map { $0 == "|" ? " " : $0 }))
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             for match in detector.matches(in: scan, range: NSRange(scan.startIndex..., in: scan)) {
