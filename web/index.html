@@ -49693,7 +49693,8 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   const pic = el.querySelector('.gif-preview-pic');
   // A picture the board could not fetch is hidden and cannot be sent; Shuffle finds another.
   pic.addEventListener('error', () => {
-    if (st.gone || !st.gif) return;
+    // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
+    if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
     st.gif = null; st.failed = true; pic.hidden = true; settle();
     say('That GIF did not load. Shuffle for another, or Cancel.');
   });
@@ -90436,7 +90437,7 @@ async function pjPostSend(attachment) {
     // (kosmos#9474: holdFloorOnResize now judges that event by the height the room had; reading first stays, it costs nothing.)
     const wasOnFloor = PJ_CURRENT === sentProject && onFloor();
     // kosmos#10648: a GIF that definitely did not go is not in the box to post again, so say how to send one.
-    verdict(attachment && !unsure ? String(line).replace(/\.?\s*$/, '.') + ' To send a GIF again, type /giphy again.' : line);
+    verdict(attachment && !unsure ? String(line).replace(/\s+$/, '').replace(/([^.?!])$/, '$1.') + ' To send a GIF again, type /giphy again.' : line);
     notKept(because, unsure, wasOnFloor);
   };
   let answered = false;   // the board kept it: from here a throw is the page's own, not the post's
