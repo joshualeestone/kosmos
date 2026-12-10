@@ -3836,12 +3836,12 @@ _read_piped_message() {
       };
       const hintS = Number(process.env.KOSMOS_HINT_S); const emptyS = Number(process.env.KOSMOS_EMPTY_S);   // 0: none
       const hint = hintS > 0 && setTimeout(() => { if (total === 0) process.stderr.write("  Waiting for the message text on stdin: pipe it in, or give it in a quoted heredoc (<<\x27KOSMOS_END\x27 ... KOSMOS_END). Nothing is sent until it arrives.\n"); }, hintS * 1000);
-      const empty = emptyS > 0 && setTimeout(() => { if (total === 0) finish(5); }, emptyS * 1000);
+      const empty = emptyS > 0 && setTimeout(() => { if (total === 0) finish(64); }, emptyS * 1000);   // review 2: 64, not 5 (the code node itself uses for a fatal error)
       input.on("data", (d) => {
         if (done) return;
         const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
         const take = b.subarray(0, Math.max(0, max - total));
-        try { fs.writeSync(fd, take); } catch { finish(7); return; }
+        try { for (let off = 0; off < take.length; ) off += fs.writeSync(fd, take, off); } catch { finish(7); return; }   // review 2: a short write is written on, never dropped
         total += take.length;
         clearTimeout(empty);
         if (total >= max) finish(0);   // one byte past the limit is enough for the refusal below
@@ -3852,7 +3852,7 @@ _read_piped_message() {
   else
     LC_ALL=C head -c "$((POST_BODY_MAX_BYTES + 1))" > "$_raw" || _prc=7
   fi
-  if [ "$_prc" -eq 5 ]; then
+  if [ "$_prc" -eq 64 ]; then
     trap - INT TERM; rm -f "$_raw"
     say "Nothing was $_verb: nothing arrived on stdin for $KOSMOS_PIPED_EMPTY_S seconds. Give the text in a quoted heredoc (<<'KOSMOS_END', the text, then KOSMOS_END on its own line) or pipe it in: $_usage"
     exit 2
