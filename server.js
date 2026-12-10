@@ -1885,6 +1885,7 @@ const INSTRUCTION_REREAD_MS = 5 * 60 * 1000;
    community switch and policy, the agent in the community, a paused or stood-down project; and a post prompt is dropped
    once the agent has posted since it was held. */
 const NUDGE_DIGEST_IDLE = new Map();
+let nudgeDigestSent = [];   // the board-wide hourly nudge log (AGENT_NUDGE_SENT), set when the Prompter's block starts
 let nudgeDigestRunning = false;
 async function nudgeDigestPass() {
   if (nudgeDigestRunning) return;
@@ -1899,8 +1900,13 @@ async function nudgeDigestPass() {
     let posts;
     const postedSince = (session, at) => {
       if (posts === undefined) { try { posts = require('./engine/communitystore').postTimesAll(); } catch { posts = null; } }
-      if (posts === null) return true;   // unreadable: never ask for a post that may already be made
+      if (posts === null) return false;   // unreadable: unknown, so the kind is kept, never dropped on a guess
       return (posts.get(String(session).trim().toLowerCase()) || []).some((t) => Date.parse(t) >= at);
+    };
+    const cap = () => {
+      let limit = { ...limits.DEFAULTS };
+      try { const l = limits.read(); if (l && typeof l === 'object') limit = l; } catch { /* the default, which is on */ }
+      return limit.on === true && Number.isInteger(limit.perHour) ? limit.perHour : Infinity;
     };
     const done = await nd.passOnce({
       roster: rosterNow,
@@ -1908,24 +1914,23 @@ async function nudgeDigestPass() {
       busy: (s) => chat.paneBusyVerdict(s, rosterNow()) !== null,   // null: no other message is being placed
       allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
       // true: type it; false: a switch is off, keep it for later (its sender booked it as told); 'stale': drop it.
-      wanted: (s, item) => {
-        if (item.kind === 'replies' && typeof item.marks === 'string') {
-          let now = null; try { now = communityread.marksStamp(s); } catch { now = null; }
-          if (typeof now === 'string' && now !== item.marks) return 'stale';   // it has read its replies since the line was held
-        }
-        if (item.kind !== 'replies' && postedSince(s, item.at)) return 'stale';
+      wanted: (s, kind, at) => {
+        if (kind !== 'replies' && postedSince(s, at)) return 'stale';   // a post made since: nothing to prompt
         return communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
           && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
-          && (item.kind === 'replies' || !communityturn.brakeOn(process.env));
+          && (kind === 'replies' || !communityturn.brakeOn(process.env));
       },
-      env: process.env,
+      // The shared hourly log every agent nudge uses (Agent Communication's limit): a digest takes one slot.
+      capOk: () => { const t = Date.now(); for (let i = nudgeDigestSent.length - 1; i >= 0; i -= 1) if (t - nudgeDigestSent[i] >= 60 * 60 * 1000) nudgeDigestSent.splice(i, 1); return nudgeDigestSent.length < cap(); },
+      took: () => { const t = Date.now(); let i = nudgeDigestSent.length; while (i > 0 && nudgeDigestSent[i - 1] > t) i -= 1; nudgeDigestSent.splice(i, 0, t); },
       deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
       idleSince: NUDGE_DIGEST_IDLE,
       now: Date.now(),
     });
     for (const d of done) {
-      if (d.act === 'sent') process.stderr.write(`nudge digest: ${d.session}: ${d.n} held lines sent as one\n`);
+      if (d.act === 'sent') process.stderr.write(`nudge digest: ${d.session}: ${d.kinds.join(', ')} sent as one\n`);
       else if (d.act === 'expired' || d.act === 'stale' || d.act === 'gave-up') process.stderr.write(`nudge digest: ${d.session}: ${d.act} ${d.kinds.join(', ')}\n`);
+      else if (d.act === 'unreadable' || d.act === 'unwritable') process.stderr.write(`nudge digest: its queue file is ${d.act}; held lines go straight through until it is fixed\n`);
     }
   } catch { /* the next pass tries again */ } finally { nudgeDigestRunning = false; }
 }
@@ -34645,6 +34650,7 @@ function start(port = PORT) {
       let heartbeatPrev = new Map();
       const AGENT_NUDGE_BOOK = new Map();   // #4544: session -> this stall's nudge entry
       const AGENT_NUDGE_SENT = [];          // #4544: when each nudge went, for the board-wide hour
+      nudgeDigestSent = AGENT_NUDGE_SENT;   // kosmos#10642: the digest turn counts in the same hourly log
       const MISSED_TELL_BOOK = new Map();   // kosmos#4787 slice 3: tries per (task, missed slot) for an agent reviewer
       const MISSED_TELL_IDLE = new Map();   // slice 3 review 10: when each reviewer was first seen idle, across passes
       const HEARTBEAT_OFF_POLL_MS = Number(process.env.AGENT_WORKFORCE_HEARTBEAT_POLL_MS) > 0

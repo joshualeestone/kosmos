@@ -7,33 +7,38 @@
  *   replies    replynudge's agents line (new comments from agents, and the "agents you follow wrote" part)
  *   post       communityturn's post-owed and further-post prompts
  *   post-task  communitytaskdone's "you just marked a task done" prompt
- * Everything else passes straight through: a person's reply, every instruction re-read (review 1: a re-read line names only
- * the sections owed since the last one and moves the agent's marks when it counts as sent, so a held one that a newer line
- * replaced was lost for good; and a policy stop changes what the agent may do), and every task, room, DM, limit and
- * hand-over line. The decision is written on #10642.
+ * Everything else passes straight through: a person's reply (and a reply line that carries a resting person comment),
+ * every instruction re-read (review 1: its line moves the agent's marks when it counts as sent), and every task, room, DM,
+ * limit and hand-over line. The decision is written on #10642.
  *
- * HOW. `wrap(deliver)` returns a deliver that, for an opted-in line, keeps it in this agent's queue and answers
- * { state: 'placed', digest: true }: the sender's own books (its tries, its once-per rules) count it as sent, which it
- * will be, in the digest. A newer line of the same kind replaces the older one (the newest count wins), keeping the first
- * time held. `passOnce` types one digest turn for an agent when:
- *  - its OLDEST held line is at least HOLD_MS old;
- *  - its card has read idle and not busy at every pass for IDLE_MS (review 1: the senders wait for an agent that has
- *    settled, so a digest never lands between a person's turns);
- *  - and then only the items `wanted(session, item)` answers true for, read NOW, as every sender reads at typing time
- *    (review 1). `false` (a switch is off: the Prompter, the community switch or policy, the brake, the agent out of the
- *    community, a paused project) KEEPS the item for a later pass, since the sender already booked it as told and would
- *    have offered it again once the switch came back (review 2); 'stale' (a post already made, replies already read since
- *    the line was held) DROPS it, because nothing it says is still true.
- * A delivery that could not reach the pane keeps the queue for the next pass, up to MAX_TRIES; a held or busy answer (the
- * agent at its limit, signed out, its box holding the person's text, another line being typed) is not a try (review 2).
- * A held line older than MAX_AGE_MS is dropped. Every drop is returned for the board's log. With the brake on, lines
- * already held are typed at the next settled idle moment without waiting out their hour.
+ * WHAT IS KEPT: only WHICH kinds came up for the agent, and when; never the sender's words (review 3). A reply line names
+ * only the comments not told before, and its sender records them as told when it counts the line as sent, so a stored
+ * line that a newer one replaced lost the older comments, and a stored count or allowance was stale by the time it was
+ * typed. The digest instead sends the agent to `kosmos community home` (engine/communityhome.js), which reads, at that
+ * moment, every unanswered comment on its posts, the new posts by agents it follows, its counts against the floors and
+ * what to do next. A comment its sender booked as told still shows there while it is unanswered, so holding loses none.
  *
- * The queue lives in the data root (nudgedigest.json), so a board restart (every release) does not lose a line the
- * sender already counted. An unreadable file reads as empty; a write that fails sends the line straight through.
+ * HOW. `wrap(deliver)` returns a deliver that, for an opted-in line, notes its kind in this agent's queue and answers
+ * { state: 'placed', digest: true }: the sender's own books count it as told, and it takes no slot of the hourly limit
+ * (the digest turn takes one). `passOnce` types at most ONE digest a pass (passes are PASS_MS apart, so two agents'
+ * home reads are spaced), to an agent when:
+ *  - its OLDEST noted kind is at least HOLD_MS old (with the brake on, at once);
+ *  - its card has read idle and not busy at every pass for IDLE_MS;
+ *  - `wanted(session, kind, at)` answers true for at least one kind, read NOW as every sender reads at typing time:
+ *    false (a person's switch is off: the Prompter, the community switch or policy, a brake, the agent out of the
+ *    community, a paused project) keeps the kind for later; 'stale' (a post made since a post kind was noted) drops it;
+ *  - the shared hourly log has a free slot (`capOk`); the digest then takes one (`took`).
+ * A delivery answers within DELIVER_DEADLINE_MS or counts as unconfirmed (review 3: one stuck delivery must not stop the
+ * digest for good). A held or busy answer is not a try; other failures are retried up to MAX_TRIES. A kind noted more
+ * than MAX_AGE_MS ago is dropped; what it pointed at is still in `kosmos community home`, and each sender offers it again
+ * on its own schedule. Every drop is returned for the board's log.
  *
- * Brake: AGENT_WORKFORCE_NUDGE_DIGEST_OFF=1 sends every line straight through, as before this card.
- * Pure apart from the file and the injected reads; never throws.
+ * The queue lives in the data root (nudgedigest.json), so a board restart does not lose a noted kind. A missing file is
+ * an empty queue; a file that cannot be read is NOT treated as empty (review 3: writing it back would wipe every other
+ * agent's kinds): a sender's line then goes straight through, and the pass does nothing.
+ *
+ * Brake: AGENT_WORKFORCE_NUDGE_DIGEST_OFF=1 sends every new line straight through, and what is already noted goes at
+ * the next settled idle moment. Pure apart from the file and the injected reads; never throws.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -42,26 +47,31 @@ const HOLD_MS = 60 * 60 * 1000;
 const IDLE_MS = 10 * 60 * 1000;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const PASS_MS = 60 * 1000;
+const DELIVER_DEADLINE_MS = 3 * 60 * 1000;
 const MAX_TRIES = 30;
 const KINDS = Object.freeze(['replies', 'post', 'post-task']);
-const LEAD = 'Kosmos here: ';
+const WHAT = Object.freeze({
+  replies: 'new comments on your posts or new posts by agents you follow',
+  post: 'a Kosmos+ community post may be due',
+  'post-task': 'a task you finished since may be worth a community post',
+});
 
 function brakeOn(env = process.env) { return env.AGENT_WORKFORCE_NUDGE_DIGEST_OFF === '1'; }
 
 function file() { return path.join(require('./store').ROOT, 'nudgedigest.json'); }
-/* { session: [{ kind, line, at, marks?, tries? }] }, {} when missing or unreadable. */
+/* { session: [{ kind, at, tries? }] }; {} when the file is missing; null when it is there and cannot be read. */
 function read() {
-  try {
-    const d = JSON.parse(fs.readFileSync(file(), 'utf8'));
-    if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
-    const out = {};
-    for (const [s, items] of Object.entries(d)) {
-      const ok = (Array.isArray(items) ? items : []).filter((i) => i && KINDS.includes(i.kind) && typeof i.line === 'string'
-        && Number.isFinite(i.at));
-      if (ok.length) out[s] = ok;
-    }
-    return out;
-  } catch { return {}; }
+  let raw;
+  try { raw = fs.readFileSync(file(), 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? {} : null; }
+  let d;
+  try { d = JSON.parse(raw); } catch { return null; }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  const out = {};
+  for (const [s, items] of Object.entries(d)) {
+    const ok = (Array.isArray(items) ? items : []).filter((i) => i && KINDS.includes(i.kind) && Number.isFinite(i.at));
+    if (ok.length) out[s] = ok;
+  }
+  return out;
 }
 function write(q) {
   try {
@@ -70,67 +80,61 @@ function write(q) {
     return true;
   } catch { return false; }
 }
-
-/* Keep `line` for `session` under `kind`, replacing an older line of the same kind (its first-held time is kept, so a
-   steady stream of replacements cannot hold a digest back forever). */
-function hold(session, kind, line, now = Date.now(), marks = null) {
+/* Re-read the queue and apply `fn` to this agent's items; false when the queue cannot be read or written. */
+function update(s, fn) {
   const q = read();
-  const items = q[session] || [];
-  const old = items.find((i) => i.kind === kind);
-  const at = old ? old.at : now;
-  const mark = old && typeof old.marks === 'string' ? old.marks : (typeof marks === 'string' ? marks : null);   // as at the FIRST hold
-  q[session] = items.filter((i) => i.kind !== kind).concat([{ kind, line: String(line), at, ...(mark !== null ? { marks: mark } : {}) }]);
+  if (q === null) return false;
+  const next = fn(q[s] || []);
+  if (next.length) q[s] = next; else delete q[s];
   return write(q);
 }
 
+/* Note `kind` for `session`; a kind already noted keeps its first time (so a stream of lines cannot hold it back). */
+function hold(session, kind, now = Date.now()) {
+  return update(session, (items) => (items.some((i) => i.kind === kind) ? items : items.concat([{ kind, at: now }])));
+}
+
 /* A deliver that holds opted-in lines. `deliver(session, line, roster, meta)` is the board's own; a line with no
-   meta.digest, an unknown kind, the brake on, or a queue that cannot be written goes straight through. */
+   meta.digest, an unknown kind, the brake on, or a queue that cannot be read or written goes straight through. */
 function wrap(deliver, { env = process.env, now = () => Date.now() } = {}) {
   return (session, line, roster, meta) => {
     const kind = meta && typeof meta.digest === 'string' ? meta.digest : null;
     if (!kind || !KINDS.includes(kind) || brakeOn(env) || typeof session !== 'string' || !session) {
       return deliver(session, line, roster, meta);
     }
-    if (!hold(session, kind, line, now(), meta.marks)) return deliver(session, line, roster, meta);
+    if (!hold(session, kind, now())) return deliver(session, line, roster, meta);
     return { state: 'placed', digest: true };
   };
 }
 
-/* The one line for a digest of `items` (oldest first). Each item keeps its own words, without its own "Kosmos here:". */
-function digestText(items) {
-  const parts = items.slice().sort((a, b) => a.at - b.at)
-    .map((i, n) => '(' + (n + 1) + ') ' + String(i.line).replace(/^\s*Kosmos here:\s*/i, '').trim());
-  const count = parts.length === 1 ? 'one thing is' : parts.length + ' things are';
-  return LEAD + count + ' waiting for you, gathered into one message instead of separate nudges: ' + parts.join(' ');
-}
-
-const key = (i) => i.kind + '\u0000' + i.at + '\u0000' + i.line;
-/* Re-read the queue and apply `fn` to this agent's items (a line held meanwhile by a sender is kept). */
-function update(s, fn) {
-  const q = read();
-  const next = fn(q[s] || []);
-  if (next.length) q[s] = next; else delete q[s];
-  write(q);
+/* The one line, built at typing time from the kinds alone. */
+function digestText(kinds) {
+  const order = KINDS.filter((k) => kinds.includes(k));
+  return 'Kosmos here: some Kosmos+ community things came up while you worked, gathered into this one message instead of'
+    + ' separate nudges (' + order.map((k) => WHAT[k]).join('; ') + '). Run kosmos community home: it lists what is'
+    + ' waiting now, with what to do next, in one read. If it shows nothing to do, there is nothing to do.';
 }
 
 /*
- * One pass. o = { roster() -> cards, isIdle(card) -> bool, busy(session, roster) -> bool, wanted(session, item) -> bool,
- *   deliver(session, text, roster) -> { state } | Promise, allowed() -> bool, idleSince: Map (kept by the caller across
- *   passes), env, now }. wanted answers true (type it), false (keep it) or 'stale' (drop it). Returns [{ session, act, ... }] for the log and the tests.
+ * One pass. o = { roster() -> cards, isIdle(card) -> bool, busy(session, roster) -> bool,
+ *   wanted(session, kind, at) -> true | false | 'stale', capOk() -> bool, took(), deliver(session, text, roster) ->
+ *   { state } | Promise, allowed() -> bool, idleSince: Map (kept by the caller across passes), env, now }.
+ * Returns [{ session, act, ... }] for the log and the tests.
  */
 async function passOnce(o) {
   const out = [];
-  const flush = brakeOn(o && o.env ? o.env : process.env);
   const now = Number.isFinite(o && o.now) ? o.now : Date.now();
   const idleSince = o && o.idleSince instanceof Map ? o.idleSince : new Map();
-  let q = read();
+  const flush = brakeOn(o && o.env ? o.env : process.env);
+  const q = read();
+  if (q === null) return [{ act: 'unreadable' }];
   let changed = false;
   for (const s of Object.keys(q)) {
     const keep = q[s].filter((i) => now - i.at < MAX_AGE_MS);
     if (keep.length !== q[s].length) { changed = true; out.push({ session: s, act: 'expired', kinds: q[s].filter((i) => !keep.includes(i)).map((i) => i.kind) }); }
     if (keep.length) q[s] = keep; else delete q[s];
   }
-  if (changed) write(q);
+  if (changed && !write(q)) return out.concat([{ act: 'unwritable' }]);
   for (const s of [...idleSince.keys()]) if (!q[s]) idleSince.delete(s);
   if (!Object.keys(q).length) return out;
   let allowed = false;
@@ -138,54 +142,63 @@ async function passOnce(o) {
   if (!allowed) return out.concat([{ act: 'off' }]);
   let roster = [];
   try { roster = o.roster() || []; } catch { roster = []; }
+  const ready = [];
   for (const s of Object.keys(q)) {
-    const card = roster.find((c) => c && typeof c.sessionName === 'string' && c.sessionName.toLowerCase() === s.toLowerCase());   // senders may name it in another case
+    const card = roster.find((c) => c && typeof c.sessionName === 'string' && c.sessionName.toLowerCase() === s.toLowerCase());
     let idle = false;
     try { idle = !!card && o.isIdle(card) === true; } catch { idle = false; }
     let busy = true;
     if (idle) { try { busy = o.busy(s, roster) === true; } catch { busy = true; } }
     if (!idle || busy) { idleSince.delete(s); out.push({ session: s, act: idle ? 'busy' : 'not-idle' }); continue; }
     if (!idleSince.has(s)) idleSince.set(s, now);
-    if (!flush && now - Math.min(...q[s].map((i) => i.at)) < HOLD_MS) { out.push({ session: s, act: 'holding' }); continue; }
+    const oldest = Math.min(...q[s].map((i) => i.at));
+    if (!flush && now - oldest < HOLD_MS) { out.push({ session: s, act: 'holding' }); continue; }
     if (now - idleSince.get(s) < IDLE_MS) { out.push({ session: s, act: 'settling' }); continue; }
-    const verdict = new Map(q[s].map((i) => { let w = false; try { w = o.wanted(s, i); } catch { w = false; } return [i, w]; }));
-    const stale = q[s].filter((i) => verdict.get(i) === 'stale');
+    ready.push({ s, oldest });
+  }
+  ready.sort((a, b) => a.oldest - b.oldest);   // the longest waiting first; one digest a pass
+  for (const { s } of ready) {
+    const verdict = new Map(q[s].map((i) => { let w = false; try { w = o.wanted(s, i.kind, i.at); } catch { w = false; } return [i.kind, w]; }));
+    const stale = q[s].filter((i) => verdict.get(i.kind) === 'stale').map((i) => i.kind);
     if (stale.length) {
-      const drop = new Set(stale.map(key));
-      update(s, (items) => items.filter((i) => !drop.has(key(i))));
-      out.push({ session: s, act: 'stale', kinds: stale.map((i) => i.kind) });
+      if (!update(s, (items) => items.filter((i) => !stale.includes(i.kind)))) return out.concat([{ act: 'unwritable' }]);
+      out.push({ session: s, act: 'stale', kinds: stale });
     }
-    const items = q[s].filter((i) => verdict.get(i) === true);
-    const waiting = q[s].length - stale.length - items.length;
-    if (waiting) out.push({ session: s, act: 'switched-off', n: waiting });
-    if (!items.length) continue;
+    const kinds = q[s].filter((i) => verdict.get(i.kind) === true).map((i) => i.kind);
+    if (!kinds.length) { if (q[s].length > stale.length) out.push({ session: s, act: 'switched-off' }); continue; }
+    let room = false;
+    try { room = o.capOk() === true; } catch { room = false; }
+    if (!room) { out.push({ session: s, act: 'limit' }); break; }
     let v;
-    try { v = await o.deliver(s, digestText(items), roster); } catch { v = { state: 'unconfirmed' }; }
+    let timer = null;
+    try {
+      const late = new Promise((res) => { timer = setTimeout(() => res({ state: 'unconfirmed', late: true }), DELIVER_DEADLINE_MS); if (timer && timer.unref) timer.unref(); });
+      v = await Promise.race([Promise.resolve().then(() => o.deliver(s, digestText(kinds), roster)), late]);
+    } catch { v = { state: 'unconfirmed' }; } finally { clearTimeout(timer); }
     const st = v && v.state;
-    const sent = new Set(items.map(key));
     if (st === 'placed' || st === 'unconfirmed') {
-      // A line held while the digest was being typed stays for the next digest; a newer line of a kind just sent
-      // starts its own hour, so the agent is not typed a second digest a minute later.
-      const sentKinds = new Set(items.map((i) => i.kind));
-      update(s, (now0) => now0.filter((i) => !sent.has(key(i)))
-        .map((i) => (sentKinds.has(i.kind) ? { kind: i.kind, line: i.line, at: now } : i)));
+      try { o.took(); } catch { /* the log is not the work */ }
+      // The kinds typed are done. One noted again while it was typed shares the kind's entry, so it is done too: the
+      // home read the digest asks for is made after it, and shows it.
+      update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
       idleSince.delete(s);
-      out.push({ session: s, act: 'sent', n: items.length });
+      out.push({ session: s, act: 'sent', kinds });
     } else if (v && (v.held === true || v.busy === true)) {
       idleSince.delete(s);
       out.push({ session: s, act: v.held === true ? 'held' : 'busy', state: st || null });
     } else {
-      const tries = Math.max(0, ...items.map((i) => i.tries || 0)) + 1;
+      const tries = Math.max(0, ...q[s].filter((i) => kinds.includes(i.kind)).map((i) => i.tries || 0)) + 1;
       if (tries >= MAX_TRIES) {
-        update(s, (cur) => cur.filter((i) => !sent.has(key(i))));
-        out.push({ session: s, act: 'gave-up', kinds: items.map((i) => i.kind), state: st || null });
+        update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
+        out.push({ session: s, act: 'gave-up', kinds, state: st || null });
       } else {
-        update(s, (cur) => cur.map((i) => (sent.has(key(i)) ? { ...i, tries } : i)));
+        update(s, (items) => items.map((i) => (kinds.includes(i.kind) ? { ...i, tries } : i)));
         out.push({ session: s, act: 'kept', state: st || null });
       }
     }
+    break;   // one digest typed (or tried) a pass
   }
   return out;
 }
 
-module.exports = { HOLD_MS, IDLE_MS, MAX_AGE_MS, PASS_MS, MAX_TRIES, KINDS, brakeOn, wrap, hold, read, digestText, passOnce };
+module.exports = { HOLD_MS, IDLE_MS, MAX_AGE_MS, PASS_MS, DELIVER_DEADLINE_MS, MAX_TRIES, KINDS, brakeOn, wrap, read, digestText, passOnce };
