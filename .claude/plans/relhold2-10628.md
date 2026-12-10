@@ -12,8 +12,9 @@ In `tools/promote-run.sh`, only when the gates are about to run (not on a rerun 
    `KOSMOS_PROMOTE_RUN_QUEUE`, refused without `KOSMOS_PROMOTE_RUN_TEST=1` like the other seams).
 2. On exit 0: `export KOSMOS_ANNOUNCED_RUN="promote <V>"`, so promote-channel.sh and the gates it queues
    (queued-heavy.sh for the experience gate) are not held by it.
-3. On any other exit: print one line saying the queue is NOT held, and go on. A promote is never stopped by this.
-   An inherited `KOSMOS_ANNOUNCED_RUN` (a person announced first under another label) is left as it is.
+3. Exit 6 (another label is live): go on only if this run carries that label in `KOSMOS_ANNOUNCED_RUN`; otherwise stop
+   before the gates (they would wait behind it). Any other failure: print one line saying the queue is NOT held, and
+   go on. The same label already announced by hand is extended and left for its owner to end.
 4. End it (`--announce-end`) as soon as the gates return, and again from the EXIT trap as a backstop (a stop, an
    error, a signal). Each end runs at most once.
 
@@ -24,17 +25,19 @@ In `tools/promote-run.sh`, only when the gates are about to run (not on a rerun 
 - **The cut is not changed.** release.sh already holds the machine claim through its steps (`step()`, the renewer),
   and the claim holds ordinary runs and capped relay runs alike. An announcement would add a 2-hour hold on top.
 - **A failed announce does not stop the promote.** The hold is a convenience for the fleet; the promote is the work.
+  Another live label does stop it, because its own gates would then be held.
 
 ## Weakest premise
 That every process the promote starts inherits the environment. promote-channel.sh starts its gates as children;
 one launched through launchd or ssh would not inherit `KOSMOS_ANNOUNCED_RUN` and would be held by its own promote
-until the 90 minutes run out. Read in promote-channel.sh: its queue is `tools/queued-heavy.sh` run directly.
+until the announcement runs out. Read in promote-channel.sh: its queue is `tools/queued-heavy.sh` run directly.
 
 ## Test
 `tools/test-promote-run-10350.sh` gains arms with the real queued-heavy.sh on a private marker dir: the channel
 stand-in records `KOSMOS_ANNOUNCED_RUN` and whether the announcement file is live while it runs; after the run the
 file is gone (pass, hold, refuse, stop paths); a rerun that skips the gates announces nothing; another label already
-live leaves the promote going with the inherited variable untouched.
+live is carried (gates run under it) or stops the run (not carried); the same label by hand is left for its owner;
+a failed announce is said; a TERM during the gates ends it through the trap.
 
 ## Review changes (challenge loop)
 - Iteration 1: another label already live and not carried by this run now STOPS the promote before the gates (they
