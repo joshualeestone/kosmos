@@ -1,0 +1,189 @@
+// Browser-check-surface: pj-post pj-post-go pj-room pj-room-msg gif-preview
+'use strict';
+/* kosmos#10648: `/giphy <words>` in the room composer, in the real page on a real (sandboxed) board.
+ *
+ * Typing "/giphy high five" and pressing Post posts NOTHING: a preview opens above the box, marked "Only you can see
+ * this", with one GIF, "Powered by GIPHY", and Send, Shuffle and Cancel. Shuffle asks for the next result; Send posts
+ * the GIF into the room as an ordinary message with its text; Cancel throws the preview away and posts nothing.
+ * "/giphy" alone says what to type; "/giphys cat" is ordinary text and posts as typed.
+ *
+ * The board's three GIF routes are answered by this check (page.route): the search, the picture and Send's copy.
+ * Those routes, and the coordinator and GIPHY behind them, are tested in server.gifs-10648.test.js; here the subject is
+ * the page. Send's answer names a REAL attachment uploaded to this board first, so the posted row is the board's own.
+ *
+ *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-composer-giphy-10648.js
+ *   SHOT_DIR=<dir> keeps the screenshots.
+ */
+require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const REPO = path.resolve(__dirname, '..', '..');
+const freePort = () => Number(require('node:child_process').execFileSync(process.execPath, ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close();})"]).toString());
+const PORT = freePort();
+const OUT = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'giphy10648-shots-'));
+/* A 1x1 GIF, the smallest real one. */
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
+const fail = [];
+function chk(ok, label, extra) {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+}
+
+(async () => {
+  const roots = {};
+  for (const k of ['DATA', 'WORKERS', 'LAUNCH', 'PROJECTS']) roots[k] = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-' + k.toLowerCase() + '-'));
+  fs.writeFileSync(roots.DATA + '/fake-panes', require('../../test-support/fleet').line({ session: 'roomer-discord', claim: 'roomer', title: '✳ idle' }) + '\n');
+  fs.writeFileSync(roots.DATA + '/fake-sessions', 'roomer-discord\n');
+  fs.writeFileSync(roots.DATA + '/fake-screen', '❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle)\n');
+  const srv = spawn('node', ['server.js'], {
+    cwd: REPO,
+    env: { ...process.env, PORT: String(PORT), AGENT_WORKFORCE_RELEASE_BASE: 'http://127.0.0.1:9/dist',
+      AGENT_WORKFORCE_DATA: roots.DATA, AGENT_WORKFORCE_WORKERS: roots.WORKERS,
+      AGENT_WORKFORCE_LAUNCH: roots.LAUNCH, AGENT_WORKFORCE_PROJECTS: roots.PROJECTS,
+      AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh'),
+      AGENT_WORKFORCE_FAKE_PANES: roots.DATA + '/fake-panes',
+      AGENT_WORKFORCE_FAKE_SESSIONS: roots.DATA + '/fake-sessions',
+      AGENT_WORKFORCE_FAKE_SCREEN: roots.DATA + '/fake-screen' },
+    stdio: 'ignore',
+  });
+  let browser = null;
+  try {
+    for (let i = 0; i < 50; i++) {   // wait for the board to answer, not a fixed sleep
+      try { if ((await fetch('http://127.0.0.1:' + PORT + '/api/projects')).ok) break; } catch { /* not up yet */ }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    browser = await chromium.launch({ headless: process.env.HEADED === '0' });
+    // The check answers the board's GIF routes itself, and a service worker would carry the picture past page.route.
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: 'light', serviceWorkers: 'block' });
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    const imageAnswers = [];
+    p.on('response', (r) => { if (r.url().includes('/api/gifs/image')) imageAnswers.push(r.status() + ' ' + (r.headers()['content-type'] || '')); });
+    await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
+    await pastFirstRun(p);
+    const made = await p.evaluate(async (gif64) => {
+      const r1 = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'GIF check' }) });
+      if (!r1.ok) return { error: 'project create ' + r1.status };
+      const id = (await r1.json()).project.id;
+      await fetch('/api/project/' + id + '/agent/roomer', { method: 'POST', headers: { 'content-type': 'application/json' } });
+      const bytes = Uint8Array.from(atob(gif64), (c) => c.charCodeAt(0));
+      const up = await fetch('/api/project/' + id + '/attachment', { method: 'PUT', headers: { 'content-type': 'image/gif', 'x-attachment-name': 'giphy-high-five.gif', 'x-attachment-size': String(bytes.length) }, body: bytes });
+      const att = await up.json().catch(() => null);
+      if (!up.ok || !att) return { error: 'upload ' + up.status };
+      return { id, att: att.attachment || att };
+    }, GIF.toString('base64'));
+    if (made.error) throw new Error(made.error);
+    chk(made.att && made.att.id && made.att.kind === 'image', 'CONTROL: a real GIF attachment exists on the board for Send to name', JSON.stringify(made.att).slice(0, 160));
+
+    const searches = [];
+    const sends = [];
+    await p.route('**/api/gifs/search', async (route) => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      searches.push(body);
+      const n = body.offset;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
+        id: 'g' + n, title: 'high five ' + n,
+        preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/g' + n + '/200.gif'), width: 200, height: 150 },
+        send: { url: 'https://media1.giphy.com/media/g' + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
+    });
+    await p.route((u) => u.pathname === '/api/gifs/image', (route) => route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }));
+    await p.route('**/api/project/*/gif', async (route) => {
+      sends.push(JSON.parse(route.request().postData() || '{}'));
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attachment: made.att, text: 'GIF: high five (Powered by GIPHY)' }) });
+    });
+
+    await p.click('[data-tab="projects"]');
+    await p.locator('#pj-list').getByText('GIF check', { exact: true }).first().click();
+    await p.waitForSelector('#pj-post', { state: 'visible', timeout: 15000 });
+    const rowsNow = () => p.evaluate(() => document.querySelectorAll('#pj-room .msg').length);
+    const rows0 = await rowsNow();
+
+    // A bare /giphy: a sentence, no preview, nothing posted.
+    await p.fill('#pj-post', '/giphy');
+    await p.click('#pj-post-go');
+    await p.waitForTimeout(300);
+    chk(/Type some words after \/giphy/.test(await p.textContent('#pj-room-msg')) && (await p.locator('.gif-preview').count()) === 0,
+      'a bare /giphy says what to type and opens no preview');
+
+    // The command: the preview opens above the box, the box is cleared, nothing is posted.
+    await p.fill('#pj-post', '/giphy high five');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await p.waitForFunction(() => { const i = document.querySelector('.gif-preview-pic'); return i && i.complete; }, null, { timeout: 5000 }).catch(() => { /* read below */ });
+    const open = await p.evaluate(() => {
+      const el = document.querySelector('.gif-preview');
+      const box = document.getElementById('pj-post').closest('.composerbox') || document.getElementById('pj-post').parentElement;
+      const pic = el.querySelector('.gif-preview-pic');
+      const btn = (k) => el.querySelector('[data-gif="' + k + '"]');
+      return { only: el.querySelector('.gif-preview-only').textContent, by: el.querySelector('.gif-preview-by').textContent,
+        above: el.nextElementSibling === box, box: document.getElementById('pj-post').value,
+        src: pic.getAttribute('src'), loaded: pic.complete && pic.naturalWidth > 0, alt: pic.alt,
+        send: !btn('send').disabled, shuffle: !btn('shuffle').disabled, cancel: !!btn('cancel') };
+    });
+    chk(open.only === 'Only you can see this' && open.by === 'Powered by GIPHY', 'the preview says only you can see it and credits GIPHY', JSON.stringify(open));
+    chk(open.above, 'the preview sits right above the composer');
+    chk(open.box === '', 'the composer is cleared when the preview opens');
+    chk(/^\/api\/gifs\/image\?url=/.test(open.src) && open.loaded, 'the picture is drawn from the board\'s own address, and it loaded', open.src + ' ' + JSON.stringify(imageAnswers));
+    chk(open.alt === 'GIF: high five 0', 'the picture has a text alternative', open.alt);
+    chk(open.send && open.shuffle && open.cancel, 'Send, Shuffle and Cancel are offered');
+    chk((await rowsNow()) === rows0, 'opening the preview posted nothing to the room');
+    await p.screenshot({ path: path.join(OUT, 'giphy-preview-room.png') });
+
+    // Shuffle twice: the next two results, in order.
+    for (const want of ['high five 1', 'high five 2']) {
+      await p.click('.gif-preview [data-gif="shuffle"]');
+      await p.waitForFunction((w) => { const i = document.querySelector('.gif-preview-pic'); return i && i.alt === 'GIF: ' + w; }, want, { timeout: 5000 });
+    }
+    chk(JSON.stringify(searches.map((s) => s.offset)) === '[0,1,2]' && searches.every((s) => s.q === 'high five'),
+      'Shuffle asks for the next result each time, for the same words', JSON.stringify(searches));
+
+    // Send: the shown GIF's address goes to the board, the preview closes, the room gets the message with the picture.
+    await p.click('.gif-preview [data-gif="send"]');
+    await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows0, { timeout: 10000 });
+    await p.waitForTimeout(400);
+    chk(sends.length === 1 && sends[0].url === 'https://media1.giphy.com/media/g2/giphy-downsized.gif' && sends[0].words === 'high five',
+      'Send copies the GIF being shown, not the first one', JSON.stringify(sends));
+    chk((await p.locator('.gif-preview').count()) === 0, 'the preview closes on Send');
+    const posted = await p.evaluate((attId) => {
+      const rows = [...document.querySelectorAll('#pj-room .msg')];
+      const last = rows[rows.length - 1];
+      return { text: last ? last.textContent.replace(/\s+/g, ' ') : '', img: !!(last && last.querySelector('img[src*="' + attId + '"]')) };
+    }, made.att.id);
+    chk(/GIF: high five \(Powered by GIPHY\)/.test(posted.text), 'the room message names the GIF and credits GIPHY', posted.text.slice(0, 160));
+    chk(posted.img, 'the room message shows the GIF as a picture');
+    chk((await p.inputValue('#pj-post')) === '', 'the composer is empty after Send');
+    await p.screenshot({ path: path.join(OUT, 'giphy-sent-room.png') });
+
+    // Cancel: nothing posted, nothing copied.
+    const rows1 = await rowsNow();
+    await p.fill('#pj-post', '/giphy cat');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview', { timeout: 5000 });
+    await p.click('.gif-preview [data-gif="cancel"]');
+    await p.waitForTimeout(300);
+    chk((await p.locator('.gif-preview').count()) === 0 && (await rowsNow()) === rows1 && sends.length === 1, 'Cancel closes the preview and posts nothing');
+
+    // Ordinary text that only looks like the command posts as typed.
+    await p.fill('#pj-post', '/giphys are fun');
+    await p.click('#pj-post-go');
+    await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows1, { timeout: 10000 });
+    chk((await p.locator('.gif-preview').count()) === 0 && /\/giphys are fun/.test(await p.evaluate(() => { const r = [...document.querySelectorAll('#pj-room .msg')]; return r[r.length - 1].textContent; })),
+      '"/giphys are fun" is ordinary text and posts as typed');
+
+    chk(errs.length === 0, 'no page errors', errs.join(' | '));
+  } finally {
+    if (browser) await browser.close();
+    srv.kill();
+    for (const d of Object.values(roots)) fs.rmSync(d, { recursive: true, force: true });
+  }
+  console.log(`screenshots: ${OUT}`);
+  if (fail.length) { for (const f of fail) console.error('  FAIL  ' + f); }
+  console.log(fail.length ? `\n${fail.length} FAILED` : '\nall passed');
+  process.exit(fail.length ? 1 : 0);
+})().catch((e) => { console.error('FAIL  render-composer-giphy-10648: ' + (e && e.stack || e)); process.exit(2); });
