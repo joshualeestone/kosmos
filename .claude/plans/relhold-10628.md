@@ -17,7 +17,7 @@ Card: kosmos#10628 (from the 12-09 feedback, 0.8.55). Owner: Baron.
 
 1. **An announcement** in the marker dir, `release-announce`: three lines, label, the epoch it was made, the epoch it
    expires. Written under a no-clobber lock file (`release-announce.lock`), with tmp + mv for an extension.
-   - `queued-heavy.sh --announce "<label>" [--for <minutes>]`: writes it (default 90 min, under the queue's 6300 s wait bound; cap 720). Refuses (exit 6)
+   - `queued-heavy.sh --announce "<label>" [--for <minutes>]`: writes it (default 50 min, under relay CI's 60-minute job limit; cap 720). Refuses (exit 6)
      while another LIVE announcement with a different label exists, naming it. Re-announcing the same label extends it.
    - `queued-heavy.sh --announce-end "<label>"`: removes it if the label matches (exit 1 if none or another label).
    - Expired is not live: readers ignore it, and the next `--announce` replaces it.
@@ -80,3 +80,9 @@ the hold exists to save a manager a hand withdraw, not to defend against a colle
   change before the first --announce. Stated, not changed: a run-tests.sh --only run is not held (#4929: it has no
   queue wait at all, and it is one test file); --where finds only queued-heavy runs; a run that skips the suite queue
   (KOSMOS_TESTS_IGNORE_SUITE=1) waits its 1200 s non-queue bound, then gives up with "run it again later".
+- Iteration 5: default --for 50 min (an unended announcement lapses before relay CI's 60-minute job limit cancels the
+  capped runs it holds); the header no longer claims every waiter outlasts the hold (the 6300 s bound counts from the
+  last departure ahead). Residuals stated: browser-checks.sh and test-install.sh started directly gate on the claim
+  only; a stale announce lock whose pid was reused needs removing by hand. Rollout: until slice 2, the promote command
+  must carry KOSMOS_ANNOUNCED_RUN="<label>" INLINE (a run-shell or ssh launch does not inherit it), or its own gate is
+  held behind its own announcement. Two timing-dependent test arms now wait on markers and log lines.
