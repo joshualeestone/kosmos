@@ -16,8 +16,12 @@ const HOOK = path.join(__dirname, 'install', 'kosmos-report-hook.sh');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhmissed-'));
 const LOG = path.join(SB, 'calls.log');
 const CLI = path.join(SB, 'kosmos');
+/* kosmos#10679: each call's record is built first and written in ONE write. The hook runs other CLI calls (file-notices)
+   while its working report is still going in the background; written in three printfs, the two calls' pieces met in
+   one line ('...|prompt|MISSED=|file-notices|...'), and the control read that as a time it never sent. */
 fs.writeFileSync(CLI, '#!/bin/bash\n'
-  + '{ printf "MISSED=%s|" "${KOSMOS_REPORT_MISSED:-}"; printf "%s|" "$@"; printf "\\n"; } >> "' + LOG + '"\n'
+  + '_l="MISSED=${KOSMOS_REPORT_MISSED:-}|"; for _a in "$@"; do _l="$_l$_a|"; done\n'
+  + 'printf "%s\\n" "$_l" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\n'
   + 'exit 0\n');
 fs.chmodSync(CLI, 0o755);
@@ -37,6 +41,8 @@ function prompt() {
     sleepMs(50);
   }
   assert.ok(line, 'the prompt sent no working report');
+  // kosmos#10679: one record per line. Two calls' pieces in one line is the stand-in's fault, never the hook's time.
+  assert.equal((line.match(/MISSED=/g) || []).length, 1, 'two CLI calls wrote into one log line: ' + line);
   return line;
 }
 
@@ -51,7 +57,9 @@ test('Mac hook: a prompt after a lost turn end passes the mark\'s own time to th
 });
 
 test('CONTROL: with no mark the same prompt passes no time', () => {
-  fs.rmSync(LOST, { force: true });
+  // kosmos#10679: start where no mark can exist, whatever ran before: the whole throttle folder goes, and that is checked.
+  fs.rmSync(path.dirname(LOST), { recursive: true, force: true });
+  assert.equal(fs.existsSync(LOST), false, 'the control starts with a mark in place');
   const line = prompt();
   assert.equal(line, 'MISSED=|report|working|--auto|answering|a|prompt|', line);
 });

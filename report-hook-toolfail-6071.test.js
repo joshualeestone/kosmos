@@ -17,7 +17,7 @@ const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhtf-'));
 const LOG = path.join(SB, 'calls.log');
 const CLI = path.join(SB, 'kosmos');
 /* Speaks `report` (answers with the six words, as the hook's probe expects) and records every call. */
-fs.writeFileSync(CLI, '#!/bin/bash\nIN=$(cat)\n{ printf "%s|" "$@"; printf "STDIN=%s\\n" "$IN"; } >> "' + LOG + '"\n'
+fs.writeFileSync(CLI, '#!/bin/bash\nIN=$(cat)\nL=$(printf "%s|" "$@"); printf "%sSTDIN=%s\\n" "$L" "$IN" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && echo "started working idle needs_you blocked stopped"\nexit 0\n');
 fs.chmodSync(CLI, 0o755);
 

@@ -15,7 +15,7 @@ const HOOK = path.join(__dirname, 'install', 'kosmos-report-hook.sh');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhsf-'));
 const LOG = path.join(SB, 'calls.log');
 const CLI = path.join(SB, 'kosmos');
-fs.writeFileSync(CLI, '#!/bin/bash\nIN=$(cat)\n{ printf "%s|" "$@"; printf "STDIN=%s\\n" "$IN"; } >> "' + LOG + '"\n'
+fs.writeFileSync(CLI, '#!/bin/bash\nIN=$(cat)\nL=$(printf "%s|" "$@"); printf "%sSTDIN=%s\\n" "$L" "$IN" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && echo "started working idle needs_you blocked stopped"\nexit 0\n');
 fs.chmodSync(CLI, 0o755);
 
