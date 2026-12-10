@@ -34,6 +34,13 @@ function guideText() {
   'words they changed, is theirs and the edit is refused: say what changed in its',
   'conversation instead, with `kosmos task message <project-id> <task-number> "<what changed>"`.',
   '',
+  // kosmos#10650 (agent feedback): several checks, and the built mark, in one command.
+  '**Reporting several checks at once, and marking it built:**',
+  '`kosmos task check <project-id> <task-number> 1 met "<how>" 2 met "<how>" --built`.',
+  'The whole line is checked before anything is sent, and each check is recorded just as a',
+  'one-check command records it. `--built` (last) then marks the task built; with a check not met,',
+  'Kosmos asks for a note instead: `kosmos task built <project-id> <task-number> "<what is left>"`.',
+  '',
   '**Moving part of an unmet check to another task** (`kosmos task check ... unmet`):',
   "When an unmet check's part goes to another task, add `--moved-to <that task's number>`",
   'after the words, so both tasks show where it went.',

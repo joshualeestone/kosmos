@@ -173,7 +173,7 @@ const USAGE = {
     '  kosmos task edit <project-id> <task-number> [--title "<new title>"] [--detail "<new detail>" | --clear-detail]  fix a task\'s title or detail',
     '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one',
     '      --clear                                                  take its checks off',
-    '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>]  report how one done-when check went (--moved-to: an unmet one\'s part went to that task)',
+    '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --built: then mark it built)',
     '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out)',
     '      [--until-task <n> | --until <date or time>]                 ...and say what it waits for; Kosmos tells its owner once it has happened',
     '      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them',
@@ -2875,45 +2875,95 @@ async function taskDoneWhen(ctx, args) {
 }
 
 /* #8464 item 2, as install/kosmos cmd_task check: how one done-when check went, in the agent's own words. The agent
-   token names who reported it; the board refuses a caller it cannot name. */
-const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>]   (one check per command; how you checked it is one line, up to 1000 characters)';
+   token names who reported it; the board refuses a caller it cannot name. kosmos#10650, as install/kosmos: several
+   checks in one line, and --built last; the line is read whole before anything is sent, then each check goes through
+   the same route in turn, so the task's history is what as many single commands would write. */
+const CHECK_USAGE = 'Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [<check-number> met|unmet "<how>" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)';
+const MOVED_TO_NEEDS = '--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>.';
+/* kosmos#10650, as install/kosmos _task_check_groups: the groups of a line, or { error, code } for the first mistake. */
+function checkGroups(words) {
+  const usage = { error: CHECK_USAGE, code: 2 };
+  let w = words.slice();
+  let built = false;
+  if (w.length && w[w.length - 1] === '--built') { built = true; w = w.slice(0, -1); }
+  if (w.length < 3) return usage;
+  const groups = [];
+  const seen = new Set();
+  let i = 0;
+  while (i < w.length) {
+    if (w.length - i < 3) return usage;
+    const [which, verdict, rawHow] = w.slice(i, i + 3);
+    i += 3;
+    if (String(which).startsWith('--')) return usage;
+    let movedToWord = null;
+    if (i < w.length && w[i] === '--moved-to') {
+      if (i + 1 >= w.length) return usage;
+      movedToWord = w[i + 1];
+      i += 2;
+    }
+    if (!/^[1-9]$/.test(which)) return { error: 'The check number must be the one kosmos task list shows, like 1 or 2.', code: 2 };
+    if (verdict !== 'met' && verdict !== 'unmet') return { error: 'Say met or unmet for the check. ' + CHECK_USAGE, code: 2 };
+    // #8668, as install/kosmos: after met|unmet, so a bad verdict is named as that. A task number is 1 or more, and at
+    // most 15 digits (a safe integer; more would be sent as a different number).
+    if (movedToWord !== null && !/^0*[1-9][0-9]{0,14}$/.test(movedToWord)) return { error: MOVED_TO_NEEDS, code: 2 };
+    if (movedToWord !== null && verdict !== 'unmet') return { error: 'Only an unmet check can be moved to another task; a met one is done here.', code: 2 };
+    const how = String(rawHow).replace(/[\t\r\n]/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '');
+    if (!how.trim()) return { error: 'Say in a few words how you checked it. ' + CHECK_USAGE, code: 2 };
+    if (how === '--' || /^--[A-Za-z]/.test(how)) return { error: 'That looks like an option, not how you checked it. ' + CHECK_USAGE, code: 2 };
+    if (seen.has(which)) return { error: 'Check ' + which + ' is named twice in this line, so nothing was sent. Say each check once.', code: 2 };
+    seen.add(which);
+    groups.push({ which, met: verdict === 'met', how, movedTo: movedToWord === null ? null : Number(movedToWord) });
+  }
+  return { groups, built };
+}
 async function taskCheck(ctx, args) {
-  // #8668, as install/kosmos: five words, or seven ending --moved-to <task-number> on an unmet check.
-  if (!(args.length === 5 || (args.length === 7 && args[5] === '--moved-to')) || !args[0]) { ctx.err(CHECK_USAGE); return 2; }
-  const [project, num, which, verdict] = args;
+  if (args.length < 5 || !args[0]) { ctx.err(CHECK_USAGE); return 2; }
+  const [project, num] = args;
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
-  if (!/^[1-9]$/.test(which)) { ctx.err('The check number must be the one kosmos task list shows, like 1 or 2.'); return 2; }
-  if (verdict !== 'met' && verdict !== 'unmet') { ctx.err('Say met or unmet for the check. ' + CHECK_USAGE); return 2; }
-  // #8668, as install/kosmos: after met|unmet, so a bad verdict is named as that. A task number is 1 or more, and at
-  // most 15 digits (a safe integer; more would be sent as a different number).
-  if (args.length === 7 && !/^0*[1-9][0-9]{0,14}$/.test(args[6])) { ctx.err('--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>.'); return 2; }
-  if (args.length === 7 && verdict !== 'unmet') { ctx.err('Only an unmet check can be moved to another task; a met one is done here.'); return 2; }
-  const movedTo = args.length === 7 ? Number(args[6]) : null;
-  const how = String(args[4]).replace(/[\t\r\n]/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '');
-  if (!how.trim()) { ctx.err('Say in a few words how you checked it. ' + CHECK_USAGE); return 2; }
-  if (how === '--' || /^--[A-Za-z]/.test(how)) { ctx.err('That looks like an option, not how you checked it. ' + CHECK_USAGE); return 2; }
-  const met = verdict === 'met';
-  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), from_pane: '' });
-  if (!r.reached) {
-    return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('report that check');
+  const line = checkGroups(args.slice(2));
+  if (line.error) { ctx.err(line.error); return line.code; }
+  const { groups, built } = line;
+  const done = [];
+  for (let k = 0; k < groups.length; k++) {
+    const { which, met, how, movedTo } = groups[k];
+    // kosmos#10650: what a stop says, as install/kosmos: what was recorded before it, what was not sent, and the mark.
+    const rest = groups.slice(k + 1).map((g) => g.which);
+    const stop = (groups.length > 1
+      ? (done.length ? ' Recorded before it: check ' + done.join(', ') + '.' : '') + (rest.length ? ' Not sent: check ' + rest.join(', ') + '.' : '')
+      : '') + (built ? ' Task ' + num + ' was not marked built.' : '');
+    const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), from_pane: '' });
+    if (!r.reached) {
+      const rc = r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
+        : ctx.unreachable('report that check');
+      if (stop) ctx.err(stop.trim());
+      return rc;
+    }
+    if (r.json && r.json.task) {
+      const word = met ? 'met' : 'not met';
+      // #8668 reviews 10-11, as install/kosmos: the link is said only when the reported check's stored result carries it,
+      // on either answer (an older board drops the field, and compares without it, so it can answer unchanged).
+      const rs = Array.isArray(r.json.task.doneWhenResults) ? r.json.task.doneWhenResults : [];
+      const got = rs[Number(which) - 1];
+      const moved = movedTo === null ? '' : got && got.movedTo === movedTo ? ', moved to task ' + movedTo
+        : ' (this Kosmos did not record the link to task ' + movedTo + ': update Kosmos for --moved-to)';
+      ctx.out(r.json.changed === false ? 'Check ' + which + ' on task ' + num + ' was already reported ' + word + ', in those words' + moved + '.'
+        : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + '. It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
+      done.push(which);
+      continue;
+    }
+    // #8668, as install/kosmos: name the check, and say what was not recorded.
+    if (ctx.refusedBy(r)) { ctx.err('Kosmos did not report check ' + which + ' on task ' + num + ': ' + String(ctx.refusedBy(r)).replace(/\.$/, '') + '. Nothing was recorded for check ' + which + '; a check Kosmos already accepted is unchanged.' + stop); return 1; }
+    ctx.err('Kosmos gave an answer we could not read when reporting that check.' + stop);
+    return 1;
   }
-  if (r.json && r.json.task) {
-    const word = met ? 'met' : 'not met';
-    // #8668 reviews 10-11, as install/kosmos: the link is said only when the reported check's stored result carries it,
-    // on either answer (an older board drops the field, and compares without it, so it can answer unchanged).
-    const rs = Array.isArray(r.json.task.doneWhenResults) ? r.json.task.doneWhenResults : [];
-    const got = rs[Number(which) - 1];
-    const moved = movedTo === null ? '' : got && got.movedTo === movedTo ? ', moved to task ' + movedTo
-      : ' (this Kosmos did not record the link to task ' + movedTo + ': update Kosmos for --moved-to)';
-    ctx.out(r.json.changed === false ? 'Check ' + which + ' on task ' + num + ' was already reported ' + word + ', in those words' + moved + '.'
-      : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + '. It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
-    return 0;
+  // kosmos#10650, as install/kosmos: --built is the bare mark kosmos task built makes, in its own words; the board takes
+  // it when every check is reported met and otherwise asks for a note, which is passed on with the checks recorded.
+  if (built) {
+    const rc = await taskBuilt(ctx, [project, num]);
+    if (rc !== 0) ctx.err('The checks above are recorded; task ' + num + ' was not marked built. To mark it with a note: kosmos task built ' + project + ' ' + num + ' "<what is left>"');
+    return rc;
   }
-  // #8668, as install/kosmos: name the check, and say what was not recorded.
-  if (ctx.refusedBy(r)) { ctx.err('Kosmos did not report check ' + which + ' on task ' + num + ': ' + String(ctx.refusedBy(r)).replace(/\.$/, '') + '. Nothing was recorded for check ' + which + '; a check Kosmos already accepted is unchanged.'); return 1; }
-  ctx.err('Kosmos gave an answer we could not read when reporting that check.');
-  return 1;
+  return 0;
 }
 
 /* kosmos#4787, as install/kosmos cmd_task repeat / ran: a repeating task's rule, and a run of its job. The agent token

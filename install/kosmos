@@ -7832,6 +7832,47 @@ _task_stale_days() {
   [ "${#1}" -le 4 ] && [ "$((10#$1))" -ge 1 ] && [ "$((10#$1))" -le 3650 ] || { say "--stale takes a whole number of days, 1 to 3650 (or none, for 7)."; exit 2; }
 }
 _task_check_json() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   '; }
+# kosmos#10650 (agent feedback): the checks of one `kosmos task check` line, read whole before anything is sent: one or
+# more groups of <check-number> met|unmet "<how>" [--moved-to <task-number>], and --built as the very last word. Fills
+# KOSMOS_KG_N/V/H/T (number, verdict, how, moved-to) and KOSMOS_KG_BUILT. A mistake anywhere in the line is said and
+# exits 2, so a line is sent whole or not at all. Takes the usage, then the command's words (project and task first).
+# Counts, never "${arr[@]}" of an empty array: this runs under set -u, and bash 3.2 calls that unbound.
+_task_check_groups() {
+  local _kusage="$1"; shift
+  KOSMOS_KG_N=(); KOSMOS_KG_V=(); KOSMOS_KG_H=(); KOSMOS_KG_T=(); KOSMOS_KG_BUILT=0
+  local _n=$(($# - 2)) _i=0 _seen=" " _kn _kv _kh _kt _g=0
+  [ "$_n" -ge 1 ] || { say "$_kusage"; exit 2; }
+  local -a _w; _w=("${@:3}")
+  if [ "${_w[$((_n - 1))]}" = --built ]; then KOSMOS_KG_BUILT=1; _n=$((_n - 1)); fi
+  [ "$_n" -ge 3 ] || { say "$_kusage"; exit 2; }
+  while [ "$_i" -lt "$_n" ]; do
+    # A group is three words, and two more for --moved-to; a word left over, or an option where a check starts, is the usage.
+    [ $((_n - _i)) -ge 3 ] || { say "$_kusage"; exit 2; }
+    _kn="${_w[$_i]}"; _kv="${_w[$((_i + 1))]}"; _kh="${_w[$((_i + 2))]}"; _kt=""; _i=$((_i + 3))
+    case "$_kn" in --*) say "$_kusage"; exit 2 ;; esac
+    if [ "$_i" -lt "$_n" ] && [ "${_w[$_i]}" = --moved-to ]; then
+      [ $((_i + 1)) -lt "$_n" ] || { say "$_kusage"; exit 2; }
+      _kt="${_w[$((_i + 1))]}"; _i=$((_i + 2))
+    fi
+    # One digit, and no arithmetic, as done-when --check: a task holds up to 3.
+    case "$_kn" in [1-9]) ;; *) say "The check number must be the one kosmos task list shows, like 1 or 2."; exit 2 ;; esac
+    case "$_kv" in met|unmet) ;; *) say "Say met or unmet for the check. $_kusage"; exit 2 ;; esac
+    if [ -n "$_kt" ]; then
+      # After met|unmet, so a bad verdict is named as that. A task number is 1 or more: 0 and 000 are refused here.
+      # Two cases: the first refuses only all zeros (0, 000), the second anything empty or not all digits.
+      case "$_kt" in ''|*[!0-9]*|*[!0]*) ;; *) say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2 ;; esac
+      case "$_kt" in ''|*[!0-9]*) say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2 ;; esac
+      # At most 15 digits after leading zeros, as the Windows CLI: a task number is a safe integer.
+      [ "$(printf '%s' "$_kt" | sed 's/^0*//' | wc -c | tr -d ' ')" -le 15 ] || { say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2; }
+      [ "$_kv" = unmet ] || { say "Only an unmet check can be moved to another task; a met one is done here."; exit 2; }
+    fi
+    [ -n "$(printf '%s' "$_kh" | tr -d '[:space:]\001-\037\177')" ] || { say "Say in a few words how you checked it. $_kusage"; exit 2; }
+    case "$_kh" in --|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "That looks like an option, not how you checked it. $_kusage"; exit 2 ;; esac
+    case "$_seen" in *" $_kn "*) say "Check $_kn is named twice in this line, so nothing was sent. Say each check once."; exit 2 ;; esac
+    _seen="$_seen$_kn "
+    KOSMOS_KG_N[$_g]="$_kn"; KOSMOS_KG_V[$_g]="$_kv"; KOSMOS_KG_H[$_g]="$_kh"; KOSMOS_KG_T[$_g]="$_kt"; _g=$((_g + 1))
+  done
+}
 
 # ---- kosmos task <add|list|close> - the per-project tasks feature, surfaced (#2662) --------
 # The board already exposes GET /api/tasks?project=<id>, POST /api/project/<id>/tasks, and
@@ -7894,7 +7935,7 @@ cmd_task() {
       say "  kosmos task edit <project-id> <task-number> [--title \"<new title>\"] [--detail \"<new detail>\" | --clear-detail]  fix a task's title or detail"
       say "  kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]  say what finished means for it, or --check <number> \"<wording>\" to change one"
       say "      --clear                                                  take its checks off"
-      say "  kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>]  report how one done-when check went (--moved-to: an unmet one's part went to that task)"
+      say "  kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one's part went to that task; --built: then mark it built)"
       say "  kosmos task hold <project-id> <task-number> [--because \"<why>\"]  put it on hold (Kosmos stops nudging anyone about it or handing it out)"
       say "      [--until-task <n> | --until <date or time>]                 ...and say what it waits for; Kosmos tells its owner once it has happened"
       say "      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them"
@@ -8093,26 +8134,13 @@ cmd_task() {
       [ "$_ed" = 0 ] || [ "$_ec" = 0 ] || { say "--detail and --clear-detail do not go together. $_eusage"; exit 2; }
       [ "$_et$_ed$_ec" != 000 ] || { say "$_eusage"; exit 2; } ;;
     check)
-      # #8464 item 2: <project> <task-number> <check-number> met|unmet "<how>", exactly five, checked before the board.
-      # #8668: or seven, ending --moved-to <task-number>, on an unmet check only (the board refuses the rest too).
-      local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>]   (one check per command; how you checked it is one line, up to 1000 characters)"
-      { [ "$#" = 5 ] || { [ "$#" = 7 ] && [ "${6:-}" = "--moved-to" ]; }; } || { say "$_kusage"; exit 2; }
-      [ -n "${1:-}" ] || { say "$_kusage"; exit 2; }
+      # #8464 item 2: <project> <task-number> <check-number> met|unmet "<how>", checked before the board.
+      # #8668: an unmet check can end --moved-to <task-number> (the board refuses the rest too).
+      # kosmos#10650: several checks in one line, and --built last; the whole line is read before anything is sent.
+      local _kusage="Usage: kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [<check-number> met|unmet \"<how>\" ...] [--built]   (--built marks the task built once the checks are recorded; how you checked it is one line, up to 1000 characters)"
+      { [ "$#" -ge 5 ] && [ -n "${1:-}" ]; } || { say "$_kusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      # One digit, and no arithmetic, as done-when --check: a task holds up to 3.
-      case "${3:-}" in [1-9]) ;; *) say "The check number must be the one kosmos task list shows, like 1 or 2."; exit 2 ;; esac
-      case "${4:-}" in met|unmet) ;; *) say "Say met or unmet for the check. $_kusage"; exit 2 ;; esac
-      if [ "$#" = 7 ]; then
-        # After met|unmet, so a bad verdict is named as that. A task number is 1 or more: 0 and 000 are refused here.
-        # Two cases: the first refuses only all zeros (0, 000), the second anything empty or not all digits.
-        case "${7:-}" in ''|*[!0-9]*|*[!0]*) ;; *) say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2 ;; esac
-        case "${7:-}" in ''|*[!0-9]*) say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2 ;; esac
-        # At most 15 digits after leading zeros, as the Windows CLI: a task number is a safe integer.
-        [ "$(printf '%s' "${7:-}" | sed 's/^0*//' | wc -c | tr -d ' ')" -le 15 ] || { say "--moved-to needs the number of the task the unmet part went to, from: kosmos task list <project-id>."; exit 2; }
-        [ "${4:-}" = unmet ] || { say "Only an unmet check can be moved to another task; a met one is done here."; exit 2; }
-      fi
-      [ -n "$(printf '%s' "${5:-}" | tr -d '[:space:]\001-\037\177')" ] || { say "Say in a few words how you checked it. $_kusage"; exit 2; }
-      case "${5:-}" in --|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "That looks like an option, not how you checked it. $_kusage"; exit 2 ;; esac ;;
+      _task_check_groups "$_kusage" "$@" ;;
     close)
       local _cusage="Usage: kosmos task close <project-id> <task-number> [<task-number> ...] [--with-built | --not-run | --replaced-by <task-number>]   (the numbers are shown by kosmos task list; --not-run says it was closed without ever being run; --with-built also closes each one's built subtasks; --replaced-by takes one task)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_cusage"; exit 2; }
@@ -9123,41 +9151,67 @@ KOSMOS_PIECES
     check)
       # #8464 item 2: how one done-when check went, in the agent's own words. The agent token names who reported it (the
       # pane is the fallback, as for done-when); the board refuses a caller it cannot name.
-      local project num _kn _kmet=true _khow _kmoved=""
-      project="${1:-}"; num="${2:-}"; _kn="${3:-}"; [ "${4:-}" = met ] || _kmet=false
-      # #8668: checked to be digits above; leading zeros dropped so the JSON is a number (010 is not valid JSON).
-      local _kto=""
-      if [ "${6:-}" = "--moved-to" ]; then _kto=$(printf '%s' "${7:-}" | sed 's/^0*//'); _kmoved=",\"movedTo\":$_kto"; fi
-      _khow="\"$(_task_check_json "${5:-}")\""
+      # kosmos#10650: each check of the line in turn, through this same route, so the task's history is what as many
+      # single commands would write. The first refusal stops the line and says what was recorded and what was not sent.
+      local project num _kg _kcount _kdone="" _krest=""
+      project="${1:-}"; num="${2:-}"
+      _task_check_groups "check" "$@"
+      _kcount=${#KOSMOS_KG_N[@]}
       local esc_pane; esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       local _tok=""
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
-      local rc=0 body
-      body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/check" \
-        -H 'content-type: application/json' \
-        --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "report that check" "$rc" write; exit 1; }
-      case "$body" in
-        '{"task":'*)
-          local _kword="met"; [ "$_kmet" = true ] || _kword="not met"
-          # #8668 reviews 10-11: the link is said only when the reported check's own stored result carries it, on either
-          # answer (an older board drops the field, and compares without it, so it can answer unchanged).
-          local _kmv=""
-          if [ -n "$_kto" ]; then
-            if printf '%s' "$body" | KOSMOS_K_CHECK="$_kn" KOSMOS_K_TO="$_kto" "$NODE" -e 'let d;try{d=JSON.parse(require("fs").readFileSync(0,"utf8"))}catch{process.exit(1)}const r=d&&d.task&&Array.isArray(d.task.doneWhenResults)?d.task.doneWhenResults[Number(process.env.KOSMOS_K_CHECK)-1]:null;process.exit(r&&r.movedTo===Number(process.env.KOSMOS_K_TO)?0:1)' 2>/dev/null
-            then _kmv=", moved to task $_kto"; else _kmv=" (this Kosmos did not record the link to task $_kto: update Kosmos for --moved-to)"; fi
-          fi
-          case "$body" in *'"changed":false'*) say "Check $_kn on task $num was already reported $_kword, in those words$_kmv." ;;
-            *)
-              say "Reported check $_kn on task $num on ${project:-the project} as $_kword$_kmv. It reads as your word, not a verification. See them with: kosmos task show ${project:-<project-id>} $num" ;; esac ;;
-        '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
-          # #8668: name the check. Agents report several checks as several commands, so a refusal that says only "that
-          # check" reads as the whole set failing, or is missed while the others go through.
-          because="${because%.}"
-          say "Kosmos did not report check $_kn on task $num: ${because:-it did not say why}. Nothing was recorded for check $_kn; a check Kosmos already accepted is unchanged."; exit 1 ;;
-        *) say "Kosmos gave an answer we could not read when reporting that check."; exit 1 ;;
-      esac
+      _kg=0
+      while [ "$_kg" -lt "$_kcount" ]; do
+        local _kn="${KOSMOS_KG_N[$_kg]}" _kmet=true _khow _kmoved="" _kto=""
+        [ "${KOSMOS_KG_V[$_kg]}" = met ] || _kmet=false
+        # #8668: checked to be digits above; leading zeros dropped so the JSON is a number (010 is not valid JSON).
+        if [ -n "${KOSMOS_KG_T[$_kg]}" ]; then _kto=$(printf '%s' "${KOSMOS_KG_T[$_kg]}" | sed 's/^0*//'); _kmoved=",\"movedTo\":$_kto"; fi
+        _khow="\"$(_task_check_json "${KOSMOS_KG_H[$_kg]}")\""
+        _kg=$((_kg + 1))
+        # kosmos#10650: what the stop says, when the line held more than one check.
+        _krest=""; local _kr="$_kg"; while [ "$_kr" -lt "$_kcount" ]; do _krest="${_krest:+$_krest, }${KOSMOS_KG_N[$_kr]}"; _kr=$((_kr + 1)); done
+        local _kstop=""
+        if [ "$_kcount" -gt 1 ]; then
+          _kstop=" ${_kdone:+Recorded before it: check $_kdone. }${_krest:+Not sent: check $_krest. }"
+          [ "${KOSMOS_KG_BUILT:-0}" = 0 ] || _kstop="$_kstop""Task $num was not marked built."
+          _kstop="${_kstop% }"
+        elif [ "${KOSMOS_KG_BUILT:-0}" = 1 ]; then _kstop=" Task $num was not marked built."
+        fi
+        local rc=0 body
+        body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/check" \
+          -H 'content-type: application/json' \
+          --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
+        if [ "$rc" -ne 0 ]; then say_unreached "report that check" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; exit 1; fi
+        case "$body" in
+          '{"task":'*)
+            local _kword="met"; [ "$_kmet" = true ] || _kword="not met"
+            # #8668 reviews 10-11: the link is said only when the reported check's own stored result carries it, on either
+            # answer (an older board drops the field, and compares without it, so it can answer unchanged).
+            local _kmv=""
+            if [ -n "$_kto" ]; then
+              if printf '%s' "$body" | KOSMOS_K_CHECK="$_kn" KOSMOS_K_TO="$_kto" "$NODE" -e 'let d;try{d=JSON.parse(require("fs").readFileSync(0,"utf8"))}catch{process.exit(1)}const r=d&&d.task&&Array.isArray(d.task.doneWhenResults)?d.task.doneWhenResults[Number(process.env.KOSMOS_K_CHECK)-1]:null;process.exit(r&&r.movedTo===Number(process.env.KOSMOS_K_TO)?0:1)' 2>/dev/null
+              then _kmv=", moved to task $_kto"; else _kmv=" (this Kosmos did not record the link to task $_kto: update Kosmos for --moved-to)"; fi
+            fi
+            case "$body" in *'"changed":false'*) say "Check $_kn on task $num was already reported $_kword, in those words$_kmv." ;;
+              *)
+                say "Reported check $_kn on task $num on ${project:-the project} as $_kword$_kmv. It reads as your word, not a verification. See them with: kosmos task show ${project:-<project-id>} $num" ;; esac
+            _kdone="${_kdone:+$_kdone, }$_kn" ;;
+          '{"error":'*)
+            local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+            # #8668: name the check. Agents report several checks as several commands, so a refusal that says only "that
+            # check" reads as the whole set failing, or is missed while the others go through.
+            because="${because%.}"
+            say "Kosmos did not report check $_kn on task $num: ${because:-it did not say why}. Nothing was recorded for check $_kn; a check Kosmos already accepted is unchanged.$_kstop"; exit 1 ;;
+          *) say "Kosmos gave an answer we could not read when reporting that check.$_kstop"; exit 1 ;;
+        esac
+      done
+      # kosmos#10650: --built is the bare mark `kosmos task built` makes, in its own words; the board takes it when every
+      # check is reported met and otherwise asks for a note, which is passed on with the checks still recorded.
+      if [ "${KOSMOS_KG_BUILT:-0}" = 1 ]; then
+        local _krc=0
+        ( cmd_task built "$project" "$num" ) || _krc=$?
+        [ "$_krc" = 0 ] || { say "The checks above are recorded; task $num was not marked built. To mark it with a note: kosmos task built $project $num \"<what is left>\""; exit "$_krc"; }
+      fi
       ;;
     repeat|ran|told)
       # kosmos#4787: a repeating task's rule (repeat) and its runs (ran); kosmos#5836: what the person was told (told). The agent token names who ran it (the pane is the
