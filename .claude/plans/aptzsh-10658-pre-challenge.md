@@ -2,21 +2,23 @@
 pre_challenge: true
 method: challenge-loop
 branch: aptzsh-10658
-diff_hash: c38997548d6b3c310f74bcee38520675f1d87c910cb047490f560047b0e5a84d
+diff_hash: 99f6c2416cfa29b45a624ca44b59564f21b9c86662b1279a1b01c20ba74be942
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-10T06:32:43Z
-iterations: 9
+timestamp: 2026-12-10T07:16:40Z
+iterations: 12
 converged: true
 ---
 
-## [CHALLENGE-LOOP] Run 2: the fix (pin the zsh-installing Linux jobs to ubuntu-24.04)
+## [CHALLENGE-LOOP] Run 2: the fix (run the Linux shell shards on ubuntu-24.04)
 
-**Iterations:** 5 (whole branch every round)
+**Iterations:** 8 (whole branch every round)
 **Converged:** Yes
-**Total findings:** 0 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs, 14 NITs, plus one final-validation BLOCKER
-**Fixed:** 8 | **Deferred:** 0 | **Asked (awaiting user):** 0
-Validation: pre-pr PASSED (77 test files and the gates), subdir audit passed, at the final head.
+**Total findings:** 0 BLOCKERs, 11 WARNINGs, 0 CONVENTIONs, 20 NITs, plus one final-validation BLOCKER and one CI red
+**Fixed:** 13 | **Deferred:** 0 | **Asked (awaiting user):** 0
+Validation: type-check, lint-fix, test:pre-pr (77 test files and the gates) and build PASSED, subdir audit passed, at the final head ccc1ca4afb.
+Shape change during the run: iteration 1 also pinned the linux node shares and linux.yml; this PR's CI (run 48488285004)
+then failed node linux 1/3 and 3/3 on 24.04 while the shell shards passed, so both went back to ubuntu-latest.
 
 #### Fix iteration 1
 **Reviewer model:** sonnet
@@ -64,6 +66,37 @@ Validation: pre-pr PASSED (77 test files and the gates), subdir audit passed, at
 - [NIT] external run ids not re-checkable by the reviewer
 - [NIT] 40-failure control not re-measured by the reviewer
 
+#### CI red on the PR (between iterations 5 and 6)
+- [BLOCKER] run 48488285004: node linux 1/3 (engine/sessionccd-6095.test.js, tmux on 24.04 reads back \$y) and 3/3 (install.connect-pause-4676.test.js) fail on ubuntu-24.04; shell 1/2 and 2/2 pass --> FIXED (7715c3e15e: node shares back on ubuntu-latest)
+
+#### Fix iteration 6
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 3 of the above
+- [WARNING] .github/workflows/linux.yml:53 - pinning linux.yml (the node half, and the instrument for tools/node-macos-only.txt) contradicts leaving the node shares on 26.04 --> FIXED (af425c12e0: linux.yml as on main)
+- [WARNING] plan - "unblocks every PR" overstated; node shares stay exposed --> FIXED (af425c12e0)
+- [WARNING] plan - the cost stated as "no real uutils anywhere", stale once node shares stayed on 26.04 --> FIXED (af425c12e0: cost by event)
+- [NIT] tools/shell-shard.js:75 present tense (true on 24.04)
+- [NIT] linux.yml header --> acted on
+
+#### Fix iteration 7
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 1 of the above
+- [WARNING] .github/workflows/linux.yml:2 - header still said the shell half runs on ubuntu-latest --> FIXED (ccc1ca4afb)
+- [NIT] test.yml tools-step comment wording --> acted on (ccc1ca4afb)
+- [NIT] s1/s2 literals guarded only through the LINUX constant
+- [NIT] historical ubuntu-latest notes elsewhere
+- [NIT] plan's top sections still read as the diagnostic-only posture (the fix section supersedes)
+
+#### Fix iteration 8 (last allowed round)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Converged** - no new actionable findings. NITs carried to the card, not the branch (a change would need a ninth round):
+- [NIT] plan: the 40-failure control is mostly one wiring failure repeated; a sharper mutant (only s1 reverted) fails 9 shard arms
+- [NIT] plan and tools/queued-heavy.sh:96: the exposure list omits linux.yml's own zsh install (dispatch and linux-ci-* runs)
+- [NIT] plan: not considered: letting a node share continue without zsh, if the node half does not need it
+
 ### Run 2 ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -74,6 +107,11 @@ Validation: pre-pr PASSED (77 test files and the gates), subdir audit passed, at
 | 4 | FV | BLOCKER | tools.node-platform-10135.test.js:216 | BRANCH | root test pins ubuntu-latest | FIXED | 37ba17a63f |
 | 5 | F4 | WARNING | plan | SELF | cost overstated | FIXED | 2f42de4f0c |
 | 6 | F4 | WARNING | plan | SELF | no unpin trigger | FIXED | 2f42de4f0c |
+| 7 | CI | BLOCKER | run 48488285004 | SELF | node shares fail on 24.04 | FIXED | 7715c3e15e |
+| 8 | F6 | WARNING | .github/workflows/linux.yml:53 | SELF | linux.yml pin contradicts the node-share call | FIXED | af425c12e0 |
+| 9 | F6 | WARNING | plan | SELF | "unblocks every PR" | FIXED | af425c12e0 |
+| 10 | F6 | WARNING | plan | SELF | cost stale | FIXED | af425c12e0 |
+| 11 | F7 | WARNING | .github/workflows/linux.yml:2 | SELF | stale header | FIXED | ccc1ca4afb |
 
 ## Run 1: the diagnostic (converged at 3a742ca0d2, kept for the record)
 
