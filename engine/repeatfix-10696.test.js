@@ -125,3 +125,22 @@ test('#10696 part 1: wired: the sweeps and the task page read the room log itsel
   assert.ok(noRoom.repeatMissedLine, 'and still says the run was missed');
   fs.rmSync(log, { force: true });
 });
+
+test('#10696 part 2: a title naming a weekday the weekly rule never runs on is said; controls: no weekday, the same day, a daily rule', () => {
+  const fri = { every: 'week', day: 5, at: '09:00' };
+  assert.equal(taskrepeat.titleDayClash('Monday report', fri), 'The title says Monday, but it repeats on Fridays.');
+  assert.equal(taskrepeat.titleDayClash('send the mondays digest', fri), 'The title says Monday, but it repeats on Fridays.', 'plural and lower case');
+  assert.equal(taskrepeat.titleDayClash('Tuesday and Thursday sync', fri), 'The title says Tuesday and Thursday, but it repeats on Fridays.');
+  assert.equal(taskrepeat.titleDayClash('weekly report', fri), '', 'control: a title with no weekday');
+  assert.equal(taskrepeat.titleDayClash('Friday report', fri), '', 'control: the rule\'s own day');
+  assert.equal(taskrepeat.titleDayClash('Monday or Friday report', fri), '', 'control: one of the named days is the rule\'s');
+  assert.equal(taskrepeat.titleDayClash('Monday report', { every: 'day', at: '09:00' }), '', 'control: a daily rule runs on Monday too');
+  assert.equal(taskrepeat.titleDayClash('Sat down with the Sun report', fri), '', 'control: short forms are ordinary words');
+  assert.equal(taskrepeat.titleDayClash('Monday report', null), '', 'control: a task that does not repeat');
+});
+
+test('#10696 part 2: the task page fields carry the words; control: an agreeing title does not', () => {
+  const f = taskrepeat.fieldsOf({ sentence: 'Monday report', repeat: { every: 'week', day: 5, at: '09:00' }, repeatSetAt: iso(NOW - 86400000) }, NOW);
+  assert.equal(f.repeatTitleClash, 'The title says Monday, but it repeats on Fridays.');
+  assert.equal(taskrepeat.fieldsOf({ sentence: 'Friday report', repeat: { every: 'week', day: 5, at: '09:00' }, repeatSetAt: iso(NOW - 86400000) }, NOW).repeatTitleClash, undefined);
+});

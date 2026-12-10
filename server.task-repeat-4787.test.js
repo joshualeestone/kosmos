@@ -459,3 +459,42 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   assert.notEqual((await rowOf()).state, 'decision', 'a task that has run since still waits on the person');
   assert.equal(await iconCount(), 0);
 });
+
+/* kosmos#10696 part 2: saving a weekly rule whose day the title does not name says so once, in the answer, and the task
+   list carries the words for the page; an agreeing title says nothing (control). */
+test('#10696 part 2: the repeat answer and the task list say when the title names another weekday; control: the same day', async () => {
+  const n = newTask('Monday report');
+  let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.title_clash, 'The title says Monday, but it repeats on Fridays.');
+  const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
+  assert.equal(list.tasks.find((t) => t.number === n).repeatTitleClash, 'The title says Monday, but it repeats on Fridays.');
+  r = await post(`/api/project/${projectId}/task/${n}/ran`, {}, screen);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.title_clash, undefined, 'a run is not the rule being saved, so it is not said again');
+  const ok = newTask('Friday report');
+  r = await post(`/api/project/${projectId}/task/${ok}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.title_clash, undefined, 'control: the title names the rule\'s day');
+});
+
+/* kosmos#10696 part 1: the task list (the page) asks about a holder's room post inside a missed run's window. */
+test('#10696 part 1: the task list names a holder\'s post in the missed run\'s window; control: before it is posted, it says missed', async () => {
+  const store = require('./engine/store');
+  const now = Date.now();
+  const slotAt = new Date(now - 2 * 3600000);
+  const hhmm = String(slotAt.getHours()).padStart(2, '0') + ':' + String(slotAt.getMinutes()).padStart(2, '0');
+  const n = newTask('Daily digest');
+  const ago = new Date(now - 3 * 86400000).toISOString();
+  projects.mutate(projectId, (x) => ({ ...x, createdAt: ago,   // born before the post, or the room log drops it (#7185)
+    tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeat: { every: 'day', at: hhmm }, repeatSetAt: ago, lastRunAt: new Date(now - 26 * 3600000).toISOString() } : t)) }));
+  const rowOf = async () => (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
+  const before = await rowOf();
+  assert.ok(before.repeatMissed >= 1, 'the run is missed');
+  assert.equal(before.repeatRunPost, undefined, 'control: no post yet');
+  const log = path.join(store.ROOT, 'messages.jsonl');
+  fs.appendFileSync(log, JSON.stringify({ kind: 'post', id: 'm910696', from: 'mona', project: projectId, to: [], text: 'digest sent', outcomes: {}, at: new Date(slotAt.getTime() + 5 * 60000).toISOString() }) + '\n');
+  const after = await rowOf();
+  assert.equal(after.repeatRunPost, 'm910696', 'the post is named');
+  assert.equal(after.repeatRunPostFrom, 'mona');
+});

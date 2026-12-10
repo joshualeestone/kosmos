@@ -137,3 +137,25 @@ test('#4787 slice 3 review 2: --at or --on with no frequency is refused before t
   assert.match(w.err, /--at and --on go with how often/);
   assert.equal(w.calls.length, 0);
 });
+
+/* kosmos#10696 part 2: when the board's answer carries title_clash, both CLIs say it once after the rule; without it
+   (control) they do not. */
+test('#10696 part 2: the title-day words are said after a saved rule (Mac and Windows); control: none without them', async () => {
+  const CLASH = { ...OK, words: 'every Friday at 9am', title_clash: 'The title says Monday, but it repeats on Fridays.' };
+  if (!SKIP_POSIX_SHELL) {
+    await withBoard(() => [200, CLASH], async (env) => {
+      const r = await runCli(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], env);
+      assert.equal(r.code, 0, r.stderr);
+      assert.match(r.stdout, /now repeats every Friday at 9am\.[^\n]*\n[^\n]*Check the day: The title says Monday, but it repeats on Fridays\./);
+    });
+    await withBoard(() => [200, OK], async (env) => {
+      const r = await runCli(['task', 'repeat', 'p1', '3', 'daily', '--at', '09:00'], env);
+      assert.doesNotMatch(r.stdout, /Check the day/, 'control');
+    });
+  }
+  let w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(CLASH) }));
+  assert.equal(w.code, 0, w.err);
+  assert.match(w.out, /Check the day: The title says Monday, but it repeats on Fridays\./);
+  w = await runWin(['task', 'repeat', 'p1', '3', 'daily', '--at', '09:00'], () => ({ body: JSON.stringify(OK) }));
+  assert.doesNotMatch(w.out, /Check the day/, 'control');
+});

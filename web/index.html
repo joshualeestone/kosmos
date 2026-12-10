@@ -78275,6 +78275,8 @@ function tskRepeatSentence(t, now) {
   const down = missed && t.repeatMissedDown === true && t.state === 'decision'
     ? ' Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run.' : '';
   let s = missed + down + (missed ? ' ' : '') + 'Repeats ' + words + '.';
+  // kosmos#10696 part 2: the board's words when the title names a weekday the rule never runs on.
+  if (typeof t.repeatTitleClash === 'string' && t.repeatTitleClash) s += ' ' + t.repeatTitleClash;
   if (t.lastRunAt) {
     const ago = agoWords(now - Date.parse(t.lastRunAt));
     const who = t.lastRunByPerson === true ? 'you' : t.lastRunBy ? tskAgentName(t.lastRunBy) : '';   // review 5: a flag, never the name 'operator'

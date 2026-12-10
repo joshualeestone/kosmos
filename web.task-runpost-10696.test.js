@@ -26,3 +26,14 @@ test('#10696: controls: no post says missed as before; a post with no missed run
   assert.equal(tskRepeatMissed(missed), 'Missed the run due today at 9:30am.');
   assert.equal(tskRepeatMissed({ ...post }), '', 'no missed run, no line');
 });
+
+/* kosmos#10696 part 2: the repeat line carries the board's title-day words, right after the rule. */
+const { tskRepeatSentence } = new Function('tskAgentName',
+  page.liftAll(SCRIPT, ['agoWords', 'tskRepeatMissed', 'tskToldSentence', 'tskRepeatSentence']) + '\nreturn { tskRepeatSentence };')((s) => s);
+
+test('#10696 part 2: the repeat line says the title-day words; control: without them it does not', () => {
+  const t = { repeatWords: 'every Friday at 9am' };
+  assert.equal(tskRepeatSentence({ ...t, repeatTitleClash: 'The title says Monday, but it repeats on Fridays.' }, Date.now()),
+    'Repeats every Friday at 9am. The title says Monday, but it repeats on Fridays. No run reported yet.');
+  assert.doesNotMatch(tskRepeatSentence(t, Date.now()), /title says/);
+});
