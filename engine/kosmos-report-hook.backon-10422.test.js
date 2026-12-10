@@ -178,12 +178,20 @@ test('kosmos#10627: an unreachable board marks "unreachable", a refusal "refused
   assert.equal(marked(refused), false, 'another session\'s prompt left the mark');
 });
 
-test('kosmos#10627: a 5xx answer is "refused" (a board that answered); a send that ran out of time after the proof too', async () => {
+test('kosmos#10627: a 5xx answer is "refused" (a board that answered); a send that timed out or was reset after the proof too', async () => {
   const body = (dir) => fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.reportoff'))), 'utf8');
   const FAILING = async (u) => (String(u).includes('/api/report') ? reply('', 503) : reply('', 204));
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
   await run('SessionStart', dir, FAILING, 'startup', 'sess-503');
   assert.equal(body(dir), 'sess-503\nrefused');
+  // A send that timed out, or was reset, after the proof passed: a board was there.
+  const ABORTED = async (u) => { if (String(u).includes('/api/report')) throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }); return reply('', 204); };
+  const RESET = async (u) => { if (String(u).includes('/api/report')) throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }); return reply('', 204); };
+  for (const [fetchImpl, sid] of [[ABORTED, 'sess-aborted'], [RESET, 'sess-reset']]) {
+    const d = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+    await run('SessionStart', d, fetchImpl, 'startup', sid);
+    assert.equal(body(d), sid + '\nrefused');
+  }
 });
 
 /* kosmos#10627, through the real proof path: at a restart the board proof runs first and finds nothing listening, so
