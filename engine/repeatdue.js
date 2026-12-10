@@ -63,10 +63,13 @@ function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
 
 /* The tasks whose holder is owed a line now: open, repeating, due, not on hold, in a live project, with a latest due
    slot newer than the last one told. Pure: `projects` as projects.readAll() gives them. */
-function owed(projects, now = Date.now()) {
+function owed(projects, now = Date.now(), rows = undefined) {
   const tasks = require('./tasks');
   const P = require('./projects');
   const out = [];
+  /* kosmos#10696 part 1: the room's posts, read once and only when a run is owed (`rows` given by a test). */
+  let room = Array.isArray(rows) ? rows : null;
+  const roomOf = () => { if (!room) room = taskrepeat.roomRows(); return room; };
   for (const p of Array.isArray(projects) ? projects : []) {
     if (!p || p.archived === true || P.isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
@@ -92,11 +95,13 @@ function owed(projects, now = Date.now()) {
         .filter((who) => who !== t.repeatReviewer || !missedTellTakes(t, at));
       if (!holders.length) continue;
       const by = taskrepeat.recordBy(t.repeat, at, now);
+      const post = taskrepeat.runPostFor(t, p.id, at, roomOf(), now);   // kosmos#10696 part 1
       out.push({
         projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
         slot: at, earlier: missed.count > 1 || missed.more === true, words: taskrepeat.whenWords(at, now), byWords: by !== null ? taskrepeat.whenWords(by, now) : '',
         holders, everyHolder, members: Array.isArray(p.agents) ? p.agents.slice() : [],
         quiet: t.repeatDueQuiet || null, lastRunAt: t.lastRunAt || null, repeatSetAt: t.repeatSetAt || null,
+        ...(post ? { post } : {}),
       });
     }
   }
@@ -104,8 +109,15 @@ function owed(projects, now = Date.now()) {
 }
 
 /* The line a holder is sent: the task, the run that is due, and how to record it. */
-function tellText(item) {
+function tellText(item, now = Date.now()) {
   const id = /^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>';
+  /* kosmos#10696 part 1: a post of a holder's inside the run's window may have been the run: ask before saying it was
+     not done, and offer the one command that records it. */
+  if (item.post) {
+    return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '": '
+      + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now)
+      + ' If it was, record it with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '"; if not, run it now and record it the same way.';
+  }
   return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", is due: '
     + 'its run ' + plain(item.words, 60) + (item.earlier ? ' and earlier ones have' : ' has') + ' not been reported. Run it now'
     + (item.byWords ? ' (record it before ' + plain(item.byWords, 60) + ', ahead of the next one; if it is still going then, stop it, record it as it stands with what stopped it, and start the next)' : '')
@@ -203,7 +215,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, tellText(item, now), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};

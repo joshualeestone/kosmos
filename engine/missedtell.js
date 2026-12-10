@@ -31,9 +31,12 @@ function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
 
 /* The tasks whose reviewer is owed a line now: open, repeating, reviewed, with a missed slot newer than the last one
    told and not before the reviewer was named. Pure: `projects` as projects.readAll() gives them. */
-function owed(projects, now = Date.now()) {
+function owed(projects, now = Date.now(), rows = undefined) {
   const tasks = require('./tasks');
   const out = [];
+  /* kosmos#10696 part 1: the room's posts, read once and only when a miss is owed (`rows` given by a test). */
+  let room = Array.isArray(rows) ? rows : null;
+  const roomOf = () => { if (!room) room = taskrepeat.roomRows(); return room; };
   for (const p of Array.isArray(projects) ? projects : []) {
     if (!p || p.archived === true || require('./projects').isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
@@ -60,6 +63,7 @@ function owed(projects, now = Date.now()) {
         swarmOff: t.repeatReviewer ? require('./projects').isSwarmOff(p, t.repeatReviewer) : false,
         owners: [...new Set(tasks.partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who))], members: Array.isArray(p.agents) ? p.agents.slice() : [],
         quiet: t.missQuiet || null, lastRunAt: t.lastRunAt || null, repeatSetAt: t.repeatSetAt || null, repeatReviewerSetAt: t.repeatReviewerSetAt || null,
+        ...(() => { const post = taskrepeat.runPostFor(t, p.id, missed.lastAt, roomOf(), now); return post ? { post } : {}; })(),   // kosmos#10696 part 1
       });
     }
   }
@@ -67,13 +71,15 @@ function owed(projects, now = Date.now()) {
 }
 
 /* The line an agent reviewer is sent. Names the task, the run, and its owner, so the reviewer can act without a lookup. */
-function tellText(item, nameOf = (s) => s) {
+function tellText(item, nameOf = (s) => s, now = Date.now()) {
   const self = (item.owners || []).includes(item.reviewer);   // review 5: the reviewer may run it too
   const owners = (item.owners || []).filter((s) => s !== item.reviewer).map((s) => plain(nameOf(s), 60)).filter(Boolean);
   const runs = item.count > 1 || item.more ? (item.more ? 'more than ' + item.count : item.count) + ' runs, the latest due ' + item.words : 'its run due ' + item.words;
   return 'Kosmos: task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", missed ' + runs + '. '
     + (self ? 'You run it and review its results' : 'You review its results') + (owners.length ? '; ' + owners.join(' and ') + (owners.length > 1 ? ' run it' : ' runs it') + (self ? ' too' : '') : '') + '. '
-    + 'Check whether it ran and tell the person if something is wrong.';
+    /* kosmos#10696 part 1: a holder's post inside the run's window may have been the run: ask, do not assert. */
+    + (item.post ? taskrepeat.runPostWords(item.post, now, (s) => nameOf(s)) + ' If it was, ask them to record it with kosmos task ran; if not, ' : '')
+    + (item.post ? 'check whether it ran and tell the person if something is wrong.' : 'Check whether it ran and tell the person if something is wrong.');
 }
 
 /* Is a run missed on a task whose reviewer is the person? Then it waits on the person (Needs Your Decision). Review 1:
@@ -255,7 +261,7 @@ function sweep(o) {
         seen.delete(item.reviewer);   // review 11: a line may now be in its pane; its idle starts again from the next sighting
         let state = null;
         let wait = false;
-        try { const r = o.deliver(item.reviewer, tellText(item, o.nameOf), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(item.reviewer, tellText(item, o.nameOf, now), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         /* Review 13, as the reply nudge (its review 13) and chat.js say: a throw may have arrived (the text may be in the
            pane), so it counts as unconfirmed, i.e. told, never typed again. */
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
