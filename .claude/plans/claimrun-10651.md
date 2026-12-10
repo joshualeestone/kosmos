@@ -56,3 +56,10 @@ PR CI: cli.exit-code-mapping-3628 refused cli.claim-many-10651's spawn site. The
 guard requires the `.code !== 'number'` form leading into a reject; copied from claimsay-9937 I had shortened its
 `got.code`. Restored `got.code`. Locally the guard and the file 16 of 16; the 34 test files that scan the tree
 (readdirSync or git ls-files) all pass from the repo root (68 and 249 tests). No behaviour changed.
+
+#### Iteration 4 (CI)
+Windows shard 2: tools/windows-tests.js calls a file whose every test skips on Windows a new red unless ALL_SKIP_OK
+lists it. cli.claim-many-10651 runs install/kosmos by its shebang, so it skips there, as cli.claim-6946 and
+cli.claimsay-9937 do; listed beside them with the same reason. The Windows arms are in
+tools.windows-kosmos-cli-claim-many-10651, which runs there. The 18 test files that read windows-tests.js: 230 tests,
+0 fail. No behaviour changed.
