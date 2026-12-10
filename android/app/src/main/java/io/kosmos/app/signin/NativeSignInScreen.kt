@@ -202,6 +202,14 @@ fun NativeSignInScreen(
         }
     }
 
+    // A request to Kosmos+ runs in SignInFlight's scope, which outlives this screen: a rotation while it is out does not
+    // drop its answer (a code the server spent, a session it issued). Whichever screen is showing when it lands takes
+    // it, once (iteration 2 review).
+    fun request(work: suspend () -> NativeSignIn.Outcome) = SignInFlight.app.run(work)
+    val landed by SignInFlight.app.landed.collectAsState()
+    LaunchedEffect(landed) { SignInFlight.app.take(landed)?.let { apply(it) } }
+    LaunchedEffect(Unit) { if (SignInFlight.app.pending) busy = true }
+
     fun startCooldown(status: Int, body: Map<String, Any?>?) {
         NativeSignIn.retryAfterSecs(status, body)?.let { cooldown = it }
     }
@@ -213,10 +221,10 @@ fun NativeSignInScreen(
         busy = true
         error = null
         notice = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.start(typed) }
             startCooldown(reply.status, reply.body)
-            apply(NativeSignIn.afterStart(reply.status, reply.body, typed, origin))
+            NativeSignIn.afterStart(reply.status, reply.body, typed, origin)
         }
     }
 
@@ -225,12 +233,12 @@ fun NativeSignInScreen(
         busy = true
         error = null
         notice = null   // so a second Sent again. is a new line TalkBack announces
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
             startCooldown(reply.status, reply.body)
             val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, (screen as? NativeSignIn.Screen.Code)?.company), origin)
             if (outcome.error == null && outcome.screen is NativeSignIn.Screen.Code) notice = "Sent again."
-            apply(outcome)
+            outcome
         }
     }
 
@@ -238,12 +246,12 @@ fun NativeSignInScreen(
         if (busy || cooldown > 0) return
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.setupEmail(at.email) }
             startCooldown(reply.status, reply.body)
             val outcome = NativeSignIn.afterStepsResend(reply.status, reply.body, at)
-            apply(outcome)
             if (outcome.error == null) notice = "Sent again."
+            outcome
         }
     }
 
@@ -253,10 +261,10 @@ fun NativeSignInScreen(
         if (!SignIn.looksLikeEmail(typed)) { error = NativeSignIn.notAnEmail; return }
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.setupEmail(typed) }
             startCooldown(reply.status, reply.body)
-            apply(NativeSignIn.afterSetupEmail(reply.status, reply.body, typed))
+            NativeSignIn.afterSetupEmail(reply.status, reply.body, typed)
         }
     }
 
@@ -265,9 +273,9 @@ fun NativeSignInScreen(
         val typed = SignIn.code(code) ?: run { error = NativeSignIn.codeNotSix; return }
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.verify(address, typed) }
-            apply(NativeSignIn.afterVerify(reply.status, reply.body, address))
+            NativeSignIn.afterVerify(reply.status, reply.body, address)
         }
     }
 
@@ -276,9 +284,9 @@ fun NativeSignInScreen(
         if (!agreed) { error = NativeSignIn.mustAgree; return }
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.verify(at.email, at.grant, terms = at.version) }
-            apply(NativeSignIn.afterTermsVerify(reply.status, reply.body, at))
+            NativeSignIn.afterTermsVerify(reply.status, reply.body, at)
         }
     }
 
@@ -300,9 +308,9 @@ fun NativeSignInScreen(
                 email = back.email
                 busy = true
                 error = null
-                scope.launch {
+                request {
                     val reply = withContext(Dispatchers.IO) { http.verify(back.email, back.grant) }
-                    apply(NativeSignIn.afterCompanyVerify(reply.status, reply.body, back.email, back.grant))
+                    NativeSignIn.afterCompanyVerify(reply.status, reply.body, back.email, back.grant)
                 }
             }
         }
@@ -316,7 +324,7 @@ fun NativeSignInScreen(
         val secret = password
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.review(typed, secret) }
             if (reply.status >= 0) {
                 val answer = SignIn.reviewAnswer(reply.status, reply.body)
@@ -325,7 +333,7 @@ fun NativeSignInScreen(
                 if (answer == SignIn.ReviewAnswer.Closed) { reviewDoor = false; reviewAsked = false }
                 if (answer !is SignIn.ReviewAnswer.Refused) password = ""
             }
-            apply(NativeSignIn.afterReview(reply.status, reply.body, typed))
+            NativeSignIn.afterReview(reply.status, reply.body, typed)
         }
     }
 
@@ -335,9 +343,9 @@ fun NativeSignInScreen(
         val typed = SignIn.code(code) ?: run { error = NativeSignIn.codeNotSix; return }
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.second(at.challenge, typed) }
-            apply(NativeSignIn.afterSecond(reply.status, reply.body, at))
+            NativeSignIn.afterSecond(reply.status, reply.body, at)
         }
     }
 
@@ -345,10 +353,10 @@ fun NativeSignInScreen(
         if (busy) return
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.enrol(at.token) }
             code = ""
-            apply(NativeSignIn.afterEnrol(reply.status, reply.body, at))
+            NativeSignIn.afterEnrol(reply.status, reply.body, at)
         }
     }
 
@@ -358,10 +366,10 @@ fun NativeSignInScreen(
         val number = phone
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.enrol(at.token, phone = number) }
             code = ""
-            apply(NativeSignIn.afterTextEnrol(reply.status, reply.body, at))
+            NativeSignIn.afterTextEnrol(reply.status, reply.body, at)
         }
     }
 
@@ -375,9 +383,9 @@ fun NativeSignInScreen(
         val typed = SignIn.code(code) ?: run { error = NativeSignIn.codeNotSix; return }
         busy = true
         error = null
-        scope.launch {
+        request {
             val reply = withContext(Dispatchers.IO) { http.confirm(token, typed) }
-            apply(NativeSignIn.afterConfirm(reply.status, reply.body, at, email.trim()))
+            NativeSignIn.afterConfirm(reply.status, reply.body, at, email.trim())
         }
     }
 

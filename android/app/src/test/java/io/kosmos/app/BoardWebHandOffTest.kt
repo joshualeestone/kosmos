@@ -65,6 +65,14 @@ class BoardWebHandOffTest {
         assertFalse("never our activity without a tap", started?.component?.className == BoardWebViewClient.OPEN_ADDRESS_ACTIVITY)
     }
 
+    @Test fun aFrameLoadsOnlyHttpsOrBlank() {
+        assertFalse("https frame loads", client.shouldOverrideUrlLoading(web, request("https://example.com/x", main = false)))
+        assertFalse("about:blank loads", client.shouldOverrideUrlLoading(web, request("about:blank", main = false)))
+        assertTrue("http frame refused", client.shouldOverrideUrlLoading(web, request("http://example.com/x", main = false)))
+        assertTrue("intent frame refused", client.shouldOverrideUrlLoading(web, request(ours, main = false)))
+        assertNull("and a refused frame opens nothing", next())
+    }
+
     @Test fun theCoordinatorLoadsInTheApp() {
         assertFalse("in app", client.shouldOverrideUrlLoading(web, request("https://login.kosmosplus.com/?tab=agents")))
         assertNull(next())

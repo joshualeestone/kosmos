@@ -110,4 +110,13 @@ class ShellLoadLogicTest {
         assertTrue("Retry asks retryAction", src.contains("ShellLoad.retryAction(null, w.url, boardUrl)"))
         assertTrue("and loads what it says", src.contains("is ShellLoad.RetryAction.Load -> w.loadUrl(a.url)"))
     }
+
+    /** Iteration 2 review: Back on a board page goes back in its history, and the WebView is destroyed when it leaves. */
+    @Test fun backGoesBackAPageAndTheWebViewIsDestroyedOnRelease() {
+        val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
+        assertTrue("Back follows the history", src.contains("BackHandler(enabled = !nativeShown && boardCanGoBack") &&
+            src.contains("webView?.goBack()"))
+        assertTrue("the history is re-read", src.contains("onHistory = { boardCanGoBack = webView?.canGoBack() == true }"))
+        assertTrue("released WebViews are destroyed", src.contains("onRelease = { w ->") && src.contains("w.destroy()"))
+    }
 }

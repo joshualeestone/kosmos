@@ -63,7 +63,7 @@ class KeystoreSessionStore(context: Context) : SessionStore {
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
         // commit, not apply: a process ended right after a sign-in must not lose it (as PushTapProof).
-        prefs.edit().putString(KEY_TOKEN, SignIn.base64url(iv + ciphertext)).commit()
+        check(prefs.edit().putString(KEY_TOKEN, SignIn.base64url(iv + ciphertext)).commit()) { "the session could not be written" }
     }
 
     override fun clear() {

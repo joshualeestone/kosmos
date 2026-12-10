@@ -11,8 +11,9 @@
 # left to a human. So this is a second, visible signal the create-pr CI-watch already
 # honors, not a gate.
 #
-# WHAT GREEN CERTIFIES: the TWA skeleton still configures and assembles a debug APK
-# under a clean JDK-21 toolchain. It does NOT certify a signed release (that is the
+# WHAT GREEN CERTIFIES: the app (the native shell since #8046; the TWA before it) still
+# configures, assembles a debug APK and passes its JVM unit tests under a clean JDK-21
+# toolchain. It does NOT certify a signed release (that is the
 # conditional release STEP below -- one step in this single build job, inert until
 # signing secrets exist), the Play listing, or behavior on a device.
 #
@@ -162,7 +163,8 @@ jobs:
           dir=app/build/test-results/testDebugUnitTest
           for suite in AddressChoiceTest OpenAddressActivityTest KosmosLauncherActivityTest BrowserWarmupTest IconResourceTest \
             TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest \
-            chat.ChatTableLinksTest; do
+            chat.ChatTableLinksTest BoardWebHandOffTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
+            SignInThemeTest ChatReactActionsTest chat.ChatPollersTest signin.SignInFlightTest; do
             test -f "$dir/TEST-io.kosmos.app.$suite.xml" || { echo "no $suite report in $dir: the suite did not run"; exit 1; }
           done
           for r in "$dir"/TEST-*.xml; do

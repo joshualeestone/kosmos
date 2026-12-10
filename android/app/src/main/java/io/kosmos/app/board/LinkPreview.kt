@@ -47,7 +47,7 @@ object LinkPreview {
         }
         val title = words("title", 300)
         val description = words("description", 500)
-        val image = (o["image"] as? String)?.takeIf { it.startsWith(imagePrefix) && ChatFiles.isBoardPath(it) }
+        val image = (o["image"] as? String)?.takeIf { isImagePath(it) }
         if (title == null && description == null && image == null) return null
         return Preview(url = s, site = words("site", 120) ?: host, title = title ?: s, description = description, image = image)
     }
@@ -114,16 +114,25 @@ object LinkPreview {
     /** The picture's request: a GET through the chat's or room's own session, only for the unfurl route on an https Mac
      *  (ChatFiles.attachmentRequest's rules for the session cookie). Null also with no session yet, which is worth asking
      *  again later ([noSessionYet]); the other nulls never change. */
+    /** The Mac's picture route with one address after it, as server.js writes it (encodeURIComponent, which leaves
+     *  only letters, digits, %, and - _ . ! ~ * ' ( ) as they are). ".." is allowed there: a dot pair inside the
+     *  encoded address (photo..large.jpg) is part of a query, which no path resolution touches (iteration 2 review). */
+    fun isImagePath(path: String): Boolean {
+        if (!path.startsWith(imagePrefix)) return false
+        val v = path.removePrefix(imagePrefix)
+        return v.isNotEmpty() && v.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "%-_.!~*'()" }
+    }
+
     fun imageRequest(mac: String, path: String, cookie: String?): BoardRequest? {
         if (!mac.lowercase(Locale.ROOT).startsWith("https://")) return null
-        if (!path.startsWith(imagePrefix) || !ChatFiles.isBoardPath(path)) return null
+        if (!isImagePath(path)) return null
         return Board.macRequest(mac, "GET", path.removePrefix("/"), cookie, accept = "image/*")
     }
 
     /** Whether a null [imageRequest] was only for want of a session (a cookie not read yet): asked again later, as the
      *  iPhone asks again when its request cannot be made. */
     fun noSessionYet(mac: String, path: String, cookie: String?): Boolean =
-        cookie.isNullOrEmpty() && mac.lowercase(Locale.ROOT).startsWith("https://") && path.startsWith(imagePrefix) && ChatFiles.isBoardPath(path)
+        cookie.isNullOrEmpty() && mac.lowercase(Locale.ROOT).startsWith("https://") && isImagePath(path)
 
     /** The longest side a picture is decoded at (the card's width at a phone's highest density). */
     const val pictureMaxSidePx = 900

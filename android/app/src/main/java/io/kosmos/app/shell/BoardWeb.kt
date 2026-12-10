@@ -44,14 +44,26 @@ class BoardWebViewClient(
     /** A main-frame load that did not get a 2xx page (an HTTP error, or no answer): its address. kosmos#8046 text
      *  size, Liu Kang's review of #10041: such a page (the relay's offline page) is not remembered as px. */
     private val onMainFrameNotOk: (String) -> Unit = {},
+    /** The page's history changed (a load, a pushState, a back): the host re-reads canGoBack for the Back key. */
+    private val onHistory: () -> Unit = {},
 ) : WebViewClient() {
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        onHistory()
+    }
 
     /** The main-frame load in progress failed (onReceivedError), until the next one starts. */
     private var mainFrameFailed = false
 
+    /** The main-frame address loading now, so a certificate error ([onReceivedSslError], which says no frame) is
+     *  told apart from one in a picture or a frame. */
+    private var mainFrameUrl: String? = null
+
     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
         mainFrameFailed = false
+        mainFrameUrl = url
         onMainFrameStarted(url) // kosmos#8046 text size: the zoom for this page's origin
     }
 
@@ -60,15 +72,16 @@ class BoardWebViewClient(
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
-        view.evaluateJavascript(SignInTheme.script, null)
+        // Only on the coordinator's own pages: a Mac-hosted page carrying the same id is never re-skinned.
+        if (SignInTheme.appliesTo(url, coordinatorOrigin)) view.evaluateJavascript(SignInTheme.script, null)
         onPageUrl(url, mainFrameFailed)
         onMainFrameFinished()
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        // Subframe navigations do not come here as main-frame links; leave them to the WebView (ShellLink.allowsSubframe
-        // governs them through the chrome client in a later increment).
-        if (!request.isForMainFrame) return false
+        // A frame inside the page: https and about:blank / about:srcdoc only (ShellLink.allowsSubframe), so a frame
+        // cannot do what the main frame may not. Refused ones are swallowed.
+        if (!request.isForMainFrame) return !ShellLink.allowsSubframe(request.url.toString())
         val url = request.url.toString()
         // kosmos#8046 hand-off: a tap on the sign-in page's "Open my Kosmos" link opens OpenAddressActivity, and nothing else.
         if (request.hasGesture() && !request.isRedirect && ShellLink.handOffPackage(url) != null) {
@@ -84,6 +97,18 @@ class BoardWebViewClient(
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
         super.onReceivedHttpError(view, request, errorResponse)
         if (request.isForMainFrame) onMainFrameNotOk(request.url.toString())
+    }
+
+    /** A certificate the WebView refuses: never proceeded past (the default cancels), and when it is the page being
+     *  loaded, the failure pane says so instead of a blank page under a spinner (iteration 2 review). */
+    override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+        handler.cancel()
+        val url = error.url ?: return
+        if (url != mainFrameUrl) return
+        mainFrameFailed = true
+        onMainFrameNotOk(url)
+        val host = runCatching { Uri.parse(url).host }.getOrNull()
+        onLoadFailure(ShellLoad.classify(isOnline(), WebViewClient.ERROR_FAILED_SSL_HANDSHAKE, host, coordinatorHost), host)
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

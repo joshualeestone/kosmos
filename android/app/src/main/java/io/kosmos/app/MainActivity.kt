@@ -188,7 +188,10 @@ fun BoardApp(pushTap: PushTap? = null) {
                 ChatPollers.clear()
                 ChatDrafts.clear()
                 ChatFileStore.forgetAll(context)   // kosmos#8046 slice E1: and no file kept from it (deleted off the main thread)
+                // Not kept (the Keystore or the write refused): signed in for this launch only, and the next launch asks
+                // again, as the iPhone does when its keychain refuses. Said in the log, never with the token.
                 runCatching { KeystoreSessionStore(context).save(t) }
+                    .onFailure { android.util.Log.w("Kosmos", "the session could not be kept: ${it.javaClass.simpleName}") }
                 token = t
             },
             onWeb = { skipNative = true },
@@ -217,6 +220,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val firstTap = remember { pushTap?.seq }
 
     var webView by remember { mutableStateOf<WebView?>(null) }
+    // Whether the board WebView has a page to go back to (BoardWebViewClient.onHistory), for the Back key.
+    var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
     var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
@@ -422,6 +427,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                                 },
                                 onMainFrameStarted = { url -> pressHold = PressHold.started(pressHold); textSizeScript?.started(url, currentTextSize) },
                                 onMainFrameNotOk = { url -> textSizeScript?.mainFrameNotOk(url) },
+                                onHistory = { boardCanGoBack = webView?.canGoBack() == true },
                             )
                             webChromeClient = chromeClient
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
@@ -441,7 +447,22 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                     // adjustResize, which ChatScreen.KeyboardLeftToTheChat reads as the original and puts back when the
                     // chat closes (EdgeToEdgeGuardTest pins the declaration).
                     update = { it.visibility = if (nativeShown) View.INVISIBLE else View.VISIBLE },
+                    // A recreation (rotation) or a sign-out ends this WebView: its renderer and scripts go with it rather
+                    // than waiting for a collection (iteration 2 review).
+                    onRelease = { w ->
+                        if (webView === w) webView = null
+                        w.stopLoading()
+                        w.webViewClient = android.webkit.WebViewClient()
+                        w.webChromeClient = null
+                        w.destroy()
+                    },
                 )
+                // Back on a board page goes back a page, as a browser does, while there is one to go back to; with none
+                // it leaves the app as before. The native screens' own Back (AgentsHost, RoomsHost, composed below)
+                // comes first whenever they cover the board.
+                androidx.activity.compose.BackHandler(enabled = !nativeShown && boardCanGoBack && tabState.load.failure == null) {
+                    webView?.goBack()
+                }
 
                 if (!nativeShown && tabState.load.loading && tabState.load.failure == null) {
                     AndroidView(modifier = Modifier.align(Alignment.Center), factory = { ctx -> SweepDots(ctx) })
