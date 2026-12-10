@@ -148,3 +148,21 @@ test('kosmos#10649 Windows: readPipedMessage passes the waiting line, and main h
   assert.match(src, /ctx\.readStdin\(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES,\s*\(\) => ctx\.err\('Waiting for the message text on stdin/);
   assert.match(src, /readStdin: o\.readStdin \|\| \(\(quietMs, maxBytes, onWaiting\) => readStandardInput\(undefined, quietMs, maxBytes, onWaiting\)\)/);
 });
+
+test('kosmos#10649 review 1: a bundled node that cannot run falls back to the old read, and the message is not lost', { skip: SKIP }, async () => {
+  const h = makeHome();
+  const node = path.join(h.home, 'runtime', 'bin', 'node');
+  fs.rmSync(node);
+  fs.writeFileSync(node, '#!/bin/sh\nexit 126\n', { mode: 0o755 });
+  const r = await run(CLI, ['post', '--stdin', 'someproject'], h, 'a whole message\n');
+  assert.doesNotMatch(r.both, /could not be read/, r.both);
+  assert.match(r.both, /Kosmos is not running/, 'it reached the send: ' + r.both);
+});
+
+test('kosmos#10649 review 1: notice (fed by jobs) has no waiting line and no limit, so a slow job is never cut', { skip: SKIP }, async () => {
+  const r = await run(cliWithEmptyLimit(2), ['notice', '--from', 'diskjob', '--stdin', 'someproject'], makeHome(), { late: 'disk alarm\n', after: 4000 });
+  assert.doesNotMatch(r.err, HINT, r.both);
+  assert.doesNotMatch(r.both, /Nothing was written: nothing arrived on stdin/, r.both);
+  assert.ok(r.ms >= 3500, 'it waited for the job (' + r.ms + ' ms)');
+  assert.doesNotMatch(r.both, /could not be read/, r.both);
+});
