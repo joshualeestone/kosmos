@@ -308,9 +308,18 @@ KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sh
 kp=$!
 for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
 [ -e "$AFILE" ] && pass "announce: live while the gates run" || bad "announce: not live while the gates run"
-kill -TERM "$kp" 2>/dev/null; sleep 0.5; kill -TERM "$(cat "$STUB_ANN.pid")" 2>/dev/null; { wait "$kp"; } 2>/dev/null
+{ kill -TERM "$kp"; sleep 0.5; kill -TERM "$(cat "$STUB_ANN.pid")"; wait "$kp"; } 2>/dev/null   # quiet: no job notice
 [ ! -e "$AFILE" ] && pass "announce: a TERM during the gates ends it (EXIT trap)" || bad "announce: left live after a TERM: $(cat "$T/killed.out")"
 rm -f "$STUB_ANN.pid"
+# Review 2: a run killed with -9 during the gates leaves the announcement and its own marker; the rerun ends it.
+newsite ann-k9; export STUB_MODE=pass
+KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/k9.out" 2>&1 &
+kp=$!
+for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
+{ kill -KILL "$kp"; kill -TERM "$(cat "$STUB_ANN.pid")"; wait "$kp"; } 2>/dev/null; rm -f "$STUB_ANN.pid"
+[ -e "$AFILE" ] && [ -e "$HOME/.cache/kosmos-promote-run/announced-$V" ] && pass "announce: a kill -9 leaves the announcement and this script's marker" || bad "announce k9: nothing left to recover (file $( [ -e "$AFILE" ] && echo live || echo gone))"
+go
+[ "$rc" = 0 ] && has "$out" "was left by an earlier run of this script; this run ends it" && [ ! -e "$AFILE" ] && [ ! -e "$HOME/.cache/kosmos-promote-run/announced-$V" ] && pass "announce: the rerun recognises its own leftover and ends it" || bad "announce k9 rerun: rc $rc, file $( [ -e "$AFILE" ] && echo left || echo gone): $out"
 
 [ "$fail" = 0 ] && echo "test-promote-run-10350: all passed" || echo "test-promote-run-10350: FAILED"
 exit "$fail"
