@@ -166,7 +166,7 @@ for (const [name, run, skip] of CLIS) {
     assert.doesNotMatch(first.out, /Recorded before it|not marked built/);
   });
 
-  test(name + ': a refused built mark keeps the recorded checks and says how to mark it with a note', { skip }, async () => {
+  test(name + ': a refused built mark keeps the recorded checks and passes on the board\'s reason as the only instruction', { skip }, async () => {
     const r = await run([...THREE, '--built'], { refuseBuilt: true });
     assert.notEqual(r.code, 0, r.out);
     assert.equal(r.posts.length, 4);

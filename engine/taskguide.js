@@ -37,8 +37,10 @@ function guideText() {
   // kosmos#10650 (agent feedback): several checks, and the built mark, in one command.
   '**Reporting several checks at once, and marking it built:**',
   '`kosmos task check <project-id> <task-number> 1 met "<how>" 2 met "<how>" --built`.',
-  'The whole line is checked before anything is sent, and each check is recorded just as a',
-  'one-check command records it. `--built` (last) then marks the task built; while a check is not',
+  'The line\'s words are checked before anything is sent, and each check is recorded just as a',
+  'one-check command records it. If Kosmos refuses one (a check the task does not have), the line',
+  'stops there: the checks before it stay recorded, and running the line again is safe.',
+  '`--built` (last) then marks the task built; while a check is not',
   'met, or not reported yet, Kosmos refuses the mark and says what to do instead.',
   '',
   '**Moving part of an unmet check to another task** (`kosmos task check ... unmet`):',
