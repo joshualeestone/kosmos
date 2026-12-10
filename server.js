@@ -1854,7 +1854,7 @@ async function instructionRereadPass() {
       communityStopped: () => require('./engine/communityblock').policyStopped(),
       recordSent: (session, at) => ir.recordSent(session, at),
       stoodDown: (session) => require('./engine/replynudge').stoodDown(session, projects.readAll()),   // the person's pause, as the other lines
-      deliver: require('./engine/nudgedigest').wrap((session, line, r) => chat.deliverAutomaticAsync(session, line, r, undefined, undefined)),   // kosmos#10642
+      deliver: (session, line, r) => chat.deliverAutomaticAsync(session, line, r, undefined, undefined),
       DELIVERY: chat.DELIVERY,
       // kosmos#7149: the changed lines since the agent last read its file, named in the line; the copy moves on when it lands.
       prepareChanges: (session) => ir.prepareChanges(session),
@@ -1880,25 +1880,44 @@ function instructionRereadOwe(session) {
 }
 const INSTRUCTION_REREAD_MS = 5 * 60 * 1000;
 /* kosmos#10642: the low-priority nudges held for the digest (engine/nudgedigest.js). One digest turn per agent once its
-   oldest held line is an hour old, at an idle moment with its pane not busy; the same gates as the senders it replaces. */
+   oldest held line is an hour old and it has been idle and not busy for ten minutes. `wanted` reads, at typing time, the
+   switches every sender reads when it types (review 1): live execution and the Prompter's nudge switch, the Prompter, the
+   community switch and policy, the agent in the community, a paused or stood-down project; and a post prompt is dropped
+   once the agent has posted since it was held. */
+const NUDGE_DIGEST_IDLE = new Map();
 let nudgeDigestRunning = false;
 async function nudgeDigestPass() {
   if (nudgeDigestRunning) return;
   nudgeDigestRunning = true;
   try {
     const nd = require('./engine/nudgedigest');
-    if (!Object.keys(nd.read()).length) return;
+    if (!Object.keys(nd.read()).length) { NUDGE_DIGEST_IDLE.clear(); return; }
     const an = require('./engine/agentnudge');
+    const cb = require('./engine/communityblock');
     let roster;
     const rosterNow = () => { if (roster === undefined) { roster = []; try { const r = safeRoster(); if (Array.isArray(r)) roster = r; } catch { /* none */ } } return roster; };
-    await nd.passOnce({
+    let posts;
+    const postedSince = (session, at) => {
+      if (posts === undefined) { try { posts = require('./engine/communitystore').postTimesAll(); } catch { posts = null; } }
+      if (posts === null) return true;   // unreadable: never ask for a post that may already be made
+      return (posts.get(String(session).trim().toLowerCase()) || []).some((t) => Date.parse(t) >= at);
+    };
+    const done = await nd.passOnce({
       roster: rosterNow,
       isIdle: (c) => an.nudgeableCard(c),
       busy: (s) => chat.paneBusyVerdict(s, rosterNow()) !== null,   // null: no other message is being placed
-      allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env),
+      allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
+      wanted: (s, item) => communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
+        && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
+        && (item.kind === 'replies' || !postedSince(s, item.at)),
       deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
+      idleSince: NUDGE_DIGEST_IDLE,
       now: Date.now(),
     });
+    for (const d of done) {
+      if (d.act === 'sent') process.stderr.write(`nudge digest: ${d.session}: ${d.n} held lines sent as one\n`);
+      else if (d.act === 'expired' || d.act === 'withdrawn' || d.act === 'gave-up') process.stderr.write(`nudge digest: ${d.session}: ${d.act} ${d.kinds.join(', ')}\n`);
+    }
   } catch { /* the next pass tries again */ } finally { nudgeDigestRunning = false; }
 }
 /* kosmos#5304: every agent whose `section` block a sweep rewrote (its verdict says changed) owes a re-read. Never throws. */
