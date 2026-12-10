@@ -272,7 +272,8 @@ if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
   exit 0
 fi
 # kosmos#10628: `queued-heavy.sh --where "<label>"`: one line per live run with that label, waiting (with how many are
-# ahead of it) or running, plus a line naming a live announcement. Read only. Exit 0 one or more found, 1 none, 2 usage.
+# ahead of it) or running, plus a line naming a live announcement. Changes nothing of its own (like every reader, it removes markers whose run is
+# gone). Exit 0 one or more found, 1 none, 2 usage.
 if [ "${1:-}" = --where ]; then
   _qw="${2:-}"; { [ -n "$_qw" ] && [ "$#" = 2 ]; } || { echo "usage: queued-heavy.sh --where \"<label>\"" >&2; exit 2; }
   # Review 2: asked from inside the announced run, the inherited label would make every waiter read "0 ahead".
@@ -1023,6 +1024,12 @@ _qh_go_beside() { _qh_slot_take || return 1; QH_BESIDE=1; return 0; }
 # What holds a beside run back (printed), or 1 when nothing does.
 _qh_beside_blocker() {
   if _qh_cut_holds; then echo "a release cut holds the machine"; return 0; fi
+  # kosmos#10628 review 3: a capped run must not go beside an announced promote or cut either; it waits past its cap,
+  # in its place, as it does behind a cut's claim. The announced run's own steps and the claim holder are not held.
+  if command -v kosmos_refuse_if_release_announced >/dev/null 2>&1 \
+    && ! kosmos_refuse_if_release_announced "this run" 2>/dev/null; then
+    echo "a promote or cut is announced on this machine"; return 0
+  fi
   if _qh_slot_held; then echo "another run is already beside the holder"; return 0; fi
   return 1
 }
