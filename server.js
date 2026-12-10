@@ -27169,8 +27169,10 @@ const server = http.createServer(async (req, res) => {
        file stays listed whoever's part is open. The Tasks view and the person's board-token read are unchanged. No
        membership check for one project: the group and mark say only whether the reader's OWN open part is covered, so an
        agent on no part of a task reads it as before, and nothing about another agent is said. */
-    const readerCaller = mineCaller || listCaller || (projectScope && !forTasksView && (listOrder || quietRaw !== null || !listOnly)
-      && req.headers['x-kosmos-agent-token'] ? agentTokenCaller(req) : null);
+    /* A token beside the board token that names nobody (an older key-only token whose key another name holds) reads the
+       person's view here, as before, rather than being refused: unlike --all, nothing beyond this one project is read. */
+    const projectRead = Boolean(projectScope && !forTasksView && (listOrder || quietRaw !== null || !listOnly) && req.headers['x-kosmos-agent-token']);
+    const readerCaller = mineCaller || listCaller || (projectRead ? agentTokenCaller(req) : null);
     const readerWho = readerCaller ? (n) => heldByCaller(n, readerCaller) : null;
     /* kosmos#9177: a row that carries a mark which does not cover the caller (another holder's, while the caller's own
        part is open) says so, so the list does not print it as waiting on a review (engine/tasklist.js waitsWords). Not a
