@@ -27,9 +27,10 @@ const TOKEN = 'cd'.repeat(32);
 function answer(route, body, o) {
   if (route.endsWith('/check')) {
     if (o.refuseChecks.includes(body && body.check)) return [400, { error: 'there is no check ' + body.check + ' on task 3.' }];
+    const same = o.unchangedCheck !== null && body && body.check === o.unchangedCheck;
     const rs = [null, null, null];
     if (body && body.check >= 1 && body.check <= 3) rs[body.check - 1] = { met: body.met, how: body.how, by: 'a', ...(body.movedTo !== undefined ? { movedTo: body.movedTo } : {}) };
-    return [200, { task: { number: 3, sentence: 'x', who: null, doneWhen: ['a', 'b', 'c'], doneWhenResults: rs } }];
+    return [200, { task: { number: 3, sentence: 'x', who: null, doneWhen: ['a', 'b', 'c'], doneWhenResults: rs }, ...(same ? { changed: false } : {}) }];
   }
   if (route.endsWith('/built')) {
     if (o.refuseBuilt) return [400, { error: 'say in the note how each check went: 1 of 3 is not reported met' }];
@@ -55,7 +56,7 @@ function makeHome() {
 
 /* install/kosmos against a stub board; returns its exit code, its words and the POSTs the board saw, in order. */
 function sh(args, o = {}) {
-  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt), dropCheck: o.dropCheck || null };
+  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt), dropCheck: o.dropCheck || null, unchangedCheck: o.unchangedCheck || null, dropBuilt: Boolean(o.dropBuilt) };
   const home = makeHome();
   const posts = [];
   const server = http.createServer((req, res) => {
@@ -67,6 +68,7 @@ function sh(args, o = {}) {
         let body; try { body = JSON.parse(raw); } catch { body = { unparseable: raw }; }
         posts.push({ route, body });
         if (opts.dropCheck !== null && route.endsWith('/check') && body.check === opts.dropCheck) { req.socket.destroy(); return; }
+        if (opts.dropBuilt && route.endsWith('/built')) { req.socket.destroy(); return; }
         const [status, json] = answer(route, body, opts);
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(json));
@@ -91,7 +93,7 @@ function sh(args, o = {}) {
 
 /* The Windows CLI with an injected fetch; the same return shape. */
 async function win(args, o = {}) {
-  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt), dropCheck: o.dropCheck || null };
+  const opts = { refuseChecks: o.refuseChecks || [], refuseBuilt: Boolean(o.refuseBuilt), dropCheck: o.dropCheck || null, unchangedCheck: o.unchangedCheck || null, dropBuilt: Boolean(o.dropBuilt) };
   const posts = []; const out = [];
   const code = await wincli.main(['task', 'check', ...args], {
     env: { KOSMOS_AGENT_TOKEN: TOKEN },
@@ -103,6 +105,7 @@ async function win(args, o = {}) {
       const body = init.body ? JSON.parse(init.body) : null;
       posts.push({ route, body });
       if (opts.dropCheck !== null && route.endsWith('/check') && body && body.check === opts.dropCheck) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      if (opts.dropBuilt && route.endsWith('/built')) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
       const [status, json] = answer(route, body, opts);
       return { status, text: async () => JSON.stringify(json) };
     },
@@ -181,6 +184,23 @@ for (const [name, run, skip] of CLIS) {
     assert.match(r.out, /Recorded before it: check 1\. Not sent: check 3\. Task 3 was not marked built\./);
   });
 
+  test(name + ': a check already reported in those words goes on to the next, and to the mark', { skip }, async () => {
+    const r = await run([...THREE, '--built'], { unchangedCheck: 2 });
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.posts.map((p) => p.route), [ROUTE + '/check', ROUTE + '/check', ROUTE + '/check', ROUTE + '/built']);
+    assert.match(r.out, /Check 2 on task 3 was already reported met, in those words\./);
+    assert.match(r.out, /Marked task 3 on p10650 built/);
+  });
+
+  test(name + ': a mark that gets no answer keeps the recorded checks', { skip }, async () => {
+    const r = await run([...THREE, '--built'], { dropBuilt: true });
+    assert.notEqual(r.code, 0, r.out);
+    assert.equal(r.posts.length, 4);
+    assert.equal((r.out.match(/Reported check [123] on task 3/g) || []).length, 3, r.out);
+    assert.match(r.out, /The checks above are recorded\./);
+    assert.doesNotMatch(r.out, /Marked task 3/);
+  });
+
   test(name + ': one check with --built, refused, says the task was not marked built and sends no mark', { skip }, async () => {
     const r = await run(['p10650', '3', '2', 'met', 'ok', '--built'], { refuseChecks: [2] });
     assert.equal(r.code, 1, r.out);
@@ -209,6 +229,7 @@ for (const [name, run, skip] of CLIS) {
       [['p10650', '3', '1', 'met', 'a', '2', 'maybe', 'b'], /Say met or unmet for the check/],
       [['p10650', '3', '1', 'met', 'a', '2', 'met'], /Usage: kosmos task check/],
       [['p10650', '3', '1', 'met', 'a', '2', 'met', 'b', '--moved-to', '9'], /Only an unmet check can be moved to another task/],
+      [['p10650', '3', '1', 'met', 'a', '2', 'unmet', 'b', '--moved-to', '0'], /--moved-to needs the number of the task the unmet part went to/],
       [['p10650', '3', '1', 'met', 'a', '--built', '2', 'met', 'b'], /Usage: kosmos task check/],
       // The words before --built are not whole checks, so --built is check 2's "how", refused as an option.
       [['p10650', '3', '1', 'met', 'a', '2', 'met', '--built'], /That looks like an option, not how you checked it/],

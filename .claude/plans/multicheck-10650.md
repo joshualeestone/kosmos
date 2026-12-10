@@ -48,8 +48,9 @@ partial reports. Then a board-side batch that checks every number first would ea
   wrong count with a bad task number);
 - the first refused check stops the line and says what was recorded and what was not sent (control: a refused first
   check names nothing as recorded);
-- a refused mark keeps the checks and adds no instruction of its own;
-- ten line mistakes each send nothing.
+- a refused mark keeps the checks and adds no instruction of its own, and so does a mark that gets no answer;
+- a check already reported in those words goes on to the next check and the mark;
+- eleven line mistakes each send nothing.
 
 `cli.task-check-8464.test.js` pins the new usage tail. Measured by hand: removing the duplicate check, the stop, the shape check or the
 whole-checks rule for `--built`, in either CLI, reds a test.
