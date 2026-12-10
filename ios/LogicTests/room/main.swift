@@ -313,6 +313,10 @@ check(Board.withoutGone(archPg([1, 2, 3], archived: 0).rows, page: unreadPage).c
 let noSpan = Board.RoomPage(rows: untimedGone, olderCount: 4, olderCursor: "c", held: false)
 check(Board.withoutGone(archPg([1, 2], archived: 0).rows, page: noSpan).count == 2, "a paged page with no time to measure from takes nothing away")
 check(Board.roomRowsDropped(before: goneShown, after: goneRead.rows), "the rows gone count as a drop for the list (it keeps a reader on a row that stays)")
+// Review 2: a re-read after an archive move reaches the merge through refreshRoom, so a gone row goes there too. m1 and
+// m2 archived (10 to 12), m4 deleted on the board, m5 new.
+let movedGone = Board.archiveMoved(archPg([1, 2, 3, 4], archived: 10).rows, older: (0, nil), was: 10, page: archPg([3, 5], archived: 12))
+check(movedGone?.rows.map(\.id) == ["m3", "m5"], "an archive move with a row deleted: the archived and the deleted both go: \(movedGone?.rows.map(\.id) ?? [])")
 
 section("the Projects list: the real route's answer")
 let projData = (try? Data(contentsOf: here.appendingPathComponent("projects.json"))) ?? Data()
