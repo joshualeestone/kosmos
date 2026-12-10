@@ -1557,13 +1557,14 @@ final class BoardClient: ObservableObject {
 
     // First-page pictures for file cards, by attachment id: drawn small (192 px) once, fetched once per run, nothing kept
     // on disk. kosmos#10648: the one exception is a GIF that moves, kept as it came (at most 3 MB) so its card plays it;
-    // at most `gifKeepCap` are kept, and a chat closing or a memory warning lets every kept one go.
+    // at most `gifKeepCap` are kept, and a memory warning lets every kept one go.
     @Published private(set) var thumbnails: [String: Data] = [:]
     private var thumbnailAsked: Set<String> = []
     static let gifKeepCap = 8
     private var gifOrder: [String] = []
-    // Bumped when the kept GIFs are let go (releasePreviewImages), so one still on its way then is not kept after it.
-    private var gifGeneration = 0
+    // Bumped when every kept GIF is let go (a memory warning, the chats forgotten): one still on its way then is not kept,
+    // and each row's thumbnail task is keyed on it (ChatView, RoomView), so rows on screen fetch their GIF again.
+    private(set) var gifGeneration = 0
     private func keepGif(_ data: Data, for id: String) {
         thumbnails[id] = data
         let kept = Board.gifKeepOrder(gifOrder, adding: id, cap: Self.gifKeepCap)
@@ -1625,6 +1626,13 @@ final class BoardClient: ObservableObject {
     func dropPreviewImages() {
         releasePreviewImages()
         previewGeneration += 1
+        // kosmos#10648: and the kept GIFs, which hold their whole bytes. A chat closing leaves them: they are capped, and
+        // the room or the next chat may be drawing them.
+        var kept = thumbnails
+        for id in gifOrder { kept[id] = nil; thumbnailAsked.remove(id) }
+        if !gifOrder.isEmpty { thumbnails = kept }   // one redraw
+        gifOrder = []
+        gifGeneration += 1
     }
     // A chat closing: the pictures kept so far go, without the generation, so the next chat's pictures already on their way
     // are kept. A load of the closing chat's still on its way can land after this; it is one of the capped 12, and goes
@@ -1633,10 +1641,6 @@ final class BoardClient: ObservableObject {
         if !previewImages.isEmpty { previewImages = [:] }   // no redraw for nothing
         previewImageAsked = []
         previewImageOrder = []
-        // kosmos#10648: and the kept GIFs, which hold their whole bytes.
-        for id in gifOrder { letGifGo(id) }
-        gifOrder = []
-        gifGeneration += 1
     }
     private func keepPreviewImage(_ image: CGImage, at path: String) {
         previewImages[path] = image

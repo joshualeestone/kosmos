@@ -4446,6 +4446,59 @@ section("native board loop: connecting")
         let doc = Board.Attachment(id: "222222222222222222222222", name: "b.docx", type: "", size: nil, kind: "other", url: "/api/attachment/222222222222222222222222", preview: nil)
         await c.loadThumbnail(doc)
         check(w.attachmentAsks.count == asks && c.thumbnails["222222222222222222222222"] == nil, "no preview: no request")
+        // kosmos#10648: a GIF that moves is kept whole, the newest gifKeepCap by when their row last appeared; a memory
+        // warning lets every one go and moves gifGeneration (the rows' task key); a chat closing leaves them.
+        let anim: Data = {
+            let out = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(out, "com.compuserve.gif" as CFString, 2, nil)!
+            let ctx = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            for i in 0..<2 {
+                ctx.setFillColor(red: CGFloat(i), green: 0, blue: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+                CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+            }
+            _ = CGImageDestinationFinalize(dest)
+            return out as Data
+        }()
+        func gifAtt(_ n: Int) -> Board.Attachment {
+            let id = String(format: "%024x", 0xabc000 + n)
+            return Board.Attachment(id: id, name: "g\(n).gif", type: "image/gif", size: anim.count, kind: "image",
+                                    url: "/api/attachment/\(id)", preview: "/api/attachment/\(id)/preview")
+        }
+        w.attachmentAnswer = (200, "image/gif", anim)
+        await c.loadThumbnail(gifAtt(0))
+        check(c.thumbnails[gifAtt(0).id] == anim, "a GIF that moves is kept byte for byte, not as a still copy")
+        for n in 1...BoardClient.gifKeepCap { await c.loadThumbnail(gifAtt(n)) }
+        check(c.thumbnails[gifAtt(0).id] == nil && c.thumbnails[gifAtt(1).id] == anim && c.thumbnails[gifAtt(BoardClient.gifKeepCap).id] == anim,
+              "one past the cap lets the oldest GIF go, and only it")
+        let gifAsks = w.attachmentAsks.count
+        await c.loadThumbnail(gifAtt(0))
+        check(w.attachmentAsks.count == gifAsks + 1 && c.thumbnails[gifAtt(0).id] == anim, "a GIF let go is fetched again when its row appears")
+        check(c.thumbnails[gifAtt(1).id] == nil, "and that lets the next oldest go")
+        let reAsks = w.attachmentAsks.count
+        await c.loadThumbnail(gifAtt(2))
+        await c.loadThumbnail(gifAtt(50))
+        check(w.attachmentAsks.count == reAsks + 1 && c.thumbnails[gifAtt(2).id] == anim && c.thumbnails[gifAtt(3).id] == nil,
+              "a kept GIF whose row appears again is not fetched, becomes the newest, and the cap takes the next one instead")
+        c.releasePreviewImages()
+        check(c.thumbnails[gifAtt(2).id] == anim, "a chat closing leaves the kept GIFs (the room or the next chat may draw them)")
+        let genBefore = c.gifGeneration
+        c.dropPreviewImages()
+        check(c.thumbnails[gifAtt(2).id] == nil && c.thumbnails[gifAtt(0).id] == nil && c.gifGeneration == genBefore + 1,
+              "a memory warning lets every kept GIF go and moves the rows' task key")
+        let dropAsks2 = w.attachmentAsks.count
+        await c.loadThumbnail(gifAtt(2))
+        check(w.attachmentAsks.count == dropAsks2 + 1 && c.thumbnails[gifAtt(2).id] == anim, "and a GIF on screen is fetched whole again")
+        w.attachmentYields = 50
+        let gifOnWay = Task { await c.loadThumbnail(gifAtt(60)) }
+        _ = await settle { w.attachmentAsks.last == gifAtt(60).preview! }
+        c.dropPreviewImages()
+        await gifOnWay.value
+        w.attachmentYields = 0
+        check(c.thumbnails[gifAtt(60).id] == nil, "a GIF on its way across a memory warning is not kept")
+        let wayAsks = w.attachmentAsks.count
+        await c.loadThumbnail(gifAtt(60))
+        check(w.attachmentAsks.count == wayAsks + 1 && c.thumbnails[gifAtt(60).id] == anim, "and is asked again when its row appears")
         // kosmos#7864: a link preview's picture, by the thumbnail loader's rules, decoded at most 900 px, the newest
         // BoardClient.previewImageCap kept.
         func lp(_ n: String) -> Board.LinkPreview {

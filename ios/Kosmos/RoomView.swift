@@ -1973,7 +1973,8 @@ struct RoomView: View {
                            previewImage: row.preview?.image.flatMap { client.previewImages[$0] })
                     .modifier(ArchivedBubble(on: archiveShown != nil))
                     .padding(.top, first ? 6 : 0)
-                    .task { for f in row.attachments { await client.loadThumbnail(f) } }
+                    // kosmos#10648: runs again when the kept GIFs are let go, so a GIF on screen is fetched again.
+                    .task(id: client.gifGeneration) { for f in row.attachments { await client.loadThumbnail(f) } }
                     .overlay(alignment: .topLeading) { samplePictureMark(row) }
                     // kosmos#7864 slice 2: the preview's picture; runs again when it is dropped (the chat's previewTaskKey).
                     .task(id: client.previewTaskKey(row.preview)) {

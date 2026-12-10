@@ -412,7 +412,7 @@ struct GifPicture: UIViewRepresentable {
         CGAnimateImageDataWithBlock(c.data as CFData, nil) { [weak view, weak c] _, image, stop in
             guard let view, let c, c.generation == mine else { stop.pointee = true; return }
             let frame = UIImage(cgImage: image)
-            // ImageIO delivers frames on the main queue; should one ever arrive elsewhere, the view is still set on main.
+            // The header does not say which queue ImageIO calls this on; the view is set on main either way.
             if Thread.isMainThread { view.image = frame } else { DispatchQueue.main.async { [weak view] in view?.image = frame } }
         }
     }

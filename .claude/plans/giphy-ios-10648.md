@@ -29,12 +29,13 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
 - Laid out from the GIF's header size (aspectRatio, up to the card's width, at most 200 pt tall) with the first frame
   set at once, so the cell is measured at its real height before any frame plays.
 - Memory: at most 8 kept whole (BoardClient.gifKeepCap, order in Board.gifKeepOrder), ordered by when their row last
-  appeared, so the cap drops the GIFs off screen longest. A dropped GIF's bytes go without any decoding: its card
-  shows the file's symbol and it is fetched whole again when its row next appears. All kept GIFs go when a chat closes
-  and on a memory warning (on-screen cards then show the symbol until their row appears again), and a GIF still on its
-  way then is not kept (gifGeneration).
-  Residual: a single message carrying more than 8 GIFs re-downloads them each time its row appears and one of them
-  shows the symbol. Accepted: /giphy sends one GIF per message.
+  appeared, so the cap lets go of the GIFs off screen longest. A GIF let go loses its bytes without any decoding, its
+  card shows the file's symbol, and it is fetched whole again when its row next appears. A memory warning lets every
+  kept GIF go and bumps gifGeneration, which keys each row's thumbnail task (ChatView, RoomView), so rows on screen
+  fetch their GIF again at once; a GIF on its way then is not kept. A chat closing leaves the kept GIFs: they are
+  capped, and the room or the next chat may be drawing them.
+  Residual: a single message carrying more than 8 GIFs re-downloads them each time its row appears. Accepted: /giphy
+  sends one GIF per message.
 - Deferred: FileCard and GifPicture hold the GIF's bytes as a field. FileCard already held its picture's bytes before
   this change; Data keeps them behind a reference, and GifPicture compares the attachment id, not the bytes.
 - Layout ratio clamped to 1:4 .. 4:1 so an extreme GIF stays visible; the picture fits inside its box.
@@ -44,14 +45,16 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
 - Room and chat both draw files with FileCard and load pictures with BoardClient.loadThumbnail, so one change covers
   both.
 
-Weakest premise: that CGAnimateImageDataWithBlock's block runs on the main queue (Apple documents it as delivered on
-the main queue); the view is touched only there.
+Weakest premise: that iOS sizes the GIF as read here in every bubble (the width cap and sizeThatFits); nothing
+compiles or draws on this Mac, so the hosted build and a screenshot are the proof. The animation block's queue is not
+stated in the ImageIO header; the view is set on main whichever queue it arrives on.
 
 ## Verification
 
-- Not unit-tested: BoardClient's keepGif/stillGif, the memory-warning stilling and the previewGeneration gate.
-  BoardClient needs UIKit and the network env, which LogicTests (UIKit-free) cannot build; the order and cap they
-  rely on are the tested Board.gifKeepOrder.
+- LogicTests drive BoardClient.loadThumbnail against the fake world: a moving GIF kept byte for byte, the cap letting
+  the oldest go, a GIF let go fetched again, a row appearing again making its GIF newest, a chat closing leaving GIFs, a
+  memory warning letting all go and moving gifGeneration, and a GIF on its way across a warning not kept. Pure helpers:
+  Board.animatedGif, Board.gifPixelSize, Board.gifKeepOrder.
 
 - LogicTests: Board.animatedGif true for a two-frame GIF; false for one frame, a two-frame TIFF, empty data, a bare
   GIF header, and a GIF over the cap.
