@@ -78258,6 +78258,14 @@ function tkDuePastPaint(t, now) {
 function tskRepeatMissed(t) {
   const n = Number(t && t.repeatMissed);
   if (!(n >= 1) || !t.repeatMissedWords) return '';
+  /* kosmos#10696 part 1: a holder posted in the room inside the latest run's window, so it asks instead of saying missed. */
+  if (typeof t.repeatRunPost === 'string' && t.repeatRunPost && typeof t.repeatRunPostWhen === 'string') {
+    const runs = n === 1 && t.repeatMissedMore !== true ? 'the one due ' + t.repeatMissedWords
+      : (t.repeatMissedMore === true ? 'more than ' + n : n) + ' runs, the latest due ' + t.repeatMissedWords;
+    const file = typeof t.repeatRunPostFile === 'string' && t.repeatRunPostFile ? ' with the file ' + t.repeatRunPostFile : '';
+    return 'No run is recorded for ' + runs + '; ' + tskAgentName(t.repeatRunPostFrom) + ' posted ' + t.repeatRunPost + file
+      + ' in the room ' + t.repeatRunPostWhen + '. Was that the run?';
+  }
   if (n === 1 && t.repeatMissedMore !== true) return 'Missed the run due ' + t.repeatMissedWords + '.';
   return 'Missed ' + (t.repeatMissedMore === true ? 'more than ' + n : n) + ' runs, the latest due ' + t.repeatMissedWords + '.';
 }
