@@ -172,8 +172,10 @@ async function passOnce(o) {
   let allowed = false;
   try { allowed = o.allowed() === true; } catch { allowed = false; }
   if (!allowed) { idleSince.clear(); return out.concat([{ act: 'off' }]); }
-  let roster = [];
-  try { roster = o.roster() || []; } catch { roster = []; }
+  let roster = null;
+  try { roster = o.roster(); } catch { roster = null; }
+  // Review 7: no reading (the board's shared one is stale or failed) is not "no agents": skip, and settle again after.
+  if (!Array.isArray(roster)) { idleSince.clear(); return out.concat([{ act: 'unread' }]); }
   const ready = [];
   for (const s of Object.keys(q)) {
     const card = roster.find((c) => c && typeof c.sessionName === 'string' && c.sessionName.toLowerCase() === s.toLowerCase());
@@ -212,20 +214,24 @@ async function passOnce(o) {
       try { o.took(); } catch { /* the log is not the work */ }
       // The kinds typed are done. One noted again while it was typed shares the kind's entry, so it is done too: the
       // home read the digest asks for is made after it, and shows it.
-      update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
+      const ok = update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
       idleSince.delete(s);
       out.push({ session: s, act: 'sent', kinds });
+      if (!ok) out.push({ act: 'unwritable' });   // review 7: said; the same kinds may be typed again
     } else if (v && (v.held === true || v.busy === true)) {
       idleSince.delete(s);
       out.push({ session: s, act: v.held === true ? 'held' : 'busy', state: st || null });
     } else {
       const tries = Math.max(0, ...q[s].filter((i) => kinds.includes(i.kind)).map((i) => i.tries || 0)) + 1;
       if (tries >= MAX_TRIES) {
-        update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
+        // Review 7: the entries as they are NOW (a line noted during the delivery added ids), and given back only once
+        // they are really gone from the queue.
+        let gone = [];
+        const ok = update(s, (items) => { gone = items.filter((i) => kinds.includes(i.kind)); return items.filter((i) => !kinds.includes(i.kind)); });
         out.push({ session: s, act: 'gave-up', kinds, state: st || null });
-        dropped(s, q[s].filter((i) => kinds.includes(i.kind)), 'gave-up');
+        if (ok) dropped(s, gone, 'gave-up'); else out.push({ act: 'unwritable' });
       } else {
-        update(s, (items) => items.map((i) => (kinds.includes(i.kind) ? { ...i, tries } : i)));
+        if (!update(s, (items) => items.map((i) => (kinds.includes(i.kind) ? { ...i, tries } : i)))) out.push({ act: 'unwritable' });
         idleSince.delete(s);   // review 6: it settles again, so one unreachable agent does not take every pass
         out.push({ session: s, act: 'kept', state: st || null });
       }

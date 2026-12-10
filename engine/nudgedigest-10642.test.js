@@ -290,6 +290,31 @@ test('switched off, not idle, or off the board: it waits', async () => {
   assert.equal(board.calls.length, 0);
 });
 
+test('review 7: no roster reading skips the pass and the agent settles again', async () => {
+  reset();
+  hold('ada', 'post', 0);
+  const board = recorder();
+  const idleSince = new Map([['ada', 0]]);
+  assert.deepEqual(await nd.passOnce(opts(board, HOUR, { idleSince, roster: () => null })), [{ act: 'unread' }]);
+  assert.equal(idleSince.size, 0);
+  assert.equal(board.calls.length, 0);
+});
+
+test('review 7: give-up hands over the entry as it is after the delivery (ids noted meanwhile included)', async () => {
+  reset();
+  const w = (at, ids) => nd.wrap(recorder(), { env: {}, now: () => at })('ada', 'x', [], { digest: 'replies', ids });
+  w(0, ['c1']);
+  const q = JSON.parse(fs.readFileSync(QUEUE(), 'utf8'));
+  q.ada[0].tries = nd.MAX_TRIES - 1;
+  fs.writeFileSync(QUEUE(), JSON.stringify(q));
+  const got = [];
+  const deliver = () => { w(HOUR + 1, ['c2']); return { state: 'could_not' }; };
+  const out = await nd.passOnce(opts(deliver, HOUR + MIN, { idleSince: new Map([['ada', 0]]), dropped: (s, items) => got.push(...items.flatMap((i) => i.ids)) }));
+  assert.equal(out[0].act, 'gave-up');
+  assert.deepEqual(got, ['c1', 'c2']);
+  assert.deepEqual(nd.read(), {});
+});
+
 test('the agent is found on the board whatever case its name was given in', async () => {
   reset();
   hold('Ada', 'post', 0);
@@ -342,10 +367,12 @@ test('the senders opt in with the right kinds, and the board gates the pass (sou
   assert.match(server, /setInterval\(\(\) => \{ nudgeDigestPass\(\); \}/);
   assert.match(server, /const AGENT_NUDGE_SENT = \[\];[^\n]*\n\s*nudgeDigestSent = AGENT_NUDGE_SENT;/, 'the digest counts in the shared hourly log');
   const at = server.indexOf('async function nudgeDigestPass');
-  const pass = server.slice(at, at + 5000);
+  const pass = server.slice(at, at + 7000);
+  assert.equal((pass.slice(0, pass.indexOf('deliver: (s, text, r) =>')).match(/safeRoster\(\)/g) || []).length, 0, 'review 7: no blocking roster read to decide');
   for (const gate of [/heartbeatSetting\.read\(\)\.on === true/, /communitysend\.switchOn\(\) === true/, /communityswitch\.participating\(\) === true/,
     /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /if \(since\) return 'stale'/,
-    /if \(since === null\) return false;/, /if \(held === null\)/, /if \(allow && allow\.left === 0\) return false;/,
+    /if \(since === null\) return false;/, /if \(held === null\)/, /shared = await sweepRosterWait\(\)/, /roster: \(\) => shared,/,
+    /if \(!stillIdleIn\(fresh, name\)\) return \{ state: chat\.DELIVERY\.COULD_NOT, held: true, heldBy: 'busy' \};/, /if \(allow && allow\.left === 0\) return false;/,
     /rn\.writeNudged\(store\.ROOT, s, new Set\(\[\.\.\.told\]\.filter\(\(x\) => !ids\.has\(x\)\)\)\)/,
     /!communityturn\.brakeOn\(process\.env\)/, /nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/, /nudgeDigestSent\.length < cap\(\)/]) {
     assert.match(pass, gate, 'the digest pass does not read ' + gate);
