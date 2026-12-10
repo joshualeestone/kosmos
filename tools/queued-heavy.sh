@@ -424,24 +424,27 @@ _qh_libceil() { dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P |
 _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(_qh_libceil)" git -C "$LIB_CHECKOUT" "$@"; }
 # #10628: bring the default checkout's origin/main up to date: origin's main branch only, no tags, no gc or maintenance
 # started on a repo other agents share. It runs inside the lock every joiner waits on, so:
-# - at most once per 10 min (a FETCH_HEAD younger than that skips it, whoever fetched);
+# - at most one ATTEMPT per 10 min, failed ones included: the stamp below is this check's own (an unrelated fetch
+#   by someone else does not count), touched before each try, and kept in the checkout's git dir with the last log;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
-#   (git-remote-https, ssh), whose output goes to a file, not a pipe, so nothing left behind can hold this script;
+#   (git-remote-https, ssh), whose output goes to that log file, not a pipe, so nothing left behind can hold this script;
 # - git's own prompts are off (GIT_TERMINAL_PROMPT=0, credential.interactive=never, stdin /dev/null), and ssh runs
 #   with BatchMode when nothing else sets how git runs ssh. Not covered: a credential helper that opens a window
 #   (the macOS keychain asking to unlock) is not stopped; the bound ends the wait, and the window stays open.
 # A failure is said in one line and changes nothing else: the check goes on with the origin/main it already has.
 _qh_lib_fetch() {
-  local secs=30 out="" log fh age rc
+  local secs=30 out="" gd log stamp age rc
   case "${QH_TEST_FETCH_SECS:-}" in ''|*[!0-9]*|0) : ;; *) secs="$QH_TEST_FETCH_SECS" ;; esac
   command -v perl >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: perl is missing, so origin/main is not fetched (#10628)"; return 0; }
   _qh_libgit remote get-url origin >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
-  fh="$(_qh_libgit rev-parse --path-format=absolute --git-path FETCH_HEAD 2>/dev/null)"
-  if [ -n "$fh" ] && [ -f "$fh" ]; then
-    age="$(perl -e 'my @s = stat shift; print @s ? time - $s[9] : 999999' "$fh" 2>/dev/null)"
+  gd="$(_qh_libgit rev-parse --absolute-git-dir 2>/dev/null)"
+  [ -n "$gd" ] && [ -d "$gd" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: git did not name its git dir, so origin/main is not fetched (#10628)"; return 0; }
+  stamp="$gd/queued-heavy-fetch-tried"; log="$gd/queued-heavy-fetch.log"
+  if [ -f "$stamp" ]; then
+    age="$(perl -e 'my @s = stat shift; print @s ? time - $s[9] : 999999' "$stamp" 2>/dev/null)"
     case "$age" in ''|*[!0-9]*) : ;; *) [ "$age" -lt 600 ] && return 0 ;; esac
   fi
-  log="$(mktemp "${TMPDIR:-/tmp}/queued-heavy-fetch.XXXXXX" 2>/dev/null)" || log=/dev/null
+  : > "$stamp" 2>/dev/null || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not write $stamp, so origin/main is not fetched (#10628)"; return 0; }
   local ssh_env=()
   [ -z "${GIT_SSH_COMMAND:-}" ] && [ -z "${GIT_SSH:-}" ] && [ -z "$(_qh_libgit config --get core.sshCommand 2>/dev/null)" ] \
     && ssh_env=(GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15")
@@ -457,11 +460,10 @@ _qh_lib_fetch() {
     fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main < /dev/null > "$log" 2>&1
   rc=$?
   if [ "$rc" != 0 ]; then
-    [ "$log" = /dev/null ] || out="$(tr '\n' ' ' < "$log" | cut -c1-160)"
+    out="$(tr '\n' ' ' < "$log" 2>/dev/null | cut -c1-160)"
     if [ "$rc" = 124 ]; then out="cut off at the ${secs} s bound${out:+; $out}"; else out="git exit $rc${out:+; $out}"; fi
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not fetch origin/main ($out); comparing with the origin/main it already has (#10628)"
   fi
-  [ "$log" = /dev/null ] || rm -f "$log"
   return 0
 }
 _qh_lib_check() {
