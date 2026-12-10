@@ -425,21 +425,25 @@ _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FI
 # #10628: bring the default checkout's origin/main up to date: origin's main branch only, no tags, no gc or maintenance
 # started on a repo other agents share. It runs inside the lock every joiner waits on, so:
 # - at most one ATTEMPT per 10 min, failed ones included: the stamp below is this check's own (an unrelated fetch
-#   by someone else does not count), touched before each try, and kept in the checkout's git dir with the last log;
+#   by someone else does not count), touched before each try, and kept in the checkout's own git dir (per worktree,
+#   where the checkout is one) with the last log, which is git's words unedited and readable by this user only;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
 #   (git-remote-https, ssh), whose output goes to that log file, not a pipe, so nothing left behind can hold this script;
 # - git's own terminal prompts are off (GIT_TERMINAL_PROMPT=0, credential.interactive=never where git knows it,
 #   stdin /dev/null), and ssh runs with BatchMode when nothing else sets how git runs ssh. Not covered, and ended only
 #   by the bound: a credential helper or askpass program that opens a window (the macOS keychain asking to unlock),
 #   and an ssh set up by core.sshCommand or GIT_SSH(_COMMAND) that asks about a host key;
-# - an INT, TERM or HUP while it runs kills git's group and then this script by the same signal, as before;
+# - an INT, TERM or HUP that reaches the fetch's perl (a terminal Ctrl-C does: same process group) kills git's group
+#   and then perl by the same signal, so the run stops as it did before. One sent to this script's pid alone does not
+#   reach it: the fetch then ends at its bound, and a joiner taking over the lock meanwhile runs beside it (a fetch
+#   moves only the origin/main ref, never the files);
 # - git's words, when it fails, are shown with any user:password@ in a URL taken out.
 # A failure is said in one line and changes nothing else: the check goes on with the origin/main it already has.
 _qh_lib_fetch() {
   local secs=30 out="" gd log stamp age rc
   case "${QH_TEST_FETCH_SECS:-}" in ''|*[!0-9]*|0) : ;; *) secs="$QH_TEST_FETCH_SECS" ;; esac
   command -v perl >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: perl is missing, so origin/main is not fetched (#10628)"; return 0; }
-  _qh_libgit remote get-url origin >/dev/null 2>&1 || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
+  [ -n "$(_qh_libgit config --get remote.origin.url 2>/dev/null)" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT has no remote named origin, so origin/main is not fetched (#10628)"; return 0; }
   gd="$(_qh_libgit rev-parse --absolute-git-dir 2>/dev/null)"
   [ -n "$gd" ] && [ -d "$gd" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: git did not name its git dir, so origin/main is not fetched (#10628)"; return 0; }
   stamp="$gd/queued-heavy-fetch-tried"; log="$gd/queued-heavy-fetch.log"
@@ -447,17 +451,18 @@ _qh_lib_fetch() {
     age="$(perl -e 'my @s = stat shift; print @s ? time - $s[9] : 999999' "$stamp" 2>/dev/null)"
     case "$age" in ''|*[!0-9]*) : ;; *) [ "$age" -lt 600 ] && return 0 ;; esac
   fi
+  rm -f "$log" 2>/dev/null; ( umask 077; : > "$log" ) 2>/dev/null
   : > "$stamp" 2>/dev/null || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') lib $LIB_CHECKOUT: could not write $stamp, so origin/main is not fetched (#10628)"; return 0; }
   local ssh_env=()
   [ -z "${GIT_SSH_COMMAND:-}" ] && [ -z "${GIT_SSH:-}" ] && [ -z "$(_qh_libgit config --get core.sshCommand 2>/dev/null)" ] \
     && ssh_env=(GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15")
   GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never perl -e '
-    my $s = shift; my $pid = fork; defined $pid or exit 126;
-    if (!$pid) { setpgrp(0, 0); exec @ARGV; exit 127 }
-    setpgrp($pid, $pid);
-    my $reaped = 0;
-    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { kill "KILL", -$pid; $SIG{$_[0]} = "DEFAULT"; kill $_[0], $$; exit 128 };
+    my $s = shift; my $pid; my $reaped = 0;
+    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { kill "KILL", -$pid if $pid; $SIG{$_[0]} = "DEFAULT"; kill $_[0], $$; exit 128 };
     $SIG{ALRM} = sub { return if $reaped; kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid; waitpid($pid, 0); exit 124 };
+    $pid = fork; defined $pid or exit 126;
+    if (!$pid) { $SIG{$_} = "DEFAULT" for qw(INT TERM HUP ALRM); setpgrp(0, 0); exec @ARGV; exit 127 }
+    setpgrp($pid, $pid);
     alarm $s; waitpid($pid, 0); $reaped = 1; alarm 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$secs" \
     env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES="$(_qh_libceil)" ${ssh_env[@]+"${ssh_env[@]}"} \
     git -C "$LIB_CHECKOUT" -c credential.interactive=never -c maintenance.auto=false -c gc.auto=0 \
