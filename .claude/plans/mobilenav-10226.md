@@ -13,7 +13,8 @@ The nightly full browser-check run no longer lists render-mobilenav-4823 as red,
 - Add 'Notifications' to SECTIONS after 'Computer', matching the nav order the nightly printed.
 - Copy kosmos#6725's cutOffByReload line verbatim, and ignore a page error only when it matches
   the board's own address AND LO1's reload is in flight (a per-page LEAVING set, opened just before
-  the Log out click and closed after the load).
+  the Log out click and closed 250ms after the new document is up, the shape 4872 uses; the count of
+  ignored messages prints with the arm).
 - render-leaving-rejection-6725 arm 3 pins the copy to its line, as it does for the two other users.
 
 ## Rejected

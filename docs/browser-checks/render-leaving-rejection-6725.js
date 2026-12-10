@@ -123,7 +123,7 @@ const chk = (ok, label, extra) => {
   // kosmos#9875: render-acct-modal-trap-7202 carries the same line for its navigations (its window is pinned there).
   chk(lineOf('render-leaving-rejection-6725.js') === lineOf('render-acct-modal-trap-7202.js'),
     '3 render-acct-modal-trap-7202 uses the same predicate line');
-  // kosmos#10226: render-mobilenav-4823 carries the same line for LO1's reload (its window is pinned there).
+  // kosmos#10226: render-mobilenav-4823 carries the same line for LO1's reload (its window is not pinned here).
   chk(lineOf('render-leaving-rejection-6725.js') === lineOf('render-mobilenav-4823.js'),
     '3 render-mobilenav-4823 uses the same predicate line');
   // 3. The predicate, with its controls: only this board's own address, only WebKit's cancelled-request message.
