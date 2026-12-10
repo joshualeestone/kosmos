@@ -68,3 +68,10 @@ the hold exists to save a manager a hand withdraw, not to defend against a colle
 - Iteration 2: --where unsets KOSMOS_ANNOUNCED_RUN (asked from inside the announced run, every waiter read 0 ahead);
   the live-lock refusal (exit 5) is tested via QUEUED_HEAVY_ANNOUNCE_LOCK_TRIES; the stale-lock takeover race (two
   announcers on one dead lock) is accepted and stated in the code: it needs a crashed announcer and costs one write.
+- Iteration 3: a capped run (relay CI's 900 s cap) went beside an announced promote when its cap ran out; the beside
+  path now treats a live announcement like a cut's claim and waits past the cap. Deferred, with reasons: an
+  announcement is not tied to a living owner (the --announce process is short-lived; slice 2's promote and cut end
+  their own with an exit trap, a SIGKILL or reboot leaves it until --for runs out; the refusal now names the end
+  command and --where). Several queued steps of the announced run each see no waiter ahead; their order among
+  themselves rests on the machine claim (queued-heavy) and the live-suite cap (run-tests), as for two waiters tied on
+  queue time before this change.

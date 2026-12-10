@@ -139,6 +139,16 @@ qh --announce-end "promote order" >/dev/null 2>&1
 for i in $(seq 1 40); do grep -q '^rc=' "$S/early.out" 2>/dev/null && break; sleep 0.5; done
 ok "after the end the early waiter ran and ended 0" '[ -e "$S/w-ran" ] && grep -q "^rc=0" "$S/early.out"'
 
+# 10c. Review 3's blocker: a run with a wait cap (relay CI sets one) does not go beside the announcement when its cap
+# runs out; it waits past the cap and starts after the end. Control: with no announcement the same cap does not hold it.
+qh --announce "promote cap" >/dev/null 2>&1
+rm -f "$S/cap-ran"; ( QUEUED_HEAVY_CAP_S=2 KOSMOS_WAIT_EVERY_S=1 qh "capped run" touch "$S/cap-ran" > "$S/cap.out" 2>&1; echo "rc=$?" >> "$S/cap.out" ) & KIDS="$KIDS $!"
+sleep 6
+ok "a capped run is still held 4 s past its cap, not beside" '[ ! -e "$S/cap-ran" ] && ! grep -q "RUNNING BESIDE" "$S/cap.out"'
+qh --announce-end "promote cap" >/dev/null 2>&1
+for i in $(seq 1 40); do grep -q '^rc=' "$S/cap.out" 2>/dev/null && break; sleep 0.5; done
+ok "after the end the capped run ran and ended 0" '[ -e "$S/cap-ran" ] && grep -q "^rc=0" "$S/cap.out"'
+
 # 11. A held waiter keeps its place and starts once the announcement ends, with no withdraw.
 qh --announce "promote wait" >/dev/null 2>&1
 rm -f "$S/ran"; ( qh "held waiter" touch "$S/ran" > "$S/held.out" 2>&1; echo "rc=$?" >> "$S/held.out" ) & KIDS="$KIDS $!"
