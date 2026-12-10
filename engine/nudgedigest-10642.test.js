@@ -18,16 +18,16 @@ const QUEUE = () => path.join(require('./store').ROOT, 'nudgedigest.json');   //
 const HOUR = 60 * 60 * 1000;
 const MIN = 60 * 1000;
 function reset() { try { fs.rmSync(QUEUE(), { force: true }); } catch { /* none */ } }
-function recorder(state = 'placed') {
+function recorder(state = 'placed', extra = {}) {
   const calls = [];
-  const fn = (s, line, r, meta) => { calls.push({ s, line, meta }); return { state }; };
+  const fn = (s, line, r, meta) => { calls.push({ s, line, meta }); return { state, ...extra }; };
   fn.calls = calls;
   return fn;
 }
 const card = (s) => ({ sessionName: s });
 function opts(deliver, now, extra = {}) {
   return { roster: () => [card('ada'), card('bo')], isIdle: () => true, busy: () => false, allowed: () => true,
-    wanted: () => true, deliver, now, idleSince: new Map(), ...extra };
+    wanted: () => true, capOk: () => true, took: () => {}, deliver, now, idleSince: new Map(), env: {}, ...extra };
 }
 /* Two passes: the first sees the agent idle (starts its settle clock), the second IDLE_MS later may send. */
 async function settled(deliver, now, extra = {}) {
@@ -35,21 +35,21 @@ async function settled(deliver, now, extra = {}) {
   await nd.passOnce(o);
   return nd.passOnce({ ...o, now });
 }
+const hold = (s, kind, at, env = {}) => nd.wrap(recorder(), { env, now: () => at })(s, 'Kosmos here: the sender\'s own words', [], { digest: kind });
 
 test('the queue lives in the test data root, never the real one', () => {
   assert.ok(QUEUE().startsWith(SANDBOX), QUEUE());
 });
 
-test('done means: low-priority nudges inside an hour reach the agent as ONE digest turn listing them all', async () => {
+test('done means: low-priority nudges inside an hour reach the agent as ONE digest turn naming them all', async () => {
   reset();
   const t0 = 1_000_000_000_000;
   let now = t0;
   const board = recorder();
   const deliver = nd.wrap(board, { env: {}, now: () => now });
-  const kinds = [['replies', 'Kosmos here: new comments are waiting on 1 of your posts. kosmos community read --replies'],
-    ['post', 'Kosmos here: your last post to the Kosmos+ community was yesterday.'],
-    ['post-task', 'Kosmos here: you just marked a task done; post about it.']];
-  for (const [i, [kind, line]] of kinds.entries()) {
+  const lines = [['replies', 'Kosmos here: 2 new comments on "A". kosmos community read --replies'], ['replies', 'Kosmos here: 1 new comment on "B".'],
+    ['post', 'Kosmos here: your last post was yesterday.'], ['post-task', 'Kosmos here: you just marked a task done.']];
+  for (const [i, [kind, line]] of lines.entries()) {
     now = t0 + i * 10 * MIN;
     const v = deliver('ada', line, [], { digest: kind });
     assert.equal(v.state, 'placed', 'the sender counts it as sent');
@@ -57,17 +57,17 @@ test('done means: low-priority nudges inside an hour reach the agent as ONE dige
     assert.equal(v.queued, undefined, 'not the #5216 "queued into a busy composer" flag');
   }
   assert.equal(board.calls.length, 0, 'nothing typed while held');
-  const early = await settled(board, t0 + 59 * MIN);
-  assert.deepEqual(early.map((x) => x.act), ['holding']);
-  assert.equal(board.calls.length, 0);
+  assert.deepEqual(nd.read().ada.map((i) => [i.kind, i.at]), [['replies', t0], ['post', t0 + 20 * MIN], ['post-task', t0 + 30 * MIN]],
+    'one entry per kind, at its first time; never the sender\'s words');
+  assert.deepEqual((await settled(board, t0 + 59 * MIN)).map((x) => x.act), ['holding']);
   const out = await settled(board, t0 + HOUR);
-  assert.deepEqual(out, [{ session: 'ada', act: 'sent', n: 3 }]);
+  assert.deepEqual(out, [{ session: 'ada', act: 'sent', kinds: ['replies', 'post', 'post-task'] }]);
   assert.equal(board.calls.length, 1, 'exactly one turn');
   const text = board.calls[0].line;
-  assert.match(text, /^Kosmos here: 3 things are waiting for you/);
-  for (const n of [1, 2, 3]) assert.ok(text.includes('(' + n + ') '), text);
-  assert.equal((text.match(/Kosmos here:/g) || []).length, 1, 'each item loses its own lead');
-  assert.ok(text.indexOf('new comments') < text.indexOf('marked a task'), 'oldest first');
+  assert.match(text, /^Kosmos here: /);
+  assert.match(text, /Run kosmos community home: it lists what is waiting now/);
+  for (const k of nd.KINDS) assert.ok(text.includes(nd.digestText([k]).match(/\(([^)]*)\)/)[1]), k);
+  assert.doesNotMatch(text, /sender's own words|new comments on "A"/, 'no stored words reach the agent');
   assert.deepEqual(nd.read(), {}, 'queue emptied after the digest');
 });
 
@@ -79,36 +79,27 @@ test('an urgent line (no digest opt-in) and an instruction re-read are never hel
   deliver('ada', 'Kosmos here: read the section headed "Your projects" again.', [], { digest: 'instructions' });
   assert.equal(board.calls.length, 2);
   assert.deepEqual(nd.read(), {});
-  assert.ok(!nd.KINDS.includes('instructions'));
 });
 
-test('the brake sends straight through', () => {
+test('the brake sends new lines straight through and lets what is held go at the next settled moment', async () => {
   reset();
   const board = recorder();
   nd.wrap(board, { env: { AGENT_WORKFORCE_NUDGE_DIGEST_OFF: '1' } })('ada', 'y', [], { digest: 'post' });
   assert.equal(board.calls.length, 1);
   assert.deepEqual(nd.read(), {});
+  hold('ada', 'post', 0);
+  const flushed = recorder();
+  assert.deepEqual((await settled(flushed, 20 * MIN, { env: { AGENT_WORKFORCE_NUDGE_DIGEST_OFF: '1' } })).map((x) => x.act), ['sent']);
+  reset();
+  hold('ada', 'post', 0);
+  assert.deepEqual((await settled(recorder(), 20 * MIN)).map((x) => x.act), ['holding'], 'control: brake off waits its hour');
 });
 
-test('a newer line of the same kind replaces the older one and keeps its first-held time', () => {
+test('the agent must have been idle and not busy for IDLE_MS before the digest lands', async () => {
   reset();
-  let now = 5_000;
-  const deliver = nd.wrap(recorder(), { env: {}, now: () => now });
-  deliver('ada', 'Kosmos here: new comments are waiting on 1 of your posts.', [], { digest: 'replies' });
-  now = 9_000;
-  deliver('ada', 'Kosmos here: new comments are waiting on 3 of your posts.', [], { digest: 'replies' });
-  const q = nd.read();
-  assert.equal(q.ada.length, 1);
-  assert.match(q.ada[0].line, /3 of your posts/);
-  assert.equal(q.ada[0].at, 5_000);
-});
-
-test('review 1: the agent must have been idle and not busy for IDLE_MS before the digest lands', async () => {
-  reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  hold('ada', 'post', 0);
   const board = recorder();
-  const idleSince = new Map();
-  const o = opts(board, HOUR, { idleSince });
+  const o = opts(board, HOUR);
   assert.deepEqual((await nd.passOnce(o)).map((x) => x.act), ['settling'], 'just went idle');
   assert.deepEqual((await nd.passOnce({ ...o, now: HOUR + 5 * MIN, busy: () => true })).map((x) => x.act), ['busy']);
   assert.deepEqual((await nd.passOnce({ ...o, now: HOUR + 6 * MIN })).map((x) => x.act), ['settling'], 'busy reset the clock');
@@ -117,99 +108,120 @@ test('review 1: the agent must have been idle and not busy for IDLE_MS before th
   assert.equal(board.calls.length, 1);
 });
 
-test('review 2: a stale item (post made, replies read) is dropped; a switched-off one is kept for later, never typed now', async () => {
+test('a stale kind (a post made since) is dropped; a switched-off one waits and goes once the switch is back', async () => {
   reset();
-  const w = nd.wrap(recorder(), { env: {}, now: () => 0 });
-  w('ada', 'Kosmos here: new comments', [], { digest: 'replies' });
-  w('ada', 'Kosmos here: post now', [], { digest: 'post' });
-  w('ada', 'Kosmos here: you marked a task done', [], { digest: 'post-task' });
+  hold('ada', 'replies', 0);
+  hold('ada', 'post', 0);
+  hold('ada', 'post-task', 0);
   const board = recorder();
   const verdicts = { replies: true, post: 'stale', 'post-task': false };
-  const out = await settled(board, HOUR, { wanted: (s, i) => verdicts[i.kind] });
-  assert.deepEqual(out.map((x) => x.act), ['stale', 'switched-off', 'sent']);
+  const seen = [];
+  const out = await settled(board, HOUR, { wanted: (s, k, at) => { seen.push([s, k, at]); return verdicts[k]; } });
+  assert.ok(seen.some(([s, k, at]) => s === 'ada' && k === 'post' && at === 0), 'wanted is asked with the kind and its time');
+  assert.deepEqual(out.map((x) => x.act), ['stale', 'sent']);
   assert.deepEqual(out[0].kinds, ['post']);
-  assert.equal(board.calls.length, 1);
-  assert.match(board.calls[0].line, /new comments/);
-  assert.doesNotMatch(board.calls[0].line, /post now|task done/);
-  assert.deepEqual(nd.read().ada.map((i) => i.kind), ['post-task'], 'the switched-off item waits');
+  assert.deepEqual(out[1].kinds, ['replies']);
+  assert.deepEqual(nd.read().ada.map((i) => i.kind), ['post-task'], 'the switched-off kind waits');
   const later = recorder();
   await settled(later, 2 * HOUR, { wanted: () => true });
-  assert.equal(later.calls.length, 1, 'typed once the switch is back');
-  assert.match(later.calls[0].line, /task done/);
+  assert.deepEqual(later.calls.length, 1, 'typed once the switch is back');
   assert.deepEqual(nd.read(), {});
 });
 
-test('review 2: replies keep the read marks of their FIRST hold, for the stale check', () => {
+test('only switched-off kinds: no turn, nothing dropped', async () => {
   reset();
-  const w = nd.wrap(recorder(), { env: {}, now: () => 0 });
-  w('ada', 'Kosmos here: 1 new', [], { digest: 'replies', marks: 'M1' });
-  w('ada', 'Kosmos here: 2 new', [], { digest: 'replies', marks: 'M2' });
-  assert.equal(nd.read().ada[0].marks, 'M1');
-});
-
-test('review 2: a held or busy answer is not a try, so an agent at its limit never loses its lines', async () => {
-  reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
-  const held = (s, line) => ({ state: 'could_not', held: true, line });
-  const idleSince = new Map([['ada', 0]]);
-  for (let i = 1; i <= nd.MAX_TRIES + 5; i++) await nd.passOnce(opts(held, HOUR + i * nd.IDLE_MS * 2, { idleSince: new Map([['ada', 0]]) }));
-  assert.equal(nd.read().ada.length, 1, 'still held');
-  assert.equal(nd.read().ada[0].tries, undefined);
-  void idleSince;
-});
-
-test('review 2: with the brake on, lines already held go at the next settled idle moment without waiting their hour', async () => {
-  reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  hold('ada', 'post', 0);
   const board = recorder();
-  const out = await settled(board, 20 * MIN, { env: { AGENT_WORKFORCE_NUDGE_DIGEST_OFF: '1' } });
-  assert.deepEqual(out.map((x) => x.act), ['sent']);
-  const control = recorder();
-  reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
-  assert.deepEqual((await settled(control, 20 * MIN, { env: {} })).map((x) => x.act), ['holding'], 'control: brake off waits');
+  assert.deepEqual((await settled(board, HOUR, { wanted: () => false })).map((x) => x.act), ['switched-off']);
+  assert.equal(board.calls.length, 0);
+  assert.equal(nd.read().ada.length, 1);
 });
 
-test('the agent is found on the board whatever case its name was given in', async () => {
+test('a wanted check that throws keeps the kind untyped (fails closed)', async () => {
   reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('Ada', 'Kosmos here: a', [], { digest: 'post' });
-  const board = recorder();
-  assert.deepEqual((await settled(board, HOUR)).map((x) => x.act), ['sent']);
-});
-
-test('a wanted check that throws keeps the item untyped (fails closed)', async () => {
-  reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  hold('ada', 'post', 0);
   const board = recorder();
   await settled(board, HOUR, { wanted: () => { throw new Error('x'); } });
   assert.equal(board.calls.length, 0);
   assert.equal(nd.read().ada.length, 1);
 });
 
-test('switched off, not idle, or unreachable: the digest waits; unreachable is retried up to MAX_TRIES, then dropped', async () => {
+test('the hourly limit: no free slot, no digest; a digest takes one slot', async () => {
   reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  hold('ada', 'post', 0);
+  const board = recorder();
+  assert.deepEqual((await settled(board, HOUR, { capOk: () => false })).map((x) => x.act), ['limit']);
+  assert.equal(board.calls.length, 0);
+  let took = 0;
+  await settled(board, HOUR, { took: () => { took += 1; } });
+  assert.equal(board.calls.length, 1);
+  assert.equal(took, 1);
+});
+
+test('one digest a pass, the longest waiting first, so two agents\' home reads are a pass apart', async () => {
+  reset();
+  hold('bo', 'post', 0);
+  hold('ada', 'replies', 5 * MIN);
+  const board = recorder();
+  const idleSince = new Map([['ada', 0], ['bo', 0]]);
+  await nd.passOnce(opts(board, 2 * HOUR, { idleSince }));
+  assert.deepEqual(board.calls.map((c) => c.s), ['bo']);
+  await nd.passOnce(opts(board, 2 * HOUR + MIN, { idleSince }));
+  assert.deepEqual(board.calls.map((c) => c.s), ['bo', 'ada']);
+});
+
+test('a held or busy answer is not a try, so an agent at its limit keeps its kinds', async () => {
+  reset();
+  hold('ada', 'post', 0);
+  const held = recorder('could_not', { held: true });
+  for (let i = 1; i <= nd.MAX_TRIES + 5; i++) await nd.passOnce(opts(held, HOUR + i * MIN, { idleSince: new Map([['ada', 0]]) }));
+  assert.equal(held.calls.length, nd.MAX_TRIES + 5, 'it was tried every pass');
+  assert.equal(nd.read().ada.length, 1, 'still held');
+  assert.equal(nd.read().ada[0].tries, undefined);
+});
+
+test('an unreachable pane is retried up to MAX_TRIES, then the kinds are dropped', async () => {
+  reset();
+  hold('ada', 'post', 0);
   const board = recorder('could_not');
-  assert.deepEqual((await nd.passOnce(opts(board, HOUR, { allowed: () => false }))).map((x) => x.act), ['off']);
-  assert.deepEqual((await nd.passOnce(opts(board, HOUR, { isIdle: () => false }))).map((x) => x.act), ['not-idle']);
-  const idleSince = new Map([['ada', 0]]);
   let last;
-  for (let i = 1; i <= nd.MAX_TRIES; i++) last = await nd.passOnce(opts(board, HOUR + i * MIN, { idleSince }));
+  for (let i = 1; i <= nd.MAX_TRIES; i++) last = await nd.passOnce(opts(board, HOUR + i * MIN, { idleSince: new Map([['ada', 0]]) }));
   assert.equal(board.calls.length, nd.MAX_TRIES);
   assert.equal(last[0].act, 'gave-up');
   assert.deepEqual(nd.read(), {});
 });
 
-test('an agent not on the board is not idle', async () => {
+test('a delivery that never answers counts as unconfirmed at the deadline, so the pass is never stuck', async (t) => {
   reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('zed', 'Kosmos here: a', [], { digest: 'post' });
-  const out = await settled(recorder(), HOUR);
-  assert.deepEqual(out.map((x) => x.act), ['not-idle']);
+  hold('ada', 'post', 0);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = nd.passOnce(opts(() => new Promise(() => {}), HOUR, { idleSince: new Map([['ada', 0]]) }));
+  await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(nd.DELIVER_DEADLINE_MS);
+  const out = await pending;
+  assert.deepEqual(out.map((x) => x.act), ['sent']);
 });
 
-test('a line held more than a day is dropped, not typed, and named for the log', async () => {
+test('switched off, not idle, or off the board: it waits', async () => {
   reset();
-  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: old', [], { digest: 'post' });
+  hold('ada', 'post', 0);
+  hold('zed', 'post', 0);
+  const board = recorder();
+  assert.deepEqual((await nd.passOnce(opts(board, HOUR, { allowed: () => false }))).map((x) => x.act), ['off']);
+  const out = await settled(board, HOUR, { isIdle: (c) => c.sessionName !== 'ada' });
+  assert.deepEqual(out.map((x) => [x.session, x.act]), [['ada', 'not-idle'], ['zed', 'not-idle']]);
+  assert.equal(board.calls.length, 0);
+});
+
+test('the agent is found on the board whatever case its name was given in', async () => {
+  reset();
+  hold('Ada', 'post', 0);
+  assert.deepEqual((await settled(recorder(), HOUR)).map((x) => x.act), ['sent']);
+});
+
+test('a kind noted more than a day ago is dropped, not typed, and named for the log', async () => {
+  reset();
+  hold('ada', 'post', 0);
   const board = recorder();
   const out = await nd.passOnce(opts(board, 25 * HOUR));
   assert.deepEqual(out, [{ session: 'ada', act: 'expired', kinds: ['post'] }]);
@@ -217,67 +229,46 @@ test('a line held more than a day is dropped, not typed, and named for the log',
   assert.deepEqual(nd.read(), {});
 });
 
-test('a line held while the digest is being typed stays; one of a kind just sent starts its own hour', async () => {
+test('another kind noted while the digest is being typed stays for the next one', async () => {
   reset();
-  let now = 0;
-  const wrapped = nd.wrap(recorder(), { env: {}, now: () => now });
-  wrapped('ada', 'Kosmos here: first post prompt', [], { digest: 'post' });
-  const board = (s, line) => {
-    now = HOUR + 1;
-    wrapped('ada', 'Kosmos here: new comments, arrived during the send', [], { digest: 'replies' });
-    wrapped('ada', 'Kosmos here: a newer post prompt, arrived during the send', [], { digest: 'post' });
-    return { state: 'placed', line };
-  };
-  const idleSince = new Map([['ada', 0]]);
-  const out = await nd.passOnce(opts(board, HOUR, { idleSince }));
-  assert.equal(out[0].act, 'sent');
-  const left = nd.read().ada;
-  assert.equal(left.length, 2);
-  const post = left.find((i) => i.kind === 'post');
-  assert.match(post.line, /newer post prompt/);
-  assert.equal(post.at, HOUR, 'restarted: no second digest a minute later');
-  assert.equal(left.find((i) => i.kind === 'replies').at, HOUR + 1);
-  const again = await nd.passOnce(opts(recorder(), HOUR + 2 * MIN, { idleSince: new Map([['ada', 0]]) }));
-  assert.deepEqual(again.map((x) => x.act), ['holding']);
+  hold('ada', 'post', 0);
+  const board = (s, line) => { hold('ada', 'replies', HOUR + 1); return { state: 'placed', line }; };
+  await nd.passOnce(opts(board, HOUR, { idleSince: new Map([['ada', 0]]) }));
+  assert.deepEqual(nd.read().ada.map((i) => [i.kind, i.at]), [['replies', HOUR + 1]]);
 });
 
-test('each agent gets its own digest', async () => {
+test('review 3: a queue file that cannot be read is never treated as empty (no wipe): lines go straight through', async () => {
   reset();
-  const w = nd.wrap(recorder(), { env: {}, now: () => 0 });
-  w('ada', 'Kosmos here: a', [], { digest: 'post' });
-  w('bo', 'Kosmos here: b', [], { digest: 'replies' });
-  const board = recorder();
-  await settled(board, HOUR);
-  assert.deepEqual(board.calls.map((c) => c.s).sort(), ['ada', 'bo']);
-  assert.match(board.calls.find((c) => c.s === 'ada').line, /one thing is waiting/);
-});
-
-test('an unreadable queue file reads as empty and never throws', async () => {
-  reset();
-  fs.mkdirSync(path.dirname(QUEUE()), { recursive: true });
+  hold('bo', 'post', 0);
   fs.writeFileSync(QUEUE(), '{not json');
-  assert.deepEqual(nd.read(), {});
-  assert.deepEqual(await nd.passOnce(opts(recorder(), HOUR)), []);
+  const board = recorder();
+  const v = nd.wrap(board, { env: {} })('ada', 'Kosmos here: x', [], { digest: 'post' });
+  assert.equal(board.calls.length, 1, 'sent straight through');
+  assert.equal(v.digest, undefined);
+  assert.equal(fs.readFileSync(QUEUE(), 'utf8'), '{not json', 'the file was not overwritten');
+  assert.deepEqual(await nd.passOnce(opts(recorder(), HOUR)), [{ act: 'unreadable' }]);
 });
 
 test('the senders opt in with the right kinds, and the board gates the pass (source pins)', () => {
   const src = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const rn = src('replynudge.js');
-  assert.match(rn, /nudgeText\(p\.posts, allow\), roster, \.\.\.\(Array\.isArray\(due\) && due\.length \? \[\] : \[\{ digest: 'replies', marks:/, 'a resting person comment rides this line: never held');
+  assert.match(rn, /nudgeText\(p\.posts, allow\), roster, \.\.\.\(Array\.isArray\(due\) && due\.length \? \[\] : \[\{ digest: 'replies' \}\]\)/, 'a resting person comment rides this line: never held');
+  assert.doesNotMatch(rn, /personText\(due\), roster, \{ digest/, 'a person\'s reply is never held');
   assert.match(rn, /if \(!digestHeld\) sent\.splice\(i, 0, at\);/, 'a held line must take no hourly slot');
-  assert.match(src('communityturn.js'), /if \(reached && !\(v && v\.digest === true\)\) logAt\(sent, now\);/, 'a held line must take no hourly slot');
-  assert.doesNotMatch(src('replynudge.js'), /personText\(due\), roster, \{ digest/, 'a person\'s reply is never held');
-  assert.equal((src('communityturn.js').match(/\{ digest: 'post' \}/g) || []).length, 2);
+  const ct = src('communityturn.js');
+  assert.equal((ct.match(/\{ digest: 'post' \}/g) || []).length, 2);
+  assert.match(ct, /if \(reached && !\(v && v\.digest === true\)\) logAt\(sent, now\);/, 'a held line must take no hourly slot');
   assert.equal((src('communitytaskdone.js').match(/\{ digest: 'post-task' \}/g) || []).length, 2);
   assert.doesNotMatch(src('instructionreread.js'), /\{ digest: '/, 'a re-read is never held');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.equal((server.match(/nudgedigest'\)\.wrap\(/g) || []).length, 3);
   assert.match(server, /setInterval\(\(\) => \{ nudgeDigestPass\(\); \}/);
-  const pass = server.slice(server.indexOf('async function nudgeDigestPass'), server.indexOf('async function nudgeDigestPass') + 4000);
+  assert.match(server, /const AGENT_NUDGE_SENT = \[\];[^\n]*\n\s*nudgeDigestSent = AGENT_NUDGE_SENT;/, 'the digest counts in the shared hourly log');
+  const at = server.indexOf('async function nudgeDigestPass');
+  const pass = server.slice(at, at + 5000);
   for (const gate of [/heartbeatSetting\.read\(\)\.on === true/, /communitysend\.switchOn\(\) === true/, /communityswitch\.participating\(\) === true/,
-    /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /postedSince\(s, item\.at\)\) return 'stale'/,
-    /now !== item\.marks\) return 'stale'/, /!communityturn\.brakeOn\(process\.env\)/,
-    /nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/]) {
+    /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /postedSince\(s, at\)\) return 'stale'/,
+    /!communityturn\.brakeOn\(process\.env\)/, /nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/, /nudgeDigestSent\.length < cap\(\)/]) {
     assert.match(pass, gate, 'the digest pass does not read ' + gate);
   }
 });
