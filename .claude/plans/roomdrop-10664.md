@@ -15,7 +15,7 @@ exists only on android-shell-8046; the card says so.
    does not. The newest page carries every row from its oldest row's time on, and every live row when it reaches the
    start of the live part (`olderCount` 0). A shown row is taken out when all of these hold:
    - the page does not carry its id;
-   - it has a time of its own (`at`, else its raw time parsed);
+   - it has a stored time (`atRaw`, non-empty);
    - its stored time sorts after the page's oldest stored time AS TEXT (the computer's own order), or the page
      reaches the live start.
 2. `Board.refreshRoom`'s merge path calls it before `mergeRoom`. The replace path (a page sharing no row with the rows
@@ -41,6 +41,10 @@ exists only on android-shell-8046; the card says so.
   Assumption: stored times are ISO in Z, with or without milliseconds (Date.toISOString and the older form), where
   Swift's text order and localeCompare agree; a "+hh:mm" suffix could order differently at one character. Not seen.
 - A row with no stored time: the computer sorts it first, so it is never past the edge. Kept.
+- The edge is the page's first timed row, as the page arrives in the computer's order (review 5), so the only Swift
+  comparison is a shown row against that edge.
+- A Kosmos line keyed `k|` whose key moved (a row sharing its exact time was deleted or hidden) gets a new id. After
+  the edge, the stale id goes; AT the edge it stays beside the new one, as it always did on main.
 - An empty page at the live start (`olderCount` 0, no rows): the room is empty (its last post deleted), so every timed
   row goes (review 4: pinned by a check).
 - The computer could not read the room's log (`page.unread`, ok:false with no rows): nothing goes. A defence only: the
@@ -70,8 +74,10 @@ snapshots, and it heals at the next refresh, where the row comes back as a newly
 
 ## Done when
 
-- A post deleted on the board, and a row the board now hides, leave an open room at the next refresh (LogicTests on
-  `refreshRoom`; not seen on a device or simulator: this Mac has no simulator runtime).
+- A post deleted on the board, and a row the board now hides, leave an open room at the next refresh when they are in
+  the newest page (the last 50 rows, `RoomStore.pageSize`) (LogicTests on `refreshRoom`; not seen on a device or
+  simulator: this Mac has no simulator runtime). One further up, on an earlier page already loaded, stays until the
+  room is opened again: no read the phone makes covers it (review 5). The card says so, for whoever checks it.
 - A test: a row inside the newest page's span but absent from it is dropped; a row older than that span is kept; the
   edges above each have a check; a broken copy (the call removed) fails the new checks.
 - Room, files, newtask, taskpage and models LogicTests pass; the iOS 16.0 typecheck has no errors; full run-tests
