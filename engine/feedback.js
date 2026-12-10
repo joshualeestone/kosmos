@@ -503,14 +503,15 @@ function readFolder(folder, since, reports, notes) {
    first --new of a folder therefore shows every report once. This computer's own store is not a folder of pulled
    files, so --new refuses it.
    Known limit: the record is read, merged and replaced without a lock, so two triages of one folder at the same moment
-   can lose one's additions; the next --new then shows those reports again (the safe direction). */
+   can lose one's additions; the next --new then shows those reports again (the safe direction). The record keeps
+   the names of files since removed from the folder; it is small (a name and 16 hex characters each). */
 const TRIAGED_FILE = '.triaged.json';
 function triagedSeen(folder) {
   let raw;
-  try { raw = fs.readFileSync(path.join(folder, TRIAGED_FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return {}; throw e; }
+  try { raw = fs.readFileSync(path.join(folder, TRIAGED_FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return Object.create(null); throw e; }
   const v = JSON.parse(raw);
   if (!v || typeof v.seen !== 'object' || v.seen === null || Array.isArray(v.seen)) throw new Error('not a triage record');
-  const out = {};
+  const out = Object.create(null);
   for (const [k, h] of Object.entries(v.seen)) if (typeof h === 'string') out[k] = h;
   return out;
 }
@@ -596,15 +597,15 @@ function markTriaged(got) {
   const read = (got.all || got.reports).filter((r) => typeof r.file === 'string' && typeof r.sum === 'string');
   const file = path.join(got.read, TRIAGED_FILE);
   try {
-    let seen = {};
+    let seen = Object.create(null);
     let replaced = false;
-    try { seen = triagedSeen(got.read); } catch { seen = {}; replaced = true; }
+    try { seen = triagedSeen(got.read); } catch { seen = Object.create(null); replaced = true; }
     for (const r of read) seen[r.file] = r.sum;
     const sorted = {};
     for (const k of Object.keys(seen).sort()) sorted[k] = seen[k];
     const tmp = file + '.' + process.pid + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify({ seen: sorted }, null, 1) + '\n');
-    fs.renameSync(tmp, file);
+    try { fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* gone already */ } throw e; }
     return { ok: true, note: 'triage recorded ' + read.length + ' report(s) as read in ' + file + ' (--new leaves them out next time' + (replaced ? '; the earlier record could not be read and was replaced' : '') + ')' };
   } catch { return { ok: false, note: 'triage could not record which reports it read (' + file + '), so the next --new may show them again' }; }
 }

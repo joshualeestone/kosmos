@@ -4391,8 +4391,14 @@ async function feedbackTriage(ctx, args) {
   const got = fb.reportsForTriage({ since: o.since, dir: o.dir, onlyNew: o.onlyNew });
   for (const note of got.notes) ctx.err(note);
   if (!got.ok) { ctx.err(got.because); return 2; }
-  ctx.out(ctx.engine('feedback-triage').digestFor(got.reports, cardsText));
-  if (typeof fb.markTriaged === 'function') { const m = fb.markTriaged(got); if (m.note) ctx.err(m.note); }   // kosmos#10698
+  const digest = ctx.engine('feedback-triage').digestFor(got.reports, cardsText);
+  /* kosmos#10698: --new records only when the digest was written without an error. It is a summary (about 1 KB for
+     1,500 measured reports), so a reader that stops early normally still got it whole, and the record follows. */
+  const delivered = typeof ctx.outDelivered === 'function' ? await ctx.outDelivered(digest) : (ctx.out(digest), true);
+  if (typeof fb.markTriaged === 'function') {
+    if (!delivered) { if (got.all) ctx.err('triage recorded nothing: its output was not all read, so --new shows these reports again'); }
+    else { const m = fb.markTriaged(got); if (m.note) ctx.err(m.note); }
+  }
   return 0;
 }
 
@@ -5827,6 +5833,10 @@ async function main(argv, io) {
     /* #5946: the call came through kosmos.ps1 (only it passes the argument file), and PowerShell piped text into it. */
     psPipeline: Array.isArray(argv) && argv[0] === ARGV_FILE_FLAG && argv.slice(2).includes(PS_PIPELINE_FLAG),
     writeFile: o.writeFile || ((f, text) => fs.writeFileSync(f, text, 'utf8')),   // #4474: agent role-draft --to
+    /* kosmos#10698: write a line and resolve true once the stream took it, false on a write error. A test's injected
+       out is synchronous, so it resolves true. */
+    outDelivered: (text) => (o.out ? (o.out(text), Promise.resolve(true))
+      : new Promise((resolve) => { try { process.stdout.write(text + '\n', (e) => resolve(!e)); } catch { resolve(false); } })),
     fileExists: o.fileExists || ((f) => fs.existsSync(f)),
     /* The feedback verbs' engine modules, required on use: each reads store.ROOT,
        which this agent's environment points at its own Kosmos, as outbox does. */

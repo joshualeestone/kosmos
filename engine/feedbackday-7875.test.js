@@ -134,22 +134,22 @@ test('kosmos#10698: notes added to tasks are counted per task, apart from the ch
   };
   const files = Object.keys(rows).map((k) => k + '.jsonl');
   const text = run({ readThread: () => [], listTaskFiles: () => files, readTask: (p, n) => rows[p + '.task-' + n] || [] }).join('\n');
-  assert.ok(text.includes('Notes you added to tasks today: 3 (counts only'), text);
+  assert.ok(text.includes('Messages you wrote on tasks today: 3 (counts only'), text);
   assert.ok(text.includes('  catalog #3: 2\n'), text);
   assert.ok(text.includes('  launch #2: 1'), text);
   assert.ok(!/launch #1: \d/.test(text), 'yesterday\'s note is not counted');
   assert.ok(!/NOTE-/.test(text), 'counts only, no note text');
   assert.ok(text.includes('  launch #2: checked'), 'CONTROL: the change list still lists the change, without the note');
   const none = run({ readThread: () => [], listTaskFiles: () => [], readTask: () => [] }).join('\n');
-  assert.ok(none.includes('Notes you added to tasks today: none.'), none);
+  assert.ok(none.includes('Messages you wrote on tasks today: none.'), none);
   // review 1: a day of only task notes is not "Nothing here today"; CONTROL: an empty day still points back.
   const onlyNotes = { 'catalog.task-3': [{ at: at(10, 0), kind: 'said', text: 'NOTE-DELTA', by: 'Dana' }] };
   const notesDay = run({ readThread: () => [], listTaskFiles: () => ['catalog.task-3.jsonl'], readTask: (p, n) => onlyNotes[p + '.task-' + n] || [] }).join('\n');
-  assert.ok(notesDay.includes('Notes you added to tasks today: 1'), notesDay);
+  assert.ok(notesDay.includes('Messages you wrote on tasks today: 1'), notesDay);
   assert.ok(!notesDay.includes('Nothing here today'), notesDay);
   assert.ok(none.includes('Nothing here today'), 'CONTROL: ' + none);
   const broken = run({ readThread: () => [], listTaskFiles: () => { throw new Error('x'); }, readTask: () => [] }).join('\n');
-  assert.ok(broken.includes('Notes you added to tasks today: Kosmos could not read them on this computer.'), broken);
+  assert.ok(broken.includes('Messages you wrote on tasks today: Kosmos could not read them on this computer.'), broken);
 });
 
 test('#7875: Kosmos\'s own line is not a message; the person\'s menu answer is', () => {

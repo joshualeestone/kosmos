@@ -42,6 +42,13 @@ decides.
    kosmos feedback triage --since 2026-09-01
    ```
 
+   To see only what came in since your last look, run `kosmos feedback triage --new`
+   after each pull (kosmos#10698). It reads a folder of pulled reports (or a `--dir`),
+   leaves out every report an earlier `--new` of that folder read (by file name and
+   content, so a report resent with new text shows again), and keeps that record in
+   `.triaged.json` in the folder. The first `--new` of a folder shows everything once.
+   Plain triage, without `--new`, reads everything and records nothing.
+
    To flag suggestions that already have an open card, feed the tool the open
    card titles (read-only, it only compares):
 
