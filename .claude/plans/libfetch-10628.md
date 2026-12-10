@@ -82,3 +82,5 @@ exiting perl without re-raising the signal reds 8.
 - Iteration 6: "no perl" / "no origin" lines came before the rate limit and printed on every join: the stamp now
   comes first, so they are said once per 10 min (new arm); the 30 s bound is tied in a comment to the joiners'
   5 min wait; a comment on the doubled setpgrp.
+- Iteration 7 (only NITs): the once-per-10-min comment named the no-perl exception; a ref .lock left by a killed
+  git named as a residual; the Ctrl-C arm runs under the suite deadline like every other wrapper run.

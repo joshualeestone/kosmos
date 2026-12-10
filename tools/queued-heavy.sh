@@ -424,7 +424,7 @@ _qh_libceil() { dirname "$(CDPATH= cd -- "$LIB_CHECKOUT" 2>/dev/null && pwd -P |
 _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_OPTIONAL_LOCKS=0 GIT_CEILING_DIRECTORIES="$(_qh_libceil)" git -C "$LIB_CHECKOUT" "$@"; }
 # #10628: bring the default checkout's origin/main up to date: origin's main branch only, no tags, no gc or maintenance
 # started on a repo other agents share. It runs inside the lock every joiner waits on, so:
-# - at most one ATTEMPT per 10 min, failed ones and "cannot fetch here" ones included: the stamp below is this check's own (an unrelated fetch
+# - at most one ATTEMPT per 10 min, failed ones and "no origin" ones included (with no perl, which reads the stamp, every join): the stamp below is this check's own (an unrelated fetch
 #   by someone else does not count), touched before each try, and kept in the checkout's own git dir (per worktree,
 #   where the checkout is one) with the last log, which is git's words unedited and readable by this user only;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
@@ -439,7 +439,8 @@ _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FI
 # - an INT, TERM or HUP that reaches the fetch's perl (a terminal Ctrl-C does: same process group) kills git's group
 #   and then perl by the same signal, so the run stops as it did before. One sent to this script's pid alone does not
 #   reach it: the fetch then ends at its bound, and a joiner taking over the lock meanwhile runs beside it (a fetch
-#   moves only the origin/main ref, never the files);
+#   moves only the origin/main ref, never the files). A git killed before it cleans up can leave that ref's .lock
+#   behind, refusing every fetch of main in that repo until it is removed; this check's next try shows git's words;
 # - git's words, when it fails, are shown with any user:password@ in a URL taken out.
 # A failure is said in one line and changes nothing else: the check goes on with the origin/main it already has.
 _qh_lib_fetch() {

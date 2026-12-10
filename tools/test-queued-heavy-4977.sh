@@ -353,9 +353,9 @@ ok "#10628: a fetch that never answers is cut off at its bound with its helpers,
 qh_fetch10628 fetchint $S/o10628.git; $GE git -C $S/l5923-fetchint/work/kosmos-bc-main-4610 config remote.origin.uploadpack $S/hang10628.sh; mkdir -p $S/ml5923-fetchint
 FI_T0=$(date +%s)
 o=$(env -u QUEUED_HEAVY_LIB HOME=$S/l5923-fetchint KOSMOS_RUN_MARKER_DIR=$S/ml5923-fetchint QH_TEST_PS="cat $S/ps5923-fetchint" QH_TEST_CWD="cat $S/cwd5923" \
-  perl -e '$SIG{INT} = "DEFAULT"; my $st = shift; my $p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+  perl -e '$SIG{INT} = "DEFAULT"; my $st = shift; alarm shift; my $p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
     for (1..100) { last if -e $st; select(undef, undef, undef, 0.1) } select(undef, undef, undef, 0.5);   # the fetch has begun
-    kill "INT", -$p; waitpid($p, 0); exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' $S/l5923-fetchint/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried \
+    kill "INT", -$p; waitpid($p, 0); exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' $S/l5923-fetchint/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried "$QH_DEADLINE" \
   /bin/bash "$REAL_QH" lib-fetchint touch $S/l5923-fetchint-ran 2>&1); rc=$?; FI_T=$(( $(date +%s) - FI_T0 )); FI_LEFT=$(left10628)
 ok "#10628: a Ctrl-C while the fetch waits stops the run (rc $rc, ${FI_T} s, ${FI_LEFT} left): the fetch had begun, not run, nothing joined" '[ "$rc" = 130 ] && [ -e $S/l5923-fetchint/work/kosmos-bc-main-4610/.git/queued-heavy-fetch-tried ] && [ ! -e $S/l5923-fetchint-ran ] && [ "$FI_T" -lt 15 ] && [ "$FI_LEFT" = 0 ] && [[ "$o" != *"waiting for a turn"* ]]'
 # At most one attempt per 10 min, by the check's own stamp: one younger than that skips the fetch; one older does not;
