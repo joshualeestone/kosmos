@@ -66,7 +66,7 @@ SITE_REPO="$(git -C "$SITE" remote get-url origin 2>/dev/null | sed -n 's#.*gith
 if [ -n "${KOSMOS_PROMOTE_RUN_HOLD:-}" ]; then HOLD=(bash "$KOSMOS_PROMOTE_RUN_HOLD")
 elif [ -n "$SITE_REPO" ]; then HOLD=(gh variable list --repo "$SITE_REPO")
 else HOLD=(false); fi
-for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG; do
+for _seam in KOSMOS_PROMOTE_RUN_CHANNEL KOSMOS_PROMOTE_RUN_DEPLOY KOSMOS_PROMOTE_RUN_HOLD KOSMOS_PROMOTE_RUN_LOG KOSMOS_PROMOTE_RUN_QUEUE; do
   [ -z "${!_seam:-}" ] && continue
   [ "${KOSMOS_PROMOTE_RUN_TEST:-}" = 1 ] || usage "$_seam is set but KOSMOS_PROMOTE_RUN_TEST=1 is not: a test seam in a real promote would replace a gate, the hold check or the deploy. Unset it."
   echo "promote-run: TEST SEAM $_seam is set (${!_seam}): this is not a real promote"
@@ -83,7 +83,16 @@ DLOG="$LOG.deploy"
 one_line() { printf '%s' "$1" | LC_ALL=C tr '\n\t' '  ' | LC_ALL=C tr -d '[:cntrl:]' | cut -c1-400; }   # a verdict is ONE line, whatever it quotes
 VERDICT=0
 verdict() { VERDICT=1; echo "$1"; }
-trap '_rc=$?; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
+# kosmos#10628: while the gates run, this machine's queue holds ordinary runs behind "promote <V>" (queued-heavy.sh
+# --announce). Ended when the gates return, and from the EXIT trap on any other way out (a signal during the gates);
+# at most once. In the trap its lines go to stderr, so a verdict already printed stays the last line on stdout.
+QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
+end_announce() {
+  [ "$ANNOUNCED" = 1 ] || return 0
+  ANNOUNCED=0
+  bash "$QUEUE" --announce-end "$ANN" 2>&1 || echo "promote-run: could not end the queue announcement \"$ANN\" (it expires on its own); end it with tools/queued-heavy.sh --announce-end \"$ANN\""
+}
+trap '_rc=$?; end_announce >&2; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
 stop()  { verdict "PROMOTE-STOPPED $V: $(one_line "$*")"; exit 22; }
 sha_of() { shasum -a 256 | awk '{print $1}'; }
 ptr_field() { local x; x="$(sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p")"; printf "%s" "${x%%$'\n'*}"; }   # first match; no early reader under pipefail (#8195)
@@ -164,8 +173,19 @@ if tree_names_v latest.json; then
 else
   args=("$SITE" ${PORT:+"$PORT"} --version "$V" --sha "$MSHA" --commit "$NC")
   [ "$FORCE" = 0 ] || args+=(--force --hand-check "$HAND")
+  # kosmos#10628: hold the queue for the gates. A failed announce is said and does not stop the promote; an inherited
+  # KOSMOS_ANNOUNCED_RUN (a person announced first) is then left as it is.
+  if [ -f "$QUEUE" ]; then
+    ann_out="$(bash "$QUEUE" --announce "$ANN" --for 90 2>&1)"; ann_rc=$?
+    [ -z "$ann_out" ] || printf '%s\n' "$ann_out"
+    if [ "$ann_rc" = 0 ]; then ANNOUNCED=1; export KOSMOS_ANNOUNCED_RUN="$ANN"
+    else echo "promote-run: the queue is NOT held behind this promote (queued-heavy.sh --announce exited $ann_rc); the gates run anyway"; fi
+  else
+    echo "promote-run: no $QUEUE, so the queue is NOT held behind this promote; the gates run anyway"
+  fi
   echo "== promote-channel.sh ${args[*]}: the gates can take 30 minutes or more and print nothing here until they end (full output: $LOG) =="
   "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1; rc=$?
+  end_announce
   grep -E "gate (PASSED|FAILED|could not run|could not tell)|HOLD|REFUSING|forced|--force was given|Linux check" "$LOG"
   tail -n 6 "$LOG"
 fi

@@ -28,6 +28,8 @@ cat > "$CH" <<'EOF'
 # stand-in promote-channel.sh: STUB_MODE hold|partial|refuse|pass; records its arguments
 printf '%s\n' "$*" >> "$STUB_ARGS"
 site="$1"
+# kosmos#10628: what the gates see of the queue announcement while they run.
+printf 'ann=%s live=%s\n' "${KOSMOS_ANNOUNCED_RUN:-}" "$(sed -n 1p "$KOSMOS_RUN_MARKER_DIR/release-announce" 2>/dev/null)" >> "$STUB_ANN"
 case "$STUB_MODE" in
   hold)    echo "gate PASSED experience"; echo "promote-channel: agent-spawn gate could not run here (exit 2, cannot-tell) - no enforcing board. HOLDING. Run this on a fresh staging board"
            echo "promote-channel: cleaning up the temp folder"; exit 2 ;;
@@ -72,6 +74,8 @@ case "$mode" in
 esac
 EOF
 export KOSMOS_PROMOTE_RUN_TEST=1 KOSMOS_PROMOTE_RUN_CHANNEL="$CH" KOSMOS_PROMOTE_RUN_DEPLOY="$DP" KOSMOS_PROMOTE_RUN_HOLD="$HD"
+# kosmos#10628: the REAL queued-heavy.sh announces, on a private marker dir, with this checkout's lib.
+export KOSMOS_RUN_MARKER_DIR="$T/markers" QUEUED_HEAVY_LIB="$(cd "$HERE/.." && pwd)" STUB_ANN="$T/ann"
 export STUB_HOLD_SEEN="$T/hold-seen" STUB_ARGS="$T/args" STUB_DEPLOYS="$T/deploys" KOSMOS_PROMOTE_RUN_LOG="$T/promote.log"
 
 V=9.9.9
@@ -94,7 +98,7 @@ newsite() {   # a bare origin and a clean clone; prod serves 1.0.0; the commit t
   MS="${m:0:12}" LS="${l:0:12}" IS="${i:0:12}" NC="$(git -C "$s" rev-parse --short HEAD)" S="$s" O="$o"
 }
 go() {   # runs the wrapper with the fixture's approved values; extra arguments are appended
-  : > "$STUB_ARGS"; : > "$STUB_DEPLOYS"
+  : > "$STUB_ARGS"; : > "$STUB_DEPLOYS"; : > "$STUB_ANN"
   out="$(bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" "$@" 2>&1)"; rc=$?
   last="$(printf '%s\n' "$out" | tail -n 1)"
 }
@@ -260,6 +264,41 @@ newsite force; export STUB_MODE=hold
 go --force; [ "$rc" = 2 ] && [ ! -s "$STUB_ARGS" ] && pass "--force without --hand-check: usage error" || bad "--force alone: rc $rc"
 go --force --hand-check "spawned a Claude agent on a board running $V by hand"
 has "$(cat "$STUB_ARGS")" "--force --hand-check spawned a Claude agent" && pass "--force --hand-check reach promote-channel" || bad "force args were '$(cat "$STUB_ARGS")'"
+
+# ---- 10. kosmos#10628: the queue holds behind the promote while its gates run, and only then ----
+AFILE="$KOSMOS_RUN_MARKER_DIR/release-announce"
+newsite ann; export STUB_MODE=pass; go
+[ "$rc" = 0 ] && [ "$(cat "$STUB_ANN")" = "ann=promote $V live=promote $V" ] && pass "announce: the gates ran with the queue announced and KOSMOS_ANNOUNCED_RUN set" || bad "announce: rc $rc, gates saw '$(cat "$STUB_ANN")'"
+[ ! -e "$AFILE" ] && has "$out" "announced \"promote $V\" for 90 min" && has "$out" "announcement \"promote $V\" ended" && pass "announce: ended after the gates, 90 min asked" || bad "announce: file left or lines missing: $out"
+! has "$out" "QUEUED-HEAVY WARNING" && pass "announce: the lib this test loads knows announcements (no warning)" || bad "announce: warned: $out"
+go
+[ "$rc" = 0 ] && [ ! -s "$STUB_ANN" ] && ! has "$out" "announced \"promote" && [ ! -e "$AFILE" ] && pass "announce: a rerun that skips the gates announces nothing" || bad "announce rerun: rc $rc, out $out"
+for mode in hold refuse; do
+  newsite "ann-$mode"; export STUB_MODE=$mode; go
+  [ "$(cat "$STUB_ANN")" = "ann=promote $V live=promote $V" ] && [ ! -e "$AFILE" ] && pass "announce: on a $mode (rc $rc) the gates ran announced and it was ended" || bad "announce $mode: rc $rc, gates saw '$(cat "$STUB_ANN")', file $( [ -e "$AFILE" ] && echo left || echo gone)"
+done
+# Another label already live (a person announced first): the promote goes on, not held by itself, the inherited label kept.
+newsite ann-other; export STUB_MODE=hold
+bash "$HERE/queued-heavy.sh" --announce "promote by hand" >/dev/null 2>&1
+KOSMOS_ANNOUNCED_RUN="promote by hand" go
+[ "$rc" = 20 ] && [ "$(cat "$STUB_ANN")" = "ann=promote by hand live=promote by hand" ] && has "$out" "the queue is NOT held behind this promote (queued-heavy.sh --announce exited 6)" && pass "announce: another live label: said, the gates ran with the inherited label" || bad "announce other: rc $rc, gates saw '$(cat "$STUB_ANN")': $out"
+[ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote by hand" ] && pass "announce: the person's own announcement is left for them to end" || bad "announce other: the person's announcement was changed or removed"
+bash "$HERE/queued-heavy.sh" --announce-end "promote by hand" >/dev/null 2>&1
+# A stop after the gates were never reached announces nothing (control: the stop path runs before the gates).
+newsite ann-stop; export STUB_MODE=pass STUB_HOLD=unset; go; unset STUB_HOLD
+[ "$rc" = 22 ] && [ ! -s "$STUB_ANN" ] && [ ! -e "$AFILE" ] && ! has "$out" "announced \"promote" && pass "announce: a stop before the gates announces nothing" || bad "announce stop: rc $rc: $out"
+# A signal while the gates run: the EXIT trap ends it.
+newsite ann-kill; export STUB_MODE=pass
+SLOWCH="$SD/slow channel.sh"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$$" > "$STUB_ANN.pid"; sleep 30\n' > "$SLOWCH"
+# The wrapper itself is TERMed first (bash keeps the signal until the gate returns, then dies without reaching the line
+# after the gates), then the gate: only the EXIT trap can end the announcement.
+KOSMOS_PROMOTE_RUN_CHANNEL="$SLOWCH" bash "$RUN" --site "$S" --version "$V" --sha "$MS" --linux-sha "$LS" --setup-sha "$IS" --commit "$NC" --approval "test GO naming $V" > "$T/killed.out" 2>&1 &
+kp=$!
+for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
+[ -e "$AFILE" ] && pass "announce: live while the gates run" || bad "announce: not live while the gates run"
+kill -TERM "$kp" 2>/dev/null; sleep 0.5; kill -TERM "$(cat "$STUB_ANN.pid")" 2>/dev/null; wait "$kp" 2>/dev/null
+[ ! -e "$AFILE" ] && pass "announce: a TERM during the gates ends it (EXIT trap)" || bad "announce: left live after a TERM: $(cat "$T/killed.out")"
+rm -f "$STUB_ANN.pid"
 
 [ "$fail" = 0 ] && echo "test-promote-run-10350: all passed" || echo "test-promote-run-10350: FAILED"
 exit "$fail"
