@@ -429,10 +429,13 @@ _qh_libgit() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FI
 #   where the checkout is one) with the last log, which is git's words unedited and readable by this user only;
 # - bounded: git runs in its own process group, and at the bound perl kills the whole group, helpers too
 #   (git-remote-https, ssh), whose output goes to that log file, not a pipe, so nothing left behind can hold this script;
-# - git's own terminal prompts are off (GIT_TERMINAL_PROMPT=0, credential.interactive=never where git knows it,
-#   stdin /dev/null), and ssh runs with BatchMode when nothing else sets how git runs ssh. Not covered, and ended only
-#   by the bound: a credential helper or askpass program that opens a window (the macOS keychain asking to unlock),
-#   and an ssh set up by core.sshCommand or GIT_SSH(_COMMAND) that asks about a host key;
+# - nothing can ask anyone: no terminal prompt (GIT_TERMINAL_PROMPT=0, stdin /dev/null), no credential helper and
+#   no askpass program (all switched off: kosmos is public, so a fetch needs no credentials; were it ever private,
+#   the fetch would fail and say so). ssh runs with BatchMode when nothing else sets how git runs ssh; one set up by
+#   core.sshCommand or GIT_SSH(_COMMAND) that asks about a host key is ended only by the bound;
+# - a stalled transfer also gives up by itself (http.lowSpeedTime), should the bound's perl be killed;
+# - a checkout too far behind to fetch within the bound on a slow link never catches up by itself: each try starts
+#   over, and says so every 10 min. It needs one fetch by hand;
 # - an INT, TERM or HUP that reaches the fetch's perl (a terminal Ctrl-C does: same process group) kills git's group
 #   and then perl by the same signal, so the run stops as it did before. One sent to this script's pid alone does not
 #   reach it: the fetch then ends at its bound, and a joiner taking over the lock meanwhile runs beside it (a fetch
@@ -458,14 +461,17 @@ _qh_lib_fetch() {
     && ssh_env=(GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15")
   GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never perl -e '
     my $s = shift; my $pid; my $reaped = 0;
-    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub { kill "KILL", -$pid if $pid; $SIG{$_[0]} = "DEFAULT"; kill $_[0], $$; exit 128 };
+    $SIG{INT} = $SIG{TERM} = $SIG{HUP} = sub {   # TERM first, so git can remove its ref lock, as at the bound
+      if ($pid) { kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid }
+      $SIG{$_[0]} = "DEFAULT"; kill $_[0], $$; exit 128 };
     $SIG{ALRM} = sub { return if $reaped; kill "TERM", -$pid; select(undef, undef, undef, 0.5); kill "KILL", -$pid; waitpid($pid, 0); exit 124 };
     $pid = fork; defined $pid or exit 126;
     if (!$pid) { $SIG{$_} = "DEFAULT" for qw(INT TERM HUP ALRM); setpgrp(0, 0); exec @ARGV; exit 127 }
     setpgrp($pid, $pid);
     alarm $s; waitpid($pid, 0); $reaped = 1; alarm 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$secs" \
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES="$(_qh_libceil)" ${ssh_env[@]+"${ssh_env[@]}"} \
-    git -C "$LIB_CHECKOUT" -c credential.interactive=never -c maintenance.auto=false -c gc.auto=0 \
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_ASKPASS -u SSH_ASKPASS GIT_CEILING_DIRECTORIES="$(_qh_libceil)" ${ssh_env[@]+"${ssh_env[@]}"} \
+    git -C "$LIB_CHECKOUT" -c credential.helper= -c credential.interactive=never -c core.askPass= \
+      -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 -c maintenance.auto=false -c gc.auto=0 \
     fetch -q --no-tags --no-recurse-submodules origin +refs/heads/main:refs/remotes/origin/main < /dev/null > "$log" 2>&1
   rc=$?
   if [ "$rc" != 0 ]; then

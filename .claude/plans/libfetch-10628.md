@@ -20,10 +20,15 @@ old copy. Slice 1 (#10645) and slice 2 (#10661) reach Mortals only through that 
     can hold the script. INT, TERM or HUP that reaches that perl (a terminal Ctrl-C does)
     kills the group and then perl by the same signal, so the run stops as before. A signal sent to the script's pid
     alone does not reach it: the fetch then ends at its bound (it moves only the origin/main ref);
-  - git's own prompts are off (GIT_TERMINAL_PROMPT=0, GCM_INTERACTIVE=never, credential.interactive=never, stdin
-    /dev/null), and ssh runs with BatchMode and a 15 s connect timeout unless GIT_SSH_COMMAND, GIT_SSH or
-    core.sshCommand already says how. NOT covered, ended only by the bound: a credential helper or askpass that opens
-    a window (the macOS keychain asking to be unlocked), and a configured ssh asking about a host key;
+  - nothing can ask anyone: no terminal prompt (GIT_TERMINAL_PROMPT=0, stdin /dev/null), and credential helpers
+    and askpass switched off (`-c credential.helper=`, `core.askPass=`, GIT_ASKPASS/SSH_ASKPASS unset). kosmos is
+    public, so a fetch needs no credentials (measured 12-10: `ls-remote` with every helper off answers for kosmos,
+    and fails at once with "terminal prompts disabled", no dialog, for a private repo). So the macOS keychain can
+    never be asked (kosmos#9254). ssh runs with BatchMode unless GIT_SSH_COMMAND, GIT_SSH or core.sshCommand says
+    how; such a configured ssh asking about a host key is ended only by the bound;
+  - a stalled transfer also gives up on its own (http.lowSpeedLimit/Time), should the bound's perl be killed;
+  - a checkout too far behind to fetch within 30 s on a slow link never catches up on its own (each try starts
+    over) and says so every 10 min: it needs one fetch by hand;
   - no submodule recursion; git's words on a failure are shown with any user:password@ taken out of URLs;
   - no gc or maintenance started by the fetch (maintenance.auto=false, gc.auto=0; config keys, so an older git is fine);
   - a failure (offline, no access, cut off) is said in one line, with git's exit or "cut off at the bound", and
@@ -70,3 +75,6 @@ exiting perl without re-raising the signal reds 8.
   narrowed; perl's handlers set before the fork; the log readable by this user only; origin read with config
   --get (any git); the stamp noted as per worktree; the leftover count polls 2 s for a reap; the Ctrl-C arm also
   proves the fetch had begun.
+- Iteration 5: a Ctrl-C KILLed git at once (a ref lock could be left in a shared git dir): TERM first, as at the
+  bound; credential helpers and askpass off (no keychain window can open; kosmos is public); git's own stall limit;
+  the long-outage residual stated; the Ctrl-C arm waits for the fetch to begin before sending INT.
