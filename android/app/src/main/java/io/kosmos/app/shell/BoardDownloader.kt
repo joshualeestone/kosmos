@@ -43,7 +43,7 @@ class BoardDownloader(
     private val foreground: () -> Boolean,
     private val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
 ) {
-    /** One download at a time: a second tap while one is on its way does nothing, as a chat's file cards do. */
+    /** One download at a time. */
     private var busy = false
 
     /** The WebView's onDownloadStart: [contentLength] is its answer's length, or -1 when it did not say. */

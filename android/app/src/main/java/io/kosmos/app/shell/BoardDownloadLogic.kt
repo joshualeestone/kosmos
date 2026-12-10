@@ -9,9 +9,8 @@ import java.util.Locale
 /**
  * kosmos#10666: a download a board page starts inside the app (a file in an agent's Files, a project file, a folder as
  * a zip, an export, a chat attachment, diagnostics). The WebView hands such a download to its DownloadListener and
- * does nothing with it itself, so without this a tap did nothing. The app fetches the file through the same session
- * and the same limits as a native chat file (ChatFileFetch: https only, no redirects, the size cap, an attachment
- * answer that is not a web page, never the gate's sign-in page) and hands it to an app on the phone.
+ * does nothing with it itself, so without this a tap did nothing. The app fetches the file through ChatFileFetch,
+ * as a native chat file is, and hands it to an app on the phone.
  *
  * Plain JVM (no Android types), so BoardDownloadLogicTest runs it.
  */
