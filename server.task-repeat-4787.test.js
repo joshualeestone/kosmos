@@ -472,6 +472,9 @@ test('#10696 part 2: the repeat answer and the task list say when the title name
   r = await post(`/api/project/${projectId}/task/${n}/ran`, {}, screen);
   assert.equal(r.status, 200);
   assert.equal(r.json.title_clash, undefined, 'a run is not the rule being saved, so it is not said again');
+  r = await post(`/api/project/${projectId}/task/${n}/repeat`, { reviewer: 'mona' }, screen);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.title_clash, undefined, 'review 1: naming a reviewer saves no rule, so it is not said again');
   const ok = newTask('Friday report');
   r = await post(`/api/project/${projectId}/task/${ok}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
   assert.equal(r.status, 200);

@@ -144,3 +144,54 @@ test('#10696 part 2: the task page fields carry the words; control: an agreeing 
   assert.equal(f.repeatTitleClash, 'The title says Monday, but it repeats on Fridays.');
   assert.equal(taskrepeat.fieldsOf({ sentence: 'Friday report', repeat: { every: 'week', day: 5, at: '09:00' }, repeatSetAt: iso(NOW - 86400000) }, NOW).repeatTitleClash, undefined);
 });
+
+/* Review 1 fixes. */
+test('#10696 review 1: a post inside the NEXT slot\'s early window answers that slot, not this one; control: just before it', () => {
+  const { id, n } = fixture();
+  const t = taskOf(id, n);
+  const later = at(2026, 11, 17, 10, 0);
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [post(id, REX, at(2026, 11, 17, 9, 10))], later), null, '20 minutes before tomorrow\'s slot is tomorrow\'s run');
+  const ok = post(id, REX, at(2026, 11, 17, 8, 50));
+  assert.equal(taskrepeat.runPostFor(t, id, SLOT, [ok], later).id, ok.id, 'control: 40 minutes before it is still today\'s');
+});
+
+test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted records it, another asks with the full command', () => {
+  const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
+  const p = post(id, REX, at(2026, 11, 16, 9, 40));
+  const [item] = rd.owed(only(id), NOW, [p]);
+  assert.match(rd.tellText(item, NOW, REX), /, but you posted /);
+  assert.match(rd.tellText(item, NOW, ADA), new RegExp(', but ' + REX + ' posted '), 'control: another holder is told the name');
+  const self = fixture({ repeatReviewer: REX });
+  const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it with kosmos task ran ' + self.id + ' ' + self.n + ';'));
+  const other = fixture();
+  const [theirs] = mt.owed(only(other.id), NOW, [post(other.id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it with kosmos task ran ' + other.id + ' ' + other.n + ';'));
+});
+
+test('#10696 review 1: kosmos task show says both lines; control: without the fields it says neither', () => {
+  const tasklist = require('../engine/tasklist');
+  const row = { number: 4, sentence: 'Monday report', projectId: 'p', isClosed: false, repeatWords: 'every Friday at 9am',
+    repeatMissedLine: 'the run due today at 9am did not happen.', repeatRunPostWords: 'rex posted m42 in the room today at 9:10am: was that the run?',
+    repeatTitleClash: 'The title says Monday, but it repeats on Fridays.' };
+  const out = tasklist.showLines({ tasks: [row] }, 4, 'p').lines.join('\n');
+  assert.match(out, /Was it run\?: rex posted m42 in the room today at 9:10am: was that the run\?/);
+  assert.match(out, /Check the day: The title says Monday, but it repeats on Fridays\./);
+  const bare = tasklist.showLines({ tasks: [{ ...row, repeatRunPostWords: undefined, repeatTitleClash: undefined }] }, 4, 'p').lines.join('\n');
+  assert.doesNotMatch(bare, /Was it run|Check the day/);
+});
+
+test('#10696 review 1: the page reads one project\'s posts, grouped once per change of the log', () => {
+  const { id } = fixture();
+  const log = path.join(store.ROOT, 'messages.jsonl');
+  fs.rmSync(log, { force: true });
+  const a = post(id, REX, at(2026, 11, 16, 9, 40));
+  fs.writeFileSync(log, JSON.stringify(a) + '\n' + JSON.stringify(post('other-room', REX, at(2026, 11, 16, 9, 41))) + '\n');
+  const first = taskrepeat.roomPostsOf(id);
+  assert.deepEqual(first.map((r) => r.id), [a.id], 'only this project\'s posts');
+  assert.equal(taskrepeat.roomPostsOf(id), first, 'the same list while the log is unchanged');
+  const b = post(id, REX, at(2026, 11, 16, 9, 45));
+  fs.appendFileSync(log, JSON.stringify(b) + '\n');
+  assert.deepEqual(taskrepeat.roomPostsOf(id).map((r) => r.id), [a.id, b.id], 'a new post is seen');
+  fs.rmSync(log, { force: true });
+});
