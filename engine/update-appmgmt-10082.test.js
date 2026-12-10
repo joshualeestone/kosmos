@@ -29,11 +29,14 @@ test.before(async () => {
 test.after(() => { server.close(); delete process.env.KOSMOS_UPDATE_PAUSE_URL; });
 
 const roots = [];
+/* refused: a function of the install root giving the record's text, or null for none. The refused copy, app/Kosmos.app,
+   is made first, so the record's stamp is at or after its birth, as it is when the installer refuses it. */
 function boardLife(refused) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'appmgmt-10082-'));
   roots.push(root);
   fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
-  if (refused) fs.writeFileSync(path.join(root, 'logs', 'update-refused'), refused);
+  fs.mkdirSync(path.join(root, 'app', 'Kosmos.app', 'Contents'), { recursive: true });
+  if (refused) fs.writeFileSync(path.join(root, 'logs', 'update-refused'), refused(root));
   const children = [];
   update.resetCache();
   update.setPlatform('darwin');
@@ -49,11 +52,13 @@ function clear() {
 }
 test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); });
 
-const APPMGMT = 'why=appmanagement\nat=/k/app/Kosmos.app\nts=2026-12-05T13:58:22Z\n';
+const stampNow = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');   // the installer's stamp has no fraction
+const APPMGMT = (root) => `why=appmanagement\nat=${path.join(root, 'app', 'Kosmos.app')}\nts=${stampNow()}\n`;
 
 test('kosmos#10082: updateRefused reads an App Management refusal', () => {
   try {
-    boardLife(APPMGMT);
+    const b = boardLife(() => 'why=appmanagement\nat=/k/app/Kosmos.app\nts=2026-12-05T13:58:22Z\n');
+    assert.ok(b.root);
     assert.deepEqual(update.updateRefused(), { why: 'appmanagement', at: '/k/app/Kosmos.app', parts: [], paths: [], ts: '2026-12-05T13:58:22Z' });
   } finally { clear(); }
 });
@@ -76,7 +81,7 @@ test('kosmos#10082: an App Management refusal on record holds the automatic inst
 
 test('kosmos#10082: only App Management holds it; a permissions refusal is retried as before', async () => {
   try {
-    const b = boardLife('why=permissions\nat=/k/app/engine\nts=2026-12-05T13:58:22Z\n');
+    const b = boardLife((root) => `why=permissions\nat=${path.join(root, 'app', 'Kosmos.app')}\nts=${stampNow()}\n`);
     await update.refresh();
     assert.equal(b.children.length, 1, 'a permissions refusal can clear without Terminal (the folder given back), so it is not held');
   } finally { clear(); }
@@ -91,5 +96,32 @@ test('kosmos#10082: once the record is gone (a swap went through), the hold lift
     update.resetCache();
     await update.refresh();
     assert.equal(b.children.length, 1, 'the hold outlived the record that caused it');
+  } finally { clear(); }
+});
+
+test('kosmos#10082: a record whose refused copy is gone does not hold (the app was replaced some other way)', async () => {
+  try {
+    const b = boardLife(APPMGMT);
+    fs.rmSync(path.join(b.root, 'app', 'Kosmos.app'), { recursive: true, force: true });
+    await update.refresh();
+    assert.equal(b.children.length, 1, 'a record with nothing left to explain held the board');
+  } finally { clear(); }
+});
+
+test('kosmos#10082: a record older than the copy now there does not hold (a newer copy replaced the refused one)', async () => {
+  try {
+    const b = boardLife((root) => `why=appmanagement\nat=${path.join(root, 'app', 'Kosmos.app')}\nts=2020-01-01T00:00:00Z\n`);
+    if (!(fs.statSync(path.join(b.root, 'app', 'Kosmos.app')).birthtimeMs > 0)) return;   // no birth time here: the record holds, by design
+    await update.refresh();
+    assert.equal(b.children.length, 1, 'a record from before this copy existed held the board');
+  } finally { clear(); }
+});
+
+test('kosmos#10082: the switch caption says why while the hold lasts, and nothing otherwise', () => {
+  try {
+    boardLife(APPMGMT);
+    assert.equal(update.autoHeldHere(), 'macOS stopped the last update, so Kosmos will not update itself until it is installed again from Terminal.');
+    boardLife(null);
+    assert.equal(update.autoHeldHere(), null, 'CONTROL: no record, no caption');
   } finally { clear(); }
 });

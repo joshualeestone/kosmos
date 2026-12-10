@@ -173,6 +173,12 @@ var perm = locked; perm.refusedWhy = "permissions"
 check(U.refused(perm) == " This account may not change /k/app. Nothing was removed. Give that folder back to this account, then update again.", "permissions")
 var imm = locked; imm.refusedWhy = "immutable"; imm.refusedPaths = []
 check(U.refused(imm).hasSuffix("sudo chattr -R -i -a '/k/app'"), "immutable, the one path when no list")
+var appm = locked; appm.refusedWhy = "appmanagement"
+let appmWords = U.refused(appm)
+check(appmWords.hasPrefix(" macOS stopped it: this copy of the Kosmos app may now be changed only by a program allowed to manage apps.") && appmWords.contains("Kosmos will not try again on its own") && !appmWords.contains("Give that folder back"), "kosmos#10082: App Management, the Terminal way")
+let pageAppm = page.range(of: "if (r.why === 'appmanagement') {").flatMap { s in page.range(of: ";\n", range: s.upperBound..<page.endIndex).map { String(page[s.upperBound..<$0.lowerBound]) } } ?? ""
+let joinedAppm = pageAppm.components(separatedBy: "'").enumerated().filter { $0.offset % 2 == 1 }.map { $0.element }.joined()
+check(!joinedAppm.isEmpty && joinedAppm == appmWords, "kosmos#10082: the same words as the board page's updateRefusedText")
 var odd = locked; odd.refusedWhy = "other"
 check(U.refused(odd) == "" && U.refused(nil) == "", "anything else says nothing more")
 

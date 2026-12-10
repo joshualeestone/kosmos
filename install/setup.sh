@@ -1716,17 +1716,34 @@ install_kosmos() {
   done
   # kosmos#10082: macOS App Management. macOS can mark an app bundle (the com.apple.macl attribute) so that from then
   # on only a program allowed to manage apps may change what is inside it. The board's own node can never be allowed
-  # (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. A
-  # permissions refusal at or inside a marked bundle is named for what it is, so the advice points at Terminal and
-  # the board stops retrying (engine/update.js). xattr from PATH, so the test can stand in for it: no test can read or
-  # set the real mark, which macOS protects. Rejected: renaming the marked bundle aside and going on. macOS allows the
-  # rename, but the aside copy can then never be removed by the board, and the rename was not measured under the
-  # board's own node (a shell on the fleet Mac is allowed by App Management, so it cannot reproduce the refusal).
-  if [ "$_stuck_why" = permissions ] && [ "$(uname -s)" = "Darwin" ]; then
+  # (macOS does not ask on its behalf), so an automatic update is refused every time; Terminal can be allowed. Two
+  # cases are named for what they are, so the advice points at Terminal and the board stops retrying (engine/update.js):
+  #   - a permissions refusal at or inside a marked bundle, when this account owns what is stuck (another owner is a
+  #     plain permissions problem that Terminal would not fix, and it keeps the give-it-back advice);
+  #   - a marked bundle that is already writable (KOSMOS_READONLY_APP=0, or an install from before #4455): the lift
+  #     changes nothing there and passes, and the swap would then remove bin and half of app before macOS refused the
+  #     bundle. One write inside it, tried now, finds that before anything is removed.
+  # /usr/bin/xattr (KOSMOS_TEST_XATTR lets the test stand in for it: no test can read or set the real mark, which macOS
+  # protects). Rejected: renaming the marked bundle aside and going on. macOS allows the rename, but the aside copy can
+  # never be removed by the board, and the rename was never measured under the board's own node (a shell on the fleet
+  # Mac is allowed by App Management, so it cannot reproduce the refusal).
+  if [ "$(uname -s)" = "Darwin" ]; then
     for _p in "$dest"/app/*.app; do
       [ -d "$_p" ] || continue
-      case "$_stuck_at" in "$_p"|"$_p"/*) ;; *) continue ;; esac
-      if xattr -p com.apple.macl "$_p" >/dev/null 2>&1; then _stuck_why=appmanagement; break; fi
+      "${KOSMOS_TEST_XATTR:-/usr/bin/xattr}" -p com.apple.macl "$_p" >/dev/null 2>&1 || continue
+      if [ "$_stuck_why" = permissions ]; then
+        case "$_stuck_at" in "$_p"|"$_p"/*) ;; *) continue ;; esac
+        [ -n "$(find "$_stuck_at" -maxdepth 0 -user "$(id -u)" -print 2>/dev/null || true)" ] || continue
+        _stuck_why=appmanagement
+        break
+      elif [ -z "$_stuck_at" ] && [ -d "$_p/Contents" ]; then
+        if ( : > "$_p/Contents/.kosmos-write-probe" ) 2>/dev/null; then
+          rm -f "$_p/Contents/.kosmos-write-probe" 2>/dev/null || true
+        else
+          _stuck_at="$_p"; _stuck_why=appmanagement
+          break
+        fi
+      fi
     done
   fi
   if [ -n "$_stuck_at" ]; then

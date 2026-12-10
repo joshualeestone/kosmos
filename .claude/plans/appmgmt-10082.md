@@ -32,3 +32,28 @@
 - test-update-locked-app-4455.sh 82 of 82; with the detection removed, 3 APPMGMT arms go red.
 - Engine: the new file plus 6149, 9915 and 9560, 39 of 39; with the hold removed, 2 of 5 go red.
 - Page tests 26 of 26. Tree guards 28 of 28. Browser-check gate passes on the trailer.
+
+#### Iteration 1
+
+Fresh reviewer (opus). No blockers; five SHOULD-FIX, three NITs.
+
+- [SHOULD-FIX] A stale appmanagement record held automatic updates forever (only the swap removes it). FIXED: engine
+  appManagementHold() holds only while the refused path exists and was born at or before the record (birth time; a
+  chmod does not move it). Tests: the refused copy gone, and a record older than the copy, each do not hold; mutation
+  of the birth-time line turns the second red.
+- [SHOULD-FIX] Another account's folder inside a marked bundle was misnamed and then held. FIXED: appmanagement only when
+  this account owns the stuck path (find -maxdepth 0 -user). Arm with a stand-in id; mutation turns it red.
+- [SHOULD-FIX] Nothing visible said automatic updates were paused. FIXED: autoHeldHere returns a sentence during the hold,
+  which the web and iPhone switch captions already show (heldHere). Test in the engine file.
+- [SHOULD-FIX] The iPhone showed no reason. FIXED: UpdatesLogic.refused case "appmanagement", with a logic test that its
+  words equal the page's updateRefusedText.
+- [SHOULD-FIX] A writable marked bundle passed the lift and the swap half-removed the app. FIXED: on Darwin a marked
+  bundle with nothing stuck gets one write probe in Contents before any removal; a refused probe is appmanagement.
+  Arm (chmod that does nothing) plus a control that takes the write; mutation turns it red.
+- [NIT] xattr from PATH. FIXED: /usr/bin/xattr, KOSMOS_TEST_XATTR for the test.
+- [NIT] More arms. Added: deep inside the bundle. Not added: a swap removing the record (the swap is outside the
+  block the test drives; the engine side of that lift is tested).
+- [NIT] .pkg installs have no "line". Kept: the page words still say to install from Terminal; noted on the card.
+
+Validation: 4455 test 89 of 89; iPhone updates 136 of 136 and run.sh 3135 of 3135; node 333 pass, 0 fail, 5 skip over
+every engine/update* file, the 10026, 6149, 6533, win32-settle, iOS routes and parity files, and the tree guards.
