@@ -88,7 +88,7 @@ function compactLines(body, state, project) {
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
     + (group === 'built' ? builtWaitWords(x) + seenWords(x) : '')
-    + (group === 'open' && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : ''));   // kosmos#10640
+    + ((group === 'open' || group === 'held') && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : ''));   // kosmos#10640
   const n = tasks.length;
   lines.push(n + ' ' + state + ' task' + (n === 1 ? '' : 's') + ' in ' + one(project) + '.');
   if (Number.isInteger(body.count) && body.count !== n) {
@@ -200,7 +200,8 @@ function builtMineWords(body, label, project) {
 function builtTag(x) {
   // kosmos#10640: on an agent's own read, a mark that does not cover its open part (the board groups the row as open).
   // The tag names no group of its own (#5705: the first mark names the group), so it does not start "[built".
-  if (x && x.builtForCaller === false) return '[your part still open, though marked built] ';
+  // In a paused project the reader's row is held, so [on hold] goes first (the list prints [project paused] after it).
+  if (x && x.builtForCaller === false) return (x.projectPaused === true && x.onHold !== true ? '[on hold] ' : '') + '[your part still open, though marked built] ';   // a task's own hold already prints [on hold] first
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
   const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
   const since = builtSinceWords(x);   // " since <time>", with its leading space

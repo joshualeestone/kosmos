@@ -148,6 +148,21 @@ test('#10640: a token that names nobody, beside the board token, reads the perso
   assert.deepEqual(marked(r.text), []);
 });
 
+test('#10640: in a paused project the reader\'s row is on hold, and its first mark says so', async (t) => {
+  const realAll = projectsEngine.readAll;
+  projectsEngine.readAll = () => [{ id: 'projP', name: 'projP', agents: ['reader-agent', 'other-agent'], paused: true, tasks: [
+    { number: 1, sentence: 'paused, delivered by other', parts: both(), builtAt: AT, builtBy: 'other-agent', builtWho: ['other-agent'] },
+  ] }];
+  t.after(() => { projectsEngine.readAll = realAll; });
+  const held = await get('/api/tasks?project=projP&order=state&state=held', asReader());
+  assert.equal(held.code, 200, held.text.slice(0, 300));
+  assert.deepEqual(nums(held.text), [1]);
+  const row = JSON.parse(held.text).tasks[0];
+  assert.ok(tasklist.builtTag(row).startsWith('[on hold] [your part still open'), tasklist.builtTag(row));
+  const lines = tasklist.compactLines(JSON.parse(held.text), 'blocked', 'projP').lines;
+  assert.ok(lines[0].endsWith('  (marked built, but not for you: your part is still open)'), lines.join('\n'));
+});
+
 test('#10640: the stale list keeps the reader\'s open row', async (t) => {
   withProject(t);
   const quiet = await get('/api/tasks?project=projS&quietDays=1', asReader());
