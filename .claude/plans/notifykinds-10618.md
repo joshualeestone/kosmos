@@ -60,3 +60,12 @@ the end (test added, shown to fail without the fix). [NIT] taken: the testing no
 [NIT] accepted, written on the card: the kind choices sit in phone-notify.json under the Kosmos+ state folder, so Forget
 resets them. [NIT] accepted: outside the Mac app the page cannot know whether a Mac app is also open, so it names only
 the phone. Unit runs: 97 of 97 and 238 of 238; the 31 browser checks this round reaches re-run in the queue.
+
+#### Iteration 4
+Blind review (sonnet), whole branch. CLEAN: no blocker, no should-fix. Checked happened()'s order, the Mac list's
+dedupe against the page's own seen set, macReplied's three values, kindsUsable shared by paint and press, the three
+sentences, the badge-only app, noPush, accessibility (aria-pressed, the per-row status rows), and that every new test
+has a control. Two [NIT]s accepted: with "Notify me on this computer" off or macOS notifications denied, the
+computer-only sentence still shows (the Mac box directly above says notifications are off there, and the switches keep
+the choice for when they come back on); a retried id keeps its entry and the Mac cooldown set at its first add, the
+same rule as the phone's cooldown. Converged.
