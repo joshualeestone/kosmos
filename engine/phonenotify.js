@@ -851,7 +851,6 @@ function happened(event) {
   try {
     if (!available) return false;
     if (!event || !KINDS.has(event.kind)) return false;
-    if (noPush()) return false;   // #7448: a demo or test install never reaches a phone
     const route = routeFor(event);
     if (!route) return false;
     if (!levelAllows(event, route)) return false;   // #7210, before the cooldown so a muted event spends no window
@@ -862,6 +861,9 @@ function happened(event) {
        level and its switch, and before the gates that are about the phone (on, signed in, Kosmos+ live, its cooldown).
        Before this the Mac showed a project post only while the phone was getting notifications. */
     macListAdd(event, route);
+    /* #7448: a demo or test install never reaches a phone. Review 1 (kosmos#10618 slice 2): checked after the Mac's list,
+       which is this computer's own and never leaves it, so the switches the Mac app shows on such an install work. */
+    if (noPush()) return false;
     if (!sender && process.env.NODE_TEST_CONTEXT) return false;
     if (!s.on || !s.token || !s.notifyId) return false;
     if (!plusLive()) return false;   // #6488: signed in is not enough; Kosmos+ switched off here sends nothing

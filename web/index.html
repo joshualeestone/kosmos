@@ -20439,7 +20439,7 @@ window.kosmosMeasureScrollbarWidth();
          (a busy room is opt-in); the rest are on. -->
     <section class="dbox" id="nk-box" hidden>
       <h3 class="dlab">What Kosmos notifies you about</h3>
-      <p class="dhint" style="margin:6px 0 0;">These choices apply on this computer and on your phone.</p>
+      <p class="dhint" id="nk-where" style="margin:6px 0 0;">These choices apply on this computer and on your phone.</p>
       <div id="phone-notify-kinds" style="margin-top:6px;">
         <div class="setrow" style="margin-top:8px;">
           <div>When an agent needs me</div>
@@ -20481,7 +20481,7 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dhint" id="phone-notify-testing" style="margin:6px 0 0;">The Kosmos phone app is still in testing. For now it is an Android test build, and it is not in the App Store or Google Play yet. Until it is on your phone, these will not reach your phone.</p>
       <div class="setrow" id="phone-notify-row" style="margin-top:14px;">
         <div><b>Agent Notifications</b>
-          <p class="dhint" style="margin:2px 0 0;">Kosmos will notify you when an agent sends you a message or needs something from you. It is on once this computer is connected to Kosmos+, unless you turn it off. While it is on, choose below what buzzes your phone.</p></div>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos will notify you when an agent sends you a message or needs something from you. It is on once this computer is connected to Kosmos+, unless you turn it off. While it is on, choose what buzzes your phone above, under What Kosmos notifies you about.</p></div>
         <button class="btn uprime" id="phone-notify-toggle" type="button" style="white-space:nowrap;" disabled>Turn on</button>
       </div>
       <!-- #6254 design read (Mona Lisa): the master's state line sits under the master, not under the last kind. -->
@@ -102911,17 +102911,25 @@ setInterval(ageCheckedStamp, 1000);
      the block, so a kind can be changed only when it could actually send. Each
      button reads its own stored value ('On'/'Off'); the server resolves the
      defaults, so a missing value never shows here. */
+  /* kosmos#10618 slice 2: in the Mac app, whose page shows Kosmos's own notices from these switches. */
+  function inMacApp() {
+    try { return typeof macNoticeAppPresent === 'function' && macNoticeAppPresent(); } catch (e) { return false; }
+  }
+  /* kosmos#10618 slice 2 (review 1: one rule for showing the switches and for pressing them, so a shown switch always
+     works): in the Mac app whatever the phone's state; elsewhere only while phone notifications are on and connected. */
+  function kindsUsable(st) {
+    return !!(st && st.kinds && (inMacApp() || (st.available && st.connected && st.on)));
+  }
   function paintKinds(st) {
     var box = el('phone-notify-kinds');
     if (!box) return;
-    /* kosmos#10618 slice 2: the switches decide the Mac app's own notices too, so in the Mac app they show whatever the
-       phone's state; elsewhere only while phone notifications are on and connected, as before. */
-    var inMacApp = false;
-    try { inMacApp = typeof macNoticeAppPresent === 'function' && macNoticeAppPresent(); } catch (e) { inMacApp = false; }
-    var show = !!(st && st.kinds && (inMacApp || (st.available && st.connected && st.on)));
+    var show = kindsUsable(st);
     box.hidden = !show;
     var outer = el('nk-box');
     if (outer) outer.hidden = !show;
+    // Review 1: where the choices apply, said only where it is true (the Mac app's page is the one that shows notices).
+    var where = el('nk-where');
+    if (where) where.textContent = inMacApp() ? 'These choices apply on this computer and on your phone.' : 'These choices apply to what Kosmos sends your phone.';
     if (!show) { kindErr(null); return; }   // #6254 review 2: an old row error never comes back with the block
     for (var i = 0; i < KIND_BTNS.length; i++) {
       var name = KIND_BTNS[i];
@@ -103043,7 +103051,7 @@ setInterval(ageCheckedStamp, 1000);
     }
   }
   function toggleKind(name) {
-    if (kindBusy || busy || !current || !current.available || !current.connected || !current.on || !current.kinds) return Promise.resolve(false);
+    if (kindBusy || busy || !kindsUsable(current)) return Promise.resolve(false);
     if (KIND_BTNS.indexOf(name) === -1) return Promise.resolve(false);
     kindBusy = true;
     kindErr(null);   // #6254 design read: any press clears the last row's error
