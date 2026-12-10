@@ -19,8 +19,9 @@ Side branch off android-shell-8046 (dc8aaab729), side PR into android-shell-8046
 ## Decisions
 - App-only alias, no page or relay change (Liu Kang m9428): the pages' app paths already exist and are tested.
 - Rejected: a relay change adding an Android name (puts a relay deploy in front of the shell).
-- Not in this branch: what a sign-in or sign-out does (signout-8046); android.yml's must-run list (shellfix-8046 edits
-  the same line, so PageBridgeTest is added there, to avoid a conflict between the two side branches).
+- Not in this branch: what a sign-in or sign-out does (signout-8046).
+- Stacked on shellfix-8046 (round 8): the branches are merged in order shellfix, bridge, signout, so each one's Gradle
+  run builds what merges. android.yml's must-run list names PageBridgeTest and BoardScriptsTest here.
 
 ## Weakest part
 The page believes Android is the iPhone app by name: a future page branch naming only the iPhone reaches Android with
