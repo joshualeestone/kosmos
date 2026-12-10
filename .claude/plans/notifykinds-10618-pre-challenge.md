@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: notifykinds-10618
-diff_hash: 8225e04718e54dfc326c46a8d4077fa08b59fcf6f45fadef1508b1e8fe6d78c1
-validation: targeted, not the full suite (the full suite runs in CI on the PR). Unit: the touched files 97 of 97 (server.macproj-10611, native-app.macnotice-9827, native-app.macproj-10611, web.phone-notify-718, web.settings-nav, engine.reachable) and the 20 other test files that read phonenotify or the phone-notify box 238 of 238. Browser checks through queued-heavy: the 45 bc-pr-select picks for the branch, all green at c8bab7bfe3; the 31 picks reached by review 3's change, all green at 0b1de74346 (later commits are plan-only). Surface gate green. The retried-notice test was shown to fail with the fix removed.
+diff_hash: 33b3156f91701ed44642c3d9764fb725715c10eb48072e9958bc1c27c8d90a34
+validation: targeted, not the full suite (the full suite runs in CI on the PR). Unit: the touched files 97 of 97 (server.macproj-10611, native-app.macnotice-9827, native-app.macproj-10611, web.phone-notify-718, web.settings-nav, engine.reachable) and the 20 other test files that read phonenotify or the phone-notify box 238 of 238. Browser checks through queued-heavy: the 45 bc-pr-select picks for the branch, all green at c8bab7bfe3; the 31 picks reached by review 3's change, all green at 0b1de74346 (later commits are plan-only). After CI: the iPhone settings drift check and the #6489 pin take the reworded sentences, green locally (36 tests). Surface gate green. The retried-notice test was shown to fail with the fix removed.
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-10T02:37:07Z
-iterations: 4
+timestamp: 2026-12-10T02:53:54Z
+iterations: 5
 converged: true
 ---
 
