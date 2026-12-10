@@ -7832,11 +7832,6 @@ _task_stale_days() {
   [ "${#1}" -le 4 ] && [ "$((10#$1))" -ge 1 ] && [ "$((10#$1))" -le 3650 ] || { say "--stale takes a whole number of days, 1 to 3650 (or none, for 7)."; exit 2; }
 }
 _task_check_json() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\010\013\014\016-\037\177' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   '; }
-# kosmos#10650 (agent feedback): the checks of one `kosmos task check` line, read whole before anything is sent: one or
-# more groups of <check-number> met|unmet "<how>" [--moved-to <task-number>], and --built as the very last word. Fills
-# KOSMOS_KG_N/V/H/T (number, verdict, how, moved-to) and KOSMOS_KG_BUILT. A mistake anywhere in the line is said and
-# exits 2, so a line is sent whole or not at all. Takes the usage, then the command's words (project and task first).
-# Counts, never "${arr[@]}" of an empty array: this runs under set -u, and bash 3.2 calls that unbound.
 # Whether the words (after project and task) are whole checks: three words each, and two more after one that is
 # followed by --moved-to. The shape alone, so the command can say its usage before it reads any word's meaning.
 _task_check_whole() {
@@ -7854,6 +7849,11 @@ _task_check_whole() {
 _task_check_built_last() {
   [ "$#" -ge 4 ] && [ "${!#}" = --built ] && _task_check_whole "${@:1:$(($# - 1))}"
 }
+# kosmos#10650 (agent feedback): the checks of one `kosmos task check` line, read whole before anything is sent: one or
+# more groups of <check-number> met|unmet "<how>" [--moved-to <task-number>], and --built as the very last word. Fills
+# KOSMOS_KG_N/V/H/T (number, verdict, how, moved-to) and KOSMOS_KG_BUILT. A mistake anywhere in the line is said and
+# exits 2, so a line is sent whole or not at all. Takes the usage, then the command's words (project and task first).
+# Counts, never "${arr[@]}" of an empty array: this runs under set -u, and bash 3.2 calls that unbound.
 _task_check_groups() {
   local _kusage="$1"; shift
   KOSMOS_KG_N=(); KOSMOS_KG_V=(); KOSMOS_KG_H=(); KOSMOS_KG_T=(); KOSMOS_KG_BUILT=0
@@ -9170,7 +9170,7 @@ KOSMOS_PIECES
       # single commands would write. The first refusal stops the line and says what was recorded and what was not sent.
       local project num _kg _kcount _kdone="" _krest=""
       project="${1:-}"; num="${2:-}"
-      _task_check_groups "check" "$@"
+      _task_check_groups "check" "$@"   # read again for its values; the validation above already refused any mistake
       _kcount=${#KOSMOS_KG_N[@]}
       local esc_pane; esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       local _tok=""
