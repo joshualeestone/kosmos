@@ -1,5 +1,5 @@
-# #4919: the node half of the test suite (KOSMOS_TEST_PART=node), run on hosted ubuntu (ubuntu-24.04, kosmos#10658). (The
-# shell half runs on hosted ubuntu in test.yml since #6791, apart from tools/shell-macos-only.txt.)
+# #4919: the node half of the test suite (KOSMOS_TEST_PART=node), run on ubuntu-latest. (The shell half runs
+# on ubuntu-latest in test.yml since #6791, apart from tools/shell-macos-only.txt.)
 #
 # Runs on demand (workflow_dispatch), and on pushes to a linux-ci-* branch so the lane can be run before
 # it is on main. Not on every pull request: until the rest of the port lands (#4916 pieces B and D) the
@@ -50,9 +50,7 @@ env:
 jobs:
   suite:
     name: suite (linux)
-    # kosmos#10658: pinned to ubuntu-24.04, not ubuntu-latest: on the ubuntu-26.04 image (20261207.23) apt has no zsh
-    # candidate, so the tools step below would fail before testing (observed on test.yml's shell shards). Back to ubuntu-latest once 26.04 installs zsh.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
