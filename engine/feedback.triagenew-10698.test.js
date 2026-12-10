@@ -31,7 +31,7 @@ test('kosmos#10698: the folders are inside the sandbox (PRECONDITION)', () => {
   assert.ok(PULLED.startsWith(SANDBOX) && OWN.startsWith(SANDBOX));
 });
 
-test('kosmos#10698: --new after a triage shows only what the next pull brought; plain triage still shows all', () => {
+test('kosmos#10698: --new after a --new shows only what the next pull brought; plain triage still shows all and records nothing', () => {
   reset();
   pulled('2026-12-01__a.md', '2026-12-01');
   pulled('2026-12-02__b.md', '2026-12-02');
@@ -48,16 +48,19 @@ test('kosmos#10698: --new after a triage shows only what the next pull brought; 
   const plain = feedback.reportsForTriage({});
   assert.deepEqual(files(plain), ['2026-12-01__a.md', '2026-12-02__b.md', '2026-12-10__c.md']);
   assert.ok(!plain.notes.some((n) => n.includes('--new')), plain.notes.join('\n'));
-  // A plain triage records too, so "since the last triage" holds whichever form ran.
-  feedback.markTriaged(plain);
-  assert.deepEqual(files(feedback.reportsForTriage({ onlyNew: true })), []);
+  // Review 2: a plain triage is a pure read, so looking at everything does not use up what --new shows next.
+  assert.deepEqual(feedback.markTriaged(plain), { ok: true });
+  const again = feedback.reportsForTriage({ onlyNew: true });
+  assert.deepEqual(files(again), ['2026-12-10__c.md'], 'the plain look did not record');
+  feedback.markTriaged(again);
+  assert.deepEqual(files(feedback.reportsForTriage({ onlyNew: true })), [], 'CONTROL: a --new run records');
   assert.ok(!fs.readdirSync(PULLED).some((n) => n.endsWith('.tmp')), 'no temp file left');
 });
 
 test('kosmos#10698: the record is not a report, and a pull --all rewriting the same files is not new', () => {
   reset();
   pulled('2026-12-01__a.md', '2026-12-01');
-  feedback.markTriaged(feedback.reportsForTriage({}));
+  feedback.markTriaged(feedback.reportsForTriage({ onlyNew: true }));
   assert.ok(fs.existsSync(path.join(PULLED, feedback.TRIAGED_FILE)));
   pulled('2026-12-01__a.md', '2026-12-01');   // fetched again
   const got = feedback.reportsForTriage({});
@@ -69,7 +72,7 @@ test('kosmos#10698 review 1: a report sent again with new text under the same na
   reset();
   pulled('2026-12-01__a.md', '2026-12-01');
   pulled('2026-12-02__b.md', '2026-12-02');
-  const first = feedback.reportsForTriage({});
+  const first = feedback.reportsForTriage({ onlyNew: true });
   const m = feedback.markTriaged(first);
   assert.equal(m.ok, true);
   assert.match(m.note, /triage recorded 2 report\(s\) as read in /);
@@ -82,7 +85,7 @@ test('kosmos#10698: --new on a plain --dir folder works the same, kept per folde
   reset();
   const other = fs.mkdtempSync(path.join(SANDBOX, 'other-'));
   fs.writeFileSync(path.join(other, '2026-12-05.md'), 'one\n');
-  feedback.markTriaged(feedback.reportsForTriage({ dir: other }));
+  feedback.markTriaged(feedback.reportsForTriage({ dir: other, onlyNew: true }));
   fs.writeFileSync(path.join(other, '2026-12-06.md'), 'two\n');
   assert.deepEqual(files(feedback.reportsForTriage({ dir: other, onlyNew: true })), ['2026-12-06.md']);
   pulled('2026-12-01__a.md', '2026-12-01');
@@ -95,6 +98,7 @@ test('kosmos#10698: --new refuses this computer\'s own reports and an unreadable
   assert.equal(own.ok, false);
   assert.match(own.because, /--new reads a folder of pulled reports/);
   assert.deepEqual(feedback.markTriaged(feedback.reportsForTriage({})), { ok: true }, 'an own-store read records nothing');
+  assert.ok(!fs.existsSync(path.join(OWN, feedback.TRIAGED_FILE)));
   assert.ok(!fs.existsSync(path.join(OWN, feedback.TRIAGED_FILE)));
   pulled('2026-12-01__a.md', '2026-12-01');
   fs.writeFileSync(path.join(PULLED, feedback.TRIAGED_FILE), 'not json');

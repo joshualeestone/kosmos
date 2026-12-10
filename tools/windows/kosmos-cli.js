@@ -248,7 +248,7 @@ const USAGE = {
     '       kosmos feedback day note "<what you did>"  (one line of your own work outside Kosmos, for that day; on this computer only)',
     '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
     '       kosmos feedback triage [--new] [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
-    '       (--new: only the reports no earlier triage of that folder read; every triage of a folder notes what it read in .triaged.json there)',
+    '       (--new: only the reports no earlier --new of that folder read; it notes what it read in .triaged.json there, the first one shows all)',
     "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)",
     '       (write reads piped text to its END: text that stops for 3 s without ending is refused, not saved)',
     '       (triage --cards - waits for the piped list to END, through up to 120 s of silence, then refuses rather than use part of a list)',

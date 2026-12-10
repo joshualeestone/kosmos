@@ -77,8 +77,13 @@ run --dir "$REPORTS" --since not-a-date >/dev/null 2>&1; rc=$?
 run --dir "$REPORTS" --bogus >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 2 ] || fail "an unknown flag should exit 2, got $rc"
 
-# 7. kosmos#10698: --new shows only the reports no earlier triage of this folder read. The runs above
-# triaged $REPORTS, so one more report is the only new one; plain triage still reads them all.
+# 7. kosmos#10698: --new shows only the reports no earlier --new of this folder read. The plain runs above
+# recorded nothing (a pure read), so the first --new shows them all and records them; then one more report is
+# the only new one, and plain triage still reads them all.
+[ -e "$REPORTS/.triaged.json" ] && fail "a plain triage wrote the --new record; it must be a pure read"
+out1="$(run --dir "$REPORTS" --new 2>&1)" || fail "the first triage --new exited non-zero"
+printf '%s\n' "$out1" | grep -q "no earlier triage of this folder is recorded" || fail "the first --new did not say every report is new"
+[ -e "$REPORTS/.triaged.json" ] || fail "triage --new did not write its record"
 printf -- '---\ndate: 2026-09-04\ninstall: inst-bbb\n---\n- A report that arrived after the last triage.\n' > "$REPORTS/2026-09-04__inst-bbb.md"
 outn="$(run --dir "$REPORTS" --new 2>&1)" || fail "triage --new exited non-zero"
 printf '%s\n' "$outn" | grep -q "^Summary: 1 report(s)" || fail "--new did not show just the one new report: $(printf '%s' "$outn" | grep -i 'summary\|--new')"

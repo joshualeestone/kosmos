@@ -7979,7 +7979,7 @@ cmd_feedback() {
       say "       kosmos feedback day note \"<what you did>\"  (one line of your own work outside Kosmos, for that day; on this computer only)"
       say "       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)"
       say "       kosmos feedback triage [--new] [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]"
-      say "       (--new: only the reports no earlier triage of that folder read; every triage of a folder notes what it read in .triaged.json there)"
+      say "       (--new: only the reports no earlier --new of that folder read; it notes what it read in .triaged.json there, the first one shows all)"
       say "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)"
       exit 2
       ;;
