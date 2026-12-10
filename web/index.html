@@ -8330,7 +8330,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview { margin: 0 0 8px; padding: 10px 12px 12px; border: 1px solid var(--k-rule); border-radius: 12px;
                background: var(--k-surface); color: var(--k-ink); max-width: 22rem; }
 .gif-preview-only { margin: 0 0 8px; font-size: .75rem; color: var(--k-ink-2); }
-.gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; border-radius: 8px; background: var(--k-bg); }
+.gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--k-bg); }
 .gif-preview-pic[hidden] { display: none; }
 .gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
@@ -90301,7 +90301,7 @@ async function pjPostSend(attachment) {
     // After Reply the box starts with the agent's @-mention; "/giphy" typed after it is still the command, and the
     // mention rides on the posted line, so the GIF goes to that agent as the reply would have.
     const replyAt = PJ_REPLY[PJ_CURRENT] && PJ_REPLY[PJ_CURRENT].mention;
-    const lead = replyAt && input.value.startsWith(replyAt) && gifCommandOf(input.value.slice(replyAt.length)) ? replyAt : '';
+    const lead = replyAt && /\s$/.test(replyAt) && input.value.startsWith(replyAt) && gifCommandOf(input.value.slice(replyAt.length)) ? replyAt : '';
     if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value.slice(lead.length), msg, (id, gifLine) => {
       const line = lead + gifLine;
       // A move closes the preview first (gifPreviewsKeep), so a move here only ever means nothing is sent.
@@ -90435,7 +90435,8 @@ async function pjPostSend(attachment) {
     // first, the pin here lands before that event, which then reads the floor.
     // (kosmos#9474: holdFloorOnResize now judges that event by the height the room had; reading first stays, it costs nothing.)
     const wasOnFloor = PJ_CURRENT === sentProject && onFloor();
-    verdict(line);
+    // kosmos#10648: a GIF that definitely did not go is not in the box to post again, so say how to send one.
+    verdict(attachment && !unsure ? String(line).replace(/\.?\s*$/, '.') + ' To send a GIF again, type /giphy again.' : line);
     notKept(because, unsure, wasOnFloor);
   };
   let answered = false;   // the board kept it: from here a throw is the page's own, not the post's

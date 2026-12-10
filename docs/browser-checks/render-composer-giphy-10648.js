@@ -362,6 +362,8 @@ function chk(ok, label, extra) {
     chk(roomPosts.length === 0, 'after Reply, "@agent /giphy wave" opens the preview and posts nothing', JSON.stringify(roomPosts));
     await p.click('.gif-preview [data-gif="send"]');
     await p.waitForFunction(() => /closed for the night/.test(document.getElementById('pj-room-msg').textContent || ''), null, { timeout: 5000 });
+    const roomSaid = await p.evaluate(() => document.getElementById('pj-room-msg').textContent || '');
+    chk(/closed for the night\. To send a GIF again, type \/giphy again\.$/.test(roomSaid), 'a refused room GIF says how to send one again', roomSaid);
     const replied = await p.evaluate(() => ({ box: document.getElementById('pj-post').value, draft: PJ_ROOM_DRAFTS[PJ_CURRENT] || '' }));
     chk(roomPosts.length === 1 && /^@roomer GIF: /.test(roomPosts[0].text) && roomPosts[0].reply_to === 'reply-check-1' && (roomPosts[0].attachments || []).length === 1,
       'the GIF goes as the reply, to that agent, with its picture', JSON.stringify(roomPosts));
