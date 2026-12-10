@@ -18,8 +18,11 @@ say which card broke.
 Difference from the card: it asked for the keyboard to follow the finger ("interactively"). Since build 86 the room takes
 it down as the drag starts (ChatList.keyboardDismiss .onDrag, decided in #9983). The test checks that it goes, not how.
 
-Weakest premise: that the members' list, which fits without scrolling in the sample, still answers a drag as a scroll
-view does. If it does not, that step cannot fail and proves only that the list survives a touch.
+The members' list is dragged in the sample project of 15 (KOSMOS_SAMPLE_CROWD, "retail"), where it must scroll, and the
+test fails if it did not. Review 2: with the usual three members that step could not fail.
+
+Weakest premise: that the box's middle, where a tap lands, is past the end of its words. If not, "more" lands inside them
+and the last assertion says the words were lost.
 
 Checked: the Swift type-checks against the simulator SDK. The test has not run: no simulator on this Mac while it is in
 use. CI's uikit job is its first run.
