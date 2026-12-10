@@ -61,11 +61,13 @@ final class ReviewAsker: NSObject, CXCallObserverDelegate {
     func phase(_ p: ScenePhase) {
         switch p {
         case .background:
-            listCalm(false, ask: nil)
+            // The list's ask is kept: a list still calm on the return changes nothing that would hand it over again.
+            waiting?.cancel(); waiting = nil
             record.wentToBackground(now: Date()); save()
         case .active:
             // Only after a real background, which left `leftAt` set; the logic ignores any other return.
             record.cameToFront(cold: false, now: Date()); save()
+            arm()
         default: break
         }
     }

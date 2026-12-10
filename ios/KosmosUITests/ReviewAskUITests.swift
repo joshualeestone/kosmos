@@ -18,13 +18,15 @@ final class ReviewAskUITests: XCTestCase {
     /// The 5th open, on the calm Agents list, asks once the list has been up for 2 seconds.
     func testTheFifthOpenAsks() {
         let app = launch(opens: 4)
+        XCTAssertTrue(app.staticTexts["Cleo"].waitForExistence(timeout: 20), "the agents list did not show")
         XCTAssertTrue(mark(app).waitForExistence(timeout: 15), "the 5th open did not ask on the Agents list")
     }
 
     /// CONTROL: the 4th open never asks, however long the list stays up.
     func testTheFourthOpenDoesNotAsk() {
         let app = launch(opens: 3)
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        // The list must be up, or this would pass for a list that never showed.
+        XCTAssertTrue(app.staticTexts["Cleo"].waitForExistence(timeout: 20), "the agents list did not show")
         sleep(8)
         XCTAssertFalse(mark(app).exists, "the 4th open asked")
     }
