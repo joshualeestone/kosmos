@@ -23,7 +23,8 @@ class PushLifecycleTest {
         override fun token(): String { if (tokenFails) error("no token"); calls += "token $token"; return token }
         override fun deleteToken() { calls += "delete $token"; token = "t" + (token.drop(1).toInt() + 1) }
         override fun register(session: String, token: String): PushLogic.Outcome? { calls += "register $session $token"; return answer }
-        override fun unregister(session: String?, token: String) { calls += "unregister $session $token" }
+        var unregisterFails = false
+        override fun unregister(session: String?, token: String) { calls += "unregister $session $token"; if (unregisterFails) error("no answer") }
     }
 
     @Test fun aSignInRightAfterASignOutRegistersTheNewTokenNotTheDeletedOne() {
@@ -80,5 +81,32 @@ class PushLifecycleTest {
         l.lifecycle.refreshed("t9")
         l.lifecycle.stop("a"); l.drain()
         assertEquals(listOf("auto false", "unregister a t9", "delete t1"), l.calls)
+    }
+
+    /** Post-cap review: a second stop does not name the token again. */
+    @Test fun aSecondStopNamesNothing() {
+        val l = Lane()
+        l.lifecycle.start("a"); l.drain(); l.calls.clear()
+        l.lifecycle.stop("a"); l.lifecycle.stop("a"); l.drain()
+        assertEquals(1, l.calls.count { it.startsWith("unregister") })
+    }
+
+    /** Post-cap review: a token offered at a start the coordinator did not take is still named at the stop. */
+    @Test fun aTokenWhoseRegistrationFailedIsStillNamed() {
+        val l = Lane(answer = null)
+        l.lifecycle.start("a"); l.drain(); l.calls.clear()
+        l.lifecycle.stop("a"); l.drain()
+        assertEquals(listOf("auto false", "unregister a t1", "delete t1"), l.calls)
+    }
+
+    /** Post-cap review: an unregister that fails still deletes the token, and is not named again. */
+    @Test fun aFailedUnregisterStillDeletes() {
+        val l = Lane()
+        l.lifecycle.start("a"); l.drain(); l.calls.clear()
+        l.unregisterFails = true
+        l.lifecycle.stop("a"); l.drain()
+        assertEquals(listOf("auto false", "unregister a t1", "delete t1"), l.calls)
+        l.calls.clear(); l.lifecycle.stop("a"); l.drain()
+        assertEquals("not named again", listOf("auto false", "delete t2"), l.calls)
     }
 }

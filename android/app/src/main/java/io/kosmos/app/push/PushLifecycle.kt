@@ -22,8 +22,11 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
 
     /** The session this process already registered for, so a rotation (which starts again) sends nothing. */
     private val startedFor = AtomicReference<String?>(null)
-    /** The token this process last sent to the coordinator; touched only on [run]. A stop names it, and asks Firebase
-     *  for none: getToken() makes a token when there is none (round 9 review). */
+    /** The token this process last offered the coordinator (at a start, or a refresh), whether or not the coordinator
+     *  answered; touched only on [run]. A stop names it, and asks Firebase for none: getToken() makes a token when there
+     *  is none (round 9 review). Naming one the coordinator never took is harmless. A token only an earlier process sent
+     *  (this process's start could not get one) is not named: the delete below still ends it on the phone, and the
+     *  coordinator's record of it is left to expire as a dead token. */
     private var sentToken: String? = null
 
     /** Get the token and register it with [session]; a retry, no answer or an error clears the mark for the next start. */
@@ -58,9 +61,13 @@ class PushLifecycle(private val run: Executor, private val fcm: Fcm) {
         run.execute {
             try {
                 fcm.setAutoInit(false)
-                // Only a token this process sent is named to the coordinator; deleting still stops this phone hearing.
-                sentToken?.let { fcm.unregister(session, it) }
+                // Only a token this process sent is named to the coordinator, once; deleting still stops this phone
+                // hearing, even when the coordinator could not be told.
+                val sent = sentToken
                 sentToken = null
+                if (sent != null) {
+                    try { fcm.unregister(session, sent) } catch (e: Exception) { Log.w(TAG, "could not unregister: ${e.javaClass.simpleName}") }
+                }
                 fcm.deleteToken()
             } catch (e: Exception) {
                 Log.w(TAG, "could not stop FCM: ${e.javaClass.simpleName}")
