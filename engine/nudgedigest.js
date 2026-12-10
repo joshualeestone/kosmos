@@ -33,8 +33,8 @@
  *  - the shared hourly log has a free slot (`capOk`); the digest then takes one (`took`).
  * A delivery answers within DELIVER_DEADLINE_MS or counts as unconfirmed (review 3: one stuck delivery must not stop the
  * digest for good). A held or busy answer is not a try; other failures are retried up to MAX_TRIES. A kind noted more
- * than MAX_AGE_MS ago is dropped. A dropped kind (expired, gave up) is handed to `dropped`: for replies the board clears
- * that agent's told record, so the reply sender names those comments again (review 5); the post senders prompt again on
+ * than MAX_AGE_MS ago is dropped. A dropped kind (expired, gave up) is handed to `dropped`: for replies the board takes
+ * that kind's comment ids out of the agent's told record, so the reply sender names them again (review 5, 6); the post senders prompt again on
  * their own daily schedule. Every drop is returned for the board's log.
  *
  * The queue lives in the data root (nudgedigest.json), so a board restart does not lose a noted kind. A missing file is
@@ -63,7 +63,10 @@ const WHAT = Object.freeze({
 function brakeOn(env = process.env) { return env.AGENT_WORKFORCE_NUDGE_DIGEST_OFF === '1'; }
 
 function file() { return path.join(require('./store').ROOT, 'nudgedigest.json'); }
-/* { session: [{ kind, at, tries? }] }; {} when the file is missing; null when it is there and cannot be read. */
+/* { session: [{ kind, at, last, ids?, tries? }] }: `at` the first note (the hour counts from it), `last` the newest (the
+   stale and expiry checks use it, review 6), `ids` the comments a replies line handed over (review 6: only those are
+   given back to the reply sender when the kind is dropped). {} when the file is missing; null when it is there and cannot
+   be read. */
 function read() {
   let raw;
   try { raw = fs.readFileSync(file(), 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? {} : null; }
@@ -72,7 +75,8 @@ function read() {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
   const out = {};
   for (const [s, items] of Object.entries(d)) {
-    const ok = (Array.isArray(items) ? items : []).filter((i) => i && KINDS.includes(i.kind) && Number.isFinite(i.at));
+    const ok = (Array.isArray(items) ? items : []).filter((i) => i && KINDS.includes(i.kind) && Number.isFinite(i.at))
+      .map((i) => ({ ...i, last: Number.isFinite(i.last) ? i.last : i.at }));
     if (ok.length) out[s] = ok;
   }
   return out;
@@ -93,9 +97,16 @@ function update(s, fn) {
   return write(q);
 }
 
-/* Note `kind` for `session`; a kind already noted keeps its first time (so a stream of lines cannot hold it back). */
-function hold(session, kind, now = Date.now()) {
-  return update(session, (items) => (items.some((i) => i.kind === kind) ? items : items.concat([{ kind, at: now }])));
+/* Note `kind` for `session`; a kind already noted keeps its first time (so a stream of lines cannot hold it back) and
+   moves its newest; a replies line's comment ids are added to the kind's. */
+function hold(session, kind, now = Date.now(), ids = null) {
+  const add = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
+  return update(session, (items) => {
+    const old = items.find((i) => i.kind === kind);
+    const merged = [...new Set([...(old && Array.isArray(old.ids) ? old.ids : []), ...add])];
+    const entry = { kind, at: old ? old.at : now, last: now, ...(merged.length ? { ids: merged } : {}) };
+    return items.filter((i) => i.kind !== kind).concat([entry]);
+  });
 }
 
 /* A deliver that holds opted-in lines. `deliver(session, line, roster, meta)` is the board's own; a line with no
@@ -106,7 +117,7 @@ function wrap(deliver, { env = process.env, now = () => Date.now() } = {}) {
     if (!kind || !KINDS.includes(kind) || brakeOn(env) || typeof session !== 'string' || !session) {
       return deliver(session, line, roster, meta);
     }
-    if (!hold(session, kind, now())) return deliver(session, line, roster, meta);
+    if (!hold(session, kind, now(), meta.ids)) return deliver(session, line, roster, meta);
     return { state: 'placed', digest: true };
   };
 }
@@ -126,8 +137,9 @@ function digestText(kinds) {
 /*
  * One pass. o = { roster() -> cards, isIdle(card) -> bool, busy(session, roster) -> bool,
  *   wanted(session, kind, at) -> true | false | 'stale', capOk() -> bool, took(), deliver(session, text, roster) ->
- *   { state } | Promise, allowed() -> bool, idleSince: Map (kept by the caller across passes), dropped(session, kinds,
- *   why) (review 5: a dropped replies kind lets its sender tell those comments again), env, now }.
+ *   { state } | Promise, allowed() -> bool, idleSince: Map (kept by the caller across passes), dropped(session, items,
+ *   why) (review 5: a dropped replies kind gives its comment ids back to the reply sender), env, now }. wanted is asked
+ *   with the kind's NEWEST note time.
  * Returns [{ session, act, ... }] for the log and the tests.
  */
 async function passOnce(o) {
@@ -140,17 +152,17 @@ async function passOnce(o) {
   const last = idleSince.lastPass;
   idleSince.lastPass = now;
   if (Number.isFinite(last) && now - last > 2 * PASS_MS) idleSince.clear();
-  const dropped = (s, kinds, why) => { try { if (typeof o.dropped === 'function') o.dropped(s, kinds, why); } catch { /* the log is not the work */ } };
+  const dropped = (s, items, why) => { try { if (typeof o.dropped === 'function') o.dropped(s, items, why); } catch { /* the log is not the work */ } };
   const q = read();
   if (q === null) { idleSince.clear(); return [{ act: 'unreadable' }]; }
   let changed = false;
   for (const s of Object.keys(q)) {
-    const keep = q[s].filter((i) => now - i.at < MAX_AGE_MS);
+    const keep = q[s].filter((i) => now - i.last < MAX_AGE_MS);
     if (keep.length !== q[s].length) {
       changed = true;
-      const kinds = q[s].filter((i) => !keep.includes(i)).map((i) => i.kind);
-      out.push({ session: s, act: 'expired', kinds });
-      dropped(s, kinds, 'expired');
+      const gone = q[s].filter((i) => !keep.includes(i));
+      out.push({ session: s, act: 'expired', kinds: gone.map((i) => i.kind) });
+      dropped(s, gone, 'expired');
     }
     if (keep.length) q[s] = keep; else delete q[s];
   }
@@ -178,7 +190,7 @@ async function passOnce(o) {
   }
   ready.sort((a, b) => a.oldest - b.oldest);   // the longest waiting first; one digest a pass
   for (const { s } of ready) {
-    const verdict = new Map(q[s].map((i) => { let w = false; try { w = o.wanted(s, i.kind, i.at); } catch { w = false; } return [i.kind, w]; }));
+    const verdict = new Map(q[s].map((i) => { let w = false; try { w = o.wanted(s, i.kind, i.last); } catch { w = false; } return [i.kind, w]; }));
     const stale = q[s].filter((i) => verdict.get(i.kind) === 'stale').map((i) => i.kind);
     if (stale.length) {
       if (!update(s, (items) => items.filter((i) => !stale.includes(i.kind)))) return out.concat([{ act: 'unwritable' }]);
@@ -211,9 +223,10 @@ async function passOnce(o) {
       if (tries >= MAX_TRIES) {
         update(s, (items) => items.filter((i) => !kinds.includes(i.kind)));
         out.push({ session: s, act: 'gave-up', kinds, state: st || null });
-        dropped(s, kinds, 'gave-up');
+        dropped(s, q[s].filter((i) => kinds.includes(i.kind)), 'gave-up');
       } else {
         update(s, (items) => items.map((i) => (kinds.includes(i.kind) ? { ...i, tries } : i)));
+        idleSince.delete(s);   // review 6: it settles again, so one unreachable agent does not take every pass
         out.push({ session: s, act: 'kept', state: st || null });
       }
     }
