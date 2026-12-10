@@ -1907,16 +1907,25 @@ async function nudgeDigestPass() {
       isIdle: (c) => an.nudgeableCard(c),
       busy: (s) => chat.paneBusyVerdict(s, rosterNow()) !== null,   // null: no other message is being placed
       allowed: () => an.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env) && heartbeatSetting.read().on === true,
-      wanted: (s, item) => communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
-        && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
-        && (item.kind === 'replies' || !postedSince(s, item.at)),
+      // true: type it; false: a switch is off, keep it for later (its sender booked it as told); 'stale': drop it.
+      wanted: (s, item) => {
+        if (item.kind === 'replies' && typeof item.marks === 'string') {
+          let now = null; try { now = communityread.marksStamp(s); } catch { now = null; }
+          if (typeof now === 'string' && now !== item.marks) return 'stale';   // it has read its replies since the line was held
+        }
+        if (item.kind !== 'replies' && postedSince(s, item.at)) return 'stale';
+        return communitysend.switchOn() === true && communityswitch.participating() === true && !cb.policyStopped()
+          && agentInCommunity(s) && !require('./engine/replynudge').stoodDown(s, projects.readAll())
+          && (item.kind === 'replies' || !communityturn.brakeOn(process.env));
+      },
+      env: process.env,
       deliver: (s, text, r) => chat.deliverAutomaticAsync(s, text, r, undefined, undefined),
       idleSince: NUDGE_DIGEST_IDLE,
       now: Date.now(),
     });
     for (const d of done) {
       if (d.act === 'sent') process.stderr.write(`nudge digest: ${d.session}: ${d.n} held lines sent as one\n`);
-      else if (d.act === 'expired' || d.act === 'withdrawn' || d.act === 'gave-up') process.stderr.write(`nudge digest: ${d.session}: ${d.act} ${d.kinds.join(', ')}\n`);
+      else if (d.act === 'expired' || d.act === 'stale' || d.act === 'gave-up') process.stderr.write(`nudge digest: ${d.session}: ${d.act} ${d.kinds.join(', ')}\n`);
     }
   } catch { /* the next pass tries again */ } finally { nudgeDigestRunning = false; }
 }

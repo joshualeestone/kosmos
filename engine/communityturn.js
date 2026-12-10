@@ -433,7 +433,7 @@ function settle(p, d, v) {
   const busy = Boolean(v && v.busy === true);
   const reached = state === D.PLACED || state === D.UNCONFIRMED;
   if (!held && !busy) book.set(d.session, [...triesOf(book, d.session).filter((t) => now - t < DAY_MS), now]);   // any try backs off
-  if (reached) logAt(sent, now);   // kept in time order: the other nudges prune the shared log from the front
+  if (reached && !(v && v.digest === true)) logAt(sent, now);   // kosmos#10642: a line held for the digest takes no slot; kept in time order: the other nudges prune the shared log from the front
   const r = { session: d.session, name: d.name, act: held ? 'held' : (busy ? 'pane-busy' : (reached ? 'prompted' : 'not-reached')), delivery: state || null };
   results.push(r);
   keep(held ? { ...r, heldBy: v.heldBy, heldFor: v.heldFor } : r);   // why it was held stays out of the result callers compare
