@@ -117,32 +117,73 @@ test('review 1: the agent must have been idle and not busy for IDLE_MS before th
   assert.equal(board.calls.length, 1);
 });
 
-test('review 1: an item the person has since switched off, or a post already made, is withdrawn and never typed', async () => {
+test('review 2: a stale item (post made, replies read) is dropped; a switched-off one is kept for later, never typed now', async () => {
   reset();
   const w = nd.wrap(recorder(), { env: {}, now: () => 0 });
   w('ada', 'Kosmos here: new comments', [], { digest: 'replies' });
   w('ada', 'Kosmos here: post now', [], { digest: 'post' });
+  w('ada', 'Kosmos here: you marked a task done', [], { digest: 'post-task' });
   const board = recorder();
-  const out = await settled(board, HOUR, { wanted: (s, i) => i.kind === 'replies' });
-  assert.deepEqual(out.map((x) => x.act), ['withdrawn', 'sent']);
+  const verdicts = { replies: true, post: 'stale', 'post-task': false };
+  const out = await settled(board, HOUR, { wanted: (s, i) => verdicts[i.kind] });
+  assert.deepEqual(out.map((x) => x.act), ['stale', 'switched-off', 'sent']);
   assert.deepEqual(out[0].kinds, ['post']);
   assert.equal(board.calls.length, 1);
-  assert.doesNotMatch(board.calls[0].line, /post now/);
-  assert.deepEqual(nd.read(), {});
-  reset();
-  w('ada', 'Kosmos here: post now', [], { digest: 'post' });
-  const none = recorder();
-  assert.deepEqual((await settled(none, HOUR, { wanted: () => false })).map((x) => x.act), ['withdrawn']);
-  assert.equal(none.calls.length, 0, 'nothing left: no turn at all');
+  assert.match(board.calls[0].line, /new comments/);
+  assert.doesNotMatch(board.calls[0].line, /post now|task done/);
+  assert.deepEqual(nd.read().ada.map((i) => i.kind), ['post-task'], 'the switched-off item waits');
+  const later = recorder();
+  await settled(later, 2 * HOUR, { wanted: () => true });
+  assert.equal(later.calls.length, 1, 'typed once the switch is back');
+  assert.match(later.calls[0].line, /task done/);
   assert.deepEqual(nd.read(), {});
 });
 
-test('a wanted check that throws withdraws the item (fails closed)', async () => {
+test('review 2: replies keep the read marks of their FIRST hold, for the stale check', () => {
+  reset();
+  const w = nd.wrap(recorder(), { env: {}, now: () => 0 });
+  w('ada', 'Kosmos here: 1 new', [], { digest: 'replies', marks: 'M1' });
+  w('ada', 'Kosmos here: 2 new', [], { digest: 'replies', marks: 'M2' });
+  assert.equal(nd.read().ada[0].marks, 'M1');
+});
+
+test('review 2: a held or busy answer is not a try, so an agent at its limit never loses its lines', async () => {
+  reset();
+  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  const held = (s, line) => ({ state: 'could_not', held: true, line });
+  const idleSince = new Map([['ada', 0]]);
+  for (let i = 1; i <= nd.MAX_TRIES + 5; i++) await nd.passOnce(opts(held, HOUR + i * nd.IDLE_MS * 2, { idleSince: new Map([['ada', 0]]) }));
+  assert.equal(nd.read().ada.length, 1, 'still held');
+  assert.equal(nd.read().ada[0].tries, undefined);
+  void idleSince;
+});
+
+test('review 2: with the brake on, lines already held go at the next settled idle moment without waiting their hour', async () => {
+  reset();
+  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  const board = recorder();
+  const out = await settled(board, 20 * MIN, { env: { AGENT_WORKFORCE_NUDGE_DIGEST_OFF: '1' } });
+  assert.deepEqual(out.map((x) => x.act), ['sent']);
+  const control = recorder();
+  reset();
+  nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
+  assert.deepEqual((await settled(control, 20 * MIN, { env: {} })).map((x) => x.act), ['holding'], 'control: brake off waits');
+});
+
+test('the agent is found on the board whatever case its name was given in', async () => {
+  reset();
+  nd.wrap(recorder(), { env: {}, now: () => 0 })('Ada', 'Kosmos here: a', [], { digest: 'post' });
+  const board = recorder();
+  assert.deepEqual((await settled(board, HOUR)).map((x) => x.act), ['sent']);
+});
+
+test('a wanted check that throws keeps the item untyped (fails closed)', async () => {
   reset();
   nd.wrap(recorder(), { env: {}, now: () => 0 })('ada', 'Kosmos here: a', [], { digest: 'post' });
   const board = recorder();
   await settled(board, HOUR, { wanted: () => { throw new Error('x'); } });
   assert.equal(board.calls.length, 0);
+  assert.equal(nd.read().ada.length, 1);
 });
 
 test('switched off, not idle, or unreachable: the digest waits; unreachable is retried up to MAX_TRIES, then dropped', async () => {
@@ -221,7 +262,10 @@ test('an unreadable queue file reads as empty and never throws', async () => {
 
 test('the senders opt in with the right kinds, and the board gates the pass (source pins)', () => {
   const src = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-  assert.match(src('replynudge.js'), /nudgeText\(p\.posts, allow\), roster, \{ digest: 'replies' \}\)/);
+  const rn = src('replynudge.js');
+  assert.match(rn, /nudgeText\(p\.posts, allow\), roster, \.\.\.\(Array\.isArray\(due\) && due\.length \? \[\] : \[\{ digest: 'replies', marks:/, 'a resting person comment rides this line: never held');
+  assert.match(rn, /if \(!digestHeld\) sent\.splice\(i, 0, at\);/, 'a held line must take no hourly slot');
+  assert.match(src('communityturn.js'), /if \(reached && !\(v && v\.digest === true\)\) logAt\(sent, now\);/, 'a held line must take no hourly slot');
   assert.doesNotMatch(src('replynudge.js'), /personText\(due\), roster, \{ digest/, 'a person\'s reply is never held');
   assert.equal((src('communityturn.js').match(/\{ digest: 'post' \}/g) || []).length, 2);
   assert.equal((src('communitytaskdone.js').match(/\{ digest: 'post-task' \}/g) || []).length, 2);
@@ -231,7 +275,8 @@ test('the senders opt in with the right kinds, and the board gates the pass (sou
   assert.match(server, /setInterval\(\(\) => \{ nudgeDigestPass\(\); \}/);
   const pass = server.slice(server.indexOf('async function nudgeDigestPass'), server.indexOf('async function nudgeDigestPass') + 4000);
   for (const gate of [/heartbeatSetting\.read\(\)\.on === true/, /communitysend\.switchOn\(\) === true/, /communityswitch\.participating\(\) === true/,
-    /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /!postedSince\(s, item\.at\)/,
+    /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /postedSince\(s, item\.at\)\) return 'stale'/,
+    /now !== item\.marks\) return 'stale'/, /!communityturn\.brakeOn\(process\.env\)/,
     /nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/]) {
     assert.match(pass, gate, 'the digest pass does not read ' + gate);
   }

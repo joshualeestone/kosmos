@@ -713,8 +713,9 @@ async function sweepOnce(o) {
         let held = false;
         let heldBy = null;   // #4588 ask 3: which hold, for the log
         let paneBusy = false;
+        let digestHeld = false;   // kosmos#10642: kept for the digest, typed later in one turn that takes no slot of its own
         typedOne = true;
-        try { const r = o.deliver(session, nudgeText(p.posts, allow), roster, { digest: 'replies' }); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); paneBusy = Boolean(r && r.busy === true); }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
+        try { const r = o.deliver(session, nudgeText(p.posts, allow), roster, ...(Array.isArray(due) && due.length ? [] : [{ digest: 'replies', marks: typeof o.marksNow === 'function' ? o.marksNow(session) : null }])); digestHeld = Boolean(r && r.digest === true); state = r && r.state; held = Boolean(r && r.held === true); heldBy = r && (r.heldFor === 'signin' ? 'signin' : r.heldBy); paneBusy = Boolean(r && r.busy === true); }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
         /* Review 13 (Sonnet): a throw from the typing path may come after the paste (chat.js's own rule: a throw is
            unconfirmed, "nothing was typed" is not ours to claim), so it keeps the written-ahead record, never repeats. */
         catch (err) { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
@@ -742,7 +743,7 @@ async function sweepOnce(o) {
           const at = clock();
           let i = sent.length;
           while (i > 0 && sent[i - 1] > at) i -= 1;
-          sent.splice(i, 0, at);
+          if (!digestHeld) sent.splice(i, 0, at);   // kosmos#10642: a line held for the digest typed nothing this hour
         } else {
           rollBack();
           { const keep = keepPersonBook(prev);
