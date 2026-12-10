@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: postgone-10103
-diff_hash: 385390b062bd45b50101eb9f821e99efcb25671eedf6afacab71237a582b0fdc
+diff_hash: 759c129e6f0429de8f47521f9f0a7bedf0425dc7f0d068bb1b112ae2f28e1cdb
 validation: on the head rebased onto main e1f4b0efe2: the 79 test files that read the changed engine files (1,966 tests, 0 fail), web.mine-ios-parity-8959.test.js, ios/LogicTests/run-mine.sh 95 of 95, the five tree guards (38 tests), the browser-check surface gate clean. The whole suite runs in CI on the pull request.
 subdir_audit: passed
 timestamp: 2026-12-07T14:55:16Z
@@ -59,3 +59,5 @@ Findings:
   model a gone post. DEFERRED: true for the fake's own state, which is what it describes.
 
 **Converged at iteration 3.**
+
+Restamped 12-10 after a clean rebase onto main afa296c8ba: patch-id unchanged (2834ce2a83a4), range-diff shows every commit identical; focused tests 134/134 and web.* 4320 pass (5 skipped), surface gate rc 0.
