@@ -1592,7 +1592,8 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 /* After a wide first item the rest pair up from the second, so the odd-last rule above flips: an even last one spans. */
 .wn-tiles:not(.one) > .wn-tile.wide:first-child ~ .wn-tile:last-child:nth-child(odd) { grid-column: auto; }
 .wn-tiles:not(.one) > .wn-tile.wide:first-child ~ .wn-tile:last-child:nth-child(even) { grid-column: 1 / -1; }
-.wn-tile.wide .wn-words { flex: 1 1 auto; min-width: 0; }
+/* flex-basis 0: the words take the room beside the icon, so on a narrow window the badge (not the icon) wraps. */
+.wn-tile.wide .wn-words { flex: 1 1 0; min-width: 0; }
 .wn-badge { flex: none; display: inline-block; line-height: 0; border-radius: 8px; }
 .wn-badge img { height: 40px; width: auto; }
 .wn-badge:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
