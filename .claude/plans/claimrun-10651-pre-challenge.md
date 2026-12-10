@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: claimrun-10651
-diff_hash: a7dab936209f7ebdf1a8486852de5df59d1425999fee33d43afdbdd783f009ef
-validation: targeted, not the full suite (the full suite runs in CI on the PR). Unit: every tools.windows-kosmos-cli*.test.js file plus cli.claim-many-10651, cli.claim-6946, cli.claimsay-9937, cli.agent-token-verbs-4491, engine/claimguide, engine/howhint, engine/howhint-cli-8935, web.usage-ios-parity-8959, fixture-discipline, no-brand-refs-1881, no-name-refs-3071, engine.reachable: 790 tests, 782 pass, 0 fail, 8 Windows-only skipped; after review 2's tests the two new files 19 of 19. Browser checks: bc-pr-select picks none (no web/ change). The marked-unreachable test was shown to fail with the fix removed. After CI: the #3628 guard and the 34 tree-scanning test files pass.
+diff_hash: c51fdc11e9e0de73d4a87ab03684b22d300f2eb26320664418e4d84ea2c8f8d6
+validation: targeted, not the full suite (the full suite runs in CI on the PR). Unit: every tools.windows-kosmos-cli*.test.js file plus cli.claim-many-10651, cli.claim-6946, cli.claimsay-9937, cli.agent-token-verbs-4491, engine/claimguide, engine/howhint, engine/howhint-cli-8935, web.usage-ios-parity-8959, fixture-discipline, no-brand-refs-1881, no-name-refs-3071, engine.reachable: 790 tests, 782 pass, 0 fail, 8 Windows-only skipped; after review 2's tests the two new files 19 of 19. Browser checks: bc-pr-select picks none (no web/ change). The marked-unreachable test was shown to fail with the fix removed. After CI: the #3628 guard and the 34 tree-scanning test files pass; the 18 files that read tools/windows-tests.js pass with the new ALL_SKIP_OK entry.
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-10T03:07:24Z
-iterations: 3
+timestamp: 2026-12-10T03:23:06Z
+iterations: 4
 converged: true
 ---
 
