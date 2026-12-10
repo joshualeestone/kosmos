@@ -21,6 +21,9 @@ import io.kosmos.app.shell.PageBridge
  * kept and the page can never hand it back. A sign-out with nothing held does nothing.
  *
  * A sign-in from the page as another account: kept as the native sign-in keeps one (the account's things go first).
+ * Push is not stopped for the old account: FirebasePush.start registers this phone's token for the new session, and
+ * Kosmos+ keys a push token on the token itself (kosmos-relay db.rs upsert_fcm_token, ON CONFLICT (token)), so the
+ * token moves to the new account rather than staying with both (measured at relay origin/main, iteration 3 review).
  * The same session again does nothing; a forgotten one is refused.
  *
  * [store], [stopPush] and [clearKept] are passed in so the JVM test sees each step (AppSessionTest).

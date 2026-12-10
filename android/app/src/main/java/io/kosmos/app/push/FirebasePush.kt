@@ -63,15 +63,22 @@ object FirebasePush {
             return
         }
         val ctx = context.applicationContext
-        runCatching {
-            FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            startedFor.set(session)
-            FirebaseMessaging.getInstance().token
-                .addOnSuccessListener { token ->
-                    registerAsync(ctx, token, session) { ok -> if (!ok) startedFor.compareAndSet(session, null) }
-                }
-                .addOnFailureListener { startedFor.compareAndSet(session, null); Log.w(TAG, "no FCM token", it) }
-        }.onFailure { startedFor.compareAndSet(session, null); Log.w(TAG, "could not start FCM", it) }
+        startedFor.set(session)
+        // On the one push thread, behind any stop still running (signout-8046, iteration 3 review): a sign-in right after
+        // a sign-out asks for the token only once the old one is unregistered and deleted, so it never registers the
+        // token just deleted.
+        io.execute {
+            try {
+                FirebaseMessaging.getInstance().isAutoInitEnabled = true
+                val token = com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token)
+                val outcome = registrar(ctx).register(session, token)
+                Log.i(TAG, "token registration: ${outcome ?: "not sent"}")
+                if (outcome != PushLogic.Outcome.OK) startedFor.compareAndSet(session, null)
+            } catch (e: Exception) {
+                startedFor.compareAndSet(session, null)
+                Log.w(TAG, "could not start FCM: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     /** Register [token], off the main thread, with [session] or else the saved one (a token refresh has only that). */
@@ -95,21 +102,18 @@ object FirebasePush {
     fun stop(context: Context, session: String?) {
         app(context) ?: return
         val ctx = context.applicationContext
-        runCatching {
-            startedFor.set(null)
-            FirebaseMessaging.getInstance().isAutoInitEnabled = false
-            FirebaseMessaging.getInstance().token
-                .addOnSuccessListener { token ->
-                    io.execute {
-                        registrar(ctx).unregister(session, token)
-                        runCatching { FirebaseMessaging.getInstance().deleteToken() }
-                    }
-                }
-                .addOnFailureListener {
-                    // No token to name to the coordinator; deleting it here still stops this phone hearing anything.
-                    Log.w(TAG, "no FCM token to unregister", it)
-                    runCatching { FirebaseMessaging.getInstance().deleteToken() }
-                }
-        }.onFailure { Log.w(TAG, "could not stop FCM", it) }
+        startedFor.set(null)
+        // Queued on the push thread at once, so a start that follows waits for it (see [start]).
+        io.execute {
+            try {
+                FirebaseMessaging.getInstance().isAutoInitEnabled = false
+                val token = runCatching { com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().token) }.getOrNull()
+                // With no token there is nothing to name to the coordinator; deleting still stops this phone hearing.
+                if (token != null) registrar(ctx).unregister(session, token)
+                com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().deleteToken())
+            } catch (e: Exception) {
+                Log.w(TAG, "could not stop FCM: ${e.javaClass.simpleName}")
+            }
+        }
     }
 }
