@@ -49741,7 +49741,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     look(!st.gif && !st.failed ? Math.max(st.offset, 0) : (st.offset + 1 > GIF_MAX_OFFSET ? 0 : st.offset + 1));
   });
   // Not while Send is copying: the copy would be left stored with nothing sent. Send finishes, or says why not.
-  const cancel = () => { if (st.sending) return; gifPreviewClose(key); if (input) input.focus(); };
+  const cancel = () => { if (st.sending) { say('Sending, one moment.'); return; } gifPreviewClose(key); if (input) input.focus(); };
   el.querySelector('[data-gif="cancel"]').addEventListener('click', cancel);
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
   bSend.addEventListener('click', async () => {
