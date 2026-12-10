@@ -323,6 +323,17 @@ test('#10696 review 5: through the sweep: the poster reads "you posted", another
   assert.equal(got.length, 1, 'one holder per slot');
   assert.match(got[0].text, got[0].s === REX ? /, but you posted / : /, but Rex posted /, 'the picked holder and the nameOf reach the line');
   assert.doesNotMatch(got[0].text, new RegExp(REX + ' posted'), 'never the raw session name');
+  /* Only Ada settled: the sweep must pick her, so the line names the poster through nameOf (the arm that breaks when
+     the server's nameOf is dropped). */
+  const toAda = [];
+  rd.sweep({ projects: only(two.id), items: rd.owed(only(two.id), NOW, [p]), roster: BASE, now: NOW, prompterOn: false, allowed: true, limit: { on: false }, sent: [], book: new Map(),
+    idleSeen: new Map([[ADA, { since: NOW - 120000, at: NOW - 60000 }]]), idleSince: (s) => (s === ADA ? NOW - 120000 : null),
+    DELIVERY: { PLACED: 'placed', UNCONFIRMED: 'unconfirmed' }, mark: () => {},
+    nameOf: (s) => (s === REX ? 'Rex' : s === ADA ? 'Ada' : s),
+    deliver: (s, text) => { toAda.push({ s, text }); return { state: 'placed' }; } });
+  assert.equal(toAda.length, 1);
+  assert.equal(toAda[0].s, ADA, 'Ada is picked');
+  assert.match(toAda[0].text, /, but Rex posted /, 'the roster name, through nameOf');
   const plainSent = sweep(rd.owed(only(two.id), NOW, []));
   assert.match(plainSent[0].text, /has not been reported/, 'control: no post, the old line');
 });
