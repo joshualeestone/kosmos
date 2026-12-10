@@ -5,7 +5,7 @@
  * Typing "/giphy high five" and pressing Post posts NOTHING: a preview opens above the box, marked "Only you can see
  * this", with one GIF, "Powered by GIPHY", and Send, Shuffle and Cancel. Shuffle asks for the next result; Send posts
  * the GIF into the room as an ordinary message with its text; Cancel throws the preview away and posts nothing.
- * "/giphy" alone says what to type; "/giphys cat" is ordinary text and posts as typed.
+ * "/giphy" alone says what to type; "/giphys cat" is ordinary text and posts as typed; a space before the command is ignored.
  * The agent chat takes the same command: the preview opens above its box, and Send goes out through the chat's send.
  *
  * The board's three GIF routes are answered by this check (page.route): the search, the picture and Send's copy.
@@ -222,6 +222,14 @@ function chk(ok, label, extra) {
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows1, { timeout: 10000 });
     chk((await p.locator('.gif-preview').count()) === 0 && /\/giphys are fun/.test(await p.evaluate(() => { const r = [...document.querySelectorAll('#pj-room .msg')]; return r[r.length - 1].textContent; })),
       '"/giphys are fun" is ordinary text and posts as typed');
+
+    // A space before the command is ignored, as in the agent chat (whose send trims): the preview opens.
+    const rowsSpace = await rowsNow();
+    await p.fill('#pj-post', '  /giphy wave');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview', { timeout: 5000 });
+    chk(searches.some((x) => x.q === 'wave') && (await rowsNow()) === rowsSpace, 'a space before /giphy still opens the preview, and posts nothing');
+    await p.click('.gif-preview [data-gif="cancel"]');
 
     // Typing while the search is still on its way: the GIF arriving does not take the keys, and a Send afterwards
     // posts the GIF and leaves the person's words in the box.

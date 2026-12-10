@@ -113,7 +113,8 @@ test('the command: only the exact word at the very start, any case; the words fo
   assert.deepEqual(gifs.parseCommand('/giphy high five'), { words: 'high five' });
   assert.deepEqual(gifs.parseCommand('/GIPHY   high\n\tfive  '), { words: 'high five' });
   assert.deepEqual(gifs.parseCommand('/giphy'), { words: '' });
-  for (const not of ['/giphys cat', ' /giphy cat', 'hi /giphy cat', '/gif cat', 'giphy cat', '']) assert.equal(gifs.parseCommand(not), null, JSON.stringify(not));
+  assert.deepEqual(gifs.parseCommand('  /giphy cat'), { words: 'cat' });   // spaces around it, as both composers send
+  for (const not of ['/giphys cat', 'hi /giphy cat', '/gif cat', 'giphy cat', '']) assert.equal(gifs.parseCommand(not), null, JSON.stringify(not));
 });
 
 test('the media rule: https on GIPHY media hosts only, a plain path, no query', () => {

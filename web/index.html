@@ -49638,20 +49638,6 @@ function phoneFileHold(key, text, el, line) {
   if (el) el.textContent = line || PHONE_FILE_LINE;
   return true;
 }
-/**
- * Send one message to this agent, and say what became of it.
- *
- * #3419: takes just `(text, attachment)` now -- the old `chose` option-menu
- * parameter is gone with the answer menu. A needs_you question is a thread
- * bubble the person answers in the composer like any other message.
- *
- * ⚠️ EVERY WRITE BELOW IS GATED ON THE FLIGHT NOT HAVING MOVED. A send can
- * honestly take many seconds, and the person can open another agent inside that
- * window — at which point `#d-say-msg` and `#d-say` belong to somebody else.
- * Ungated, this painted "Placed into casey's session" under April's composer
- * and cleared April's draft. `paintTalk` already guards its own paint this way;
- * this path was the hole.
- */
 /* kosmos#10648 (Josh, 2026-12-09 20:02): `/giphy <words>` in a composer, as in Slack. Pressing send on the command
    posts nothing: it opens a preview above the box that only this page shows ("Only you can see this" is true because
    nothing leaves the page until Send), with one GIF and Send, Shuffle and Cancel. Send copies the GIF into the
@@ -49660,10 +49646,10 @@ function phoneFileHold(key, text, el, line) {
    Search and pictures go through the board (engine/gifs.js), so the browser never contacts GIPHY.
    One preview per composer: a second /giphy in the same box replaces the first. */
 const GIF_PREVIEWS = new Map();   // composer key ('talk:<agent>' | 'room:<project>') -> its preview's state
-/* The command, as the board reads it (engine/gifs.js parseCommand): { words } or null. Only the exact word at the very
-   start, any case; "/giphys" is ordinary text. */
+/* The command, as the board reads it (engine/gifs.js parseCommand): { words } or null. Only the exact word, first in
+   the text (spaces around it ignored, in both composers), any case; "/giphys" is ordinary text. */
 function gifCommandOf(text) {
-  const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).replace(/\s+$/, ''));
+  const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).trim());
   return m ? { words: String(m[1] || '').split(/\s+/).filter(Boolean).join(' ') } : null;
 }
 function gifPreviewClose(key) {
@@ -49803,10 +49789,26 @@ function gifIntercept(key, input, scope, owner, text, msgEl, send, blocked, curr
   gifPreviewOpen(key, input, scope, owner, cmd.words, send, blocked, current);
   return true;
 }
+/**
+ * Send one message to this agent, and say what became of it.
+ *
+ * #3419: takes just `(text, attachment)` now -- the old `chose` option-menu
+ * parameter is gone with the answer menu. A needs_you question is a thread
+ * bubble the person answers in the composer like any other message.
+ *
+ * ⚠️ EVERY WRITE BELOW IS GATED ON THE FLIGHT NOT HAVING MOVED. A send can
+ * honestly take many seconds, and the person can open another agent inside that
+ * window, at which point `#d-say-msg` and `#d-say` belong to somebody else.
+ * Ungated, this painted "Placed into casey's session" under April's composer
+ * and cleared April's draft. `paintTalk` already guards its own paint this way;
+ * this path was the hole.
+ */
 async function sendTalk(text, attachment) {
   /* The pending files ride with the words, and clear only once the send is
      answered, so a failed send keeps them attached for a retry. */
   const pendingIds = attachment ? [attachment] : attachList(ATTACH_AGENT).map((r) => r.id);
+  // A GIF's copy (kosmos#10648) is not in the attach list, so a failed GIF send leaves nothing attached to send again.
+  const notSentTail = () => (attachment ? ' To send a GIF again, type /giphy again.' : '');
   // ⚠️ ONE SEND AT A TIME IS THE RULE, and it is the page's rule rather than
   // the agent's: the message line and the composer are single elements. What
   // must not happen is a silent refusal — pressing Enter and having nothing at
@@ -50058,7 +50060,7 @@ async function sendTalk(text, attachment) {
          promise. The row in the thread carries the time. */
       line = 'We could not get that to ' + name + ': '
         + pjSentence(d.because || 'we could not reach them')
-        + (inBox || flightMoved() ? '' : ' ' + dmNotSentWhere(false, pendingIds.length > 0));
+        + (inBox || flightMoved() ? '' : ' ' + dmNotSentWhere(false, !attachment && pendingIds.length > 0) + notSentTail());
     }
     // Delivering and keeping are two acts and two sentences. Said whenever the
     // record failed, on every verdict — a message that went through and could
@@ -50079,7 +50081,7 @@ async function sendTalk(text, attachment) {
        rule, whether or not a verdict had arrived. */
     const inBox = delivered ? true : restoreUnsent();
     if (!flightMoved()) msg.textContent = pjSentence((err && err.message) || 'we could not send that')
-      + (inBox ? '' : ' ' + dmNotSentWhere(false, pendingIds.length > 0));
+      + (inBox ? '' : ' ' + dmNotSentWhere(false, !attachment && pendingIds.length > 0) + notSentTail());
   } finally {
     TALK_SENDING = false;
     TALK_FLIGHT = null;

@@ -41,9 +41,9 @@ function foldWords(raw) {
 }
 
 /* What `/giphy ...` typed in a composer asks for: { words } (possibly ''), or null when the text is not the command.
-   Only the exact command word, case-insensitive, at the very start: "/giphys" is ordinary text. */
+   Only the exact command word, case-insensitive, first in the text (spaces around it ignored): "/giphys" is ordinary text. */
 function parseCommand(text) {
-  const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).replace(/\s+$/, ''));
+  const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).trim());
   return m ? { words: foldWords(m[1] || '') } : null;
 }
 
