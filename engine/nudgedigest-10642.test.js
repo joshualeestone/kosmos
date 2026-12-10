@@ -66,6 +66,8 @@ test('done means: low-priority nudges inside an hour reach the agent as ONE dige
   const text = board.calls[0].line;
   assert.match(text, /^Kosmos here: /);
   assert.match(text, /Run kosmos community home: it lists what is waiting now/);
+  assert.match(text, /also run kosmos community read --replies until it shows no more/, 'review 4: home does not reach every counted comment');
+  assert.doesNotMatch(nd.digestText(['post']), /read --replies/, 'control: no replies kind, no replies read');
   for (const k of nd.KINDS) assert.ok(text.includes(nd.digestText([k]).match(/\(([^)]*)\)/)[1]), k);
   assert.doesNotMatch(text, /sender's own words|new comments on "A"/, 'no stored words reach the agent');
   assert.deepEqual(nd.read(), {}, 'queue emptied after the digest');
@@ -256,8 +258,8 @@ test('the senders opt in with the right kinds, and the board gates the pass (sou
   assert.doesNotMatch(rn, /personText\(due\), roster, \{ digest/, 'a person\'s reply is never held');
   assert.match(rn, /if \(!digestHeld\) sent\.splice\(i, 0, at\);/, 'a held line must take no hourly slot');
   const ct = src('communityturn.js');
-  assert.equal((ct.match(/\{ digest: 'post' \}/g) || []).length, 2);
   assert.match(ct, /if \(reached && !\(v && v\.digest === true\)\) logAt\(sent, now\);/, 'a held line must take no hourly slot');
+  assert.equal((ct.match(/\.\.\.\(d\.first \? \[\] : \[\{ digest: 'post' \}\]\)/g) || []).length, 2, 'the introduction is never held');
   assert.equal((src('communitytaskdone.js').match(/\{ digest: 'post-task' \}/g) || []).length, 2);
   assert.doesNotMatch(src('instructionreread.js'), /\{ digest: '/, 'a re-read is never held');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -267,7 +269,8 @@ test('the senders opt in with the right kinds, and the board gates the pass (sou
   const at = server.indexOf('async function nudgeDigestPass');
   const pass = server.slice(at, at + 5000);
   for (const gate of [/heartbeatSetting\.read\(\)\.on === true/, /communitysend\.switchOn\(\) === true/, /communityswitch\.participating\(\) === true/,
-    /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /postedSince\(s, at\)\) return 'stale'/,
+    /!cb\.policyStopped\(\)/, /agentInCommunity\(s\)/, /stoodDown\(s, projects\.readAll\(\)\)/, /if \(since\) return 'stale'/,
+    /if \(since === null\) return false;/, /if \(held === null\)/,
     /!communityturn\.brakeOn\(process\.env\)/, /nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\)/, /nudgeDigestSent\.length < cap\(\)/]) {
     assert.match(pass, gate, 'the digest pass does not read ' + gate);
   }

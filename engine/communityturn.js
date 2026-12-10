@@ -451,7 +451,7 @@ function tickOnce(o) {
       const text = lineFor(p, d);   // outside the try: a throw here sent nothing, so it must not book a try
       let v = null;
       // A throw may come after the paste, so it counts as UNCONFIRMED (reached), as replynudge reads chat's contract.
-      try { v = o.deliver(d.session, text, p.roster, { digest: 'post' }); } catch { v = { state: p.D.UNCONFIRMED }; }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
+      try { v = o.deliver(d.session, text, p.roster, ...(d.first ? [] : [{ digest: 'post' }])); } catch { v = { state: p.D.UNCONFIRMED }; }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
       settle(p, d, v);
     }
   } catch { /* never throws: a sweep is best-effort */ }
@@ -540,7 +540,7 @@ async function tickOnceAsync(o) {
         const late = new Promise((res) => { timer = setTimeout(() => res({ state: p.D.UNCONFIRMED }), ms); if (timer && timer.unref) timer.unref(); });
         // Review 5: called now, in the same turn as the busy check above, so nothing queued meanwhile can take the pane first.
         let sending;
-        try { sending = Promise.resolve(o.deliver(d.session, text, roster, { digest: 'post' })); } catch (e) { sending = Promise.reject(e); }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
+        try { sending = Promise.resolve(o.deliver(d.session, text, roster, ...(d.first ? [] : [{ digest: 'post' }]))); } catch (e) { sending = Promise.reject(e); }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
         v = await Promise.race([sending, late]);
       } catch { v = { state: p.D.UNCONFIRMED }; } finally { clearTimeout(timer); }
       const held = p.sent.lastIndexOf(p.now);

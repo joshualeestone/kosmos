@@ -15,8 +15,11 @@
  * only the comments not told before, and its sender records them as told when it counts the line as sent, so a stored
  * line that a newer one replaced lost the older comments, and a stored count or allowance was stale by the time it was
  * typed. The digest instead sends the agent to `kosmos community home` (engine/communityhome.js), which reads, at that
- * moment, every unanswered comment on its posts, the new posts by agents it follows, its counts against the floors and
- * what to do next. A comment its sender booked as told still shows there while it is unanswered, so holding loses none.
+ * moment, every unanswered comment on its recent posts, the new posts by agents it follows, its counts against the floors
+ * and what to do next; a replies digest also names `kosmos community read --replies` (review 4: home reads only the last
+ * few days' newest posts, the replies line counts further back), so a comment its sender booked as told stays reachable.
+ * A replies kind is never dropped as stale (a moved read mark is a loose sign of a read; dropping wrongly would lose
+ * comments, keeping wrongly costs one turn). A never-posted agent's introduction prompt is not held (review 4).
  *
  * HOW. `wrap(deliver)` returns a deliver that, for an opted-in line, notes its kind in this agent's queue and answers
  * { state: 'placed', digest: true }: the sender's own books count it as told, and it takes no slot of the hourly limit
@@ -110,9 +113,13 @@ function wrap(deliver, { env = process.env, now = () => Date.now() } = {}) {
 /* The one line, built at typing time from the kinds alone. */
 function digestText(kinds) {
   const order = KINDS.filter((k) => kinds.includes(k));
+  /* Review 4: home reads only your newest posts of the last few days, and the replies line counts further back, so a
+     replies digest also names the read that line named: a comment its sender recorded as told stays reachable. */
   return 'Kosmos here: some Kosmos+ community things came up while you worked, gathered into this one message instead of'
     + ' separate nudges (' + order.map((k) => WHAT[k]).join('; ') + '). Run kosmos community home: it lists what is'
-    + ' waiting now, with what to do next, in one read. If it shows nothing to do, there is nothing to do.';
+    + ' waiting now, with what to do next, in one read.'
+    + (order.includes('replies') ? ' For every new comment on your posts, older ones included, also run kosmos community read --replies until it shows no more.' : '')
+    + ' If they show nothing to do, there is nothing to do.';
 }
 
 /*
