@@ -1,0 +1,47 @@
+# THROWAWAY (branch storeshots-89, never merged): the App Store frames' iPhone captures on a hosted Mac, because no
+# simulator may run on the fleet Mac while Josh is on the board (Splinter 2026-12-09). Runs only on a push to this branch.
+# The 12-03 tree (c16fc92bbe + the kit's names), every agent picture a made-up person (ios/store/shots89/avatars).
+name: store-shots-89
+on:
+  push:
+    branches: ["storeshots-89"]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulator (newest runtime, newest plain iPhone), status bar at 9:41
+        run: |
+          runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' | sort -V | tail -1)"
+          dtype="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]*\))$/\1/p' | sort -V | tail -1)"
+          echo "runtime=$runtime dtype=$dtype"
+          test -n "$runtime" && test -n "$dtype"
+          udid="$(xcrun simctl create store-shots "$dtype" "$runtime")"
+          xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b
+          xcrun simctl ui "$udid" appearance light
+          xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - name: Shoot
+        working-directory: ios
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          set +e
+          TEST_RUNNER_STORE_SHOTS_DIR="$RUNNER_TEMP/shots" TEST_RUNNER_KOSMOS_SHOT_AVATARS="$GITHUB_WORKSPACE/ios/store/shots89/avatars" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
+            -destination "id=$UDID" -resultBundlePath "$RUNNER_TEMP/store.xcresult" \
+            -only-testing:KosmosUITests/StoreShots89UITests > "$RUNNER_TEMP/test.log" 2>&1
+          rc=$?
+          tail -40 "$RUNNER_TEMP/test.log"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store.xcresult" --output-path "$RUNNER_TEMP/shots/attachments" || true
+          ls -la "$RUNNER_TEMP/shots"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-shots-89
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/test.log
+          retention-days: 7

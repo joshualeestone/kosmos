@@ -548,8 +548,16 @@ final class BoardClient: ObservableObject {
             tasksList = Board.parseTasks(Data(all.utf8))
             // kosmos#7342: counts as a real board sends them (waiting = the agents' 6 + the projects' 3), so the Projects
             // tab shows its number in shots too.
-            let rawSample = #"{"counts":{"waiting":9,"projectsUnread":3},"agents":[{"sessionName":"cleo","name":"Cleo","role":"Project manager","state":"needs_you","dmUnread":2,"stateReportedBy":"agent","cardWord":"Question","cardTone":"asked","context":{"percent":45},"needsReason":"question","stateProjectName":"Spring catalogue","waitingSince":""# + iso(3) + #""},{"sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working","context":{"percent":72}},{"sessionName":"eli","name":"Eli","role":"Researcher","state":"needs_you","awaitingApproval":true,"cardWord":"Needs permission","cardTone":"needs_you","context":{"percent":88},"needsReason":"permission","stateProjectName":"Market study","waitingSince":""# + iso(12) + #""},{"sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet","context":{"percent":20}},{"sessionName":"hana","name":"Hana","role":"Support","state":"auth_failed","stuckError":{"stuck":true,"state":"auth_failed"},"cardWord":"Sign-in Issue","cardTone":"needs_you","needsReason":"stuck_auth"},{"sessionName":"ivy","name":"Ivy","role":"Editor","state":"restarting","cardWord":"Switching to Opus","cardTone":"quiet"},{"sessionName":"gus","name":"Gus","role":"Social media","state":"stopped","running":false,"cardWord":"Not running","cardTone":"needs_you","needsReason":"other"}]}"#
+            let rawSample = #"{"counts":{"waiting":9,"projectsUnread":3},"agents":[{"hasAvatar":true,"sessionName":"cleo","name":"Splinter","role":"Project Manager","state":"needs_you","dmUnread":2,"stateReportedBy":"agent","cardWord":"Question","cardTone":"asked","context":{"percent":45},"needsReason":"question","stateProjectName":"Spring catalogue","waitingSince":""# + iso(3) + #""},{"hasAvatar":true,"sessionName":"dana","name":"Mona Lisa","role":"design worker","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working","context":{"percent":72}},{"hasAvatar":true,"sessionName":"eli","name":"Echo","role":"Kosmos's feedback and community agent","state":"needs_you","awaitingApproval":true,"cardWord":"Needs permission","cardTone":"needs_you","context":{"percent":88},"needsReason":"permission","stateProjectName":"Market study","waitingSince":""# + iso(12) + #""},{"hasAvatar":true,"sessionName":"farah","name":"Irma Langinstein","role":"tax and tax-policy specialist","state":"idle","cardWord":"Idle","cardTone":"quiet","context":{"percent":20}},{"hasAvatar":true,"sessionName":"hana","name":"Jennika","role":"Mission Control Kids worker","state":"working","dmUnread":2,"task":"Kids app review","cardWord":"Working","cardTone":"working"},{"hasAvatar":true,"sessionName":"ivy","name":"Vivienne","role":"virtual executive assistant","state":"restarting","cardWord":"Switching to Opus","cardTone":"quiet"},{"hasAvatar":true,"sessionName":"gus","name":"Angel","role":"web-properties worker","state":"working","dmUnread":1,"task":"Site updates","cardWord":"Working","cardTone":"working"},{"hasAvatar":true,"sessionName":"icecreamkitty","name":"Ice Cream Kitty","role":"","state":"working","context":{"percent":80},"dmUnread":2,"cardWord":"Working","cardTone":"working","task":"Release checks"},{"hasAvatar":true,"sessionName":"pigeonpete","name":"PigeonPete","role":"","state":"working","context":{"percent":45},"dmUnread":3,"cardWord":"Working","cardTone":"working","task":"Research"},{"hasAvatar":true,"sessionName":"renettilley","name":"Renet Tilley","role":"","state":"working","context":{"percent":59},"dmUnread":1,"cardWord":"Working","cardTone":"working","task":"Card cleanup"},{"hasAvatar":true,"sessionName":"barondraxum","name":"Baron Draxum","role":"","state":"working","context":{"percent":59},"cardWord":"Working","cardTone":"working","task":"Release cut"},{"hasAvatar":true,"sessionName":"casey","name":"Casey Jones","role":"dedicated CoreSource UI worker","state":"idle","context":{"percent":52},"cardWord":"Idle","cardTone":"quiet"},{"hasAvatar":true,"sessionName":"april","name":"April","role":"","state":"working","context":{"percent":65},"dmUnread":2,"cardWord":"Working","cardTone":"working","task":"Store listing"},{"hasAvatar":true,"sessionName":"raph","name":"Raph","role":"","state":"working","context":{"percent":58},"dmUnread":1,"cardWord":"Working","cardTone":"working","task":"Token payouts"},{"hasAvatar":true,"sessionName":"leo","name":"Leo","role":"","state":"idle","context":{"percent":51},"cardWord":"Idle","cardTone":"quiet"},{"hasAvatar":true,"sessionName":"donnie","name":"Donnie","role":"","state":"working","context":{"percent":72},"cardWord":"Working","cardTone":"working","task":"Daily edition"},{"hasAvatar":true,"sessionName":"mikey","name":"Mikey","role":"","state":"idle","context":{"percent":65},"dmUnread":1,"cardWord":"Idle","cardTone":"quiet"},{"hasAvatar":true,"sessionName":"krang","name":"Krang","role":"","state":"working","context":{"percent":65},"cardWord":"Working","cardTone":"working","task":"Event page"}]}"#
             sampleAgentsJSON = rawSample
+            // LOCAL screenshot build only (kosmos#7352): each listed agent's picture from KOSMOS_SHOT_AVATARS/<session>.jpg
+            if let dir = ProcessInfo.processInfo.environment["KOSMOS_SHOT_AVATARS"] {
+                var pics: [String: Data] = [:]
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".jpg") {
+                    if let d = FileManager.default.contents(atPath: dir + "/" + name) { pics[String(name.dropLast(4))] = d }
+                }
+                pictures = pics
+            }
             let sample = sampleWithDanaAsSet(rawSample)
             // kosmos#7532 (Mona Lisa): in the order the person chose, as a real read gives it (Board.agentOrder below).
             agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sample.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
@@ -834,7 +842,7 @@ final class BoardClient: ObservableObject {
     func thread(for session: String) async -> Board.ThreadRead {
         #if DEBUG
         if var sample = sampleThreads[session] {
-            // kosmos#7265, KOSMOS_SAMPLE_GROW=1: every read of Dana's chat brings one new message and drops the oldest, as a
+            // kosmos#7265, KOSMOS_SAMPLE_GROW=1: every read of Mona Lisa's chat brings one new message and drops the oldest, as a
             // busy chat at the Mac's 200-row window does, to check that an open chat keeps its place.
             if session == "dana", ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GROW"] == "1", let last = sample.rows.last {
                 sampleGrown += 1
@@ -1255,7 +1263,7 @@ final class BoardClient: ObservableObject {
             // The sample chats (a Debug build only): removed in memory, as the Mac would; nobody had read it.
             guard sample.rows.contains(where: { $0.atRaw == at && $0.who == .person }) else { return .refused("No message of yours at that time.") }
             sampleThreads[agent.session] = Board.withoutMessage(sample, at: at)
-            // kosmos#8221 slice 17: KOSMOS_SAMPLE_DELETE_SHIFTS=1 (meant for a delete of the newest message) makes Dana's
+            // kosmos#8221 slice 17: KOSMOS_SAMPLE_DELETE_SHIFTS=1 (meant for a delete of the newest message) makes Mona Lisa's
             // long chat behave as the Mac's latest window does on a delete: one message fewer, so the newest earlier
             // message moves into the window (olderCount - 1). It has the text and time sampleOlder gives that position,
             // and an id of its own.
@@ -1663,15 +1671,15 @@ final class BoardClient: ObservableObject {
     #if DEBUG
     // The sample chats (KOSMOS_SAMPLE_AGENTS=1, a Debug build only): Mona Lisa's 19 October design conversation.
     private var sampleThreads: [String: Board.Thread] = [:]
-    /// kosmos#7348: KOSMOS_SAMPLE_SEND_WORKS=1: Dana is idle until a paced send's post answers, then working, as an agent
+    /// kosmos#7348: KOSMOS_SAMPLE_SEND_WORKS=1: Mona Lisa is idle until a paced send's post answers, then working, as an agent
     /// picking up a message is. Only with KOSMOS_SAMPLE_SEND_SLOW, which is what paces that send.
     static let sampleSendWorks = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SEND_WORKS"] == "1" && sampleSendSlow != nil
     private var sampleAgentsJSON = ""
     private var sampleDanaPickedUp = false
     private func sampleWithDanaAsSet(_ json: String) -> String {
         guard Self.sampleSendWorks, !sampleDanaPickedUp else { return json }
-        return json.replacingOccurrences(of: #""name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working""#,
-                                         with: #""name":"Dana","role":"Writer","state":"idle","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Idle","cardTone":"quiet""#)
+        return json.replacingOccurrences(of: #""name":"Mona Lisa","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working""#,
+                                         with: #""name":"Mona Lisa","role":"Writer","state":"idle","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Idle","cardTone":"quiet""#)
     }
     /// kosmos#7348: KOSMOS_SAMPLE_SEND_SLOW, the seconds a sample send's post takes to answer (nil: at once).
     static let sampleSendSlow: Double? = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SEND_SLOW"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
@@ -1788,10 +1796,10 @@ final class BoardClient: ObservableObject {
     }
     // Debug only: sample pages asked for in this launch, every chat and gap fill counted (KOSMOS_SAMPLE_OLDER_MOVED).
     static var sampleOlderAsks = 0
-    // Cleo's earlier messages in the sample (ChatView's KOSMOS_SAMPLE_OLDER=loading|failed sets the line for the shots).
+    // Splinter's earlier messages in the sample (ChatView's KOSMOS_SAMPLE_OLDER=loading|failed sets the line for the shots).
     private func sampleOlder(_ session: String, before: Int) -> Board.OlderRead? {
         guard session == "cleo" || session == "dana", sampleThreads[session] != nil else { return nil }
-        // Dana's earlier page ends on the same day as her latest messages (a page cut mid-day, review 6). Built in typed
+        // Mona Lisa's earlier page ends on the same day as her latest messages (a page cut mid-day, review 6). Built in typed
         // steps: CI's Xcode 26.6 cannot type-check this as one dictionary literal.
         let day: String = session == "dana" ? "2026-10-23" : "2026-10-20"
         let firstHour: Int = session == "dana" ? 6 : 8
@@ -1810,9 +1818,9 @@ final class BoardClient: ObservableObject {
         return Board.readOlder(status: 200, data: data, before: before)
     }
     private func loadSampleThreads() {
-        let json = #"{"messages":[{"at":"2026-10-23T13:32:00Z","text":"Morning Dana. How is the catalogue copy coming along?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:33:00Z","text":"Pages 1 to 8 are written and checked against the price sheet.","from":"dana"},{"at":"2026-10-23T13:34:00Z","text":"Great. What is left?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:35:00Z","text":"Pages 9 to 12 need the new photos before I can caption them. The shoot is on Thursday, so I will have the full draft to you on Friday morning.","from":"dana"}],"olderCount":0,"question":null}"#
+        let json = #"{"messages":[{"at":"2026-10-23T13:32:00Z","text":"Morning Mona Lisa. How is the catalogue copy coming along?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:33:00Z","text":"Pages 1 to 8 are written and checked against the price sheet.","from":"dana"},{"at":"2026-10-23T13:34:00Z","text":"Great. What is left?","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T13:35:00Z","text":"Pages 9 to 12 need the new photos before I can caption them. The shoot is on Thursday, so I will have the full draft to you on Friday morning.","from":"dana"}],"olderCount":0,"question":null}"#
         if var t = Board.parseThread(Data(json.utf8)) {
-            // kosmos#7083, KOSMOS_SAMPLE_REPLY=1: a reaction on Dana's first message and the person's reply to it.
+            // kosmos#7083, KOSMOS_SAMPLE_REPLY=1: a reaction on Mona Lisa's first message and the person's reply to it.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REPLY"] == "1", let i = t.rows.firstIndex(where: { $0.who == .agent }), let at = t.rows[i].atRaw {
                 var rows = t.rows
                 rows[i].reactions = [Board.ChatReaction(emoji: "\u{1F44D}", count: 1, mine: true)]
@@ -1822,7 +1830,7 @@ final class BoardClient: ObservableObject {
                 rows.insert(answer, at: i + 1)
                 t = Board.Thread(rows: rows, olderCount: t.olderCount, choices: t.choices)
             }
-            // kosmos#7420, KOSMOS_SAMPLE_REACTIONS=many: many reactions on one of Dana's messages and one of the person's, so a
+            // kosmos#7420, KOSMOS_SAMPLE_REACTIONS=many: many reactions on one of Mona Lisa's messages and one of the person's, so a
             // screenshot shows them wrapping (left under hers, right under the person's) rather than one row past the edge.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REACTIONS"] == "many" {
                 let many = ["\u{1F44D}", "\u{2764}\u{FE0F}", "\u{1F602}", "\u{1F389}", "\u{1F64F}", "\u{1F440}", "\u{1F525}",
@@ -1837,13 +1845,13 @@ final class BoardClient: ObservableObject {
                 t = Board.Thread(rows: rows, olderCount: t.olderCount, choices: t.choices)
             }
             // kosmos#7864, KOSMOS_SAMPLE_PREVIEW=1: a link preview with a picture under the person's message, and one with
-            // words only under Dana's, as the Mac attaches them (withPreviews), for the design shots.
+            // words only under Mona Lisa's, as the Mac attaches them (withPreviews), for the design shots.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_PREVIEW"] == "1" {
                 let more = #"{"messages":[{"at":"2026-10-23T13:36:00Z","text":"Here is the studio site for the captions: northfieldstudio.com","from":null,"delivery":{"state":"placed"},"preview":{"url":"https://northfieldstudio.com","site":"northfieldstudio.com","title":"Northfield Studio, product photography","description":"Catalogue and product photography for small brands, shot in natural light.","image":"/api/unfurl/image?url=https%3A%2F%2Fnorthfieldstudio.com%2Fog.jpg"}},{"at":"2026-10-23T13:37:00Z","text":"Got it. I will match their style guide: docs.northfieldstudio.com/style","from":"dana","preview":{"url":"https://docs.northfieldstudio.com/style","site":"docs.northfieldstudio.com","title":"Style guide","description":"How we light, frame and caption a product photograph."}}]}"#
                 let extra = Board.parseThread(Data(more.utf8))?.rows ?? []
                 t = Board.Thread(rows: t.rows + extra, olderCount: t.olderCount, choices: t.choices)
             }
-            // kosmos#8958, KOSMOS_SAMPLE_DRAFT=1: an unsent draft Kosmos took out of Dana's input box, as engine/chat.js
+            // kosmos#8958, KOSMOS_SAMPLE_DRAFT=1: an unsent draft Kosmos took out of Mona Lisa's input box, as engine/chat.js
             // serves one, for the design shots of the native row.
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DRAFT"] == "1" {
                 let more = #"{"messages":[{"id":"kosmos-draft:0123456789ab","at":"2026-10-23T13:38:00Z","text":"Also check the shipping weights before you publish","from":null,"delivery":null,"kind":"kosmos","draft":true,"draftId":"0123456789ab"}]}"#
@@ -1863,7 +1871,7 @@ final class BoardClient: ObservableObject {
             }
             sampleThreads["dana"] = t
         }
-        // KOSMOS_SAMPLE_LONG=1: Dana's chat is 220 messages with 40 before them, to check that opening a long chat lands on
+        // KOSMOS_SAMPLE_LONG=1: Mona Lisa's chat is 220 messages with 40 before them, to check that opening a long chat lands on
         // the newest message and loads nothing until the person scrolls up.
         // kosmos#7265: KOSMOS_SAMPLE_LONG=varied makes the messages' lengths vary as a real chat's do (one line to a long
         // reply), which is what throws a one-time jump to the newest message short.
@@ -1884,7 +1892,7 @@ final class BoardClient: ObservableObject {
                let t = Board.parseThread(data) { sampleThreads["dana"] = t }
         }
         // kosmos#9089: KOSMOS_SAMPLE_LONG=tall20 is a short chat of tall replies, 20 messages and none older, the size of a
-        // reviewer's chat after one long answer: Dana's replies of up to 14 paragraphs, the person's one line, the newest the
+        // reviewer's chat after one long answer: Mona Lisa's replies of up to 14 paragraphs, the person's one line, the newest the
         // person's "Message 20 of 20.". KOSMOS_SAMPLE_LONG=short20 is the same 20 with every message one line (the control).
         if let long = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_LONG"], long == "tall20" || long == "short20" {
             var rows: [[String: Any]] = []
@@ -1904,27 +1912,27 @@ final class BoardClient: ObservableObject {
             if let data = try? JSONSerialization.data(withJSONObject: ["messages": rows, "olderCount": 0]),
                let t = Board.parseThread(data) { sampleThreads["dana"] = t }
         }
-        // Cleo's shows the way-through rows: older messages, a file, Kosmos's own line and a question.
-        let cleo = #"{"messages":[{"at":"2026-10-22T16:10:00Z","text":"Here is the launch checklist we agreed.","from":"cleo","attachments":[{"id":"5a6d0c1e2f3a4b5c6d7e8f90","name":"Launch checklist.pdf","type":"application/pdf","size":2516582,"kind":"pdf","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f90","preview":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f90/preview"},{"id":"5a6d0c1e2f3a4b5c6d7e8f91","name":"Press release draft.docx","type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","size":48211,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f91","preview":null}]},{"at":"2026-10-22T16:12:00Z","text":"Thanks, I will read it tonight.","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T14:00:00Z","text":"Cleo paused for today's limit. It picks up again at 4:00.","from":null,"kind":"kosmos"},{"at":"2026-10-23T14:05:00Z","text":"Should the launch email go out on Tuesday or Wednesday?","from":"cleo","kind":"question"}],"olderCount":12,"question":{"text":"Should the launch email go out on Tuesday or Wednesday?"},"asking":true,"asked":"Should the launch email go out on Tuesday or Wednesday?","presence":"on","options":[{"n":1,"label":"Tuesday"},{"n":2,"label":"Wednesday"},{"n":3,"label":"Tuesday, and do not ask again for launch emails","lasting":true}]}"#
-        // kosmos#8953: KOSMOS_SAMPLE_WEBFILE=1 adds a web page to Cleo's first message, opened by WebFileView (WebFileUITests).
+        // Splinter's shows the way-through rows: older messages, a file, Kosmos's own line and a question.
+        let cleo = #"{"messages":[{"at":"2026-10-22T16:10:00Z","text":"Here is the launch checklist we agreed.","from":"cleo","attachments":[{"id":"5a6d0c1e2f3a4b5c6d7e8f90","name":"Launch checklist.pdf","type":"application/pdf","size":2516582,"kind":"pdf","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f90","preview":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f90/preview"},{"id":"5a6d0c1e2f3a4b5c6d7e8f91","name":"Press release draft.docx","type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","size":48211,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f91","preview":null}]},{"at":"2026-10-22T16:12:00Z","text":"Thanks, I will read it tonight.","from":null,"delivery":{"state":"placed"}},{"at":"2026-10-23T14:00:00Z","text":"Splinter paused for today's limit. It picks up again at 4:00.","from":null,"kind":"kosmos"},{"at":"2026-10-23T14:05:00Z","text":"Should the launch email go out on Tuesday or Wednesday?","from":"cleo","kind":"question"}],"olderCount":12,"question":{"text":"Should the launch email go out on Tuesday or Wednesday?"},"asking":true,"asked":"Should the launch email go out on Tuesday or Wednesday?","presence":"on","options":[{"n":1,"label":"Tuesday"},{"n":2,"label":"Wednesday"},{"n":3,"label":"Tuesday, and do not ask again for launch emails","lasting":true}]}"#
+        // kosmos#8953: KOSMOS_SAMPLE_WEBFILE=1 adds a web page to Splinter's first message, opened by WebFileView (WebFileUITests).
         let cleoFiles = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WEBFILE"] == "1"
             ? cleo.replacingOccurrences(of: #""preview":null}]}"#, with: #""preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f92","name":"Launch page.html","type":"text/html","size":2048,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f92","preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f93","name":"Chart.svg","type":"image/svg+xml","size":512,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f93","preview":null}]}"#)
             : cleo
         if let t = Board.parseThread(Data(cleoFiles.utf8)) { sampleThreads["cleo"] = t }
-        // Eli's shows a permission prompt (#7016): a command that deletes files, with a lasting choice under Show details.
+        // Echo's shows a permission prompt (#7016): a command that deletes files, with a lasting choice under Show details.
         let eli = #"{"messages":[{"at":"2026-10-23T14:20:00Z","text":"The export folder still holds last week's files.","from":"eli"},{"at":null,"text":"Do you want to proceed?","from":"eli","kind":"question","permission":{"kind":"delete","title":"Bash command","says":"Clear last week's export before the new one","target":"rm -rf exports/2026-10-16","detail":"Bash command\n\n  rm -rf exports/2026-10-16\n  Clear last week's export before the new one","reason":"Commands that delete files always ask first.","allow":1,"deny":3}}],"olderCount":0,"question":{"text":"Do you want to proceed?"},"asking":true,"asked":"Do you want to proceed?","presence":"on","options":[{"n":1,"label":"Yes"},{"n":2,"label":"Yes, and don't ask again for rm commands in this folder","lasting":true},{"n":3,"label":"No, and tell Claude what to do differently"}]}"#
         if let t = Board.parseThread(Data(eli.utf8)) { sampleThreads["eli"] = t }
-        // KOSMOS_SAMPLE_DENYONLY=1 (kosmos#8952 slice c): Eli's prompt too long to show whole, so only its No (denyOnly).
+        // KOSMOS_SAMPLE_DENYONLY=1 (kosmos#8952 slice c): Echo's prompt too long to show whole, so only its No (denyOnly).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DENYONLY"] == "1" {
             let cut = #"{"messages":[{"at":"2026-10-23T14:20:00Z","text":"Running the release checks now.","from":"eli"},{"at":null,"text":"Do you want to proceed?","from":"eli","kind":"question","denyOnly":{"n":3,"label":"No","asked":"npm test && git commit -m release"}}],"olderCount":0,"question":{"text":"Do you want to proceed?"},"asking":true,"asked":null,"presence":"on","options":null}"#
             if let t = Board.parseThread(Data(cut.utf8)) { sampleThreads["eli"] = t }
         }
-        // KOSMOS_SAMPLE_NOT_SENT=1: one message in Dana's chat that was not taken, for the not-sent screenshot.
+        // KOSMOS_SAMPLE_NOT_SENT=1: one message in Mona Lisa's chat that was not taken, for the not-sent screenshot.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOT_SENT"] == "1" {
             pending["dana"] = [Board.PendingSend(id: "sample-failed", text: "Can you send me pages 1 to 8 now?", at: env.now(),
                                                  state: .failed(reason: nil))]
         }
-        // KOSMOS_SAMPLE_ATTACHED=1 (kosmos#7071): two files waiting on Dana's composer, one on its way, and a message of
+        // KOSMOS_SAMPLE_ATTACHED=1 (kosmos#7071): two files waiting on Mona Lisa's composer, one on its way, and a message of
         // files only still sending, for the screenshots (nothing on the build Mac can tap the picker).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ATTACHED"] == "1" {
             attachedPreviews["00000000000000000000000b"] = Board.sampleAttachPreview().map { Board.AttachedPicture(large: $0, small: $0) }   // kosmos#7944

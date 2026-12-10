@@ -617,7 +617,7 @@ extension Board {
     // Reply on an agent's post puts "@<its session name> " in front of what the box already holds (the board's
     // pjReplyMention): the session name, because the engine reads an @word as [A-Za-z0-9._-]+ and a display name like
     // "Mona Lisa" would stop at the space. The mention an earlier Reply put there (`previous`) is taken off the front
-    // first, so replying to Dana after Cleo swaps the name rather than asking both. Nothing is added when the words
+    // first, so replying to Mona Lisa after Splinter swaps the name rather than asking both. Nothing is added when the words
     // already @-name that agent. Returns the box and the mention inserted (nil when none), to pass as `previous` next.
     static func replyMention(draft: String, from: String?, previous: String?) -> (text: String, mention: String?) {
         var text = draft
