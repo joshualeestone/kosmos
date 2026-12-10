@@ -20,7 +20,14 @@ object EcdsaSig {
     private const val P256_HALF = 32  // a P-256 field element is 32 bytes; a raw signature is r(32) || s(32)
 
     /** A JVM DER ECDSA signature -> raw r||s (64 bytes). */
-    fun derToRaw(der: ByteArray): ByteArray {
+    fun derToRaw(der: ByteArray): ByteArray = try {
+        derToRawUnchecked(der)
+    } catch (_: IndexOutOfBoundsException) {
+        // A cut or malformed signature is the same refusal as any other bad DER (round 8 review).
+        throw IllegalArgumentException("a truncated DER signature")
+    }
+
+    private fun derToRawUnchecked(der: ByteArray): ByteArray {
         var i = 0
         require(der.size >= 2 && der[i].toInt() and 0xFF == 0x30) { "not a DER SEQUENCE" }
         i++                       // SEQUENCE tag
@@ -86,7 +93,7 @@ object EcdsaSig {
 
 /**
  * A software EC P-256 key, for the unit tests and previews. The real client signs with a hardware-backed key
- * (KeystoreDeviceKey, a following increment); this never ships as the device's key.
+ * (KeystoreDeviceKey); this never ships as the device's key.
  */
 class SoftwareDeviceKey private constructor(
     private val priv: PrivateKey,

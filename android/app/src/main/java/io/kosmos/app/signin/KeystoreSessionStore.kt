@@ -14,19 +14,11 @@ import javax.crypto.spec.GCMParameterSpec
  * [SessionStore]. ISOLATED in its own file (Liu Kang 2026-11-06) so this security-sensitive code reviews on
  * its own; the rest of the board client depends only on the interface. The iOS analog is SessionKeychain.
  *
- * This is the ONE Android-only file in the board-client core, so it is NOT exercised by the JVM unit tests
- * (it needs the Android Keystore + a real Context). The build compiles it against the SDK; it is verified for
- * real on a device.
- *
  * DECISION (recorded on the #8046 plan): the token is sealed with an AES-256-GCM key held in the platform
  * AndroidKeyStore, and the sealed bytes live in a private SharedPreferences file. Rejected: Jetpack Security's
  * EncryptedSharedPreferences, the other option the plan named, because androidx.security:security-crypto is
  * deprecated by Google (2024) and would add a deprecated dependency for what the platform Keystore does
  * directly. The key never leaves the Keystore; only the sealed bytes are stored.
- *
- * WEAKEST PART: this is Android-only, so the JVM suite cannot prove round-trip correctness the way the device
- * proof is proven against the WebCrypto vector. The sealing/opening is verified on a device, and it is the
- * focus of the /challenge-loop that runs on the whole branch before the slice 1 PR.
  */
 class KeystoreSessionStore(context: Context) : SessionStore {
 
@@ -79,8 +71,11 @@ class KeystoreSessionStore(context: Context) : SessionStore {
         return cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
     }
 
+    /** Removed with commit, tried twice: a removal that did not reach the disk would sign the person back in at the
+     *  next launch. A second failure is logged (no token in it); the session in memory is gone either way. */
     override fun clear() {
-        prefs.edit().remove(KEY_TOKEN).commit()
+        if (prefs.edit().remove(KEY_TOKEN).commit()) return
+        if (!prefs.edit().remove(KEY_TOKEN).commit()) runCatching { android.util.Log.w("KosmosSession", "the session could not be removed from disk") }
     }
 
     /** The session key if the Keystore holds one; never makes one (a read path). */

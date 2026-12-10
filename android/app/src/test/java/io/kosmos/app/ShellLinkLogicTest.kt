@@ -81,6 +81,7 @@ class ShellLinkLogicTest {
         assertEquals("io.kosmos.app", ShellLink.handOffPackage(link))
         assertNull("a plain https link is not a hand-off", ShellLink.handOffPackage("https://login.kosmosplus.com/"))
         assertNull("no package field", ShellLink.handOffPackage("intent://open#Intent;scheme=kosmos-open;end"))
+        assertNull("two package fields", ShellLink.handOffPackage("intent://open#Intent;scheme=kosmos-open;package=io.kosmos.app;package=evil.app;end"))
         assertNull("an empty package is none", ShellLink.handOffPackage("intent://open#Intent;package=;end"))
         assertNull("not the Intent block", ShellLink.handOffPackage("intent://open#Other;package=io.kosmos.app;end"))
     }

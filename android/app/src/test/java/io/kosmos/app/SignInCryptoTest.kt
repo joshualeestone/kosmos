@@ -81,6 +81,16 @@ class SignInCryptoTest {
         assertEquals("the agreed version travels (kosmos#9727)", "2026-09-28", agreed["accepted_terms"])
     }
 
+    /** Round 8 review: a cut signature is a refusal (IllegalArgumentException), never an index error. */
+    @Test fun aTruncatedDerSignatureIsRefusedAsBadDer() {
+        val good = io.kosmos.app.signin.EcdsaSig.rawToDer(ByteArray(64) { (it + 1).toByte() })
+        assertEquals(64, io.kosmos.app.signin.EcdsaSig.derToRaw(good).size)
+        for (cut in listOf(2, 3, 5, good.size - 1)) {
+            val r = runCatching { io.kosmos.app.signin.EcdsaSig.derToRaw(good.copyOf(cut)) }.exceptionOrNull()
+            org.junit.Assert.assertTrue("cut $cut: $r", r is IllegalArgumentException)
+        }
+    }
+
     @Test fun base64urlCodec() {
         assertEquals("empty is empty, no padding", "", SignIn.base64url(ByteArray(0)))
         assertEquals("one byte is two chars, no padding", "AA", SignIn.base64url(byteArrayOf(0)))

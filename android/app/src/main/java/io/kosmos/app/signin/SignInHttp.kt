@@ -126,8 +126,11 @@ class SignInHttp(
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-            return Reply(status, parse(text))
+            // At most MAX_BODY bytes are read (round 8 review): a sign-in answer is a few hundred bytes, and a longer
+            // one (a proxy's page, or worse) is no body rather than memory the app gives away.
+            val bytes = stream?.use { it.readNBytesCapped(MAX_BODY + 1) } ?: ByteArray(0)
+            if (bytes.size > MAX_BODY) return Reply(status, null)
+            return Reply(status, parse(bytes.toString(Charsets.UTF_8)))
         } finally {
             connection.disconnect()
         }
@@ -146,6 +149,18 @@ class SignInHttp(
         const val TIMED_OUT = NativeSignIn.TIMED_OUT
         const val KEY_NOT_KEPT = NativeSignIn.KEY_NOT_KEPT
         private const val TIMEOUT_MS = 15_000
+        const val MAX_BODY = 64 * 1024
+
+        private fun java.io.InputStream.readNBytesCapped(n: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (out.size() < n) {
+                val r = read(buf, 0, minOf(buf.size, n - out.size()))
+                if (r < 0) break
+                out.write(buf, 0, r)
+            }
+            return out.toByteArray()
+        }
 
         private fun toMap(obj: JSONObject): Map<String, Any?> =
             obj.keys().asSequence().associateWith { unwrap(obj.get(it)) }

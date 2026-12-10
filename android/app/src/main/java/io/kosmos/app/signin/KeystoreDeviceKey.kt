@@ -17,9 +17,6 @@ import java.security.spec.ECGenParameterSpec
  * leaves it; only [spki] (the public key as SPKI DER) and signatures come out. The DER-to-raw conversion is
  * the same [EcdsaSig] the device proof is pinned on against the coordinator's WebCrypto vector, so the bytes
  * this emits match what [SoftwareDeviceKey] emits in the tests.
- *
- * Android-only: not exercised by the JVM unit tests (it needs the Keystore). The build compiles it; it is
- * verified on a device, and it is in scope for the /challenge-loop on the whole branch before the PR.
  */
 class KeystoreDeviceKey private constructor(
     private val privateKey: PrivateKey,

@@ -86,9 +86,9 @@ android {
 
     buildTypes {
         release {
-            // No shrinking for the skeleton: a TWA has almost no app code, and
-            // R8 on the browser-helper library adds build friction with no payoff
-            // until there is real native code to shrink.
+            // No shrinking yet. The release now carries the whole native app, so
+            // turning R8 on (with keep rules for Firebase and androidx.browser) is
+            // a decision to make before the Play upload, not settled here.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             // Attach the upload signing config only when the keystore AND both

@@ -81,7 +81,10 @@ object ShellLink {
         if (!url.contains('#')) return null
         val parts = url.substringAfter('#').split(";")
         if (parts.firstOrNull() != "Intent") return null
-        return parts.firstOrNull { it.startsWith("package=") }?.removePrefix("package=")?.takeIf { it.isNotEmpty() }
+        // Exactly one package field: with two, this reading and Intent.parseUri's could name different apps (round 8).
+        val pkgs = parts.filter { it.startsWith("package=") }
+        if (pkgs.size != 1) return null
+        return pkgs.single().removePrefix("package=").takeIf { it.isNotEmpty() }
     }
 
     /**

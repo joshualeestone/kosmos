@@ -42,6 +42,7 @@ class SignInHttpTest {
             "Bearer refused" -> out.answer(401, """{"error":"Sign in again."}""")
             "Bearer html" -> out.answer(502, "<html>Bad gateway</html>", type = "text/html")
             "Bearer moved" -> out.answer(302, "", extra = "Location: $base/elsewhere\r\n")
+            "Bearer huge" -> out.answer(200, "{\"a\":\"" + "x".repeat(SignInHttp.MAX_BODY) + "\"}")
             else -> { if (path == "/elsewhere") elsewhere++; out.answer(404, "{}") }
         }
     }
@@ -76,6 +77,12 @@ class SignInHttpTest {
     @Test fun aPageThatIsNotJsonHasNoBody() {
         val r = http().me("html")
         assertEquals(502, r.status)
+        assertNull(r.body)
+    }
+
+    @Test fun anAnswerOverTheCapHasNoBody() {
+        val r = http().me("huge")
+        assertEquals(200, r.status)
         assertNull(r.body)
     }
 

@@ -273,4 +273,16 @@ class PushLogicTest {
         assertEquals("a chat opened since keeps its own", other, PushLogic.afterClose(other, open))
         assertEquals("a chat that set nothing clears nothing", other, PushLogic.afterClose(other, null))
     }
+
+    /** Round 8 review: the session is never sent to a coordinator that is not https. */
+    @Test fun aPlainHttpCoordinatorIsSentNothing() {
+        var sent = 0
+        val r = PushRegistrar("http://login.example.invalid", "io.kosmos.app") { _, _, _ -> sent++; 200 }
+        assertNull(r.register("sess", "a".repeat(152)))
+        assertNull(r.unregister("sess", "a".repeat(152)))
+        assertEquals(0, sent)
+        val ok = PushRegistrar("https://login.example.invalid", "io.kosmos.app") { _, _, _ -> sent++; 200 }
+        assertEquals(PushLogic.Outcome.OK, ok.register("sess", "a".repeat(152)))
+        assertEquals(1, sent)
+    }
 }

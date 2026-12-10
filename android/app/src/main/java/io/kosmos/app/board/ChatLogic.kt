@@ -1094,13 +1094,14 @@ object Chat {
         data class Link(val text: String, val url: String) : Span()
     }
 
-    /** A link is kept only when it opens a web page: http or https, with a host. */
+    /** A link is kept only when it opens a web page: http or https, with a host (LinkPreview.hostOf reads it, not
+     *  java.net.URI, which refuses `|`, `[]` in a query and other characters the board links). No backslash (a browser
+     *  reads it as a slash, so the host shown could differ from the one opened), whitespace or control character. */
     fun isWebLink(url: String): Boolean {
-        val u = try { java.net.URI(url) } catch (_: Exception) { return false }
-        val scheme = u.scheme?.lowercase() ?: return false
-        // java.net.URI reads a host with an underscore (my_host.example.com) as none, which the board still links:
-        // LinkPreview.hostOf reads the authority itself (iteration 3 review).
-        return (scheme == "http" || scheme == "https") && (!u.host.isNullOrEmpty() || LinkPreview.hostOf(url) != null)
+        val scheme = url.substringBefore("://", "").lowercase(java.util.Locale.ROOT)
+        if (scheme != "http" && scheme != "https") return false
+        if (url.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return false
+        return LinkPreview.hostOf(url) != null
     }
 
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL

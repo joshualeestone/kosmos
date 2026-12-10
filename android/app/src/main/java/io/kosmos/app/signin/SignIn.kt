@@ -114,8 +114,7 @@ object SignIn {
      * A key that can sign the proof: the app's Android Keystore key on a device, a software key in the tests.
      * [spki] is the public key as SPKI DER; [sign] gives ECDSA P-256 SHA-256 as raw r||s (64 bytes), the form
      * the coordinator checks. The concrete implementations live in their own files so the hardware-backed one
-     * is isolated: DeviceKeyCrypto.kt (software, used by the tests) and KeystoreDeviceKey.kt (device, a
-     * following increment).
+     * is isolated: DeviceKeyCrypto.kt (software, used by the tests) and KeystoreDeviceKey.kt (device).
      */
     interface DeviceKey {
         val spki: ByteArray
