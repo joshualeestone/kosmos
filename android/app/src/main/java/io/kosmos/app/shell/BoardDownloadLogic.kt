@@ -48,12 +48,6 @@ object BoardDownload {
     /** The line said for a file over the phone's cap (ChatFiles.maxFileBytes). */
     const val tooBigLine = "This file is too big to open on the phone. Download it on the computer."
 
-    /**
-     * Why the phone does not take a download named [name] of [type] ([size] bytes when the answer said, else null;
-     * [lookup] is the phone's own MIME map), or
-     * null when it does: the chat's own rule for a file it hands to another app (ChatFiles.opensHere), so a board
-     * download is never handed over where a chat file would not be. Asked before the fetch, of the saved name.
-     */
     /** A download as the app takes it: the [name] it is saved under, and why the phone does not take it ([refusal],
      *  null when it does). */
     data class Prepared(val name: String, val refusal: String?)
@@ -66,6 +60,12 @@ object BoardDownload {
         return Prepared(saved, refusal(saved, type, contentLength.takeIf { it >= 0 }, lookup))
     }
 
+    /**
+     * Why the phone does not take a download named [name] of [type] ([size] bytes when the answer said, else null;
+     * [lookup] is the phone's own MIME map), or
+     * null when it does: the chat's own rule for a file it hands to another app (ChatFiles.opensHere), so a board
+     * download is never handed over where a chat file would not be. Asked before the fetch, of the saved name.
+     */
     fun refusal(name: String, type: String, size: Long?, lookup: ChatFiles.MimeLookup): String? {
         if (size != null && size > ChatFiles.maxFileBytes) return tooBigLine
         val a = ChatFiles.Attachment(id = "board-download", name = name, type = type, size = size, kind = "file", url = "")

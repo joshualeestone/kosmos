@@ -119,6 +119,26 @@ class BoardDownloadLogicTest {
             BoardDownload.prepare(u, "attachment; filename*=UTF-8''q3.pdf", "application/octet-stream", ChatFiles.maxFileBytes + 1, mime).refusal)
     }
 
+    /** The agent export (server.js: "<agent>.agent.md", text/markdown) and diagnostics ("kosmos-diagnostics-<day>.json",
+     *  application/json) open only on a phone whose MIME map knows md and json: on one that does not (older Android), the
+     *  chat's rule refuses them, by design, as it would the same chat attachment. */
+    @Test fun theExportAndDiagnosticsOpenOnlyWhereThePhoneKnowsTheirType() {
+        val m = "https://studio.kosmosplus.com"
+        val export = "attachment; filename=\"ada.agent.md\"; filename*=UTF-8''ada.agent.md"
+        val diag = "attachment; filename=\"kosmos-diagnostics-2026-12-10.json\""
+        val knows = object : ChatFiles.MimeLookup {
+            override fun typeFor(ext: String): String? = mapOf("md" to "text/markdown", "json" to "application/json")[ext]
+            override fun extFor(type: String): String? = null
+        }
+        assertEquals(BoardDownload.Prepared("ada.agent.md", null), BoardDownload.prepare("$m/api/agent/ada/export", export, "text/markdown", 900, knows))
+        assertEquals(BoardDownload.Prepared("kosmos-diagnostics-2026-12-10.json", null),
+            BoardDownload.prepare("$m/api/diagnostics", diag, "application/json", 900, knows))
+        assertEquals("a phone that does not know md", BoardDownload.notOnPhoneLine,
+            BoardDownload.prepare("$m/api/agent/ada/export", export, "text/markdown", 900, mime).refusal)
+        assertEquals("a phone that does not know json", BoardDownload.notOnPhoneLine,
+            BoardDownload.prepare("$m/api/diagnostics", diag, "application/json", 900, mime).refusal)
+    }
+
     @Test fun aFailureSaysNoAppOnlyWhenThatIsWhy() {
         assertEquals(io.kosmos.app.board.ChatFiles.noAppLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.noAppLine))
         assertEquals("the chat's tap-again line is not said", BoardDownload.failedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine))
