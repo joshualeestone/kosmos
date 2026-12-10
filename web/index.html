@@ -49730,7 +49730,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (!body || body.ok !== true) { const why = body && (body.because || body.error); say(why ? 'Could not search: ' + why + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
     if (!body.gif) {
       // Nothing at all, or nothing more: Shuffle starts again from the first result.
-      say(offset === 0 ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '". Shuffle starts again from the first.');
+      say(offset === 0 ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '".' + (st.gif ? ' You can still send this one, or Shuffle to start again from the first.' : ' Shuffle starts again from the first.'));
       if (offset !== 0) st.offset = -1;
       settle(); return;
     }

@@ -97,6 +97,8 @@ function chk(ok, label, extra) {
       // A late answer can land after the page closed at teardown (#6022): it is dropped, never a crash.
       try {
         if (searchDelay) await new Promise((r) => setTimeout(r, searchDelay));
+        // "last" has one result: Shuffle past it finds no more.
+        if (body.q === 'last' && n > 0) { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: null }) }); return; }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
           id: t + n, title: 'high five ' + n,
           preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/' + t + n + '/200.gif'), width: 200, height: 150 },
@@ -287,6 +289,16 @@ function chk(ok, label, extra) {
     const broken = searches.filter((s) => s.q === 'broken').map((s) => s.offset);
     chk(JSON.stringify(broken) === '[0,1]', 'Shuffle after a failed picture asks for the next result, not the failed one again', JSON.stringify(broken));
     badPic = '';
+    await p.click('.gif-preview [data-gif="cancel"]');
+
+    // Past the last result: the shown GIF stays and can still be sent, and the sentence says so.
+    await p.fill('#pj-post', '/giphy last');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await p.click('.gif-preview [data-gif="shuffle"]');
+    await p.waitForFunction(() => /No more GIFs/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
+    const last = await p.evaluate(() => ({ msg: document.querySelector('.gif-preview-msg').textContent, pic: !document.querySelector('.gif-preview-pic').hidden, send: !document.querySelector('.gif-preview [data-gif="send"]').disabled }));
+    chk(/You can still send this one/.test(last.msg) && last.pic && last.send, 'past the last result the shown GIF stays sendable and the sentence says so', JSON.stringify(last));
     await p.click('.gif-preview [data-gif="cancel"]');
 
     // A copy the board refuses: its sentence, the preview stays, Send can be pressed again, nothing is posted.
