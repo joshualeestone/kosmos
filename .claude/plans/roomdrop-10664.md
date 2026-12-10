@@ -39,10 +39,14 @@ exists only on android-shell-8046; the card says so.
   parsed date, says which side of the edge a row is on: "…:00Z" sorts after "…:00.300Z" though it is earlier, and a
   parsed comparison dropped a live row there (review 1). Rows sharing the edge's exact text can fall either side: kept.
   Assumption: stored times are ISO in Z, with or without milliseconds (Date.toISOString and the older form), where
-  Swift's text order and localeCompare agree; a "+hh:mm" suffix could order differently at one character. Not seen.
+  Swift's text order and localeCompare agree; a "+hh:mm" suffix could order differently at one character, so a shown
+  row (or an edge) whose stored time does not end in Z is kept, never dropped (review 6). Not seen in a room log.
 - A row with no stored time: the computer sorts it first, so it is never past the edge. Kept.
 - The edge is the page's first timed row, as the page arrives in the computer's order (review 5), so the only Swift
   comparison is a shown row against that edge.
+- Folded refusals (`foldRefusals`) are folded only when drawn (`roomItems`); the rows kept and compared here are the
+  unfolded rows, so a fold never meets this check (review 6).
+- The archive view keeps its own rows (`RoomStore.archive`); `refreshRoom` only sees the live rows (review 6).
 - A Kosmos line keyed `k|` whose key moved (a row sharing its exact time was deleted or hidden) gets a new id. After
   the edge, the stale id goes; AT the edge it stays beside the new one, as it always did on main.
 - An empty page at the live start (`olderCount` 0, no rows): the room is empty (its last post deleted), so every timed
