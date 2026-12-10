@@ -68,8 +68,8 @@ function owed(projects, now = Date.now(), rows = undefined) {
   const P = require('./projects');
   const out = [];
   /* kosmos#10696 part 1: the room's posts, read once and only when a run is owed (`rows` given by a test). */
-  let room = Array.isArray(rows) ? rows : null;
-  const roomOf = () => { if (!room) room = taskrepeat.roomRows(); return room; };
+  /* Review 4: one project's posts, from the page's cache (taskrepeat.roomPostsOf: grouped once per change of the log). */
+  const roomOf = (projectId) => (Array.isArray(rows) ? rows : taskrepeat.roomPostsOf(projectId));
   for (const p of Array.isArray(projects) ? projects : []) {
     if (!p || p.archived === true || P.isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
@@ -95,7 +95,7 @@ function owed(projects, now = Date.now(), rows = undefined) {
         .filter((who) => who !== t.repeatReviewer || !missedTellTakes(t, at));
       if (!holders.length) continue;
       const by = taskrepeat.recordBy(t.repeat, at, now);
-      const post = taskrepeat.runPostFor(t, p.id, at, roomOf(), now);   // kosmos#10696 part 1
+      const post = taskrepeat.runPostFor(t, p.id, at, roomOf(p.id), now);   // kosmos#10696 part 1
       out.push({
         projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
         slot: at, earlier: missed.count > 1 || missed.more === true, words: taskrepeat.whenWords(at, now), byWords: by !== null ? taskrepeat.whenWords(by, now) : '',
@@ -109,19 +109,19 @@ function owed(projects, now = Date.now(), rows = undefined) {
 }
 
 /* The line a holder is sent: the task, the run that is due, and how to record it. */
-function tellText(item, now = Date.now(), to = null) {
+function tellText(item, now = Date.now(), to = null, nameOf = (s) => s) {
   const id = /^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>';
   /* kosmos#10696 part 1: a post of a holder's inside the run's window may have been the run: ask before saying it was
      not done, and offer the one command that records it. */
   if (item.post) {
     return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '": '
-      + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now, undefined, to)
-      + ' If it was, record it with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '"'
-      // Review 3: recorded after this time, a run answers the next slot instead (answeredSlot).
-      + (item.byWords ? ' before ' + plain(item.byWords, 60) : '')
-      /* Review 2: the plain line's two other parts stay: earlier unreported runs, and when to record it by. */
-      + (item.earlier ? '; earlier runs have not been reported either' : '')
-      + '; if not, run it now and record it the same way' + (item.byWords ? ', by then too (ahead of the next one)' : '') + '.';
+      + 'no run is recorded for the one due ' + plain(item.words, 60) + ', but ' + taskrepeat.runPostWords(item.post, now, nameOf, to)
+      /* Review 3: recorded after this time, a run answers the next slot instead (answeredSlot). Review 4: the time before
+         the command, so the command ends its sentence and can be copied whole. */
+      + ' If it was, record it' + (item.byWords ? ' before ' + plain(item.byWords, 60) : '') + ' with kosmos task ran ' + id + ' ' + item.n + ' --note "the run was ' + item.post.id + '".'
+      + ' If not, run it now and record it the same way' + (item.byWords ? ', also before then (ahead of the next one)' : '') + '.'
+      /* Review 2: the plain line's other part stays: earlier unreported runs (review 4: its own sentence, last). */
+      + (item.earlier ? ' Earlier runs have not been reported either.' : '');
   }
   return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", is due: '
     + 'its run ' + plain(item.words, 60) + (item.earlier ? ' and earlier ones have' : ' has') + ' not been reported. Run it now'
@@ -220,7 +220,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item, now, picked), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, tellText(item, now, picked, o.nameOf), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};

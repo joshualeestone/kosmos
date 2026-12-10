@@ -502,12 +502,9 @@ function runPostWords(post, now = Date.now(), nameOf = (s) => s, self = null) {
   return name + ' posted ' + post.id + file + ' in the room ' + whenWords(post.at, now) + ': was that the run?';
 }
 
-/* The room's posts for runPostFor, best effort: none when the log cannot be read (the line then says missed, as before). */
-function roomRows() {
-  /* Review 2: with the projects file unreadable, an earlier project's posts under the same name are kept (#7367), so
-     none are used: the line says missed, as before, rather than naming another project's post. */
-  try { const got = require('./messages').record(); return got && got.ok && !got.stampsUnknown && Array.isArray(got.rows) ? got.rows : []; } catch { return []; }
-}
+/* The room's posts for runPostFor, best effort: none when the log cannot be read (the line then says missed, as before).
+   Review 2: and none while the projects file is unreadable, when an earlier project's posts under the same name are kept
+   (#7367), so a line never names another project's post. */
 /* Review 1 (cost): the task list reads fieldsOf for every task on every poll, so the page's lookup walks only one
    project's posts, grouped once per change of the log (its row count, last row and project stamps). */
 let ROOM_POSTS = null;
@@ -735,4 +732,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomRows, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };

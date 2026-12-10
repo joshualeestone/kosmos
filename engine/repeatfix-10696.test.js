@@ -163,10 +163,10 @@ test('#10696 review 1: the agent told reads "you posted"; a reviewer who posted 
   assert.match(rd.tellText(item, NOW, ADA), new RegExp(', but ' + REX + ' posted '), 'control: another holder is told the name');
   const self = fixture({ repeatReviewer: REX });
   const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it with kosmos task ran ' + self.id + ' ' + self.n + ' before tomorrow at 9am;'));
+  assert.match(mt.tellText(mine, (s) => s, NOW), new RegExp('You posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + self.id + ' ' + self.n + '\\.'));
   const other = fixture();
   const [theirs] = mt.owed(only(other.id), NOW, [post(other.id, REX, at(2026, 11, 16, 9, 40))]);
-  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it with kosmos task ran ' + other.id + ' ' + other.n + ' before tomorrow at 9am;'));
+  assert.match(mt.tellText(theirs, (s) => s, NOW), new RegExp('If it was, ask them to record it before tomorrow at 9am with kosmos task ran ' + other.id + ' ' + other.n + '\\.'));
 });
 
 test('#10696 review 1: kosmos task show says both lines; control: without the fields it says neither', () => {
@@ -217,7 +217,7 @@ test('#10696 review 2: the holder\'s question keeps the earlier runs and the rec
   const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   assert.equal(item.earlier, true, 'three runs are owed');
   const text = rd.tellText(item, NOW, REX);
-  assert.match(text, /--note "the run was m\d+" before tomorrow at 9am; earlier runs have not been reported either; if not, run it now and record it the same way, by then too \(ahead of the next one\)\./);
+  assert.match(text, /record it before tomorrow at 9am with kosmos task ran \S+ \d+ --note "the run was m\d+"\. If not, run it now and record it the same way, also before then \(ahead of the next one\)\. Earlier runs have not been reported either\./);
   const one = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
   const [single] = rd.owed(only(one.id), NOW, [post(one.id, REX, at(2026, 11, 16, 9, 40))]);
   assert.doesNotMatch(rd.tellText(single, NOW, REX), /earlier runs/, 'control');
@@ -250,9 +250,8 @@ test('#10696 review 2: with the projects\' birth stamps unknown, no post is used
   fs.writeFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 40))) + '\n');
   const real = messages.record;
   try {
-    assert.equal(taskrepeat.roomRows().length, 1, 'control');
+    assert.equal(taskrepeat.roomPostsOf(id).length, 1, 'control');
     messages.record = (...a) => ({ ...real.apply(messages, a), stampsUnknown: true });
-    assert.equal(taskrepeat.roomRows().length, 0, 'the sweeps use none');
     fs.appendFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 41))) + '\n');   // a change, so the page reads again
     assert.deepEqual(taskrepeat.roomPostsOf(id), [], 'the page uses none');
   } finally { messages.record = real; fs.rmSync(messages.LOG_FILE, { force: true }); }
@@ -263,9 +262,9 @@ test('#10696 review 3: the reviewer\'s line says "has no run recorded" and gives
   const { id, n } = fixture();
   const [item] = mt.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
   const text = mt.tellText(item, (s) => s, NOW);
-  assert.match(text, /", has no run recorded for its run due today at 9:30am\. /);
+  assert.match(text, /", has no run recorded for the one due today at 9:30am\. /);
   assert.doesNotMatch(text, /missed/);
-  assert.match(text, new RegExp('kosmos task ran ' + id + ' ' + n + ' before tomorrow at 9am; if not, '));
+  assert.match(text, new RegExp('before tomorrow at 9am with kosmos task ran ' + id + ' ' + n + '\\. If not, '));
   const [none] = mt.owed(only(id), NOW, []);
   assert.match(mt.tellText(none, (s) => s, NOW), /", missed its run due today at 9:30am\. /, 'control');
 });
@@ -287,4 +286,20 @@ test('#10696 review 3: unknown birth stamps are cached as "no posts" until a fil
     fs.appendFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, at(2026, 11, 16, 9, 42))) + '\n');
     assert.equal(taskrepeat.roomPostsOf(id).length, 3, 'control: known stamps, the posts');
   } finally { messages.record = real; fs.rmSync(messages.LOG_FILE, { force: true }); }
+});
+
+/* Review 4 fixes. */
+test('#10696 review 4: each line ends the command\'s sentence, puts earlier runs last, and names the poster; controls', () => {
+  const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null, lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
+  const [item] = rd.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
+  const text = rd.tellText(item, NOW, ADA, (s) => (s === REX ? 'Rex' : s));
+  assert.match(text, new RegExp(', but Rex posted m\\d+ in the room today at 9:40am: was that the run\\? If it was, record it before tomorrow at 9am with kosmos task ran ' + id + ' ' + n + ' --note "the run was m\\d+"\\. If not, run it now and record it the same way, also before then \\(ahead of the next one\\)\\. Earlier runs have not been reported either\\.$'));
+  const rv = fixture();
+  const [one] = mt.owed(only(rv.id), NOW, [post(rv.id, REX, at(2026, 11, 16, 9, 40))]);
+  const said = mt.tellText(one, (s) => s, NOW);
+  assert.match(said, /", has no run recorded for the one due today at 9:30am\. /, 'one run: "the one due"');
+  assert.match(said, new RegExp('ask them to record it before tomorrow at 9am with kosmos task ran ' + rv.id + ' ' + rv.n + '\\. If not, check whether it ran'));
+  const many = fixture({ lastRunAt: iso(at(2026, 11, 13, 9, 31)) });
+  const [three] = mt.owed(only(many.id), NOW, [post(many.id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.match(mt.tellText(three, (s) => s, NOW), /", has no run recorded for 3 runs, the latest due today at 9:30am\. /, 'control: several runs are counted');
 });
