@@ -46,7 +46,8 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
 - Layout ratio clamped to 1:4 .. 4:1 so an extreme GIF stays visible; the picture fits inside its box.
 - Layout: width capped at 200 pt times the GIF's ratio, so its height never passes 200 whether or not the bubble
   offers a height, and with no size offered at all GifPicture answers that bound (GifPicture.maxHeight), never the
-  GIF's pixel size; aligned left with the name. To check on the hosted build with a square and a portrait GIF in a
+  GIF's pixel size; drawn from the card's left edge (the name row below is inset 12 pt), inside the card's rounded
+  corners. To check on the hosted build with a square and a portrait GIF in a
   person's and an agent's bubble.
 - Room and chat both draw files with FileCard and load pictures with BoardClient.loadThumbnail, so one change covers
   both.
@@ -74,3 +75,6 @@ named by the ImageIO header (CGImageAnimation.h: "The system executes this block
   GIF is a UIImageView (user interaction off by default) inside the card's Button label with a content shape; no
   hosted UI test taps it.
 - On the device: Josh's install of the next build, with a GIF sent from the board slice.
+- A playing GIF has no pause control of its own: it stops under Reduce Motion and, from iOS 17, under Auto-Play
+  Animated Images off, the system's own switches (WCAG 2.2.2 is met through them, not in the card).
+
