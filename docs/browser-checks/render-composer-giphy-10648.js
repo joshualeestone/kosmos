@@ -97,6 +97,8 @@ function chk(ok, label, extra) {
       // A late answer can land after the page closed at teardown (#6022): it is dropped, never a crash.
       try {
         if (searchDelay) await new Promise((r) => setTimeout(r, searchDelay));
+        // "nothing" has no result at all.
+        if (body.q === 'nothing') { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: null }) }); return; }
         // "last" has one result: Shuffle past it finds no more.
         if (body.q === 'last' && n > 0) { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: null }) }); return; }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
@@ -289,6 +291,14 @@ function chk(ok, label, extra) {
     const broken = searches.filter((s) => s.q === 'broken').map((s) => s.offset);
     chk(JSON.stringify(broken) === '[0,1]', 'Shuffle after a failed picture asks for the next result, not the failed one again', JSON.stringify(broken));
     badPic = '';
+    await p.click('.gif-preview [data-gif="cancel"]');
+
+    // No result at all: Shuffle is off, so it cannot ask the same empty search again.
+    await p.fill('#pj-post', '/giphy nothing');
+    await p.click('#pj-post-go');
+    await p.waitForFunction(() => /No GIF found/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
+    const empty = await p.evaluate(() => ({ shuffle: document.querySelector('.gif-preview [data-gif="shuffle"]').disabled, send: document.querySelector('.gif-preview [data-gif="send"]').disabled }));
+    chk(empty.shuffle && empty.send && searches.filter((s) => s.q === 'nothing').length === 1, 'with no result at all, Shuffle and Send are off and the search ran once', JSON.stringify(empty));
     await p.click('.gif-preview [data-gif="cancel"]');
 
     // Past the last result: the shown GIF stays and can still be sent, and the sentence says so.

@@ -49705,7 +49705,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   let parked = null;
   const settle = () => {
     const sendOff = st.busy || !st.gif;
-    const shuffleOff = st.busy;
+    const shuffleOff = st.busy || st.empty;
     const a = document.activeElement;
     if ((a === bSend && sendOff) || (a === bShuffle && shuffleOff)) { parked = a; el.focus(); }
     bSend.disabled = sendOff; bShuffle.disabled = shuffleOff;
@@ -49730,6 +49730,8 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (!body || body.ok !== true) { const why = body && (body.because || body.error); say(why ? 'Could not search: ' + why + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
     if (!body.gif) {
       // Nothing at all, or nothing more: Shuffle starts again from the first result.
+      // Nothing at all for these words: Shuffle would only ask the same empty question again, so it is turned off.
+      if (offset === 0 && !st.gif) st.empty = true;
       say(offset === 0 ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '".' + (st.gif ? ' You can still send this one, or Shuffle to start again from the first.' : ' Shuffle starts again from the first.'));
       if (offset !== 0) st.offset = -1;
       settle(); return;
