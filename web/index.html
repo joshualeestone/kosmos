@@ -90295,7 +90295,12 @@ async function pjPostSend(attachment) {
      (cleared when the preview opened) and comes back here with the GIF, so the room's own send discipline applies. */
   if (!attachment) {
     const sentFrom = PJ_CURRENT;
-    if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value, msg, (id, line) => {
+    // After Reply the box starts with the agent's @-mention; "/giphy" typed after it is still the command, and the
+    // mention rides on the posted line, so the GIF goes to that agent as the reply would have.
+    const replyAt = PJ_REPLY[PJ_CURRENT] && PJ_REPLY[PJ_CURRENT].mention;
+    const lead = replyAt && input.value.startsWith(replyAt) && gifCommandOf(input.value.slice(replyAt.length)) ? replyAt : '';
+    if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value.slice(lead.length), msg, (id, gifLine) => {
+      const line = lead + gifLine;
       // A move closes the preview first (gifPreviewsKeep), so a move here only ever means nothing is sent.
       if (PJ_CURRENT !== sentFrom) return;
       // pjPostSend would return without a word for a project that is gone.

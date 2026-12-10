@@ -336,6 +336,30 @@ function chk(ok, label, extra) {
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rowsF, { timeout: 10000 });
     chk((await p.locator('.gif-preview').count()) === 0, 'the slow copy is then sent and the preview closes');
 
+    // After Reply the box starts with the agent's mention: "/giphy" after it is still the command, and the GIF's line
+    // carries the mention and the reply. The room then refuses the post: the GIF's line is not put back in the box.
+    const roomPosts = [];
+    await p.route('**/api/project/*/room', async (route) => {
+      try {
+        if (route.request().method() !== 'POST') { await route.fallback(); return; }
+        roomPosts.push(JSON.parse(route.request().postData() || '{}'));
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, delivery: { state: 'could_not', because: 'The room is closed for the night.' } }) });
+      } catch { /* the page is gone */ }
+    });
+    await p.evaluate(() => { PJ_REPLY[PJ_CURRENT] = { id: 'reply-check-1', mention: '@roomer ' }; });
+    await p.fill('#pj-post', '@roomer /giphy wave');
+    await p.click('#pj-post-go');
+    await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    chk(roomPosts.length === 0, 'after Reply, "@agent /giphy wave" opens the preview and posts nothing', JSON.stringify(roomPosts));
+    await p.click('.gif-preview [data-gif="send"]');
+    await p.waitForFunction(() => /closed for the night/.test(document.getElementById('pj-room-msg').textContent || ''), null, { timeout: 5000 });
+    const replied = await p.evaluate(() => ({ box: document.getElementById('pj-post').value, draft: PJ_ROOM_DRAFTS[PJ_CURRENT] || '' }));
+    chk(roomPosts.length === 1 && /^@roomer GIF: /.test(roomPosts[0].text) && roomPosts[0].reply_to === 'reply-check-1' && (roomPosts[0].attachments || []).length === 1,
+      'the GIF goes as the reply, to that agent, with its picture', JSON.stringify(roomPosts));
+    chk(!/GIF:/.test(replied.box) && !/GIF:/.test(replied.draft), 'a refused room post does not put the GIF\'s line back in the box or the draft', JSON.stringify(replied));
+    await p.unroute('**/api/project/*/room');
+    await p.evaluate(() => { delete PJ_REPLY[PJ_CURRENT]; });
+
 
     // The agent chat: the same command, the same preview above its box, and Send goes out through the chat's own send.
     const dmAtt = await p.evaluate(async (gif64) => {
