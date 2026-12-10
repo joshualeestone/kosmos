@@ -86,7 +86,7 @@ function tellText(item, nameOf = (s) => s, now = Date.now()) {
     + (self ? 'You run it and review its results' : 'You review its results') + (owners.length ? '; ' + owners.join(' and ') + (owners.length > 1 ? ' run it' : ' runs it') + (self ? ' too' : '') : '') + '. '
     /* kosmos#10696 part 1: a holder's post inside the run's window may have been the run: ask, do not assert. */
     /* Review 1: the reviewer who posted it records it; anyone else asks the poster, with the whole command. */
-    + (item.post ? ((w) => w.charAt(0).toUpperCase() + w.slice(1))(taskrepeat.runPostWords(item.post, now, (s) => nameOf(s), item.reviewer))
+    + (item.post ? ((w) => (w.startsWith('you ') ? 'Y' + w.slice(1) : w))(taskrepeat.runPostWords(item.post, now, (s) => nameOf(s), item.reviewer))   // review 6: only "you" is capitalised; a name stays as the roster has it
       + (item.post.from === item.reviewer ? ' If it was, record it' : ' If it was, ask them to record it')
       /* Review 3: a run recorded after this time answers the next slot instead (answeredSlot), so the time is given;
          review 4: before the command, so the command ends its sentence. */

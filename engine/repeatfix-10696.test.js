@@ -358,3 +358,12 @@ test('#10696 review 5: kosmos task show labels the runs "Not recorded" beside th
   assert.match(tasklist.showLines({ tasks: [{ ...row, repeatRunPostWords: 'rex posted m42 in the room today at 9:10am: was that the run?' }] }, 4, 'p').lines.join('\n'), /Not recorded: /);
   assert.match(tasklist.showLines({ tasks: [{ ...row, repeatMissedLine: 'the run due today at 9am did not happen.' }] }, 4, 'p').lines.join('\n'), /Missed: /);
 });
+
+test('#10696 review 6: the reviewer line keeps a lower-case roster name as it is; control: "You" for the poster', () => {
+  const { id } = fixture();
+  const [item] = mt.owed(only(id), NOW, [post(id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.match(mt.tellText(item, (s) => (s === REX ? 'rex the second' : s), NOW), /\. rex the second posted m\d+ /);
+  const self = fixture({ repeatReviewer: REX });
+  const [mine] = mt.owed(only(self.id), NOW, [post(self.id, REX, at(2026, 11, 16, 9, 40))]);
+  assert.match(mt.tellText(mine, (s) => s, NOW), /\. You posted m\d+ /);
+});
