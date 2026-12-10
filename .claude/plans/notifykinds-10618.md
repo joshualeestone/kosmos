@@ -48,3 +48,15 @@ now follows the notice bridge (an older app, badge bridge only, says the phone's
 asserts it); a demo-install test (KOSMOS_NO_PHONE_NOTICES=1: Mac listed, phone sent nothing), shown to fail on the old
 order. Accepted and written on the card: a demo board's notices reach this Mac's own list (it never leaves the
 computer, and the Mac app shows that board). Clean otherwise.
+
+#### Iteration 3
+Blind review (opus), whole branch. [SHOULD-FIX] taken: an older Mac app (kosmosBadge only) with the phone off showed
+and saved switches that changed nothing, and the browser check pinned that as a pass. The switches now show where this
+Mac app shows Kosmos's notices (macNoticeHandler) or the phone can receive (on, connected, not noPush); #nk-where names
+only those places (three sentences). The check now expects the box hidden for a badge-only app with the phone off, the
+computer-only sentence with the phone off, and both places with the phone on. [NIT] taken: a notice retried each minute
+was added to the Mac list again each Mac cooldown; an id already listed inside the window is now refreshed and moved to
+the end (test added, shown to fail without the fix). [NIT] taken: the testing note's "these" now says notifications.
+[NIT] accepted, written on the card: the kind choices sit in phone-notify.json under the Kosmos+ state folder, so Forget
+resets them. [NIT] accepted: outside the Mac app the page cannot know whether a Mac app is also open, so it names only
+the phone. Unit runs: 97 of 97 and 238 of 238; the 31 browser checks this round reaches re-run in the queue.
