@@ -102929,7 +102929,10 @@ setInterval(ageCheckedStamp, 1000);
     if (outer) outer.hidden = !show;
     // Review 1: where the choices apply, said only where it is true (the Mac app's page is the one that shows notices).
     var where = el('nk-where');
-    if (where) where.textContent = inMacApp() ? 'These choices apply on this computer and on your phone.' : 'These choices apply to what Kosmos sends your phone.';
+    // Review 2: an older Mac app (badge bridge, no notice bridge) cannot show them yet, so there too only the phone's.
+    var shows = false;
+    try { shows = typeof macNoticeHandler === 'function' && !!macNoticeHandler(); } catch (e) { shows = false; }
+    if (where) where.textContent = shows ? 'These choices apply on this computer and on your phone.' : 'These choices apply to what Kosmos sends your phone.';
     if (!show) { kindErr(null); return; }   // #6254 review 2: an old row error never comes back with the block
     for (var i = 0; i < KIND_BTNS.length; i++) {
       var name = KIND_BTNS[i];
