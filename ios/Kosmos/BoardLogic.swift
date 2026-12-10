@@ -2728,6 +2728,11 @@ enum Board {
     // kosmos#10648: a GIF that moves (more than one frame) and is small enough to keep whole in memory: its card plays it
     // (GifPicture), so the phone keeps these bytes as they came rather than a still 192 px copy. The same cap as any
     // picture's (thumbnailMaxImageBytes, 3 MB; GIPHY's "downsized" is at most 2 MB); a larger one is never fetched.
+    // kosmos#10648: whether an attachment says it is a GIF, by its type in any case or with parameters, or its name.
+    // The GIF bookkeeping (gifLoading, the rows' GIF task) asks this; what is kept whole is still decided by the bytes.
+    static func gifTyped(_ a: Attachment) -> Bool {
+        a.type.lowercased().hasPrefix("image/gif") || a.name.lowercased().hasSuffix(".gif")
+    }
     static func animatedGif(_ data: Data) -> Bool {
         guard data.count <= thumbnailMaxImageBytes, data.starts(with: Array("GIF8".utf8)),
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }

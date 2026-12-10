@@ -1890,6 +1890,13 @@ do {
     check(Board.gifPixelSize(Data("GIF89a".utf8) + Data([0x2C, 0x01, 0xC8, 0x00])) == CGSize(width: 300, height: 200)
           && Board.gifPixelSize(Data("GIF89a".utf8) + Data([0x00, 0x00, 0xC8, 0x00])) == nil,
           "the size is the little-endian width and height at bytes 6 to 9, and a zero is no size")
+    func att(_ name: String, _ type: String) -> Board.Attachment {
+        Board.Attachment(id: "x", name: name, type: type, size: 1, kind: "image", url: "/api/attachment/x", preview: nil)
+    }
+    check(Board.gifTyped(att("a.gif", "image/gif")) && Board.gifTyped(att("a", "IMAGE/GIF; x=1"))
+          && Board.gifTyped(att("WAVE.GIF", "")), "a GIF is known by its type in any case or with parameters, or its name")
+    check(!Board.gifTyped(att("a.png", "image/png")) && !Board.gifTyped(att("gif.txt", "text/plain")),
+          "CONTROL: a picture or a file merely named for GIFs is not one")
     let k1 = Board.gifKeepOrder(["a", "b"], adding: "c", cap: 3)
     check(k1.order == ["a", "b", "c"] && k1.dropped.isEmpty, "under the cap a new GIF is kept and none is dropped")
     let k2 = Board.gifKeepOrder(["a", "b", "c"], adding: "d", cap: 3)

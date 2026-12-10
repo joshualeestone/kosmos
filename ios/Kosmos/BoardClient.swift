@@ -1593,11 +1593,11 @@ final class BoardClient: ObservableObject {
         let epoch = chatEpoch
         let generation = gifGeneration   // kosmos#10648: kept GIFs let go while this is on its way: this one is not kept
         guard let held = admitted, let request = Board.attachmentRequest(mac: held.url, path: path) else { thumbnailAsked.remove(a.id); return }
-        if a.type == "image/gif" { gifLoading[a.id] = generation }
+        if Board.gifTyped(a) { gifLoading[a.id] = generation }
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
-        if a.type == "image/gif" {
+        if Board.gifTyped(a) {
             if gifLoading[a.id] == generation { gifLoading[a.id] = nil }
             // Released by a memory warning while on its way, and asked again since: this answer is not used.
             if generation != gifGeneration { return }
@@ -1607,7 +1607,8 @@ final class BoardClient: ObservableObject {
         let ok = (200...299).contains(response.statusCode)
         // kosmos#10648: a GIF that moves is kept as it came, so its card can play it; anything else is drawn small.
         if ok, isImage, Board.animatedGif(data) {
-            // A GIF that arrived after the kept ones were let go is not kept, and is asked again when its row next appears.
+            // Only a moving GIF Board.gifTyped did not recognise reaches here stale (a recognised one returned above):
+            // it is not kept, and is asked again when its row next appears.
             if generation == gifGeneration { keepGif(data, for: a.id) } else { thumbnailAsked.remove(a.id) }
         }
         else if ok, isImage { if let small = Self.smallPicture(data) { thumbnails[a.id] = small } }

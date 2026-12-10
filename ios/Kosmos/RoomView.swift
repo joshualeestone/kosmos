@@ -1976,7 +1976,7 @@ struct RoomView: View {
                     .task { for f in row.attachments { await client.loadThumbnail(f) } }
                     // kosmos#10648: the row's GIFs only, asked again when the kept GIFs are let go (a memory warning), so a GIF on
                     // screen comes back; its own task, so moving it cancels no other thumbnail.
-                    .task(id: client.gifGeneration) { for f in row.attachments where f.type == "image/gif" { await client.loadThumbnail(f) } }
+                    .task(id: client.gifGeneration) { for f in row.attachments where Board.gifTyped(f) { await client.loadThumbnail(f) } }
                     .overlay(alignment: .topLeading) { samplePictureMark(row) }
                     // kosmos#7864 slice 2: the preview's picture; runs again when it is dropped (the chat's previewTaskKey).
                     .task(id: client.previewTaskKey(row.preview)) {
