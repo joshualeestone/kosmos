@@ -1572,7 +1572,7 @@ do {
     // Foundation's Markdown links an address with a query itself, and took the pipe in (https://b.example/p?q=1%7C on main).
     check(links("|https://b.example/p?q=1|") == ["https://b.example/p?q=1"], "an address Markdown linked keeps no pipe")
     check(links("[the | sheet](https://b.example/a%7Cb)") == ["https://b.example/a%7Cb"],
-          "CONTROL: a Markdown link with its own words keeps its address, pipe and all")
+          "CONTROL: a Markdown link whose words have an inner pipe keeps its address, pipe and all")
     check(links("|https://b.example/\u{FC}?q=1|") == ["https://b.example/%C3%BC?q=1"], "a non-ASCII address Markdown linked keeps no pipe")
     // A pipe inside an address is part of it, as on main: only a pipe at a cell's edge is cut.
     check(links("https://fonts.example/css?family=Roboto|Open+Sans") == ["https://fonts.example/css?family=Roboto%7COpen+Sans"],
