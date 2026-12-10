@@ -20478,7 +20478,7 @@ window.kosmosMeasureScrollbarWidth();
     <section class="dbox" id="phone-notify" hidden>
       <h3 class="dlab">Phone notifications</h3>
       <!-- #4194: the phone app is in testing, so a Mac user without it is not misled into thinking it can be installed. -->
-      <p class="dhint" id="phone-notify-testing" style="margin:6px 0 0;">The Kosmos phone app is still in testing. For now it is an Android test build, and it is not in the App Store or Google Play yet. Until it is on your phone, these will not reach your phone.</p>
+      <p class="dhint" id="phone-notify-testing" style="margin:6px 0 0;">The Kosmos phone app is still in testing. For now it is an Android test build, and it is not in the App Store or Google Play yet. Until it is on your phone, notifications will not reach your phone.</p>
       <div class="setrow" id="phone-notify-row" style="margin-top:14px;">
         <div><b>Agent Notifications</b>
           <p class="dhint" style="margin:2px 0 0;">Kosmos will notify you when an agent sends you a message or needs something from you. It is on once this computer is connected to Kosmos+, unless you turn it off. While it is on, choose what buzzes your phone above, under What Kosmos notifies you about.</p></div>
@@ -102911,14 +102911,19 @@ setInterval(ageCheckedStamp, 1000);
      the block, so a kind can be changed only when it could actually send. Each
      button reads its own stored value ('On'/'Off'); the server resolves the
      defaults, so a missing value never shows here. */
-  /* kosmos#10618 slice 2: in the Mac app, whose page shows Kosmos's own notices from these switches. */
-  function inMacApp() {
-    try { return typeof macNoticeAppPresent === 'function' && macNoticeAppPresent(); } catch (e) { return false; }
+  /* kosmos#10618 slice 2: in a Mac app that shows Kosmos's own notices (its notice bridge; review 3: an older app with
+     only the badge bridge shows none, so there the switches decide nothing on this computer). */
+  function macShows() {
+    try { return typeof macNoticeHandler === 'function' && !!macNoticeHandler(); } catch (e) { return false; }
+  }
+  /* Review 3: whether the phone can receive what these switches decide: on, connected, and not a demo or test install. */
+  function phoneLive(st) {
+    return !!(st && st.available && st.connected && st.on && !st.noPush);
   }
   /* kosmos#10618 slice 2 (review 1: one rule for showing the switches and for pressing them, so a shown switch always
-     works): in the Mac app whatever the phone's state; elsewhere only while phone notifications are on and connected. */
+     works): shown wherever they decide something, this computer's notices or the phone's. */
   function kindsUsable(st) {
-    return !!(st && st.kinds && (inMacApp() || (st.available && st.connected && st.on)));
+    return !!(st && st.kinds && (macShows() || phoneLive(st)));
   }
   function paintKinds(st) {
     var box = el('phone-notify-kinds');
@@ -102927,12 +102932,12 @@ setInterval(ageCheckedStamp, 1000);
     box.hidden = !show;
     var outer = el('nk-box');
     if (outer) outer.hidden = !show;
-    // Review 1: where the choices apply, said only where it is true (the Mac app's page is the one that shows notices).
+    // Review 1 and 3: where the choices apply, naming only the places they apply right now.
     var where = el('nk-where');
-    // Review 2: an older Mac app (badge bridge, no notice bridge) cannot show them yet, so there too only the phone's.
-    var shows = false;
-    try { shows = typeof macNoticeHandler === 'function' && !!macNoticeHandler(); } catch (e) { shows = false; }
-    if (where) where.textContent = shows ? 'These choices apply on this computer and on your phone.' : 'These choices apply to what Kosmos sends your phone.';
+    var mac = macShows(), phone = phoneLive(st);
+    if (where) where.textContent = mac && phone ? 'These choices apply on this computer and on your phone.'
+      : mac ? 'These choices apply to the notifications Kosmos shows on this computer.'
+      : 'These choices apply to what Kosmos sends your phone.';
     if (!show) { kindErr(null); return; }   // #6254 review 2: an old row error never comes back with the block
     for (var i = 0; i < KIND_BTNS.length; i++) {
       var name = KIND_BTNS[i];

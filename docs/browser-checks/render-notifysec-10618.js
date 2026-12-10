@@ -163,7 +163,7 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
     };
     const macApp = async (page) => {
       await phoneOff(page);
-      await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} } } }; });
+      await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} }, kosmosNotify: { postMessage() {} } } }; });
     };
     const look = (page) => page.evaluate(() => {
       const sec = document.getElementById('s-sec-notify');
@@ -179,10 +179,10 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
       const o = await open(THREE, viewport, 'light', macApp);
       await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
       const g = await look(o.page);
-      check(`${size}: in the Mac app with phone notifications off, What Kosmos notifies you about shows, second, with each switch as the board holds it (an older app: phone sentence)`,
+      check(`${size}: in the Mac app with phone notifications off, What Kosmos notifies you about shows, second, with each switch as the board holds it, and says it applies on this computer`,
         g.shown && g.heads[0] === 'Notifications on this computer' && g.heads[1] === 'What Kosmos notifies you about' && g.replied === 'Off' && !g.inPhoneBox && o.errs.length === 0
-        // An app from before notices (badge bridge only) cannot show them, so the box says only the phone's (review 2).
-        && g.where === 'These choices apply to what Kosmos sends your phone.',
+        // Review 3: the phone is off, so the box names only this computer.
+        && g.where === 'These choices apply to the notifications Kosmos shows on this computer.',
         JSON.stringify({ ...g, errs: o.errs }));
       await o.ctx.close();
     }
@@ -205,7 +205,7 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
       const g = await o.page.evaluate(() => ({ btn: document.getElementById('pn-kind-replied').textContent, where: document.getElementById('nk-where').textContent,
         err: document.getElementById('pn-kind-err-replied').textContent }));
       check('in the Mac app with the phone off, pressing When an agent answers me saves it and shows On',
-        puts.length === 1 && puts[0].kind === 'replied' && puts[0].on === true && g.btn === 'On' && !g.err && g.where === 'These choices apply on this computer and on your phone.' && o.errs.length === 0,
+        puts.length === 1 && puts[0].kind === 'replied' && puts[0].on === true && g.btn === 'On' && !g.err && g.where === 'These choices apply to the notifications Kosmos shows on this computer.' && o.errs.length === 0,
         JSON.stringify({ puts, ...g, errs: o.errs }));
       await o.ctx.close();
     }
@@ -220,6 +220,33 @@ const THREE = [pj('zq-men', 'Zq Quarterly Numbers', 'mentions', '2026-12-01T10:0
       const where = await o.page.evaluate(() => { const b = document.getElementById('nk-box'); return { shown: !!b && !b.hidden, where: document.getElementById('nk-where').textContent }; });
       check('outside the Mac app, with the phone on, the box shows and says the choices apply to the phone',
         where.shown && where.where === 'These choices apply to what Kosmos sends your phone.', JSON.stringify(where));
+      await o.ctx.close();
+    }
+    /* Review 3: an app from before notices (badge bridge only) shows none of Kosmos's notices, so with the phone off the
+       switches decide nothing and the box stays hidden. */
+    {
+      const o = await open(THREE, SIZES[0][1], 'light', async (page) => {
+        await phoneOff(page);
+        await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} } } }; });
+      });
+      await o.page.waitForFunction(() => { const b = document.getElementById('mn-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
+      await o.page.waitForTimeout(800);
+      const g = await look(o.page);
+      check('an older Mac app (no notice bridge) with the phone off: the box stays hidden, as the switches change nothing there',
+        !g.shown && o.errs.length === 0, JSON.stringify({ ...g, errs: o.errs }));
+      await o.ctx.close();
+    }
+    /* Review 3: in the Mac app with the phone on and connected, the box names both places. */
+    {
+      const o = await open(THREE, SIZES[0][1], 'light', async (page) => {
+        await page.route('**/api/phone-notify', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, on: true, connected: true,
+          kinds: { needsYou: true, replied: true, postedMention: true, ready: true, postedRoom: false }, offByChoice: false, defaultBecause: null }) }));
+        await page.addInitScript(() => { window.webkit = { messageHandlers: { kosmosBadge: { postMessage() {} }, kosmosNotify: { postMessage() {} } } }; });
+      });
+      await o.page.waitForFunction(() => { const b = document.getElementById('nk-box'); return b && !b.hidden; }, null, { timeout: 8000 }).catch(() => {});
+      const g = await look(o.page);
+      check('in the Mac app with the phone on, the box says the choices apply on this computer and on your phone',
+        g.shown && g.where === 'These choices apply on this computer and on your phone.' && o.errs.length === 0, JSON.stringify({ ...g, errs: o.errs }));
       await o.ctx.close();
     }
     const c = await open(THREE, SIZES[0][1], 'light', phoneOff);

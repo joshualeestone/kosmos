@@ -803,6 +803,12 @@ function macListAdd(event, route) {
     if (!event || !MAC_LIST_KINDS.has(event.kind)) return;
     const id = shortStr(event.id, 200);
     if (!id) return;
+    /* Review 3: a caller that retries each minute while happened() is false (a stall, a sign-in warning) sends the same id
+       again; with the phone off that is every time. An id already listed is refreshed and moved to the end, never added
+       twice, so repeats cannot fill MAC_LIST_MAX and push a new notice out before the page reads it. */
+    const t0 = clock();
+    const had = macList.findIndex((n) => n.id === id && n.at <= t0 && t0 - n.at < MAC_LIST_MS);
+    if (had !== -1) { const [n] = macList.splice(had, 1); n.at = t0; macList.push(n); return; }
     if (route && route.cls) {
       const ckey = route.cls + ':' + route.key;
       const now = clock();
