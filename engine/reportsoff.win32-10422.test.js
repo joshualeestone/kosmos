@@ -241,3 +241,10 @@ test('kosmos#10627: a mark written after the process started but before the boar
     assert.deepEqual(status.reportsOffFields(gap.name, NONE, dir), {}, 'a mark from before the board listened still reads Not reporting');
   } finally { status.noteBoardListening(null); }
 });
+
+test('kosmos#10627: the board notes when it starts listening (server.js), so the line is not left at the process start', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = src.indexOf('const onListening = () => {');
+  assert.ok(at > 0, 'premise: server.js has its listening handler');
+  assert.match(src.slice(at, at + 400), /require\('\.\/engine\/status'\)\.noteBoardListening\(Date\.now\(\)\)/, 'the listening handler no longer notes the time');
+});
