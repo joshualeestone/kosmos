@@ -190,7 +190,7 @@ function promptOnTaskDone(o) {
   const d = decide(o);
   if (d.done) return d.done;
   let v = null;
-  try { v = o.deliver(d.p.session, d.p.text); } catch { v = { state: d.p.D.UNCONFIRMED }; }   // a throw after the paste is UNCONFIRMED (reached), as chat's contract reads
+  try { v = o.deliver(d.p.session, d.p.text, undefined, { digest: 'post-task' }); } catch { v = { state: d.p.D.UNCONFIRMED }; }   // a throw after the paste is UNCONFIRMED (reached), as chat's contract reads   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
   return settle(d.p, v);
 }
 
@@ -218,7 +218,7 @@ async function promptOnTaskDoneAsync(o) {
   let timer = null;
   try {
     let sending;
-    try { sending = Promise.resolve(o.deliver(d.p.session, d.p.text)); } catch (e) { sending = Promise.reject(e); }
+    try { sending = Promise.resolve(o.deliver(d.p.session, d.p.text, undefined, { digest: 'post-task' })); } catch (e) { sending = Promise.reject(e); }   // kosmos#10642: may wait for the digest (engine/nudgedigest.js)
     const late = new Promise((res) => { timer = setTimeout(() => res({ state: d.p.D.UNCONFIRMED }), ms); if (timer && timer.unref) timer.unref(); });
     v = await Promise.race([sending, late]);
   } catch { v = { state: d.p.D.UNCONFIRMED }; } finally { clearTimeout(timer); }

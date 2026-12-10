@@ -22,7 +22,7 @@ test('the community-turn timer exists and calls communityturn.tickOnceAsync (kos
 });
 
 test('it sends through chat.deliverAutomaticAsync (the quota hold and the Gemini cap apply), never plain deliver or the synchronous sender', () => {
-  assert.match(w, /deliver:\s*\(session, text, r\)\s*=>\s*chat\.deliverAutomaticAsync\(session, text, r, undefined, undefined\)/);
+  assert.match(w, /deliver:\s*(?:require\('\.\/engine\/nudgedigest'\)\.wrap\()?\(session, text, r\)\s*=>\s*chat\.deliverAutomaticAsync\(session, text, r, undefined, undefined\)/);
   assert.doesNotMatch(w, /chat\.deliver\(/);
   assert.doesNotMatch(w, /chat\.deliverAutomatic\(/, 'kosmos#7649: the synchronous sender holds the event loop');
 });
@@ -119,7 +119,7 @@ test('#5297: the board runs instructionreread.passOnce on a timer with the idle 
   assert.match(fn, /communityStopped:\s*\(\)\s*=>\s*require\('\.\/engine\/communityblock'\)\.policyStopped\(\)/, 'the line is not told the policy stopped the community');
   assert.match(fn, /recordSent:\s*\(session, at\)\s*=>\s*ir\.recordSent\(session, at\)/);
   assert.match(fn, /stoodDown:\s*\(session\)\s*=>\s*require\('\.\/engine\/replynudge'\)\.stoodDown\(session, projects\.readAll\(\)\)/, 'a paused agent can be woken by the re-read line');
-  assert.match(fn, /deliver:\s*\(session, line, r\)\s*=>\s*chat\.deliverAutomaticAsync\(session, line, r, undefined, undefined\)/);
+  assert.match(fn, /deliver:\s*(?:require\('\.\/engine\/nudgedigest'\)\.wrap\()?\(session, line, r\)\s*=>\s*chat\.deliverAutomaticAsync\(session, line, r, undefined, undefined\)/);
   assert.match(fn, /history:\s*\(session\)\s*=>\s*selfreport\.history\(session\)/);
   assert.doesNotMatch(fn, /chat\.deliver\(|chat\.deliverAsync\(/);
   assert.match(SRC, /setInterval\(\(\) => \{ instructionRereadPass\(\); \}, INSTRUCTION_REREAD_MS\)/);
