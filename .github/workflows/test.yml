@@ -402,6 +402,16 @@ jobs:
           for i in 1 2 3; do
             sudo apt-get update -qq || echo "apt-get update reported a failure (an unreachable mirror); installing from what it read"   # bash -e: never end the step here
             sudo apt-get install -y -qq $missing >/dev/null && exit 0
+            if [ "$i" = 1 ]; then   # kosmos#10658: say why there is no candidate, once (image 20261207.23 left zsh with none)
+              echo "::group::kosmos#10658: what apt sees"
+              apt-cache policy $missing 2>&1 | head -20 || true
+              dpkg --print-architecture; dpkg --print-foreign-architectures || true
+              ls -la /etc/apt/sources.list /etc/apt/sources.list.d/ 2>&1 || true
+              grep -hvE '^[[:space:]]*(#|$)' /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | head -40 || true
+              ls /var/lib/apt/lists/ 2>&1 | head -40 || true
+              sudo apt-get update 2>&1 | tail -25 || true
+              echo "::endgroup::"
+            fi
             echo "apt-get attempt $i failed; pinning Ubuntu's hosts from a public resolver"
             if repoint_security; then
               sudo apt-get update -qq || echo "apt-get update reported a failure again"
