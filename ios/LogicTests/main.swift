@@ -4461,7 +4461,7 @@ section("native board loop: connecting")
             return out as Data
         }()
         func gifAtt(_ n: Int) -> Board.Attachment {
-            let id = String(format: "%024x", 0xabc000 + n)
+            let id = String(format: "%024lx", 0xabc000 + n)
             return Board.Attachment(id: id, name: "g\(n).gif", type: "image/gif", size: anim.count, kind: "image",
                                     url: "/api/attachment/\(id)", preview: "/api/attachment/\(id)/preview")
         }

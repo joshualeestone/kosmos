@@ -2209,8 +2209,10 @@ struct ChatView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
                 .padding(.top, first ? 10 : 2)
-                // kosmos#10648: runs again when the kept GIFs are let go, so a GIF on screen is fetched again.
-                .task(id: client.gifGeneration) { for f in row.attachments { await client.loadThumbnail(f) } }
+                .task { for f in row.attachments { await client.loadThumbnail(f) } }
+                // kosmos#10648: the row's GIFs only, asked again when the kept GIFs are let go (a memory warning), so a GIF on
+                // screen comes back; its own task, so moving it cancels no other thumbnail.
+                .task(id: client.gifGeneration) { for f in row.attachments where f.type == "image/gif" { await client.loadThumbnail(f) } }
             } else if row.wayThrough == .draft, let id = row.draftId {
                 // kosmos#8958: the draft itself, with the board's two actions, in place of a link to the board.
                 UnsentDraftRow(words: row.text, busy: dismissingDrafts.contains(id),

@@ -31,7 +31,8 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
 - Memory: at most 8 kept whole (BoardClient.gifKeepCap, order in Board.gifKeepOrder), ordered by when their row last
   appeared, so the cap lets go of the GIFs off screen longest. A GIF let go loses its bytes without any decoding, its
   card shows the file's symbol, and it is fetched whole again when its row next appears. A memory warning lets every
-  kept GIF go and bumps gifGeneration, which keys each row's thumbnail task (ChatView, RoomView), so rows on screen
+  kept GIF go and bumps gifGeneration, which keys a second, GIF-only task on each row (ChatView, RoomView; the
+  row's own thumbnail task is unchanged, so no other thumbnail is cancelled), so rows on screen
   fetch their GIF again at once; a GIF on its way then is not kept. A chat closing leaves the kept GIFs: they are
   capped, and the room or the next chat may be drawing them.
   Residual: more than 8 GIFs on screen at once (in practice only one message carrying more than 8, since each GIF card
@@ -50,7 +51,7 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
 
 Weakest premise: that iOS sizes the GIF as read here in every bubble (the width cap and sizeThatFits); nothing
 compiles or draws on this Mac, so the hosted build and a screenshot are the proof. The animation block's queue is not
-stated in the ImageIO header; the view is set on main whichever queue it arrives on.
+named by the ImageIO header (CGImageAnimation.h: "The system executes this block on the main queue").
 
 ## Verification
 
