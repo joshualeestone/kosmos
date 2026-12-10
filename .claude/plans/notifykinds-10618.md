@@ -33,3 +33,18 @@ nothing there; a person on Windows sees them only once phone notifications are o
 - web.phone-notify-718: the box holding the switches starts hidden. web.settings-nav: the new order.
 - render-notifysec-10618: new arm (in the Mac app with the phone off the box shows second with the board's values,
   both sizes; CONTROL plain page with the phone off hidden).
+
+#### Iteration 1
+Blind review (opus). BLOCKER: toggleKind still refused unless the phone was connected and on, so in the Mac app with
+the phone off a shown switch did nothing. Fixed: kindsUsable(st) is the one rule for showing and pressing; the browser
+check presses When an agent answers me with the phone off and asserts the PUT and On. Also: the phone box's hint said
+"below" (now points up at the new box); the box sentence was false outside the Mac app (now #nk-where per place); on a
+demo or test install the Mac list stopped at noPush (moved after macListAdd; the list never leaves the computer).
+mobile-shots' settings-phone-notify-6254 scrolls to #nk-box.
+
+#### Iteration 2
+Blind review (sonnet). The four fixes hold; phone path, badge and return values unchanged. Findings fixed: the sentence
+now follows the notice bridge (an older app, badge bridge only, says the phone's sentence; the browser check's arm
+asserts it); a demo-install test (KOSMOS_NO_PHONE_NOTICES=1: Mac listed, phone sent nothing), shown to fail on the old
+order. Accepted and written on the card: a demo board's notices reach this Mac's own list (it never leaves the
+computer, and the Mac app shows that board). Clean otherwise.
