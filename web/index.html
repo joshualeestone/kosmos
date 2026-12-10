@@ -49699,7 +49699,22 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   const msg = el.querySelector('.gif-preview-msg');
   const bSend = el.querySelector('[data-gif="send"]');
   const bShuffle = el.querySelector('[data-gif="shuffle"]');
-  const settle = () => { bSend.disabled = st.busy || !st.gif; bShuffle.disabled = st.busy; };
+  // A focused button that is disabled drops the keyboard to the page; the preview holds it meanwhile, and gives it
+  // back to that button (or to Shuffle, if Send stays off) once one is pressable again.
+  el.tabIndex = -1;
+  let parked = null;
+  const settle = () => {
+    const sendOff = st.busy || !st.gif;
+    const shuffleOff = st.busy;
+    const a = document.activeElement;
+    if ((a === bSend && sendOff) || (a === bShuffle && shuffleOff)) { parked = a; el.focus(); }
+    bSend.disabled = sendOff; bShuffle.disabled = shuffleOff;
+    if (parked && document.activeElement !== el) parked = null;
+    if (parked) {
+      const back = !parked.disabled ? parked : (!bShuffle.disabled ? bShuffle : null);
+      if (back) { parked = null; back.focus(); }
+    }
+  };
   // A live region filled in the tick it is inserted is not announced: its words land a moment later.
   const say = (t) => { setTimeout(() => { if (!st.gone) msg.textContent = t; }, 60); };
   const look = async (offset) => {
@@ -49783,6 +49798,9 @@ function gifIntercept(key, input, scope, owner, text, msgEl, send, blocked, curr
   const cmd = gifCommandOf(text);
   if (!cmd) return false;
   if (!cmd.words) { if (msgEl) msgEl.textContent = 'Type some words after /giphy, like /giphy high five.'; return true; }
+  // Where the preview goes is checked before the box is cleared, so the command is never lost with nothing opened.
+  const place = input && (input.closest('.composerbox') || input.parentElement);
+  if (!place || !place.parentNode) { if (msgEl) msgEl.textContent = 'The GIF preview could not open here.'; return true; }
   // Cleared as a keystroke would clear it, so the composer's parked draft goes too and the command never comes back.
   if (input) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
   if (msgEl) msgEl.textContent = '';

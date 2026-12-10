@@ -174,9 +174,16 @@ function chk(ok, label, extra) {
     await p.screenshot({ path: path.join(OUT, 'giphy-preview-room.png') });
 
     // Shuffle twice: the next two results, in order.
+    // The first by keyboard: Shuffle is disabled while it searches, and the keyboard must come back to it, not the page.
     for (const want of ['high five 1', 'high five 2']) {
-      await p.click('.gif-preview [data-gif="shuffle"]');
+      if (want === 'high five 1') { await p.focus('.gif-preview [data-gif="shuffle"]'); await p.keyboard.press('Enter'); }
+      else await p.click('.gif-preview [data-gif="shuffle"]');
       await p.waitForFunction((w) => { const i = document.querySelector('.gif-preview-pic'); return i && i.alt === 'GIF: ' + w; }, want, { timeout: 5000 });
+      if (want === 'high five 1') {
+        await p.waitForTimeout(100);
+        const f = await p.evaluate(() => (document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.gif || document.activeElement.tagName : 'none'));
+        chk(f === 'shuffle', 'Shuffle pressed from the keyboard keeps the keyboard on Shuffle once the next GIF shows', f);
+      }
     }
     chk(JSON.stringify(searches.map((s) => s.offset)) === '[0,1,2]' && searches.every((s) => s.q === 'high five'),
       'Shuffle asks for the next result each time, for the same words', JSON.stringify(searches));
