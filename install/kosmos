@@ -3855,6 +3855,7 @@ _read_piped_message() {
   if [ "$_prc" -eq 64 ]; then
     trap - INT TERM; rm -f "$_raw"
     say "Nothing was $_verb: nothing arrived on stdin for $KOSMOS_PIPED_EMPTY_S seconds. Give the text in a quoted heredoc (<<'KOSMOS_END', the text, then KOSMOS_END on its own line) or pipe it in: $_usage"
+    say "If a command writes it slowly, save its output to a file first and give the file: < file."
     exit 2
   fi
   if [ "$_prc" -ne 0 ]; then

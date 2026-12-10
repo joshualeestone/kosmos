@@ -607,8 +607,9 @@ async function readPipedMessage(ctx, verb, usage, empty, psInstead) {   // empty
   }
   /* The long limit feedback triage uses: a command piped in (gh, git log) can be slow to start. */
   /* kosmos#10649: after 3 s with nothing arrived, one line on stderr says it is waiting, as install/kosmos does. */
+  /* notice (written) is fed by jobs, whose first line can be slow: no line there, as install/kosmos (review 3). */
   const piped = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES,
-    () => ctx.err('Waiting for the message text on stdin: pipe it in. Nothing is sent until it arrives.'));
+    verb === 'written' ? undefined : () => ctx.err('Waiting for the message text on stdin: pipe it in. Nothing is sent until it arrives.'));
   if (piped.overflow) { ctx.err('Nothing was ' + verb + ': the piped message is over the 6 MB the board accepts, so only its start was read and no copy was kept. Send a summary, or split it.'); return { code: 2 }; }
   /* Drop C0 controls other than tab/LF/CR, and DEL, as install/kosmos does (colored tool
      output carries ESC); then the trailing CR/LF run. */
