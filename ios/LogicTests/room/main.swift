@@ -312,7 +312,16 @@ check(Board.withoutGone(archPg([1, 2, 3], archived: 0).rows, page: unreadPage).c
 // A paged page with no timed row has no span: nothing goes.
 let noSpan = Board.RoomPage(rows: untimedGone, olderCount: 4, olderCursor: "c", held: false)
 check(Board.withoutGone(archPg([1, 2], archived: 0).rows, page: noSpan).count == 2, "a paged page with no time to measure from takes nothing away")
-check(Board.roomRowsDropped(before: goneShown, after: goneRead.rows), "the rows gone count as a drop for the list (it keeps a reader on a row that stays)")
+// Review 3: a post gone from the middle is not the earlier pages dropped, so the list does not send the reader to the top.
+let goneLast = archPg([3, 5], archived: 0, older: 2, cursor: "c")
+check(!Board.roomRowsDropped(before: goneShown, after: goneRead.rows, merged: goneLast), "posts gone from a plain re-read are not a drop for the list")
+check(Board.roomRowsDropped(before: goneShown, after: goneRead.rows), "CONTROL: compared without the page, they would be")
+check(Board.roomRowsDropped(before: goneShown, after: Array(goneRead.rows.dropFirst()), merged: goneLast),
+      "a row older than the page missing after the read is still a drop")
+// Review 3: a Kosmos line (its id from the computer's key, "k|...") goes like a post when the page no longer carries it.
+let noteRows = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m3","text":"a","at":"2026-10-22T15:03:00.000Z"},{"kind":"note","text":"Dana joined","key":"2026-10-22T15:04:00.000Z|0","at":"2026-10-22T15:04:00.000Z"}],"olderCount":0}"#.utf8))!.rows
+check(noteRows.count == 2 && noteRows[1].id.hasPrefix("k|"), "premise: the note's id is its key")
+check(Board.withoutGone(noteRows, page: archPg([3], archived: 0, older: 2, cursor: "c")).map(\.id) == ["m3"], "a Kosmos line the page no longer carries goes")
 // Review 2: a re-read after an archive move reaches the merge through refreshRoom, so a gone row goes there too. m1 and
 // m2 archived (10 to 12), m4 deleted on the board, m5 new.
 let movedGone = Board.archiveMoved(archPg([1, 2, 3, 4], archived: 10).rows, older: (0, nil), was: 10, page: archPg([3, 5], archived: 12))

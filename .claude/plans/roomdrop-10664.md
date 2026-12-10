@@ -23,6 +23,12 @@ exists only on android-shell-8046; the card says so.
 3. LogicTests (ios/LogicTests/room/main.swift), section "kosmos#10664", including a re-read after an archive move
    (`archiveMoved` reaching the merge with a gone row).
 4. `ios/README.md`'s room paragraph: one sentence on the drop.
+5. The list's place (review 3). `roomRowsDropped` bumps the list's `dropped`, and ChatList then puts a reader whose
+   screen has no surviving row at the top of what is loaded (built for dropping earlier pages). A post gone from the
+   middle is not that: a reader up on one tall post that was deleted, or on a run of rows a block now hides, was sent
+   to the oldest loaded row. So on a plain re-read (no archive move) `roomRowsDropped(..., merged: page)` leaves the
+   rows `withoutGone` took out of the comparison; ProjectsView passes the page only when `archiveMoved` returned nil.
+   A replace (no row shared) and an archive move still count as before.
 
 ## Edges, and why each is kept
 
@@ -45,9 +51,6 @@ exists only on android-shell-8046; the card says so.
 - `mergeRoom` itself, used also for earlier pages and the sample room's paged reads: an earlier page carries only its
   own span and must never take rows away.
 - The sample room (Debug, KOSMOS_SAMPLE_*) does not go through `refreshRoom`, so the UI samples are unaffected.
-- The list's place: `roomRowsDropped` now also sees a gone row, which bumps the list's `dropped`; ChatList moves a
-  reader only when no row on screen is left (`pagesDropped ... !shown.contains(where: kept.contains)`), so one deleted
-  post among others does not move the reader.
 - `older` (the earlier-page cursor) on the merge path. When the live part shrinks below a page (deletes or a block
   elsewhere), the page reaches the live start (`olderCount` 0) while the kept cursor still offers an earlier page; its
   rows are then shown or gone and `mergeRoom` dedups them, so nothing breaks. That is main's behaviour before this
@@ -58,7 +61,7 @@ exists only on android-shell-8046; the card says so.
 Two reads in flight together: a read that STARTED later but whose snapshot the computer took earlier could lack a
 post an earlier-started read showed, which would then go and come back on the next read. Reads that land out of order
 are already dropped (`roomLanded`); this residual needs the computer to answer two reads in reverse order of their
-snapshots, and it heals at the next refresh. Not handled.
+snapshots, and it heals at the next refresh, where the row comes back as a newly added row. Not handled.
 
 ## Done when
 

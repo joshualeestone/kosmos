@@ -450,8 +450,13 @@ extension Board {
     // kosmos#9644 slice 2: a read took away rows the room had loaded (a page sharing none of them replaced them, or posts
     // were archived), so the new list puts a reader who was in them at the top of what remains, as the chat's list does
     // when its earlier pages are dropped (ChatList.dropped). Rows only added, or nothing shown before, are not a drop.
-    static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow]) -> Bool {
-        guard let before, !before.isEmpty else { return false }
+    // kosmos#10664 review 3: on a plain re-read (`merged`, the newest page merged, no archive move), a row the page no
+    // longer carries (Board.withoutGone) is one post gone from the middle, not the earlier pages dropped: counted as a
+    // drop, it sent a reader whose screen held only that post to the top of what was loaded. So those rows are left
+    // out of the comparison, and the list keeps the reader where the rows around it are.
+    static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow], merged page: RoomPage? = nil) -> Bool {
+        guard var before, !before.isEmpty else { return false }
+        if let page { before = withoutGone(before, page: page) }
         let now = Set(after.map { $0.id })
         return before.contains { !now.contains($0.id) }
     }
