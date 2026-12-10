@@ -628,6 +628,7 @@ struct ContentView: View {
         // kosmos#10691: what covers the screen, for the App Store rating ask (ReviewAsk.swift), which waits for a calm Agents list.
         .onChange(of: nativeSignIn) { on in ReviewAsker.shared.signingIn = on }
         .onChange(of: [newAgentOpen, newProjectOpen, board.inviteStep != nil]) { open in ReviewAsker.shared.settingUp = open.contains(true) }
+        .onChange(of: board.phase.failedForReviewAsk) { failed in if failed { ReviewAsker.shared.sawError() } }   // on any tab
         .onChange(of: shell.failure) { failure in
             ReviewAsker.shared.connectionFailed = failure != nil
             if failure != nil { ReviewAsker.shared.sawError() }
