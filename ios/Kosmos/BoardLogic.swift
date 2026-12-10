@@ -1947,9 +1947,24 @@ enum Board {
         // stay links; the words stay as text.
         let hidden = out.runs.compactMap { run in run.link.flatMap { isWebLink($0) ? nil : run.range } }
         for range in hidden { out[range].link = nil }
+        // kosmos#10659: Foundation's Markdown links some bare addresses itself, and one with a path or query written hard
+        // against a pipe takes the pipe in: "|https://b.example/p?q=1|" gave https://b.example/p?q=1%7C (measured on
+        // main). Such a link, whose own words are its address with the pipe, is taken off here; the detector below then
+        // links the address without it. A Markdown link with other words keeps its address, pipe or not.
+        let swallowed = out.runs.compactMap { run -> Range<AttributedString.Index>? in
+            guard let url = run.link else { return nil }
+            let words = String(out[run.range].characters)
+            return words.contains("|") && words.replacingOccurrences(of: "|", with: "%7C") == url.absoluteString ? run.range : nil
+        }
+        for range in swallowed { out[range].link = nil }
         let plain = String(out.characters)
+        // kosmos#10659: the detector finds no link at all in an address with a pipe written hard after it, as a table
+        // cell has (`|https://a.example|`; measured: "https://a.example|" gives nothing, "|https://a.example" gives it).
+        // A pipe is never part of a web address (it is written %7C), so the detector reads the text with each pipe as a
+        // space. One UTF-16 unit for one, so every range it gives is the same range in `plain`.
+        let scan = String(String.UnicodeScalarView(plain.unicodeScalars.map { $0 == "|" ? " " : $0 }))
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+            for match in detector.matches(in: scan, range: NSRange(scan.startIndex..., in: scan)) {
                 guard let url = match.url, isWebLink(url), let range = Range(match.range, in: plain),
                       let lower = AttributedString.Index(range.lowerBound, within: out),
                       let upper = AttributedString.Index(range.upperBound, within: out),
