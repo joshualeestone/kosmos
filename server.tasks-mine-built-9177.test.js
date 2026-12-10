@@ -136,11 +136,17 @@ test('#9177: GET /api/tasks/mine keeps a shared task another holder marked built
   assert.deepEqual(sentences(r.text), ['shared old mark', 'shared other-marked', 'shared unmarked'], r.text.slice(0, 400));
 });
 
-test('CONTROL: without mine=1 the list is the task-level view, so any mark is built', async (t) => {
+test('CONTROL: the person\'s list (board token alone) is the task-level view, so any mark is built', async (t) => {
   withProjects(t);
-  const built = await get('/api/tasks?project=projS&order=state&state=built', readerToken);
+  /* kosmos#10640: one project's list read on an AGENT's token is now that agent's view (as --mine), so the task-level
+     view this control pins is the person's. The agent's own read is in server.task-list-reader-10640.test.js. */
+  const res = await fetch(base + '/api/tasks?project=projS&order=state&state=built', { headers: { 'x-kosmos-board-token': BOARD } });
+  const built = { code: res.status, text: await res.text() };
   assert.equal(built.code, 200, built.text.slice(0, 300));
   assert.deepEqual(sentences(built.text), ['shared old mark', 'shared other-marked', 'shared person-marked', 'shared reader-finished', 'shared reader-marked'], built.text.slice(0, 400));
+  // And on the reader's own token, the reader's built group (kosmos#10640): the same as its --mine built list.
+  const mine = await get('/api/tasks?project=projS&order=state&state=built', readerToken);
+  assert.deepEqual(sentences(mine.text), ['shared person-marked', 'shared reader-finished', 'shared reader-marked'], mine.text.slice(0, 400));
 });
 
 test('#9177: the open row carrying another holder\'s mark says so, and the CLI does not print it as waiting on a review', async (t) => {
