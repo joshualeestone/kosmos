@@ -111,3 +111,18 @@ test('kosmos#10651: a board that cannot be reached mid-run is said against the p
   assert.ok(m4.length > 0 && m4.every((l) => l.startsWith('[m4] ')), 'a line about m4 is not marked with it: ' + r.err);
   assert.equal(r.code, 1);
 });
+
+test('kosmos#10651 review 2: a real failure beside a refusal that is someone else\'s exits with the failure, not 4', async () => {
+  const r = await run(['claim', 'launch', 'm3,m4,m5'], (route, init) => { const of = ofCall(init); return of === 'm3' ? { body: HELD } : of === 'm4' ? { status: 400, body: { error: 'that post is not in this project' } } : { body: WON }; });
+  assert.deepEqual(reacts(r).map((c) => c.body.of), ['m3', 'm4', 'm5']);
+  assert.notEqual(r.code, 0);
+  assert.notEqual(r.code, 4, all(r));
+});
+
+test('kosmos#10651 review 2: --say with every post won says it was posted, and exits 0', async () => {
+  const r = await run(['claim', 'launch', 'm3,m4', '--say', 'Taking', 'both.'], (route, init) => (route === '/api/react' ? { body: ofCall(init) === 'm4' ? { ok: true, op: 'already' } : WON } : { body: { delivery: { state: 'placed', outcomes: {} } } }));
+  assert.equal(r.calls.filter((c) => c.route !== '/api/react').length, 1);
+  assert.ok(r.out.includes('[m4] That post is already yours.'), r.out);
+  assert.ok(r.out.trim().endsWith('What you will say was posted.'), r.out);
+  assert.equal(r.code, 0);
+});

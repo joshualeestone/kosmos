@@ -162,3 +162,21 @@ test('kosmos#10651 CONTROL: one post id claims as before, with no [mN] marks and
     assert.ok(!out.all.includes('[m3]') && !out.all.includes('--in-reply-to'), out.all);
     assert.equal(out.code, 0);
   }));
+
+test('kosmos#10651 review 2: a real failure beside a refusal that is someone else\'s exits with the failure, not 4', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard((b) => (b.of === 'm3' ? HELD(b.of) : b.of === 'm4' ? { ok: false, error: 'that post is not in this project' } : WON(b.of)), async (port, seen) => {
+    const out = await claim(port, ['launch', 'm3,m4,m5']);
+    assert.deepEqual(reacts(seen).map((s) => s.body.of), ['m3', 'm4', 'm5']);
+    assert.notEqual(out.code, 0, out.all);
+    assert.notEqual(out.code, 4, 'a failure that is not someone else\'s read as 4: ' + out.all);
+  }));
+
+test('kosmos#10651 review 2: --say with every post won says it was posted, and exits 0', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard((b) => (b.of === 'm4' ? { ok: true, op: 'already', of: 'm4' } : WON(b.of)), async (port, seen) => {
+    const out = await claim(port, ['launch', 'm3,m4', '--say'], 'Taking both.');
+    assert.equal(seen.filter((s) => s.route === '/api/post').length, 1);
+    assert.match(out.all, /\[m4\] That post is already yours\./);
+    assert.match(out.all, /What you will say was posted\.\s*$/);
+    assert.ok(!out.all.includes('Do not run this command again'), out.all);
+    assert.equal(out.code, 0, out.all);
+  }));
