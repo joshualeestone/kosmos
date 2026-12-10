@@ -1565,6 +1565,9 @@ final class BoardClient: ObservableObject {
     // Bumped when every kept GIF is let go (a memory warning, the chats forgotten): one still on its way then is not kept,
     // and each row's thumbnail task is keyed on it (ChatView, RoomView), so rows on screen fetch their GIF again.
     private(set) var gifGeneration = 0
+    // GIF loads on their way, by attachment id, with the generation each started under: a memory warning releases them
+    // from the asked set, so the row's GIF task asks again at once instead of waiting for the stale answer.
+    private var gifLoading: [String: Int] = [:]
     private func keepGif(_ data: Data, for id: String) {
         thumbnails[id] = data
         let kept = Board.gifKeepOrder(gifOrder, adding: id, cap: Self.gifKeepCap)
@@ -1590,9 +1593,15 @@ final class BoardClient: ObservableObject {
         let epoch = chatEpoch
         let generation = gifGeneration   // kosmos#10648: kept GIFs let go while this is on its way: this one is not kept
         guard let held = admitted, let request = Board.attachmentRequest(mac: held.url, path: path) else { thumbnailAsked.remove(a.id); return }
+        if a.type == "image/gif" { gifLoading[a.id] = generation }
         let answer = await env.send(request)
         // After a reset the asked set is the new chat's: leave it alone.
         guard epoch == chatEpoch else { return }
+        if a.type == "image/gif" {
+            if gifLoading[a.id] == generation { gifLoading[a.id] = nil }
+            // Released by a memory warning while on its way, and asked again since: this answer is not used.
+            if generation != gifGeneration { return }
+        }
         guard let (data, response) = answer else { thumbnailAsked.remove(a.id); return }
         let isImage = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix("image/")
         let ok = (200...299).contains(response.statusCode)
@@ -1632,7 +1641,9 @@ final class BoardClient: ObservableObject {
         for id in gifOrder { kept[id] = nil; thumbnailAsked.remove(id) }
         if !gifOrder.isEmpty { thumbnails = kept }   // one redraw
         gifOrder = []
-        gifGeneration += 1
+        for id in gifLoading.keys { thumbnailAsked.remove(id) }
+        gifLoading = [:]
+        gifGeneration += 1   // not @Published: the rows re-read it in the redraw previewGeneration (@Published) makes
     }
     // A chat closing: the pictures kept so far go, without the generation, so the next chat's pictures already on their way
     // are kept. A load of the closing chat's still on its way can land after this; it is one of the capped 12, and goes
@@ -1813,6 +1824,7 @@ final class BoardClient: ObservableObject {
         thumbnails = [:]
         thumbnailAsked = []
         gifOrder = []   // kosmos#10648
+        gifLoading = [:]
         gifGeneration += 1
         previewImages = [:]
         previewImageAsked = []

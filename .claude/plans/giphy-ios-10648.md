@@ -33,7 +33,8 @@ Every other attachment draws exactly as before. Tapping still opens Quick Look.
   card shows the file's symbol, and it is fetched whole again when its row next appears. A memory warning lets every
   kept GIF go and bumps gifGeneration, which keys a second, GIF-only task on each row (ChatView, RoomView; the
   row's own thumbnail task is unchanged, so no other thumbnail is cancelled), so rows on screen
-  fetch their GIF again at once; a GIF on its way then is not kept. A chat closing leaves the kept GIFs: they are
+  fetch their GIF again at once; a GIF on its way then is released (gifLoading) and asked again at once, and its
+  stale answer is dropped. A chat closing leaves the kept GIFs: they are
   capped, and the room or the next chat may be drawing them.
   Residual: more than 8 GIFs on screen at once (in practice only one message carrying more than 8, since each GIF card
   is up to 200 pt tall) re-downloads them as rows appear, and a GIF the cap lets go while on screen shows the symbol
@@ -57,7 +58,7 @@ named by the ImageIO header (CGImageAnimation.h: "The system executes this block
 
 - LogicTests drive BoardClient.loadThumbnail against the fake world: a moving GIF kept byte for byte, the cap letting
   the oldest go, a GIF let go fetched again, a row appearing again making its GIF newest, a chat closing leaving GIFs, a
-  memory warning letting all go and moving gifGeneration, and a GIF on its way across a warning not kept. Pure helpers:
+  memory warning letting all go and moving gifGeneration, and a GIF on its way across a warning asked again at once with the stale answer dropped. Pure helpers:
   Board.animatedGif, Board.gifPixelSize, Board.gifKeepOrder.
 
 - LogicTests: Board.animatedGif true for a two-frame GIF; false for one frame, a two-frame TIFF, empty data, a bare

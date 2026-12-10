@@ -4499,12 +4499,16 @@ section("native board loop: connecting")
         let held = await settle { w.attachmentStarted.last == gifAtt(60).preview! && w.attachmentAsks.last != gifAtt(60).preview! }
         check(held, "the GIF's request is held when the memory warning arrives")
         c.dropPreviewImages()
-        await gifOnWay.value
         w.attachmentYields = 0
-        check(c.thumbnails[gifAtt(60).id] == nil, "a GIF on its way across a memory warning is not kept")
-        let wayAsks = w.attachmentAsks.count
+        let startedBefore = w.attachmentStarted.count
+        await c.loadThumbnail(gifAtt(60))   // the row's GIF task, re-run by the warning
+        check(w.attachmentStarted.count == startedBefore + 1 && c.thumbnails[gifAtt(60).id] == anim,
+              "a GIF on its way across a memory warning is asked again at once by its row, and kept")
+        await gifOnWay.value
+        check(c.thumbnails[gifAtt(60).id] == anim, "and the earlier answer, landing after, does not undo it")
+        let afterAsks = w.attachmentStarted.count
         await c.loadThumbnail(gifAtt(60))
-        check(w.attachmentAsks.count == wayAsks + 1 && c.thumbnails[gifAtt(60).id] == anim, "and is asked again when its row appears")
+        check(w.attachmentStarted.count == afterAsks, "and it is not asked a third time")
         // kosmos#7864: a link preview's picture, by the thumbnail loader's rules, decoded at most 900 px, the newest
         // BoardClient.previewImageCap kept.
         func lp(_ n: String) -> Board.LinkPreview {
