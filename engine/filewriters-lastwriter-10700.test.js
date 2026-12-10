@@ -54,7 +54,7 @@ test('kosmos#10700: the last writer is told, beside the owner, and the room gets
   assert.deepEqual(texts('kitty'), [], 'the writer was told of its own write');
   texts('mona');
   r.write('ref.md', 'april', T + 2 * MIN);
-  assert.deepEqual(texts('kitty'), [fw.lastWriterNoticeText({ name: 'ref.md', last: 'kitty', writer: 'april' })]);
+  assert.deepEqual(texts('kitty'), [fw.lastWriterNoticeText({ projectId: r.id, name: 'ref.md', last: 'kitty', writer: 'april' })]);
   assert.deepEqual(texts('mona'), [fw.ownerNoticeText({ name: 'ref.md', owner: 'mona', writer: 'april' })], 'the owner is still told, once');
   assert.deepEqual(texts('april'), []);
   assert.equal(r.record()['ref.md'].first, 'mona', 'the owner moved');
@@ -64,9 +64,11 @@ test('kosmos#10700: the last writer is told, beside the owner, and the room gets
   ], 'the last writer\'s notice reached the room');
 });
 
-test('kosmos#10700: the words name the file, the writer and the last agent seen, and say it is not a lock', () => {
-  assert.match(fw.lastWriterNoticeText({ name: 'ref.md', last: 'kitty', writer: 'april' }),
-    /^april was about to change "ref\.md" \(kitty was the last agent seen changing it here before that\)\. A notice, not a lock: kitty, read it again /);
+test('kosmos#10700: the words name the file, the project, the writer and the last agent seen, and say it is not a lock', () => {
+  assert.match(fw.lastWriterNoticeText({ projectId: 'deck', name: 'ref.md', last: 'kitty', writer: 'april' }),
+    /^april was about to change "ref\.md" in the project "deck" \(kitty was the last agent seen changing it here before that\)\. A notice, not a lock: kitty, read it again /);
+  // The header over every notice: true of an owner's and of a last writer's.
+  assert.match(fn.contextText({ notices: [{ at: '2026-12-10T20:00:00.000Z', text: 'x' }], dropped: 0 }), /a project file you were the first, or the latest, agent seen changing; /);
 });
 
 test('kosmos#10700: an owner that is also the last writer gets one notice, not two', () => {
@@ -82,7 +84,7 @@ test('kosmos#10700: an owner taking its file back tells the last writer, and its
   r.write('plan.md', 'kitty', T + MIN);
   texts('mona');
   r.write('plan.md', 'mona', T + 2 * MIN);
-  assert.deepEqual(texts('kitty'), [fw.lastWriterNoticeText({ name: 'plan.md', last: 'kitty', writer: 'mona' })]);
+  assert.deepEqual(texts('kitty'), [fw.lastWriterNoticeText({ projectId: r.id, name: 'plan.md', last: 'kitty', writer: 'mona' })]);
   assert.deepEqual(texts('mona'), []);
 });
 
@@ -93,7 +95,7 @@ test('kosmos#10700: a record from before owners were kept has no owner, and its 
   delete rec['old.md'].first;
   fs.writeFileSync(fw.fileFor(r.id), JSON.stringify(rec));
   r.write('old.md', 'kitty', T + MIN);
-  assert.deepEqual(texts('mona'), [fw.lastWriterNoticeText({ name: 'old.md', last: 'mona', writer: 'kitty' })]);
+  assert.deepEqual(texts('mona'), [fw.lastWriterNoticeText({ projectId: r.id, name: 'old.md', last: 'mona', writer: 'kitty' })]);
   assert.equal(r.notes().length, 0, 'a file with no owner left a room note');
 });
 

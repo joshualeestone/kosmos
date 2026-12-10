@@ -248,7 +248,7 @@ function noteWrite(file, who, { now = Date.now(), projects, after = false, statO
     if (last && last !== who && last !== first && SESSION_NAME_RE.test(last) && SESSION_NAME_RE.test(who)) {
       const pair = who + '\u0000' + last;
       if (!lastBook[pair] && Object.keys(lastBook).length < LAST_NOTICE_MAX && onProject(at.projectId, last, now)) {
-        lastNotice = { name: at.name, last, writer: who, file: abs };
+        lastNotice = { projectId: at.projectId, name: at.name, last, writer: who, file: abs };
         lastBook[pair] = new Date(now).toISOString();
       }
     }
@@ -404,11 +404,13 @@ function ownerNoticeText({ name, owner, writer }) {
     + 'A notice, not a lock: ' + owner + ', read it again before you build on what you last saw in it. For the next hour, '
     + 'Kosmos will not post a separate notice for each other file ' + writer + ' changes that you were the first seen changing.';
 }
-/* kosmos#10700: the same, for the last agent seen changing the file when it is not the owner. */
-function lastWriterNoticeText({ name, last, writer }) {
-  return writer + ' was about to change ' + quotedName(name) + ' (' + last + ' was the last agent seen changing it here before that). '
+/* kosmos#10700: the same, for the last agent seen changing the file when it is not the owner. It names the project by its
+   id, the name `kosmos` commands take: an agent's notices from all its projects share one queue, and this one has no note
+   in a room to place it. */
+function lastWriterNoticeText({ projectId, name, last, writer }) {
+  return writer + ' was about to change ' + quotedName(name) + ' in the project ' + quotedName(projectId) + ' (' + last + ' was the last agent seen changing it here before that). '
     + 'A notice, not a lock: ' + last + ', read it again before you build on what you last saw in it. For the next hour, '
-    + 'Kosmos will not send a separate notice for each other file ' + writer + ' changes that you were the last seen changing.';
+    + 'Kosmos will not send a separate notice for each other file ' + writer + ' changes that you were the last, but not the first, seen changing.';
 }
 /* kosmos#8235: the room's copy also says when the owner gets its own, so a check made just after the change does not
    read as the notice never arriving. Not in the owner's copy, which is that delivery. It names what delivers it

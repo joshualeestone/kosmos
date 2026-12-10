@@ -10,6 +10,8 @@ Same rules as the owner's notice: still on the project, a session name, once per
 **Decided:**
 - No room note. The request was one quiet line, and the room already has the owner's.
 - Its own book and cap (12 an hour per project), so it never takes one of the room's 6 places. Past the cap: silence.
+  The agent's queue of 10 is shared with its owner notices: a busy hour can push the oldest out, counted, as before.
+- It names the project (review 1): the queue is shared by all an agent's projects, and no room note places the file.
 - Ownership does not move. #7989 rejected the last writer as the OWNER, and this keeps that.
 - The shared header and the "not kept" line no longer say every notice is about a file you were first on, or that the
   room has every one.
@@ -20,5 +22,5 @@ Rejected: telling every past writer (noise), and one merged notice for both agen
 once an hour. What would change my mind: a report that it is noise.
 
 **Not covered**, as for the owner: an agent on a runner without the hook sees it only with `kosmos file-notices` (there is
-no room note to fall back on), a write by a tool's own shell is not seen, and a file nobody wrote for 30 days has no
+no room note to fall back on), a notice not read within a day is gone, a write by a tool's own shell is not seen, and a file nobody wrote for 30 days has no
 record.
