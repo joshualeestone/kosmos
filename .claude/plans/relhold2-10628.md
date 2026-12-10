@@ -82,3 +82,7 @@ hand left to its owner; a failed announce and a failed end. Mutants for each rul
   before the gates start; the EXIT trap ignores further INT/TERM/HUP while it ends the hold; the empty perl array is
   bash 3.2 safe under set -u; a failed exec exits 127 (REFUSED, not HELD). Stated, not changed: promote-channel.sh
   traps no TERM, so a passed-on TERM can leave its foreground gate running after the hold ends.
+- Iteration 8 (the last under the 8-round rule): an INT is no longer passed on (a terminal Ctrl-C already reaches the
+  process group; a second could cut promote-channel's cleanup short), only waited for; review-round labels dropped
+  from code comments. Accepted and stated: TERM leaves promote-channel's foreground gate unheld; a person who
+  re-announces the same label within 50 min of a dead run's marker has it taken over; the hold ends before the deploy.
