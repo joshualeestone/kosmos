@@ -1565,6 +1565,20 @@ do {
           "an address that is not a web page is not a link, whatever its words")
     check(links("write to a@example.com").isEmpty, "an email address in the text is not a link (the detector reads it as mailto:)")
     check(links("[site](https://example.com) and http://b.example/x") == ["https://example.com", "http://b.example/x"], "links in order")
+    // kosmos#10659: an address written hard against a table pipe. The detector alone finds nothing in "https://a.example|".
+    check(links("| site |\n|---|\n|https://a.example|") == ["https://a.example"], "an address hard against a table's pipes is a link")
+    check(links("x |https://a.example| y |https://b.example/p?q=1|") == ["https://a.example", "https://b.example/p?q=1"],
+          "two such addresses, in order, each without its pipe")
+    // Foundation's Markdown links an address with a query itself, and took the pipe in (https://b.example/p?q=1%7C on main).
+    check(links("|https://b.example/p?q=1|") == ["https://b.example/p?q=1"], "an address Markdown linked keeps no pipe")
+    check(links("[the | sheet](https://b.example/a%7Cb)") == ["https://b.example/a%7Cb"],
+          "CONTROL: a Markdown link with its own words keeps its address, pipe and all")
+    check(links("| https://a.example |") == ["https://a.example"], "CONTROL: with spaces round it, as before")
+    check(links("a|b and c|d").isEmpty, "pipes alone make no link")
+    // The link sits on the address's own letters in the drawn text, not on the pipes beside it.
+    let piped = Board.messageText("|https://a.example|")
+    check(piped.runs.filter { $0.link != nil }.map { String(piped[$0.range].characters) } == ["https://a.example"],
+          "the link covers the address, not its pipes")
 }
 
 section("native chat: a question's buttons and a permission card (kosmos#7016)")
