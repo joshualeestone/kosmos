@@ -24,13 +24,15 @@ The new text comes from git's object, is written beside the copy with the old mo
 
 - The lib move rules (#5923), the fetch (#10628 slice 3), and every other path.
 - A machine that never runs the installed copy (nothing runs this code there), and a run with QUEUED_HEAVY_LIB set or on the #5446 fallback: the copy is left as it is, and nothing is said.
+- A regression merged into tools/queued-heavy.sh reaches every machine's installed copy at its next join; `bash -n` is the only gate on the new text, and the brake is `.hold` plus the restore command in the one line printed (which a waiter in another pane may never read). This is the trust the queue already gives the lib's cut-guard.sh, which it sources from origin/main.
+- A stale origin/main in the lib (a fetch skipped or failed) refuses a copy installed from a newer main commit as from elsewhere: the safe direction, and the line says why.
 - A shallow lib checkout would refuse an older main version as installed from elsewhere (the history walk cannot see it). That is the safe direction.
 - Other installed helpers under `~/.cache/claude-handoffs/` (not measured).
 - The first update on a machine still needs one hand install of a copy that has this code. After that, a merge to the script arrives on the next join whose lib has origin/main's queue files.
 
 ## Tests
 
-`tools/test-queued-heavy-4977.sh`, nineteen arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
+`tools/test-queued-heavy-4977.sh`, twenty arms on the #5923 fixture, whose origin/main carries two versions of the script (this file, and this file plus a line):
 
 - An installed copy at the older version, with the lib moved to origin/main: it is replaced by origin/main's, said, and the run runs.
 - A second, script-only merge (lib behind origin/main, its queue files matching) updates it again, over the read-only `.bak` the first update left, keeping mode 555.
@@ -43,8 +45,8 @@ The new text comes from git's object, is written beside the copy with the old mo
 - An origin/main copy that does not parse is not installed, and nothing is left beside it.
 - A link at the installed path is not replaced, said.
 - A newer main copy whose `QH_QUEUE_FILES` names a lib file the lib does not have at main's version is not installed.
-- origin/main's copy whose `QH_QUEUE_FILES` line cannot be read is not installed.
+- origin/main's copy whose `QH_QUEUE_FILES` line cannot be read is not installed; nor one whose list holds a glob character.
 - A copy that changes between the checks and the swap (a `cp` on PATH alters the copy it keeps aside) is refused and left as it is; so is an update whose `chmod` fails.
 - A `.hold` file stops the update and is named; with it removed, the next join updates (control).
 
-The full file passes: 273 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`; no default-checkout check; no hold check.
+The full file passes: 274 OK. Mutants, each red on its arm: no call; no main-history check; no queue-file check; no parse check; no link check; no is-the-installed-copy check; a direct `cp -p` onto the `.bak`; no default-checkout check; no hold check.
