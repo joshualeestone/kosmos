@@ -25,7 +25,7 @@ const HELD = (of) => ({ ok: false, of, claimedBy: 'ann', claimedAt: '2026-12-09T
 const WON = (of) => ({ ok: true, op: 'add', emoji: '\u{1F64B}', of });
 
 /* A board that records every POST in order and answers /api/react with `claimReply(body)`, so each id can differ. */
-function withBoard(claimReply, fn) {
+function withBoard(claimReply, fn, postReply = () => [200, PLACED]) {
   const seen = [];
   const server = http.createServer((req, res) => {
     if (req.method === 'POST') {
@@ -36,8 +36,9 @@ function withBoard(claimReply, fn) {
         try { body = JSON.parse(buf || '{}'); } catch { body = { _unparsed: buf }; }
         const route = req.url.split('?')[0];
         seen.push({ route, body });
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(route === '/api/react' ? claimReply(body) : PLACED));
+        const [code, reply] = route === '/api/react' ? [200, claimReply(body)] : postReply();
+        res.writeHead(code, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(reply));
       });
       return;
     }
@@ -98,8 +99,20 @@ test('kosmos#10651: --say claims every post first, then posts once, only for the
     const out = await claim(port, ['launch', 'm3,m4,m5', '--say'], 'Taking the two launch questions.');
     assert.deepEqual(seen.map((s) => s.route), ['/api/react', '/api/react', '/api/react', '/api/post'], 'not all claims first and then one post');
     assert.ok(JSON.stringify(seen[3].body).includes('Taking the two launch questions.'), JSON.stringify(seen[3].body));
-    assert.equal(out.code, 4, out.all);
+    // Review 1: once it is posted the exit is 0 (4 under --say means nothing was posted), and a rerun is warned off.
+    assert.match(out.all, /What you will say was posted, for m3,m5\. Do not run this command again: claim m4 with kosmos claim launch m4, without --say\./);
+    assert.ok(!out.all.includes('Say in the room what you are doing with it'), 'it tells the agent to say something it is posting for them: ' + out.all);
+    assert.equal(out.code, 0, out.all);
   }));
+
+test('kosmos#10651: under --say a post that fails after the claims names the won posts to give back', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard((b) => WON(b.of), async (port, seen) => {
+    const out = await claim(port, ['launch', 'm3,m4', '--say'], 'Taking these.');
+    assert.equal(seen.filter((s) => s.route === '/api/post').length >= 1, true, 'it never tried to post');
+    assert.ok(out.all.includes('kosmos claim launch m3,m4 --release gives the claim back'), out.all);
+    assert.ok(!out.all.includes('What you will say was posted'), 'it said posted after a failed post: ' + out.all);
+    assert.notEqual(out.code, 0, out.all);
+  }, () => [500, { error: 'the board could not save that post' }]));
 
 test('kosmos#10651: --say with none of the posts won posts nothing', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard((b) => HELD(b.of), async (port, seen) => {
@@ -126,7 +139,7 @@ test('kosmos#10651: --status and --release go to every post', { skip: SKIP_POSIX
 
 test('kosmos#10651: a list that is not post ids claims nothing; a repeated id is claimed once; more than 20 is refused', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard((b) => WON(b.of), async (port, seen) => {
-    for (const bad of ['m3,x4', 'm3,,m4', 'm3, m4', 'm3,*', 'm3,', ',m3']) {
+    for (const bad of ['m3,x4', 'm3,,m4', 'm3, m4', 'm3,*', 'm3,', ',m3', 'm3,m4\nm5']) {
       const out = await claim(port, ['launch', bad]);
       assert.equal(out.code, 2, bad + ': ' + out.all);
       assert.match(out.all, /like m12,m13,m14\. Nothing was claimed\./, bad);

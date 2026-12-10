@@ -65,7 +65,9 @@ test('kosmos#10651: --say claims every post first, then posts once; none won pos
   const r = await run(['claim', 'launch', 'm3,m4,m5', '--say', 'Taking', 'the', 'two.'], (route, init) => (route === '/api/react' ? { body: ofCall(init) === 'm4' ? HELD : WON } : { body: { delivery: { state: 'placed', outcomes: {} } } }));
   assert.deepEqual(r.calls.map((c) => c.route === '/api/react' ? 'react' : 'post'), ['react', 'react', 'react', 'post'], JSON.stringify(r.calls.map((c) => c.route)));
   assert.ok(JSON.stringify(r.calls[3].body).includes('Taking the two.'), JSON.stringify(r.calls[3].body));
-  assert.equal(r.code, 4);
+  assert.ok(r.out.includes('What you will say was posted, for m3,m5. Do not run this command again: claim m4 with kosmos claim launch m4, without --say.'), r.out);
+  assert.ok(!all(r).includes('Say in the room what you are doing with it'), all(r));
+  assert.equal(r.code, 0);
   const none = await run(['claim', 'launch', 'm3,m4', '--say', 'Taking.'], () => ({ body: HELD }));
   assert.equal(none.calls.filter((c) => c.route !== '/api/react').length, 0, 'it posted with nothing won');
   assert.ok(none.out.includes('None of those posts is yours, so nothing was posted.'), none.out);
@@ -83,7 +85,7 @@ test('kosmos#10651: --status and --release go to every post', async () => {
 });
 
 test('kosmos#10651: a list that is not post ids claims nothing; a repeated id is claimed once; more than 20 is refused', async () => {
-  for (const bad of ['m3,x4', 'm3,,m4', 'm3,', ',m3', 'm3,*']) {
+  for (const bad of ['m3,x4', 'm3,,m4', 'm3,', ',m3', 'm3,*', 'm3,m4\nm5']) {
     const r = await run(['claim', 'launch', bad], () => ({ body: WON }));
     assert.equal(r.code, 2, bad);
     assert.ok(r.err.includes('like m12,m13,m14. Nothing was claimed.'), bad + ': ' + r.err);
@@ -100,4 +102,12 @@ test('kosmos#10651 CONTROL: one post id claims as before, with no [mN] marks and
   const r = await run(['claim', 'launch', 'm3'], () => ({ body: WON }));
   assert.equal(r.out, 'Claimed: that post is yours, and the room shows it. Say in the room what you are doing with it.');
   assert.equal(r.code, 0);
+});
+
+test('kosmos#10651: a board that cannot be reached mid-run is said against the post it was for', async () => {
+  const r = await run(['claim', 'launch', 'm3,m4'], (route, init) => { if (ofCall(init) === 'm4') throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); return { body: WON }; });
+  assert.ok(r.out.includes('[m3] Claimed: that post is yours'), r.out);
+  const m4 = r.err.split('\n').filter((l) => l.trim());
+  assert.ok(m4.length > 0 && m4.every((l) => l.startsWith('[m4] ')), 'a line about m4 is not marked with it: ' + r.err);
+  assert.equal(r.code, 1);
 });

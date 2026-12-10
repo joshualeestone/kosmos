@@ -5274,7 +5274,8 @@ async function verbClaim(ctx, args) {
     let theirs = 0, worst = 0;
     for (const id of ids) {
       const c = Object.create(ctx);
-      const mark = (say) => (text) => { for (const line of String(text).split('\n')) { const t = line.replace(/^\s+/, ''); if (t) say('[' + id + '] ' + t); } };
+      /* Under --say what you will say is posted below, so the one-post advice to say it is left out (as install/kosmos). */
+      const mark = (say) => (text) => { for (const line of String(text).split('\n')) { let t = line.replace(/^\s+/, ''); if (saying) t = t.replace(/ Say in the room what you are doing with it\.$/, ''); if (t) say('[' + id + '] ' + t); } };
       c.out = mark((t) => ctx.out(t));
       c.err = mark((t) => ctx.err(t));
       const code = await verbClaim(c, [project, id].concat(status ? ['--status'] : release ? ['--release'] : []));
@@ -5285,7 +5286,14 @@ async function verbClaim(ctx, args) {
     if (won.length && won.length < ids.length) ctx.out('Yours: ' + won.join(',') + '. Not claimed: ' + not.join(',') + '.');
     if (saying) {
       if (!won.length) ctx.out('None of those posts is yours, so nothing was posted.');
-      else { const code = await postSaid(won.join(',')); if (code) return code; }
+      else {
+        const code = await postSaid(won.join(','));
+        if (code) return code;
+        /* Posted: a rerun of this same command would post it again, whatever a line above says about running it again. */
+        ctx.out(won.length < ids.length ? 'What you will say was posted, for ' + won.join(',') + '. Do not run this command again: claim ' + not.join(',') + ' with kosmos claim ' + project + ' ' + not.join(',') + ', without --say.' : 'What you will say was posted.');
+        /* kosmos#10651: once it is posted, 0 for any refusal that is someone else's; a real failure keeps its status. */
+        return worst;
+      }
     } else if (won.length > 1) ctx.out('To answer them in one post, so each shows as answered: kosmos post --in-reply-to ' + won.join(',') + ' ' + project + ' <your answer>');
     if (worst) return worst;
     return theirs ? 4 : 0;
@@ -5523,6 +5531,7 @@ async function main(argv, io) {
   const env = o.env || process.env;
   const out = o.out || ((s) => process.stdout.write(s + '\n'));
   const err = o.err || ((s) => process.stderr.write(s + '\n'));
+  const mainErr = err;   // kosmos#10651: ctx.unreachable's fallback when called detached
   let args;
   try { args = argvFrom(argv, o.readFile); } catch (e) { err(String(e.message)); return 2; }
   /* kosmos#9481: Claude's sign-in started this as its browser (BROWSER), with the one link that finishes by itself. Only
@@ -5792,7 +5801,10 @@ async function main(argv, io) {
     /* The feedback verbs' engine modules, required on use: each reads store.ROOT,
        which this agent's environment points at its own Kosmos, as outbox does. */
     engine: (name) => (o.engine && o.engine[name]) || require(path.join(engineDir(), name + '.js')),
-    unreachable: (what) => {
+    /* kosmos#10651: a method, writing through this.err, so a context that marks its lines (a claim of several posts,
+       each line marked with its post) marks these too; called detached it falls back to the one err. */
+    unreachable(what) {
+      const err = (this && typeof this.err === 'function') ? (t) => this.err(t) : mainErr;
       /* #4466: busy is not down. A timeout means Kosmos took the connection and did not answer in
          time: say busy, and never suggest it is off (the advice an agent turns into a restart). */
       /* No "try again": this is also the timeout path of writes (a task, a project, a report), where the
