@@ -480,8 +480,9 @@ extension Board {
     // review 1 and 4 found the two orders disagree ("...:00Z" sorts after "...:00.300Z"; another zone suffix), and only
     // the computer's own order says which side of the edge a row is on.
     // Kept: a row whose time sorts at or before the page's oldest (an earlier page, or a row sharing the edge's time,
-    // which can fall either side; a Kosmos line whose key moved there stays beside its new copy, as on main); a row with no stored time (the computer sorts it first, so never past the edge); and
-    // every row when a paged page carries no timed row. An empty page at the live start is an empty room: every timed
+    // which can fall either side; a Kosmos line whose key moved there stays beside its new copy, as before
+    // kosmos#10664); a row with no stored time (the computer sorts it first, so never past the edge); a row whose
+    // stored time is not plain ISO in Z (isoZ); and every row when a paged page carries no timed row. An empty page at the live start is an empty room: every timed
     // row goes. `unread` (ok:false) is kept out too, as a defence only: the paged route answers an unreadable log with a
     // 503 (roomFailed), so such a page does not reach a refresh today. A send on its way or failed is never in these
     // rows: it lives in the store's pending list until a read shows it kept (RoomStore.settle), so this cannot take it.
@@ -490,7 +491,9 @@ extension Board {
         let carried = Set(page.rows.map(\.id))
         var edge: String? = nil   // rows sorting after this are the page's to carry; nil: all of them
         if page.olderCount > 0 {
-            // The page arrives in the computer's order, so its first timed row is the edge by that order itself.
+            // The page arrives in the computer's order, so its first timed row is the edge by that order itself. Rows the
+            // phone cannot parse (an unknown kind, an empty note) are counted by the computer and skipped here, so the
+            // edge can only move LATER than the computer's: that keeps more rows, never drops a live one. Keep it so.
             guard let oldest = page.rows.first(where: { !($0.atRaw ?? "").isEmpty })?.atRaw else { return shown }
             edge = oldest
         }
@@ -500,9 +503,20 @@ extension Board {
             guard let edge else { return false }
             // Text order matches the computer's localeCompare for ISO times in Z (with or without milliseconds), the
             // forms Kosmos stores; any other form could order differently, so such a row is kept rather than dropped.
-            guard t.hasSuffix("Z"), edge.hasSuffix("Z") else { return true }
+            guard isoZ(t), isoZ(edge) else { return true }
             return t <= edge
         }
+    }
+
+    // kosmos#10664 review 7: a stored time in the one shape whose text order is the computer's order: ISO in Z, with
+    // or without milliseconds ("2026-10-22T15:03:00Z", "2026-10-22T15:03:00.300Z"), ASCII only.
+    static func isoZ(_ s: String) -> Bool {
+        let u = Array(s.utf8)
+        guard u.count == 20 || u.count == 24, u[4] == 0x2D, u[7] == 0x2D, u[10] == 0x54, u[13] == 0x3A, u[16] == 0x3A,
+              u.last == 0x5A else { return false }
+        if u.count == 24 && u[19] != 0x2E { return false }
+        let digits = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18] + (u.count == 24 ? [20, 21, 22] : [])
+        return digits.allSatisfy { (0x30...0x39).contains(u[$0]) }
     }
 
     // The room's silence lines, from a whole-room `unanswered` map, on every post shown: a post above the newest page

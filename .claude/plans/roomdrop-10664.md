@@ -40,7 +40,12 @@ exists only on android-shell-8046; the card says so.
   parsed comparison dropped a live row there (review 1). Rows sharing the edge's exact text can fall either side: kept.
   Assumption: stored times are ISO in Z, with or without milliseconds (Date.toISOString and the older form), where
   Swift's text order and localeCompare agree; a "+hh:mm" suffix could order differently at one character, so a shown
-  row (or an edge) whose stored time does not end in Z is kept, never dropped (review 6). Not seen in a room log.
+  row (or an edge) whose stored time is not that exact shape (`Board.isoZ`: length 20 or 24, `T` at 10, ends in Z) is
+  kept, never dropped (reviews 6 and 7). Not seen in a room log.
+- Rows the phone cannot parse are counted by the computer but skipped here, so the phone's edge can only be later
+  than the computer's: more rows kept, never a live one dropped (review 7).
+- `withoutGone` runs twice per read (in `refreshRoom`, and again for the drop check); both see the same rows and page,
+  so they agree. Returning the gone ids from `refreshRoom` would change its callers' shape; left (review 7 NIT).
 - A row with no stored time: the computer sorts it first, so it is never past the edge. Kept.
 - The edge is the page's first timed row, as the page arrives in the computer's order (review 5), so the only Swift
   comparison is a shown row against that edge.

@@ -310,6 +310,10 @@ check(Board.refreshRoom(archPg([1, 2, 3], archived: 0).rows, older: (0, nil), pa
 let offsetRow = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"o1","text":"o","at":"2026-10-22T16:30:00+01:00"}],"olderCount":0}"#.utf8))!.rows
 check(Board.withoutGone(offsetRow + archPg([4], archived: 0).rows, page: archPg([3], archived: 0, older: 2, cursor: "c")).map(\.id) == ["o1"],
       "a row whose stored time is not in Z stays; the Z row past the edge that the page lacks (m4) goes")
+// Review 7: only the plain ISO-in-Z shape is compared as text.
+check(Board.isoZ("2026-10-22T15:03:00Z") && Board.isoZ("2026-10-22T15:03:00.300Z"), "ISO in Z, with or without milliseconds")
+check(!Board.isoZ("2026-10-22t15:03:00Z") && !Board.isoZ("+12026-10-22T15:03:00Z") && !Board.isoZ("2026-10-22T15:03:00+01:00")
+      && !Board.isoZ("2026-10-22T15:03:00.3Z") && !Board.isoZ(""), "CONTROL: a lowercase t, a long year, an offset, short ms, nothing: not compared")
 // Review 4: an empty page at the live start is an empty room (the last post deleted): every timed row goes.
 let emptyRoom = Board.RoomPage(rows: [], olderCount: 0, olderCursor: nil, held: false)
 check(Board.withoutGone(archPg([1, 2], archived: 0).rows + untimedGone, page: emptyRoom).map(\.id) == ["mz"],
