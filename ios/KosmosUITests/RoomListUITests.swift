@@ -88,8 +88,8 @@ final class RoomListUITests: XCTestCase {
     // another member's post drawn hard left with no margin. A short room (3 posts, eli's newest on the left with an avatar),
     // the keyboard up, five posts one after another. From each tap of Post, the post just sent and the
     // one before it (the room's own newest for the first send) are read for 2 s, longer (up to 6 s) until each has 6 readings
-    // (a reading is a query, slow on a busy simulator: 2.4 to 3.8 s each on #10156's CI, kosmos#10689, so up to 30 s while
-    // either has under 3); at least 3 must come. One move in one direction (the room filling, a post pushed
+    // (a reading is a query, slow on a busy simulator: 2.4 to 3.8 s each on #10156's CI, kosmos#10689, so past 6 s
+    // while under 4 passes were made); at least 3 must come. One move in one direction (the room filling, a post pushed
     // up) is allowed; a move back the way it came by more than `bounce` points is the jump. Once each send has settled, each
     // member's post still drawn must keep its inset: a post is one accessibility element (RoomBubble combines its children,
     // the avatar among them), whose left edge is its avatar's, 16 pt in on the new list and 12 on the old; under 8 is a post
@@ -120,13 +120,22 @@ final class RoomListUITests: XCTestCase {
             let mine = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             var tops: [CGFloat] = [], prevTops: [CGFloat] = []
             let start = Date()
-            // kosmos#10689: past 6 s only while either post is short of the 3 readings asserted below, 30 s at most.
-            while Date() < start.addingTimeInterval(6) ? (Date() < start.addingTimeInterval(2) || tops.count < 6 || prevTops.count < 6)
-                : (Date() < start.addingTimeInterval(30) && (tops.count < 3 || prevTops.count < 3)) {
+            var passes = 0
+            // kosmos#10689: past 6 s only while the reading itself is slow (under 4 passes made), and no pass starts after 30 s.
+            // By passes, not readings: a row missing on a simulator that reads at its usual speed is red at 6 s, as before.
+            func readAgain() -> Bool {
+                let waited = Date().timeIntervalSince(start)
+                if waited < 6 { return waited < 2 || tops.count < 6 || prevTops.count < 6 }
+                return waited < 30 && passes < 4
+            }
+            while readAgain() {
+                passes += 1
                 if let f = Self.frame(mine) { tops.append(f.minY) }
                 if let f = Self.frame(before) { prevTops.append(f.minY) }
                 Thread.sleep(forTimeInterval: 0.1)
             }
+            let readFor = Date().timeIntervalSince(start)
+            if passes <= 4 { print("UI-NOTE: post \(i): slow readings, \(passes) passes in \(Int(readFor)) s (kosmos#10689)") }
             if prevTops.count <= 2 || tops.count <= 2 {
                 /* #9983's CI (run 47555199800, 12-05): the post before was read once in 6 s on both tries while its screen
                    recording shows it on screen throughout. Keep what the test saw, so a red says whether the row was missing
