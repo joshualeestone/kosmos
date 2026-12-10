@@ -18,9 +18,10 @@ const LOG = path.join(SB, 'calls.log');
 const CLI = path.join(SB, 'kosmos');
 /* kosmos#10679: each call's record is built first and written in ONE write. The hook runs other CLI calls (file-notices)
    while its working report is still going in the background; written in three printfs, the two calls' pieces met in
-   one line ('...|prompt|MISSED=|file-notices|...'), and the control read that as a time it never sent. */
+   one line ('...|prompt|MISSED=|file-notices|...'), and the control read that as a time it never sent. One printf is one
+   write only for SHORT records (measured: lines of 3000 bytes and up can tear); these are a few words each. */
 fs.writeFileSync(CLI, '#!/bin/bash\n'
-  + '_l="MISSED=${KOSMOS_REPORT_MISSED:-}|"; for _a in "$@"; do _l="$_l$_a|"; done\n'
+  + '_l="MISSED=${KOSMOS_REPORT_MISSED:-}|$(printf "%s|" "$@")"\n'
   + 'printf "%s\\n" "$_l" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\n'
   + 'exit 0\n');
