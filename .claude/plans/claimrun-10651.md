@@ -27,3 +27,16 @@ Weakest premise: that the ids an agent types are the run it means. The command c
 not look for "the person's latest unclaimed posts".
 
 ## Iterations
+
+#### Iteration 1
+Blind review (opus). Four [SHOULD-FIX], all taken: (1) the --say post ran left of || so without errexit; now set +e,
+subshell, set -e, as the one-post path. (2) each per-post claim ran in $(...) without errexit; now `$(set -e; ...)`.
+(3) under --say a timed-out post said "run the same command again: it is safe", and a rerun would post the
+announcement twice; once posted it now says so and names the rest to claim without --say. (4) the guide says 4 under
+--say means nothing was posted, but several-post --say posted and exited 4; once posted it now exits 0 for refusals that
+are someone else's, and the guide says so. [NIT]s taken: a newline in the list is refused in bash as on Windows; the
+"Say in the room what you are doing" advice is left out under --say; on Windows ctx.unreachable (a closure over main's
+err) became a method writing through this.err, so unreachable lines are marked with their post (test, shown to fail
+without it). [NIT] accepted: a dead board costs each post its own wait (one per post, at most 20; the command still ends
+with every post's line). Tests added: a failed --say post names the won posts to give back; unreachable mid-run marked.
+Unit: 790 tests, 782 pass, 0 fail, 8 Windows-only skipped (every Windows CLI test file and the claim and guard tests).
