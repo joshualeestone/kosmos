@@ -21,6 +21,20 @@ struct ReviewAskLogic: Codable, Equatable {
     /// The open an error was seen in: that open does not ask.
     var errorInOpen: Int? = nil
 
+    init() {}
+
+    // Each field is read if present and defaulted if not, so a record saved by an older or newer app keeps what it has
+    // (above all askedAt) instead of reading as new and asking again.
+    private enum CodingKeys: String, CodingKey { case opens, leftAt, askedAt, askedVersion, errorInOpen }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        opens = (try? c.decodeIfPresent(Int.self, forKey: .opens)) ?? 0
+        leftAt = try? c.decodeIfPresent(Date.self, forKey: .leftAt)
+        askedAt = try? c.decodeIfPresent(Date.self, forKey: .askedAt)
+        askedVersion = try? c.decodeIfPresent(String.self, forKey: .askedVersion)
+        errorInOpen = try? c.decodeIfPresent(Int.self, forKey: .errorInOpen)
+    }
+
     /// The app came to the front. A cold start counts. A return counts only after `awayThatCounts` in the background.
     /// A return with no background before it (Control Center, Face ID, a call banner) does not count.
     mutating func cameToFront(cold: Bool, now: Date) {
