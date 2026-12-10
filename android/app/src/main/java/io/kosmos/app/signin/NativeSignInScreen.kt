@@ -196,6 +196,8 @@ fun NativeSignInScreen(
             }
         }
         if (next is NativeSignIn.Screen.Done) onSignedIn(next.session.token) else screen = next
+        outcome.cooldown?.let { cooldown = it }
+        outcome.notice?.let { notice = it }
         outcome.company?.let { page ->
             if (companyReturns) openCompanyPage(page)
             else error = NativeSignIn.companyNotYet
@@ -210,10 +212,6 @@ fun NativeSignInScreen(
     LaunchedEffect(landed) { SignInFlight.app.take(landed)?.let { apply(it) } }
     LaunchedEffect(Unit) { if (SignInFlight.app.pending) busy = true }
 
-    fun startCooldown(status: Int, body: Map<String, Any?>?) {
-        NativeSignIn.retryAfterSecs(status, body)?.let { cooldown = it }
-    }
-
     fun sendCode() {
         if (busy || cooldown > 0) return
         val typed = email.trim()
@@ -223,8 +221,7 @@ fun NativeSignInScreen(
         notice = null
         request {
             val reply = withContext(Dispatchers.IO) { http.start(typed) }
-            startCooldown(reply.status, reply.body)
-            NativeSignIn.afterStart(reply.status, reply.body, typed, origin)
+            NativeSignIn.afterStart(reply.status, reply.body, typed, origin).copy(cooldown = NativeSignIn.retryAfterSecs(reply.status, reply.body))
         }
     }
 
@@ -235,10 +232,9 @@ fun NativeSignInScreen(
         notice = null   // so a second Sent again. is a new line TalkBack announces
         request {
             val reply = withContext(Dispatchers.IO) { http.start(address) }
-            startCooldown(reply.status, reply.body)
             val outcome = NativeSignIn.afterResend(reply.status, reply.body, NativeSignIn.Screen.Code(address, (screen as? NativeSignIn.Screen.Code)?.company), origin)
-            if (outcome.error == null && outcome.screen is NativeSignIn.Screen.Code) notice = "Sent again."
-            outcome
+            outcome.copy(cooldown = NativeSignIn.retryAfterSecs(reply.status, reply.body),
+                notice = "Sent again.".takeIf { outcome.error == null && outcome.screen is NativeSignIn.Screen.Code })
         }
     }
 
@@ -248,10 +244,9 @@ fun NativeSignInScreen(
         error = null
         request {
             val reply = withContext(Dispatchers.IO) { http.setupEmail(at.email) }
-            startCooldown(reply.status, reply.body)
             val outcome = NativeSignIn.afterStepsResend(reply.status, reply.body, at)
-            if (outcome.error == null) notice = "Sent again."
-            outcome
+            outcome.copy(cooldown = NativeSignIn.retryAfterSecs(reply.status, reply.body),
+                notice = "Sent again.".takeIf { outcome.error == null })
         }
     }
 
@@ -263,8 +258,7 @@ fun NativeSignInScreen(
         error = null
         request {
             val reply = withContext(Dispatchers.IO) { http.setupEmail(typed) }
-            startCooldown(reply.status, reply.body)
-            NativeSignIn.afterSetupEmail(reply.status, reply.body, typed)
+            NativeSignIn.afterSetupEmail(reply.status, reply.body, typed).copy(cooldown = NativeSignIn.retryAfterSecs(reply.status, reply.body))
         }
     }
 

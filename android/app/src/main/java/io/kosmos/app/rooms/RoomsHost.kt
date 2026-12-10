@@ -27,17 +27,41 @@ import io.kosmos.app.chat.DropPicturesOnLowMemory
 import io.kosmos.app.chat.linkPreviewPictures
 import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** kosmos#8046 rooms: the Projects tab's poller, on the network and the WebView's cookie jar (the Mac's gate session). */
 @Composable
-fun rememberRoomsPoller(): RoomsPoller = remember {
-    val net = UrlBoardNet()
-    RoomsPoller(
-        send = { r -> withContext(Dispatchers.IO) { net.send(r) } },
-        cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
-    )
+fun rememberRoomsPoller(session: String?): RoomsPoller = remember(session) { RoomsPollers.get(session) }
+
+/**
+ * The rooms poller and the scope its posts run in, kept for the app's process and its session, so a recreation (a
+ * rotation, a dark-mode switch) keeps the open room, its unsent words and a post on its way, as the Agents tab keeps its
+ * chat (ChatPollers, ChatDrafts). Another session (another account, or none) gets a new poller and ends the old one's
+ * posts (iteration 3 review). Main thread only.
+ */
+object RoomsPollers {
+    private var held: Triple<String?, RoomsPoller, kotlinx.coroutines.CoroutineScope>? = null
+
+    fun get(session: String?): RoomsPoller {
+        held?.let { (s, p, _) -> if (s == session) return p }
+        held?.third?.cancel()
+        val net = UrlBoardNet()
+        val p = RoomsPoller(
+            send = { r -> withContext(Dispatchers.IO) { net.send(r) } },
+            cookie = { m -> withContext(Dispatchers.IO) { Agents.macCookie(CookieManager.getInstance().getCookie(m)) } },
+        )
+        held = Triple(session, p, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate))
+        return p
+    }
+
+    /** The scope [poller]'s posts run in: never cancelled by a recreation, only by a change of session. A poller no
+     *  longer held gets a cancelled one, so nothing goes out for a session that has ended. */
+    fun scope(poller: RoomsPoller): kotlinx.coroutines.CoroutineScope =
+        held?.takeIf { it.second === poller }?.third ?: dead
+
+    private val dead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().also { it.cancel() })
 }
 
 /**
@@ -267,7 +291,8 @@ fun RoomsHost(
             box = boxes[project.id] ?: RoomsPoller.Box(),
             pending = pending[project.id].orEmpty(),
             onDiscard = { poller.discard(project.id, it) },
-            onPost = { words -> scope.launch { poller.submit(mac!!, project.id, words) } },
+            // In the poller's own scope, which a rotation does not end: the post is neither lost nor given back twice.
+            onPost = { words -> RoomsPollers.scope(poller).launch { poller.submit(mac!!, project.id, words) } },
             previews = previews,
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },

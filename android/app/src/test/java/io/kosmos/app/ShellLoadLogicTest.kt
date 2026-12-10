@@ -105,6 +105,15 @@ class ShellLoadLogicTest {
 
     // kosmos#8046 (shell-to-main review, iteration 1): the failure page's Retry goes through retryAction, so a first load
     // that failed with no page committed loads the home page rather than a reload() that starts nothing.
+    @Test fun aCertificateErrorIsThePageOnlyForItsOwnAddress() {
+        val page = "https://studio.kosmosplus.com/"
+        assertTrue("the page that started", ShellLoad.certErrorIsThePage(page, page, null))
+        assertTrue("before onPageStarted: the address the WebView is going to", ShellLoad.certErrorIsThePage(page, "https://login.kosmosplus.com/", page))
+        assertTrue("a first load", ShellLoad.certErrorIsThePage(page, null, page))
+        assertFalse("a picture on the page", ShellLoad.certErrorIsThePage("https://cdn.example/x.png", page, page))
+        assertFalse("nothing known", ShellLoad.certErrorIsThePage(page, null, null))
+    }
+
     @Test fun theFailurePagesRetryUsesRetryAction() {
         val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
         assertTrue("Retry asks retryAction", src.contains("ShellLoad.retryAction(null, w.url, boardUrl)"))

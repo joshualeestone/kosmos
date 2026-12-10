@@ -240,7 +240,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val agentsTab = selected == AppTabs.Tab.AGENTS
     val listShown = Agents.listShown(agentsTab, tabState)
     // kosmos#8046 rooms: the native Projects list and room (rooms/RoomsHost), for the Mac the board is on.
-    val rooms = rememberRoomsPoller()
+    val rooms = rememberRoomsPoller(session)
     val projectsTab = selected == AppTabs.Tab.PROJECTS
     val roomsList by rooms.list.collectAsState()
     val roomsBoardOver by rooms.boardOver.collectAsState()

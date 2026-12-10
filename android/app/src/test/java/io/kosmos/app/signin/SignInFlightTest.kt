@@ -41,4 +41,19 @@ class SignInFlightTest {
         assertNull("the first was replaced", flight.take(first))
         assertEquals(second, flight.take(flight.landed.value))
     }
+
+    /** Iteration 3 review: a 429's wait and "Sent again." are set by the screen that takes the answer, never written
+     *  by the request into the screen that asked (gone after a rotation). */
+    @Test fun aRequestWritesNoScreenStateOfItsOwn() {
+        val src = java.io.File("src/main/java/io/kosmos/app/signin/NativeSignInScreen.kt").readText()
+        assertTrue("apply sets the wait", src.contains("outcome.cooldown?.let { cooldown = it }"))
+        assertTrue("and the line", src.contains("outcome.notice?.let { notice = it }"))
+        val requests = Regex("""request \{(.*?)\n        \}""", RegexOption.DOT_MATCHES_ALL).findAll(src).map { it.groupValues[1] }.toList()
+        assertTrue("found the requests", requests.size >= 12)
+        // An assignment, not a named argument (which follows "(" or ","): `if (x) notice = ...` is caught too.
+        val assigns = Regex("""(?<![(,]\s{0,40})\b(cooldown|notice) =""")
+        assertTrue("control: the old shape is caught", assigns.containsMatchIn("""if (ok) notice = "Sent again.""""))
+        assertFalse("control: a named argument is not", assigns.containsMatchIn("x.copy(cooldown = 1,\n    notice = null)"))
+        for (r in requests) assertFalse(r, assigns.containsMatchIn(r))
+    }
 }

@@ -1095,7 +1095,9 @@ object Chat {
     fun isWebLink(url: String): Boolean {
         val u = try { java.net.URI(url) } catch (_: Exception) { return false }
         val scheme = u.scheme?.lowercase() ?: return false
-        return (scheme == "http" || scheme == "https") && !u.host.isNullOrEmpty()
+        // java.net.URI reads a host with an underscore (my_host.example.com) as none, which the board still links:
+        // LinkPreview.hostOf reads the authority itself (iteration 3 review).
+        return (scheme == "http" || scheme == "https") && (!u.host.isNullOrEmpty() || LinkPreview.hostOf(url) != null)
     }
 
     // The Unicode spaces are listed by hand: `\s` is ASCII on the desktop JVM and Unicode on Android's ICU, so a URL

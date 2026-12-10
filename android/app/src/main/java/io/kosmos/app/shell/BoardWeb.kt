@@ -104,7 +104,7 @@ class BoardWebViewClient(
     override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
         handler.cancel()
         val url = error.url ?: return
-        if (url != mainFrameUrl) return
+        if (!ShellLoad.certErrorIsThePage(url, mainFrameUrl, view.url)) return
         mainFrameFailed = true
         onMainFrameNotOk(url)
         val host = runCatching { Uri.parse(url).host }.getOrNull()

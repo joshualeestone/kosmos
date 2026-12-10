@@ -91,7 +91,11 @@ object NativeSignIn {
      * The screen to show next, the one line of error to show with it (null when there is none), and [company], a
      * company's own sign-in page to open now in a Custom Tab (start said the company requires it).
      */
-    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null, val forgetKey: Boolean = false)
+    data class Outcome(val screen: Screen, val error: String? = null, val company: String? = null, val forgetKey: Boolean = false,
+                       /** Seconds before a send may be tried again (a 429's retry_after_secs), and a line to say with it
+                        *  ("Sent again."): carried here so the screen showing when the answer lands sets them, not the
+                        *  one that asked (SignInFlight, iteration 3 review). */
+                       val cooldown: Int? = null, val notice: String? = null)
 
     /** SignInHttp's status for a request sent whose answer did not come in time (mirrored here, which is JVM-pure). */
     const val TIMED_OUT = -2

@@ -174,6 +174,12 @@ class ChatMarkdownTest {
         assertEquals("x.example", ChatMarkdown.linkHost("https://x.example/a/b"))
         assertEquals("mailto:a@b.example", ChatMarkdown.linkHost("mailto:a@b.example"))
         assertEquals("not a url", ChatMarkdown.linkHost("not a url"))
+        // An underscore in the host (java.net.URI reads no host there): still named by its host (iteration 3 review).
+        assertEquals("my_host.example.com", ChatMarkdown.linkHost("https://my_host.example.com/very/long/path"))
+        assertEquals("my_host.example.com", ChatMarkdown.linkHost("https://my_host.example.com:8443/x"))
+        assertEquals(true, io.kosmos.app.board.Chat.isWebLink("https://my_host.example.com/report"))
+        assertEquals(false, io.kosmos.app.board.Chat.isWebLink("ftp://my_host.example.com/report"))
+        assertEquals(false, io.kosmos.app.board.Chat.isWebLink("https:///nohost"))
         // Sixty links are sixty labels, numbered in order: none is dropped to fit an action limit.
         val many = (0 until 60).map { "https://x.example/$it" }
         val labels = ChatMarkdown.linkActionLabels(many)

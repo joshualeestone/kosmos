@@ -131,6 +131,16 @@ object ShellLoad {
         data object Reload : RetryAction
     }
 
+    /**
+     * Whether a certificate error (onReceivedSslError, which names no frame) is the page being loaded: its address is
+     * the main frame's that started ([started]), or the WebView's own address now ([viewUrl]: for a load the app asked
+     * for, the address it is going to, which covers an error that comes before onPageStarted, iteration 3 review).
+     * An error for a picture or a frame names another address and changes nothing. Reasoned from the WebView's
+     * documented getUrl, not measured on a device.
+     */
+    fun certErrorIsThePage(errorUrl: String, started: String?, viewUrl: String?): Boolean =
+        errorUrl == started || errorUrl == viewUrl
+
     fun retryAction(failed: String?, current: String?, home: String): RetryAction = when {
         failed != null -> RetryAction.Load(failed)
         current == null -> RetryAction.Load(home)

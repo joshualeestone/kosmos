@@ -17,7 +17,7 @@ build's `ChatFixtureActivity`, which draws `ChatScreen` over fixed rows (no Mac 
 These are fixtures. They show drawing, not a live Mac: see the plan's "Not device-verified" list. Each shot was taken only after the
 device reported `ChatFixtureActivity` in focus.
 
-## The keyboard (added after review, Liu Kang m8233)
+## The keyboard (added after review)
 
 Typing with the keyboard up, the same fixture full screen, on the read-only moto-g-play-2024 emulator:
 

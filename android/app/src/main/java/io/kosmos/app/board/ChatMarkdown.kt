@@ -206,7 +206,9 @@ object ChatMarkdown {
 
     /** The site a link opens, as the iPhone names it; the address itself when it has none. */
     fun linkHost(url: String): String =
-        (try { java.net.URI(url).host } catch (_: Exception) { null })?.takeIf { it.isNotEmpty() } ?: url
+        (try { java.net.URI(url).host } catch (_: Exception) { null })?.takeIf { it.isNotEmpty() }
+            ?: LinkPreview.hostOf(url)?.let { h -> if (h.startsWith("[")) h else h.substringBefore(':') }?.takeIf { it.isNotEmpty() }
+            ?: url
 
     /** "Open link to <host>", numbered when there are several ("Open link 2 to <host>"), as the iPhone names them: each
      *  link's words in the links sheet. */
