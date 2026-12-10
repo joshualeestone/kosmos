@@ -7427,7 +7427,7 @@ kosmos_command_list() {
   printf '  kosmos whats-new     what changed in each version, and which fixes need your agents restarted\n'
   printf '  kosmos connect       connect an outside service with its token\n\n'
   printf '  For how to use one: kosmos <command> --help (agents, accounts, msg, post, reply, reply-channel, heavy, inbox, react, claim, report,\n'
-  printf '  room, feedback, community, task, project, records, agent, connect and whats-new show their usage).\n'
+  printf '  room, feedback, community, task, project, records, agent, connect, language and whats-new show their usage).\n'
 }
 
 # kosmos#7886 item 1: exit 3 read as a failure to a script and invited the re-post a post's own words warn against.
