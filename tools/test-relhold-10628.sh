@@ -54,6 +54,10 @@ ok "CONTROL: the same check without the claim is held" 'printf "%s" "$o" | grep 
 printf '%s\n' 999999 > "$AF.lock"
 o=$(qh --announce "promote 9.9.9" 2>&1); rc=$?
 ok "a lock whose pid is gone is taken over (rc=$rc)" '[ "$rc" = 0 ] && [ ! -e "$AF.lock" ]'
+printf '%s\n' "$$" > "$AF.lock"
+o=$(QUEUED_HEAVY_ANNOUNCE_LOCK_TRIES=3 qh --announce "promote 9.9.9" 2>&1); rc=$?
+ok "a lock held by a live process refuses with exit 5 and is left alone (rc=$rc)" '[ "$rc" = 5 ] && [ "$(cat "$AF.lock")" = "$$" ] && printf "%s" "$o" | grep -q "held by a live process"'
+rm -f "$AF.lock"
 
 # 4. A second label is refused while the first is live (exit 6, names it); the same label extends it.
 o=$(qh --announce "cut 9.9.10" 2>&1); rc=$?
@@ -145,6 +149,9 @@ ok "the waiter is held while announced (it has a queue place, the command has no
 o=$(qh --where "held waiter" 2>&1); rc=$?
 ok "--where finds the held waiter as waiting with 0 ahead (rc=$rc)" '[ "$rc" = 0 ] && printf "%s" "$o" | grep -q "\"held waiter\": waiting, 0 ahead of it"'
 ok "--where names the live announcement" 'printf "%s" "$o" | grep -q "announced: \"promote wait\""'
+# Review 2: asked from inside the announced run (its label inherited), the position is still the waiter's real one.
+o=$(KOSMOS_ANNOUNCED_RUN="promote wait" qh --where "held waiter" 2>&1)
+ok "--where from inside the announced run still reports the waiter's own place" 'printf "%s" "$o" | grep -q "\"held waiter\": waiting, 0 ahead of it"'
 o=$(qh --where "no such run" 2>&1); rc=$?
 ok "--where with no live run of that label exits 1 (rc=$rc)" '[ "$rc" = 1 ] && printf "%s" "$o" | grep -q "no live run with that label"'
 qh --announce-end "promote wait" >/dev/null 2>&1

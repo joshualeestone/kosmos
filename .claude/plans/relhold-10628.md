@@ -15,9 +15,9 @@ Card: kosmos#10628 (from the 12-09 feedback, 0.8.55). Owner: Baron.
 
 ## The change (slice 1: the queue)
 
-1. **An announcement** in the marker dir, `release-announce`: four lines, label, the epoch it was made, the epoch it
-   expires, and the announcer's process-start (for the record). Written with tmp + mv.
-   - `queued-heavy.sh --announce "<label>" [--for <minutes>]`: writes it (default 180 min, cap 720). Refuses (exit 6)
+1. **An announcement** in the marker dir, `release-announce`: three lines, label, the epoch it was made, the epoch it
+   expires. Written under a no-clobber lock file (`release-announce.lock`), with tmp + mv for an extension.
+   - `queued-heavy.sh --announce "<label>" [--for <minutes>]`: writes it (default 90 min, under the queue's 6300 s wait bound; cap 720). Refuses (exit 6)
      while another LIVE announcement with a different label exists, naming it. Re-announcing the same label extends it.
    - `queued-heavy.sh --announce-end "<label>"`: removes it if the label matches (exit 1 if none or another label).
    - Expired is not live: readers ignore it, and the next `--announce` replaces it.
@@ -52,11 +52,19 @@ the announcement on exit. Until then a person or agent runs `--announce` at the 
 A new `tools/test-relhold-10628.sh` against a sandbox marker dir (KOSMOS_RUN_MARKER_DIR): announce, the hold refuses a
 plain process and passes one with the matching KOSMOS_ANNOUNCED_RUN, expiry ends it, a second label is refused,
 `--announce-end` with the wrong label is refused, `--where` prints waiting with a position and running. Registered
-with a `test:shell` line (memory: an unregistered shell test reds tools.every-test-runs). Run under bash and dash where
-the file is sh.
+with a `test:shell` line (memory: an unregistered shell test reds tools.every-test-runs). The test is bash only (the
+wrapper and lib are bash).
 
 ## Weakest premise
 
 That "the announced run" is best identified by an inherited env label. A process outside the promote's tree that
 sets the same KOSMOS_ANNOUNCED_RUN gets through. That is accepted: labels here are cooperative (as `--withdraw`), and
 the hold exists to save a manager a hand withdraw, not to defend against a colleague.
+
+## Review changes (challenge loop)
+
+- Iteration 1: the announced run has no waiter ahead of it (held waiters would otherwise hold it in turn); a run holding
+  the machine claim is not held; default 90 min; lock around --announce; --where needs a lib that knows announcements.
+- Iteration 2: --where unsets KOSMOS_ANNOUNCED_RUN (asked from inside the announced run, every waiter read 0 ahead);
+  the live-lock refusal (exit 5) is tested via QUEUED_HEAVY_ANNOUNCE_LOCK_TRIES; the stale-lock takeover race (two
+  announcers on one dead lock) is accepted and stated in the code: it needs a crashed announcer and costs one write.

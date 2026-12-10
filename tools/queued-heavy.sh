@@ -237,15 +237,18 @@ if [ "${1:-}" = --announce ] || [ "${1:-}" = --announce-end ]; then
   _qa_d="$(_qh_marker_dir_raw)"; _qa_f="$_qa_d/release-announce"; _qa_lk="$_qa_f.lock"
   mkdir -p "$_qa_d" 2>/dev/null
   # Review 1: the read, the check and the write happen under one lock, so two announcers cannot both see nothing live
-  # and both be told "announced". The lock is a no-clobber file holding the pid; one whose pid is gone is taken over.
-  _qa_got=""
-  for _qa_i in $(seq 1 100); do
+  # and both be told "announced". The lock is a no-clobber file holding the pid; one whose pid is gone is removed and
+  # taken. Not covered (review 2): two announcers that both find the SAME dead lock, where the slower one's remove can
+  # take the faster one's new lock; it needs a crashed announcer first, and then costs one lost write, not a wedge.
+  # QUEUED_HEAVY_ANNOUNCE_LOCK_TRIES (tenths of a second, default 100) is how long a live lock is waited for.
+  _qa_got=""; _qa_tries="${QUEUED_HEAVY_ANNOUNCE_LOCK_TRIES:-100}"; case "$_qa_tries" in ''|*[!0-9]*|0) _qa_tries=100 ;; esac
+  for _qa_i in $(seq 1 "$_qa_tries"); do
     if ( set -C; printf '%s\n' "$$" > "$_qa_lk" ) 2>/dev/null; then _qa_got=1; break; fi
     _qa_lp="$(sed -n 1p "$_qa_lk" 2>/dev/null)"
     case "$_qa_lp" in ''|*[!0-9]*) ;; *) kill -0 "$_qa_lp" 2>/dev/null || rm -f "$_qa_lk" 2>/dev/null ;; esac
     perl -e 'select(undef, undef, undef, 0.1)'
   done
-  [ -n "$_qa_got" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT changed: $_qa_lk stayed held for 10 s"; exit 5; }
+  [ -n "$_qa_got" ] || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') NOT changed: $_qa_lk stayed held by a live process"; exit 5; }
   trap 'rm -f "$_qa_lk" 2>/dev/null' EXIT
   _qa_now="$(date +%s)"; _qa_cur=""; _qa_exp=""
   if [ -f "$_qa_f" ]; then
@@ -272,6 +275,8 @@ fi
 # ahead of it) or running, plus a line naming a live announcement. Read only. Exit 0 one or more found, 1 none, 2 usage.
 if [ "${1:-}" = --where ]; then
   _qw="${2:-}"; { [ -n "$_qw" ] && [ "$#" = 2 ]; } || { echo "usage: queued-heavy.sh --where \"<label>\"" >&2; exit 2; }
+  # Review 2: asked from inside the announced run, the inherited label would make every waiter read "0 ahead".
+  unset KOSMOS_ANNOUNCED_RUN
   _qwd="$(_qh_marker_dir_raw)"; _qwn=0; _qwlib=""
   for _qwl in "${QUEUED_HEAVY_LIB:-$HOME/work/kosmos-bc-main-4610}/tools/lib/cut-guard.sh" "$(dirname "$0")/lib/cut-guard.sh"; do
     # Review 1: only a lib that knows announcements (kosmos#10628) also reads a waiter's class from its own marker; an
@@ -288,7 +293,8 @@ if [ "${1:-}" = --where ]; then
     _qwmt="$(perl -e 'my @s = stat shift; print $s[9] // ""' "$_qwf" 2>/dev/null)"; case "$_qwmt" in ''|*[!0-9]*) _qwmt="$_qwnow" ;; esac
     _qwage=$(( (_qwnow - _qwmt) / 60 ))
     if [ "$_qws" = waiting ]; then
-      _qwpos="its place could not be read${_qwlib:+}${_qwlib:-: no lib that knows kosmos#10628 was found}"
+      if [ -n "$_qwlib" ]; then _qwpos="its place could not be read (no queue marker)"
+      else _qwpos="its place could not be read (no lib that knows kosmos#10628 was found)"; fi
       _qwm="$_qwd/suitewait.$_qwp"
       if [ -n "$_qwlib" ] && [ -f "$_qwm" ] && read -r _qwts _qwmp 2>/dev/null < "$_qwm"; then
         _qwa="$(_kosmos_suite_waiters_ahead "$_qwts" "$_qwmp" | grep -c .)" || true
