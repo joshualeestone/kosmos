@@ -309,7 +309,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     val downloadScope = rememberCoroutineScope()
     val downloadLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val downloader = remember(downloadScope) {
-        BoardDownloader(context, downloadScope,
+        BoardDownloader(context, coordinatorHost, downloadScope,
             foreground = { downloadLifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) })
     }
     /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
@@ -459,7 +459,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
                             )
                             webChromeClient = chromeClient
                             val page = this
-                            setDownloadListener { url, _, disposition, mimetype, _ -> downloader.start(url, disposition, mimetype, page.url) }
+                            setDownloadListener { url, _, disposition, mimetype, length -> downloader.start(url, disposition, mimetype, length, page.url) }
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             BoardSessionScripts(this, coordinatorOrigin).apply(session)
                             textSizeScript = BoardTextSizeScript(

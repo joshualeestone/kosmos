@@ -1,5 +1,6 @@
 package io.kosmos.app.shell
 
+import io.kosmos.app.board.Agents
 import io.kosmos.app.board.ChatFiles
 import java.net.URI
 import java.net.URLDecoder
@@ -41,26 +42,44 @@ object BoardDownload {
     const val startedLine = "Downloading..."
     /** The line said when it could not be downloaded. */
     const val failedLine = "That file could not be downloaded."
+    /** The line said for a file the phone does not open here (ChatFiles.opensHere: a web page or markup file, an
+     *  installer or certificate, a type the phone does not know). */
+    const val notOnPhoneLine = "This kind of file can't be opened on the phone. Download it on the computer."
+    /** The line said for a file over the phone's cap (ChatFiles.maxFileBytes). */
+    const val tooBigLine = "This file is too big to open on the phone. Download it on the computer."
+
+    /**
+     * Why the phone does not take a download named [name] of [type] ([size] bytes when the answer said, else null;
+     * [lookup] is the phone's own MIME map), or
+     * null when it does: the chat's own rule for a file it hands to another app (ChatFiles.opensHere), so a board
+     * download is never handed over where a chat file would not be. Asked before the fetch, of the saved name.
+     */
+    fun refusal(name: String, type: String, size: Long?, lookup: ChatFiles.MimeLookup): String? {
+        if (size != null && size > ChatFiles.maxFileBytes) return tooBigLine
+        val a = ChatFiles.Attachment(id = "board-download", name = name, type = type, size = size, kind = "file", url = "")
+        return if (ChatFiles.opensHere(a, lookup)) null else notOnPhoneLine
+    }
 
     /** What a failed download says: the phone having no app for it is said as it is; any other failure is [failedLine]
      *  (the chat's own line asks for a tap on its card, which a board download has none of). */
     fun failedSaid(note: String?): String = if (note == ChatFiles.noAppLine) ChatFiles.noAppLine else failedLine
 
     /**
-     * The download at [url] as a [Target], or null when the app does not fetch it: not https, not on the same computer
-     * as the page the WebView shows ([pageUrl]), not one of the board's [routes], a `?check=1` look, or an address
-     * with user info. The page's download key (`bdl`, kosmos#8790) is dropped: the request carries the session itself,
+     * The download at [url] as a [Target], or null when the app does not fetch it: not https, the page the WebView
+     * shows ([pageUrl]) not on a computer (Agents.macOrigin: a host under the relay domain, never the coordinator
+     * [coordinatorHost]), the download not on that same computer, not one of the board's [routes], a `?check=1` look
+     * (however its value is spelled), or an address with user info. The page's download key (`bdl`, kosmos#8790) is dropped: the request carries the session itself,
      * and server.js never takes a key beside a session.
      */
-    fun target(url: String, pageUrl: String?): Target? {
+    fun target(url: String, pageUrl: String?, coordinatorHost: String): Target? {
         val u = parse(url) ?: return null
-        val page = pageUrl?.let(::parse) ?: return null
+        val mac = Agents.macOrigin(pageUrl, coordinatorHost)?.trimEnd('/') ?: return null
         val origin = originOf(u) ?: return null
-        if (originOf(page) != origin) return null
+        if (origin != mac) return null
         val path = u.rawPath ?: return null
         if (!ChatFiles.isBoardPath(path) || routes.none { it.matches(path) }) return null
         val params = (u.rawQuery ?: "").split('&').filter { it.isNotEmpty() }
-        if (params.any { it == "check=1" }) return null
+        if (params.any { it.substringBefore('=') == "check" && decode(it.substringAfter('=', "")) == "1" }) return null
         val kept = params.filterNot { it == "bdl" || it.startsWith("bdl=") }
         return Target(origin, path + if (kept.isEmpty()) "" else "?" + kept.joinToString("&"))
     }
@@ -77,7 +96,9 @@ object BoardDownload {
         Regex("""filename\s*=\s*"([^"]*)"""").find(d)?.groupValues?.get(1)?.let(::lastPart)
             ?.takeIf { it.isNotBlank() }?.let { return it }
         val u = parse(url)
-        val q = (u?.rawQuery ?: "").split('&').firstOrNull { it.startsWith("name=") }?.removePrefix("name=")?.let(::decode)
+        // The page writes this query as URLSearchParams does (a space as +), and encodeURIComponent writes a + as %2B,
+        // so a + here is a space.
+        val q = (u?.rawQuery ?: "").split('&').firstOrNull { it.startsWith("name=") }?.removePrefix("name=")?.let(::decodeQuery)
         q?.let(::lastPart)?.takeIf { it.isNotBlank() }?.let { return it }
         return u?.rawPath?.let { lastPart(decode(it)) }?.takeIf { it.isNotBlank() } ?: "download"
     }
@@ -90,6 +111,8 @@ object BoardDownload {
         val host = u.host?.lowercase(Locale.ROOT) ?: return null
         return "https://" + host + if (u.port == -1 || u.port == 443) "" else ":" + u.port
     }
+
+    private fun decodeQuery(s: String): String = try { URLDecoder.decode(s, "UTF-8") } catch (_: Exception) { s }
 
     /** Percent-decoding that leaves a literal '+' a plus (URLDecoder alone reads it as a space). */
     private fun decode(s: String): String = try { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") } catch (_: Exception) { s }

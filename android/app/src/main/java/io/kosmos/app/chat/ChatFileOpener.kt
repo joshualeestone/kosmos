@@ -107,7 +107,9 @@ object ChatFileStore {
      * copy of this same file is moved aside, not deleted, until the new one is in place, and put back if the move fails,
      * so a download that does not land never costs the copy already kept. The other kept files stay until this one
      * has been handed over ([forgetKeptBut], from the opener), so placing never clears a file the same opener has not
-     * yet handed over. (A file another opener placed is not protected; the app runs one chat, so one opener, at a time.)
+     * yet handed over. (A file another opener placed is not protected. There are two: the open chat's and a board download's
+     * (kosmos#10666), so a chat file opened while a board download is between placing and handing over can remove it before it is
+     * handed over.)
      */
     fun place(dir: File, id: String, name: String, staging: File): File {
         val folder = File(dir, id)

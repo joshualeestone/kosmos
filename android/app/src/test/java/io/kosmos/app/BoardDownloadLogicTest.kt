@@ -1,5 +1,6 @@
 package io.kosmos.app
 
+import io.kosmos.app.board.ChatFiles
 import io.kosmos.app.shell.BoardDownload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,11 +13,20 @@ import org.junit.Test
  */
 class BoardDownloadLogicTest {
 
-    private val page = "https://mac1.example.com/#/agent/ada"
-    private fun t(url: String, pageUrl: String? = page) = BoardDownload.target(url, pageUrl)
+    private val page = "https://studio.kosmosplus.com/#/agent/ada"
+    private val coordinator = "login.kosmosplus.com"
+    private fun t(url: String, pageUrl: String? = page) = BoardDownload.target(url, pageUrl, coordinator)
+
+    /** A fixed MIME map, as the phone's would answer for these. */
+    private val mime = object : ChatFiles.MimeLookup {
+        private val types = mapOf("pdf" to "application/pdf", "html" to "text/html", "apk" to "application/vnd.android.package-archive",
+            "png" to "image/png", "zip" to "application/zip")
+        override fun typeFor(ext: String): String? = types[ext.lowercase()]
+        override fun extFor(type: String): String? = types.entries.firstOrNull { it.value == type }?.key
+    }
 
     @Test fun eachBoardRouteOnThePagesComputerIsFetched() {
-        val m = "https://mac1.example.com"
+        val m = "https://studio.kosmosplus.com"
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/files/download?name=notes%2Fa.pdf"),
             t("$m/api/agent/ada/files/download?name=notes%2Fa.pdf"))
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/files/download-folder?dir=notes"), t("$m/api/agent/ada/files/download-folder?dir=notes"))
@@ -28,51 +38,68 @@ class BoardDownloadLogicTest {
     }
 
     @Test fun anotherComputerOrSiteIsNot() {
-        val ok = "https://mac1.example.com/api/agent/ada/export"
-        assertEquals("control", BoardDownload.Target("https://mac1.example.com", "/api/agent/ada/export"), t(ok))
-        assertNull("another host", t("https://mac2.example.com/api/agent/ada/export"))
-        assertNull("another port", t("https://mac1.example.com:8443/api/agent/ada/export"))
+        val ok = "https://studio.kosmosplus.com/api/agent/ada/export"
+        assertEquals("control", BoardDownload.Target("https://studio.kosmosplus.com", "/api/agent/ada/export"), t(ok))
+        assertNull("another host", t("https://other.kosmosplus.com/api/agent/ada/export"))
+        assertNull("another port", t("https://studio.kosmosplus.com:8443/api/agent/ada/export"))
         assertNull("no page", t(ok, pageUrl = null))
-        assertNull("page on another host", t(ok, pageUrl = "https://other.example.com/"))
+        assertNull("page on another computer", t(ok, pageUrl = "https://other.kosmosplus.com/"))
+        assertNull("page on the coordinator", t("https://login.kosmosplus.com/api/agent/ada/export", pageUrl = "https://login.kosmosplus.com/"))
+        assertNull("page outside the relay domain", t("https://studio.example.com/api/agent/ada/export", pageUrl = "https://studio.example.com/"))
         // Case and the default port do not make another computer.
-        assertEquals(BoardDownload.Target("https://mac1.example.com", "/api/agent/ada/export"),
-            t("https://MAC1.example.com:443/api/agent/ada/export"))
+        assertEquals(BoardDownload.Target("https://studio.kosmosplus.com", "/api/agent/ada/export"),
+            t("https://STUDIO.kosmosplus.com:443/api/agent/ada/export"))
     }
 
     @Test fun onlyHttpsAndNoUserInfo() {
-        assertNull("http", t("http://mac1.example.com/api/agent/ada/export", pageUrl = "http://mac1.example.com/"))
-        assertNull("blob", t("blob:https://mac1.example.com/0f2c"))
+        assertNull("http download", t("http://studio.kosmosplus.com/api/agent/ada/export"))
+        assertNull("http page", t("https://studio.kosmosplus.com/api/agent/ada/export", pageUrl = "http://studio.kosmosplus.com/"))
+        assertNull("blob", t("blob:https://studio.kosmosplus.com/0f2c"))
         assertNull("data", t("data:text/plain;base64,aGk="))
-        assertNull("user info", t("https://x@mac1.example.com/api/agent/ada/export"))
+        assertNull("user info", t("https://x@studio.kosmosplus.com/api/agent/ada/export"))
     }
 
     @Test fun onlyTheBoardsDownloadRoutes() {
-        val m = "https://mac1.example.com"
+        val m = "https://studio.kosmosplus.com"
         assertNull("a page route", t("$m/api/status"))
         assertNull("a route with more after it", t("$m/api/agent/ada/files/download/x"))
         assertNull("an attachment id of the wrong length", t("$m/api/attachment/0123"))
         assertNull("dot segments", t("$m/api/agent/../files/download"))
         assertNull("a check=1 look", t("$m/api/agent/ada/files/download?check=1&name=a"))
+        assertNull("check=1 spelled %31", t("$m/api/agent/ada/files/download?check=%31&name=a"))
         assertEquals("check=10 is not a look", BoardDownload.Target(m, "/api/agent/ada/files/download?check=10&name=a"),
             t("$m/api/agent/ada/files/download?check=10&name=a"))
     }
 
     @Test fun theDownloadKeyIsDropped() {
-        val m = "https://mac1.example.com"
+        val m = "https://studio.kosmosplus.com"
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/files/download?name=a"), t("$m/api/agent/ada/files/download?name=a&bdl=" + "a".repeat(64)))
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/export"), t("$m/api/agent/ada/export?bdl=" + "b".repeat(64)))
         assertEquals("bdlx is not the key", BoardDownload.Target(m, "/api/agent/ada/export?bdlx=1"), t("$m/api/agent/ada/export?bdlx=1"))
     }
 
     @Test fun theNameComesFromTheAnswerThenTheLink() {
-        val u = "https://mac1.example.com/api/agent/ada/files/download?name=notes%2Fplan+v2.pdf"
+        val u = "https://studio.kosmosplus.com/api/agent/ada/files/download?name=notes%2Fplan+v2%2B.pdf"
         assertEquals("filename* first", "Q3 report.pdf", BoardDownload.name(u, "attachment; filename*=UTF-8''Q3%20report.pdf"))
         assertEquals("then filename", "a.zip", BoardDownload.name(u, "attachment; filename=\"a.zip\""))
         assertEquals("both: filename* wins", "b c.txt", BoardDownload.name(u, "attachment; filename=\"b_c.txt\"; filename*=UTF-8''b%20c.txt"))
-        assertEquals("no disposition: the link's name, last part, + kept", "plan+v2.pdf", BoardDownload.name(u, null))
+        assertEquals("no disposition: the link's name, last part; + is a space, %2B a plus", "plan v2+.pdf", BoardDownload.name(u, null))
+        assertEquals("filename* keeps a literal +", "a+b.pdf", BoardDownload.name(u, "attachment; filename*=UTF-8''a+b.pdf"))
         assertEquals("a path in the disposition: last part", "x.txt", BoardDownload.name(u, "attachment; filename*=UTF-8''a%2F..%2Fx.txt"))
-        assertEquals("no name anywhere: the address", "export", BoardDownload.name("https://mac1.example.com/api/agent/ada/export", ""))
+        assertEquals("no name anywhere: the address", "export", BoardDownload.name("https://studio.kosmosplus.com/api/agent/ada/export", ""))
         assertEquals("nothing at all", "download", BoardDownload.name("not a url", null))
+    }
+
+    @Test fun theChatsRuleForWhatIsHandedOver() {
+        assertNull("a PDF", BoardDownload.refusal("q3.pdf", "application/octet-stream", 1000, mime))
+        assertNull("a picture, no length", BoardDownload.refusal("a.png", "image/png", null, mime))
+        assertEquals("a web page, though the server says octet-stream", BoardDownload.notOnPhoneLine,
+            BoardDownload.refusal("page.html", "application/octet-stream", 1000, mime))
+        assertEquals("markup by type", BoardDownload.notOnPhoneLine, BoardDownload.refusal("x.pdf", "text/html", 1000, mime))
+        assertEquals("an app package", BoardDownload.notOnPhoneLine, BoardDownload.refusal("tool.apk", "application/octet-stream", 1000, mime))
+        assertEquals("a type the phone does not know", BoardDownload.notOnPhoneLine, BoardDownload.refusal("data.qqq", "application/octet-stream", 1000, mime))
+        assertEquals("over the cap", BoardDownload.tooBigLine, BoardDownload.refusal("big.zip", "application/zip", ChatFiles.maxFileBytes + 1, mime))
+        assertNull("at the cap", BoardDownload.refusal("big.zip", "application/zip", ChatFiles.maxFileBytes, mime))
     }
 
     @Test fun aFailureSaysNoAppOnlyWhenThatIsWhy() {
