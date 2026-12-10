@@ -11069,7 +11069,8 @@ const server = http.createServer(async (req, res) => {
     if (/[?&]macnotice=[a-z]{2,10}(&|$)/.test(req.url || '') && fromBoardPageOwnFetch(req) && typeof body === 'string') {
       const end = body.trimEnd();
       if (end.trimStart().startsWith('{') && end.endsWith('}') && end.slice(1, -1).trim() !== '') {
-        try { body = end.slice(0, -1) + ',"macNotices":' + JSON.stringify(phonenotify.macNotices()) + '}'; } catch { /* the poll as before */ }
+        // kosmos#10618 slice 2: and whether "When an agent answers me" is on, so the page's own message notice follows it.
+        try { body = end.slice(0, -1) + ',"macNotices":' + JSON.stringify(phonenotify.macNotices()) + ',"macReplied":' + (phonenotify.macRepliedOn() ? 'true' : 'false') + '}'; } catch { /* the poll as before */ }
       }
     }
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

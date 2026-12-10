@@ -141,7 +141,7 @@ test('#10611: a project post is "open" only while that project\'s room is the on
 });
 
 test('#10611: the poll hands the board\'s list to macNoticeTell', () => {
-  assert.match(SCRIPT, /try \{ macNoticeTell\(data\.agents, data\.macNotices\); \}/);
+  assert.match(SCRIPT, /try \{ macNoticeTell\(data\.agents, data\.macNotices, data\.macReplied\); \}/);
 });
 
 /* The click. A real card from the fleet (fixture discipline), whose session the agent target names. */
@@ -256,8 +256,9 @@ test('#10611: Settings says the switch covers project posts and needs-you too, a
   assert.match(label[1], /project/);
   assert.match(PAGE, /Clicking one opens that conversation or project here/);
   assert.doesNotMatch(PAGE, /Each rings once/, 'no promise the sound rule cannot keep');
-  // The new kinds come only with the phone's notices (they are the board's phone pushes), and the hint says so.
-  assert.match(PAGE, /while your phone gets notifications from Kosmos, for the project posts, needs-you items and ready work/);
+  // kosmos#10618 slice 2: the kinds follow the switches under What Kosmos notifies you about, not the phone, and the hint says so.
+  assert.match(PAGE, /Kosmos shows a notification for each kind you turn on below, under What Kosmos notifies you about/);
+  assert.doesNotMatch(PAGE, /while your phone gets notifications from Kosmos/);
 });
 
 test('#10611: the app accepts these kinds and words them as the phone does', () => {

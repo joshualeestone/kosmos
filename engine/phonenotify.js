@@ -795,11 +795,22 @@ const MAC_LIST_MS = 10 * 60 * 1000;
 const MAC_LIST_MAX = 50;
 let macList = [];
 const shortStr = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
-function macListAdd(event) {
+/* kosmos#10618 slice 2: the Mac's own cooldown, as the phone's (route.cls, route.ms), now that the Mac's list no longer
+   waits for the phone's: a busy room still rings the Mac at most once per room in that window. */
+const macLastSent = new Map();
+function macListAdd(event, route) {
   try {
     if (!event || !MAC_LIST_KINDS.has(event.kind)) return;
     const id = shortStr(event.id, 200);
     if (!id) return;
+    if (route && route.cls) {
+      const ckey = route.cls + ':' + route.key;
+      const now = clock();
+      const last = macLastSent.get(ckey);
+      if (last !== undefined && last <= now && now - last < route.ms) return;
+      if (macLastSent.size > 500) { for (const [k, t] of macLastSent) if (now - t >= COOLDOWN_PRUNE_MS) macLastSent.delete(k); }
+      macLastSent.set(ckey, now);
+    }
     macList.push({ id, kind: event.kind, agent: shortStr(event.agent, 80), session: shortStr(event.session, 190),
       projectId: shortStr(event.projectId || event.levelProjectId, 190), at: clock() });
     if (macList.length > MAC_LIST_MAX) macList = macList.slice(-MAC_LIST_MAX);
@@ -811,7 +822,10 @@ function macNotices() {
   macList = macList.filter((n) => n.at <= t && t - n.at < MAC_LIST_MS);
   return macList.map((n) => ({ ...n }));
 }
-function resetMacListForTests() { macList = []; }
+function resetMacListForTests() { macList = []; macLastSent.clear(); }
+/** kosmos#10618 slice 2: whether "When an agent answers me" is on, for the Mac app's own message notice (the page skips it
+    when off). A read that fails reads as on, the switch's default. */
+function macRepliedOn() { try { return readState().kinds.replied !== false; } catch { return true; } }
 
 /** A Mac showed this agent's message (or has it in front): the replied pushes waiting for it are not sent. Returns how
     many were held back. Never throws. */
@@ -841,10 +855,15 @@ function happened(event) {
     const route = routeFor(event);
     if (!route) return false;
     if (!levelAllows(event, route)) return false;   // #7210, before the cooldown so a muted event spends no window
-    if (!sender && process.env.NODE_TEST_CONTEXT) return false;
     const s = readState();
-    if (!s.on || !s.token || !s.notifyId) return false;
     if (!s.kinds[route.sw]) return false;   // #6254: this kind's sub-switch is off
+    /* kosmos#10618 slice 2 (Josh 12-09: one place for every notification choice): the kind switches are Kosmos's own
+       choices, for this computer and the phone alike, so the Mac app's list is filled here, past the kind, its project's
+       level and its switch, and before the gates that are about the phone (on, signed in, Kosmos+ live, its cooldown).
+       Before this the Mac showed a project post only while the phone was getting notifications. */
+    macListAdd(event, route);
+    if (!sender && process.env.NODE_TEST_CONTEXT) return false;
+    if (!s.on || !s.token || !s.notifyId) return false;
     if (!plusLive()) return false;   // #6488: signed in is not enough; Kosmos+ switched off here sends nothing
     if (route.cls) {
       const ckey = route.cls + ':' + route.key;
@@ -856,7 +875,6 @@ function happened(event) {
       }
       lastSent.set(ckey, now);
     }
-    macListAdd(event);   // kosmos#10611: past the gates above (kind, route, mutes, phone state, switches, cooldown)
     // The send, now or (kosmos#9827 slice 2) after a Mac in use has had its chance to show the message. `s` is the state
     // read at send time.
     const go = (s) => {
@@ -988,4 +1006,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, macInUse, macShown, macNoticeSaid, macNotices, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };

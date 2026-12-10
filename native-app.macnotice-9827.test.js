@@ -162,7 +162,7 @@ test('#9827: a Don\'t Allow keeps the Dock badge; permission is asked once', () 
 /* The poll's own order: the notice reads the counts before paintTalk zeroes the open conversation's. */
 function orderOk(script) {
   const tick = page.lift(script, 'tick');
-  const call = tick.indexOf('macNoticeTell(data.agents, data.macNotices)');
+  const call = tick.indexOf('macNoticeTell(data.agents, data.macNotices, data.macReplied)');
   const paint = tick.indexOf('paintTalk(CURRENT.sessionName');
   const store = tick.indexOf('LAST = data.agents;');
   return call > -1 && paint > -1 && store > -1 && store < call && call < paint;
@@ -171,7 +171,7 @@ function orderOk(script) {
 test('#9827: the poll tells the app BEFORE paintTalk zeroes the open conversation\'s count', () => {
   assert.ok(orderOk(SCRIPT), 'macNoticeTell must run after LAST = data.agents and before paintTalk');
   // CONTROL: the call moved after paintTalk (where it first was) must fail this check.
-  const line = SCRIPT.match(/^ *if \(!\(tick\.answeredSeq > pollSeq\)\) \{ try \{ macNoticeTell\(data\.agents, data\.macNotices\);[^\n]*\n/m);
+  const line = SCRIPT.match(/^ *if \(!\(tick\.answeredSeq > pollSeq\)\) \{ try \{ macNoticeTell\(data\.agents, data\.macNotices, data\.macReplied\);[^\n]*\n/m);
   assert.ok(line, 'the call line is where this test looks for it');
   const moved = SCRIPT.replace(line[0], '').replace(/(\n *paintTalk\(CURRENT\.sessionName[^\n]*\n)/, '$1' + line[0]);
   assert.notEqual(moved, SCRIPT, 'the control copy changed nothing');
@@ -268,7 +268,7 @@ test('#9827: the app holds a click made while the page loads and opens it when t
   assert.match(fin, /if ProcessInfo\.processInfo\.systemUptime - p\.at < 60 \{\s*openFromNotice\(session: p\.session, origin: p\.origin, pageJustLoaded: true\)/);
   assert.doesNotMatch(fin.slice(0, fin.indexOf('openFromNotice(')), /pendingNoticeOpen = nil/,
     'didFinish must not drop the held click before asking: a first page that is not the one that asked keeps it');
-  const t = SCRIPT.indexOf('try { macNoticeTell(data.agents, data.macNotices); }');
+  const t = SCRIPT.indexOf('try { macNoticeTell(data.agents, data.macNotices, data.macReplied); }');
   assert.match(SCRIPT.slice(t, t + 300), /if \(MAC_NOTICE\.pendingOpen\) setTimeout\(\(\) => \{ try \{ macNoticeOpenPending\(\); \} catch \{\} \}, 0\);/);
 });
 
@@ -339,11 +339,31 @@ test('#9827 review 12: an agent missing from one poll keeps its count, so its re
 });
 
 test('#9827 review 12: only the newest poll answer tells the app (an older one answering late is skipped)', () => {
-  const at = SCRIPT.indexOf('macNoticeTell(data.agents, data.macNotices)');
+  const at = SCRIPT.indexOf('macNoticeTell(data.agents, data.macNotices, data.macReplied)');
   assert.ok(at > 0);
   const line = SCRIPT.slice(SCRIPT.lastIndexOf('\n', at), SCRIPT.indexOf('\n', at));
   assert.match(line, /if \(!\(tick\.answeredSeq > pollSeq\)\)/, 'the call is gated on this being the newest answer');
   // And answeredSeq is set before it, from this poll, so the newest answer passes its own gate.
   const set = SCRIPT.lastIndexOf('if (!(tick.answeredSeq > pollSeq)) tick.answeredSeq = pollSeq;', at);
   assert.ok(set > 0 && at - set < 2000, 'answeredSeq is recorded just before the call');
+});
+
+/* kosmos#10618 slice 2: "When an agent answers me" switched off (the board's poll says macReplied: false), the page sends
+   no message notice, and still marks the messages seen, so switching it back on does not ring for them. An older board
+   (nothing said) is on. */
+test('#10618 slice 2: with "When an agent answers me" off no message notice is sent, and the messages are still seen', () => {
+  const run = (seen, agents, replied) => {
+    const sent = [];
+    const window = { webkit: { messageHandlers: { kosmosNotify: { postMessage: (m) => sent.push(m) } } } };
+    const state = { seen };
+    new Function(...TELL_ARGS, page.liftAll(SCRIPT, TELL_FNS) + '\nreturn macNoticeTell;')(window, bo, state, OPEN_TAB, docWith(true), () => true, () => false)(agents, [], replied);
+    return { sent, state };
+  };
+  const start = rises(null, cards(0, 0)).next;
+  const off = run(start, cards(1, 2), false);
+  assert.deepEqual(off.sent, [], 'a message notice went with the switch off');
+  const back = run(off.state.seen, cards(1, 2), true);
+  assert.deepEqual(back.sent, [], 'switched back on, it rang for messages that came while it was off');
+  assert.equal(run(start, cards(1, 2), true).sent.length, 2, 'CONTROL: on, the same messages are told');
+  assert.equal(run(start, cards(1, 2), undefined).sent.length, 2, 'CONTROL: an older board that says nothing is on');
 });

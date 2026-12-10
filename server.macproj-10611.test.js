@@ -101,13 +101,35 @@ test('#10611: a direct message is not listed (the page sees it by its unread cou
   assert.deepEqual((await poll()).macNotices, []);
 });
 
-test('#10611: what the phone\'s rule refuses is not listed: a plain room post (room switch off by default), the phone switch off', async () => {
+test('#10611: what the kind switches refuse is not listed: a plain room post (room switch off by default)', async () => {
   posted(false);
   assert.equal(sent.length, 0, 'CONTROL: the phone was not sent the plain room post');
   assert.deepEqual((await poll()).macNotices, []);
+});
+
+/* kosmos#10618 slice 2: the kind switches decide the Mac's notices, not the phone's state. Phone notifications off, or
+   Kosmos+ switched off here, the Mac is still told; that kind's own switch off, it is not. The poll says whether "When an
+   agent answers me" is on, for the page's own message notice. */
+test('#10618 slice 2: the Mac is listed by the kind switches: phone off or Kosmos+ off still listed, the kind off not', async () => {
   phoneOn(false);
-  assert.equal(needsYou(), false, 'CONTROL: with the phone switch off nothing is sent');
-  assert.deepEqual((await poll()).macNotices, []);
+  assert.equal(needsYou(), false, 'CONTROL: with the phone switch off the phone is sent nothing');
+  assert.deepEqual((await poll()).macNotices.map((x) => x.kind), ['needs_you'], 'the Mac was not told with the phone off');
+  phonenotify.resetMacListForTests();
+  phoneOn(true);
+  const remoteFile = require('./engine/remote').FILE;
+  fs.writeFileSync(remoteFile, JSON.stringify({ on: false }));
+  try {
+    assert.equal(needsYou(), false, 'CONTROL: with Kosmos+ off here the phone is sent nothing');
+    assert.deepEqual((await poll()).macNotices.map((x) => x.kind), ['needs_you'], 'the Mac was not told with Kosmos+ off');
+  } finally { fs.writeFileSync(remoteFile, JSON.stringify({ on: true })); }
+  phonenotify.resetMacListForTests();
+  fs.writeFileSync(NOTIFY, JSON.stringify({ on: true, notifyId: 'n1', token: 'knt1_proj10611tok0', kinds: { needsYou: false, replied: false } }));
+  assert.equal(needsYou(), false, 'the phone was sent a kind switched off');
+  const p = await poll();
+  assert.deepEqual(p.macNotices, [], 'the Mac was told a kind switched off');
+  assert.equal(p.macReplied, false, 'the poll did not say "When an agent answers me" is off');
+  phoneOn(true);
+  assert.equal((await poll()).macReplied, true, 'CONTROL: with the switch at its default the poll says on');
 });
 
 test('#10611: a muted project\'s post, and a repeat inside the cooldown, are not listed', async () => {
