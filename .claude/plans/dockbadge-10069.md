@@ -20,3 +20,15 @@ Weakest premise: that one line per change is enough. A badge that flickers would
 every 10 s at most, so at worst 360 short lines an hour, in a log macOS keeps for days.
 
 ## Iterations
+
+#### Iteration 1
+Blind review (opus): two [SHOULD-FIX], both taken. (1) After three failed reads the log said "no number (nothing
+waiting...)" while the line naming the failure went only to the test log: the failing and recovered read lines (fixed
+words and an HTTP code) now go through logToSystem. (2) Connect mode cleared the Dock in showBadge's guard and in
+switchToConnect without a line, leaving "shows N" as the last word over an empty Dock: both now go through a new
+noteBadgeState, which is the one place a state is logged once per change; a test counts that every
+`NSApp.dockTile.badgeLabel = nil` has its note (shown to fail with one removed). [NIT] wording "badges are off for Kosmos
+in System Settings" for allowed == false: kept, that is the switch to turn back on whatever set it. [NIT] volume: the
+helper's comment says what bounds it. applog-5481 pins 16 callers, each new one exactly; computer-mode-4356's guard pin
+allows the note. swiftc build 0 errors, badge selftest 24 rows all good; the 55 files reading main.swift 681 tests,
+664 pass, 0 fail, 17 skipped.
