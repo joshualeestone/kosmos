@@ -73,6 +73,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
       if (require('./projects').isSwarmOff(p, session)) continue;
       // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.
       if (require('./checkdates').waitsForADate(t, session, now)) { if (seen) (seen.waiting = seen.waiting || []).push(p.id + '#' + t.number); continue; }
+      let postOf;   // kosmos#10696: the room post that may have been the due run, looked up at most once per task
       for (const x of prog.parts) {
         if (x.who !== session || x.closedAt) continue;
         /* When the part came to this agent: moved to it, or created on it (a part added with a who,
@@ -95,8 +96,9 @@ function openParts(session, projects, now = Date.now(), seen = null) {
             due = { dueWords: tr.whenWords(at), ...(at > slot ? { dueEarlier: true } : {}), ...(by !== null ? { byWords: tr.whenWords(by) } : {}) };
             /* kosmos#10696 review 7: with the Prompter on this is the holder's due line, so it asks about a holder's room
                post in the run's window too, as engine/repeatdue.js does with the Prompter off. */
-            const post = tr.runPostFor(t, p.id, at, tr.roomPostsOf(p.id), Date.now());
-            if (post) due.runPost = { id: post.id, words: tr.runPostWords(post, Date.now(), undefined, session) };
+            // Review 8: once per task (not per part), and against the caller's clock.
+            if (postOf === undefined) postOf = tr.runPostFor(t, p.id, at, tr.roomPostsOf(p.id), now) || null;
+            if (postOf) due.runPost = { id: postOf.id, words: tr.runPostWords(postOf, now, undefined, session) };
           }
         }
         /* #6421 (10-17 feedback: a delivered parent whose subtasks were built, not closed, was nudged with no reason): the
