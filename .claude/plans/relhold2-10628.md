@@ -17,7 +17,8 @@ In `tools/promote-run.sh`, only when the gates are about to run (not on a rerun 
    renewal) says this script made the announcement. A later run treats a live "promote <X>" as its own LEFTOVER only
    when the marker was renewed under 50 min ago and neither pid is alive: it ends it (same version: takes it over and
    ends it after its gates; another version: ends it first and announces again once). A marker with a live pid means
-   that run still owns its hold, and it is never ended by another. A stale marker is dropped.
+   that run still owns its hold: it is never ended by another, and a second promote of the same version stops before
+   its gates. A stale marker of the same version is dropped.
 4. Exit 6 (another label live, not a leftover of ours): go on only if this run carries that label in
    `KOSMOS_ANNOUNCED_RUN`; otherwise stop before the gates. The same label announced by hand (no marker) is used and
    left for its owner to end. Any other failure: one line saying the queue is NOT held, and the gates run anyway.
@@ -76,3 +77,8 @@ hand left to its owner; a failed announce and a failed end. Mutants for each rul
   once while it sleeps but lets a renewal in progress finish, so nothing is renewed after the end. Added from
   Splinter's 22:16 report: queued-heavy.sh refuses an unknown --option as the first argument (exit 2) instead of
   queuing it as "<what>" and running the next argument.
+- Iteration 7: a second promote of the same version while one runs stops before the gates (it would have run its
+  gates beside the first's, and whichever ended first ended the hold under the other). The pass-on traps go in
+  before the gates start; the EXIT trap ignores further INT/TERM/HUP while it ends the hold; the empty perl array is
+  bash 3.2 safe under set -u; a failed exec exits 127 (REFUSED, not HELD). Stated, not changed: promote-channel.sh
+  traps no TERM, so a passed-on TERM can leave its foreground gate running after the hold ends.

@@ -344,7 +344,7 @@ bash "$HERE/queued-heavy.sh" --announce-end "promote 9.9.8" >/dev/null 2>&1; rm 
 perl -e 'select(undef, undef, undef, 60)' & alive=$!
 newsite ann-alive-same; export STUB_MODE=hold
 bash "$HERE/queued-heavy.sh" --announce "promote $V" >/dev/null 2>&1; echo "$(date +%s) $alive" > "$MK/announced-$V"; go
-[ "$rc" = 20 ] && has "$out" "another run of this script for $V is still running" && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && pass "announce: a live run's same-version hold is left to it" || bad "announce alive same: rc $rc: $out"
+[ "$rc" = 22 ] && has "$last" "another run of promote-run.sh for $V is still running" && [ ! -s "$STUB_ANN" ] && [ "$(sed -n 1p "$AFILE" 2>/dev/null)" = "promote $V" ] && pass "announce: a second promote of $V while one runs stops before the gates; the hold is left to the first" || bad "announce alive same: rc $rc: $out"
 bash "$HERE/queued-heavy.sh" --announce-end "promote $V" >/dev/null 2>&1; rm -f "$MK/announced-$V"
 newsite ann-alive-other; export STUB_MODE=pass
 bash "$HERE/queued-heavy.sh" --announce "promote 9.9.8" >/dev/null 2>&1; echo "$(date +%s) $alive" > "$MK/announced-9.9.8"; go
@@ -378,7 +378,7 @@ kp=$!
 for i in $(seq 1 60); do [ -s "$STUB_ANN.pid" ] && break; sleep 0.5; done
 { kill -KILL "$kp"; wait "$kp"; } 2>/dev/null
 newsite ann-orphan2; export STUB_MODE=hold; go
-[ "$rc" = 20 ] && has "$out" "another run of this script for $V is still running" && [ -e "$AFILE" ] && pass "announce: gates orphaned by a kill -9 of the wrapper keep their hold" || bad "announce orphan: rc $rc, file $( [ -e "$AFILE" ] && echo live || echo gone): $out"
+[ "$rc" = 22 ] && has "$last" "another run of promote-run.sh for $V is still running" && [ -e "$AFILE" ] && pass "announce: gates orphaned by a kill -9 of the wrapper keep their hold" || bad "announce orphan: rc $rc, file $( [ -e "$AFILE" ] && echo live || echo gone): $out"
 { kill -TERM "$(cat "$STUB_ANN.pid")"; } 2>/dev/null; rm -f "$STUB_ANN.pid"
 for i in $(seq 1 20); do [ "$(sed -n 1p "$HOME/.cache/kosmos-promote-run/announced-$V" | cut -d' ' -f3)" != "" ] && ! kill -0 "$(cut -d' ' -f3 "$HOME/.cache/kosmos-promote-run/announced-$V")" 2>/dev/null && break; sleep 0.5; done
 newsite ann-orphan3; export STUB_MODE=hold; go

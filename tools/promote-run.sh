@@ -93,7 +93,10 @@ verdict() { VERDICT=1; echo "$1"; }
 # kosmos#10628: while the gates run, this machine's queue holds ordinary runs behind "promote <V>" (queued-heavy.sh
 # --announce). Ended when the gates return, and from the EXIT trap on any other way out; at most once. In the trap
 # its lines go to stderr, so a verdict already printed stays the last line on stdout. An INT, TERM or HUP while the gates
-# run is passed on to them and waited for, so the hold ends only after they stop (review 6).
+# run is passed on to promote-channel.sh and waited for (review 6). Not covered (review 7): promote-channel.sh traps no
+# TERM or HUP, so a passed-on TERM ends it at once while a gate it runs in the foreground may run on; the hold then ends
+# under that gate (the agent-spawn gate still holds the machine claim; the others do not). A terminal Ctrl-C reaches
+# the whole process group, gates included.
 # One that an announcement made by hand under the same label already held is extended and left for its owner to end.
 QUEUE="${KOSMOS_PROMOTE_RUN_QUEUE:-$HERE/queued-heavy.sh}"; ANN="promote $V"; ANNOUNCED=0
 # Review 2-5: a file per version that says THIS wrapper made that announcement ("<epoch> <wrapper pid> [<gates pid>]"),
@@ -107,7 +110,7 @@ MDIR="$HOME/.cache/kosmos-promote-run"; OWNMARK="$MDIR/announced-$V"; GPID=""; R
 mark_state() {   # $1 = a marker file; prints leftover | running | stale
   local t p g; { read -r t p g < "$1"; } 2>/dev/null || { echo stale; return; }
   case "$t" in ''|*[!0-9]*) echo stale; return ;; esac
-  [ $(( $(date +%s) - t )) -lt 3000 ] || { echo stale; return; }
+  [ $(( $(date +%s) - t )) -lt 3000 ] || { echo stale; return; }   # 3000 s = queued-heavy.sh's default --for (50 min)
   for x in ${p:-} ${g:-}; do
     case "$x" in *[!0-9]*) continue ;; esac
     [ "$x" != "$$" ] && kill -0 "$x" 2>/dev/null && { echo running; return; }
@@ -131,7 +134,7 @@ end_announce() {
     *) printf '%s\n' "$out"; echo "promote-run: could not end the queue announcement \"$ANN\" (it expires on its own; the next promote run ends it); end it with tools/queued-heavy.sh --announce-end \"$ANN\"" ;;
   esac
 }
-trap '_rc=$?; end_announce >&2; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
+trap '_rc=$?; trap "" INT TERM HUP; end_announce >&2; [ "$VERDICT" = 1 ] || { echo "PROMOTE-UNFINISHED $V: the run ended without a verdict (exit $_rc); read the output above and the site checkout before running it again"; exit 23; }' EXIT
 stop()  { verdict "PROMOTE-STOPPED $V: $(one_line "$*")"; exit 22; }
 sha_of() { shasum -a 256 | awk '{print $1}'; }
 ptr_field() { local x; x="$(sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p")"; printf "%s" "${x%%$'\n'*}"; }   # first match; no early reader under pipefail (#8195)
@@ -235,7 +238,7 @@ else
         *"(extended)"*)
           case "$(mark_state "$OWNMARK")" in
             leftover) ANNOUNCED=1; echo "promote-run: \"$ANN\" was left by an earlier run of this script; this run ends it" ;;
-            running) echo "promote-run: another run of this script for $V is still running and holds \"$ANN\"; it is left for that run to end" ;;
+            running) stop "another run of promote-run.sh for $V is still running on this machine and holds \"$ANN\" (its pids are in $OWNMARK). Two promotes of one version at once would end the hold under each other: let that one finish, or stop it, and run this again" ;;
             *) rm -f "$OWNMARK" 2>/dev/null; echo "promote-run: \"$ANN\" was already announced here; it is left for whoever announced it to end" ;;
           esac ;;
         *) ANNOUNCED=1 ;;
@@ -257,11 +260,13 @@ else
   # must not be ended under it). A non-interactive bash starts a background job with INT and QUIT ignored, which
   # promote-channel.sh could then not trap (its Ctrl-C handling): perl puts them back to default before the exec.
   # INT, TERM and HUP to this wrapper are passed on to it and waited for.
-  _restore=(); command -v perl >/dev/null 2>&1 && _restore=(perl -e '$SIG{INT}="DEFAULT"; $SIG{QUIT}="DEFAULT"; exec @ARGV or die "exec: $!\n"' --)
-  "${_restore[@]}" "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1 &
-  GPID=$!
-  pass_on() { kill -"$1" "$GPID" 2>/dev/null; wait "$GPID" 2>/dev/null; exit "$2"; }
+  _restore=(); command -v perl >/dev/null 2>&1 && _restore=(perl -e '$SIG{INT}="DEFAULT"; $SIG{QUIT}="DEFAULT"; exec @ARGV or exit 127' --)
+  # The traps first, so a signal between the start and the traps cannot skip the pass-on (an empty GPID is harmless).
+  GPID=""
+  pass_on() { [ -z "$GPID" ] || { kill -"$1" "$GPID" 2>/dev/null; wait "$GPID" 2>/dev/null; }; exit "$2"; }
   trap 'pass_on INT 130' INT; trap 'pass_on TERM 143' TERM; trap 'pass_on HUP 129' HUP
+  ${_restore[@]+"${_restore[@]}"} "${CHANNEL[@]}" "${args[@]}" > "$LOG" 2>&1 &   # bash 3.2: an empty array under set -u
+  GPID=$!
   if [ "$ANNOUNCED" = 1 ]; then
     write_mark
     # While the gates run the announcement is renewed every 10 min: only the agent-spawn gate holds the machine claim,
