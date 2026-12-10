@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: winchat-10589
-diff_hash: 0a7b319f7450234f0046a7aed52b0834cea2e626b2cbd1832a95e00b829b1b1c
+diff_hash: 1b149e3bd924a172607ac1c16c9e459ee650321feb158b3c8eb7047ef13296ed
 validation: passed (engine/win32launch.chat-10589.test.js and the five main()-driving and agentchat files, 152 tests, 0 failed, 1 skipped; every test file naming the touched code, 58 files, 1847 tests, 0 failed, on macOS at round 1; the PR's Windows shards run them on Windows)
 subdir_audit: passed
 timestamp: 2026-12-09T17:26:15Z
@@ -35,3 +35,6 @@ branch's diff over chatstate-10565.
 - No issues found at BLOCKER or WARNING. Launch paths, settings parity, fallbacks, env casing, test isolation and the other main()-driving tests all checked.
 - [NIT] agentChat: undefined also turns the step off; no caller passes it. Left.
 - [NIT] noBotDir() is not created in chatFor's fallback; the plugin either makes it or does not start, and stays off the other bot's folder either way. Left.
+
+#### Moved onto main afa296c8ba after #10574 merged, 2026-12-10
+- `git rebase --onto origin/main a6ea1856f1`: only this branch's six commits, the patch id unchanged (2aadc8da56a0 before and after). Every test file naming win32supervisor, win32launch or agentchat (40 files) on the new base: 1070 tests, 1042 pass, 28 skipped, 0 fail. Hash restamped.
