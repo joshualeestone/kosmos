@@ -85,7 +85,9 @@ async function search(words, offset) {
   const q = foldWords(words);
   if (!q) return { ok: false, because: 'type some words after /giphy, like /giphy high five' };
   if (q.length > MAX_QUERY_CHARS) return { ok: false, because: `keep the words to ${MAX_QUERY_CHARS} characters or fewer` };
-  const at = Number.isInteger(offset) ? offset : 0;
+  // No offset is the first result; anything else must be a whole number (a "3" is refused, never read as 0).
+  if (offset !== undefined && offset !== null && !Number.isInteger(offset)) return { ok: false, because: 'that is not a place in the results' };
+  const at = offset == null ? 0 : offset;
   if (at < 0 || at > MAX_OFFSET) return { ok: false, because: 'there are no more GIFs to shuffle through for those words' };
   const can = available();
   if (!can.ok) return { ok: false, because: can.because };

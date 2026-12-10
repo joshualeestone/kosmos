@@ -29,6 +29,11 @@ process.env.AGENT_WORKFORCE_TUNNEL_STATE = mk('tunnel');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+// One agent the board knows (a fake pane), for the agent chat's Send.
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(process.env.AGENT_WORKFORCE_DATA, 'fake-panes');
+process.env.AGENT_WORKFORCE_FAKE_SESSIONS = path.join(process.env.AGENT_WORKFORCE_DATA, 'fake-sessions');
+fs.writeFileSync(process.env.AGENT_WORKFORCE_FAKE_PANES, require('./test-support/fleet').line({ session: 'roomer-discord', claim: 'roomer', title: '✳ idle' }) + '\n');
+fs.writeFileSync(process.env.AGENT_WORKFORCE_FAKE_SESSIONS, 'roomer-discord\n');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -173,6 +178,8 @@ test('refused before anything is signed: no words, too many, past the last shuff
     [{ q: 'x'.repeat(51) }, /50 characters/],
     [{ q: 'cat', offset: 50 }, /no more GIFs/],
     [{ q: 'cat', offset: -1 }, /no more GIFs/],
+    [{ q: 'cat', offset: '3' }, /not a place in the results/],
+    [{ q: 'cat', offset: 1.5 }, /not a place in the results/],
   ];
   for (const [body, re] of cases) {
     const r = await call('POST', '/api/gifs/search', body);
@@ -266,4 +273,37 @@ test('Send is refused, and nothing stored, for an unknown place, a picture off G
   assert.equal(fetched.length, 0, 'nothing was fetched for any refusal');
   const after = fs.readdirSync(attachments.ROOT ? attachments.ROOT : path.join(store.ROOT, 'attachments'), { recursive: true }).length;
   assert.equal(after, before, 'nothing was stored');
+});
+
+test('Send in an agent chat: the GIF is copied into that agent\'s attachments', async () => {
+  const r = await call('POST', '/api/agent/roomer/gif', { url: MEDIA('abc0', 'giphy-downsized.gif'), words: 'wave' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.text, 'GIF: wave (Powered by GIPHY)');
+  const rec = attachments.read(r.json.attachment.id);
+  assert.ok(rec && fs.readFileSync(rec.file).equals(GIF), 'the copy holds the fetched bytes');
+  assert.deepEqual(fetched, [MEDIA('abc0', 'giphy-downsized.gif')]);
+});
+
+test('GET /api/gifs/image refuses a cross-site read, and fetches nothing for it', async () => {
+  const route = '/api/gifs/image?url=' + encodeURIComponent(MEDIA('abc0', '200.gif'));
+  const res = await fetch(base + route, { headers: { 'sec-fetch-site': 'cross-site' } });
+  assert.notEqual(res.status, 200);
+  assert.equal(fetched.length, 0);
+  // CONTROL: the same request from the page itself is served, so the refusal is the cross-site rule.
+  const ok = await call('GET', route);
+  assert.equal(ok.status, 200);
+});
+
+test('the GIF routes are not opened to agent tokens: an agent never searches or sends as the person', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const exact = src.match(/const AGENT_TOKEN_ROUTES = new Set\((\[[^\]]*\])\)/);
+  const pats = src.match(/const AGENT_TOKEN_ROUTE_PATTERNS = (\[.*\]);/);
+  assert.ok(exact && pats, 'the agent-token route lists moved; this pin reads nothing');
+  const routes = new Set(Function('return ' + exact[1])());
+  const patterns = Function('return ' + pats[1])();
+  const open = (key) => routes.has(key) || patterns.some((re) => re.test(key));
+  assert.ok(open([...routes][0]), 'CONTROL: a listed route reads as open');
+  for (const key of ['GET /api/gifs', 'POST /api/gifs/search', 'GET /api/gifs/image', 'POST /api/project/p1/gif', 'POST /api/agent/roomer/gif']) {
+    assert.ok(!open(key), key + ' is open to agent tokens');
+  }
 });
