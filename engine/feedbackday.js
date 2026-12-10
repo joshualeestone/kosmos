@@ -139,6 +139,27 @@ function taskChanges(files, readTask, names, date, dateKey) {
   return out.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : a.number - b.number));
 }
 
+/* kosmos#10698: the notes (task messages, 'said' rows) this agent wrote on tasks on `date`: [{ project, number, count }],
+   by project then number. Kept apart from taskChanges, which lists state and check changes only (kosmos#9945): a note
+   is work on a task, not a change to it, so it is counted here and never listed there. A note the person wrote
+   (person: true) or one that names no writer is nobody's here. */
+function taskNotes(files, readTask, names, date, dateKey) {
+  const out = [];
+  for (const f of files) {
+    const m = TASK_FILE.exec(f);
+    if (!m) continue;
+    let rows;
+    try { rows = readTask(m[1], Number(m[2])); } catch { rows = []; }
+    let count = 0;
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || r.kind !== 'said' || r.person === true || typeof r.by !== 'string' || !names.includes(r.by)) continue;
+      if (onDay(r.at, date, dateKey)) count += 1;
+    }
+    if (count) out.push({ project: m[1], number: Number(m[2]), count });
+  }
+  return out.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : a.number - b.number));
+}
+
 /* The task files that can hold a row from `date`, by their modification time: a file last written before that day has none.
    kosmos#8948: on or after, not on, so an earlier day (feedback day --date) still finds a file written again since. */
 function listTaskFilesIn(dir, date, dateKey) {
@@ -354,6 +375,15 @@ function digest(o) {
     lines.push('Tasks you changed ' + when + ' (read one with kosmos task activity <project> <number>):');
     for (const c of changes) lines.push('  ' + c.project + ' #' + c.number + ': ' + c.kinds.join(', '));
   }
+  let notes;
+  try { notes = taskNotes(listTaskFiles(), readTask, names, date, dateKey); } catch { notes = null; }
+  if (notes == null) lines.push('Notes you added to tasks ' + when + ': Kosmos could not read them on this computer.');
+  else if (notes.length === 0) lines.push('Notes you added to tasks ' + when + ': none.');
+  else {
+    const total = notes.reduce((n, t) => n + t.count, 0);
+    lines.push('Notes you added to tasks ' + when + ': ' + total + ' (counts only; read one with kosmos task activity <project> <number>)');
+    for (const t of notes) lines.push('  ' + t.project + ' #' + t.number + ': ' + t.count);
+  }
   /* kosmos#9943: a day spent in rooms and messages, which the task list above cannot show. */
   lines.push('');
   let rooms;
@@ -416,6 +446,7 @@ function hadDay(o) {
   const readLog = o.readLog || (() => require('./messages').record());
   try { if (conversation(readThread(names[0]), names, date, dateKey).length) return true; } catch { return true; }
   try { if (taskChanges(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }
+  try { if (taskNotes(listTaskFiles(), readTask, names, date, dateKey).length) return true; } catch { return true; }   // kosmos#10698
   try { if (notesBy(names, date, dateKey, o).length) return true; } catch { return true; }   // kosmos#9552
   /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it).
      Counted by roomActivity (kosmos#9943), so this answer and the digest's room section never disagree about a day. */
@@ -425,4 +456,4 @@ function hadDay(o) {
   return rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0;
 }
 
-module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
+module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };

@@ -101,7 +101,7 @@ test('#7875: tasks this agent changed today, by number and kinds, never a title;
 
 /* kosmos#9945: a message on a task records its writer (`by`) from that card on. Writing on a task is not changing it, so
    it is not listed and does not make a day, exactly as before the row named anybody. */
-test('kosmos#9945: a task the agent only wrote a message on is not a task it changed, and is not a day; its edit is', () => {
+test('kosmos#9945: a task the agent only wrote a message on is not a task it changed (kosmos#10698: it is a day); its edit is', () => {
   const said = { 'catalog.task-3': [{ at: at(10, 0), kind: 'said', text: 'the file is in the folder', by: 'Dana' }] };
   const edited = { 'catalog.task-3': [{ at: at(10, 0), kind: 'said', text: 'the file is in the folder', by: 'Dana' }],
     'catalog.task-4': [{ at: at(10, 5), kind: 'edited', title: 'New', fromTitle: 'Old', by: 'Dana' }, { at: at(10, 6), kind: 'said', text: 'renamed it', by: 'Dana' }] };
@@ -110,13 +110,40 @@ test('kosmos#9945: a task the agent only wrote a message on is not a task it cha
   const quietDay = (rows) => day.hadDay({ names: ['Dana'], date: DATE, readThread: () => [], listTaskFiles: () => files, readTask: (p, n) => rows[p + '.task-' + n] || [],
     readNotesFile: () => '', replyChannel: () => null, isGuide: () => false, readLog: () => ({ ok: true, rows: [] }) });
   assert.ok(digest(said).includes('Tasks you changed today: none.'), digest(said));
-  assert.ok(!digest(said).includes('catalog #3'), digest(said));
-  assert.equal(quietDay(said), false, 'a day of one task message read as a day');
+  assert.ok(!/catalog #3: [a-z]/.test(digest(said)), digest(said));   // not a change; kosmos#10698 counts it as a note
+  // kosmos#10698: a task message is still not a change (above), but it is work, so it counts below and makes a day.
+  assert.equal(quietDay(said), true, 'kosmos#10698: a day of task messages is a day');
   // CONTROL: the same reader lists an edit the agent made (and still leaves the message's kind out of it).
   assert.ok(digest(edited).includes('  catalog #4: edited'), digest(edited));
   assert.ok(!/catalog #4: .*said/.test(digest(edited)), digest(edited));
-  assert.ok(!digest(edited).includes('catalog #3'), digest(edited));
+  assert.ok(!/catalog #3: [a-z]/.test(digest(edited)), digest(edited));
   assert.equal(quietDay(edited), true, 'CONTROL: an edit is a day');
+});
+
+/* kosmos#10698: the notes an agent wrote on tasks are counted apart from the changes, per task, and only its own: the
+   person's note, another agent's, an unattributed one and yesterday's are not. */
+test('kosmos#10698: notes added to tasks are counted per task, apart from the changes, and only the agent\'s own today', () => {
+  const rows = {
+    'catalog.task-3': [
+      { at: at(10, 0), kind: 'said', text: 'NOTE-ALPHA', by: 'Dana' }, { at: at(11, 0), kind: 'said', text: 'NOTE-BRAVO', by: 'Dana' },
+      { at: at(11, 5), kind: 'said', text: 'the person', by: 'Dana', person: true }, { at: at(11, 6), kind: 'said', text: 'no writer' },
+      { at: at(11, 7), kind: 'said', text: 'another agent', by: 'Rex' },
+    ],
+    'launch.task-1': [{ at: at(9, 0, 2), kind: 'said', text: 'yesterday', by: 'Dana' }],
+    'launch.task-2': [{ at: at(12, 0), kind: 'said', text: 'NOTE-CHARLIE', by: 'Dana' }, { at: at(12, 1), kind: 'checked', by: 'Dana' }],
+  };
+  const files = Object.keys(rows).map((k) => k + '.jsonl');
+  const text = run({ readThread: () => [], listTaskFiles: () => files, readTask: (p, n) => rows[p + '.task-' + n] || [] }).join('\n');
+  assert.ok(text.includes('Notes you added to tasks today: 3 (counts only'), text);
+  assert.ok(text.includes('  catalog #3: 2\n'), text);
+  assert.ok(text.includes('  launch #2: 1'), text);
+  assert.ok(!/launch #1: \d/.test(text), 'yesterday\'s note is not counted');
+  assert.ok(!/NOTE-/.test(text), 'counts only, no note text');
+  assert.ok(text.includes('  launch #2: checked'), 'CONTROL: the change list still lists the change, without the note');
+  const none = run({ readThread: () => [], listTaskFiles: () => [], readTask: () => [] }).join('\n');
+  assert.ok(none.includes('Notes you added to tasks today: none.'), none);
+  const broken = run({ readThread: () => [], listTaskFiles: () => { throw new Error('x'); }, readTask: () => [] }).join('\n');
+  assert.ok(broken.includes('Notes you added to tasks today: Kosmos could not read them on this computer.'), broken);
 });
 
 test('#7875: Kosmos\'s own line is not a message; the person\'s menu answer is', () => {
