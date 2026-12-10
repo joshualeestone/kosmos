@@ -105,6 +105,15 @@ class ShellLoadLogicTest {
 
     // kosmos#8046 (shell-to-main review, iteration 1): the failure page's Retry goes through retryAction, so a first load
     // that failed with no page committed loads the home page rather than a reload() that starts nothing.
+    @Test fun aRefusedCertificateIsNeitherTheMacNorKosmosPlusNotAnswering() {
+        assertEquals(LoadFailure.OTHER, ShellLoad.certificateFailure(true))
+        assertEquals(LoadFailure.OFFLINE, ShellLoad.certificateFailure(false))
+        val web = java.io.File("src/main/java/io/kosmos/app/shell/BoardWeb.kt").readText()
+        val ssl = web.substringAfter("override fun onReceivedSslError").substringBefore("override fun onReceivedError")
+        assertTrue("the certificate handler uses it", ssl.contains("ShellLoad.certificateFailure(isOnline())"))
+        assertFalse("and no handshake code that reads as no answer", ssl.contains("ERROR_FAILED_SSL_HANDSHAKE"))
+    }
+
     @Test fun aCertificateErrorIsThePageOnlyForItsOwnAddress() {
         val page = "https://studio.kosmosplus.com/"
         assertTrue("the page that started", ShellLoad.certErrorIsThePage(page, page, null))

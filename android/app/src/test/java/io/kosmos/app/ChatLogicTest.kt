@@ -454,4 +454,12 @@ class ChatLogicTest {
         assertTrue("took $ms ms", ms < 5_000)
         assertEquals(Chat.Span.Link("words", "https://a.example/"), Chat.spans("see [words](https://a.example/)")[1])
     }
+
+    /** Iteration 5 review: the line over a conversation that stopped updating, every branch. */
+    @Test fun theNotUpdatingLineSaysWhoAndWhenLastChecked() {
+        assertEquals("Not updating. Studio isn't answering. Last checked 4:02 PM.", Chat.notUpdatingLine("Studio", "4:02 PM"))
+        assertEquals("Not updating. Studio isn't answering.", Chat.notUpdatingLine(" Studio ", null))
+        assertEquals("Not updating. Your computer isn't answering.", Chat.notUpdatingLine(null, null))
+        assertEquals("Not updating. Your computer isn't answering. Last checked 9:00 AM.", Chat.notUpdatingLine("   ", "9:00 AM"))
+    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -223,7 +224,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean)
     var boardCanGoBack by remember { mutableStateOf(false) }
     // Launch tab: with Today off, AppTabs.keep opens on Agents (the tested rule). Tasks starts hidden until the
     // board's own flag turns it on (a later increment wires the read); false is the safe default.
-    var selected by remember { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
+    // Saveable: a rotation or a theme change keeps the tab the person was on (iteration 5 review).
+    var selected by rememberSaveable { mutableStateOf(AppTabs.keep(AppTabs.Tab.AGENTS, tasksTab = false)) }
     val textSize = LocalAppTextSize.current.factor // kosmos#8046 text size: board pages follow the same factor
     var textSizeScript by remember { mutableStateOf<BoardTextSizeScript?>(null) }
     val currentTextSize by rememberUpdatedState(textSize) // the WebView's client is made once; it reads the newest
@@ -516,7 +518,10 @@ internal fun BoardErrorPane(failure: ShellLoad.LoadFailure, onRetry: () -> Unit)
 
     // Scrolls: at a large text size the words can be taller than a short or landscape screen. Centred in at least the
     // screen's height, as before, when they fit.
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Opaque: the WebView stays under it and may draw its own error page (iteration 5 review).
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+    ) {
         val screen = maxHeight
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

@@ -108,7 +108,7 @@ class BoardWebViewClient(
         mainFrameFailed = true
         onMainFrameNotOk(url)
         val host = runCatching { Uri.parse(url).host }.getOrNull()
-        onLoadFailure(ShellLoad.classify(isOnline(), WebViewClient.ERROR_FAILED_SSL_HANDSHAKE, host, coordinatorHost), host)
+        onLoadFailure(ShellLoad.certificateFailure(isOnline()), host)
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

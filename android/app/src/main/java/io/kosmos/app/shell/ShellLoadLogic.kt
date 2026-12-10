@@ -58,6 +58,11 @@ object ShellLoad {
     /** The same, told which host failed and the coordinator's host: a Mac's own address that did not answer
      *  is the Mac not answering, not Kosmos+. A DNS failure, a cert/other error, or any non-Mac host stays
      *  UNREACHABLE (or OFFLINE / OTHER). */
+    /** A certificate the WebView refused: something answered, with a certificate that is not the address's (a hotel
+     *  network's sign-in page, say), so it is never "your Mac isn't answering" nor Kosmos+ not answering; offline
+     *  still wins (iteration 5 review). */
+    fun certificateFailure(online: Boolean): LoadFailure = if (!online) LoadFailure.OFFLINE else LoadFailure.OTHER
+
     fun classify(online: Boolean, errorCode: Int, failingHost: String?, coordinatorHost: String?): LoadFailure {
         val base = classify(online, errorCode)
         if (base == LoadFailure.UNREACHABLE && errorCode in noAnswerCodes &&

@@ -206,6 +206,7 @@ object NativeSignIn {
      */
     fun afterCompanyVerify(status: Int, body: Map<String, Any?>?, email: String, grant: String): Outcome {
         if (status < 0) return Outcome(Screen.Email, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(Screen.Email, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() } ?: termsVersion
@@ -220,6 +221,7 @@ object NativeSignIn {
      */
     fun afterTermsVerify(status: Int, body: Map<String, Any?>?, at: Screen.CompanyTerms): Outcome {
         if (status < 0) return Outcome(at, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer == SignIn.Answer.NeedsTerms) {
             val named = (body?.get("terms_version") as? String)?.takeIf { it.isNotEmpty() }
@@ -337,6 +339,7 @@ object NativeSignIn {
      */
     fun afterConfirm(status: Int, body: Map<String, Any?>?, at: Screen, email: String): Outcome {
         if (status < 0) return Outcome(at, noAnswer(status))
+        if (notJudged(status, body)) return Outcome(at, unreachable)
         val answer = SignIn.answer(status, body)
         if (answer is SignIn.Answer.Refused && !answer.proofRefused) {
             if (SignIn.startsOver(answer.message)) return Outcome(Screen.Email, answer.message)

@@ -324,6 +324,20 @@ class NativeSignInTest {
         assertEquals(NativeSignIn.Outcome(Screen.Password, NativeSignIn.unreachable), NativeSignIn.afterReview(NativeSignIn.TIMED_OUT, null, email))
     }
 
+    /** Iteration 5 review: the setup, company and terms steps read a proxy failure as no answer too. */
+    @Test fun aServerFailureOnSetupCompanyAndTermsIsNotARefusal() {
+        val app = Screen.SetupConfirm("t", false, "otpauth://totp/x", "AB")
+        val terms = Screen.CompanyTerms(email, "ksso1_a", "2026-09-28")
+        for (st in listOf(502, 503, 429)) {
+            assertEquals("$st", NativeSignIn.Outcome(app, NativeSignIn.unreachable), NativeSignIn.afterConfirm(st, null, app, email))
+            assertEquals("$st", NativeSignIn.Outcome(terms, NativeSignIn.unreachable), NativeSignIn.afterTermsVerify(st, null, terms))
+            assertEquals("$st", NativeSignIn.Outcome(Screen.Email, NativeSignIn.unreachable),
+                NativeSignIn.afterCompanyVerify(st, null, email, "ksso1_a"))
+        }
+        // Control: a refusal with words still reads as one.
+        assertEquals(NativeSignIn.Outcome(app, "Too many tries."), NativeSignIn.afterConfirm(429, mapOf("error" to "Too many tries."), app, email))
+    }
+
     @Test fun wrongSetupCodeStaysWithTheRightLine() {
         val app = Screen.SetupConfirm("t", false, "otpauth://totp/x", "AB")
         assertEquals(NativeSignIn.Outcome(app, SignIn.setupCodeRefused(texted = false)), NativeSignIn.afterConfirm(401, null, app, email))
