@@ -12,6 +12,8 @@ final class ReviewAsker {
     private let defaults: UserDefaults
     private var record: ReviewAskLogic
     private var coldCounted = false
+    /// An error seen before the cold start was counted, applied to that open once it is.
+    private var errorBeforeLaunch = false
     /// The ask AgentsView handed over while its list is calm; nil when it is not.
     private var pendingAsk: (() -> Void)?
     private var waiting: Task<Void, Never>?
@@ -54,7 +56,9 @@ final class ReviewAsker {
     func launched() {
         guard !coldCounted else { return }
         coldCounted = true
-        record.cameToFront(cold: true, now: Date()); save()
+        record.cameToFront(cold: true, now: Date())
+        if errorBeforeLaunch { record.sawError() }
+        save()
     }
 
     func phase(_ p: ScenePhase) {
@@ -74,6 +78,7 @@ final class ReviewAsker {
 
     /// Something failed in this open: this open does not ask.
     func sawError() {
+        guard coldCounted else { errorBeforeLaunch = true; return }
         record.sawError(); save()
         waiting?.cancel(); waiting = nil
     }

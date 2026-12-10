@@ -83,6 +83,11 @@ check(ReviewAskLogic.load(d) == ReviewAskLogic(), "no record yet reads as a new 
 var s = atFifth(); s.wentToBackground(now: t0); s.asked(version: "1.0", now: t0); s.sawError()
 s.save(d)
 check(ReviewAskLogic.load(d) == s, "the record reads back as saved")
+// A record missing some fields (one saved by another version of the app) keeps the ones it has.
+d.set(Data(#"{"askedVersion":"1.0","askedAt":0,"extra":true}"#.utf8), forKey: ReviewAskLogic.key)
+let partial = ReviewAskLogic.load(d)
+check(partial.askedVersion == "1.0" && partial.askedAt != nil && partial.opens == 0,
+      "a record missing fields keeps its last ask (\(String(describing: partial.askedVersion)))")
 d.set(Data("not json".utf8), forKey: ReviewAskLogic.key)
 check(ReviewAskLogic.load(d) == ReviewAskLogic(), "a bad stored value reads as a new record")
 d.removePersistentDomain(forName: suite)
