@@ -2,13 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: runmark-10010
-diff_hash: 616d8e9f90cca0ac21ac561ec31b8637ca71d744b96762a6f0dcbef9f34f9dc5
+diff_hash: 0657820c1c4f7e034871fc36a213a2be365e38d58332efafd22c7210b3f01ab3
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step; validated instead by the gated browser check run on this box through a Playwright stand-in driving headless Edge, and the theme, browser-check registry and policy test files with the no-schtasks preload, listed below)
 subdir_audit: passed
 timestamp: 2026-12-05T10:41:15Z
 iterations: 4
 converged: true
 ---
+
+**Re-stamped 2026-12-11 (Homer, at Splinter's 23:43 CST ask): rebase only, no code change since review.** The branch was
+rebased onto main (merge base 4c414f56f0) on 2026-12-10. The old diff_hash 616d8e9f90... was against the pre-rebase base;
+the new one is `git diff origin/main...HEAD` excluding this file, which the merge pool also computes (0657820c1c).
+Evidence that no reviewed line changed: the branch's own diff in web/index.html, docs/browser-checks/render-runmark-10010.js
+and docs/browser-checks/gated.txt hashes the same before and after the rebase; the only rebase conflicts were rows of
+docs/browser-checks/README.md, where main's 10009 row was kept and the final 10010 row is byte-identical to the reviewed
+head's. Re-run on the rebased page: render-runmark-10010.js ALL PASS with its five controls (same 3.54:1 and 5.30:1 as
+review), and both browser-check gates rc 0.
 
 ## [CHALLENGE-LOOP] Summary
 
