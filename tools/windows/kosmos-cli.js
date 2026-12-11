@@ -281,7 +281,8 @@ const USAGE = {
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
   version: 'Usage: kosmos version   (also --version or -v: the version of this Kosmos and the build it was made from; sends nothing)',
   language: 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)',
-  images: 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)',   // kosmos#10695
+  images: 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)\n'
+    + '       kosmos images make --request-file <file> --to <new file>.png [--picture <file>] [--agreed]   (make or change one with the OpenAI account connected here; without --agreed it only checks and sends nothing. Exit 0 saved, 4 ask the person first, 2 a mistake in the command, 1 anything else)',   // kosmos#10695
   accounts: 'Usage: kosmos accounts   (the provider accounts this board has, and whether each is signed in, as Settings > AI Models shows it; most are checked when you ask, so not for a loop)',
   connect: 'Usage: kosmos connect <service>   (the token on stdin, never as an argument, e.g. printf \'%s\' "$TOKEN" | kosmos connect brave-search; kosmos connections lists the services)\n       (in PowerShell, text piped into kosmos does not reach it: run it from Git Bash)',
 };
@@ -4956,9 +4957,15 @@ async function verbStartCheck(ctx, args) {
   return 0;
 }
 
-/* kosmos#10695, as install/kosmos cmd_images: prints engine/imagesguide.js guideText, a local read (bare or --how). */
+/* kosmos#10695, as install/kosmos cmd_images: prints engine/imagesguide.js guideText, a local read (bare or --how), or
+   makes or changes a picture (make, engine/imagesrun.js). */
 async function verbImages(ctx, args) {
-  if (args.length > 1 || (args.length === 1 && args[0] !== '--how')) { ctx.err('Usage: kosmos images --how'); return 2; }
+  if (args[0] === 'make') {
+    let runner;
+    try { runner = ctx.engine('imagesrun'); } catch { ctx.err('Kosmos could not find its own runtime to do this.'); return 1; }
+    return runner.run(args.slice(1), { out: (l) => ctx.out(l), err: (l) => ctx.err(l) });
+  }
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--how')) { ctx.err('Usage: kosmos images --how   (or: kosmos images make ...)'); return 2; }
   let guide;
   try { guide = ctx.engine('imagesguide').guideText(); } catch { ctx.err('Kosmos could not find its own runtime to print this.'); return 1; }
   ctx.out(guide);

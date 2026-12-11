@@ -4541,10 +4541,20 @@ cmd_heavy() {
 
 # ---- kosmos images --how      (kosmos#10695)
 # Prints engine/imagesguide.js guideText: how an agent makes or changes a picture with what is already connected here. A
-# local read, like `kosmos connections --how`: no board needed. Bare, it prints the same (there is nothing else to show).
+# local read, like `kosmos connections --how`: no board needed. Bare, it prints the same.
+# `kosmos images make ...` makes or changes one, through the OpenAI account connected here (engine/imagesrun.js, which
+# parses the rest and says its own usage; it sends nothing without --agreed). No board needed either.
 cmd_images() {
-  case "$#:${1:-}" in 0:|1:--how) ;; *) say "Usage: kosmos images --how"; exit 2 ;; esac
-  local _gn _gm; _gn="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to print this."; exit 1; }
+  local _gn _gm
+  if [ "${1:-}" = make ]; then
+    shift
+    _gn="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to do this."; exit 1; }
+    _gm="$(kosmos_engine_module imagesrun).js"
+    [ -f "$_gm" ] || { say "Kosmos could not find its own runtime to do this."; exit 1; }
+    exec "$_gn" "$_gm" "$@"
+  fi
+  case "$#:${1:-}" in 0:|1:--how) ;; *) say "Usage: kosmos images --how   (or: kosmos images make ...)"; exit 2 ;; esac
+  _gn="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to print this."; exit 1; }
   _gm="$(kosmos_engine_module imagesguide).js"   # requires nothing, so only this file can fail
   [ -f "$_gm" ] || { say "Kosmos could not find its own runtime to print this."; exit 1; }
   "$_gn" -e 'process.stdout.write(require(process.argv[1]).guideText() + "\n")' "$_gm" 2>/dev/null \
@@ -7523,6 +7533,7 @@ if [ "$_kosmos_help" = 1 ]; then
       exit 0 ;;
     images)
       printf '%s\n' 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)'
+      printf '%s\n' '       kosmos images make --request-file <file> --to <new file>.png [--picture <file>] [--agreed]   (make or change one with the OpenAI account connected here; without --agreed it only checks and sends nothing. Exit 0 saved, 4 ask the person first, 2 a mistake in the command, 1 anything else)'
       exit 0 ;;
     attachments)
       # kosmos#9836: it reads the board and changes nothing, but it takes no argument, so --help says it here.

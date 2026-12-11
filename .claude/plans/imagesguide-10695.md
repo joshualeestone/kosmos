@@ -6,23 +6,28 @@ picture without installing anything or says plainly which connection it needs.
 **Measured first (on the card):** Codex 0.149.1 edits pictures out of the box. Grok and Antigravity carry image tools in
 their apps (not run). Claude Code has none. Kosmos told agents nothing about any of this. So the gap is knowledge.
 
-**Built:** `kosmos images --how` on both CLIs, printing engine/imagesguide.js (requires nothing), and one sentence in the
-connections block of every agent's instructions that says when to read it.
+**Built:** `kosmos images --how` on both CLIs (engine/imagesguide.js), one sentence in the connections block of every
+agent's instructions that says when to read it, and `kosmos images make` (engine/imagesrun.js), which makes or changes a
+picture through the OpenAI account connected in Kosmos.
+
+**Changed my mind, and why:** the first version was the guide alone, with a `codex exec` line to copy. Review found that
+on a stock install an agent cannot run it: Kosmos's Codex is on no agent's PATH, and an account added in Kosmos is not in
+~/.codex. My trials had passed only because this Mac has its own copy. Run by hand it also hung on an open stdin, and a
+shell could change the person's words. The command settles all of it, on every system, and makes the guide shorter.
 
 **Decided:**
-- The guide asks the person before a picture goes to another company: a sent picture cannot be taken back.
-- It tells the agent to check the size: a 4032 x 3024 photo came back at 1448 x 1086.
-- Bare `kosmos images` prints the guide too. There is nothing else for it to show.
+- Nothing is sent without `--agreed`. Without it the command checks everything, names the company and account, and exits 4:
+  a sent picture cannot be taken back.
+- It says when the result came back smaller (a 4032 x 3024 photo came back at 1448 x 1086).
+- Codex works in a new empty folder with the person's config, hooks and plugins off, and none of the agent's tokens.
+- The result never replaces a file. A HEIC is made a full-size JPEG first, on a Mac.
+- It runs in the agent's process: no board route, so a stopped board does not stop it.
+- The pointer had to fit under engine/create.brief-size-8735.test.js's ceiling (never raised), so the connections block
+  lost "It is not repeated here because it rarely applies, and it is long."
 
-**Rejected:** a `kosmos image edit` command that runs the provider. It needs consent screens, limits and billing words
-per provider; the guide may be enough. Another report like this one after it ships would change that.
+**Weakest premise:** that an agent follows a guide it has to fetch. Another report like this one would change that.
 
-**Weakest premise:** that an agent follows a guide it has to fetch.
-
-- The request goes to Codex from a file, on stdin. In the command, a shell can change the person's words (a price with a
-  $ in it, quotes), and Codex can wait on an open stdin forever (seen here: no answer in 150 seconds).
-- The pointer had to fit under engine/create.brief-size-8735.test.js's ceiling (never raised), so the connections block lost
-  "It is not repeated here because it rarely applies, and it is long."
-
-**Not measured:** the Codex command on Windows or Linux; an OpenAI account on an API key; a phone's own HEIC (the one
-tested was made by `sips`).
+**Measured:** Kosmos's own Codex 0.169.0, no `codex` on PATH, a ChatGPT sign-in, a HEIC made by `sips`, "Cafe" with its
+accent and "$25" in the request: 25 seconds, right words.
+**Not measured:** Windows and Linux; an OpenAI account on an API key; a phone's own HEIC; an agent inside a provider
+sandbox that blocks the network or the temp folder.
