@@ -3131,6 +3131,32 @@ const CLAUDE_ASK_HEADER = /^\s*Ask(?: · | {2,})\S/;
 const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
 const CLAUDE_ASK_FREE = 'Type something else';
 const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
+/* kosmos#10763: a screen's rows, with this layout's footer on one row. A narrow window, or an editor with a long name, wraps
+   it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
+   others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
+   of these footers does, and only when the joined row ends as they all do. */
+const CLAUDE_FOOTER_START = /^\s*(?:↑\/↓ to navigate|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
+function claudeRows(text) {
+  const lines = String(text == null ? '' : text).split('\n');
+  let end = lines.length - 1;
+  while (end >= 0 && !lines[end].trim()) end -= 1;
+  for (let i = end - 1; i >= Math.max(0, end - 3) && lines[i].trim(); i -= 1) {
+    if (!CLAUDE_FOOTER_START.test(lines[i])) continue;
+    const joined = lines.slice(i, end + 1).map((l) => l.trim()).join(' ');
+    if (!/· esc to cancel$/.test(joined)) continue;
+    lines.fill('', i + 1, end + 1);
+    lines[i] = '  ' + joined;
+    break;
+  }
+  return lines;
+}
+/* kosmos#10763: how far up this layout's box goes from its footer at row `foot`: to its full-width rule or the transcript
+   row above it, at most 60 rows. Words typed into one of its rows can make it taller than any fixed reach. */
+function claudeBoxReach(lines, foot) {
+  let i = foot - 1;
+  while (i > 0 && i > foot - 60 && !CLAUDE_FULL_RULE.test(lines[i]) && !/^\s*[⏺⎿✻]/.test(lines[i])) i -= 1;
+  return Math.max(0, i);
+}
 /* kosmos#10763: the row of that form's header, for a footer at row `foot`: the first non-blank row under the nearest
    full-width rule above it (or at the top of the text: the region chat.questionIn returns starts at the header). -1
    when that row is not a header, such as a form whose top has scrolled out of the capture. A transcript row (a reply, a
@@ -3186,8 +3212,9 @@ function claudeAskMenu(lines, foot) {
    window taller by it. */
 const ASK_CHOICE_ROWS = 6;
 function claudeAskCut(text) {
-  const lines = String(text == null ? '' : text).replace(/\s+$/, '').split('\n');
-  const foot = lines.length - 1;
+  const lines = claudeRows(text);
+  let foot = lines.length - 1;
+  while (foot > 0 && !lines[foot].trim()) foot -= 1;
   if (!CLAUDE_ASK_FOOTER.test(lines[foot])) return null;
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER);
   if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at])) return null;   // several questions: no buttons at any height
@@ -3208,7 +3235,7 @@ const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S.*?)\s*$/;
 function claudeQuestionMenu(text) {
   // Never the safeguards model-switch menu (#5051): it has its own reading and is never answered by a press.
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;
-  const lines = String(text == null ? '' : text).split('\n');
+  const lines = claudeRows(text);
   let foot = -1;
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
@@ -3283,7 +3310,7 @@ const CLAUDE_ASK_SUBMIT_ROW = /^\s*(?:❯\s*)?\d{1,2}\.\s+Submit answers\s*$/;
 function claudeQuestionMenuUp(text) {
   const t = String(text == null ? '' : text);
   if (safeguardsMenuAt(t)) return false;
-  const lines = t.split('\n');
+  const lines = claudeRows(t);
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
@@ -3293,9 +3320,8 @@ function claudeQuestionMenuUp(text) {
     /* The free-answer entry is the menu's last numbered row, just above the footer (two rows in every capture): look
        only that close, so an old menu in scrollback above a live permission prompt is not taken for this one. */
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j]) || (lower && CLAUDE_ASK_SUBMIT_ROW.test(lines[j]))) return true;
-    /* kosmos#10763: "enter to submit" is drawn while words are typed into the free row, however tall they are; a narrow
-       window wraps that footer over up to three rows. */
-    if (lower && /\benter to submit\b/.test(lines.slice(Math.max(0, i - 2), i + 1).join(' '))) return true;
+    // kosmos#10763: "enter to submit" is drawn while words are typed into the free row, however tall they are.
+    if (lower && /\benter to submit\b/.test(lines[i])) return true;
     /* kosmos#10763: the free row shows the person's own words once they type in it, so the form's header says it too. */
     if (lower && claudeAskHeaderAt(lines, i, CLAUDE_ASK_HEADER) >= 0) return true;
     break;   // #5749 review 3: a footer with no free-answer row is not this menu; the review check still gets its look
@@ -3362,27 +3388,28 @@ const CLAUDE_SCROLL_HINT = /^\s*[↑↓]\s*\d+\s+more\s+lines?\s*$/;
    numbered option over the footer: may be a permission request in other wording, or one of Claude Code's own pickers),
    or null. */
 function claudePermissionPromptKind(text) {
-  const lines = String(text == null ? '' : text).split('\n');
+  const lines = claudeRows(text);
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
     seen += 1;
     if (CLAUDE_PICKER_FOOTER.test(lines[i])) {
       if (claudeQuestionMenuUp(text)) return null;
-      for (let j = i - 1; j >= Math.max(0, i - 10); j -= 1) if (/^\s*❯ +\S/.test(lines[j])) return 'shape';
+      for (let j = i - 1; j >= claudeBoxReach(lines, i); j -= 1) if (/^\s*❯ +\S/.test(lines[j])) return 'shape';
       return null;
     }
     if (!CLAUDE_PERMISSION_FOOTER.test(lines[i])) continue;
     if (claudeQuestionMenuUp(text)) return null;   // kosmos#10763: its header, when its free row holds typed words
     if (CLAUDE_CONFIRM_FOOTER.test(lines[i])) {
-      const above = lines.slice(Math.max(0, i - 14), i);
+      const above = lines.slice(claudeBoxReach(lines, i), i);
       if (!above.some((l) => /^\s*❯\s*\d{1,2}\.\s+\S/.test(l))) return null;
       return above.some((l) => CLAUDE_ALLOW_QUESTION.test(l)) ? 'wording' : 'shape';
     }
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j])) return null;   // the question menu
-    for (let j = i - 1; j >= Math.max(0, i - 14); j -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[j])) return 'wording';
+    const reach = CLAUDE_PERMISSION_FOOTER_NEW.test(lines[i]) ? claudeBoxReach(lines, i) : null;   // kosmos#10763
+    for (let j = i - 1; j >= (reach === null ? Math.max(0, i - 14) : reach); j -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[j])) return 'wording';
     /* Review 11: or any other wording, by its shape: a highlighted numbered option just above that footer. */
-    for (let j = i - 1; j >= Math.max(0, i - 10); j -= 1) if (/^\s*❯\s*\d{1,2}\.\s+\S/.test(lines[j])) return 'shape';
+    for (let j = i - 1; j >= (reach === null ? Math.max(0, i - 10) : reach); j -= 1) if (/^\s*❯\s*\d{1,2}\.\s+\S/.test(lines[j])) return 'shape';
     return null;
   }
   return null;
@@ -3423,7 +3450,7 @@ function claudeSensitiveFileBox(lines, q) {
 function claudePermissionPrompt(text) {
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;   // never the safeguards menu (#5051), as claudeQuestionMenu
   if (claudePermissionPromptKind(text) !== 'wording') return null;
-  const lines = String(text == null ? '' : text).split('\n');
+  const lines = claudeRows(text);
   let foot = -1;
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
@@ -3434,6 +3461,7 @@ function claudePermissionPrompt(text) {
   if (foot < 0) return null;
   const opts = [];
   let selected = 0;
+  let chosen = '';
   let q = -1;
   /* Walked upward, so a wrapped label's next lines (indented, not an option) are met BEFORE their own option: they
      wait in `wrap` and join that option's label, so the label is the whole option as drawn (review 1: a long Bash
@@ -3449,7 +3477,7 @@ function claudePermissionPrompt(text) {
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f]/.test(label)) return null;
       opts.unshift({ n: Number(m[2]), label });
-      if (m[1]) selected += 1;
+      if (m[1]) { selected += 1; chosen = label; }
       continue;
     }
     if (CLAUDE_PERMISSION_QUESTION.test(l)) { q = i; break; }
@@ -3464,6 +3492,9 @@ function claudePermissionPrompt(text) {
      prompt has that No as a plain option. A "Yes, ..." first option is refused below in any layout. */
   if (CLAUDE_PERMISSION_FOOTER_NEW.test(lines[foot]) && !CLAUDE_CONFIRM_FOOTER.test(lines[foot])
     && opts.some((o) => /^No\b/.test(o.label) && o.label !== 'No')) return null;
+  /* Measured on 2.1.345 too: "Yes, and don't ask again for: curl *" is a text field while it is highlighted, so a digit
+     there is added to the rule ("curl *4") and answers nothing. Someone moved to it at the terminal; they can finish there. */
+  if (/^Yes, and don.t ask again\b/.test(chosen)) return null;
   /* #6172 (a person, via Josh 10-14): every option the prompt lists is answerable, so "Yes, and don't ask again for ..."
      can be chosen from the page. The ones other than "Yes" and the "No" one save a lasting choice in the agent's settings
      or session (an allow rule, auto mode, accept edits), so they are marked `lasting`: the page asks once more before it
@@ -3487,7 +3518,7 @@ function claudeAnswerableMenu(text) {
 function claudeSafeguardsMenuUp(text) {
   const t = String(text == null ? '' : text);
   if (!safeguardsMenuAt(t)) return false;
-  const lines = t.split('\n');
+  const lines = claudeRows(t);
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
@@ -6244,8 +6275,7 @@ function classify(pane, paneText) {
      blank padding beneath it.
      An agent parked here is waiting on the person, exactly like any other prompt -- the one
      thing the board must never render as "can't tell" for a state it can see. */
-  // kosmos#10763: a web fetch's permission prompt has the consent dialogs' footer, and is read as what it is, below.
-  const consent = claudePermissionPromptKind(paneText) === 'wording' ? null : consentPrompt(trustTail);
+  const consent = consentPrompt(trustTail);
   if (consent !== null) {
     return {
       state: STATE.NEEDS_YOU,

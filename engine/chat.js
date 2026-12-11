@@ -3941,7 +3941,9 @@ function permissionCard(text) {
     segs[segs.length - 1].push(l);
   }
   // eslint-disable-next-line no-control-regex
-  const clean = (l) => l.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  // kosmos#10763: Claude Code draws a wrapped row behind "│"; that frame is not part of the words.
+  // eslint-disable-next-line no-control-regex
+  const clean = (l) => l.replace(/[\u0000-\u001f\u007f]/g, '').replace(/^\s*│\s?/, '').trim();
   const headAll = segs[0].map(clean).filter(Boolean);
   const tipSeen = headAll.some((l) => /^Tip:/i.test(l));
   const head = headAll.filter((l) => !/^Tip:/i.test(l));
@@ -3951,7 +3953,10 @@ function permissionCard(text) {
      known only when exactly one line is left, so anything else is ambiguous and stays under Show details. */
   const sub = rest.join(' ');
   const subSure = !tipSeen || rest.length === 1;
-  const body = segs.length >= 3 ? segs.slice(1, -1).flat() : [];
+  const drawn = segs.length >= 3 ? segs.slice(1, -1).flat() : [];
+  // Off the body only when every row has it, so a "│" that is the command's or the file's own is kept.
+  const framed = drawn.some((l) => l.trim()) && drawn.every((l) => !l.trim() || /^\s*│/.test(l));
+  const body = framed ? drawn.map((l) => l.replace(/^\s*│\s?/, '')) : drawn;
   const indent = Math.min(...body.filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length), 80);
   const detail = body.map((l) => l.slice(Number.isFinite(indent) ? indent : 0).replace(/\s+$/, '')).join('\n').replace(/^\n+|\n+$/g, '');
   const tail = segs.length >= 2 ? segs[segs.length - 1].map(clean).filter(Boolean) : [];
@@ -4246,6 +4251,8 @@ function optionsIn(questionText) {
      is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line rule below offers no
      button that could only be refused. */
   if (status.claudeQuestionMenuUp(whole)) return null;
+  // The same for a permission prompt its own reader (above) refused, such as one with an option being amended.
+  if (status.claudePermissionPromptKind(whole) === 'wording') return null;
   const found = [];
   let marked = false;
   const lines = whole.split('\n');

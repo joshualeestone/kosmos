@@ -14,6 +14,8 @@ choices, no Allow or Deny, and a typed message was not held back from an open fo
   option is highlighted). A web fetch's ends "enter to confirm · esc to cancel"; only its own question counts there. While an
   option is being amended a digit is typed into it, so nothing is offered. The plan approval and Claude Code's own pickers are
   held (nothing typed at them), never offered.
+- The same holds while "Yes, and don't ask again for: curl *" is highlighted: the rule is a text field there (measured: "curl *4").
+- A narrow window wraps the footer anywhere, even inside "esc to cancel": its rows are joined before any reader looks.
 - The folder question's footer is matched in either case.
 - `chat.optionsIn`: no buttons for a form that is open but not answered by key.
 - `engine/permgrow.js` (#8952) makes a short window taller for a cut one-question form too. At the 80x24 an agent starts at,

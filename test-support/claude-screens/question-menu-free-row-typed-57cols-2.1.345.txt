@@ -1,0 +1,12 @@
+─────────────────────────────────────────────────────────
+  Ask · Saturday
+
+  Do you want to open on Saturday?
+    1. Yes
+       Open on Saturday.
+    2. No
+       Do not open on Saturday.
+  ❯ 3. maybe at noon
+
+  enter to submit · ctrl+g to edit in Vim · esc to
+  cancel
