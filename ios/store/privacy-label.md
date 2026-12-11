@@ -51,7 +51,10 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   permissions are there so a photo or video taken in the app can be sent to an
   agent; it goes to the person's own Mac, end to end encrypted (see above).
   One exception to "encrypted": a project shared only between the person's own
-  computers is not sealed end to end (the app's room note says so). Its
+  computers is not sealed end to end (the note Kosmos writes into that room
+  says so: server.js "Messages in this room are not sealed end to end", and
+  engine/fedseats.js for the computer that joins; a room that had an outside
+  person first stays sealed, and the person's computers join it sealed). Its
   messages pass through our relay to the other computer and are not stored
   there, so by Apple's test (kept "for longer than it takes to answer the
   request") they are still not collected; only the sentence changes, not the
