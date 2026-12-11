@@ -191,3 +191,15 @@ test('#10784 review 8: a "Raw profile type" body of spaces is read in linear tim
   const h = Buffer.from('token ' + GH, 'latin1').toString('hex');
   refused(png([tEXt('Raw profile type x', '\nx\n  40\n' + ' '.repeat(100000) + h + '\n')]));
 });
+
+test('#10784 review 9: a PNG inside inflated or hex-decoded data is refused, and a profile holding the placeholder is refused (CONTROL: clean ones are taken)', () => {
+  const inner = png([zTXt('Comment', 'token ' + GH)]);
+  const iccp = (body) => chunk('iCCP', Buffer.concat([kw('ICC Profile'), Buffer.from([0]), zlib.deflateSync(body)]));
+  const hexBody = (b) => `\nx\n${String(b.length).padStart(8)}\n${b.toString('hex')}\n`;
+  refused(png([zTXt('Comment', inner.toString('latin1'))]));
+  refused(png([iccp(inner)]));
+  refused(png([tEXt('Raw profile type x', hexBody(inner))]));
+  taken(png([iccp(Buffer.from('a clean profile description'))]));
+  refused(png([iccp(Buffer.from('password = ••••Hunter2Secret99xq'))]));
+  taken(png([iccp(Buffer.from('password = (none set)'))]));
+});
