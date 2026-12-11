@@ -3942,7 +3942,8 @@ function permissionCard(text) {
   }
   // kosmos#10763: Claude Code draws a wrapped row behind "│"; that frame is not part of the words.
   // eslint-disable-next-line no-control-regex
-  const clean = (l) => l.replace(/[\u0000-\u001f\u007f]/g, '').replace(/^\s*│\s?/, '').trim();
+  const noControl = (l) => l.replace(/[\u0000-\u001f\u007f]/g, '');
+  const clean = (l) => noControl(l).replace(/^\s*│\s?/, '').trim();
   const headAll = segs[0].map(clean).filter(Boolean);
   const tipSeen = headAll.some((l) => /^Tip:/i.test(l));
   const head = headAll.filter((l) => !/^Tip:/i.test(l));
@@ -3953,7 +3954,7 @@ function permissionCard(text) {
   const sub = rest.join(' ');
   // kosmos#10772: a file's name over more than one row, without a space where the window only ran out (kosmos#10763's layout).
   const ruler = lines.find((l) => PERMISSION_DASHED.test(l));
-  const name = tipSeen ? sub : status.claudeJoinRows(segs[0].filter((l) => clean(l)).slice(1), ruler ? ruler.trim().length : 0);
+  const name = tipSeen ? sub : status.claudeJoinRows(segs[0].map(noControl).filter((l) => clean(l)).slice(1), ruler ? ruler.trim().length : 0);
   const subSure = !tipSeen || rest.length === 1;
   const drawn = segs.length >= 3 ? segs.slice(1, -1).flat() : [];
   // Off the body only when every row has it, so a "│" that is the command's or the file's own is kept.
