@@ -24336,10 +24336,11 @@ const server = http.createServer(async (req, res) => {
         /* #2623: the phone seam (engine/notify.js) was deleted. A post that
            reached the room is delivered on the board as before; it no longer
            POSTs anything off the Mac. */
-        /* kosmos#10699: every name the post's row carries, so a command that sent several can tell this board took them
-           all (an older one sends no such list). */
+        /* kosmos#10699: for a post that went, every file's name when its row was read back holding them all, else an empty
+           list (posted, but the files on it could not be confirmed). An older board sends no list at all, which is how a
+           command that sent several tells the two apart. */
         const postNames = postFiles && postFiles.length && delivery && delivery.id && delivery.duplicate !== true
-          && carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : null;
+          ? (carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : []) : null;
         sendJson(res, 200, postNames ? { delivery, attachedAll: postNames } : { delivery });
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like
         // the attribution below). A reply to the PERSON's own post, or (kosmos#8699) a post that names them by @-name or

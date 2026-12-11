@@ -102,3 +102,12 @@ test('kosmos#10699 CONTROL: words in the post that spell attachedAll are not lif
     assert.equal(out.code, 0, out.stdout + out.stderr);
     assert.match(out.stdout, /Only a\.png went with it/, 'escaped words were read as the board\'s list');
   }));
+
+test('kosmos#10699 review 2: an empty attachedAll (posted, files not confirmed) says so, never "older"', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(placed(',"attachedAll":[]'), async (port) => {
+    const out = await runCli(['post', 'proj', '--file', '/x/a.png', '--file', '/x/b.png', 'x'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /Kosmos posted it but could not confirm which files are on it\. Check the room \(kosmos room proj\)/);
+    assert.doesNotMatch(out.stdout, /older|All 2 files/);
+    assert.match(out.stdout, new RegExp(NOTE));
+  }));
