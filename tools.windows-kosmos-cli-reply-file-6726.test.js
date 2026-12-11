@@ -209,10 +209,16 @@ test('#6726: the --file usage line is word for word the one install/kosmos print
   assert.equal(m[1].replace(/\\"/g, '"'), cli.USAGE_REPLY_FILE);
 });
 
-test('#6726: refusals send nothing (twice, no path, an option as the path)', async () => {
+test('#6726, kosmos#10699: refusals send nothing (the same file twice, over 10, no path, an option as the path)', async () => {
   const twice = await run(['reply', '--file', ABS, '--file', ABS, 'x'], kept);
   assert.equal(twice.code, 2);
-  assert.match(twice.err, /--file was given twice/);
+  assert.match(twice.err, /--file named cut\.mp4 twice, so nothing was sent/);
+  const many = [];
+  for (let i = 0; i < 11; i++) many.push('--file', abs('x', 'f' + i));
+  const over = await run(['reply', ...many, 'x'], kept);
+  assert.equal(over.code, 2);
+  assert.match(over.err, /More than 10 files, so nothing was sent/);
+  assert.equal(replies(over).length, 0);
   for (const args of [['reply', '--file'], ['reply', '--file='], ['reply', '--file', '--stdin'], ['reply', '--file', '--']]) {
     const r = await run(args, kept);
     assert.equal(r.code, 2, args.join(' ') + ': ' + r.err);
@@ -309,4 +315,27 @@ test('#6726 review 3: the Git Bash shim converts reply --file\'s value, and noth
     assert.equal(sh(['reply', '--file', '/c/a/..b/x', 'x']), '[reply]\n[--file]\n[CONV:/c/a/..b/x]\n[x]\n', 'a name that only starts with .. is still converted');
     assert.equal(sh(['reply', '--file', '/c/a/sub\\..\\x.txt', 'x']), '[reply]\n[--file]\n[/c/a/sub\\..\\x.txt]\n[x]\n', 'review 14: a backslash .. is not converted either');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+/* kosmos#10699, as install/kosmos: several files in one reply. `file` is the first (an older board reads it), `files` the
+   list; all went only when the board answers attachedAll. */
+test('kosmos#10699: two --file send one reply with both, and say so when the board took both', async () => {
+  const B = abs('x', 'Files', 'b.png');
+  const r = await run(['reply', '--file', ABS, 'these two', '--file', B], () => ({ body: { kept: true, attached: 'cut.mp4', attachedAll: ['cut.mp4', 'b.png'] } }));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(replies(r).length, 1);
+  assert.deepEqual(replies(r)[0].body, { text: 'these two', from_pane: '', file: ABS, files: [ABS, B] });
+  assert.match(r.out, /^Sent, with 2 files attached in one message\./);
+});
+
+test('kosmos#10699: an older board takes only the first, and the command names the rest', async () => {
+  const r = await run(['reply', '--file', ABS, '--file', abs('x', 'b.png'), '--file', abs('x', 'c.pdf'), 'x'], () => ({ body: { kept: true, attached: 'cut.mp4' } }));
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^Sent, but with only cut\.mp4 attached: this Kosmos is older and takes one file per reply, so b\.png, c\.pdf did not go\./);
+});
+
+test('kosmos#10699 CONTROL: one --file sends no files list', async () => {
+  const r = await run(['reply', '--file', ABS, 'x'], () => ({ body: { kept: true, attached: 'cut.mp4', attachedAll: ['cut.mp4'] } }));
+  assert.equal('files' in replies(r)[0].body, false);
+  assert.match(r.out, /^Sent, with cut\.mp4 attached\./);
 });

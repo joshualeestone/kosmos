@@ -122,7 +122,7 @@ const USAGE = {
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; several post ids, like m12,m13,m14, claim each in turn; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
@@ -925,7 +925,7 @@ function replyFileAbsolute(file, cwd, p) {
   return here ? here.replace(/\/+$/, '') + '/' + file : null;   // no folder: refused, never joined onto /
 }
 /* #6726: the second usage line install/kosmos prints for reply (tools.windows-kosmos-cli-reply-file-6726.test.js pins it to install/kosmos's). */
-const USAGE_REPLY_FILE = '       kosmos reply --file <path> ["what it is"]   (attach one file from your Files folder, or from inside a project you are on, up to 100 MB: they download it from your conversation)';
+const USAGE_REPLY_FILE = '       kosmos reply --file <path> [--file <path> ...] ["what it is"]   (attach up to 10 files, in one message, from your Files folder or from inside a project you are on, up to 100 MB each: they download them from your conversation)';   // kosmos#10699
 /* #6726 review 8: --file is named (help, and the usage a bare reply prints) only where the board's checks of which
    files may go have run. Windows held it back until #7221 landed (PR #7243) and one real Windows run attached a file
    (11-05, on the Windows box, comment on #6726): it is taught on both now, as engine/dmfiles.js teaches it in the
@@ -957,18 +957,18 @@ const USAGE_REPLY_STATUS = '       kosmos reply --status   (whether your last re
 const USAGE_REPLY_FILE_NEEDS_PATH = '--file needs the path of the file to attach, so nothing was sent: kosmos reply --file <path> "what it is"';
 /* #6726 and kosmos#9242: take --file <path> (or --file=<path>) out of args before `--`, wherever it sits (past `--` it is
    words), make a relative path absolute, and refuse one that cannot be sent as written. Shared by reply and post, so the
-   two read a path the same way; `words` carries each verb's own sentences. Returns { file, rest } or { code }. */
+   two read a path the same way; `words` carries each verb's own sentences. kosmos#10699: --file may be given up to 10
+   times (engine/attachments.js MAX_PER_MESSAGE), all in one message; the same path twice is refused. Returns
+   { file (the first, what an older board reads), files, rest } or { code }. */
 function takeFileArg(ctx, args, words) {
   let file = '';
     const rest = [];
+    const files = [];
     let past = false;
-    let got = false;
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (!past && a === '--') { past = true; rest.push(a); continue; }
       if (past || !(a === '--file' || a.startsWith('--file='))) { rest.push(a); continue; }
-      if (got) { ctx.err(words.twice); return { code: 2 }; }
-      got = true;
       if (a === '--file') { file = i + 1 < args.length ? args[++i] : ''; } else file = a.slice('--file='.length);
       if (file === '' || file === '--' || /^--[A-Za-z]/.test(file)) { ctx.err(words.needsPath); return { code: 2 }; }
       const given = file;
@@ -996,11 +996,14 @@ function takeFileArg(ctx, args, words) {
       /* Review r1 finding 7 on install/kosmos, checked after the folder is added as there. C1 too (U+0080 to U+009F),
          as bash's [[:cntrl:]] matches them in a UTF-8 locale. */
       if (REPLY_FILE_CONTROL.test(file)) { ctx.err(words.control); return { code: 2 }; }
+      if (files.includes(file)) { ctx.err('--file named ' + ctx.pathRules.basename(file) + ' twice, so ' + words.nothing + '. Name each file once.'); return { code: 2 }; }
+      files.push(file);
+      if (files.length > 10) { ctx.err(words.tooMany); return { code: 2 }; }
     }
-  return { file, rest };
+  return { file: files.length ? files[0] : '', files, rest };
 }
-const POST_FILE_WORDS = { twice: '--file was given twice, so nothing was posted. Attach one file per post.', needsPath: '--file needs the path of the file to attach, so nothing was posted: kosmos post <project-id> --file <path> "what it is"', control: 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again.', nothing: 'nothing was posted' };
-const REPLY_FILE_WORDS = { twice: '--file was given twice, so nothing was sent. Attach one file per reply.', needsPath: USAGE_REPLY_FILE_NEEDS_PATH, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
+const POST_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was posted. A post carries up to 10; post the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was posted: kosmos post <project-id> --file <path> "what it is"', control: 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again.', nothing: 'nothing was posted' };
+const REPLY_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A reply carries up to 10; send the rest in another.', needsPath: USAGE_REPLY_FILE_NEEDS_PATH, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 async function verbReply(ctx, args) {
   /* kosmos#9810, as install/kosmos _reply_status: --status says whether your last answer reached the person. */
   if (args[0] === '--status') {
@@ -1022,10 +1025,12 @@ async function verbReply(ctx, args) {
      before; past `--` it is words. The board decides which files may go (engine/replyfile.js); this only makes a
      relative path absolute and refuses one it cannot send as written. */
   let file = '';
+  let files = [];
   {
     const took = takeFileArg(ctx, args, REPLY_FILE_WORDS);
     if (took.code !== undefined) return took.code;
     file = took.file;
+    files = took.files;
     args = took.rest;
   }
   const fromStdin = args[0] === '--stdin';
@@ -1042,6 +1047,7 @@ async function verbReply(ctx, args) {
   if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
   const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
+  if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
   /* The board drops a request body over its read limit, which would read as unreachable. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   const r = await ctx.call('POST', '/api/reply', body);
@@ -1062,6 +1068,12 @@ async function verbReply(ctx, args) {
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); keepPiped(); return 1; }   // #5333
   if (r.json && r.json.kept === true) {
     /* #6726: the name the board saved it under (a link's target's name), else the given one. */
+    if (files.length > 1) {   // kosmos#10699
+      if (Array.isArray(r.json.attachedAll)) { ctx.out('Sent, with ' + files.length + ' files attached in one message. It is in their conversation with you.'); return 0; }
+      const first = typeof r.json.attached === 'string' && r.json.attached && !REPLY_FILE_CONTROL.test(r.json.attached) ? r.json.attached : ctx.pathRules.basename(file);
+      ctx.out('Sent, but with only ' + first + ' attached: this Kosmos is older and takes one file per reply, so ' + files.slice(1).map((f) => ctx.pathRules.basename(f)).join(', ') + ' did not go. Send them in another reply, or update Kosmos.');
+      return 0;
+    }
     if (file) {
       // The saved name is the link's TARGET's, which the control check on the typed path never saw (review 10).
       const saved = typeof r.json.attached === 'string' && r.json.attached && !REPLY_FILE_CONTROL.test(r.json.attached) ? r.json.attached : '';
@@ -1103,10 +1115,12 @@ async function verbPost(ctx, args) {
     return 2;
   }
   let file = '';
+  let files = [];
   {
     const took = takeFileArg(ctx, args, POST_FILE_WORDS);
     if (took.code !== undefined) return took.code;
     file = took.file;
+    files = took.files;
     args = took.rest;
   }
   // #2908 --no-reply, #3224 --in-reply-to and #2909 --stdin are LEADING flags (--stdin also alone after the project, kosmos#8769) in any order, matching
@@ -1190,6 +1204,14 @@ async function verbPost(ctx, args) {
   if (!project || (!text && !file)) return postNothing(ctx);
   const body = { project, text, from_pane: '' };
   if (file) body.file = file;   // kosmos#9242
+  if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
+  /* kosmos#10699, as install/kosmos: after a post that went, whether every file went with it (an older board takes the
+     first only). Not after a duplicate: an earlier identical post carries its own files. */
+  const sayPostFiles = (r, d, say) => {
+    if (files.length <= 1 || d.duplicate === true) return;
+    if (r.json && Array.isArray(r.json.attachedAll)) { say('All ' + files.length + ' files went with it, in one post.'); return; }
+    say('Only ' + ctx.pathRules.basename(file) + ' went with it: this Kosmos is older and takes one file per post, so ' + files.slice(1).map((f) => ctx.pathRules.basename(f)).join(', ') + ' did not go. Post them again, or update Kosmos.');
+  };
   if (noReply) body.reply_expected = false;
   if (inReplyTo) body.in_reply_to = inReplyTo;
   if (newPost) body.new_post = true;
@@ -1274,6 +1296,7 @@ async function verbPost(ctx, args) {
         : quiet ? 'Posted to ' + project + '. It reached only the members it addresses; the others can read it in the room.' + hint
           : 'Posted to ' + project + '. Everyone' + (d.duplicate !== true && Array.isArray(d.heldInput) && d.heldInput.length ? ' else' : '') + ' on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));   // kosmos#9656: the held ones are named below
     if (why) ctx.out('Note: ' + why + '.');
+    sayPostFiles(r, d, ctx.out);   // kosmos#10699
     sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
@@ -1300,6 +1323,7 @@ async function verbPost(ctx, args) {
       } else ctx.err('Every member it was typed to has it. Do not re-post: a repeat sent soon after is usually skipped, and a later one would reach them twice.');
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
+      sayPostFiles(r, d, ctx.err);   // kosmos#10699
       sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
       if (whose('could_not').length) {
