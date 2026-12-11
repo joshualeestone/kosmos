@@ -10,6 +10,7 @@
  *  - pressing Accept sends { accept: true } once; the task leaves Built (no mark stored) and keeps its rule and its commit;
  *    the button hides, the message says it keeps repeating, and the activity says "You accepted the build; it keeps
  *    repeating"; "Mark as done" is still there;
+ *  - under a long title both buttons stay inside the window, one line each (the phone wraps them);
  *  - after Accept, focus goes to the top of the page (the button it was on is hidden);
  *  - a repeating task nobody holds shows the runs note on its own;
  *  - light and dark, each at 1400 and 390 wide, with no sideways scroll and no page errors.
@@ -91,6 +92,7 @@ function chk(ok, label, extra) {
       const oneOff = make('Build the exporter', { repeat: false, built: true });
       const notYet = make('Sync the prices daily', { repeat: true, built: false });
       const nobody = make('Check the feed daily', { repeat: true, built: false, who: null });
+      const longJob = make('Build the importer for every supplier catalogue, reconcile the stock counts against the warehouse ledger, then sync the whole listing set daily before the shop opens', { repeat: true, built: true });
       const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
@@ -122,6 +124,17 @@ function chk(ok, label, extra) {
       chk(/ends its runs/.test(await page.textContent('#tk-note')), `${tag} and its note says Mark as done ends its runs`);
       chk(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), `${tag} no sideways scroll with both buttons shown`);
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `acceptbuild-before-${theme}-${width}.png`), fullPage: true }); }
+
+      /* A long title squeezes the head row: both buttons stay inside the window on one line each, with no sideways scroll. */
+      await openTask(page, longJob);
+      const tight = await page.evaluate(() => ['tk-accept', 'tk-done'].map((id) => { const b = document.getElementById(id); const r = b.getBoundingClientRect();
+        const line = parseFloat(getComputedStyle(b).lineHeight) || 20;
+        return { id, left: Math.round(r.left), right: Math.round(r.right), oneLine: b.scrollHeight <= line * 1.6 + parseFloat(getComputedStyle(b).paddingTop) + parseFloat(getComputedStyle(b).paddingBottom),
+          inside: r.left >= -1 && r.right <= window.innerWidth + 1 }; }));
+      chk(tight.every((x) => x.inside && x.oneLine) && !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)),
+        `${tag} under a long title both buttons stay inside the window, one line each, no sideways scroll`, JSON.stringify(tight));
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `acceptbuild-longtitle-${theme}-${width}.png`), fullPage: true });
+      await openTask(page, job);
 
       /* Accept. */
       const before = posts.length;

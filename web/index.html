@@ -7060,9 +7060,12 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
                 border: 1px solid var(--k-rule); border-radius: 6px; padding: 2px 6px; }
 .tk-due-input:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
 .tkstate { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; } /* pack (#179) */
-/* kosmos#10704: with Accept the build beside Mark as done, the pair is wider than a phone's head row leaves, so there it
-   may shrink and the buttons wrap, one under the other. */
-@media (max-width: 640px) { .tkstate { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px 14px; } }
+/* kosmos#10704: with Accept the build beside Mark as done, the pair is wider than a phone's head row leaves, so there the
+   pair may shrink to its widest button and no further, and the buttons wrap, one under the other. One button is as before. */
+@media (max-width: 640px) {
+  .tkstate.has-accept { flex: 0 1 auto; min-width: min-content; flex-wrap: wrap; justify-content: flex-end; gap: 8px 14px; }
+  .tkstate.has-accept > button { white-space: nowrap; }
+}
 /* The pack has `10px 0 0` and this had `10px 0 18px`. Mona Lisa: either is
    defensible, pick one. Picked the pack's: the note is about the button
    directly above it, and 18px of air below pushes it toward the columns
@@ -77862,7 +77865,8 @@ function tkCheckResults(t) {
       ...(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
         ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}),
       // kosmos#10704: made by the time the person accepted the last build, so about that build (engine/tasks.js checkCounts).
-      ...(typeof t.buildAcceptedAt === 'string' && t.buildAcceptedAt && !(typeof r.at === 'string' && r.at > t.buildAcceptedAt)
+      // Compared as times, as the engine's beforeAcceptOf does; a report with no readable time is the accepted build's.
+      ...(Number.isFinite(Date.parse(t.buildAcceptedAt)) && !(Date.parse(r.at) > Date.parse(t.buildAcceptedAt))
         ? { beforeAccept: true } : {}) } : null;
   });
 }
@@ -79835,7 +79839,10 @@ function paintTaskPage() {
   /* kosmos#10704: Accept the build, only on an open, built, repeating task. Looked up and may be absent (the tests lift
      paintTaskPage against a stub page). */
   const acceptBtn = document.getElementById('tk-accept');
-  if (acceptBtn) acceptBtn.hidden = !(!parentClosed && t.repeat && typeof t.builtAt === 'string' && t.builtAt !== '');
+  if (acceptBtn) {
+    acceptBtn.hidden = !(!parentClosed && t.repeat && typeof t.builtAt === 'string' && t.builtAt !== '');
+    acceptBtn.parentElement.classList.toggle('has-accept', !acceptBtn.hidden);   // the phone layout for two buttons
+  }
   tkPaintSubtasks(p, t, parentClosed);
 }
 /* #3861 part 2: the task page's Subtasks list, its Part of line, and "all subtasks done". The
