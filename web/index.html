@@ -7738,12 +7738,14 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    tokens (AA on both themes); labels wrap, never nowrap (an agent's words are unbounded, and a nowrap button stretches
    the row sideways). No primary: two equal answers, and emphasising one would recommend it. */
 .dmchoices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; }
-.dmchoice { font: inherit; font-size: .875rem; font-weight: 600; color: var(--k-ink); background: var(--k-surface);
+.dmchoice, .dmopt { font: inherit; font-size: .875rem; font-weight: 600; color: var(--k-ink); background: var(--k-surface);
   border: 1px solid var(--k-optline); border-radius: 10px; padding: .4em .9em; cursor: pointer; text-align: left; max-width: 100%; }
-.dmchoice:hover { border-color: var(--k-ink-2); }
-.dmchoice:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
-.dmchoice[disabled] { opacity: .5; cursor: not-allowed; }
-@media (pointer: coarse) { .dmopts .dmchoice { min-height: 44px; } }   /* kosmos#10699: a tapped answer, a full-size target */
+.dmchoice:hover, .dmopt:hover { border-color: var(--k-ink-2); }
+.dmchoice:focus-visible, .dmopt:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+.dmchoice[disabled], .dmopt[disabled] { opacity: .5; cursor: not-allowed; }
+/* kosmos#10699: a tapped answer has the menu's look but its own class, so the menu's press and focus code never reads
+   it; a full-size target on touch. */
+@media (pointer: coarse) { .dmopt { min-height: 44px; } }
 .dmchoice-n { color: var(--k-ink-2); font-variant-numeric: tabular-nums; }
 /* #8629: a failed read that kept the rows says so in one line at the thread's end, apart from the last message;
    the question box above is frozen (inert) until the next good read, and looks it. */
@@ -48446,12 +48448,13 @@ function dmDraftUse(btn) {
    the question is answered and the buttons go). A tap sends the answer's words as the person's own message, through
    the same send as the box (sendTalk), without the files waiting in the box and without touching what is typed there. */
 let DM_OPTIONS_AT = null;
+let DM_OPTIONS_AT_DRAWN = null;   // the open row the thread on screen was drawn with (focus goes back only to the same one)
 function dmOpenOptionsAt(rows) {
   for (let i = (rows || []).length - 1; i >= 0; i--) {
     const r = rows[i];
     if (!r || typeof r !== 'object') continue;
     const agents = typeof r.from === 'string' && r.from;
-    if (agents && Array.isArray(r.options) && r.options.length && typeof r.at === 'string' && r.at) return r.at;
+    if (agents && !r.kind && Array.isArray(r.options) && r.options.length && typeof r.at === 'string' && r.at) return r.at;
     if (!agents && !r.kind && r.automatic !== true) return null;   // the person wrote after it (Kosmos's own rows do not count)
   }
   return null;
@@ -48462,7 +48465,7 @@ function dmReplyOptionsHtml(m) {
   if (!opts.length) return '';
   const off = typeof TALK_SENDING !== 'undefined' && TALK_SENDING;
   return '<div class="dmchoices dmopts" role="group" aria-label="Answers">'
-    + opts.map((o) => '<button type="button" class="dmchoice dmopt" data-opt="' + esc(o) + '"' + (off ? ' disabled' : '') + '>' + esc(o) + '</button>').join('')
+    + opts.map((o) => '<button type="button" class="dmopt" data-opt="' + esc(o) + '"' + (off ? ' disabled' : '') + '>' + esc(o) + '</button>').join('')
     + '</div>';
 }
 function dmReplyOptionPress(btn) {
@@ -49252,7 +49255,18 @@ function paintTalkThread(body, name) {
       && thread.contains(document.activeElement) ? document.activeElement : null;
     const choiceFocus = onChoice ? onChoice.getAttribute('data-n') : null;
     const focusGen = onChoice ? onChoice.getAttribute('data-gen') : null;
+    /* kosmos#10699: the same for an answer button, by its words, and only back onto the same question's buttons. */
+    const onOpt = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('dmopt')
+      && thread.contains(document.activeElement) ? document.activeElement : null;
+    const optFocus = onOpt ? onOpt.getAttribute('data-opt') : null;
+    const optAt = onOpt ? DM_OPTIONS_AT_DRAWN : null;
     setThread(thread, dmHtml, threadKey);
+    DM_OPTIONS_AT_DRAWN = DM_OPTIONS_AT;
+    if (optFocus !== null && !thread.contains(document.activeElement)) {
+      const back = optAt && optAt === DM_OPTIONS_AT ? thread.querySelector('.dmopt[data-opt="' + CSS.escape(optFocus) + '"]') : null;
+      const ob = back && !back.disabled ? back : document.getElementById('d-say');
+      if (ob) ob.focus({ preventScroll: true });
+    }
     /* #8629: a repaint from the cached body while reads are failing (a search, a pending send) puts the failure
        line back under the rows it may have just rewritten. */
     if (thread.__readFailed && thread.__readFailText) dmReadFailLine(thread, thread.__readFailText);
