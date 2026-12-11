@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: missedpush-10152
-diff_hash: cd63204024b177765f5b4719fd5badb1f76a895fec981438217358c4814df164
+diff_hash: 922834f1bb8d3b6fbfb9d99f6414ec7e1ed4bcc5eef51a7800ec262397cbe15c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-07T18:31:40Z
+timestamp: 2026-12-11T04:27:55Z
 iterations: 11
 converged: false
 ---
@@ -142,3 +142,8 @@ Stopped here: wording only, past the cap of 8.
 - The send/ack rules are a pure function beside an injectable sweep, reusing the rules the Tasks route and app icon use (all iterations)
 - Every way a task stops waiting acks the push, each with a test; each new rule was switched off once to see its test fail (iterations 5 to 11)
 - No coordinator or app change: needs_you with a board-side flag that never reaches the payload (all iterations)
+
+**Rehashed 2026-12-10 (Ice Cream Kitty):** #10165 was rebased onto main (off the merged #10146), head 5b1dc94427. This
+branch's 17 commits were moved onto it with `git rebase --onto`. One conflict, engine/phonenotify.js's needs_you
+window: main's kosmos#10251 signin window and this branch's missed window are both kept, in that order. The 34 test
+files naming phonenotify, needs_you_missed and #10152 pass.
