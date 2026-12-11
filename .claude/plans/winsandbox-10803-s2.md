@@ -41,6 +41,23 @@ removing any agent takes its trust entry out again.
   Not covered here; noted on the card.
 - The four stale lines on the Windows PC stay (Splinter).
 
+## Review 1 changes
+
+- A named world as the Mac supervisor exports it (three roots, KOSMOS_WORLD, no marker) is the product: the rule
+  re-derives the world's roots from the bare env and, when they match exactly, reads those roots as the world's.
+- An own folder, or the temp folder, that holds the real home (AGENT_WORKFORCE_HOME, TEMP or TMPDIR set to the home or
+  above it) is never an exemption.
+- Paths resolve through links (and Windows short names) before comparing.
+- Removal from a test board still takes back a recorded line (forgetFolder is exempt from the backstop).
+- create keeps a record its own Windows launch wrote during this create (record time at or after create began);
+  reasoned from source, not covered by a test.
+- Codex and agy refusals give their own how-to.
+
+## Not covered (stated, not built)
+
+- Gemini, Grok and Qwen homes: create still writes them on a test board. Same rule applies in a follow-up.
+- agy has no take-back on removal.
+
 ## Tests
 
 - `engine/testboardhome-10803.test.js` (6): the rule's arms, the stand-in protection, the refusal text, trust.js,
