@@ -366,6 +366,23 @@ function sandboxDataRoot(env) {
   return typeof data === 'string' && data ? data : null;
 }
 
+/* kosmos#10803: a board on a port other than the default hands that port to its agents through its OWN anchor's roots
+   file (win32anchor.writeRootsAt). A board with no data root of its own shares the person's anchor, which must never
+   carry a test board's port (it would send the person's agents to it), so its agents could not be told the port and
+   their hooks would report to the board on the default port, which refuses them: reporting silently OFF. Such a board
+   registers no agent and says why (the shared rule with kosmos#10839: refuse and say why, never run half-connected).
+   Gated as sandboxDataRoot is, so test files that set PORT for their own server keep their behaviour. Null otherwise. */
+function portRefusal(name, env) {
+  if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;
+  const e = env || process.env;
+  const port = win32anchor.ownBoardPort(e);
+  if (!port || sandboxDataRoot(e)) return null;
+  return {
+    ok: false, refused: 'port',
+    because: 'this board runs on port ' + port + ', and Kosmos cannot tell its agents that port without changing the person\'s own startup files, so it did not start ' + name,
+  };
+}
+
 /* XML, not a command line, so the five characters that end an element or an
    attribute cannot come from a path. `C:\a & b\node.exe` is an ordinary folder. */
 function xmlEscape(v) {
@@ -519,7 +536,7 @@ function installPlan(spec) {
      rewrite the real task to run the SANDBOX's shim (and from then on the task would read as "created here").
      A new task (absent) and the board's own task go ahead; any other registered one is refused. Shared by
      install and installSteps. */
-  const refused = sandboxRefusal(s.name, world) || sandboxSameNameRefusal(s.name, world);
+  const refused = sandboxRefusal(s.name, world) || sandboxSameNameRefusal(s.name, world) || portRefusal(s.name, s.env);
   if (refused) return refused;
   /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP (after only the sandbox refusal above, which changes nothing), before anything can
      fail partway. `/Create /F` REWRITES the definition, so a re-registered agent
@@ -1633,5 +1650,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, portRefusal /* kosmos#10803 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };
