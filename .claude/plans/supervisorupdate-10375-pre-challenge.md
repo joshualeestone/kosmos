@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: supervisorupdate-10375
-diff_hash: 0ad83071f5cbcdacbdbc478c3a28889ba52c6f3c63f49052344a41dbfb31af1b
+diff_hash: 34841ee751427a4417391315dac976835df272ec145d3c3f029362c462a6d921
 validation: focused (tools/pre-pr.sh, 2026-12-07 23:02: one red test, engine/status.clientupdate-9977, which fails the same way on plain origin/main on this Mac, reported on #10167; both browser gates green with the per-check trailers, 23:12)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-08T05:08:26Z
@@ -146,3 +146,7 @@ Origin is BRANCH throughout: provenance was not classified by blame during this 
 - olderCodeFields cannot throw out of snapshot(), and Mac cards are unchanged (iterations 6, 8)
 - Tests isolated from this computer's data and launch jobs, with an end to end test through the real snapshot() (iterations 7, 8)
 - The page reads the card's own fields, so paint order cannot matter (iteration 8)
+
+## Rebase onto main 4c414f56f0 (2026-12-10 21:20 CST)
+
+One conflict, in engine/status.js. Main's kosmos#10422 (`reportsOffFields`, its card spread and its export) and this branch's `olderCodeFields` were added at the same two spots. Both are kept: the card object spreads both, and the export line is main's line plus `olderCodeFields` (checked with cmp). One blind Sonnet review of the resolution found no merge findings. Main's side is intact, and the two spreads return disjoint keys (`reportsOff` and `olderCode`), so their order does not matter. Its one NIT, the per-snapshot `startedOnVersion` read, is the branch's design and not the merge's. Tests: the touched and #10422 tests 105/105, and the browser-check index guards 83/83.
