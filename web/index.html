@@ -8339,6 +8339,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
    picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
 @media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
 @media (max-height: 700px) { .gif-preview-pic { max-height: 96px; } }
+html.kosmos-keyboard-up .gif-preview-pic { max-height: 96px; }   /* the keyboard shrinks only the visual viewport, which max-height cannot see */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
@@ -49678,10 +49679,17 @@ const GIF_MAX_OFFSET = 49;   // engine/gifs.js MAX_OFFSET: Shuffle starts again 
    picture is in, the list scrolls so the preview's bottom clears the box, then so its top is in view: the top ("Only you
    can see this") wins when it cannot all fit. Only the list the preview sits in is scrolled, never the page. */
 function gifPreviewInView(el, box) {
+  if (!el.isConnected) return;
+  // A person who has moved the keys elsewhere is left where they are: only while the keys are in the preview, its
+  // composer, or nowhere.
+  const a = document.activeElement;
+  if (a && a !== document.body && !el.contains(a) && !(box && box.contains(a))) return;
   let sc = el.parentElement;
   while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
-  if (!sc || sc === document.body || !el.isConnected) return;
-  const under = el.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+  if (!sc || sc === document.body) return;
+  // The limit is the box where it is pinned over the list (a phone), else the list's own bottom edge (a computer).
+  const limit = Math.min(box.getBoundingClientRect().top, sc.getBoundingClientRect().bottom);
+  const under = el.getBoundingClientRect().bottom - limit;
   if (under > 0) sc.scrollTop += under;
   const above = Math.max(sc.getBoundingClientRect().top, 0) - el.getBoundingClientRect().top;
   if (above > 0) sc.scrollTop -= above;
@@ -49712,14 +49720,16 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   pic.addEventListener('load', () => {
     if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
     st.loaded = true; settle();
-    gifPreviewInView(el, box);
     // The first GIF seen takes the keyboard to Send (now pressable), so Enter sends it and Tab reaches Shuffle and Cancel;
     // but only while the box is still empty and the keys are where the command left them, so a person typing keeps theirs.
     if (!st.focused) {
       st.focused = true;
       const a = document.activeElement;
-      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus();
+      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus({ preventScroll: true });   // the scroll below places it, not the browser
     }
+    // Placed now, and again once a phone keyboard that Send's focus put away has gone and the list has resized.
+    gifPreviewInView(el, box);
+    setTimeout(() => { if (!st.gone) gifPreviewInView(el, box); }, 400);
   });
   pic.addEventListener('error', () => {
     // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
@@ -49747,7 +49757,8 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     }
   };
   // A live region filled in the tick it is inserted is not announced: its words land a moment later.
-  const say = (t) => { setTimeout(() => { if (!st.gone) msg.textContent = t; }, 60); };
+  // Its words can be the only thing to act on (no GIF found, a search or picture that failed), so they are scrolled into view too.
+  const say = (t) => { setTimeout(() => { if (!st.gone) { msg.textContent = t; gifPreviewInView(el, box); } }, 60); };
   const look = async (offset) => {
     st.busy = true; settle();
     say('Looking for a GIF…');

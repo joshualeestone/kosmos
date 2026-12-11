@@ -444,6 +444,56 @@ function chk(ok, label, extra) {
     }
     threadAnswer = null;
 
+    // A phone at the iPhone SE size (#10723 design review): the agent chat's box is pinned over the bottom of its list,
+    // and the preview, opened just above it, must end up wholly in view (its top line first), and so must its words
+    // when there is nothing to show. Controls: the box really is pinned and the list really scrolls, else the geometry
+    // below would pass on any layout.
+    const phone = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, colorScheme: 'light', serviceWorkers: 'block' });
+    const q = await phone.newPage();
+    q.on('pageerror', (e) => errs.push('phone: ' + String(e)));
+    await q.route('**/api/gifs/search', async (route) => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      try {
+        if (body.q === 'nothing') { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: null }) }); return; }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
+          id: 'p' + body.offset, title: 'wave', preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/p' + body.offset + '/200.gif'), width: 200, height: 150 },
+          send: { url: 'https://media1.giphy.com/media/p' + body.offset + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
+      } catch { /* the page is gone */ }
+    });
+    await q.route((u) => u.pathname === '/api/gifs/image', (route) => route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }).catch(() => {}));
+    await q.goto('http://127.0.0.1:' + PORT + '/?agent=roomer', { waitUntil: 'networkidle' });
+    await pastFirstRun(q);
+    await q.goto('http://127.0.0.1:' + PORT + '/?agent=roomer', { waitUntil: 'networkidle' });
+    await q.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+    await q.waitForSelector('#d-say', { state: 'visible', timeout: 10000 });
+    const placed = async (part) => q.evaluate((sel) => {
+      const el = document.querySelector('.gif-preview'), list = document.getElementById('d-talk-box'), bar = list && list.querySelector('.dmbar');
+      if (!el || !list || !bar) return { missing: true };
+      const t = el.querySelector(sel).getBoundingClientRect(), top = el.getBoundingClientRect().top;
+      return { pinned: getComputedStyle(bar).position === 'sticky', scrolls: list.scrollHeight > list.clientHeight,
+        topIn: top >= Math.max(list.getBoundingClientRect().top, 0) - 1, partIn: t.bottom <= bar.getBoundingClientRect().top + 1,
+        top: Math.round(top), partBottom: Math.round(t.bottom), barTop: Math.round(bar.getBoundingClientRect().top) };
+    }, part);
+    await q.fill('#d-say', '/giphy wave');
+    await q.click('#d-send');
+    await q.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await q.waitForTimeout(700);
+    const seen = await placed('.gif-preview-acts');
+    chk(seen.pinned && seen.scrolls, 'CONTROL: on a phone the agent chat\'s box is pinned and its list scrolls with a preview open', JSON.stringify(seen));
+    chk(seen.topIn && seen.partIn, 'on a phone the whole preview is in view: its top under the list\'s edge, its buttons above the pinned box', JSON.stringify(seen));
+    const tall = await q.evaluate(() => [...document.querySelectorAll('.gif-preview-acts .btn')].map((b) => Math.round(b.getBoundingClientRect().height)));
+    chk(tall.length === 3 && tall.every((h) => h >= 44), 'on a phone Send, Shuffle and Cancel are at least 44 tall', JSON.stringify(tall));
+    await q.click('.gif-preview [data-gif="cancel"]');
+    await q.waitForFunction(() => !document.querySelector('.gif-preview'), null, { timeout: 5000 });
+    await q.fill('#d-say', '/giphy nothing');
+    await q.click('#d-send');
+    await q.waitForFunction(() => /No GIF/i.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
+    await q.waitForTimeout(300);
+    const none = await placed('.gif-preview-msg');
+    chk(none.topIn && none.partIn, 'on a phone a preview with nothing to show has its words in view above the pinned box', JSON.stringify(none));
+    await q.screenshot({ path: path.join(OUT, 'giphy-preview-agent-phone.png') });
+    await phone.close();
+
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
   } finally {
     if (browser) await browser.close();
