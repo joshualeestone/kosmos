@@ -19,6 +19,12 @@ It comes from the What's New pool like every other highlight, and the cut's own 
 - The mockup's code is kept as built (the wide leading tile, the narrow-window wrap, the badge route of two files).
 - The design-shots screen now opens the committed file rather than a hand-made list.
 
+## The App Store address
+https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543, checked 2026-12-10 19:15 CST: Apple's lookup
+(itunes.apple.com/lookup?id=6824041543) returns "Kosmos: AI Agent Manager", bundle io.kosmos.app, which is
+KOSMOS_BUNDLE_ID in ios/Signing.xcconfig; the address answers 200 with that title, and the region-free form redirects
+to it. No test can see a wrong id (every test reads the page's constant), so a change to it needs the same lookup.
+
 ## Rejected
 - A URL in the highlights file: the file is release wording, and a link there is a place a typo or a bad edit sends
   people. The page constant is reviewed code.

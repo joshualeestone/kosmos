@@ -122,14 +122,14 @@ function readPool(file) {
       if (!ok) throw new Error(file + ': "' + it.title + '" has shipped ' + JSON.stringify(it.shipped) + '; it is { "mac": "<version>", "windows": "<version>" }, either or both, each a version or "before-stamps"');
     }
   }
-  // kosmos#10681: a badge is one the page draws (engine/whatsnew.js BADGES), and at most one pending item carries one, as
-  // the built file may hold only one; caught here, at the pool, rather than at the cut.
+  // kosmos#10681: a badge is one the page draws (engine/whatsnew.js BADGES), and at most one pending item the window could
+  // show (not notesOnly) carries one, as the built file may hold only one; caught here, at the pool, rather than at the cut.
   const { BADGES } = require('../engine/whatsnew');
   const badged = pool.items.filter((it) => it.badge !== undefined);
   for (const it of badged) {
     if (!BADGES.includes(it.badge)) throw new Error(file + ': "' + it.title + '" has badge ' + JSON.stringify(it.badge) + '; it is one of ' + BADGES.join(', '));
   }
-  if (badged.filter((it) => it.status === 'pending').length > 1) throw new Error(file + ': more than one pending item carries a badge; the window shows one');
+  if (badged.filter((it) => it.status === 'pending' && it.notesOnly !== true).length > 1) throw new Error(file + ': more than one pending item carries a badge; the window shows one');
   // Titles are how `shown` finds what prod showed: two items with one title would be marked together.
   const seen = new Set();
   for (const it of pool.items) {

@@ -86,6 +86,8 @@ test('kosmos#10681 review 4: the pool refuses an unknown badge and a second pend
   assert.doesNotThrow(() => tool.readPool(at([it('A', 'pending', 'app-store'), it('B', 'pending')])));
   assert.doesNotThrow(() => tool.readPool(at([it('A', 'pending', 'app-store'), it('B', 'shown', 'app-store')])), 'CONTROL: a shown one is not counted');
   assert.throws(() => tool.readPool(at([it('A', 'pending', 'app-store'), it('B', 'pending', 'app-store')])), /more than one pending item carries a badge/);
+  assert.doesNotThrow(() => tool.readPool(at([it('A', 'pending', 'app-store'), Object.assign(it('B', 'pending', 'app-store'), { notesOnly: true })])),
+    'a notes-only item never reaches the window, so its badge does not count');
   assert.throws(() => tool.readPool(at([it('A', 'pending', 'play-store')])), /has badge "play-store"; it is one of app-store/);
 });
 
