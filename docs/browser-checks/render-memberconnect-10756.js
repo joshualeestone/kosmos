@@ -15,6 +15,8 @@
  *   M5 Cancel closes the offer and the button shows; opening again shows the offer.
  *   M6 Kosmos+ says, at Connect, that the account is no longer a member: the line says so and the offer goes.
  *   M7 at phone width (390 px) the offer's lines and button stay inside the window.
+ *   M9 a Kosmos just left (a leave here only, so the account is still a member) is not offered back: no peek, no offer,
+ *      even when the page reads again at once.
  *   M8 no page errors.
  */
 const path = require('node:path');
@@ -51,6 +53,7 @@ function harness() {
         return enc({ ok: true, move: true, org, role: 'member', consent, ticket: 'tk-member' });
       }
       if (u.endsWith('/api/org/preview')) return enc({ ok: false, because: 'unexpected preview' });
+      if (u.endsWith('/api/org/leave')) { window.__joined = false; return enc({ ok: true, localOnly: true }); }
       if (u.endsWith('/api/org/enroll')) { window.__joined = true; return enc({ ok: true, org, role: 'member' }); }
       if (u.endsWith('/api/org') && window.__joined) return enc({ enrolled: true, reporting: true, stoppedFor: null, leaveRefused: null, org, role: 'member', enrolledAt: '2026-12-11T00:00:00Z' });
       if (u.endsWith('/api/org')) return enc({ enrolled: false, stoppedFor: null, leaveRefused: null, org: null, role: null, enrolledAt: null });
@@ -163,6 +166,29 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, 'memberconnect-phone.png') });
     chk(m7.every((r) => r.left >= 0 && r.right <= r.w), 'M7 at 390 px the offer stays inside the window', JSON.stringify(m7));
     await pp.close();
+
+    // M9
+    const pl = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    pl.on('pageerror', (e) => errs.push('leave: ' + e.message));
+    await pl.addInitScript(harness(), [CONSENT]);
+    await pl.addInitScript(() => { window.__kind = 'company'; window.__joined = true; });
+    await pl.goto(PAGE);
+    await pastFirstRun(pl);
+    await pl.evaluate(() => { showTab('settings'); settingsGo('plus'); });
+    await pl.waitForFunction(() => !document.getElementById('plus-org-in').hidden, null, { timeout: 10000 }).catch(() => {});
+    const joinedPeeks = (await posts(pl)).filter((x) => x.body && x.body.peek === true).length;
+    await pl.click('#plus-org-leave');
+    await pl.click('#plus-org-leave-yes');
+    await pl.waitForFunction(() => document.getElementById('plus-org-msg').textContent !== '', null, { timeout: 5000 }).catch(() => {});
+    const n9 = (await posts(pl)).length;
+    await pl.evaluate(() => { PLUS_ORG.at = 0; plusOrgMaybe(); });   // the page reads again at once, as a Settings repaint does
+    await pl.waitForFunction(() => window.__org.filter((x) => x.path === '/api/org' && x.method === 'GET').length >= 3, null, { timeout: 5000 }).catch(() => {});
+    await pl.waitForTimeout(400);
+    const m9 = { joinedPeeks, msg: await text(pl, 'plus-org-msg'), peeks: (await posts(pl)).slice(n9).filter((x) => x.body && x.body.peek === true).length,
+      box: await shown(pl, 'plus-org-member'), reads: await pl.evaluate(() => window.__org.filter((x) => x.path === '/api/org' && x.method === 'GET').length) };
+    chk(m9.joinedPeeks === 0 && /your work Kosmos is elsewhere/.test(m9.msg) && m9.peeks === 0 && !m9.box && m9.reads >= 3,
+      'M9 a Kosmos just left is not offered back at once', JSON.stringify(m9));
+    await pl.close();
 
     chk(errs.length === 0, 'M8 no page errors', errs.join(' | '));
   } finally {

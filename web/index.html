@@ -62583,6 +62583,7 @@ function plusOrgMemberMaybe() {
   const askedAt = Date.now();
   plusOrgPost('preview', { member: true, peek: true }).then((k) => {
     if (askedAt < (PLUS_ORG.wroteAt || 0)) return;   // a join or leave since: its own read says what is true
+    if (PLUS_ORG.busy) { PLUS_ORG.memberAt = 0; return; }   // something is being joined: asked again at the next read
     if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
     if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
     else if (k && k.member === false) PLUS_ORG.member = null;
@@ -62604,6 +62605,12 @@ function plusOrgMemberPaint(org) {
   document.getElementById('plus-org-member-other').textContent = plusOrgIn(org, 'Connect this computer to make this Kosmos your work Kosmos. If another computer is your work Kosmos now, it stops being one.')
     + (fam ? ' A parent or guardian reads the family\'s words first.' : '');
 }
+/* The engine's and the route's sentences name the code flow's button and its code; on this path the person pressed
+   Connect this computer and has no code. */
+function plusOrgMemberSay(t) {
+  return String(t || '').replace(/Connect Account/g, 'Connect this computer')
+    .replace(/enter the family\u2019s join code again/g, 'press Connect this computer again');
+}
 /* Connect this computer: the words are fetched afresh with a one-time ticket (preview { member: true }), so the move is
    bound to what Kosmos+ says now. A company moves at once, with no code (#5791, as plusOrgConnect's move); a family's
    words are shown first and Accept and join sends the move (plusOrgFamilyShow, plusOrgFamilyAccept). */
@@ -62617,13 +62624,13 @@ async function plusOrgMemberConnect() {
   try {
     const p = await plusOrgPost('preview', { member: true });
     if (!p.ok) {
-      msg.textContent = p.because || 'Kosmos+ could not say which company this account is in. Nothing changed on this computer.';
+      msg.textContent = plusOrgMemberSay(p.because) || 'Kosmos+ could not say which company this account is in. Nothing changed on this computer.';
       if (p.code === 'org_not_member') { PLUS_ORG.member = null; plusOrgPaint(); plusOrgFocus('plus-org-code'); }
       return;
     }
-    if (p.org && p.org.kind === 'family') { plusOrgFamilyShow(null, p); return; }
+    if (p.org && p.org.kind === 'family') { p.viaMember = true; plusOrgFamilyShow(null, p); return; }
     const r = await plusOrgPost('enroll', { accepted: true, ticket: p.ticket });
-    if (!r.ok) { msg.textContent = r.because || 'Connecting did not go through.'; return; }
+    if (!r.ok) { msg.textContent = plusOrgMemberSay(r.because) || 'Connecting did not go through.'; return; }
     PLUS_ORG.open = false;
     PLUS_ORG.member = null;
     PLUS_ORG.wroteAt = Date.now();
@@ -62655,6 +62662,7 @@ function plusOrgFamilyShow(code, p) {
   document.getElementById('plus-org-family-account').textContent = 'On a child\u2019s computer, Kosmos+ must be signed in with the child\u2019s account, not the address you sign in with yourself; for a child under 13, '
     + 'one you made for them, at an email address you read. Do not use a child\u2019s own email address for a child under 13. '
     + 'If this computer was signed in with your own address, press Not now, then Remove this computer, sign in again with the child\u2019s account, and enter the family\u2019s join code again.';
+  if (p.viaMember === true) { const fa = document.getElementById('plus-org-family-account'); fa.textContent = plusOrgMemberSay(fa.textContent); }   // kosmos#10756
   const acceptBtn = document.getElementById('plus-org-family-accept');
   if (acceptBtn) acceptBtn.textContent = p.review === true ? 'Accept' : 'Accept and join';
   fill('plus-org-family-reports', c.reports);
@@ -62689,6 +62697,7 @@ async function plusOrgFamilyAccept() {
     if (!r.ok) {
       msg.textContent = r.because || 'Connecting did not go through.';
       if (f.p.review === true) msg.textContent = plusOrgReviewSay(r);
+      else if (f.p.viaMember === true) msg.textContent = plusOrgMemberSay(msg.textContent);   // kosmos#10756
       if (r.code === 'org_join_unknown' || r.code === 'org_undo_pending') document.getElementById('plus-org-code').value = '';
       /* Round 1 and 3: a refusal with a code spends the ticket (the route keeps it only for none, org_bad_world, or
          audit_unavailable, kosmos#5537), so these words cannot be accepted again: Connect fetches them afresh. */
@@ -62706,7 +62715,8 @@ async function plusOrgFamilyAccept() {
             if (say) { say.setAttribute('tabindex', '-1'); say.focus(); }
             PLUS_ORG.busy = false; PLUS_ORG.at = 0; plusOrgMaybe(true);
           } else { plusOrgPaint(); plusOrgFocus('plus-org-words'); }
-        } else document.getElementById('plus-org-check').focus();
+        } else if (f.p.viaMember === true && !document.getElementById('plus-org-member').hidden) document.getElementById('plus-org-member-connect').focus();   // kosmos#10756
+        else document.getElementById('plus-org-check').focus();
       }
       return;
     }
@@ -62833,6 +62843,9 @@ async function plusOrgLeave() {
   // Words held back after a refusal belong to the membership just left. Every other way out of it is a read, which clears them, or a sign-out (paintPlus).
   // A read that started before this write is dropped (review 12), as after a family's Accept.
   if (changed) { PLUS_ORG.state = { enrolled: false, org: null, role: null }; PLUS_ORG.wordsRefused = false; PLUS_ORG.wroteAt = Date.now(); }
+  // kosmos#10756: a Kosmos just left is not offered back at once (a leave here only, or one not confirmed yet, leaves the
+  // account a member): no peek for 10 minutes, and the offer does not open the block on its own.
+  if (changed) { PLUS_ORG.member = null; PLUS_ORG.memberAt = Date.now(); PLUS_ORG.memberDismissed = true; }
   PLUS_ORG.at = Date.now();
   const org0 = st0 && st0.org;   // kosmos#6251: the org left, for its kind
   const name = (org0 && org0.name) || plusOrgIn(org0, 'your company');
