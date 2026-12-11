@@ -33,7 +33,7 @@ function page(doing = {}, stale = false) {
   // The page's own asSentence (with no cloudWords in this sandbox it uses the words as given).
   const at = PAGE.indexOf('function asSentence(s) {');
   const asSentence = new Function(PAGE.slice(at, PAGE.indexOf('\n}\n', at) + 2) + '\nreturn asSentence;')();
-  const api = new Function('document', 'esc', 'rebootFocusAway', 'asSentence', 'boardCardOf', 'agentStateOf', 'boardReadingStale', 'stateCopyOf', PAGE.slice(start, end) + '\nreturn { RLINE, rlineNames, rlineHead, paintRestartLine };')(document, esc, () => {}, asSentence, (n) => doing[n] || null, (c) => c, () => stale, stateCopyOf);
+  const api = new Function('document', 'esc', 'rebootFocusAway', 'asSentence', 'boardCardOf', 'agentStateOf', 'boardReadingStale', 'stateCopyOf', PAGE.slice(start, end) + '\nreturn { RLINE, rlineNames, rlineHead, paintRestartLine };')(document, esc, () => {}, asSentence, (n) => doing[n] || null, (c) => (c && c.setAside ? { ...c, state: 'idle' } : c), () => stale, stateCopyOf);
   return { api, slot, say };
 }
 const agents = (...labels) => labels.map((l) => ({ name: l.toLowerCase(), label: l }));
@@ -145,6 +145,7 @@ test('#10843: Restart all is the main button only when every named agent is know
   for (const over of [{ reportsMissing: true }, { deliveryStall: {} }, { unsentInput: { since: 'x' } }]) {
     assert.equal(main('idle', 'idle', over).button, 'data-rl-later', JSON.stringify(over) + ' was taken for free');
   }
+  assert.equal(main('idle', 'working', { setAside: true }).button, 'data-rl-later', 'a working reading set aside as old was taken for free');
   assert.equal(main('idle', 'idle', {}, true).button, 'data-rl-later', 'an old board reading was taken for now');
   const { html } = main('idle', 'working');
   assert.match(html, /<span>Kai <small>working now<\/small><\/span>/);
