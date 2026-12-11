@@ -27291,7 +27291,8 @@ const server = http.createServer(async (req, res) => {
        Tasks view (?view=tasks, which the project View-all door also opens since #3703) pays for
        them: the agents' `kosmos tasks` reads the list without the snapshot (kosmos#7151: the stale list adds one board
        snapshot, only when some row would be offered for retiring). The stale list reads one transcript per open row,
-       and since kosmos#8576 the all=1&order=state list reads one per row that is not closed (see there). */
+       and since kosmos#8576 the all=1&order=state list reads one per row that is not closed (see there). Since kosmos#9945 the one-project
+       built and held lists read one per marked row (inputOf, below). */
     if (!forTasksView) {
       if (listOnly !== null && !tasks.LIST_GROUPS.includes(listOnly)) {
         sendJson(res, 400, { error: 'the state to list must be one of: ' + tasks.LIST_GROUPS.join(', ') });
