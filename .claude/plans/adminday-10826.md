@@ -24,10 +24,17 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
   reviewer or recovery; orgenroll.ROLES) no longer sees the Make button; they can be made an admin in the console.
   The card asks for admins only, so reviewer and recovery are not offered either. A record with no role (cleanRole
   gives null for a missing or unknown one) is offered nothing until the hourly refresh writes the role Kosmos+ sends.
-- A kept New agent form (kosmos#8040) keeps its provider; createKeptRestore puts back only the account and model, for
-  whatever provider is selected, so a kept forbidden provider moves only when it was a default, not a pick. What would change my mind: a ruling that the escrowd list,
-  not the role, should decide who is offered.
+  The same lag holds for a role changed in the console: a promoted member waits up to an hour for the Make button,
+  and a demoted admin keeps the offer as long. What would change my mind: a ruling that the escrowd list, not the
+  role, should decide who is offered.
   The POST (make) is not gated: there is no button for a member, and the role is not an authority for making.
+  A member's computer that holds a stuck key (unreadable, another company's, its file gone) still sees the block, so
+  the key can be set aside, but its lines promise no new key (adminkey SAY.*Member, through withoutMake with the
+  role) and the "make your admin key here" line is hidden (the GET's `member`), review 5.
+- A kept New agent form (kosmos#8040) keeps its provider; createKeptRestore puts back only the account and model, for
+  whatever provider is selected, so a kept forbidden provider moves only when it was a default, not a pick.
+- Add a provider (acctPolicyNote) still reads /api/org, as before this branch, and so can spend the one-time notes;
+  not changed here (it predates this card).
 - Item 4 uses Add a provider's own sentence (acctPolicyNoteText), so the two screens never disagree, and shows it as
   a read-only entry like the company's policy entry. It is not counted in "Every agent gets ..." because it is not
   handed to agents as words.

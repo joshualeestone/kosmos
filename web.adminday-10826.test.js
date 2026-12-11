@@ -112,6 +112,7 @@ test('#10826 item 5: the untouched default moves to an allowed provider; a delib
   assert.ok(gate < body.indexOf('if (kept) createKeptRestore(kept);\n  })();'), 'and before a kept form is put back');
   // The move itself, run: enabled allowed options only, one with an account first.
   const move = body.slice(gate, body.indexOf('\n    }\n', gate) + 6);
+  assert.ok(move.includes('applyCreateProviderUI();') && move.trimEnd().endsWith('}'), 'premise: the whole move was lifted');
   const run = (value, options, accounts) => {
     const prov = { value, options };
     let applied = 0;

@@ -40,8 +40,9 @@ test.after(() => {
   }
 });
 
-async function call(method, p, headers) {
-  const res = await fetch(`http://127.0.0.1:${server.address().port}${p}`, { method, headers: { 'content-type': 'application/json', ...(headers || {}) } });
+async function call(method, p, headers, body) {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}${p}`, { method, headers: { 'content-type': 'application/json', ...(headers || {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   let json = null; try { json = await res.json(); } catch { /* no body */ }
   return { status: res.status, json };
 }
@@ -73,7 +74,7 @@ function stage(t, { signedIn }) {
 test('#10826 item 3: a member is not offered an admin key; CONTROL: an admin on the same computer is', async (t) => {
   stage(t, { signedIn: true });
   enroll('member');
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, member: true });
   enroll('admin');
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: true, key: null });
 });
@@ -81,7 +82,7 @@ test('#10826 item 3: a member is not offered an admin key; CONTROL: an admin on 
 test('#10826 item 3: a member is not told to finish signing in for a key; CONTROL: an admin still is', async (t) => {
   stage(t, { signedIn: false });
   enroll('member');
-  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null });
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, member: true });
   enroll('admin');
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.signIn });
 });
@@ -94,7 +95,31 @@ test('#10826 item 3: a key already kept here is still shown on a member\'s compu
   assert.equal(got.offer, false);
   assert.ok(got.key && typeof got.key === 'object', 'a kept key was hidden from a member');
   keep({ ...REC, org: 'org_2' });
+  // Said without the promise of a new key, which a member is never offered; CONTROL: an admin keeps the promise.
+  assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrgMember, aside: true, member: true });
+  enroll('admin');
   assert.deepEqual((await call('GET', '/api/org/adminkey', SCREEN)).json, { offer: false, key: null, error: ak.SAY.otherOrg, aside: true });
+});
+
+test('#10826 item 3: setting a stuck key aside on a member\'s computer promises no new one; CONTROL: on an admin\'s it does', async (t) => {
+  stage(t, { signedIn: true });
+  for (const [role, want] of [['member', ak.SAY.asideMember], ['admin', ak.SAY.aside]]) {
+    enroll(role);
+    keep({ ...REC, org: 'org_2' });
+    const r = await call('POST', '/api/org/adminkey', SCREEN, { setAside: true });
+    assert.equal(r.status, 200, role);
+    assert.deepEqual(r.json, { ok: true, because: want }, role);
+  }
+});
+
+test('#10826 item 3: withoutMake words the stuck lines for a member, and a build with no helper still wins', () => {
+  for (const k of ['otherOrg', 'unreadable', 'keyGone', 'aside']) {
+    assert.equal(ak.withoutMake(ak.SAY[k], true, false), ak.SAY[k + 'Member'], k);
+    assert.ok(!/make a new one|make one for your company/.test(ak.SAY[k + 'Member']), k + ' still promises a key');
+    assert.equal(ak.withoutMake(ak.SAY[k], true), ak.SAY[k], 'admin is the default: ' + k);
+    assert.equal(ak.withoutMake(ak.SAY[k], false, false), ak.SAY[k + 'NoMake'], 'no helper: ' + k);
+  }
+  assert.equal(ak.withoutMake(ak.SAY.signIn, true, false), ak.SAY.signIn, 'other lines pass through');
 });
 
 function policyStub(t, providers) {
