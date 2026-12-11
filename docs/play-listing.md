@@ -2,7 +2,9 @@
 
 The app is live (`io.kosmos.app`, last updated 2026-10-13 on the store page), so its answers are public: <https://play.google.com/store/apps/datasafety?id=io.kosmos.app>. This file is what they should say. Compared on 2026-12-11: the public form does not yet carry the rows marked NEW below, or Analytics. Compare again after each change there.
 
-## Submission checklist
+The checklist below was written before launch. Its unchecked items have not been confirmed since; treat each one as open until someone checks it against the live listing.
+
+## Update checklist
 
 - [ ] Confirm the app name, short description, and full description below.
 - [ ] Upload the 512 by 512 app icon and 1024 by 500 feature graphic listed below.
@@ -13,6 +15,7 @@ The app is live (`io.kosmos.app`, last updated 2026-10-13 on the store page), so
 - [ ] Enter `https://login.kosmosplus.com/delete-account` as the account deletion URL.
 - [ ] Provision reusable reviewer access, replace every bracketed reviewer placeholder below, and test it from a clean browser before submission.
 - [ ] Confirm the live deletion feature flag is enabled and reconcile the privacy policy's email-only deletion wording with the self-service page.
+- [ ] Publish the privacy policy change for Kosmos Cloud and for projects shared only between a person's own computers before the NEW rows go into the form, so the two say the same.
 - [ ] Do not submit until every unchecked item is complete.
 
 ## Main store listing
@@ -92,7 +95,9 @@ Paste the alt text that matches each image:
 
 ### Data types to select
 
-For every row marked Collected, select **not ephemeral**. The coordinator retains the record beyond the immediate request. Sharing is No only after the processor attestation above.
+For every row marked Collected, select **not ephemeral**. The coordinator retains the record beyond the immediate request. The rows marked NEW are kept by the Kosmos Cloud computer, for as long as the conversation or file exists there.
+
+Why the NEW rows are declared: on the person's own computer the encrypted connection meets Google's end-to-end exception, and nothing would have to be declared. Two cases do not meet it. On Kosmos Cloud we host the computer itself. And messages in a project shared only between a person's own computers pass through the relay without end-to-end encryption; they are not stored, so that case alone would be processed ephemerally. Google asks about ephemeral processing on the form but does not show the answer on the store page. Sharing is No only after the processor attestation above.
 
 | Play data type | Collected | Required | Purposes to select | Code and policy basis |
 | --- | --- | --- | --- | --- |
@@ -103,19 +108,20 @@ For every row marked Collected, select **not ephemeral**. The coordinator retain
 | App activity: App interactions | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request method/path, status, Origin, and failure classification are recorded by `coordinator/src/access_log.rs`. Notification acknowledgements and device approval state are stored in `coordinator/src/db.rs`. Select Analytics only because aggregate request activity is retained for operating the service, not for ads or cross-app tracking. |
 | App info and performance: Diagnostics | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request latency and response status are retained by `coordinator/src/access_log.rs`; rotation is configured in `deploy/caddy/Caddyfile`. |
 | Device or other IDs | Yes | Required | App functionality; Account management; Security and fraud prevention | Device IDs, install IDs, Mac public keys, web-push endpoints and keys, and notification tokens are stored by `coordinator/src/db.rs` and used by `coordinator/src/push.rs`. |
-| Personal info: Name (NEW) | Yes | Optional | App functionality | The name in Settings, Your Profile. On Kosmos Cloud it is kept on a computer we host. |
+| Personal info: Name (NEW) | Yes | Required | App functionality | What the person's agents call them, asked once during setup with no skip, and changeable in Settings, Your Profile. On Kosmos Cloud it is kept on a computer we host. |
+| Personal info: Other info (NEW) | Yes | Required | App functionality | What the person does, asked once during setup with no skip, and an optional note for their agents. On Kosmos Cloud it is kept on a computer we host. |
 | Messages: Other in-app messages (NEW) | Yes | Required | App functionality | Conversations with agents and project rooms, on Kosmos Cloud. Required, because writing to agents is the app's main job. |
 | Photos and videos: Photos, and Videos (NEW, two rows in the form) | Yes | Optional | App functionality | What a person attaches or uses as a picture, on Kosmos Cloud. |
-| Audio files: Voice or sound recordings (NEW) | Yes | Optional | App functionality | An attached recording on Kosmos Cloud; and talking to type, which the browser sends to its own speech service. |
+| Audio files: Voice or sound recordings (NEW) | Yes | Optional | App functionality | A recording a person attaches, on Kosmos Cloud. |
 | Files and docs (NEW) | Yes | Optional | App functionality | What a person attaches, on Kosmos Cloud. |
-| Other user-generated content | Yes | Optional | App functionality | Notification metadata can contain agent and project/session names. `Notification` storage in `coordinator/src/db.rs` and `coordinator/src/push.rs` intentionally omit message content. |
+| Other user-generated content | Yes | Optional | App functionality | Notification metadata can contain agent and project/session names. `Notification` storage in `coordinator/src/db.rs` and `coordinator/src/push.rs` intentionally omit message content. On Kosmos Cloud, also tasks, project notes and agent instructions. |
 
 ### Data types not to select
 
 - **Crash logs:** no Android crash, analytics, Firebase, or telemetry SDK is present. Server response errors are covered as Diagnostics, not Android crash logs.
 - **Precise or approximate location:** the app does not request location permission or derive a location. Security infrastructure sees a network client key for rate limiting, but source does not derive or retain geographic location. Revisit this answer if a production edge enriches IP addresses with location.
-- **Emails, SMS or MMS:** the app does not read the person's mail or text messages.
-- **Why messages, photos, sound and files ARE declared above:** on the person's own computer the encrypted connection meets Google's end-to-end exception, and nothing would have to be declared. Two cases do not meet it. On Kosmos Cloud we host the computer and its backups. And messages in a project shared only between a person's own computers pass through the relay without end-to-end encryption; they are not stored, so that case alone would be "processed ephemerally" (on the form, not shown in the store).
+- **Emails, SMS or MMS:** the app does not read the person's mail or text messages. Mail an agent fetches through the person's own AI account ends up in a conversation, which is covered by Messages above.
+- **Talking to type:** on a phone, the browser's own speech service hears the audio, and Kosmos receives only the words, already declared as messages.
 - **Payment information:** Stripe-hosted pages process card details; Kosmos stores the Stripe customer identifier and subscription standing, which is disclosed above as Purchase history.
 - **Address, contacts, health and fitness, browsing history, search history, installed apps, calendar, and other financial information:** no collection was found in the Android manifest or coordinator paths audited for this packet. The user-chosen Kosmos URL label is declared as User IDs, not as a postal Address.
 
@@ -126,7 +132,7 @@ For every row marked Collected, select **not ephemeral**. The coordinator retain
 - Coordinator access logs deliberately omit bodies, authorization headers, and query strings. `deploy/caddy/Caddyfile` keeps coordinator access logs for seven days and rolls login logs by size/count.
 - Notification metadata records who, what, and when, never the message words. There is no time-based notification retention in the audited source; it remains until account deletion or another explicit removal. This should be stated consistently in the privacy policy.
 - Android permissions are limited to Internet, network state, and notifications in `android/app/src/main/AndroidManifest.xml`. `android:allowBackup` is false.
-- The desktop setup assistant can send text to Anthropic, but that flow is not exposed by this Android TWA path. Do not add it to the Android form unless the Android product later exposes that flow.
+- On Kosmos Cloud, what a person writes to an agent, and their name, are sent from the computer we host to the AI provider that runs that agent, under the account the person connected. We treat this as a transfer the person starts and expects, so it is not "sharing" on the form. Revisit if Kosmos supplies the provider account itself.
 
 ### Required owner attestations
 
