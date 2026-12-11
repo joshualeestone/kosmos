@@ -1799,10 +1799,12 @@ function capturePane(target, lines = CAPTURE_LINES) {
    spelling falls back to a PREFIX match when no session has exactly that name (measured on tmux 3.5a and 3.7c): with
    "sam" just closed, `capture-pane -t sam:0.0` reads "samantha"'s screen, or a window called sam in another session.
    `=` in front makes it exact ("can't find session"), the form engine/chat.js has always sent. A target that is already
-   exact (`=...`) or an id (`%pane`, `@window`, `$session`) is left as it is. */
+   exact (`=...`) or an id (`%pane`, `@window`, `$session`) is left as it is. A bare session name gets `=name:`, since
+   pane commands reject `=name` ("can't find pane"). */
 function exactPane(target) {
   const t = String(target);
-  return /^=|^[%@$]\d+$/.test(t) ? t : '=' + t;
+  if (/^=|^[%@$]\d+$/.test(t)) return t;
+  return t.includes(':') ? '=' + t : '=' + t + ':';
 }
 function captureArgs(target, lines) { return ['capture-pane', '-p', '-J', '-t', exactPane(target), '-S', `-${lines}`]; }
 

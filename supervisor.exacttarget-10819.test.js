@@ -141,6 +141,7 @@ test('#10819 BOARD: a row\'s pane reads with sam gone read nothing; with sam the
   assert.ok(blank(status.capturePane(row)), 'with sam gone, its capture read another session\'s screen');
   assert.ok(blank(status.captureAnsi(row)), 'with sam gone, its colour capture read another session\'s screen');
   assert.equal(status.panePid(row), '', 'with sam gone, its pane pid was another session\'s');
+  assert.equal(status.panePid('sam'), '', 'with sam gone, a bare session name read another session\'s pane');
   assert.equal(await status.panePidAsync(row), '', 'with sam gone, its pane pid (async) was another session\'s');
   assert.ok(blank(await status.captureAnsiAsync(row)), 'with sam gone, its colour capture (async) read another session\'s screen');
   s.startSam();
@@ -159,6 +160,7 @@ test('#10819 BOARD: a row\'s pane reads with sam gone read nothing; with sam the
   for (const t of targets) assert.match(t, /^exactPane\(/, `a status.js tmux read is not pinned with exactPane: -t ${t}`);
   /* An exact target or an id is passed through unchanged, not given a second '='. */
   assert.equal(status.panePid('=' + row), samPid, 'a target already exact was not read');
+  assert.equal(status.panePid('sam'), samPid, 'a bare session name was not read as that session\'s pane');
   const samPane = s.tx('list-panes', '-t', '=sam:', '-F', '#{pane_id}').stdout.trim();
   assert.equal(status.panePid(samPane), samPid, 'a pane id was not read');
 });
