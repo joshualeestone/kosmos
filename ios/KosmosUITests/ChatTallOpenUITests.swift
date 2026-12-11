@@ -4,6 +4,8 @@ import XCTest
 // after going back to Agents and opening it again. On 11-25 build 73 opened it above the newest, 3 of 3, while the same
 // 20 messages one line each (short20, the control here) opened on the newest 3 of 3. On the UIKit list, the one chat list since kosmos#9864.
 // Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1, as ChatOpensAtNewestUITests is.
+// kosmos#9919: CI runs this class on the UIKit list only. The two controls below (NOOPENLAND, ANCHORATOPEN) change the
+// lazy list's code, so they can make a check fail only on a run with the lazy list.
 final class ChatTallOpenUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -56,8 +58,9 @@ final class ChatTallOpenUITests: XCTestCase {
     // kosmos#9212: re-opening the chat of tall replies could freeze the app (the main thread never came back, about one run of
     // 10 re-opens in two on the simulator, iOS 26.5) while the chat list's id anchor was set in the same update that first built
     // the list. One re-open per launch, as above, saw it on CI only now and then, so this one re-opens it REOPENS times in one
-    // launch: 20, so a freeze coming back at the old rate shows in about three runs of four.
-    static let REOPENS = 20
+    // launch. That freeze was the lazy list's. On the UIKit list this is a plain check that re-opening keeps working, and 20
+    // took 338 s of the 420 s one test is given there (PR #10317's run, 12-07), so it is 8 (kosmos#9919).
+    static let REOPENS = 8
     func testAChatOfTallRepliesReopensWithoutFreezing() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         let app = XCUIApplication()

@@ -159,7 +159,8 @@ classes="$classes GuestMembersUITests:2"
 #   coming back, with the one-liner chat as its control (2 checks; #9212's third is below). Plain arm only. It was added for the lazy list, the
 #   one that opened above the newest (3 of 3 before the fix); since kosmos#9864 it runs on the UIKit list, which passed then. 20 messages, so not the 260-message
 #   chat's query limit that keeps ChatOpensAtNewestUITests by hand. Its own line, as above.
-# kosmos#9212: plus one check that re-opens that chat 20 times in one launch (the app froze on a re-open about one run in two).
+# kosmos#9212: plus one check that re-opens that chat in one launch (the app froze on a re-open about one run in two),
+#   8 times since kosmos#9919: 20 took 338 s of the 420 s a test is given (PR #10317's run, 12-07).
 classes="$classes ChatTallOpenUITests:3"
 # kosmos#9002: DuoFoldUITests, two panes, a fold with a project's room open, its page opened folded, then an unfold and a chat three pages deep, and an
 #   upright phone keeping its tabs out of a project's room, page and task (2 checks).
@@ -237,6 +238,11 @@ if [ "$uikit" = 1 ]; then
   classes="KeyboardSlideUITests:6 StopAddingUITests:2 SendMovesOnceUITests:3 ComposerSendUITests:3 EarlierPagesUITests:2 LongPressKeyboardUITests:7 DeleteMessageUITests:3 EndPullUITests:6 ChatSearchUITests:1 ChatDragUITests:1 A11yScrollUITests:12 ChatGapUITests:3 A11yFocusUITests:16 A11yActionsUITests:3 EarlierDroppedUITests:4 EarlierDoubleAskUITests:2 EarlierDeleteShiftUITests:2 ChatDiagSendUITests:2"   # kosmos#9634: the banner on the new list too
   # kosmos#8958: UnsentDraftUITests (3), the unsent draft's row on the UIKit list too. On its own line, as above.
   classes="$classes UnsentDraftUITests:3"
+  # kosmos#9089, moved here by kosmos#9919: ChatTallOpenUITests (3), a short chat of tall replies (20 messages) opens on
+  #   its newest, first time and on coming back, with the one-liner chat as its control; and kosmos#9212's check that
+  #   re-opens that chat 8 times in one launch. Each launch asserts the UIKit list drew it (UIKitListArm.assertDrawn).
+  #   On its own line, as above.
+  classes="$classes ChatTallOpenUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
   classes="$classes TableBubbleUITests:2"
   # kosmos#9644 step 2: GoToRowUITests (6), the list goes to one row and puts it in the middle of what shows (above the
