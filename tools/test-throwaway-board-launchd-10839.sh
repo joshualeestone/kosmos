@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# kosmos#10839: a throwaway board (tools/lib/throwaway-board.sh) registers its agents in the account's REAL launchd
+# under com.kosmos.agent.<name>+launch-<8 hex>. tb_stop must unload this run's jobs by exact label, and tb_init must
+# unload the jobs a KILLED run left (no EXIT trap ran), while never touching a real board's job (a bare
+# com.kosmos.agent.<name>, a named world's +<world>, com.kosmos.board) or a live run's.
+#
+# Every arm but the last drives a fake launchctl (TB_LAUNCHCTL) whose loaded jobs are files in a folder, so the suite
+# never reaches launchd. The last arm is opt-in (KOSMOS_TB_LIVE_10839=1, macOS): it loads ONE job under one exact test
+# label into the real gui/<uid> domain, kills its owner, and checks the next tb_init unloads it. TB_SWEEP_MATCH keeps
+# that sweep to the test's own label.
+set -u
+fails=0; arms=0
+ok() { arms=$((arms + 1)); echo "ok - $1"; }
+bad() { arms=$((arms + 1)); fails=$((fails + 1)); echo "FAIL - $1"; }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LIB="$ROOT/tools/lib/throwaway-board.sh"
+SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/tb10839.XXXXXX")"
+SANDBOX="$(cd "$SANDBOX" && pwd -P)"
+BG=""
+cleanup() { for p in $BG; do kill "$p" 2>/dev/null; done; rm -rf "${SANDBOX:?}"; }
+trap cleanup EXIT
+
+FAKE="$SANDBOX/fake"; mkdir -p "$FAKE/loaded"
+cat > "$FAKE/launchctl" <<'EOF'
+#!/bin/sh
+# Loaded jobs are files: $FAKE_DIR/loaded/<label> holds the job file's path. Every call is logged.
+echo "$*" >> "$FAKE_DIR/calls"
+case "$1" in
+  list)
+    [ -f "$FAKE_DIR/list-fails" ] && exit 5
+    echo "PID	Status	Label"
+    for f in "$FAKE_DIR/loaded"/*; do [ -e "$f" ] && printf -- '-\t0\t%s\n' "$(basename "$f")"; done
+    exit 0 ;;
+  print)
+    l="${2##*/}"; [ -f "$FAKE_DIR/loaded/$l" ] || exit 113
+    printf '%s = {\n\tactive count = 1\n\tpath = %s\n\ttype = LaunchAgent\n\t\tpath = /nested/not/this\n}\n' "$2" "$(cat "$FAKE_DIR/loaded/$l")"
+    exit 0 ;;
+  bootout)
+    l="${2##*/}"; [ -f "$FAKE_DIR/loaded/$l" ] || exit 3
+    [ -f "$FAKE_DIR/stuck-$l" ] && exit 5
+    rm -f "$FAKE_DIR/loaded/$l"; exit 0 ;;
+esac
+exit 0
+EOF
+chmod +x "$FAKE/launchctl"
+export FAKE_DIR="$FAKE"
+
+load() { printf '%s' "$2" > "$FAKE/loaded/$1"; }          # load <label> <job file path>
+loaded() { [ -f "$FAKE/loaded/$1" ]; }
+booted() { grep -Fqx "bootout gui/$(id -u)/$1" "$FAKE/calls" 2>/dev/null; }
+reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
+
+# The lib, sourced in a subshell per arm so each starts clean. say() goes to a log the arms read.
+run_lib() {  # run_lib <log> <commands...>
+  local log="$1"; shift
+  ( TMPDIR="$SANDBOX/tmp/" TB_LABEL=tbtest TB_LAUNCHCTL="$FAKE/launchctl" TB_TEST_UNAME="${UNAME_AS:-Darwin}" \
+      KEEP=0 bash -c '
+    say() { echo "$*"; }; die() { echo "DIE: $*"; exit 2; }
+    . "$1"; shift; eval "$*"' _ "$LIB" "$@" ) > "$log" 2>&1
+}
+mkdir -p "$SANDBOX/tmp"
+
+# --- 1. tb_stop unloads this run's own jobs by exact label, and only those ------------------------------------------
+reset_fake
+run_lib "$SANDBOX/a1.log" '
+  tb_init
+  mkdir -p "$WORK/launch"
+  for l in com.kosmos.agent.alpha+launch-0123abcd com.kosmos.agent.beta+launch-0123abcd; do
+    : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; done
+  : > "$WORK/launch/com.kosmos.agent.gamma.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.gamma"
+  : > "$WORK/launch/notes.txt"
+  tb_stop; echo "WORK=$WORK"'
+check "tb_stop unloads its scoped job alpha" '! loaded com.kosmos.agent.alpha+launch-0123abcd && booted com.kosmos.agent.alpha+launch-0123abcd'
+check "tb_stop unloads its scoped job beta" '! loaded com.kosmos.agent.beta+launch-0123abcd'
+check "tb_stop leaves a bare-labelled job file alone (could be a real agent), and says so" 'loaded com.kosmos.agent.gamma && ! booted com.kosmos.agent.gamma && grep -q "left .*com.kosmos.agent.gamma.plist alone" "$SANDBOX/a1.log"'
+check "tb_stop boots out nothing but its two labels" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 2 ]'
+check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); grep -q "^pid=[0-9]" "$W/tb.owner" && grep -q "^start=." "$W/tb.owner" && grep -q "^sock=tbtest-" "$W/tb.owner"'
+
+# --- 2. a job that will not unload is reported, not hidden ---------------------------------------------------------
+reset_fake
+run_lib "$SANDBOX/a2.log" '
+  tb_init; mkdir -p "$WORK/launch"; l=com.kosmos.agent.stuck+launch-0123abcd
+  : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; : > "$FAKE_DIR/stuck-$l"
+  tb_stop'
+check "a job still loaded after bootout is named in a WARNING" 'grep -q "WARNING: launchd job com.kosmos.agent.stuck+launch-0123abcd is still loaded" "$SANDBOX/a2.log"'
+
+# --- 3. the sweep a new run makes: orphans out, everything else stays -----------------------------------------------
+reset_fake
+mk_w() { mkdir -p "$SANDBOX/$1/launch"; : > "$SANDBOX/$1/launch/$2.plist"; load "$2" "$SANDBOX/$1/launch/$2.plist"; }
+owner() { printf 'pid=%s\nstart=%s\nsock=%s\n' "$2" "$3" "tbsweep-$1" > "$SANDBOX/$1/tb.owner"; }
+# A pid that is certainly dead: a finished child's.
+sh -c 'exit 0' & DEADPID=$!; wait "$DEADPID"
+MYSTART="$(ps -o lstart= -p $$)"
+load com.kosmos.agent.real "$SANDBOX/home/Library/LaunchAgents/com.kosmos.agent.real.plist"
+load com.kosmos.board "$SANDBOX/home/Library/LaunchAgents/com.kosmos.board.plist"
+load com.kosmos.agent.ann+myworld "$SANDBOX/worlds/launch/com.kosmos.agent.ann+myworld.plist"
+load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/removed-folder/launch/com.kosmos.agent.gone+launch-aaaaaaaa.plist"
+mk_w w1 com.kosmos.agent.dead+launch-bbbbbbbb; owner w1 "$DEADPID" "$MYSTART"
+mk_w w2 com.kosmos.agent.alive+launch-cccccccc; owner w2 $$ "$MYSTART"
+mk_w w3 com.kosmos.agent.noowner+launch-dddddddd
+mk_w w4 com.kosmos.agent.reused+launch-eeeeeeee; owner w4 $$ "Thu Jan  1 00:00:00 1970"
+mkdir -p "$SANDBOX/elsewhere"; : > "$SANDBOX/elsewhere/odd.plist"; load com.kosmos.agent.odd+launch-ffffffff "$SANDBOX/elsewhere/odd.plist"
+mkdir -p "$SANDBOX/w1/bin"; printf 'while :; do sleep 1; done\n' > "$SANDBOX/w1/bin/loop.sh"
+sh "$SANDBOX/w1/bin/loop.sh" & SUP1=$!; BG="$BG $SUP1"
+mkdir -p "$SANDBOX/w2/bin"; cp "$SANDBOX/w1/bin/loop.sh" "$SANDBOX/w2/bin/"
+sh "$SANDBOX/w2/bin/loop.sh" & SUP2=$!; BG="$BG $SUP2"
+run_lib "$SANDBOX/a3.log" 'tb_init'
+check "a scoped job whose job file is gone is unloaded" '! loaded com.kosmos.agent.gone+launch-aaaaaaaa && grep -q "unloaded leftover launchd job com.kosmos.agent.gone+launch-aaaaaaaa (its job file" "$SANDBOX/a3.log"'
+check "a scoped job whose owner run is dead is unloaded" '! loaded com.kosmos.agent.dead+launch-bbbbbbbb'
+check "the dead run's supervisor (named by its work folder) is stopped" 'for _ in 1 2 3 4 5; do kill -0 $SUP1 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP1 2>/dev/null'
+check "a pid reused by a live process (start time differs) counts as dead" '! loaded com.kosmos.agent.reused+launch-eeeeeeee'
+check "a live run's job stays loaded" 'loaded com.kosmos.agent.alive+launch-cccccccc && ! booted com.kosmos.agent.alive+launch-cccccccc'
+check "a live run's supervisor is left running" 'kill -0 $SUP2 2>/dev/null'
+check "a scoped job with no owner record stays, and is named" 'loaded com.kosmos.agent.noowner+launch-dddddddd && grep -q "left launchd job com.kosmos.agent.noowner+launch-dddddddd" "$SANDBOX/a3.log"'
+check "a scoped job whose existing file is not <folder>/launch/<label>.plist stays" 'loaded com.kosmos.agent.odd+launch-ffffffff'
+check "the real board's bare agent job is never booted out" 'loaded com.kosmos.agent.real && ! booted com.kosmos.agent.real'
+check "com.kosmos.board is never booted out" 'loaded com.kosmos.board && ! booted com.kosmos.board'
+check "a named world's job is never booted out" 'loaded com.kosmos.agent.ann+myworld && ! booted com.kosmos.agent.ann+myworld'
+check "the sweep reads the job's own path line, not a nested one" '! grep -q "/nested/not/this" "$SANDBOX/a3.log"'
+check "exactly three bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 3 ]'
+
+# --- 4. TB_SWEEP_MATCH keeps the sweep to one exact label ----------------------------------------------------------
+reset_fake
+load com.kosmos.agent.one+launch-11111111 "$SANDBOX/gone1/launch/com.kosmos.agent.one+launch-11111111.plist"
+load com.kosmos.agent.two+launch-22222222 "$SANDBOX/gone2/launch/com.kosmos.agent.two+launch-22222222.plist"
+TB_SWEEP_MATCH=com.kosmos.agent.two+launch-22222222 run_lib "$SANDBOX/a4.log" 'TB_SWEEP_MATCH=com.kosmos.agent.two+launch-22222222; tb_init'
+check "with TB_SWEEP_MATCH only that label is unloaded" '! loaded com.kosmos.agent.two+launch-22222222 && loaded com.kosmos.agent.one+launch-11111111'
+
+# --- 5. no answer from launchctl list: nothing is booted out, and it is said -------------------------------------
+reset_fake; : > "$FAKE/list-fails"
+load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/removed-folder/launch/x.plist"
+run_lib "$SANDBOX/a5.log" 'tb_init'
+check "a failed launchctl list boots out nothing and says so" '! grep -q "^bootout" "$FAKE/calls" && grep -q "launchctl list gave no answer" "$SANDBOX/a5.log"'
+
+# --- 6. not a Mac: launchctl is never called ----------------------------------------------------------------------
+reset_fake
+load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/removed-folder/launch/x.plist"
+UNAME_AS=Linux run_lib "$SANDBOX/a6.log" 'tb_init; mkdir -p "$WORK/launch"; : > "$WORK/launch/com.kosmos.agent.z+launch-0123abcd.plist"; tb_stop'
+check "off a Mac neither the sweep nor tb_stop calls launchctl" '[ ! -s "$FAKE/calls" ]'
+
+# --- 7. the label shape: only +launch-<8 hex> --------------------------------------------------------------------
+run_lib "$SANDBOX/a7.log" 'for l in com.kosmos.agent.a+launch-0123abcd com.kosmos.agent.a com.kosmos.board com.kosmos.agent.a+world com.kosmos.agent.a+launch-0123abc com.kosmos.agent.a+launch-0123ABCD com.kosmos.agent.a+launch-0123abcd0 com.kosmos.agent.+launch-0123abcd "com.kosmos.agent.a b+launch-0123abcd" com.kosmos.agent.a+b+launch-0123abcd; do tb_is_scoped_label "$l" && echo "YES $l" || echo "NO $l"; done'
+check "only com.kosmos.agent.<name>+launch-<8 lower hex> is a throwaway label" '[ "$(grep -c "^YES" "$SANDBOX/a7.log")" = 1 ] && grep -qx "YES com.kosmos.agent.a+launch-0123abcd" "$SANDBOX/a7.log"'
+
+# --- 8. the header no longer promises the board cannot arm launchd ------------------------------------------------
+check "the header no longer says the board cannot arm launchd" '! grep -q "or arm launchd" "$LIB"'
+
+# --- 9. opt-in: the real launchd, one exact test label, owner killed -----------------------------------------------
+if [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ]; then
+  LW="$SANDBOX/live"; mkdir -p "$LW/launch"
+  LL="com.kosmos.agent.tbtest10839+launch-$(printf %s "$LW" | shasum -a 256 | cut -c1-8)"
+  cat > "$LW/launch/$LL.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>Label</key><string>$LL</string>
+<key>ProgramArguments</key><array><string>/bin/sleep</string><string>600</string></array>
+<key>KeepAlive</key><true/></dict></plist>
+EOF
+  sh -c 'sleep 600' & OWNER=$!; BG="$BG $OWNER"
+  printf 'pid=%s\nstart=%s\nsock=tblive-10839\n' "$OWNER" "$(ps -o lstart= -p "$OWNER")" > "$LW/tb.owner"
+  /bin/launchctl bootstrap "gui/$(id -u)" "$LW/launch/$LL.plist"
+  check "live: the test job loaded into the real gui domain" '/bin/launchctl print "gui/$(id -u)/$LL" >/dev/null 2>&1'
+  ( TMPDIR="$SANDBOX/tmp/" TB_LABEL=tblive KEEP=0 TB_SWEEP_MATCH="$LL" bash -c 'say() { echo "$*"; }; die() { exit 2; }; . "$1"; tb_init' _ "$LIB" ) > "$SANDBOX/a9a.log" 2>&1
+  check "live: while its owner runs, the job stays" '/bin/launchctl print "gui/$(id -u)/$LL" >/dev/null 2>&1'
+  kill -9 "$OWNER"; wait "$OWNER" 2>/dev/null
+  ( TMPDIR="$SANDBOX/tmp/" TB_LABEL=tblive KEEP=0 TB_SWEEP_MATCH="$LL" bash -c 'say() { echo "$*"; }; die() { exit 2; }; . "$1"; tb_init' _ "$LIB" ) > "$SANDBOX/a9b.log" 2>&1
+  check "live: after the owner is killed, the next tb_init unloads it" '! /bin/launchctl print "gui/$(id -u)/$LL" >/dev/null 2>&1 && grep -q "unloaded leftover launchd job $LL" "$SANDBOX/a9b.log"'
+  /bin/launchctl bootout "gui/$(id -u)/$LL" >/dev/null 2>&1
+else
+  echo "skip - live launchd arm (set KOSMOS_TB_LIVE_10839=1 on a Mac)"
+fi
+
+echo "arms=$arms fails=$fails"
+[ "$fails" = 0 ]

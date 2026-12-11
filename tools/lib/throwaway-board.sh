@@ -12,7 +12,9 @@
 # tb_init        makes the work folder (sets WORK, SOCK, TMUX_REAL; BOARD_PID empty). Call it, then set the EXIT trap.
 # tb_fetch       copies or downloads the tarball, checks its sha256 against SHA, unpacks it into $WORK/tree.
 # tb_boot        boots the board (sets D, BOARD_PID, TB_UP = its x-kosmos-board identity) and checks the port is its.
-# tb_stop        stops the board, anything else still running from $WORK, and its tmux server.
+# tb_stop        stops the board, unloads its agents' launchd jobs, anything else still running from $WORK, and its
+#                tmux server.
+# tb_sweep_orphans  unloads the launchd jobs a killed run left behind (tb_init calls it; also safe on its own).
 # tb_remove      removes the work folder (or says it was kept).
 # tb_url         prints the board's address.
 
@@ -27,12 +29,99 @@ tb_init() {
   SOCK="${TB_LABEL}-$$"
   TMUX_REAL="$(command -v tmux || echo /usr/bin/false)"
   BOARD_PID=""
+  # kosmos#10839: who owns this work folder, so a later run can tell a killed run's launchd jobs from a live one's.
+  # The start time guards against a reused pid.
+  printf 'pid=%s\nstart=%s\nsock=%s\n' "$$" "$(ps -o lstart= -p "$$" 2>/dev/null)" "$SOCK" > "$WORK/tb.owner"
+  tb_sweep_orphans
+}
+
+# kosmos#10839: the board's agents ARE registered in the account's real launchd (gui/<uid>), even though their job
+# files are written to $WORK/launch: the engine gives them the label com.kosmos.agent.<name>+launch-<8 hex> (its
+# launchScope, kosmos#8860) so they never share a label with the real board's agents. Those jobs outlived the board
+# and restarted forever (seen at 6,031 starts each, exit 127, once the folder was gone). Everything below acts on
+# exact labels of that one shape only: never a bare com.kosmos.agent.<name>, a named world's +<world>, or
+# com.kosmos.board, which are a real board's.
+TB_LAUNCHCTL="${TB_LAUNCHCTL:-/bin/launchctl}"
+tb_darwin() { [ "${TB_TEST_UNAME:-$(uname -s)}" = Darwin ]; }
+tb_is_scoped_label() { [[ "$1" =~ ^com\.kosmos\.agent\.[^/[:space:]+]+\+launch-[0-9a-f]{8}$ ]]; }
+# The job file launchd loaded a label from: the first line of `launchctl print` that reads "<tab>path = ...".
+tb_job_path() {
+  local out
+  out="$("$TB_LAUNCHCTL" print "gui/$(id -u)/$1" 2>/dev/null)" || return 1
+  awk 'index($0, "\tpath = ") == 1 { print substr($0, 9); exit }' <<<"$out"
+}
+tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
+# Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time.
+tb_owner_alive() {
+  local pid start
+  pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(ps -o lstart= -p "$pid" 2>/dev/null)" = "$start" ]
+}
+
+# This run's own jobs: every <label>.plist in $WORK/launch, unloaded by that exact label.
+tb_bootout_own() {
+  tb_darwin && [ -d "${WORK:-}/launch" ] || return 0
+  local f label
+  for f in "$WORK/launch"/*.plist; do
+    [ -e "$f" ] || continue
+    label="$(basename "$f" .plist)"
+    if ! tb_is_scoped_label "$label"; then
+      say "WARNING: left $f alone: $label is not a throwaway board's label (+launch-<hash>), so it could be a real agent's job"
+      continue
+    fi
+    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1   # 0 unloaded; 3 or 113 it was not loaded
+    tb_loaded "$label" && say "WARNING: launchd job $label is still loaded after bootout"
+  done
+  return 0
+}
+
+# Jobs an earlier run left because it was killed (no EXIT trap, so no tb_stop). One is unloaded only when its job file
+# is gone, or its work folder's tb.owner names a run that is no longer alive. A job whose folder has no tb.owner
+# (a board this lib did not boot, or one from before #10839) is named and left. TB_SWEEP_MATCH limits the sweep to
+# one exact label (the live test uses it so it can never reach anybody else's job).
+tb_sweep_orphans() {
+  tb_darwin || return 0
+  local list label plist w dead="" why
+  list="$("$TB_LAUNCHCTL" list 2>/dev/null)" || { say "WARNING: launchctl list gave no answer, so no leftover throwaway board jobs were looked for"; return 0; }
+  while read -r _ _ label; do
+    tb_is_scoped_label "$label" || continue
+    [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
+    plist="$(tb_job_path "$label")" || continue
+    [ -n "$plist" ] || continue
+    w=""
+    if [ ! -e "$plist" ]; then
+      why="its job file $plist is gone"
+    else
+      case "$plist" in */launch/"$label".plist) w="${plist%/launch/*}" ;; *) continue ;; esac
+      if [ ! -f "$w/tb.owner" ]; then say "left launchd job $label: $w has no throwaway board owner record"; continue; fi
+      tb_owner_alive "$w" && continue
+      why="the throwaway board run in $w is gone"
+    fi
+    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
+    if tb_loaded "$label"; then say "WARNING: could not unload leftover launchd job $label ($why)"
+    else say "unloaded leftover launchd job $label ($why)"; fi
+    if [ -n "$w" ]; then case "$dead" in *"
+$w
+"*) ;; *) dead="$dead
+$w
+" ;; esac; fi
+  done <<<"$list"
+  # A killed run's supervisors and its tmux server outlive it too: stop them, matched on its unique work folder only.
+  local d p s
+  while read -r d; do
+    [ -n "$d" ] || continue
+    for p in $(tb_pids_under "$d"); do kill "$p" 2>/dev/null; done
+    s="$(sed -n 's/^sock=//p' "$d/tb.owner" 2>/dev/null)"
+    [ -n "$s" ] && "$TMUX_REAL" -L "$s" kill-server >/dev/null 2>&1
+  done <<<"$dead"
+  return 0
 }
 
 # A backstop for anything still running from inside $WORK (a fresh mktemp folder) once the board is stopped: stop
 # every process whose command line names $WORK, then check none is left. Matching the unique work folder, never a
 # program name, is what keeps this from reaching any other process on the machine.
-tb_under_work() { ps -axo pid=,command= | while read -r p c; do case "$c" in *"$WORK/"*) [ "$p" != "$$" ] && echo "$p" ;; esac; done; }
+tb_pids_under() { ps -axo pid=,command= | while read -r p c; do case "$c" in *"$1/"*) [ "$p" != "$$" ] && echo "$p" ;; esac; done; }
+tb_under_work() { tb_pids_under "$WORK"; }
 
 tb_stop() {
   if [ -n "$BOARD_PID" ]; then
@@ -41,6 +130,9 @@ tb_stop() {
     kill -9 "$BOARD_PID" 2>/dev/null; wait "$BOARD_PID" 2>/dev/null
   fi
   [ -n "${WORK:-}" ] || return 0
+  # kosmos#10839: after the board (so it cannot load one again) and before the sweep (so launchd cannot restart what
+  # the sweep stops).
+  tb_bootout_own
   for p in $(tb_under_work); do kill "$p" 2>/dev/null; done
   for _ in 1 2 3 4 5; do [ -z "$(tb_under_work)" ] && break; sleep 1; done
   for p in $(tb_under_work); do kill -9 "$p" 2>/dev/null; done
@@ -64,7 +156,9 @@ tb_fetch() {
 }
 
 # The fully sandboxed throwaway board (every AGENT_WORKFORCE_* data root and HOME in the work folder, tmux on its own
-# socket): it cannot read or type into the fleet's terminals or arm launchd, and it writes no board.token.
+# socket): it cannot read or type into the fleet's terminals, and it writes no board.token. It DOES register any
+# agent made on it in the account's real launchd, under its own +launch-<hash> labels (kosmos#10839): tb_stop unloads
+# them, and the next tb_init unloads those a killed run left.
 # Auto-update is switched off BEFORE it first starts (no file means on). The agents' own browser is switched off too:
 # a board fetches it at start (about 100 MB, engine/agentbrowser.js), and its download outlived a stopped board and
 # wrote into a removed work folder (measured, 0.8.21 run).
