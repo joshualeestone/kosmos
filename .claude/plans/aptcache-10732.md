@@ -16,8 +16,8 @@
 - Raising the limit alone: at a slower rate than measured, 20 minutes still runs out; the cache makes most runs independent of the mirror.
 
 ## Details
-- Seed key: apt-keep-<ImageOS>-<ImageVersion>-<hash of provision-pw.sh and ci-browser-deps.sh>; the browser checks restore by the prefix apt-keep-<ImageOS>- (their own key never matches by design), so they take the newest set for the image family.
-- apt checks a kept file size and hash against the signed package lists before using it, so a wrong kept file is downloaded again, not installed. Pull requests cannot write main caches.
+- Seed key: apt-keep-<ImageOS>-<ImageVersion>-<hash of provision-pw.sh, ci-ubuntu-sources.sh and ci-browser-deps.sh>. The seed only looks the key up (lookup-only); on a miss it builds the set from an empty folder, so the empty-set check means apt used the folder, and no older packages carry forward; the browser checks restore by the prefix apt-keep-<ImageOS>- (their own key never matches by design), so they take the newest set for the image family.
+- Trust boundary: a kept file is installed as it is (not assumed to be re-checked against the package lists), so only main saves the set; pull requests only restore it and cannot write a cache main or another pull request reads.
 - Until the first seed run after merge (the merge itself changes the seed workflow, so it runs), pull requests are cold and rely on the 20-minute limit.
 
 ## Weakest premise

@@ -178,6 +178,9 @@ if command -v ruby >/dev/null 2>&1; then
     ssi = ss.index { |st| st["uses"].to_s.start_with?("actions/cache/save@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
     abort "the apt-keep seed must run tools/ci-browser-deps.sh and then save ~/apt-keep (#10732)" unless sgi && ssi && sgi < ssi
     abort "the apt-keep seed must save under the image family prefix the browser checks restore by (#10732)" unless ss.any? { |st| st["run"].to_s.include?(%q{key=apt-keep-${ImageOS:-unknown}-}) }
+    pfx = lambda { |steps| steps.map { |st| st["run"].to_s[/echo "prefix=([^"]*)"/, 1] }.compact.first }
+    abort "the browser checks must restore by the prefix the apt-keep seed saves under (#10732), got #{pfx.call(gs).inspect} and #{pfx.call(ss).inspect}" unless pfx.call(gs) && pfx.call(gs) == pfx.call(ss) && ss.any? { |st| st["run"].to_s.include?("key=" + pfx.call(ss)) }
+    abort "the apt-keep seed must only look its key up, so each new set starts empty (#10732)" unless ss.any? { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["lookup-only"] == true && !st["with"].key?("restore-keys") }
     abort "the apt-keep seed must save with the key its name step made (#10732)" unless ss[ssi]["with"]["key"].to_s.gsub(/\s+/, "") == "${{steps.name.outputs.key}}"
     abort "the apt-keep seed must check the kept set holds packages before saving it (#10732)" unless (kci = ss.index { |st| st["run"].to_s.include?(".deb") }) && sgi < kci && kci < ssi
     abort "the browser checks must run when the install script changes (#10732)" unless Array(((d["on"] || d[true] || {})["pull_request"] || {})["paths"]).include?("tools/ci-browser-deps.sh")

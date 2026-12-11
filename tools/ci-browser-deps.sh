@@ -4,8 +4,9 @@
 # the checks, and the apt-keep seed workflow runs it on main so pull requests start from main's kept set.
 #
 # Why kept (kosmos#10732): about 177 MB, one package at a time from one mirror, and a slow mirror ran the step past
-# its limit twice before any check ran. apt downloads only what is missing from ~/apt-keep or has a newer version,
-# and checks each kept file's size and hash against the signed package lists before using it.
+# its limit twice before any check ran. apt downloads only what is missing from ~/apt-keep or has a newer version.
+# What is in ~/apt-keep is installed as it is, so only main may save it (the apt-keep seed); a pull request only
+# restores it, and cannot write a cache that main or another pull request reads.
 #
 # Expects provision-pw.sh to have run (install-deps is the pinned Playwright's own command). Stops at the first error.
 set -euo pipefail
@@ -19,5 +20,5 @@ printf 'Dir::Cache::Archives "%s/";\n' "$keep" | sudo tee /etc/apt/apt.conf.d/99
 sudo apt-get update -qq
 sudo apt-get install -y -qq tmux
 "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
-sudo apt-get autoclean -qq   # drops kept files that can no longer be downloaded
+sudo apt-get autoclean -qq   # drops kept files that can no longer be downloaded (the seed saves the folder; a pull request does not)
 sudo chown -R "$(id -u):$(id -g)" "$keep"   # apt wrote as root and _apt; the cache save runs as the runner
