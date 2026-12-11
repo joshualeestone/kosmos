@@ -2124,7 +2124,7 @@ if [ -z "$adopt" ]; then
     case "${_held:-}" in "BIN /"*) ;; NOSET)
       # Review 4: the held copy was picked but its settings file was not there at launch: the person's own copy starts,
       # and the board says why rather than "not recorded".
-      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":null}\n' > "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
+      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
       unset _hd ;;
     *)
       case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && rm -f "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
