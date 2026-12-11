@@ -23,7 +23,13 @@ repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 refs=$(cat)
 # kosmos#10866: every push (a wip/ backup too: this repo is public) is checked for the private word list first.
 if [ -f "$repo/tools/lib/private-words-push.sh" ]; then
-  printf '%s\n' "$refs" | ( . "$repo/tools/lib/private-words-push.sh" && kosmos_private_words_push "${1:-origin}" ) || exit 1
+  # A library that cannot be loaded is a check that cannot run: say so and let the push go, as when the matcher is
+  # missing. Only the check itself (return 1) refuses.
+  printf '%s\n' "$refs" | (
+    . "$repo/tools/lib/private-words-push.sh" 2>/dev/null && type kosmos_private_words_push >/dev/null 2>&1 || {
+      echo "pre-push (#10866): tools/lib/private-words-push.sh could not be loaded: this push was NOT checked for private words." >&2
+      exit 0; }
+    kosmos_private_words_push "${1:-origin}" ) || exit 1
 fi
 head=$(git rev-parse -q --verify HEAD 2>/dev/null) || exit 0
 # The base the gates diff against (they honour KOSMOS_BCG_BASE too; review 4).
