@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphy-10648b
-diff_hash: e78e408a97379bfb7afeaa6a8447c478ac9ad6d014c21a419b8f17c291364cc3
+diff_hash: aaa20d18177adfbb63b53d67e36f05388819c0d70af55b3f3875924f8c0702a6
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T13:39:14Z
+timestamp: 2026-12-11T13:53:47Z
 iterations: 4
 converged: true
 ---
@@ -68,3 +68,5 @@ render-plus-gutter-4542 all passed (12-11 07:38 CST). Each new unit test fails o
 Round 4 found no blocker and no should-fix. The later commits after round 4 are the gate trailers (an empty commit), the
 design-shots screen entry (docs/browser-checks/mobile-shots.js: a creator in the stub and a Kosmos+ screen) and this
 plan; none changes product code.
+
+Restamped after Mona Lisa's design approval: one CSS line (margin-left: -5px on .gif-mark-dark, her optional nit), theme and gif tests 35/35, both gates rc 0.
