@@ -109,7 +109,7 @@ check "a job still loaded after bootout is named in a WARNING" 'grep -q "WARNING
 # --- 3. the sweep a new run makes: orphans out, everything else stays -----------------------------------------------
 reset_fake
 mk_w() { mkdir -p "$SANDBOX/$1/launch"; : > "$SANDBOX/$1/launch/$2.plist"; load "$2" "$SANDBOX/$1/launch/$2.plist"; }
-owner() { printf 'pid=%s\nstart=%s\nsock=%s\n' "$2" "$3" "tbsweep-$1" > "$SANDBOX/$1/tb.owner"; }
+owner() { printf 'pid=%s\nstart=%s\nsock=%s\n' "$2" "$3" "tbsweep_${1//\//_}-$$" > "$SANDBOX/$1/tb.owner"; }
 # A pid that is certainly dead: a finished child's.
 sh -c 'exit 0' & DEADPID=$!; wait "$DEADPID"
 MYSTART="$(TZ=UTC0 LC_ALL=C ps -o lstart= -p $$)"
@@ -117,12 +117,15 @@ load com.kosmos.agent.real "$SANDBOX/home/Library/LaunchAgents/com.kosmos.agent.
 load com.kosmos.board "$SANDBOX/home/Library/LaunchAgents/com.kosmos.board.plist"
 load com.kosmos.agent.ann+myworld "$SANDBOX/worlds/launch/com.kosmos.agent.ann+myworld.plist"
 load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/tmp/tbold.Ab12Cd/launch/com.kosmos.agent.gone+launch-aaaaaaaa.plist"
+mkdir -p "$SANDBOX/tmp/tblive.Ab12Ce/launch"; owner tmp/tblive.Ab12Ce $$ "$MYSTART"
+load com.kosmos.agent.livegone+launch-adadadad "$SANDBOX/tmp/tblive.Ab12Ce/launch/com.kosmos.agent.livegone+launch-adadadad.plist"
 load com.kosmos.agent.away+launch-abababab "$SANDBOX/elsewhere-gone.Ab12Cd/launch/com.kosmos.agent.away+launch-abababab.plist"
 load com.kosmos.agent.deep+launch-acacacac "$SANDBOX/tmp/x/tbold.Ab12Cd/launch/com.kosmos.agent.deep+launch-acacacac.plist"
 mk_w w1 com.kosmos.agent.dead+launch-bbbbbbbb; owner w1 "$DEADPID" "$MYSTART"
 mk_w w2 com.kosmos.agent.alive+launch-cccccccc; owner w2 $$ "$MYSTART"
 mk_w w3 com.kosmos.agent.noowner+launch-dddddddd
 mk_w w4 com.kosmos.agent.reused+launch-eeeeeeee; owner w4 $$ "Thu Jan  1 00:00:00 1970"
+printf 'sock=default\n' >> "$SANDBOX/w4/tb.owner"; sed -i.bak '/^sock=tbsweep/d' "$SANDBOX/w4/tb.owner"
 mkdir -p "$SANDBOX/elsewhere"; : > "$SANDBOX/elsewhere/odd.plist"; load com.kosmos.agent.odd+launch-ffffffff "$SANDBOX/elsewhere/odd.plist"
 mkdir -p "$SANDBOX/w1/bin" "$SANDBOX/w2/bin"; sup "$SANDBOX/w1/bin/loop.sh" w1; sup "$SANDBOX/w2/bin/loop.sh" w2
 sh "$SANDBOX/w1/bin/loop.sh" & SUP1=$!; BG="$BG $SUP1"
@@ -132,14 +135,16 @@ sh "$SANDBOX/w2/bin/loop.sh" & SUP2=$!; BG="$BG $SUP2"
 TZ=Asia/Tokyo run_lib "$SANDBOX/a3.log" 'tb_init'
 check "a scoped job whose job file is gone is unloaded" '! loaded com.kosmos.agent.gone+launch-aaaaaaaa && grep -q "unloaded leftover launchd job com.kosmos.agent.gone+launch-aaaaaaaa (its job file" "$SANDBOX/a3.log"'
 check "a gone job file outside TMPDIR (another harness's folder) is left, and named" 'loaded com.kosmos.agent.away+launch-abababab && grep -q "left launchd job com.kosmos.agent.away+launch-abababab: its job file" "$SANDBOX/a3.log"'
+check "a job file gone from a LIVE run's folder: the job stays (it is that run's)" 'loaded com.kosmos.agent.livegone+launch-adadadad'
 check "a gone job file not directly in a TMPDIR run folder is left" 'loaded com.kosmos.agent.deep+launch-acacacac'
 check "the decoy in the domain's endpoints block is never read as a job" '! booted com.kosmos.agent.decoy+launch-99999999'
 check "the killed run's work folder is named as left on disk" 'grep -q "left the killed run.s work folder $SANDBOX/w1 on disk" "$SANDBOX/a3.log"'
 check "a scoped job whose owner run is dead is unloaded" '! loaded com.kosmos.agent.dead+launch-bbbbbbbb'
 check "the dead run's supervisor (named by its work folder) is stopped" 'for _ in 1 2 3 4 5; do kill -0 $SUP1 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP1 2>/dev/null'
 check "a dead run's processes are stopped BEFORE its jobs are booted out (its board could load them again)" 'grep -q "order: com.kosmos.agent.dead+launch-bbbbbbbb after kill" "$FAKE/calls"'
-check "the dead run's tmux server is stopped through its recorded socket" 'grep -qx "tmux -L tbsweep-w1 kill-server" "$FAKE/calls"'
-check "a live run's tmux server is left" '! grep -q "tmux -L tbsweep-w2" "$FAKE/calls"'
+check "the dead run's tmux server is stopped through its recorded socket" 'grep -qx "tmux -L tbsweep_w1-$$ kill-server" "$FAKE/calls"'
+check "a live run's tmux server is left" '! grep -q "tmux -L tbsweep_w2-" "$FAKE/calls"'
+check "a damaged socket name in a dead run's record is never handed to tmux" '! grep -q "tmux -L default" "$FAKE/calls"'
 check "a pid reused by a live process (start time differs) counts as dead" '! loaded com.kosmos.agent.reused+launch-eeeeeeee'
 check "a live run's job stays loaded" 'loaded com.kosmos.agent.alive+launch-cccccccc && ! booted com.kosmos.agent.alive+launch-cccccccc'
 check "a live run's supervisor is left running" 'kill -0 $SUP2 2>/dev/null'
