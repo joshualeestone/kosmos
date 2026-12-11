@@ -199,9 +199,9 @@ function buildBody(report, fromPane) {
  *  off-win32 stays in step with the CLI: uid 501 (the primary account) -> the
  *  primary port, every other real uid -> a per-uid offset. A platform with no
  *  uid (win32 is -1) has no account to derive from and takes the primary port.
- *  On win32 nothing sets KOSMOS_PORT today (the launcher reads only PORT), so
- *  this primary-port fallback IS the path every Windows agent takes, and the
- *  board serves that port.
+ *  On win32 only a sandboxed board on its own port sets KOSMOS_PORT (the task
+ *  line's ninth field, applied by the boot shim, kosmos#10803); every other
+ *  Windows agent takes this primary-port fallback, and its board serves that port.
  *  NOTE a deliberate divergence: the CLI uses ${KOSMOS_PORT:-...} verbatim with
  *  NO format check, whereas this requires a bare integer and otherwise falls to
  *  the derivation -- a malformed port would build an unusable URL, and on win32
