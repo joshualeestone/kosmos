@@ -57,16 +57,19 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   Mac, with its location left behind (a GIF goes as it is). Saying no leaves the system picker, which
   needs no permission.
 - **Messages in a project shared only between the person's own computers.**
-  The one exception to "end to end encrypted" above: such a room is not sealed
-  end to end, and Kosmos says so in the room itself (`server.js:30210`, "Messages
+  The phone's trip to the person's own Mac stays end to end encrypted. The one
+  exception is the next leg: once on the Mac, a message in a project shared only
+  between the person's own computers is not sealed end to end on its way to
+  their other computers, and Kosmos says so in the room itself (`server.js:30210`, "Messages
   in this room are not sealed end to end"; `engine/fedseats.js:1068` for the
   computer that joins). A room that had an outside person first stays sealed, and
   the person's computers join it sealed (`engine/federation.js`: `sealed`,
   `sealedOwn`). The relay only passes such a message on to the other computers in
   the room: it is held in a bounded in-memory queue per connection while it is
   delivered; the fan-out module has no store and writes nothing to disk, and a
-  message it cannot deliver is dropped and only counted in its log (kosmos-relay
-  `crates/relay/src/federation.rs`, read at 37809e72b8). Kept no longer than it takes to deliver, it is not
+  message it cannot deliver is dropped and counted; the relay's log carries only
+  the room, the member and counts (kosmos-relay `crates/relay/src/federation.rs`
+  and `crates/relay/src/serve.rs`, read at 37809e72b8). Kept no longer than it takes to deliver, it is not
   collected by Apple's test; the sentence changes, not the ticks.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
@@ -104,7 +107,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    and has no retention, so it only grows", `db.rs:125`).
 4. **Federated projects.** When projects are shared between two accounts, the
    project name and description are stored on the coordinator
-   (`federation_invites`, `db.rs:330-343`). Room messages: settled 12-11. A room
+   (`federation_invites`, `db.rs:330-343`). Room messages: settled 12-11 (kosmos#9901 thread, PigeonPete's report). A room
    with an outside person is sealed end to end; a room shared only between the
    person's own computers is not, and the relay passes its messages on without
    storing them (see "Not collected" above). Neither is collected.
