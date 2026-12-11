@@ -27,8 +27,11 @@ const RATIO_FLOOR = 1024 * 1024;
 const MAX_TEXT = 4 * 1024 * 1024;          // text read by secretmask, all views together: a text file's bound (backupsnapshot MAX_TEXT), since the backup scans on the board's thread (review 2)
 const WEASY_NAME = /\/i[0-9a-f]{32}[0-9]{1,3}(?=[\0\t\n\f\r /<>\[\]()%]|$)/g;
 const XMP_THUMB = /(<xmpGImg:image>)((?:[A-Za-z0-9+/=\s]|&#xA;){1,4000000})(<\/xmpGImg:image>)/g;
-/* A text block that shows a string: BT, then within it a string or array followed by a show operator. */
-const SHOWS_TEXT = /(?:^|[\0\t\n\f\r ])BT[\0\t\n\f\r ][^]{0,4000}?[)>\]][\0\t\n\f\r ]*(?:Tj|TJ|'|")(?=[\0\t\n\f\r ]|$)/;
+/* Content that may show text: a BT token and a show operator token anywhere in it, each found in one linear pass with
+   no window, so a show far from its BT is not missed and no input makes the test slow (review 3). */
+const BT_TOKEN = /(?:^|[\0\t\n\f\r ])BT(?=[\0\t\n\f\r ]|$)/;
+const SHOW_TOKEN = /(?:^|[\0\t\n\f\r )>\]])(?:Tj|TJ|'|")(?=[\0\t\n\f\r ]|$)/;
+const showsText = (cs) => BT_TOKEN.test(cs) && SHOW_TOKEN.test(cs);
 /* A font named by Tf in content, as written (a name with #xx escapes is not matched, so its stream is refused). */
 const TF_NAME = /\/([^\0\t\n\f\r ()<>[\]{}/%]{1,127})[\0\t\n\f\r ]+[-+0-9.]+[\0\t\n\f\r ]+Tf(?=[\0\t\n\f\r ]|$)/g;
 const MAX_DEPTH = 64;                      // nesting of arrays and dictionaries, and of forms drawn inside forms
@@ -155,17 +158,20 @@ function ascii85(b) {
   const end = s.indexOf('~>');
   const body = (end >= 0 ? s.slice(0, end) : s).replace(/^<~/, '');
   if (end >= 0 && s.slice(end + 2) !== '') no(WHY.damaged);
-  const out = [];
+  // Output is bounded as it is written (a z is four bytes from one character), never after the whole stream (review 3).
+  const out = Buffer.alloc(Math.min(MAX_STREAM + 4, body.length * 4 + 4));
+  let o = 0;
+  const put = (x) => { if (o >= MAX_STREAM) no(WHY.tooBig); out[o++] = x; };
   let group = [];
   for (const ch of body) {
-    if (ch === 'z' && group.length === 0) { out.push(0, 0, 0, 0); continue; }
+    if (ch === 'z' && group.length === 0) { put(0); put(0); put(0); put(0); continue; }
     const v = ch.charCodeAt(0) - 33;
     if (v < 0 || v > 84) no(WHY.damaged);
     group.push(v);
     if (group.length === 5) {
       let n = 0; for (const g of group) n = n * 85 + g;
       if (n > 0xffffffff) no(WHY.damaged);
-      out.push((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255); group = [];
+      put((n >>> 24) & 255); put((n >>> 16) & 255); put((n >>> 8) & 255); put(n & 255); group = [];
     }
   }
   if (group.length === 1) no(WHY.damaged);
@@ -174,9 +180,9 @@ function ascii85(b) {
     while (group.length < 5) group.push(84);
     let n = 0; for (const g of group) n = n * 85 + g;
     const bytes = [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-    out.push(...bytes.slice(0, k - 1));
+    for (const x of bytes.slice(0, k - 1)) put(x);
   }
-  return Buffer.from(out);
+  return out.subarray(0, o);
 }
 function asciiHex(b) {
   const s = b.toString('latin1').replace(/[\0\t\n\f\r ]/g, '');
@@ -665,7 +671,7 @@ function scan(buf, binaryClean) {
           const m = id.exec(cs); if (!m) no(WHY.damaged);
           const ei = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g; ei.lastIndex = m.index + m[0].length;
           const e = ei.exec(cs); if (!e) no(WHY.damaged);
-          readBytes(bytes.subarray(m.index + m[0].length, e.index));
+          if (!binaryClean(bytes.subarray(m.index + m[0].length, e.index), 'image')) no(WHY.secret);   // image data, as an image stream's
           i2 = e.index + 3; operands.length = 0; continue;
         }
         if (op === 'Tf') { const nm = operands[0]; const ref = fonts && fonts.dict && nm && nm.name !== undefined ? fonts.dict[nm.name] : null; font = ref === undefined || ref === null ? null : fontOf(ref.ref, ref); }
@@ -755,7 +761,7 @@ function scan(buf, binaryClean) {
     if (sub === 'Image' || (st.dict.Type && ['XRef', 'ObjStm', 'Metadata'].includes(st.dict.Type.name))) continue;
     if (sub === 'Form' || resolve(st.dict.PatternType) === 1) { ran.add(st); runContent(d.bytes, st.dict.Resources, 1); continue; }
     const cs = d.bytes.toString('latin1');
-    if (!SHOWS_TEXT.test(cs)) continue;
+    if (!showsText(cs)) continue;
     const used = [...new Set([...cs.matchAll(TF_NAME)].map((m) => m[1]))];
     const maps = new Map();
     for (const r of resSets) {
@@ -801,4 +807,4 @@ function scan(buf, binaryClean) {
   return { action: 'store', data: buf, redacted: [] };
 }
 
-module.exports = { pdfScan, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT };
+module.exports = { pdfScan, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85 };   // ascii85 for its own bound's test
