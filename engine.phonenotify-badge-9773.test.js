@@ -602,7 +602,11 @@ test('kosmos#10847: a reply gathered behind another still moves the icon number,
     pn.happened(event(30));
     if (!during) { answer(1); await settle(); await settle(); }
     pn.happened(event(30));   // gathered: the same agent, inside the window
-    if (during) { answer(1); await settle(); await settle(); }
+    if (during) {   // the first count takes longer than the settle time, so a recount timed from the reply alone is lost
+      now += pn.BADGE_SETTLE_MS + 10;
+      t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
+      answer(1); await settle(); await settle();
+    }
     await settle();
     now += pn.BADGE_SETTLE_MS + 10;
     t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
