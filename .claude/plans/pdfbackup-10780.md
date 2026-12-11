@@ -162,3 +162,14 @@ The brief carried Splinter's sentence and Known limits 1 to 7. No crash, no slow
 
 Round 10 is the last round: its one BLOCKER is fixed, and Splinter's ruling ends the loop there.
 - 610 PDFs after the fix: same counts, no file changed result against round 9, no file over 3 s.
+
+### After the round 10 fix: Renet's read and Splinter's rule
+
+Renet read only the round 10 fix and found the same class again: a saved change that writes the same font object number
+again (pypdf's incremental save does) was read through the newest version only, so a key in older text was stored.
+Splinter's rule, taken as given: if anything the text reading rests on (a font, its encoding, its ToUnicode map or
+descriptor, a descendant font, a page's resources or font dictionary object) is defined more than once with different
+content, the file is refused by name as text Kosmos cannot read back. No picking a version. A test covers a font, a
+map, a resources object and a font dictionary object written again, and the same object written again unchanged
+(taken); it fails on the round 10 code; 7 of 7 mutants killed. Cost on the 610: no file changed result (same counts,
+none over 3 s), against Splinter's bar of about 2 percent.
