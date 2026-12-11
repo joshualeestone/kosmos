@@ -34,6 +34,8 @@ const { start, server } = require('./server');
 // A 1x1 PNG, and a second picture that differs in size (the version is the file's change time and size).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const PNG2 = Buffer.concat([PNG, Buffer.alloc(16)]);
+// The same size as PNG, other bytes: a time-and-size version would not tell them apart (review 1).
+const PNG3 = Buffer.from(PNG); PNG3[PNG3.length - 20] ^= 0xff;
 
 let base;
 test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
@@ -59,7 +61,7 @@ test('kosmos#10842: the picture at its own version may be kept; any other versio
   const h = await head();
   assert.equal(h.status, 200);
   const v = h.headers.get('x-picture-version');
-  assert.match(String(v), /^[0-9a-z]+-[0-9a-z]+$/, 'the HEAD gives the version the page asks for');
+  assert.match(String(v), /^[0-9a-f]{20}$/, 'the HEAD gives the version the page asks for');
   assert.equal(h.headers.get('cache-control'), 'no-store', 'the HEAD itself is never kept');
 
   const kept = await get(v);
@@ -100,4 +102,32 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
   assert.match(ry, /if \(onlyIfChanged && \(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\)\) return;/, 'a check with no change (or a failed one) redraws anyway');
   assert.ok(ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
+});
+
+test('kosmos#10842 review 1: two pictures of the same size saved at once are two versions; an empty or unreadable picture is no picture on HEAD as on GET', async () => {
+  const you = require('./engine/you');
+  assert.equal(PNG3.length, PNG.length);
+  assert.equal((await putPic(PNG)).status, 200);
+  const v1 = (await head()).headers.get('x-picture-version');
+  assert.equal((await putPic(PNG3)).status, 200);
+  const file = you.picturePath();
+  const t = new Date(Math.floor(Date.now() / 1000) * 1000);
+  fs.utimesSync(file, t, t);   // the same whole second, as a disk that keeps whole seconds would record
+  const v3 = (await head()).headers.get('x-picture-version');
+  assert.notEqual(v3, v1, 'two same-size pictures share a version: the first would be kept for a year');
+  assert.equal((await get(v1)).cache, 'no-store');
+
+  fs.writeFileSync(file, '');   // an interrupted save
+  const empty = await head();
+  assert.equal(empty.status, 204, 'an empty picture file is said to be a picture');
+  assert.equal(empty.headers.get('x-picture-version'), null);
+  assert.equal((await get()).status, 204);
+
+  fs.rmSync(file, { force: true });
+  fs.mkdirSync(file);   // a folder where the picture should be: stats with a size, cannot be read
+  try {
+    const dir = await head();
+    assert.equal(dir.status, 204, 'HEAD says there is a picture GET cannot give (a broken image, asked for again every minute)');
+    assert.equal((await get()).status, 204);
+  } finally { fs.rmSync(file, { recursive: true, force: true }); }
 });

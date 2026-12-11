@@ -11209,30 +11209,30 @@ const server = http.createServer(async (req, res) => {
     if (!file) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
     /* kosmos#10842: the person's picture blinked in a direct message, because every redraw builds a new <img> and a
        no-store answer is downloaded again each time (937 KB, slow through Kosmos+). Now like an agent's picture: the
-       version is the file's change time and size, given on every answer (x-picture-version, so the page's HEAD learns
+       version is a hash of the picture's own bytes, given on every answer (x-picture-version, so the page's HEAD learns
        it), and a GET whose ?v= matches it may be kept for good. Any other ?v= (an old one, or the page's 0 before it
-       has asked) stays no-store, so a picture changed on another computer is never shown stale. */
-    let picV = '';
-    try { const st = fs.statSync(file); if (st.size > 0) picV = Math.floor(st.mtimeMs).toString(36) + '-' + st.size.toString(36); } catch { picV = ''; }   // empty: an interrupted save, no picture
+       has asked) stays no-store, so a picture changed on another computer is never shown stale. The bytes, not the
+       file's time and size: two same-size crops saved in one second on a disk that keeps whole seconds would share a
+       time-and-size version and the first would be kept (review 1). HEAD reads the file as GET does, so the two never
+       disagree about whether there is a picture. */
     let askedV = null;
     try { askedV = new URL(req.url, ROUTING_BASE).searchParams.get('v'); } catch { askedV = null; }
-    const keep = picV !== '' && askedV === picV;
-    if (req.method === 'HEAD') {
-      if (!picV) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
-      res.writeHead(200, { 'cache-control': 'no-store', 'x-picture-version': picV });
-      res.end();
-      return;
-    }
     fs.readFile(file, (err, buf) => {
       /* Size as well as existence: the write is not atomic, so an interrupted
          save leaves a zero-byte file that is a perfectly good file and a
          perfectly useless picture. Same reasoning as the agent branch. */
       if (err || !buf || !buf.length) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+      if (res.destroyed || res.writableEnded) return;
+      const picV = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 20);
+      if (req.method === 'HEAD') {
+        res.writeHead(200, { 'cache-control': 'no-store', 'x-picture-version': picV });
+        res.end();
+        return;
+      }
       const ext = path.extname(file);
       const type = Object.keys(you.PIC_TYPES).find((k) => you.PIC_TYPES[k] === ext) || 'application/octet-stream';
-      if (res.destroyed || res.writableEnded) return;
       res.writeHead(200, { 'content-type': type, 'x-picture-version': picV,
-        'cache-control': keep ? 'private, max-age=31536000, immutable' : 'no-store' });
+        'cache-control': askedV === picV ? 'private, max-age=31536000, immutable' : 'no-store' });
       res.end(buf);
     });
     return;
