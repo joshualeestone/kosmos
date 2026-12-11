@@ -2724,7 +2724,7 @@ const SCREENS = [
     await at(page, '?tab=settings&sec=plus');
     await page.waitForFunction(() => /Working out the code with laptop/.test((document.getElementById('plus-ask-rows') || {}).innerText || ''), null, { timeout: 8000 });
   } },
-  // #10854: the "Private by design" box on Kosmos+ before signing in, scrolled into view.
+  /* #10854: the "Private by design" box on Kosmos+ before signing in, scrolled into view. */
   { name: 'plus-privacy-10854', owner: 'PigeonPete', go: async (page) => {
     await at(page, '?tab=settings&sec=plus');
     await page.waitForSelector('.plus-privacy', { state: 'visible', timeout: 10000 });
