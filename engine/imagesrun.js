@@ -267,7 +267,7 @@ async function run(args, io, over) {
     if (!o.agreed) {
       io.out('Kosmos has what it needs. NOTHING HAS BEEN SENT, so whether the account is still signed in is not known yet.');
       io.out('This sends ' + (picture ? 'the picture and the request' : 'the request') + ' to ' + who + ' and uses that account. It cannot be taken back once sent.');
-      if (account.authMode === 'apikey') io.out('That account is on an API key, which OpenAI charges for each use: tell the person that too.');
+      if (account.authMode === 'apikey') io.out('That account is on an API key, which OpenAI charges for each use, and this has not been tried on a key yet: tell the person that too.');
       if (d.platform !== 'darwin') io.out('This has been tried only on a Mac so far, so it may use the account and bring no picture back: tell the person that too.');
       io.out('Ask the person if that is all right, unless they already agreed for this picture. Then run the same command with --agreed.');
       return EXIT.ask;
