@@ -756,9 +756,8 @@ else bad "create answered with another name: rc=$rc removed=[$(tr '\n' ' ' < "${
 rm -rf "$R" "$ST"*
 
 # kosmos#10731: a signal case that fails says why. PIPE was lost once on CI (exit 1 after its full run, TERM and HUP
-# fine the same minute) and nothing said where it went. Taken just BEFORE the kill: whether the check ignores, blocks or
-# catches the signal (Linux /proc masks; "no /proc" elsewhere), what it is running, how long the first agent took, and
-# kill's own answer; on a failure these print with the end of the check's own output, which these cases now keep.
+# fine the same minute) and nothing said where it went. A failing case prints what the helpers below read, with
+# kill's own status and the end of the check's own output, which these cases now keep.
 sigdiag() {   # sigdiag <pid> <signal name>: one line, read-only
   local pid="$1" sig="$2" num st ign blk cgt bit kids
   num="$(kill -l "$sig" 2>/dev/null)"
@@ -779,11 +778,12 @@ sigpend() {
   num="$(kill -l "$sig" 2>/dev/null)"
   state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')"
   case "$state" in ''|Z*) printf 'exited (state %s)' "${state:-gone}"; return ;; esac
-  if [ ! -r "/proc/$pid/status" ] || [ -z "$num" ]; then printf 'still running (state %s), no /proc here' "$state"; return; fi
+  printf 'still running (state %s), children: %s' "$state" "$(pgrep -P "$pid" 2>/dev/null | while IFS= read -r c; do ps -o args= -p "$c" 2>/dev/null | cut -c1-80; done | tr '\n' ';')"
+  if [ ! -r "/proc/$pid/status" ] || [ -z "$num" ]; then printf '; no /proc here'; return; fi
   st="$(cat "/proc/$pid/status" 2>/dev/null)"
   pnd="$(printf '%s\n' "$st" | sed -n 's/^SigPnd:[[:space:]]*//p')"; shd="$(printf '%s\n' "$st" | sed -n 's/^ShdPnd:[[:space:]]*//p')"
   bit=$((1 << (num - 1)))
-  printf 'still running (state %s): %s pending (thread)=%s (process)=%s [SigPnd=%s ShdPnd=%s]' "$state" "$sig" \
+  printf '; %s pending (thread)=%s (process)=%s [SigPnd=%s ShdPnd=%s]' "$sig" \
     "$(( (0x${pnd:-0} & bit) != 0 ))" "$(( (0x${shd:-0} & bit) != 0 ))" "$pnd" "$shd"
 }
 # sigafter <pid> <signal name>: polls up to 4 s for the check to end, then one reading; still running, another 3 s later.
