@@ -109,9 +109,10 @@ function noUpdateSettings(r, name, other) {
       body = { ...base, env: { ...env, DISABLE_AUTOUPDATER: '1' } };
       f = path.join(r || root(), 'settings', name + '.json');
     }
-    fs.mkdirSync(path.dirname(f), { recursive: true });
+    // Review 5: as private as the file it is copied from (agentchat writes that 0600 in a 0700 folder).
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
     const tmp = f + '.' + process.pid + '.tmp';
-    try { fs.writeFileSync(tmp, JSON.stringify(body) + '\n'); fs.renameSync(tmp, f); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* none */ } throw e; }
+    try { fs.writeFileSync(tmp, JSON.stringify(body) + '\n', { mode: 0o600 }); fs.renameSync(tmp, f); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* none */ } throw e; }
     return f;
   } catch { return null; }
 }

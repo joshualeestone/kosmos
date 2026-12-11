@@ -179,7 +179,6 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
   assert.equal(gone, OWN + '|--settings|' + perm + '|--|', 'a held copy started although its settings file was gone');
   assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS, 'the fallback left no reason on the board');
-  assert.deepEqual(fs.readdirSync(app).filter((n) => n.endsWith('.tmp')), [], 'a temp file was left in the held folder');
   // Removing the agent removes its merged file too.
   held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });
   assert.equal(held.forget('ann', { root: app }), true);
@@ -190,6 +189,20 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   assert.equal(run(), OWN, 'a held copy started without its no-update settings');
   assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS);
   fs.rmdirSync(path.join(app, held.NO_UPDATE));
+  // Review 5: the merged file's write failing the same way (a folder in its place) leaves no temp file, in either folder.
+  fs.writeFileSync(perm, JSON.stringify(hook));
+  fs.rmSync(path.join(app, 'settings', 'ann.json'), { force: true });
+  fs.mkdirSync(path.join(app, 'settings', 'ann.json'), { recursive: true });
+  const blocked = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4")\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath, perm],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(blocked, OWN + '|--settings|' + perm + '|--|', 'a held copy started although its merged settings could not be written');
+  for (const dir of [app, path.join(app, 'settings')]) assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')), [], 'a temp file was left in ' + dir);
+  fs.rmdirSync(path.join(app, 'settings', 'ann.json'));
+  // ...and when it is written, it is as private as its source.
+  fs.writeFileSync(path.join(app, 'settings.json'), '{"on":true}');
+  run(); execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4")\n' + m[1], 'x', OWN, __dirname, process.execPath, perm],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(fs.statSync(path.join(app, 'settings', 'ann.json')).mode & 0o077, 0, 'the merged settings file is readable by others');
   // A missing engine file never stops the start: the person's own copy, as before.
   const noEng = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, path.join(SANDBOX, 'no-engine'), process.execPath],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });
