@@ -2347,8 +2347,74 @@ gemini_settings_undo_all() {
   return 0
 }
 
+# kosmos#10841: the uninstall stops the agents Kosmos started, the session it runs in LAST.
+# _kt is the tmux every step below asks. KOSMOS_UNINSTALL_TMUX_SOCKET names a private server (tmux -S, TMUX ignored):
+# tests use it, so a test never reaches the real server, and it is the one way a sandboxed run may stop a session.
+_kt_bin=""
+_kt() {
+  if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
+    env -u TMUX "$_kt_bin" -S "$KOSMOS_UNINSTALL_TMUX_SOCKET" "$@"
+  else
+    "$_kt_bin" "$@"
+  fi
+}
+# True only when the session carries @kosmos_agent naming ITSELF. "=$1:" is the exact form for show-options
+# (kosmos#10819 measured it on tmux 3.5a and 3.7c): "=$1" is refused outright ("no such session"), which is why
+# this read was always empty and the kill below it never ran, and the bare name falls back to a prefix match. No
+# mark and an error both read as "not ours": a session is left alone unless the read says it is ours.
+_kt_owned() {
+  _kt_o="$(_kt show-options -t "=$1:" -v @kosmos_agent 2>/dev/null)" || return 1
+  [ "$_kt_o" = "$1" ]
+}
+
 uninstall() {
   step "Removing Kosmos."
+  # kosmos#10841: which sessions this run may stop, and which one it runs in, decided BEFORE anything is removed.
+  # ⚠️ IN A SANDBOX NOTHING IS STOPPED, gated as the launchctl calls are: a sandbox redirects files, but tmux has no
+  # sandbox, and a session sharing a name with a sandbox agent may be a real one. Only a named private socket lifts it.
+  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_self_owned=no; _kt_copy=""; _kt_stopped=0; _kt_left=""
+  if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
+    _kt_bin="$KOSMOS_HOME/tmux/bin/tmux"
+    if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ] \
+      || [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
+      _kt_kill=yes
+    fi
+  fi
+  if [ "$_kt_kill" = yes ]; then
+    # Inside tmux, this run's own session is stopped LAST, after everything else is gone: skipping it would leave
+    # one agent running, the same fault in small. It must be told for certain. $TMUX_PANE is checked against what
+    # tmux answers for it, because a stale pane id answers with rc 0 and an empty line (measured, tmux 3.5a).
+    _kt_inside=no
+    if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
+      [ "${TMUX:-}" != "" ] && [ "${TMUX%%,*}" = "$KOSMOS_UNINSTALL_TMUX_SOCKET" ] && _kt_inside=yes
+    elif [ -n "${TMUX:-}" ]; then
+      _kt_inside=yes
+    fi
+    if [ "$_kt_inside" = yes ]; then
+      _kt_me=""
+      if [ -n "${TMUX_PANE:-}" ]; then
+        _kt_me="$(_kt display-message -p -t "$TMUX_PANE" '#{pane_id} #{session_name}' 2>/dev/null)" || _kt_me=""
+      fi
+      if [ -n "${TMUX_PANE:-}" ] && [ "${_kt_me%% *}" = "$TMUX_PANE" ] && [ -n "${_kt_me#* }" ]; then
+        _kt_self="${_kt_me#* }"
+      else
+        die "this uninstall runs inside tmux, and it cannot tell which session, so it stopped before removing anything. Run it from Terminal, outside tmux."
+      fi
+      if _kt_owned "$_kt_self"; then
+        # The tmux it stops this session with must outlive the folder it lives in, libraries and all (the bundled
+        # tmux loads ../lib), so a copy is kept for that one call and removed by it.
+        _kt_copy="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-uninstall.XXXXXX" 2>/dev/null)" \
+          && cp -RL "$KOSMOS_HOME/tmux" "$_kt_copy/tmux" 2>/dev/null \
+          || die "could not keep a copy of tmux to stop this session last, so nothing was removed. Run this from Terminal, outside tmux."
+        _kt_self_owned=yes
+      fi
+    fi
+    if [ "$_kt_self_owned" = yes ]; then
+      info "running Kosmos agents will be stopped; this one ($_kt_self), the session this runs in, last"
+    else
+      info "running Kosmos agents will be stopped"
+    fi
+  fi
   # #5896 slice 2: the sealed icon is proven against this install's shipped copy, which the removal below deletes
   # before the icons are swept, so its requirement is read now.
   # Only when the account's config names this install: otherwise a sealed icon here serves another install of this
@@ -2909,10 +2975,13 @@ BOARDEOF
     # session must carry @kosmos_agent naming itself, or a user's own
     # `tmux new -s notes` would die for sharing a name with an agent's
     # leftover plist.
-    if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
-      _owner="$("$KOSMOS_HOME/tmux/bin/tmux" show-options -t "=$_name" -v @kosmos_agent 2>/dev/null)" || _owner=""
-      if [ "$_owner" = "$_name" ]; then
-        "$KOSMOS_HOME/tmux/bin/tmux" kill-session -t "=$_name" 2>/dev/null || true
+    # kosmos#10841: the read is "=$_name:" (_kt_owned), and a session by that name WITHOUT the mark is left and
+    # named at the end. This run's own session is stopped last, below.
+    if [ "$_kt_kill" = yes ] && [ "$_name" != "$_kt_self" ]; then
+      if _kt_owned "$_name"; then
+        if _kt kill-session -t "=$_name" 2>/dev/null; then _kt_stopped=$((_kt_stopped + 1)); else _kt_left="$_kt_left $_name"; fi
+      elif _kt has-session -t "=$_name" 2>/dev/null; then
+        _kt_left="$_kt_left $_name"
       fi
     fi
     rm -f "$_plist"
@@ -2929,7 +2998,7 @@ BOARDEOF
   # uninstall also asks tmux directly, and kills only sessions that name
   # THEMSELVES ours -- a user's `tmux new -s notes` carries no option and a
   # borrowed name fails the equality, the same two gates as above.
-  if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
+  if [ "$_kt_kill" = yes ]; then
     # 🛑 THE PIPELINE IS GUARDED, and the guard is load-bearing on EVERY
     # clean Mac: with no agents ever created there is no tmux server, so
     # `list-sessions` exits non-zero -- and under this script's pipefail
@@ -2949,14 +3018,15 @@ BOARDEOF
     # actually reaches the closing message that reads it (the pipeline
     # form assigned it in a subshell and the message was wrong for every
     # machine whose only agents ran without background jobs).
-    _slist="$("$KOSMOS_HOME/tmux/bin/tmux" list-sessions -F '#{session_name}' 2>/dev/null || true)"
+    # A session with no mark here is the person's own (`tmux new -s notes`), so it is passed over without a word.
+    _slist="$(_kt list-sessions -F '#{session_name}' 2>/dev/null || true)"
     while IFS= read -r _sname; do
       [ -n "$_sname" ] || continue
-      _owner="$("$KOSMOS_HOME/tmux/bin/tmux" show-options -t "=$_sname" -v @kosmos_agent 2>/dev/null)" || _owner=""
-      if [ "$_owner" = "$_sname" ]; then
+      [ "$_sname" != "$_kt_self" ] || continue
+      if _kt_owned "$_sname"; then
         _agents_stopped=yes
         info "stopping $_sname (a Kosmos agent still running with no background job)"
-        "$KOSMOS_HOME/tmux/bin/tmux" kill-session -t "=$_sname" 2>/dev/null || true
+        if _kt kill-session -t "=$_sname" 2>/dev/null; then _kt_stopped=$((_kt_stopped + 1)); else _kt_left="$_kt_left $_sname"; fi
       fi
     done <<KOSMOS_SWEEP_LIST
 $_slist
@@ -3819,6 +3889,22 @@ UNWIREEOF
   # marker that names THIS install (its tag is this KOSMOS_HOME), so a sandboxed uninstall never removes the real
   # install's marker, and it needs nothing the uninstall removed.
   sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
+  # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST.
+  if [ "$_kt_self_owned" = yes ]; then _agents_stopped=yes; _kt_stopped=$((_kt_stopped + 1)); fi
+  if [ "$_kt_stopped" -eq 1 ]; then
+    info "stopped 1 running agent"
+  elif [ "$_kt_stopped" -gt 1 ]; then
+    info "stopped $_kt_stopped running agents"
+  fi
+  for _kt_n in $_kt_left; do
+    info "left $_kt_n running: it does not carry Kosmos's mark, or could not be stopped; end it yourself if it is yours to end"
+  done
+  if [ "$_kt_self_owned" = yes ]; then
+    info "stopping $_kt_self, the session this ran in, now"
+    # nohup: the call outlives this shell, which the kill hangs up. It removes the tmux copy it ran from.
+    nohup /bin/sh -c 'if [ -n "$4" ]; then env -u TMUX "$1/tmux/bin/tmux" -S "$4" kill-session -t "=$2"; else "$1/tmux/bin/tmux" kill-session -t "=$2"; fi; rm -rf "${1:?}/tmux"; rmdir "${1:?}"' \
+      sh "$_kt_copy" "$_kt_self" unused "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" >/dev/null 2>&1 &
+  fi
   exit 0
 }
 
