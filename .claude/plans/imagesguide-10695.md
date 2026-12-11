@@ -25,6 +25,10 @@ shell could change the person's words. The command settles all of it, on every s
 - The pointer had to fit under engine/create.brief-size-8735.test.js's ceiling (never raised), so the connections block
   lost "It is not repeated here because it rarely applies, and it is long."
 
+- Everything that can be checked is checked before the person is asked: what the picture holds (not its name), the folder
+  to save in, the account, the policy and Codex.
+- The account is chosen for the agent (the default ChatGPT one first). No option picks another: add one if somebody asks.
+
 **Weakest premise:** that an agent follows a guide it has to fetch. Another report like this one would change that.
 
 **Measured:** Kosmos's own Codex 0.169.0, no `codex` on PATH, a ChatGPT sign-in, a HEIC made by `sips`, "Cafe" with its
