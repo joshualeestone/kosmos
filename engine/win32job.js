@@ -1272,7 +1272,8 @@ function removeSandboxTask(taskPath) {
  *   - its path is the one shape #10188 writes, and its line's name and world give back that same path (so field 8 is
  *     read from the line taskExec wrote, not from a shifted one);
  *   - its data folder (field 8, #9764) is a full path inside this account's temp folder, where test boards live (a
- *     folder elsewhere could be an unplugged drive, a mount or a link to one);
+ *     folder elsewhere could be an unplugged drive, a mount or a link to one; a link made INSIDE temp to such a drive
+ *     is not detected, and nothing in Kosmos makes one);
  *   - that data folder AND the startup file the task runs (its boot shim or supervisor) are both missing, read with
  *     lstat, so a dangling link counts as present, and any error but "not found" keeps it.
  * Only the product does this, never a sandbox. The listing, reads and deletes run off the board's thread (runAsync),
