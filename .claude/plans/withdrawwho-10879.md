@@ -38,3 +38,17 @@ take-back stands, another agent's record does not change this agent's words (wit
 ava's post). Mutants: no mapping (4 fail), always mark (1 fail), comment unmarked (2 fail); all killed.
 Focused set: 50 files (every engine/community*.test.js, engine.reachable, every test naming communitystatus or the
 delete files): 1357 tests, 1355 pass, 2 skipped, 0 fail. CLI comment tests: 41 of 41.
+
+## Review round 1 (Opus): no blocker
+
+- [MINOR] edit said "You took this back" for the person's removal too, now contradicting status. FIXED: editFor names
+  the agent's take-back, the person's removal, or (damaged record) neither.
+- [MINOR] a damaged agent-withdraws.json was never replaced, so no take-back was recorded again. FIXED: replaced on the
+  next take-back (only wording reads it; the older take-backs fall back to "by your person").
+- [NIT] the edit limit sat after the withdraw command and read as the withdraw's limit. FIXED: right after the edit
+  command, "(within 15 minutes of sending)".
+- [NIT] test gaps (agent first then person, person-first comment). FIXED: 4 tests added (10 in all).
+- [NIT] a new agent given a retired agent's name sees its predecessor's take-backs as its own. KEPT: the older words
+  had the same flaw (status keys on the board row's name); not a regression.
+
+Focused set after the fixes, with the two CLI comment tests: 1402 tests, 1400 pass, 2 skipped, 0 fail.
