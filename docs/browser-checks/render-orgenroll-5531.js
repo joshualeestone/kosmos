@@ -59,6 +59,7 @@ function harness() {
     window.fetch = async (url, init) => {
       const u = String(url);
       const body = init && init.body ? JSON.parse(init.body) : null;
+      if (u.endsWith('/api/org/preview') && body && body.peek === true) return enc({ ok: false, member: false });   // kosmos#10756: the offer check, answered before it is recorded, so no count below sees it
       if (u.includes('/api/org')) window.__org.push({ path: u.replace(/^.*?(\/api\/org[^?]*).*$/, '$1'), method: (init && init.method) || 'GET', body, at: performance.now() });
       if (u.endsWith('/api/org/preview') && window.__previewAnswer) return enc(window.__previewAnswer);
       if (u.endsWith('/api/org/preview')) return enc(Object.assign({ ok: true, org: { id: 'org_1', name: 'Acme', slug: 'acme' }, role: 'member', consent, ticket: 't-' + Date.now() }, window.__move ? { move: true } : {}));

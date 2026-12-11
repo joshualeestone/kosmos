@@ -62585,6 +62585,8 @@ function plusOrgMemberMaybe() {
     if (askedAt < (PLUS_ORG.wroteAt || 0)) return;   // a join or leave since: its own read says what is true
     if (PLUS_ORG.busy) { PLUS_ORG.memberAt = 0; return; }   // something is being joined: asked again at the next read
     if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
+    const og = document.getElementById('plus-org');
+    if (!og || og.hidden) return;   // signed out since: the answer was about an account no longer here
     if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
     else if (k && k.member === false) PLUS_ORG.member = null;
     else PLUS_ORG.memberAt = Date.now() - PLUS_ORG_MEMBER_EVERY_MS + 60 * 1000;   // could not ask: again in a minute
@@ -62631,7 +62633,11 @@ async function plusOrgMemberConnect() {
     }
     if (p.org && p.org.kind === 'family') { p.viaMember = true; plusOrgFamilyShow(null, p); return; }
     const r = await plusOrgPost('enroll', { accepted: true, ticket: p.ticket });
-    if (!r.ok) { msg.textContent = plusOrgMemberSay(r.because) || 'Connecting did not go through.'; return; }
+    if (!r.ok) {
+      msg.textContent = plusOrgMemberSay(r.because) || 'Connecting did not go through.';
+      if (r.code === 'org_not_member' || r.code === 'org_other_org') { PLUS_ORG.member = null; plusOrgPaint(); plusOrgFocus('plus-org-code'); }
+      return;
+    }
     PLUS_ORG.open = false;
     PLUS_ORG.member = null;
     PLUS_ORG.wroteAt = Date.now();
@@ -62698,7 +62704,10 @@ async function plusOrgFamilyAccept() {
     if (!r.ok) {
       msg.textContent = r.because || 'Connecting did not go through.';
       if (f.p.review === true) msg.textContent = plusOrgReviewSay(r);
-      else if (f.p.viaMember === true) msg.textContent = plusOrgMemberSay(msg.textContent);   // kosmos#10756
+      else if (f.p.viaMember === true) {   // kosmos#10756
+        msg.textContent = plusOrgMemberSay(msg.textContent);
+        if (r.code === 'org_not_member' || r.code === 'org_other_org') { PLUS_ORG.member = null; plusOrgPaint(); }
+      }
       if (r.code === 'org_join_unknown' || r.code === 'org_undo_pending') document.getElementById('plus-org-code').value = '';
       /* Round 1 and 3: a refusal with a code spends the ticket (the route keeps it only for none, org_bad_world, or
          audit_unavailable, kosmos#5537), so these words cannot be accepted again: Connect fetches them afresh. */
@@ -62743,6 +62752,7 @@ document.getElementById('plus-org-family-accept').addEventListener('click', plus
 function plusOrgFamilyNotNow() {
   if (PLUS_ORG.busy) return;   // round 2: an Accept in flight may already have joined, so nothing says otherwise
   const review = !!(PLUS_ORG_FAMILY && PLUS_ORG_FAMILY.p && PLUS_ORG_FAMILY.p.review === true);
+  const viaMember = !!(PLUS_ORG_FAMILY && PLUS_ORG_FAMILY.p && PLUS_ORG_FAMILY.p.viaMember === true);   // kosmos#10756
   plusOrgFamilyHide();
   if (review) {
     document.getElementById('plus-org-msg').textContent = 'Nothing was accepted. This computer still reports nothing to the family.';
@@ -62751,7 +62761,8 @@ function plusOrgFamilyNotNow() {
     return;
   }
   document.getElementById('plus-org-msg').textContent = 'Nothing was joined.';
-  document.getElementById('plus-org-code').focus();
+  if (viaMember && !document.getElementById('plus-org-member').hidden) document.getElementById('plus-org-member-connect').focus();
+  else document.getElementById('plus-org-code').focus();
 }
 function plusOrgFocus(id) { const el = document.getElementById(id); if (el && el.getClientRects().length) el.focus(); }
 /* kosmos#6239: a review's refusal, as the engine said it, without what does not hold here: the board never accepts a

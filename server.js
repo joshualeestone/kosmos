@@ -16444,7 +16444,8 @@ const server = http.createServer(async (req, res) => {
              ticket that a code or a family's words are waiting on. */
           if (body.member === true && body.peek === true) {
             const k = await oe.memberPeek();
-            sendJson(res, 200, k.member === true ? { ok: true, member: true, org: k.org } : { ok: false, member: k.member === false ? false : null });
+            const o = k.member === true && k.org ? { name: k.org.name, slug: k.org.slug, kind: k.org.kind } : null;
+            sendJson(res, 200, o ? { ok: true, member: true, org: o } : { ok: false, member: k.member === false ? false : null });
             return;
           }
           r = body.review === true ? await oe.reviewHere() : body.member === true ? await oe.memberPreview() : await oe.preview(body.code);
