@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: photomark-10471
-diff_hash: 827470b0acebd3d3459035e7bb6fe25165fee51610a580c14843dc896009b602
-validation: local only (after the 12-11 rebase: the seven attachment test files 147/147; all 30 ios/LogicTests runners exit 0; the simulator build is CI's)
+diff_hash: 30be5ee332902f61ce0f673eb3080017efb584305294488fec221df38796c579
+validation: local only (12-11 07:4x after rounds 11-12: ios/LogicTests run.sh 3171/3171, ChatFiles.swift parses; the simulator build is CI's)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-11T06:52:46Z
-iterations: 10
+timestamp: 2026-12-11T13:39:06Z
+iterations: 12
 converged: true
 ---
 
@@ -59,6 +59,21 @@ No BLOCKER or MAJOR; ready. Three NITs recorded in the plan.
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
 - [WARNING] "Adding a marked copy" is said before a refusal --> DEFERRED: every refusal sets the attach line (BoardClient.swift 1208 for the cap, 1282 for an upload failure); the only silent returns are a stale account or a newer attempt
 - [NIT] x3 (namedFile for a desktop copy, a ] in a name, the preview's resolution) --> DEFERRED: as designed or not new
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+- Scope: the port of the markphoto-10471 findings (Mark not at the file limit, not on a marked copy).
+- [WARNING] the marked copy can fill the last place, which hid Mark and took its full-screen sheet, so the preview did not close --> FIXED: the button stays while marking and after Done
+- [WARNING] hiding Mark under VoiceOver contradicted the sheet's own VoiceOver design (review 1) --> FIXED: VoiceOver keeps Mark
+- [NIT] x2 (the VoiceOver comment, a user's own " (marked).jpg") --> FIXED with the above / DEFERRED: as intended, now written down
+
+#### Iteration 12
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+- [WARNING] a copy whose name the Mac cut past 160 characters loses " (marked)" and offers Mark again --> DEFERRED: a copy of a copy, as every copy could before this port; the limit is written beside isMarkedName
+- [NIT] the keep-while-marking comment overstated the Cancel path --> FIXED: reworded
+- [NIT] x2 (offerMark defaults to true; no test for the view condition) --> DEFERRED: both callers pass it; view code, review only
 
 ## Untested (needs an iPhone)
 Each stroke is one Undo; draw, Clear, Undo restores; turning the phone mid-drawing keeps the marks on the photo; a
