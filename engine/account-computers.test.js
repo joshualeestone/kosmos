@@ -31,6 +31,7 @@ const fake = makeFakeTunnel();
 process.env.AGENT_WORKFORCE_TUNNEL_BIN = fake.bin;
 const remote = require('../engine/remote');
 const ac = require('../engine/account-computers');
+const { closedPort } = require('../test-support/closed-port');
 
 function enroll(on) {
   for (const f of ['mac_id', 'address', 'tls.crt', 'tls.key']) fs.writeFileSync(path.join(STATE, f), 'x');
@@ -174,10 +175,7 @@ test('probeReach (#6585): a ticket-taking gate (405 on the ticket path) is insta
   await new Promise((r) => older.listen(0, '127.0.0.1', r));
   const silent = http.createServer(() => { /* never answer */ });
   await new Promise((r) => silent.listen(0, '127.0.0.1', r));
-  const closed = http.createServer();
-  await new Promise((r) => closed.listen(0, '127.0.0.1', r));
-  const closedPort = closed.address().port;
-  await new Promise((r) => closed.close(r));
+  const refusedPort = await closedPort();
   try {
     const opts = (port, timeoutMs) => ({ request: http.request, port, timeoutMs });
     assert.deepEqual(await ac.probeReach('127.0.0.1', opts(ticketing.address().port, 2000)), { online: true, instant: true });
@@ -190,7 +188,7 @@ test('probeReach (#6585): a ticket-taking gate (405 on the ticket path) is insta
       try { assert.deepEqual(await ac.probeReach('127.0.0.1', opts(other.address().port, 2000)), { online: true }, String(code)); }
       finally { other.close(); }
     }
-    assert.deepEqual(await ac.probeReach('127.0.0.1', opts(closedPort, 2000)), { online: false });
+    assert.deepEqual(await ac.probeReach('127.0.0.1', opts(refusedPort, 2000)), { online: false });
     let raceT;
     const bounded = await Promise.race([
       ac.probeReach('127.0.0.1', opts(silent.address().port, 300)),

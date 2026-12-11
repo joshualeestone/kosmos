@@ -21,8 +21,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const net = require('node:net');
 const { spawn, execFile } = require('node:child_process');
+const { closedPort: freePort } = require('./test-support/closed-port');
 
 const SETUP = fs.readFileSync(path.join(__dirname, 'install', 'setup.sh'), 'utf8');
 const BLOCK = (() => {
@@ -34,13 +34,6 @@ const BLOCK = (() => {
 
 const HAVE_LSOF = (() => { try { require('node:child_process').execFileSync('/bin/sh', ['-c', 'command -v lsof'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once('error', reject);
-    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  });
-}
 /* A pid checked free (no such process), never 0 or negative: EPERM means it exists under another user. */
 function freePid() {
   for (let p = 999999; p > 900000; p -= 1) {

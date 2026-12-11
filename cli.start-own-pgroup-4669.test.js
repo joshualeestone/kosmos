@@ -19,7 +19,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -27,17 +26,11 @@ const { spawn, execFileSync } = require('node:child_process');
 // #4796: a data root of its own, so the CLI never reads this computer's board token.
 const DATA4796 = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'kosmos-cli-start-own-pgroup-4669-'));
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs kosmos start through /bin/bash, and reads /bin/ps, by an absolute POSIX path, which Windows cannot run');   // kosmos#8378
+const { closedPort: freePort } = require('./test-support/closed-port');
 process.on('exit', () => { try { require('node:fs').rmSync(DATA4796, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 
-async function freePort() {
-  const s = net.createServer();
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  const p = s.address().port;
-  await new Promise((r) => s.close(r));
-  return p;
-}
 
 /** A throwaway install: the real node as the runtime, a stub board that answers /api/health as Kosmos. */
 function makeHome() {

@@ -9,6 +9,7 @@
    Every request is recorded with its headers and body, so a test can assert that no token ever arrived. */
 const http = require('node:http');
 const boardproof = require('../engine/boardproof');
+const { closedPort: freePort } = require('./closed-port');
 
 const TOKEN_HEADERS = ['x-kosmos-board-token', 'x-kosmos-agent-token', 'cookie', 'authorization'];
 
@@ -64,15 +65,6 @@ function answerProof(req, res, tokens) {
   res.writeHead(out.status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(out.body));
   return true;
-}
-
-/* A port on 127.0.0.1 with nothing listening (taken and released at once). */
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = http.createServer();
-    s.once('error', reject);
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-  });
 }
 
 module.exports = { startListener, freePort, answerProof, TOKEN_HEADERS };

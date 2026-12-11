@@ -18,7 +18,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const net = require('node:net');
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -28,6 +27,7 @@ const { scaleBudget } = require('./test-support/eventually');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+const { closedPort } = require('./test-support/closed-port');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-10275-'));
 test.after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
 const START_ADVICE = /Start it with|kosmos start|kosmos restart/;
@@ -41,13 +41,6 @@ function runCli(args, env, timeout = 60000) {
       resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '', ms: Date.now() - t0 });
     });
   });
-}
-async function closedPort() {
-  const s = net.createServer();
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  const p = s.address().port;
-  await new Promise((r) => s.close(r));
-  return p;
 }
 let n = 0;
 function home({ started, pauseBy } = {}) {   // a throwaway KOSMOS_HOME with the update marks asked for

@@ -31,6 +31,7 @@ const { eventually, scaleBudget } = require('./test-support/eventually');
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
 const SKIP_POSIX_BASH = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos through /bin/bash by an absolute POSIX path, which Windows cannot run');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 const SCRATCH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4466-scratch-'));
 test.after(() => fs.rmSync(SCRATCH_HOME, { recursive: true, force: true }));
 const PAGE = '<title>Kosmos</title>Agent Workforce';
@@ -160,13 +161,6 @@ async function withBoard(health, fn, delayMs = 5000, serverPath = STUB) {
     child.kill('SIGKILL');
     await new Promise((r) => (child.exitCode !== null || child.signalCode ? r() : child.on('exit', r)));
   }
-}
-async function closedPort() {
-  const s = net.createServer();
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  const p = s.address().port;
-  await new Promise((r) => s.close(r));
-  return p;
 }
 function baseEnv(port, extra = {}) {
   // The runner's own agent markers are removed FIRST, so a test is a person unless it says otherwise.

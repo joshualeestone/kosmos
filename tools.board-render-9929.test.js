@@ -17,6 +17,7 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const record = require('./tools/lib/board-render-record');
 const { judge, unmeasured, IGNORED_FAILURES } = require('./tools/board-render-check');
+const { closedPort: freePort } = require('./test-support/closed-port');
 
 const AUTO = path.join(__dirname, 'tools', 'board-render-auto.sh');
 const GATE = path.join(__dirname, 'tools', 'board-render-verified.sh');
@@ -148,9 +149,6 @@ const http = require('node:http');
 http.createServer((req, res) => { res.writeHead(200, { 'x-kosmos-board': process.env.FAKE_ID || '${VER}@default', 'content-type': 'text/html' }); res.end('<div id="boot-cover"></div>'); })
   .listen(Number(process.env.PORT), '127.0.0.1');
 `;
-function freePort() {
-  return new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
-}
 function portAnswers(port) {
   return new Promise((resolve) => { const c = net.connect(port, '127.0.0.1'); c.on('connect', () => { c.destroy(); resolve(true); }); c.on('error', () => resolve(false)); });
 }

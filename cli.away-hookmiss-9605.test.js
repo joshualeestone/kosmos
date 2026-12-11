@@ -22,6 +22,7 @@ process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const TOKEN = 'cd'.repeat(16);
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
+const { closedPort } = require('./test-support/closed-port');
 const JSONLINE = JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'Kosmos: waiting on this agent now: x' } });
 
 function runCli(port, extra) {
@@ -81,8 +82,7 @@ test('#9605: with KOSMOS_AWAY_MISS_EXIT a 200 exits 0 (with or without JSON) and
 });
 
 test('#9605: no board at all is a miss (exit 3) only when asked for', { skip: SKIP_POSIX_SHELL }, async () => {
-  const s = http.createServer(); await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  const port = s.address().port; await new Promise((r) => s.close(r));   // a port nothing listens on
+  const port = await closedPort();
   assert.equal((await runCli(port, { KOSMOS_AWAY_MISS_EXIT: '1' })).code, 3);
   assert.equal((await runCli(port, {})).code, 0);
 });

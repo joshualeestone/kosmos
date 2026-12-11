@@ -19,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn, execFileSync } = require('node:child_process');
+const { closedPort } = require('./test-support/closed-port');
 
 /* A stub board for the one board call the handoff makes (GET /api/tasks/mine). In a source checkout
    the #1765 board-proof is skipped (not the installed layout), so kosmos_curl reaches this directly.
@@ -181,8 +182,8 @@ test('#6506 ruling 3: the agent token is sent to the board as a header, never on
 });
 
 test('#6506 ruling 3: an unreachable board makes the task line say so, never an empty list', { skip: SKIP_POSIX_SHELL }, async () => {
-  // A port nothing listens on: taken from a stub that is then closed (as cli.accounts does).
-  const port = await new Promise((resolve) => { const sv = http.createServer(); sv.listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => resolve(p)); }); });
+  // A port nothing listens on (as cli.accounts does).
+  const port = await closedPort();
   const r = await cli(['handoff'], { env: { KOSMOS_PORT: String(port) } });
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Open tasks assigned to you.*: the board did not answer/, r.out);

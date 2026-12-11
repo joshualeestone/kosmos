@@ -31,6 +31,7 @@ fs.writeFileSync(path.join(ROOT, 'board.token'), TOK + '\n', { mode: 0o600 });
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 
 // The installed layout: runtime/bin/node and app/engine, as setup.sh lays them out.
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-home-1765-'));
@@ -149,7 +150,7 @@ test('#1765: a listener that never answers the proof gets nothing, and the words
 }));
 
 test('#1765: with nothing listening the words are not a refused proof (the CLI stops at its health check)', { skip: SKIP_POSIX_SHELL }, async () => {
-  const port = await new Promise((resolve) => { const sv = http.createServer(); sv.listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => resolve(p)); }); });
+  const port = await closedPort();
   const r = await cli(port, ['accounts'], { KOSMOS_HOME: HOME });
   assert.notEqual(r.code, 0);
   assert.match(r.out, /Kosmos is not running|could not reach Kosmos|cannot connect/, 'the old down-board words, positively');

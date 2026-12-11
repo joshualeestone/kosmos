@@ -27,6 +27,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const { start, server, boardAuthState } = require('./server');
 const boardproof = require('./engine/boardproof');
 const sendertoken = require('./engine/sendertoken');
+const { closedPort } = require('./test-support/closed-port');
 
 const TOK = 'BOARDTOKEN_test_0123456789abcdef';
 let base;
@@ -223,8 +224,7 @@ test('onRefuse hears why a check failed, on both node paths', async () => {
 });
 
 test('boardHoldsToken: false when nothing listens', async () => {
-  const s = http.createServer(); await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
-  const port = s.address().port; await new Promise((ok) => s.close(ok));
+  const port = await closedPort();
   assert.equal(await boardproof.boardHoldsToken(`http://127.0.0.1:${port}`, TOK), false);
 });
 

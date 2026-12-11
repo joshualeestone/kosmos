@@ -29,6 +29,7 @@ const win32board = require('./win32board');
 const store = require('./store');
 const worlds = require('./worlds');
 const uninstaller = require('./win32uninstall');
+const { closedPort } = require('../test-support/closed-port');
 
 const WINDOWS_FOLDERS = { skip: process.platform !== 'win32' && 'the folder arms delete Windows-joined paths, which are only real folders on Windows' };
 const NOT_FOUND = { ok: false, out: 'ERROR: The system cannot find the file specified.' };
@@ -686,7 +687,7 @@ const SLOW_BOARD_ANSWERS_AFTER_MS = 2500;
 
 /**
  * Real listeners on loopback: one that accepts and never answers, a hand-started Kosmos board that
- * answers after SLOW_BOARD_ANSWERS_AFTER_MS, and a port nothing listens on (bound, then closed).
+ * answers after SLOW_BOARD_ANSWERS_AFTER_MS, and a port nothing listens on.
  */
 async function boardListeners() {
   const sockets = new Set();
@@ -700,9 +701,7 @@ async function boardListeners() {
     res.on('close', () => clearTimeout(timer));
   });
   slow.on('connection', (socket) => sockets.add(socket));
-  const closed = net.createServer();
-  const refused = await listen(closed);
-  await new Promise((resolve) => closed.close(resolve));
+  const refused = await closedPort();
   const ports = { hung: await listen(hung), slow: await listen(slow), refused };
   const close = async () => {
     for (const socket of sockets) socket.destroy();
