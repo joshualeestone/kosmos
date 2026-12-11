@@ -184,7 +184,7 @@ test('both layouts paint the empty board, not just the one that happens to be op
   // layouts, one tick.
   assert.match(SCRIPT, /paintAgentList\(\);/,
     'the agents list is no longer painted on the board tick');
-  assert.match(SCRIPT, /alist\.innerHTML = boardEmpty\(\);/,
+  assert.match(SCRIPT, /const emptyHtml = boardEmpty\(\);\s*if \([^;]*\) return;\s*alist\.innerHTML = emptyHtml;/,
     'the agents list no longer falls back to the empty board when there are no agents');
 });
 

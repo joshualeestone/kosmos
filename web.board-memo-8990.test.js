@@ -49,7 +49,7 @@ test('the list is written by paintAgentListNow (two memo-guarded writes and the 
   assert.equal(count(/\balist\.innerHTML\s*=/g), 1, 'a write to #alist was added or removed; decide whether it must clear ALIST_HTML');
   assert.equal(count(/if \(html !== ALIST_HTML\) \{ ALIST_PARTS = patchBoardHtml\(alist, html, ALIST_HTML, ALIST_PARTS\); ALIST_HTML = html; \}/g), 2,
     'a list write is no longer memo-guarded, or no longer patches through patchBoardHtml (kosmos#9094)');
-  assert.match(PAGE, /ALIST_HTML = null;\s*alist\.innerHTML = boardEmpty\(\);/, 'the empty-board branch writes the list without clearing its memo');
+  assert.match(PAGE, /ALIST_HTML = null;[^;]*const emptyHtml = boardEmpty\(\);\s*if \([^;]*ALIST_EMPTY\.html === emptyHtml[^;]*alist\.firstChild === ALIST_EMPTY\.node[^;]*\) return;\s*alist\.innerHTML = emptyHtml;/, 'the empty-board branch writes the list without clearing its memo');
   assert.equal(count(/\balist\.insertAdjacentHTML\(/g), 2, 'an insertAdjacentHTML into #alist was added or removed');
 });
 
