@@ -67,6 +67,13 @@ function pictureOf(p) {
   return { url: p.url, width, height };
 }
 
+/* kosmos#10648: the GIPHY account a GIF came from, for GIPHY's creator credit (terms section 5, "where available"), or ''.
+   A username only, in GIPHY's own alphabet: no "@" (it goes into a room message, where "@all" pages everyone), no
+   spaces or other characters that could read as words of ours. Anything else is left out rather than cleaned. */
+function userOf(v) {
+  return typeof v === 'string' && /^[A-Za-z0-9_.-]{1,50}$/.test(v) ? v : '';
+}
+
 /* The coordinator's refusal, as a sentence for the person. The status decides; the tunnel's own words are not shown,
    since they can name the coordinator's internals. */
 function refusalSentence(r) {
@@ -118,7 +125,7 @@ async function search(words, offset) {
   const send = g && pictureOf(g.send);
   if (!id || !preview || !send) return { ok: true, gif: null, attribution: ATTRIBUTION };
   const title = typeof g.title === 'string' ? g.title.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120) : '';
-  return { ok: true, gif: { id, title, preview, send }, attribution: ATTRIBUTION };
+  return { ok: true, gif: { id, title, user: userOf(g.user), preview, send }, attribution: ATTRIBUTION };
 }
 
 /** The bytes of a GIPHY picture: { ok: true, type, bytes } | { ok: false, because }. GIFs only. */
@@ -135,10 +142,11 @@ async function picture(url) {
 }
 
 /* The text a sent GIF carries: what agents read (they see no picture), and GIPHY's attribution in the message itself. */
-function messageText(words) {
+function messageText(words, user) {
   // No "@": the words go into an ordinary message, and "/giphy @all party" must not page everyone in the room.
   const w = foldWords(words).replace(/@+/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_QUERY_CHARS);
-  return `GIF: ${w || 'GIF'} (${ATTRIBUTION})`;
+  const by = userOf(user);
+  return `GIF: ${w || 'GIF'}${by ? ` by ${by}` : ''} (${ATTRIBUTION})`;
 }
 
 /* A file name for the copy: the words, letters and digits only, so the attachment reads well in Files. */
@@ -151,7 +159,7 @@ function fileName(words) {
  * Copy the GIF at `url` into `scope`/`owner`'s attachments, ready to send: { ok: true, attachment, text } or
  * { ok: false, because }. `attachment` is the row field the composer sends (attachments.rowField).
  */
-async function attach(scope, owner, { url, words }) {
+async function attach(scope, owner, { url, words, user }) {
   const can = available();
   if (!can.ok) return { ok: false, because: can.because };
   const got = await picture(url);
@@ -162,10 +170,10 @@ async function attach(scope, owner, { url, words }) {
   let rec;
   try { rec = attachments.save(scope, owner, { name: fileName(words), type: 'image/gif', bytes: got.bytes }); }
   catch (err) { return { ok: false, because: (err && !err.code && err.message) ? String(err.message) : 'we could not keep that GIF' }; }
-  return { ok: true, attachment: attachments.rowField(rec), text: messageText(words) };
+  return { ok: true, attachment: attachments.rowField(rec), text: messageText(words, user) };
 }
 
 module.exports = {
-  parseCommand, foldWords, mediaUrlOk, available, search, picture, attach, messageText, fileName,
+  parseCommand, foldWords, mediaUrlOk, userOf, available, search, picture, attach, messageText, fileName,
   ATTRIBUTION, MAX_QUERY_CHARS, MAX_OFFSET, SEARCH_PATH,
 };

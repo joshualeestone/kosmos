@@ -8332,6 +8332,8 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-only { margin: 0 0 8px; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--k-bg); }
 .gif-preview-pic[hidden] { display: none; }
+.gif-preview-from { margin: 4px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-from[hidden] { display: none; }
 .gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
 .gif-mark { display: block; width: 120px; height: auto; }   /* kosmos#10648: GIPHY's mark, light ground by default */
 .gif-mark-dark { display: none; }
@@ -49751,6 +49753,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   el.setAttribute('aria-label', 'GIF preview for ' + words + ', only you can see this');
   el.innerHTML = '<p class="gif-preview-only">Only you can see this</p>'
     + '<img class="gif-preview-pic" alt="" hidden>'
+    + '<p class="gif-preview-from" hidden></p>'
     // kosmos#10648: GIPHY's terms ask for its logo with the words. The words stay as text for a screen reader (and for
     // what the checks read); the two marks are GIPHY's own approved files, one for a light ground, one for a dark.
     + '<p class="gif-preview-by"><span class="vh">Powered by GIPHY</span>'
@@ -49790,7 +49793,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   pic.addEventListener('error', () => {
     // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
     if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
-    st.gif = null; st.failed = true; pic.hidden = true; settle();
+    st.gif = null; st.failed = true; pic.hidden = true; el.querySelector('.gif-preview-from').hidden = true; settle();
     say('That GIF did not load. Shuffle for another, or Cancel.');
   });
   const msg = el.querySelector('.gif-preview-msg');
@@ -49837,6 +49840,10 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     pic.src = body.gif.preview.src;
     pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
     pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
+    // kosmos#10648: GIPHY's creator credit, where GIPHY names one (text only, never markup).
+    const from = el.querySelector('.gif-preview-from');
+    from.textContent = body.gif.user ? 'by ' + body.gif.user : '';
+    from.hidden = !body.gif.user;
     pic.hidden = false;
     say('Showing a GIF for "' + words + '". Send, Shuffle or Cancel.');
     settle();
@@ -49861,7 +49868,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
       say('Sending…');
       let body = null;
       try {
-        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
+        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words, user: st.gif.user || '' }) });
         body = await r.json().catch(() => null);
       } catch { body = null; }
       st.sending = false;
