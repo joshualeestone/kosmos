@@ -7858,7 +7858,7 @@ do {
     check(r[3].options == ["Yes", "yes"] && r[4].options.count == 1, "kosmos#10699: drawn as the row carries them, as the page draws them (the Mac checks the list before keeping it)")
     check(Board.parseReplyOptions(["a", 1, "", "b"]) == ["a", "b"] && Board.parseReplyOptions(nil).isEmpty && Board.parseReplyOptions("a").isEmpty,
           "kosmos#10699: a non-word or empty entry is left out, as on the page; no list draws none")
-    let open = Board.parseThread(Data(#"{"messages":[{"at":"B1","text":"Ready?","from":null},{"at":"B2","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"B3","text":"Also this","from":"dana"},{"at":"B4","text":"Paused","from":null,"kind":"kosmos"},{"at":"B5","text":"hello","from":null,"automatic":true}]}"#.utf8))?.rows ?? []
+    let open = Board.parseThread(Data(#"{"messages":[{"at":"B1","text":"Ready?","from":null},{"at":"B2","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"B3","text":"Also this","from":"dana"},{"at":"B4","text":"Paused","from":null,"kind":"kosmos"},{"at":"B5","text":"a forwarded line","from":null,"automatic":true}]}"#.utf8))?.rows ?? []
     check(Board.openOptionsRow(open) == open[1].id, "kosmos#10699: the newest reply with answers stays open past the agent's own follow-up, Kosmos's line and an automatic row")
     let answered = Board.parseThread(Data(#"{"messages":[{"at":"C1","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"C2","text":"Yes","from":null}]}"#.utf8))?.rows ?? []
     check(Board.openOptionsRow(answered) == nil, "kosmos#10699: once the person writes after it, the buttons go")
@@ -7889,6 +7889,8 @@ do {
     check(rows([with(["attachments": [["name": "a.pdf", "path": "a.pdf"]]])])[0].who == .person, "kosmos#10857: an automatic hello with a file is not the wake")
     check(rows([with(["from": "casey"])])[0].who == .agent, "kosmos#10857: the agent's own hello is the agent's")
     check(rows([with(["kind": "question", "from": "casey"])])[0].wake == nil, "kosmos#10857: a question is never the wake")
+    check(rows([with(["attachment": NSNull()])])[0].wake == .placed, "kosmos#10857: a null attachment is no file, as the board's !m.attachment")
+    check(rows([with(["automatic": 1])])[0].wake == nil, "kosmos#10857: automatic must be true itself, as the board's === true")
     // A reply quoting the wake names Kosmos; a reply quoting the person's hello still says You.
     let quoted = rows([wake, with(["at": "2026-12-11T10:01:00.000Z", "automatic": false])])
     check(Board.replyHead(to: "2026-12-11T10:00:00.000Z", in: quoted, agentName: "Casey", olderLeft: 0) == .answers(who: "Kosmos", gist: "hello"), "kosmos#10857: a reply to the wake names Kosmos")

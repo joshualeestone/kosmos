@@ -3504,8 +3504,8 @@ enum Board {
             // automatic, exactly "hello", no file. Every wake sender (the board and this app's AgentInfoLogic) posts exactly
             // that, so rows already stored read right. Known limit, shared with the board: a forwarded "hello" (#8864) reads
             // as the wake too.
-            let isWake = from == nil && kind != "question" && kind != "kosmos" && (row["automatic"] as? Bool) == true
-                && text == "hello" && row["attachment"] == nil && (row["attachments"] as? [Any])?.isEmpty != false
+            let isWake = from == nil && kind != "question" && kind != "kosmos" && isTrue(row["automatic"])
+                && text == "hello" && (row["attachment"] == nil || row["attachment"] is NSNull) && (row["attachments"] as? [Any])?.isEmpty != false
             let who: ChatRow.Who = (kind == "kosmos" || isWake) ? .kosmos : (kind == "question" || from != nil) ? .agent : .person
             // The Mac's own id where it gives one; otherwise a stable one from the row (two rows can share a time).
             let base = (row["id"] as? String).flatMap { $0.isEmpty ? nil : "id|" + $0 } ?? ((at ?? "") + "|" + (from ?? "") + "|" + (kind ?? ""))
