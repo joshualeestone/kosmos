@@ -360,7 +360,8 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
        them is the lift's doing, not the sentence being short). Controls: an EMPTY message slot does not lift the
        bubble (an empty .fmsg keeps a height), and once the line goes the bubble comes back down. */
     {
-      const saved = await page.evaluate(() => ({ g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce }));
+      const saved = await page.evaluate(() => { const off = document.getElementById('d-dmoff');
+        return { g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce, offText: off.textContent, offHidden: off.hidden }; });
       const before = await page.evaluate(() => document.getElementById('asb').style.bottom);
       await page.evaluate(() => {
         const off = document.getElementById('d-dmoff');
@@ -377,12 +378,16 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         const words = Array.from(rg.getClientRects()).filter((x) => x.width >= 1).map((r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom }));
         const bub = box('asb'), nudge = box('asb-nudge');
         const hits = (a, b) => !!a && !!b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-        return { words: words.length, bub, nudge, bubOver: words.some((w) => hits(bub, w)), nudgeOver: words.some((w) => hits(nudge, w)),
+        const ob = off.getBoundingClientRect();
+        return { words: words.length, bub, nudge, lifted: document.getElementById('asb').style.bottom,
+          boxOver: !!bub && bub.l < ob.right && bub.r > ob.left && bub.t < ob.bottom && bub.b > ob.top, bubOver: words.some((w) => hits(bub, w)), nudgeOver: words.some((w) => hits(nudge, w)),
           underColumn: !!bub && words.some((w) => w.r > bub.l) };
       });
       chk(n.words > 0 && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show', JSON.stringify(n));
       chk(n.underColumn, 'B15n precondition: the line\'s words run under the bubble\'s column', JSON.stringify(n));
-      chk(!n.bubOver && !n.nudgeOver, 'B15n neither the bubble nor "Need help?" covers the words above the message box', JSON.stringify(n));
+      chk(!n.bubOver && !n.nudgeOver && !n.boxOver, 'B15n neither the bubble nor "Need help?" covers the notice above the message box', JSON.stringify(n));
+      /* The clearance is the lift's: the bubble now sits higher than it did over Send alone. */
+      chk(parseFloat(n.lifted) > (parseFloat(before) || 16), 'B15n the bubble rose above the notice line (it was not already clear)', JSON.stringify({ before, lifted: n.lifted }));
       const down = await page.evaluate(() => { const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = ''; asbPaint(); return document.getElementById('asb').style.bottom; });
       chk(down === before, 'B15n with the line gone, the bubble goes back to where it sat over Send', JSON.stringify({ before, down }));
       /* An empty message slot (an .fmsg keeps 1em of height when empty) under the bubble does not move it. */
@@ -394,7 +399,8 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         return { h, after };
       });
       chk(empty.h > 0 && empty.after === before, 'B15n an empty message line under the bubble does not lift it', JSON.stringify({ before, ...empty }));
-      await page.evaluate((v) => { ASB.nudgeGone = v.g; ASB.wroteOnce = v.w; ASB.readOnce = v.r; asbPaint(); }, saved);
+      await page.evaluate((v) => { const off = document.getElementById('d-dmoff'); off.textContent = v.offText; off.hidden = v.offHidden;
+        ASB.nudgeGone = v.g; ASB.wroteOnce = v.w; ASB.readOnce = v.r; asbPaint(); }, saved);
     }
     await page.click('#asb');
     await page.waitForTimeout(300);
