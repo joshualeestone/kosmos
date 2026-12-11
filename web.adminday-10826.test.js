@@ -106,6 +106,7 @@ test('#10826 item 5: the untouched default moves to an allowed provider; a delib
   assert.ok(body.includes("const polRead = fetch('/api/policy'"), 'the policy read starts with the accounts read');
   assert.ok(!/fetch\(\s*['"]\/api\/org['"]/.test(body), 'New agent reads /api/org, whose GET spends one-time notes');
   assert.ok(body.includes('polRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });'), 'the line is said on its own answer, for this open only');
+  assert.ok(body.includes('const pol = await Promise.race([polRead, new Promise((r) => setTimeout(() => r(null), 3000))]);'), 'a slow policy read does not hold a kept form back for long');
   const gate = body.indexOf('if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {');
   assert.ok(gate > 0, 'only an untouched default on a provider the list does not allow moves');
   assert.ok(gate > body.indexOf('else if (!hasClaude && !hasOpenai && known)'), 'it runs after every other default, so the move is the last word');
