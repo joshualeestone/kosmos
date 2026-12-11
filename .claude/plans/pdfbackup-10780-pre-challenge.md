@@ -2,12 +2,13 @@
 pre_challenge: true
 method: challenge-loop
 branch: pdfbackup-10780
-diff_hash: c56bfc97c94db4133218f38c0acc1b77efdd38de00c6a60e86c78ef556cb5239
-validation: passed (focused: 1020 of 1020 tests across 36 backup, scan, export and restore test files plus backuppdf-10780; browser-check gate rc 0; surface gate rc 0; 610 distinct real PDFs: 481 taken, 108 refused for a secret, 21 refused as unreadable, too big, damaged, embedded or encrypted, none over 3 s, and no file changed result between rounds 8, 9 and 10. Reading side against poppler on the 481 taken: 376 match; in the other 105, 367 of 372 missing words are hyphens poppler drops and 5 are words it joins, no misread letter. No whole-suite local run, per Splinter 11-30; CI runs the suite)
+diff_hash: 9dafc43060986b28b3a58664796daf137094b072375b9135fdb457c1a5417373
+validation: passed (focused: 1021 of 1021 tests across 36 backup, scan, export and restore test files plus backuppdf-10780; browser-check gate rc 0; surface gate rc 0; 610 distinct real PDFs: 481 taken, 108 refused for a secret, 21 refused as unreadable, too big, damaged, embedded or encrypted, none over 3 s, and no file changed result between rounds 8, 9 and 10, nor after the redefinition rule. Reading side against poppler on the 481 taken: 376 match; in the other 105, 367 of 372 missing words are hyphens poppler drops and 5 are words it joins, no misread letter. No whole-suite local run, per Splinter 11-30; CI runs the suite)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-11T15:13:38Z
+timestamp: 2026-12-11T15:42:29Z
 iterations: 10
 converged: false
+after_review: Renet read the round 10 fix (found the same-object case), then the redefinition rule once (clean, three small points taken)
 ---
 
 ## [CHALLENGE-LOOP] Summary
@@ -19,8 +20,15 @@ The office slice below 9917bc8bfb has its own proof and review (officebackup-107
 ordinary program can write (Word, Pages, Chrome, LaTeX, Acrobat incl. saved changes and older page versions,
 scanners, our own PDF maker); a file built by hand to fool the reader is a known limit; round 10 is the last unless
 it finds an ordinary-file blocker. Round 10 found one (older page versions read through a reused font name). It is
-fixed, with a test that fails on round 9's code and 4 of 4 mutants killed, and no reviewer has read the fix.
-converged stays false for that reason.
+fixed, with a test that fails on round 9's code and 4 of 4 mutants killed.
+
+**After round 10 (Splinter: Renet reads the fix, not a round 11):** Renet found the same class again, a saved change
+that writes the SAME font object number again (pypdf does). Splinter's rule went in: anything the text reading rests on
+(font, encoding, ToUnicode, descriptor, descendant fonts and their array, a /Differences array, resources, font
+dictionary objects) defined twice with different content refuses the file by name; no version is picked. Cost on the
+610: no file changed result. Renet read those lines once: the rule does what it says; her three small points are taken
+(c47c9fefd7, 46df061e51), each with a test that fails before and every mutant killed (7 and 5). converged stays false
+because her last three points were not read again, by the agreed scope (one read, not a round).
 
 Origin column: not looked up per finding, so every row counts as BRANCH, the fail-safe value.
 
@@ -36,6 +44,7 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
   is a known limit.
 - **Round 10 (Sonnet), the last:** BLOCKER, older page versions read through a reused font name. FIXED (c8508dc24d).
   Its false refusals are known costs.
+- **After round 10:** Renet's same-object case: the redefinition rule (c47c9fefd7); her three points (46df061e51).
 
 ### Known limits (files built by hand), in the plan and on the card
 
@@ -53,3 +62,4 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
 - A small PDF with a large flat image past the decode limit (too big).
 - Long contract addresses, slugs and some URLs fire the random-run rule, as in a .txt file (#10787).
 - CCITT, JBIG2 and LZW images, and fonts with a built-in encoding and no ToUnicode map (unreadable).
+- A file where a font, its maps or its resources are written twice with different content (none among the 610).
