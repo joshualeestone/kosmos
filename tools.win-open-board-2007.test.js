@@ -30,6 +30,7 @@ const REPO = __dirname;
 const WIN = fs.readFileSync(path.join(REPO, 'tools', 'build-kosmos-windows.sh'), 'utf8');
 const helper = require('./tools/kosmos-open-board.js');
 const { answerProof } = require('./test-support/proof-listener-1765');
+const { closedPort } = require('./test-support/closed-port');
 // The token the fixture app dir writes, which the fixture board holds (#1765: it proves it before the mint).
 const FIXTURE_TOKEN = 'a-real-board-token';
 
@@ -577,9 +578,6 @@ test('kosmos#6464: an unreadable board.token opens nothing at a listener that an
 });
 
 test('kosmos#6464: an unreadable board.token opens nothing when nothing answers in time either', async () => {
-  const s = http.createServer();
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  const port = s.address().port;
-  await new Promise((r) => s.close(r));
+  const port = await closedPort();
   assert.equal(await helper.resolveOpenUrl({ appDir: makeUnreadableTokenAppDir(), port, timeoutMs: 1200 }), null);
 });

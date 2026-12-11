@@ -24,10 +24,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { closedPort } = require('./test-support/closed-port');
 
 const TOKEN = 'knt1_sendtest0123456789';
 const NOTIFY_ID = '11111111-2222-4333-8444-555555555555';
@@ -166,9 +166,7 @@ test('a refused send is logged with its status, never the token', async () => {
 });
 
 test('a coordinator that cannot be reached is logged and the process still exits', async () => {
-  const port = await new Promise((resolve) => {
-    const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-  });
+  const port = await closedPort();
   const r = await runChild(`http://127.0.0.1:${port}`, EVENT);
   assert.equal(r.code, 0);
   assert.match(r.stderr, /could not reach Kosmos\+: ECONNREFUSED/);
@@ -221,9 +219,7 @@ test('kosmos#7802: a refused ack and an unreachable coordinator are logged as an
     assert.doesNotMatch(r.stderr, /to a notification/);
     assert.ok(!r.stderr.includes(TOKEN), 'the token reached the log');
   } finally { c.srv.close(); }
-  const port = await new Promise((resolve) => {
-    const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-  });
+  const port = await closedPort();
   const r2 = await runChild(`http://127.0.0.1:${port}`, { _ack: 'stall:0:2026-11-02T10:00:00.000Z:s-ack' });
   assert.match(r2.stderr, /could not reach Kosmos\+ for an ack: ECONNREFUSED/);
 });

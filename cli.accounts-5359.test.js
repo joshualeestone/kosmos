@@ -28,6 +28,7 @@ fs.writeFileSync(path.join(ROOT, 'board.token'), 'board-tok-5359\n', { mode: 0o6
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 
 function withStub(answers, fn) {
   const seen = [];
@@ -177,8 +178,8 @@ test('#5359: kosmos accounts --help prints its usage and never runs the live che
 }));
 
 test('#5359: kosmos accounts says so when no board answers', { skip: SKIP_POSIX_SHELL }, async () => {
-  // A port nothing listens on: taken from a stub that is then closed.
-  const port = await new Promise((resolve) => { const sv = http.createServer(); sv.listen(0, '127.0.0.1', () => { const p = sv.address().port; sv.close(() => resolve(p)); }); });
+  // A port nothing listens on.
+  const port = await closedPort();
   const r = await cli(port, ['accounts']);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /which accounts are set up/);

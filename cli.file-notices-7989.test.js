@@ -21,6 +21,7 @@ process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true 
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 const TOKEN = 'cd'.repeat(16);
 const envFor = (port) => ({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%7', KOSMOS_AGENT_TOKEN: TOKEN });
 const HOOKJSON = JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: 'Kosmos file-owner notice' } });
@@ -155,7 +156,7 @@ test('--help prints the usage and never asks the board, so it cannot take (clear
 }, { status: 200, text: '' }));
 
 test('--hook against a port with nothing listening says nothing, exits 0, and stays inside its cap', { skip: SKIP_POSIX_SHELL }, async () => {
-  const closed = await new Promise((resolve) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+  const closed = await closedPort();
   const out = await runCli(['file-notices', '--hook'], envFor(closed));
   assert.deepEqual([out.code, out.stdout], [0, '']);
   assert.ok(out.ms < 3000, 'a refused board must not hold the turn past the cap and its retries: ' + out.ms + ' ms');

@@ -31,6 +31,7 @@ process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true 
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 const HEALTH = '<title>Kosmos</title>Agent Workforce';
 
 function runCli(args, env, input) {
@@ -190,8 +191,8 @@ test('a cut answer may have been written: it says so, keeps the text as "may", a
 });
 
 test('a board that is down: the notice is kept in a private file and its path said (an alarm may have no other copy)', { skip: SKIP_POSIX_SHELL }, async () => {
-  // A port nothing listens on: taken, then let go.
-  const port = await new Promise((resolve) => { const srv = http.createServer(); srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => resolve(p)); }); });
+  // A port nothing listens on.
+  const port = await closedPort();
   const out = await runCli(['notice', '--from', 'builder alarm', '--stdin', 'fleetjosh'], jobEnv(port), 'Splinter is unreachable.');
   assert.equal(out.code, 1, 'a notice to a board that is down must exit 1 (not written, so a job may retry), got ' + out.code);
   const saved = /saved at (\S+)/.exec(out.stdout);

@@ -339,9 +339,9 @@ if ! PORT=$(wait_for_port "$T/srv.log"); then
 else
   URL="http://127.0.0.1:$PORT/setup"
   rm -f "$T/RAN"; printf '%s  setup\n' "$GOOD" > "$WWW/setup.sha256"
-  run_arm >/dev/null 2>&1
+  out=$(run_arm); rc=$?
   if [ -f "$T/RAN" ]; then pass "CONTROL: the harness detects a real run, so the refusals above mean something"
-  else fail "CONTROL: the harness cannot detect a run; every refusal arm above is vacuous"; fi
+  else fail "CONTROL: the harness cannot detect a run; every refusal arm above is vacuous (rc=$rc): $(printf '%s' "$out" | tr '\n' ' ')"; fi
 fi
 
 if [ "$fails" -ne 0 ]; then echo "$fails check(s) failed"; exit 1; fi

@@ -18,6 +18,7 @@ const realHook = require('./engine/kosmos-report-hook');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 const TOKEN = 'ab'.repeat(32);
 const homes = [];
 test.after(() => { for (const h of homes) fs.rmSync(h, { recursive: true, force: true }); });
@@ -107,7 +108,7 @@ test('#5643 Mac: three refusals say it was not recorded and to run it again; a r
 test('#5643 Mac: with no board at all the command still says Kosmos is not running (checked before any attempt)', { skip: SKIP_POSIX_SHELL }, async () => {
   const home = makeHome();
   // A port nothing listens on: the CLI's health check answers first, so the retry never starts.
-  const free = await new Promise((resolve) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+  const free = await closedPort();
   const r = await sh(free, home, ['task', 'ran', 'proj', '3', 'x']);
   assert.notEqual(r.code, 0, r.out);
   assert.match(r.out, /Kosmos is not running/, 'a board that is down was not said as down');

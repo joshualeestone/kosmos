@@ -14,6 +14,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 
 const record = require('./tools/lib/plus-signin-record');
+const { closedPort: freePort } = require('./test-support/closed-port');
 
 const AUTO = path.join(__dirname, 'tools', 'plus-signin-auto.sh');
 const GATE = path.join(__dirname, 'tools', 'plus-signin-verified.sh');
@@ -51,9 +52,6 @@ http.createServer((req, res) => {
 }).listen(Number(process.env.PORT), '127.0.0.1');
 `;
 
-function freePort() {
-  return new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
-}
 function portAnswers(port) {
   return new Promise((resolve) => { const c = net.connect(port, '127.0.0.1'); c.on('connect', () => { c.destroy(); resolve(true); }); c.on('error', () => resolve(false)); });
 }

@@ -234,6 +234,10 @@ test('the auth prompt is parsed cleanly: no trailing URL punctuation, and a URL 
   const s = await waitFor(r.sessionId, (x) => !!x.userCode || x.state === 'error');
   assert.equal(s.authUrl, 'https://auth.openai.com/AB12CD34', 'the trailing period is trimmed from the URL');
   assert.equal(s.userCode, '3PI3-2LM3M', 'the real 4-5 hyphenated code (measured 2026-09-09), not the AB12CD34 token inside the URL');
+  // Let this sign-in finish. Its stand-in still has to write its account, and a later arm that counts accounts
+  // counted before that write and after it (kosmos#10738: red once on Windows, where the next arm is skipped).
+  const done = await waitFor(r.sessionId, (x) => x.state === 'connected' || x.state === 'error');
+  assert.equal(done.state, 'connected', done.error);
   delete process.env.FAKE_CODEX_TRICKY;
 });
 

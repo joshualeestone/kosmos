@@ -25,6 +25,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { execFile, spawn } = require('node:child_process');
+const { closedPort } = require('./test-support/closed-port');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 // The CLI's own lsof paths (_lsof_cmd): without one it cannot tell a stopped board from a busy one.
@@ -92,12 +93,6 @@ function assertNoLeftovers(env) {
   const left = fs.readdirSync(env.TMPDIR).filter((f) => /^kosmos-(body|answer|auth)\./.test(f));
   assert.deepEqual(left, [], 'kosmos_curl left its temp files behind');
 }
-async function closedPort() {
-  const probe = http.createServer();
-  const port = await new Promise((r) => probe.listen(0, '127.0.0.1', () => r(probe.address().port)));
-  await new Promise((r) => probe.close(r));
-  return port;
-}
 
 /** A board that answers its first health check, then stops listening; `back` ms later (null: never; 'refused': once
  *  the counting curl has reported a refused try, #7258) it listens on the same port again. `seen` records each
@@ -163,7 +158,9 @@ async function withRefusingBoard(back, fn, { after503 = false, cutFirstPost = fa
     });
   };
   current = http.createServer(handler);
-  const port = await new Promise((r) => current.listen(0, '127.0.0.1', () => r(current.address().port)));
+  // A port no other test can be handed: this board stops listening part way, and comes back on the same one.
+  const port = await closedPort();
+  await new Promise((r, fail) => { current.once('error', fail); current.listen(port, '127.0.0.1', r); });
   try { const r = await fn(port, seen); if (relistenError) throw relistenError; return r; } finally {
     ended = true;
     clearTimeout(backTimer);
