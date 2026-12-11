@@ -351,3 +351,26 @@ test('kosmos#4640 review 8: classify and engine/allowwait.js allowWaitSentence a
   }
   assert.ok(waits >= 3 && waits < lines.length, 'fixture: the table must hold both waits and non-waits (' + waits + ')');
 });
+
+/* kosmos#10710: a Kosmos Cloud box whose one certificate request failed at its join has its identity and the join's
+   `hosted` latch (written after it), and no certificate. It is set up (its tunnel fetches the certificate), so it is not
+   reported as missing its certificate. Linux is stubbed: the latch counts only there (engine/cloudmachine.js). */
+test('kosmos#10710: a cloud box whose first certificate failed is not reported as missing its certificate', (t) => {
+  report.resetForTests();
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  t.after(() => Object.defineProperty(process, 'platform', real));
+  const T = 1796940000;
+  const box = (latch) => {
+    const d = stateDir(['mac_id', 'mac_key', 'address', 'mac_identity']);
+    for (const f of ['mac_id', 'mac_key', 'address', 'mac_identity']) fs.utimesSync(path.join(d, f), T, T);
+    if (latch) { fs.writeFileSync(path.join(d, 'hosted'), ''); fs.utimesSync(path.join(d, 'hosted'), T + 1, T + 1); }
+    return d;
+  };
+  const failed = { state: 'restarting', because: 'the tunnel stopped: this computer has no certificate yet' };
+  const hosted = report.build({ remote: fakeRemote({ dir: box(true), ...failed }), env: {} });
+  assert.doesNotMatch(String(hosted.error), /not-enrolled/, 'a cloud box was reported as not set up: ' + hosted.error);
+  assert.notEqual(hosted.tunnel, 'stopped', 'a cloud box read as one that will never start');
+  const bare = report.build({ remote: fakeRemote({ dir: box(false), ...failed }), env: {} });
+  assert.equal(bare.error, 'not-enrolled; missing: tls.crt, tls.key', 'control: without the latch the missing certificate is named');
+});
