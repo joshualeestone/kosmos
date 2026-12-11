@@ -44,7 +44,7 @@
  * SEAMS (tests): GAP_ALARM_POINTERS (JSON {prod:{version,sha},staging:{version,sha}}, skips the
  * network), KOSMOS_DIST_BASE, KOSMOS_DIST_ARCH, KOSMOS_REPO_DIR, GAP_ALARM_NO_FETCH=1, GAP_ALARM_NOW
  * (epoch seconds), GAP_ALARM_STATE, GAP_ALARM_MSG_CMD, GAP_ALARM_TO, GAP_ALARM_GH_CMD,
- * GAP_ALARM_ISSUE. Under the test runner it posts only through seams a test supplies.
+ * GAP_ALARM_ISSUE, GAP_ALARM_REDRAW (a stand-in for claude-redraw.js). Under the test runner it posts only through seams a test supplies.
  */
 
 const { execFileSync } = require('node:child_process');

@@ -17,7 +17,8 @@
  *                                               nothing and remembers nothing, so an unmerged fix never counts as a pass
  *   node tools/claude-redraw.js --check-alive   for another job: says so when no turn has ended for over 3 hours, none could look for over
  *                                               a day, or a message has waited over 3 hours. gap-alarm.js calls it every hour
- *   node tools/claude-redraw.js --seen          "I have read it"; a message without that for an hour goes to the second reader
+ *   node tools/claude-redraw.js --seen <id>     "I have read it": ends the message of that id, which says its own command;
+ *                                               one without an answer for an hour goes to the second reader
  *   node tools/claude-redraw.js --plist      print the LaunchAgent plist (every 15 minutes) for this checkout
  *   node tools/claude-redraw.js --install    write and load it; from the main checkout only
  *
@@ -409,11 +410,15 @@ const UNPASTED = [1, 2, 3, 5, 6, 9];
 const reader = () => process.env.CLAUDE_REDRAW_TO || 'pigeonpete:0.0';
 const backup = () => (process.env.CLAUDE_REDRAW_BACKUP === undefined ? 'claudebot-discord:0.0' : process.env.CLAUDE_REDRAW_BACKUP);
 const seenFile = () => path.join(stateDir(), 'seen.json');
-// A time still to come (a clock that jumped) is no answer, or it would silence the second reader until then.
-const seenAt = (now) => { try { const at = Number(JSON.parse(fs.readFileSync(seenFile(), 'utf8')).at) || 0; return at <= now ? at : 0; } catch { return 0; } };
-const SEEN = `node ${path.resolve(__filename)} --seen`;
-const asking = (text) => (backup() ? `${text}\n\nRead it? Say so, or it goes to ${backup()} in an hour: ${SEEN}` : text);
-const passedOn = (text) => `${reader()} has not answered this for an hour, so it comes to you. ${text}\n\nRead it? ${SEEN}`;
+const seenIds = () => { try { return new Set(JSON.parse(fs.readFileSync(seenFile(), 'utf8')).ids); } catch { return new Set(); } };   // unreadable: not answered
+function noteSeen(id) {
+  fs.mkdirSync(stateDir(), { recursive: true });
+  fs.writeFileSync(seenFile(), JSON.stringify({ ids: [...seenIds(), id].slice(-200) }));
+}
+const newId = () => crypto.randomBytes(3).toString('hex');
+const answerWith = (id) => `node ${path.resolve(__filename)} --seen ${id}`;
+const asking = (m) => (backup() ? `${m.text}\n\nRead it? Say so, or it goes to ${backup()} in an hour: ${answerWith(m.id)}` : m.text);
+const passedOn = (m) => `${reader()} has not answered this, or could not be reached, so it comes to you. ${m.text}\n\nRead it? ${answerWith(m.id)}`;
 /** Send one message. True when it is known to be in the reader's window, null when nothing was pasted, false when part may have been. */
 function say(text, to = reader()) {
   const cmd = process.env.CLAUDE_REDRAW_MSG_CMD;
@@ -455,37 +460,35 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
   // A try that may have pasted the text is repeated after an hour, and after 12 from the third on; each message and reader has its own
   // wait, so an old one never holds up a new one. One that pasted nothing is tried on the next turn.
-  const clock = () => now + (Date.now() - began);
-  /* One try to give `m` to one reader (`k` keeps the two readers' waits apart). `tried` is taken before the try: claude-msg
-     can go on for 20 seconds after the text is in the window, and an answer may come meanwhile. */
-  const give = (m, k, text, to) => {
+  const give = (m, k, text, to) => {   // one try to give `m` to one reader; `k` keeps the two readers' waits apart
     if (now < (m['after' + k] || 0)) return false;
-    const tried = clock();
     const went = to ? sayFn(text, to) : sayFn(text);
+    if (went !== null && !m.tried) m.tried = now + (Date.now() - began);
     if (went === false) {
       m['fails' + k] = (m['fails' + k] || 0) + 1;
       m['after' + k] = now + (m['fails' + k] < 3 ? 1 : 12) * HOUR;
     }
-    if (went !== null) m['tried' + k] = tried;
     return went;
   };
   const send = () => {
-    const seen = seenAt(now);
-    state.unsaid = (state.unsaid || []).filter((m) => !(m.tried < seen || m.tried2 < seen));   // answered by either reader
-    state.open = (state.open || []).filter((m) => !(m.at < seen));
+    const seen = seenIds();
+    state.unsaid = (state.unsaid || []).filter((m) => !seen.has(m.id));   // an uncertain try can have arrived after all
+    state.open = (state.open || []).filter((m) => !seen.has(m.id));
     for (const m of [...state.unsaid]) {
-      const went = give(m, '', m.passed ? m.text : asking(m.text));
+      m.id = m.id || newId();
+      const went = give(m, '', m.passed ? m.text : asking(m));
       if (went) {
         state.unsaid = state.unsaid.filter((x) => x !== m);
-        if (backup() && !m.passed) state.open.push({ at: m.tried, text: m.text });
+        if (backup() && !m.passed) state.open.push(m);
       }
       writeState(state);
       if (went === null) break;      // the window takes nothing now, so not the others either
     }
     // Not answered, or not delivered, for an hour: the second reader gets it, once.
     for (const m of backup() ? [...state.unsaid.filter((x) => !x.passed), ...state.open] : []) {
-      if (now - m.at < ANSWER) continue;
-      if (give(m, '2', passedOn(m.text), backup())) { m.passed = true; state.open = state.open.filter((x) => x !== m); }
+      if (now - (m.tried || m.at) < ANSWER) continue;
+      m.id = m.id || newId();
+      if (give(m, '2', passedOn(m), backup())) { m.passed = true; state.open = state.open.filter((x) => x !== m); }
       writeState(state);
     }
     return !state.unsaid.length;
@@ -564,7 +567,7 @@ function alive(now = Date.now()) {
   const done = s.lastDone || s.firstTick || s.lastTick;
   if (now - done > STALE) return `the Claude Code screen watch stopped: no turn of it has ended for ${Math.floor((now - done) / HOUR)} hours`;
   if (s.lastTick - (s.lastLook || s.firstTick || s.lastTick) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
-  const unsaid = [...(s.unsaid || []), ...(s.open || []).filter((m) => m.at >= seenAt(now))].sort((a, b) => a.at - b.at);   // `open`: not answered, and the second reader not reached
+  const unsaid = [...(s.unsaid || []), ...(s.open || [])].filter((m) => !seenIds().has(m.id)).sort((a, b) => a.at - b.at);   // `open`: not answered, and the second reader not reached
   if (unsaid.some((m) => now - m.at > STALE)) return `the Claude Code screen watch has had ${unsaid.length === 1 ? 'a message' : unsaid.length + ' messages'} nobody has answered or it could not send for ${Math.floor((now - unsaid[0].at) / HOUR)} hours: ${unsaid.map((m) => m.text.split('\n')[0]).join(' | ')}`;
   return null;
 }
@@ -581,11 +584,16 @@ function checkAlive({ now = Date.now(), sayFn = say, noticeFn = notice } = {}) {
   try { last = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* nothing said yet */ }
   const remember = (x) => { try { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(file, JSON.stringify(x)); } catch (e) { log('could not remember what was said: ' + e.message); } };
   if (last && last.what === what && now - last.at >= 0 && now - last.at < ALIVE_QUIET) {
-    if (backup() && !last.passed && now - last.at >= ANSWER && seenAt(now) <= last.at && sayFn(passedOn(problem), backup())) remember({ ...last, passed: true });
+    // An uncertain try with the second reader is repeated once, not every hour.
+    if (backup() && !last.passed && (last.fails || 0) < 2 && now - last.at >= ANSWER && !seenIds().has(last.id)) {
+      const went = sayFn(passedOn({ id: last.id, text: problem }), backup());
+      if (went !== null) remember(went ? { ...last, passed: true } : { ...last, fails: (last.fails || 0) + 1 });
+    }
     return problem;
   }
-  if (sayFn(asking(problem)) || noticeFn(problem)) remember({ what, at: now });
-  else if (backup() && sayFn(passedOn(problem), backup())) remember({ what, at: now, passed: true });   // nobody else could be told
+  const m = { id: newId(), text: problem };
+  if (sayFn(asking(m)) || noticeFn(problem)) remember({ what, at: now, id: m.id });
+  else if (backup() && sayFn(passedOn(m), backup())) remember({ what, at: now, id: m.id, passed: true });   // nobody else could be told
   return problem;
 }
 
@@ -634,8 +642,8 @@ async function main(argv) {
   if (argv[0] === '--plist') { process.stdout.write(plist()); return 0; }
   if (argv[0] === '--install') { console.log(install()); return 0; }
   if (argv[0] === '--check-alive') { const p = checkAlive(); if (p) console.log(p); return p ? 1 : 0; }
-  if (argv[0] === '--seen') { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(seenFile(), JSON.stringify({ at: Date.now() })); console.log('noted: everything said so far is answered'); return 0; }
-  if (argv.length && argv[0] !== '--run') { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --seen | --plist | --install]'); return 2; }
+  if (argv[0] === '--seen' && /^[0-9a-f]{6}$/.test(argv[1] || '')) { noteSeen(argv[1]); console.log(`noted: ${argv[1]} is answered`); return 0; }
+  if (argv.length && argv[0] !== '--run') { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --seen <id> | --plist | --install]'); return 2; }
   const free = lock();
   if (!free) { console.log('another run is going on; this one did nothing'); return argv.length ? 2 : 0; }
   const stop = () => { if (live) { try { clear(live); } catch { /* the next run sweeps it */ } } free(); process.exit(2); };
@@ -655,4 +663,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, checkAlive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { look, toRun, download, judge, verdict, both, say, noteSeen, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, checkAlive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
