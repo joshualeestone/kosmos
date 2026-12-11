@@ -6,11 +6,13 @@
  * best of them.
  *
  * The pool, release/whats-new-pool.json, holds every highlight once: { title, line, icon, platforms?, badge?, rank, since,
- * status, restart?, notesOnly?, shipped? }. rank 1 is the most important. status is
+ * status, restart?, until?, notesOnly?, shipped? }. rank 1 is the most important. status is
  *   pending  not yet shown to prod users: eligible
  *   shown    shown by a release that reached prod (shownIn names it): never chosen again
  *   held     a feature that is held or dropped (conversation mode, Josh 10:49): never chosen, whatever its rank
- * restart (optional, kosmos#7411) is "agents" when a running agent keeps the old behaviour until it restarts.
+ * restart (optional, kosmos#7411) is "agents" when something is WRONG in a running agent until it restarts. It makes
+ * Kosmos ask the person, so never for a new skill (kosmos#10843): a marked item must carry until, one sentence starting
+ * "Until then", saying what is wrong.
  * notesOnly (optional, kosmos#7411) is true for a note meant for `kosmos whats-new` only (an agent's command): `build`
  * never puts it in the window, whatever its rank, and the release notes keep it.
  * shipped (kosmos#9829) is { mac?, windows? }: the release that shipped the note on that platform (Linux reads mac), or
@@ -103,6 +105,14 @@ function readPool(file) {
   for (const it of pool.items) {
     if (it.restart !== undefined && it.restart !== 'agents') {
       throw new Error(file + ': "' + it.title + '" has restart ' + JSON.stringify(it.restart) + '; the only value is "agents"');
+    }
+    // kosmos#10843: the mark makes Kosmos ask people to restart their agents, so it is for a fix only.
+    const until = typeof it.until === 'string' ? it.until.trim() : '';
+    if (it.restart !== undefined && !(/^Until then\b.{10,140}\.$/.test(until))) {
+      throw new Error(file + ': "' + it.title + '" has restart "agents" but no `until`: one sentence, "Until then ...", saying what is wrong in a running agent until it restarts. A new skill is not wrong: it takes no restart mark');
+    }
+    if (it.restart === undefined && it.until !== undefined) {
+      throw new Error(file + ': "' + it.title + '" has `until` but no restart "agents"; they go together');
     }
   }
   if (pool.lastProd !== undefined && (typeof pool.lastProd !== 'string' || !/^\d+\.\d+\.\d+$/.test(pool.lastProd))) {

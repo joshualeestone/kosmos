@@ -11,7 +11,10 @@
  * source checkout with no such file derives the same list from the pool (the same filter, so the two cannot differ).
  *
  * A pool item may carry `restart: "agents"`: a running agent keeps the old behaviour until it restarts (an instruction
- * section, a hook, its launch command). It is set beside the item's words, by whoever writes the fix.
+ * section, a hook, its launch command). It is set beside the item's words, by whoever writes the fix. It makes Kosmos
+ * ask the person about restarting agents, so it is for a FIX only, something that is wrong in a running agent until it
+ * restarts, and never for a new skill, which arrives when the agent next starts (kosmos#10843). So a marked item must
+ * also carry `until`, one sentence saying what is wrong until then; with nothing to write there, it needs no mark.
  */
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +56,7 @@ function notesFor(pool, version, platform) {
     .map((it) => {
       const n = { version: filed(it), title: it.title, line: it.line || '' };
       if (Array.isArray(it.platforms) && it.platforms.length) n.platforms = it.platforms.slice();
-      if (RESTART.includes(it.restart)) n.restart = it.restart;
+      if (RESTART.includes(it.restart)) { n.restart = it.restart; n.until = it.until || ''; }
       return n;
     });
 }
@@ -116,6 +119,7 @@ function readNotes(appRoot) {
     if (!d || !Array.isArray(d.notes) || !parseVersion(d.version)
       || !d.notes.every((n) => n && typeof n.title === 'string' && parseVersion(n.version) && typeof n.line === 'string'
         && (n.restart === undefined || RESTART.includes(n.restart))
+        && (n.until === undefined || typeof n.until === 'string')
         && (n.platforms === undefined || (Array.isArray(n.platforms) && n.platforms.every((x) => typeof x === 'string'))))) {
       throw new Error('its release notes file is damaged (every note needs a title, a version and a line)');
     }
@@ -156,7 +160,7 @@ function format(notes, installed) {
   for (const n of notes) {
     if (n.version !== at) { out.push((out.length ? '\n' : '') + 'Kosmos ' + n.version); at = n.version; }
     out.push('  - ' + n.title + (n.line ? ': ' + n.line : ''));
-    if (n.restart === 'agents') out.push('    Restart your agents for this: an agent running since before the update keeps the old behaviour.');
+    if (n.restart === 'agents') out.push('    An agent running since before this update gets it at its next start.' + (n.until ? ' ' + n.until : ''));
   }
   return out.join('\n') + '\n';
 }

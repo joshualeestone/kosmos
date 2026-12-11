@@ -1439,8 +1439,8 @@ async function restartLineGo(page, shape, open) {
   const four = [['ada', 'Ada'], ['basil', 'Basil'], ['cleo', 'Cleo'], ['dmitri', 'Dmitri Alexandrovich-Longname']];
   const agents = (shape === 'one' ? four.slice(0, 1) : four).map(([name, label]) => ({ name, label }));
   const notes = shape === 'one'
-    ? [{ version: '0.7.73', title: 'Agents read what changed in an update' }, { version: '0.7.73', title: 'Hooks see a finished turn' }]
-    : [{ version: '0.7.73', title: 'Agents read what changed in an update' }];
+    ? [{ version: '0.7.73', title: 'Agents read what changed in an update', until: 'Until then an agent cannot say what an update changed.' }, { version: '0.7.73', title: 'Hooks see a finished turn', until: 'Until then Kosmos can show an agent as working after it has finished.' }]
+    : [{ version: '0.7.73', title: 'Agents read what changed in an update', until: 'Until then an agent cannot say what an update changed.' }];
   await page.route('**/api/restart-line', async (r) => {
     try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ line: { version: '0.7.73', notes, agents } }) }); }
     catch { /* the page closed at teardown (#6022) */ }

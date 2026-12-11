@@ -58,7 +58,7 @@ test('#7411: start keeps this version\'s first start; the line names running age
   sessionText = sessions([['claudebot-discord', AT - 3600000], ['fresh-discord', AT + 30000], ['stranger', AT - 3600000]]);
   assert.deepEqual(await line(), {
     version,
-    notes: [{ version, title: 'Hooks fix' }],
+    notes: [{ version, title: 'Hooks fix', until: '' }],
     agents: [{ name: 'claudebot', label: 'Splinter' }],
   });
 

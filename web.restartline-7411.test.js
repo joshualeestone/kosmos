@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 
-function page() {
+function page(cards = []) {
   const slot = { innerHTML: '', dataset: {}, contains: () => false };
   const say = { textContent: '' };
   // The toast's words block, as the page reads it: its child elements' text (b and small; no nested blocks inside).
@@ -30,7 +30,7 @@ function page() {
   // The page's own asSentence (with no cloudWords in this sandbox it uses the words as given).
   const at = PAGE.indexOf('function asSentence(s) {');
   const asSentence = new Function(PAGE.slice(at, PAGE.indexOf('\n}\n', at) + 2) + '\nreturn asSentence;')();
-  const api = new Function('document', 'esc', 'rebootFocusAway', 'asSentence', PAGE.slice(start, end) + '\nreturn { RLINE, rlineNames, rlineHead, paintRestartLine };')(document, esc, () => {}, asSentence);
+  const api = new Function('document', 'esc', 'rebootFocusAway', 'asSentence', 'boardCardOf', 'agentStateOf', PAGE.slice(start, end) + '\nreturn { RLINE, rlineNames, rlineHead, paintRestartLine };')(document, esc, () => {}, asSentence, (n) => cards.find((c) => c.sessionName === n) || null, (c) => c);
   return { api, slot, say };
 }
 const agents = (...labels) => labels.map((l) => ({ name: l.toLowerCase(), label: l }));
@@ -38,13 +38,13 @@ const fix = (title) => ({ version: '0.7.73', title });
 
 test('#7411: the line says who and what they get, with the right verb for one agent', () => {
   const { api } = page();
-  assert.equal(api.rlineHead({ notes: [fix('Hooks fix')], agents: agents('Ada') }), 'Ada needs a restart to get: Hooks fix.');
-  assert.equal(api.rlineHead({ notes: [fix('Hooks fix')], agents: agents('Ada', 'Kai') }), 'Ada and Kai need a restart to get: Hooks fix.');
-  assert.equal(api.rlineHead({ notes: [fix('Hooks fix')], agents: agents('Ada', 'Kai', 'Lee') }), 'Ada, Kai and Lee need a restart to get: Hooks fix.');
+  assert.equal(api.rlineHead({ notes: [fix('Hooks fix')], agents: agents('Ada') }), 'Ada gets a fix at the next start: Hooks fix.');
+  assert.equal(api.rlineHead({ notes: [fix('Hooks fix')], agents: agents('Ada', 'Kai') }), 'Ada and Kai get a fix at their next start: Hooks fix.');
+  assert.equal(api.rlineHead({ notes: [fix('Hooks fix')], agents: agents('Ada', 'Kai', 'Lee') }), 'Ada, Kai and Lee get a fix at their next start: Hooks fix.');
   assert.equal(api.rlineHead({ notes: [fix('A'), fix('B')], agents: agents('Ada', 'Kai', 'Lee', 'Mo', 'Ty') }),
-    'Ada, Kai and <button type="button" class="rlmore" data-rl-who aria-expanded="false" aria-controls="rl-who">3 more</button> need a restart to get 2 fixes in this update.');
+    'Ada, Kai and <button type="button" class="rlmore" data-rl-who aria-expanded="false" aria-controls="rl-who">3 more</button> get 2 fixes at their next start.');
   // Names and titles are escaped.
-  assert.equal(api.rlineHead({ notes: [fix('<b>x</b>')], agents: agents('<i>') }), '&lt;i&gt; needs a restart to get: &lt;b&gt;x&lt;/b&gt;.');
+  assert.equal(api.rlineHead({ notes: [fix('<b>x</b>')], agents: agents('<i>') }), '&lt;i&gt; gets a fix at the next start: &lt;b&gt;x&lt;/b&gt;.');
 });
 
 test('#7411: the cost is said once; Restart all, Show who and Not now are on the line; per-agent Restart only in the list', () => {
@@ -53,10 +53,10 @@ test('#7411: the cost is said once; Restart all, Show who and Not now are on the
   api.paintRestartLine();
   const h = slot.innerHTML;
   assert.equal((h.match(/Restarting stops what they are doing now\./g) || []).length, 1);
-  assert.match(h, /<small class="rlfix">A<\/small><small class="rlfix">B<\/small>/, 'two fixes are not listed under the line');
-  assert.match(h, /<button type="button" class="uprime" data-rl-all>Restart all<\/button>/);
+  assert.match(h, /<small class="rlfix">A\.<\/small><small class="rlfix">B\.<\/small>/, 'two fixes are not listed under the line');
+  assert.match(h, /<button type="button" data-rl-all>Restart all<\/button>/);
   assert.match(h, /<button type="button" data-rl-who aria-expanded="false" aria-controls="rl-who">Show who<\/button>/);
-  assert.match(h, /<button type="button" data-rl-later>Not now<\/button>/);
+  assert.match(h, /<button type="button" class="uprime" data-rl-later>Not now<\/button>/);
   assert.doesNotMatch(h, /data-rl-one/, 'per-agent buttons are on the line before Show who');
 
   api.RLINE.open = true;
@@ -119,9 +119,38 @@ test('#7411: the words go to a live region that stays in place; the toast itself
   api.RLINE.line = { version: '0.7.73', notes: [fix('Hooks fix')], agents: agents('Ada') };
   api.paintRestartLine();
   assert.doesNotMatch(slot.innerHTML, /role="status"/, 'the toast is inserted filled, which a reader often does not announce');
-  assert.equal(say.textContent, 'Ada needs a restart to get: Hooks fix. Restarting stops what they are doing now.');
+  assert.equal(say.textContent, 'Ada gets a fix at the next start: Hooks fix. You do not have to do anything: they keep working. Restarting stops what they are doing now.');
   api.RLINE.line = null;
   api.paintRestartLine();
   assert.equal(say.textContent, '', 'the live region kept words for a line that has gone');
   assert.match(PAGE, /<div id="rline-say" class="vh" role="status"><\/div>/, 'the live region is not in the page');
+});
+
+test('#10843: Restart all is the main button only when every named agent is known to be free; otherwise Not now is', () => {
+  const main = (...states) => {
+    const { api, slot } = page(['ada', 'kai'].map((n, i) => ({ sessionName: n, state: states[i] })).filter((c) => c.state));
+    api.RLINE.line = { version: '0.7.73', notes: [fix('A')], agents: agents('Ada', 'Kai') };
+    api.RLINE.open = true;
+    api.paintRestartLine();
+    assert.equal((slot.innerHTML.match(/class="uprime"/g) || []).length, 1, 'there is not exactly one main button');
+    return { button: /class="uprime" (data-rl-\w+)/.exec(slot.innerHTML)[1], html: slot.innerHTML };
+  };
+  assert.equal(main('idle', 'idle').button, 'data-rl-all');
+  assert.equal(main('idle', 'working').button, 'data-rl-later');
+  assert.equal(main('idle', 'unknown').button, 'data-rl-later', 'an unread agent was taken for free');
+  assert.equal(main('idle', null).button, 'data-rl-later', 'an agent the board has not read was taken for free');
+  const { html } = main('idle', 'working');
+  assert.match(html, /<span>Kai <small>working now<\/small><\/span>/);
+  assert.match(html, /<span>Ada<\/span>/);
+});
+
+test('#10843: what is wrong until the restart is said, with each fix when there are several', () => {
+  const { api, slot } = page();
+  const wrong = (t) => ({ ...fix(t), until: 'Until then <b>' + t + '</b> is off.' });
+  api.RLINE.line = { version: '0.7.73', notes: [wrong('A')], agents: agents('Ada') };
+  api.paintRestartLine();
+  assert.match(slot.innerHTML, /<small class="rluntil">Until then &lt;b&gt;A&lt;\/b&gt; is off\.<\/small>/);
+  api.RLINE.line = { version: '0.7.73', notes: [wrong('A'), wrong('B')], agents: agents('Ada') };
+  api.paintRestartLine();
+  assert.match(slot.innerHTML, /<small class="rlfix">B\. Until then &lt;b&gt;B&lt;\/b&gt; is off\.<\/small>/);
 });
