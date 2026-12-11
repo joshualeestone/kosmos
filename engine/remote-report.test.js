@@ -355,11 +355,11 @@ test('kosmos#4640 review 8: classify and engine/allowwait.js allowWaitSentence a
 /* kosmos#10710: a Kosmos Cloud box whose one certificate request failed at its join has its identity and the join's
    `hosted` latch (written after it), and no certificate. It is set up (its tunnel fetches the certificate), so it is not
    reported as missing its certificate. Linux is stubbed: the latch counts only there (engine/cloudmachine.js). */
-test('kosmos#10710: a cloud box whose first certificate failed is not reported as missing its certificate', (t) => {
+test('kosmos#10710: a cloud box whose first certificate failed is not reported as missing its certificate', () => {
   report.resetForTests();
   const real = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: 'linux' });
-  t.after(() => Object.defineProperty(process, 'platform', real));
+  try {
   const T = 1796940000;
   const box = (latch) => {
     const d = stateDir(['mac_id', 'mac_key', 'address', 'mac_identity']);
@@ -367,10 +367,16 @@ test('kosmos#10710: a cloud box whose first certificate failed is not reported a
     if (latch) { fs.writeFileSync(path.join(d, 'hosted'), ''); fs.utimesSync(path.join(d, 'hosted'), T + 1, T + 1); }
     return d;
   };
-  const failed = { state: 'restarting', because: 'the tunnel stopped: this computer has no certificate yet' };
+  // session.rs NO_CERTIFICATE_YET with renew.rs's reason, as the CODES table above takes it.
+  const failed = { state: 'restarting', because: 'this computer has no certificate yet: fetching the certificate this computer was waiting for: Kosmos+ unreachable' };
   const hosted = report.build({ remote: fakeRemote({ dir: box(true), ...failed }), env: {} });
-  assert.doesNotMatch(String(hosted.error), /not-enrolled/, 'a cloud box was reported as not set up: ' + hosted.error);
-  assert.notEqual(hosted.tunnel, 'stopped', 'a cloud box read as one that will never start');
+  assert.equal(hosted.error, 'cert-first-fetch', 'a cloud box was not reported as fetching its first certificate');
+  // Between relaunches (the supervisor waiting) the tunnel reads crashed, as any restarting tunnel does; never stopped.
+  assert.equal(hosted.tunnel, 'crashed', 'a cloud box read as one that will never start');
   const bare = report.build({ remote: fakeRemote({ dir: box(false), ...failed }), env: {} });
   assert.equal(bare.error, 'not-enrolled; missing: tls.crt, tls.key', 'control: without the latch the missing certificate is named');
+  assert.equal(bare.tunnel, 'stopped', 'control');
+  } finally {
+    Object.defineProperty(process, 'platform', real);
+  }
 });
