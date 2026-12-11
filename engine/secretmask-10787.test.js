@@ -74,3 +74,23 @@ test('#10787: each limit of the plain shapes holds on a run the old rule reads a
   still('garden/ab/cd/a7/b3/ef/gh/c9/d2/ij/kl', 'one word is not enough');
   still('xkz/prt/garden/notes/a7/b3/c9/d2', 'three letters with no vowel are not a word');
 });
+
+test('#10787 attack: shapes that carry a key in pieces the plain rule allows still read as keys (CONTROL: the old rule reads each as one)', () => {
+  const HEX = '9f3c2a7be41d08c6f5a3e2d17b90c4e8a6f2d153';
+  for (const t of [
+    'Garden/Tools/QXZKP/WMRTV/BNHJK/LPQRS/7xq/3mz',                        // acronyms: at most 2, fewer than the words
+    'Backup/Token/20261211T063712Z/19991231T235959Z/20380119T031407Z',     // one date is free, the rest count their digits
+    'Garden/Tools/xq/7bk/zp/9mt/qv/4hx/wr/2ky/jn',                          // short pieces and units are marks
+    `commit/${HEX}/commit/3e7a91c0d4b25f68e1a0c9d7b3f25e4a8c61d0b9`,       // one commit id per run
+    `tree/main/commit/${HEX}`,                                             // tree and commit are not words
+    // one limit each: 3 marks with 4 words; 2 marks with 2 words; acronyms counted as marks; a second commit id
+    'Garden/Tools/Lake/Hill/7bk/9mt/4hx',
+    'Gardenparty/Toolshedding/7xq/3mz',
+    'Garden/Tools/Lake/Hill/QXZKP/WMRTV/7xq/3mz',
+    `someone/project/commit/${HEX}/commit/3e7a91c0d4b25f68e1a0c9d7b3f25e4a8c61d0b9`,
+  ]) {
+    assert.ok(kinds(t).includes('long_token'), 'CONTROL, old rule: ' + t);
+    assert.ok(kinds(t, PLAIN).includes('long_token'), t);
+  }
+  assert.deepEqual(kinds(`someone/project/commit/${HEX}`, PLAIN), [], 'CONTROL: one commit id after two words is plain');
+});
