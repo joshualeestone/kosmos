@@ -173,6 +173,20 @@ test('the coordinator\'s refusals become sentences, by status', async () => {
   }
 });
 
+test('kosmos#10648: a 503 with no GIPHY key filed reads as not there yet; any other 503 says try again', async () => {
+  for (const [code, re, not] of [
+    ['gifs_not_configured', /not available on Kosmos\+ yet/, /try again/],
+    ['gifs_upstream', /not answering right now; try again in a minute/, /Kosmos\+ yet/],   // CONTROL: the same status, another code
+    [null, /not answering right now; try again in a minute/, /Kosmos\+ yet/],             // CONTROL: an older tunnel sends no code
+  ]) {
+    coordinator = () => ({ ok: false, because: 'the coordinator said 503 at /v1/mac/gifs/search', refusal: { status: 503, code } });
+    const r = await call('POST', '/api/gifs/search', { q: 'cat' });
+    assert.equal(r.status, 409, String(code));
+    assert.match(r.json.because, re, String(code));
+    assert.doesNotMatch(r.json.because, not, String(code));
+  }
+});
+
 test('refused before anything is signed: no words, too many, past the last shuffle, not connected, a family, a company switched off', async () => {
   const cases = [
     [{ q: '' }, /type some words/],

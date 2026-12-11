@@ -71,11 +71,15 @@ function pictureOf(p) {
    since they can name the coordinator's internals. */
 function refusalSentence(r) {
   const status = r && r.refusal && r.refusal.status;
+  const code = r && r.refusal && r.refusal.code;
   // A plan this board knows to refuse GIFs is refused before asking (available); a 403 here can also be a computer
   // still waiting to be allowed, so the sentence names neither.
   if (status === 403) return 'GIF search is not available for this computer right now';
   // A coordinator that does not have the search yet.
   if (status === 404) return 'GIF search is not available on Kosmos+ yet';
+  // kosmos#10648: a coordinator that has the search but no GIPHY key filed answers 503 gifs_not_configured. Waiting a
+  // minute will not change that, so it reads as not there yet; any other 503 is a moment and says try again.
+  if (status === 503 && code === 'gifs_not_configured') return 'GIF search is not available on Kosmos+ yet';
   if (status === 429) return 'GIF search has reached its limit for now; try again later';
   if (status === 400) return 'GIF search could not use those words; try other words';
   if (r && r.notSent && r.because) return r.because;
