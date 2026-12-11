@@ -492,7 +492,8 @@ function askText(item) {
 /* #7407 review 2: the task-level reasons failover never moves a part of `t`, in one place, so stalledParts and the
    unhold answer's failover caveat read the same set. */
 function stallable(t, now = Date.now()) {
-  if (!t || typeof t.number !== 'number' || tasks.isOnHold(t) || t.builtAt || t.addedVia === 'webhook') return false;
+  // kosmos#10696 part 3 review 1: a due run of a built repeating task can move, as hasOpenWork and busyHold count it.
+  if (!t || typeof t.number !== 'number' || tasks.isOnHold(t) || (t.builtAt && !t.repeat) || t.addedVia === 'webhook') return false;
   if (require('./taskrepeat').waitingForNextRun(t, now)) return false;   // #4787: between runs a repeating task holds no work
   return !tasks.progressOf(t).closed;
 }

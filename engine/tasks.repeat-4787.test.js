@@ -422,3 +422,35 @@ test('#10696 part 3: a due run of a built repeating task keeps its holder busy a
   tasks.setBuilt(p.id, one.number, { by: 'ada', note: 'done' });
   assert.equal(assigner.hasOpenWork('ada', proj()), false, 'CONTROL: a built one-off frees its holder, as before');
 });
+
+test('#10696 part 3 review 1: a built repeating subtask never closes with its parent; control: a built one-off subtask does', () => {
+  const p = projects.create({ name: 'Rep tree ' + Math.random().toString(36).slice(2) });
+  const top = tasks.create(p.id, { sentence: 'Parent' });
+  const rep = tasks.create(p.id, { sentence: 'Sync hourly', parent: top.number });
+  const one = tasks.create(p.id, { sentence: 'Build it', parent: top.number });
+  tasks.setRepeat(p.id, rep.number, { every: 'hour' });
+  assert.equal(tasks.setBuilt(p.id, rep.number, { by: 'ada', note: 'built' }).ok, true);
+  assert.equal(tasks.setBuilt(p.id, one.number, { by: 'ada', note: 'built' }).ok, true);
+  const out = tasks.close(p.id, top.number, { withBuilt: true });
+  assert.equal(out.closedWith.includes(rep.number), false, 'the repeating one stays');
+  assert.ok(stored(p.id, rep.number).repeat && !tasks.progressOf(stored(p.id, rep.number)).closed, 'still open and repeating');
+  assert.equal(out.closedWith.includes(one.number), true, 'control: the one-off goes with its parent');
+});
+
+test('#10696 part 3 review 1: failover and the tree lock count a due run of a built repeating task; controls: between runs, a built one-off', () => {
+  const assigner = require('./assigner');
+  const p = projects.create({ name: 'Rep lock ' + Math.random().toString(36).slice(2), agents: ['ada'] });
+  const made = tasks.create(p.id, { sentence: 'Build then sync', who: 'ada' });
+  tasks.setRepeat(p.id, made.number, { every: 'hour' });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === made.number ? { ...t, repeatSetAt: new Date(Date.now() - 3 * 3600000).toISOString() } : t)) }));
+  tasks.setBuilt(p.id, made.number, { by: 'ada', note: 'built' });
+  const proj = () => projects.readAll().find((x) => x.id === p.id);
+  assert.equal(assigner.stallable(stored(p.id, made.number)), true, 'a due run can move');
+  assert.deepEqual(assigner.treeHeldBy(proj(), stored(p.id, made.number)).holders, ['ada'], 'a due run locks its tree');
+  tasks.recordRun(p.id, made.number, 'ada', 'synced');
+  assert.equal(assigner.stallable(stored(p.id, made.number)), false, 'control: between runs nothing moves');
+  assert.equal((assigner.treeHeldBy(proj(), stored(p.id, made.number)) || { holders: [] }).holders.length, 0, 'control: between runs no lock');
+  const one = tasks.create(p.id, { sentence: 'One-off', who: 'ada' });
+  tasks.setBuilt(p.id, one.number, { by: 'ada', note: 'done' });
+  assert.equal(assigner.stallable(stored(p.id, one.number)), false, 'control: a built one-off never moves');
+});

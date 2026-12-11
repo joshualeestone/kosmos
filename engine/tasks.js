@@ -1623,10 +1623,12 @@ function replacedByValue(v) {
   return n;
 }
 /** kosmos#7514: whether a subtask may close with its parent: open, not held, marked built ("Built but waiting", #3951,
- * treeOf's test), and not a repeat the person set or whose reviewer they chose (theirs to end: the close route refuses
- * it). Read before the walk and again inside each write. */
+ * treeOf's test), and not repeating (kosmos#10696 part 3: whoever set the rule, its runs are not ended by a parent's
+ * close). Read before the walk and again inside each write. */
 function isBuiltOpen(t) { return !progressOf(t).closed && !isOnHold(t) && typeof t.builtAt === 'string' && t.builtAt !== ''; }
-const closesWithParent = (t) => isBuiltOpen(t) && !(t.repeat && (t.repeatByPerson === true || t.repeatReviewerByPerson === true));
+/* kosmos#10696 part 3 review 1: a repeating subtask can be built now; it never closes with its parent, whoever set the
+   rule, since that would end its runs without anyone choosing to. */
+const closesWithParent = (t) => isBuiltOpen(t) && !t.repeat;
 
 /** kosmos#7514: the subtasks under task `top` on project record `p` that may close with it, and theirs under them, in
  * order. A child that may not (open, held, closed, the person's repeat) is not taken, nor anything under it. One tree for
