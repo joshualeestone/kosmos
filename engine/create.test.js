@@ -3165,13 +3165,16 @@ test('kosmos#10833: a job is refused, before anything is made, off own, beside i
     [{ role: 'own', label: 'B', job: '   ' }, /has to be words/],
     [{ role: 'own', label: 'B', job: 42 }, /has to be words/],
     [{ role: 'own', label: 'B', job: big }, /too long/],
+    // Its own 32KB bound, far under the cap, so the blocks after it always fit (a job just over is refused).
+    [{ role: 'own', label: 'B', job: 'x'.repeat(32 * 1024 + 1) }, /too long/],
   ];
   for (const [opts, why] of cases) {
     const r = create.createAgent({ ...BINS, name: 'own-job-no', ...opts });
     assert.equal(r.outcome, create.OUTCOME.REFUSED, JSON.stringify(Object.keys(opts)));
     assert.match(r.because, why);
     assert.ok(!fs.existsSync(create.workerDir('own-job-no')), 'refused after writing');
-  }
+  }  const atBound = create.createAgent({ ...BINS, name: 'own-job-max', role: 'own', label: 'B', job: 'y'.repeat(32 * 1024) });
+  assert.equal(atBound.outcome, create.OUTCOME.CREATED, 'a job exactly at the bound was refused: ' + atBound.because);
 });
 
 test('kosmos#10833: the web form\'s ownWithJob writes the same text as the engine, and sends job only from the short box', () => {

@@ -45,7 +45,7 @@ function run(resetDirty, seed) {
     let INSTR_DIRTY = _s.dirty, LABEL_DIRTY = _s.dirty, AVATAR_FILE = _s.avatar,
         CREATE_PROJECTS = _s.projects, LAST_TYPED_NAME = 'x',
         LAST_MARK_SEED = _s.markSeed, PENDING_AVATAR = _s.pendingAvatar, OWN_FULL = _s.ownFull;
-    // kosmos#10833: which of the two boxes shows; its own pin is in engine/create.test.js, so a no-op here.
+    // kosmos#10833: which of the two boxes shows; not this test's subject, so a no-op here (pinned in the last test below).
     const paintOwnJob = () => {};
     const PICKED = 'pm';
     const roleByKey = () => ({ key: 'pm', label: 'Project Manager', instructions: 'pm {{NAME}}' });
@@ -118,4 +118,50 @@ test('#1786: re-entering step two with the SAME role (resetDirty=false) keeps th
   assert.deepEqual(r.projects, ['proj-a'], 'a same-role return wrongly cleared the projects');
   assert.equal(r.job, 'my job', 'kosmos#10833: a same-role return wrongly cleared the job box');
   assert.equal(r.ownFull, true, 'kosmos#10833: a same-role return wrongly closed the full instructions');
+});
+
+test('kosmos#10833: the short job box shows only for own until the full instructions are asked for, and the link carries the words over', () => {
+  const grab = (head) => {
+    const i = SCRIPT.indexOf(head);
+    assert.ok(i > 0, head + ' moved; re-anchor this test');
+    return SCRIPT.slice(i, SCRIPT.indexOf('\n}\n', i) + 2);
+  };
+  const click = (() => {
+    const head = "document.getElementById('create-job-full').addEventListener('click', () => {";
+    const i = SCRIPT.indexOf(head);
+    assert.ok(i > 0, 'the full-instructions click handler moved; re-anchor this test');
+    return SCRIPT.slice(i + head.length, SCRIPT.indexOf('\n});\n', i));
+  })();
+  const src = [grab('function ownWithJob(text, words)'), grab('function ownShort()'), grab('function paintOwnJob()')].join('\n');
+  function run(picked, ownFull, job, instr, dirty, doClick) {
+    const els = {
+      'create-job-field': { hidden: false }, 'create-instr-field': { hidden: false },
+      'create-job': { value: job }, 'create-instr': { value: instr, focus() {} },
+    };
+    const document = { getElementById: (id) => els[id] };
+    return new Function('document', 'els', `
+      let PICKED = ${JSON.stringify(picked)}, OWN_FULL = ${ownFull}, INSTR_DIRTY = ${dirty};
+      const instrTemplate = () => 'You are **A**.\\n\\n## Who you are\\n\\nkind\\n';
+      ${src}
+      paintOwnJob();
+      if (${doClick}) { ${click} }
+      return { jobShown: !els['create-job-field'].hidden, fullShown: !els['create-instr-field'].hidden,
+        instr: els['create-instr'].value, dirty: INSTR_DIRTY, ownFull: OWN_FULL };
+    `)(document, els);
+  }
+  let r = run('own', false, '', 't', false, false);
+  assert.ok(r.jobShown && !r.fullShown, 'own did not open on the short job box');
+  r = run('pm', false, '', 't', false, false);
+  assert.ok(!r.jobShown && r.fullShown, 'a menu role showed the job box');
+  r = run('own', true, '', 't', false, false);
+  assert.ok(!r.jobShown && r.fullShown, 'own with the full instructions asked for still shows the short box');
+  r = run('own', false, 'Keep my books.', 't', false, true);
+  assert.ok(r.ownFull && !r.jobShown && r.fullShown, 'the link did not open the full editor');
+  assert.equal(r.instr, 'You are **A**.\n\n## The job\n\nKeep my books.\n\n## Who you are\n\nkind\n', 'the words did not move into the full text');
+  assert.equal(r.dirty, true, 'the moved words are not marked as the person\'s');
+  r = run('own', false, '', 'untouched template', false, true);
+  assert.equal(r.instr, 'untouched template', 'an empty job box changed the untouched template');
+  assert.equal(r.dirty, false);
+  r = run('own', false, 'Mine.', 'Edited.\n\n## Who you are\n', true, true);
+  assert.equal(r.instr, 'Edited.\n\n## The job\n\nMine.\n\n## Who you are\n', 'words were dropped against an already edited text');
 });
