@@ -51,7 +51,7 @@ function boardWith(april) {
   chat.setRunner((args) => {
     calls.push(args);
     if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '2.1.345\t\t0\n', err: '' };
-    if (args[0] === 'capture-pane') return { ran: true, spawnFailed: false, status: 0, out: at.screen, err: '' };
+    if (args[0] === 'capture-pane') return { ran: true, spawnFailed: false, status: 0, out: args.some((x) => String(x).startsWith('=april')) ? at.screen : IDLE, err: '' };
     return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
   });
   chat.setDryRun(false);

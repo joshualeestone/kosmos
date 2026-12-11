@@ -96,6 +96,13 @@ test('#9243 Windows: an unconfirmed msg says do not send it again, exit 3, and p
   assert.doesNotMatch(h.err() + h.out(), /check with them/);
 });
 
+test('#10797 Windows: typed but not sent, and perhaps lost: says not told, exit 3, and never to wait for an answer', async () => {
+  const h = sequence([JSON.stringify({ delivery: { state: 'unconfirmed', unsubmitted: true, because: 'it was not sent: ask whether it arrived before you send it again', id: 'm8' } })]);
+  assert.equal(await cli.main(['msg', 'mara', 'the lease is signed'], h.io), 3, h.out() + h.err());
+  assert.ok(h.err().includes('Not told: it was not sent: ask whether it arrived before you send it again.'), h.err());
+  assert.doesNotMatch(h.err() + h.out(), /wait for their answer|Not confirmed/);
+});
+
 test('#9243 Windows: with --no-reply, a timed-out or unconfirmed msg says do not send it again, never wait for an answer', async () => {
   const t = sequence([timeoutErr(), timeoutErr()]);
   assert.equal(await cli.main(['msg', '--no-reply', 'mara', 'fyi'], t.io), 3, t.out() + t.err());

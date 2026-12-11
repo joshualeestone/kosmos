@@ -3430,7 +3430,9 @@ KOSMOS_GROUP_LINES
       # exit-code caller cannot read "maybe" as "delivered" -- but never
       # nonzero-1, which would invite the retry the state exists to stop.
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
-      if [ "$no_reply" -eq 1 ]; then say "Not confirmed: ${because:-the text may already be in their composer}. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it."
+      # kosmos#10797: typed, not sent, and perhaps lost: waiting for an answer may be waiting for ever.
+      if case "$because" in *"ask whether it arrived before you send it again"*) true ;; *) false ;; esac; then say "Not told: $because."
+      elif [ "$no_reply" -eq 1 ]; then say "Not confirmed: ${because:-the text may already be in their composer}. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it."
       else say "Not confirmed: ${because:-the text may already be in their composer}. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it; if not, wait for their answer."; fi
       _say_msg_id "$body"   # kosmos#8961
       exit 3

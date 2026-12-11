@@ -1434,6 +1434,12 @@ function notPressedLine(wire, seen, later, looked, at = {}) {
     + '; box empty before the paste ' + (at.emptyBefore === true ? 'yes' : at.emptyBefore === false ? 'no' : 'unknown')
     + ', agent ' + (state || (at.stateRemembered ? 'remembered, not read now' : 'unread'));
 }
+/* kosmos#10797 */
+const OPENED_MEANWHILE_BECAUSE = 'a question opened on its screen while this was being typed, so Enter was not pressed and it was not sent';
+/* The question may have swallowed the text, so neither promises it is still there. Both commands look for the last words. */
+const OPENED_ASK_FIRST = ', or it was lost: once the question has closed, ask whether it arrived before you send it again';
+const OPENED_NOT_KEPT = '. Kosmos does not send it later by itself: its text may wait in the input box and go along with the next message' + OPENED_ASK_FIRST;
+const OPENED_KEPT = '. If the whole of it shows in the input box once the question has closed, Kosmos sends it from there' + OPENED_ASK_FIRST;
 const UNSENT_NOT_PRESSED_BECAUSE = 'it went into its input box, which by then held other text too, so Enter was not pressed; it is sitting there unsent';
 /**
  * #6249: after the Enter, watch the box. `mayRetry` (the async path only, round 2): the synchronous path holds the
@@ -2791,6 +2797,27 @@ function answersProviderAsk(card, sessionName, roster, raw, trailer) {
   const ask = providerAskOpen(card, sessionName, roster);
   return !!ask && Number(number[1]) <= ask.answers;
 }
+/* The sentence for a question, prompt or list open on this agent's screen, whatever its provider, or null. */
+function questionOpen(card, sessionName, roster) {
+  return claudeMenuRefusal(card, sessionName, roster) || codexOpenScreen(card, sessionName, roster) || providerAskRefusal(card, sessionName, roster);
+}
+/* kosmos#10797: the same, asked again between our text and its Enter. The card is the one the send began with, so a state
+   in which no question can be open (idle) says nothing about now and is not believed. Two need more than that:
+   Antigravity's question is known from its own report only, so the report is read again, and only one made since this send
+   began (`since`) counts: our text in its prompt may hide the words that say an older report is over; and an agent that has never taken
+   a turn can be at a numbered startup menu, which claudeMenuRefusal reads for an idle card only. */
+function questionOpenedMeanwhile(card, sessionName, roster, since) {
+  try {
+    if (card.runner === 'antigravity') {
+      const said = require('./selfreport').read(sessionName);
+      const asking = !!said && said.found === true && said.state === status.STATE.NEEDS_YOU && said.by === 'auto' && Date.parse(said.at) >= Date.parse(since);
+      return asking ? questionOpen({ ...card, state: status.STATE.NEEDS_YOU, stateReported: true, stateReportedBy: 'auto' }, sessionName, roster) : null;
+    }
+    if (card.state === status.STATE.NEEDS_YOU) return questionOpen(card, sessionName, roster);
+    return (card.neverTurned === true ? questionOpen({ ...card, state: status.STATE.IDLE }, sessionName, roster) : null)
+      || questionOpen({ ...card, state: status.STATE.UNKNOWN }, sessionName, roster);
+  } catch { return null; }   // deliver never throws; a look that fails is not a question
+}
 function claudeMenuRefusal(card, sessionName, roster) {
   if ((DRY_RUN && !runner) || !card || String(card.runner || 'claude') !== 'claude' || card.reachedByChannel === true) return null;
   /* kosmos#8039 review 2 (W4): the imports question draws at startup, before the snapshot sees it, so a just-launched
@@ -3261,10 +3288,29 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED),
     };
   }
+  /* kosmos#10797: a question may have opened since typingGate looked, and the Enter would take its marked answer (Claude's
+     permission prompt, Gemini's question). Then nothing is pressed. Not asked while Claude's box holds text: measured on
+     2.1.345, a prompt that opens then waits ("Send or clear your message to answer") and our Enter sends the message, so
+     holding it back would leave the two waiting for each other. Asked when the box cannot be read or reads empty: that
+     may be an old box, left higher up in the scrollback above a prompt. `key`: the person's answer, going into a question that is meant to be open. */
+  const openedMeanwhile = (read, chip = '') => {
+    const boxHasText = !!(read && read.ok) && !!read.text;
+    if (answer === 'key' || boxHasText || !questionOpenedMeanwhile(allowed.card, sessionName, roster, at)) return null;
+    /* UNCONFIRMED, not COULD_NOT: the text is in the pane, and COULD_NOT means none of it is. */
+    const verdict = { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'not-pressed', because: OPENED_MEANWHILE_BECAUSE + OPENED_NOT_KEPT, at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED) };
+    if (!read) return verdict;   // Codex, Gemini, Antigravity: their box cannot be read, so Kosmos cannot send the line from it later
+    unsentSeq += 1;
+    const seq = unsentSeq;
+    rememberUnsent(target, { wire, at: Date.now(), seq, seen: '', ...(chip ? { chip, chipPid: panePidOf(target) } : {}) });   // pressed once the box is back and shows this line
+    scheduleUnsentRetries(target, allowed.card);
+    return { ...verdict, because: OPENED_MEANWHILE_BECAUSE + OPENED_KEPT, unsentSeq: seq };
+  };
+  const before = composerReadable(allowed.card) ? readComposer(target) : null;
+  const opened = openedMeanwhile(before);
+  if (opened) return opened;
   /* #6249 round 2: the box was empty before the paste, but the gap is up to 2 s: if anything besides ours is in it
      now (the person started typing), the Enter would send it with ours. Never pressed then. */
-  if (composerReadable(allowed.card)) {
-    const before = readComposer(target);
+  if (before) {
     /* kosmos#6717, #6249: our fold here (one chip, several, or chips with runs of ours between them) is our own paste:
        the box was read empty before it, under this pane's delivery lock, within the gap (chip: true). A person's paste
        in that same second is the one case it cannot tell from ours; a multi-line chip is ours only as whole chips, exactly
@@ -3279,7 +3325,11 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       for (let looks = 0; looks < FOLD_STABLE_LOOKS; looks += 1) {
         yield { wait: SUBMIT_LOOK_MS };
         const again = readComposer(target);
-        if (!again.ok) break;
+        if (!again.ok) {
+          const openedNow = openedMeanwhile(again, foldedFromOurs(squash(box.text), wire) ? squash(box.text) : '');   // kosmos#10797: the looks waited too
+          if (openedNow) return openedNow;
+          break;
+        }
         const settled = squash(again.text) === squash(box.text);
         box = again;
         if (settled) break;
@@ -3579,7 +3629,7 @@ function quotaHeldVerdict(sessionName, roster, opts = {}) {
 function menuHeldVerdict(sessionName, roster) {
   const card = Array.isArray(roster) ? resolveCard(roster, sessionName) : null;
   if (!card || card.isNamedOurs !== true || addressable(sessionName, roster).ok !== true) return null;
-  const menu = claudeMenuRefusal(card, sessionName, roster) || codexOpenScreen(card, sessionName, roster) || providerAskRefusal(card, sessionName, roster);   // kosmos#10790, kosmos#10792
+  const menu = questionOpen(card, sessionName, roster);
   if (!menu) return null;
   return {
     state: DELIVERY.COULD_NOT, held: true, heldBy: 'menu', because: 'held: ' + menu,
