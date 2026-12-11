@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pjmissed-10153
-diff_hash: a9a47097e16e2d2b29518e1f48cc9992c4d9c84bc550a247a504dfc363943eeb
+diff_hash: 47229db7d9d4208987c1a201e0784aa47e22c118a3a9ce0faf4134b6a9a5ffe1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-06T00:41:30Z
+timestamp: 2026-12-11T04:23:40Z
 iterations: 8
 converged: false
 ---
@@ -99,3 +99,10 @@ skipped). No product code changed; diff_hash recomputed.
 
 #### Rebase onto missedtell-10146 at 8550db8070 (2026-12-08 12:19 CST)
 Resolved by hand, re-reviewed 1 round (sonnet, blind): the only conflict was server.test.js's UNREAD_ON_PURPOSE, where main had added the boardMemory entries; kept them, removed only missedForYou as before. Every other file's patch-id is identical to the reviewed range. No findings. 41 tests of this card and the unread-list test pass.
+
+### Rebased 2026-12-10 onto current main (off the merged #10146)
+Only this branch's 19 commits moved (the old #10146 commits it sat on are on main). Conflicts, each kept both sides:
+- server.task-repeat-4787.test.js: main's #10696 tests and this branch's Leave it test, side by side.
+- engine/taskrepeat.js missedLine: main's new wording (gone.one / gone.many, "No run is recorded yet" beside the question) with this branch's "earlier missed runs were left" words on both branches (reviews 5 and 7). Diffed against main: only those additions.
+- server.test.js: main's boardMemory entries, minus missedForYou (this branch's page reads it).
+On the new base: the 14 test files naming the missed-run code, server.test.js 370/370, taskactphrase, iOS LogicTests 3146/3146.
