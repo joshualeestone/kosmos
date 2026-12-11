@@ -75,7 +75,8 @@ test('#9242: --file needs no words; a relative path is made absolute; after the 
 });
 
 test('#9242: refused before any request: --attach, --file twice, --file with no path', async () => {
-  for (const [argv, why] of [[['post', 'room', '--attach', ABS], /use --file/], [['post', 'room', '--file', ABS, '--file', ABS, 'x'], /given twice, so nothing was posted/],
+  for (const [argv, why] of [[['post', 'room', '--attach', ABS], /use --file/], [['post', 'room', '--file', ABS, '--file', ABS, 'x'], /--file named cut\.mp4 twice, so nothing was posted/],
+    [['post', 'room', ...Array.from({ length: 11 }, (_, i) => ['--file', abs('x', 'f' + i)]).flat(), 'x'], /More than 10 files, so nothing was posted/],
     [['post', 'room', 'x', '--file'], /needs the path of the file to attach, so nothing was posted/]]) {
     const r = await run(argv, posted);
     assert.equal(r.code, 2, argv.join(' '));
@@ -88,4 +89,23 @@ test('#9242 CONTROL: a post without a file sends no file field', async () => {
   const r = await run(['post', 'room', 'a', 'plain', 'post'], posted);
   assert.equal(posts(r).length, 1, r.err);
   assert.equal('file' in posts(r)[0].body, false);
+});
+
+/* kosmos#10699, as install/kosmos: several files in one post. */
+test('kosmos#10699: two --file send one post with both; all went when the board answers attachedAll', async () => {
+  const B = abs('x', 'Files', 'b.png');
+  const r = await run(['post', 'room', '--file', ABS, '--file', B, 'these two'], () => ({ body: { delivery: { state: 'placed', id: 'm1', outcomes: { Ana: 'placed' } }, attachedAll: ['cut.mp4', 'b.png'] } }));
+  assert.equal(r.code, 0, r.err);
+  assert.equal(posts(r).length, 1);
+  assert.equal(posts(r)[0].body.file, ABS);
+  assert.deepEqual(posts(r)[0].body.files, [ABS, B]);
+  assert.match(r.out, /All 2 files went with it, in one post\./);
+});
+
+test('kosmos#10699: an older board took only the first, and the command names the rest; not after a duplicate', async () => {
+  const r = await run(['post', 'room', '--file', ABS, '--file', abs('x', 'b.png'), 'x'], () => ({ body: { delivery: { state: 'placed', id: 'm1', outcomes: { Ana: 'placed' } } } }));
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Only cut\.mp4 went with it: this Kosmos is older and takes one file per post, so b\.png did not go\./);
+  const dup = await run(['post', 'room', '--file', ABS, '--file', abs('x', 'b.png'), 'x'], () => ({ body: { delivery: { state: 'placed', id: 'm1', duplicate: true, outcomes: { Ana: 'placed' } } } }));
+  assert.doesNotMatch(dup.out + dup.err, /went with it/);
 });
