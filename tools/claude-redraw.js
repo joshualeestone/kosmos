@@ -135,7 +135,7 @@ function sweep(now = Date.now(), root = TMP) {
       try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { /* cut off before it was written, or just made */ }
       const age = now - fs.lstatSync(dir).mtimeMs;
       if (pid > 0 ? !gone(pid) && age < STALE : age < 60000) return false;
-      clear(dir);
+      if (pid > 0) clear(dir); else fs.rmdirSync(dir);   // without our pid file it is somebody's unless it is empty
       return true;
     } catch { return false; }
   });
@@ -399,7 +399,9 @@ function messageFor(run, where) {
   return out.join('\n');
 }
 
-/** Send one message. True only when it is known to be in the reader's window. */
+// What claude-msg answers when it pasted nothing: wrong call, no such pane, busy lock, the window is asking something, a wrong sender.
+const UNPASTED = [1, 2, 3, 5, 6, 9];
+/** Send one message. True when it is known to be in the reader's window, null when nothing was pasted, false when part may have been. */
 function say(text) {
   const cmd = process.env.CLAUDE_REDRAW_MSG_CMD;
   if (process.env.NODE_TEST_CONTEXT && !cmd) return false;
@@ -411,9 +413,8 @@ function say(text) {
     return true;
   } catch (e) {
     if (e.status === 7) return true;   // pasted and not yet submitted: sending again would paste it twice
-    // Anything else is tried again later, 8 too, where part of it may have arrived: tick() spaces the tries for that.
     log('a message did not go: ' + String(e.message).split('\n')[0]);
-    return false;
+    return UNPASTED.includes(e.status) || e.code === 'ENOENT' ? null : false;
   }
 }
 
@@ -439,14 +440,18 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   const began = Date.now();
   const state = readState();
   const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
-  // A try that failed may still have pasted the text, so the next ones are an hour apart, and 12 hours after the third.
+  // A try that may have pasted the text is repeated after an hour, and after 12 from the third on; each message has its own
+  // wait, so an old one never holds up a new one. One that pasted nothing is tried on the next turn.
   const send = () => {
-    while ((state.unsaid || []).length && now >= (state.sendAfter || 0)) {
-      if (sayFn(state.unsaid[0].text)) { state.unsaid.shift(); delete state.sendAfter; delete state.sendFails; } else {
-        state.sendFails = (state.sendFails || 0) + 1;
-        state.sendAfter = now + (state.sendFails < 3 ? 1 : 12) * HOUR;
+    for (const m of [...(state.unsaid || [])]) {
+      if (now < (m.after || 0)) continue;
+      const went = sayFn(m.text);
+      if (went) state.unsaid = state.unsaid.filter((x) => x !== m); else if (went === false) {
+        m.fails = (m.fails || 0) + 1;
+        m.after = now + (m.fails < 3 ? 1 : 12) * HOUR;
       }
       writeState(state);
+      if (went === null) break;      // the window takes nothing now, so not the others either
     }
     return !(state.unsaid || []).length;
   };
@@ -522,8 +527,8 @@ function alive(now = Date.now()) {
   const done = s.lastDone || s.firstTick || s.lastTick;
   if (now - done > STALE) return `the Claude Code screen watch stopped: no turn of it has ended for ${Math.floor((now - done) / HOUR)} hours`;
   if (s.lastTick - (s.lastLook || s.firstTick || s.lastTick) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
-  const old = (s.unsaid || [])[0];
-  if (old && now - old.at > STALE) return `the Claude Code screen watch has had a message it could not send for ${Math.floor((now - old.at) / HOUR)} hours: ${old.text.split('\n')[0]}`;
+  const unsaid = s.unsaid || [];
+  if (unsaid.some((m) => now - m.at > STALE)) return `the Claude Code screen watch has had ${unsaid.length === 1 ? 'a message' : unsaid.length + ' messages'} it could not send for ${Math.floor((now - unsaid[0].at) / HOUR)} hours: ${unsaid.map((m) => m.text.split('\n')[0]).join(' | ')}`;
   return null;
 }
 

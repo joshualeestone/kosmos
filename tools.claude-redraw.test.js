@@ -322,6 +322,12 @@ test('one run at a time, and a dead one blocks nobody and leaves nothing behind'
   fs.mkdirSync(path.join(root, 'claude-redraw-cccccc'));
   assert.deepEqual(w.sweep(Date.now(), root), [], 'a run that has just made its folder');
   assert.deepEqual(w.sweep(Date.now() + 120000, root), ['claude-redraw-cccccc']);
+  const theirs = path.join(root, 'claude-redraw-review');   // six letters after the name, and not ours
+  fs.mkdirSync(theirs);
+  fs.writeFileSync(path.join(theirs, 'notes'), 'kept');
+  assert.deepEqual(w.sweep(Date.now() + 24 * HOUR, root), []);
+  assert.equal(fs.readFileSync(path.join(theirs, 'notes'), 'utf8'), 'kept');
+  fs.rmSync(theirs, { recursive: true });
   for (const [n, pid] of [['claude-redraw-aaaaaa', '99999999'], ['claude-redraw-bbbbbb', String(process.pid)], ['claude-redraw-test-x', '99999999']]) { fs.mkdirSync(path.join(root, n)); fs.writeFileSync(path.join(root, n, 'pid'), pid); }
   assert.deepEqual(w.sweep(Date.now(), root), ['claude-redraw-aaaaaa']);
   assert.deepEqual(fs.readdirSync(root).sort(), ['claude-redraw-bbbbbb', 'claude-redraw-test-x']);
@@ -341,7 +347,7 @@ test('clearing a run ends what it started', { skip: !TMUX || process.platform ==
   const at = fs.mkdtempSync('/tmp/cr-');       // short: a socket path has a limit
   const env = { ...process.env };
   delete env.TMUX;
-  const pid = Number(execFileSync(TMUX, ['-S', path.join(at, 't44'), '-f', '/dev/null', 'new-session', '-d', '-P', '-F', '#{pane_pid}', 'sleep 60'], { env, encoding: 'utf8' }));
+  const pid = Number(execFileSync(TMUX, ['-S', path.join(at, 't44'), '-f', '/dev/null', 'new-session', '-d', '-P', '-F', '#{pane_pid}', '/bin/sleep', '60'], { env, encoding: 'utf8' }));
   assert.doesNotThrow(() => process.kill(pid, 0));
   w.clear(at);
   let left = true;
@@ -476,6 +482,37 @@ test('a message that does not go is not pasted again and again', async () => {
   assert.match(w.alive(T0 + 24 * HOUR), /could not send/);
   assert.equal((await turn({ now: T0 + 30 * HOUR })).said.length, 1);
   assert.equal(w.alive(T0 + 30 * HOUR), null);
+});
+
+test('an old message that will not go holds up no new one, and one that pasted nothing is tried every turn', async () => {
+  fresh();
+  w.writeState({ ...KNOWN, unsaid: [{ at: T0 - HOUR, text: 'old' }] });
+  const bad = async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['no buttons'] })] });
+  const tried = [];
+  await turn({ runFn: bad, sayFn: (t) => { tried.push(t.split(' ')[0]); return t === 'old' ? false : true; } });
+  assert.deepEqual(tried, ['old', 'Claude'], 'the new one went in the same turn');
+  assert.deepEqual(w.readState().unsaid.map((m) => m.text), ['old']);
+  fresh();
+  w.writeState(KNOWN);
+  let tries = 0;
+  for (let i = 0; i < 4; i += 1) await turn({ now: T0 + i * 900000, runFn: bad, sayFn: () => { tries += 1; return null; } });
+  assert.equal(tries, 7, 'once in the turn that found it, then at the start and the end of each');
+  w.writeState({ ...w.readState(), unsaid: [{ at: T0 - 5 * HOUR, text: 'old' }, { at: T0, text: 'Claude Code 9 draws' }] });
+  assert.match(w.alive(T0 + HOUR), /2 messages it could not send for 6 hours: old \| Claude Code 9 draws/);
+});
+
+test('what the message tool answers decides when it is tried again', { skip: process.platform === 'win32' ? 'a shell script' : false }, () => {
+  const cmd = path.join(dir, 'msg');
+  const was = process.env.CLAUDE_REDRAW_MSG_CMD;
+  process.env.CLAUDE_REDRAW_MSG_CMD = cmd;
+  try {
+    for (const [code, want] of [[0, true], [7, true], [1, null], [2, null], [3, null], [5, null], [6, null], [9, null], [4, false], [8, false]]) {
+      fs.writeFileSync(cmd, `#!/bin/sh\ncat > /dev/null\nexit ${code}\n`, { mode: 0o755 });
+      assert.equal(w.say('hello'), want, 'exit ' + code);
+    }
+    process.env.CLAUDE_REDRAW_MSG_CMD = path.join(dir, 'not-there');
+    assert.equal(w.say('hello'), null);
+  } finally { if (was === undefined) delete process.env.CLAUDE_REDRAW_MSG_CMD; else process.env.CLAUDE_REDRAW_MSG_CMD = was; }
 });
 
 test('a version withdrawn before anybody could get it is not said', async () => {
