@@ -19,7 +19,7 @@ final class ProjectInfoUITests: XCTestCase {
         // CONTROL: before the tap, the project page is not on screen.
         XCTAssertFalse(app.staticTexts["What it is for"].exists, "the project page showed before Project info was tapped")
         XCTAssertFalse(app.buttons["Files"].exists, "the room still has a separate Files button")
-        app.buttons["room-info"].tap()
+        BarMenu.openProjectInfo(app)   // kosmos#10800: Project info is in the room's "..." menu
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         // kosmos#8956: no segments; the members and their controls are on the one page.
         XCTAssertFalse(app.segmentedControls.buttons["About"].exists || app.segmentedControls.buttons["Settings"].exists, "the About and Settings segments are still there")
@@ -50,7 +50,7 @@ final class ProjectInfoUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"]
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
-        app.buttons["room-info"].tap()
+        BarMenu.openProjectInfo(app)   // kosmos#10800: Project info is in the room's "..." menu
         let edit = app.buttons["project-edit-text"]
         XCTAssertTrue(edit.waitForExistence(timeout: 10), "no Edit name and purpose row")
         edit.tap()
@@ -92,7 +92,7 @@ final class ProjectInfoUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"]
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
-        app.buttons["room-info"].tap()
+        BarMenu.openProjectInfo(app)   // kosmos#10800: Project info is in the room's "..." menu
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         // Review 1: the general board row is gone (only the labelled hand-off is left). Review 3: the page is loaded and
         // carries the labelled hand-off first, so the absence below is about a page that is there.
@@ -162,7 +162,7 @@ final class ProjectInfoUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"]
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
-        app.buttons["room-info"].tap()
+        BarMenu.openProjectInfo(app)   // kosmos#10800: Project info is in the room's "..." menu
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         app.swipeUp()
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pages 9 to 12'")).firstMatch
@@ -182,7 +182,7 @@ final class ProjectInfoUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_FILES": "1"]
         app.launch()
         XCTAssertTrue(app.buttons["Add a file to this conversation"].waitForExistence(timeout: 20), "the sample room did not open")
-        app.buttons["room-info"].tap()
+        BarMenu.openProjectInfo(app)   // kosmos#10800: Project info is in the room's "..." menu
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         let dana = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana'")).firstMatch
         XCTAssertTrue(dana.waitForExistence(timeout: 5), "no member row for Dana")

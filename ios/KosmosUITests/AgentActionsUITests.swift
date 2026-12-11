@@ -30,9 +30,8 @@ final class AgentActionsUITests: XCTestCase {
         // AI Settings opens at its top; the fresh start is below the fold, and the list builds only the rows on screen.
         // The sample opens the page itself a moment after the chat; when it has not, the chat's info button does.
         if !app.staticTexts["Runs on"].waitForExistence(timeout: 10) {
-            let info = app.buttons["Dana\u{2019}s profile and AI settings"]
-            XCTAssertTrue(info.waitForExistence(timeout: 10), "the sample chat did not open")
-            info.tap()
+            // kosmos#10800: the profile is in the chat's "..." menu (the name opens it too).
+            BarMenu.choose(app, more: BarMenu.chatMore(app), item: "Profile and AI settings")
             let ai = app.buttons["AI Settings"]
             if ai.waitForExistence(timeout: 5) { ai.tap() }
         }

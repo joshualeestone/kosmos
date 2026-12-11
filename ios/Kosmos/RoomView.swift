@@ -277,29 +277,29 @@ struct RoomView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("room-title")   // kosmos#7489: the UI tests find the open room by this, never the back button
             }
+            // kosmos#10800 (Josh 12-11, option 2 for the agent chat; the room's bar given the same, as Splinter asked):
+            // search and the project's page are one "..." menu in words. kosmos#7838: Project info is the project's own
+            // page (ProjectInfoView), whose Files segment is the room's Files (kosmos#7679).
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    // With the row already open it only puts the cursor back in the field.
-                    let opening = !searchOpen
-                    if opening { openedAtNewest = atBottom }
-                    searchOpen = true
-                    DispatchQueue.main.async {
-                        searchFocused = true
-                        if opening && openedAtNewest { NotificationCenter.default.post(name: .roomScrollToEnd, object: project.id) }
-                    }
+                Menu {
+                    Button {
+                        // With the row already open it only puts the cursor back in the field.
+                        let opening = !searchOpen
+                        if opening { openedAtNewest = atBottom }
+                        searchOpen = true
+                        DispatchQueue.main.async {
+                            searchFocused = true
+                            if opening && openedAtNewest { NotificationCenter.default.post(name: .roomScrollToEnd, object: project.id) }
+                        }
+                    } label: { Label("Search this room", systemImage: "magnifyingglass") }
+                    Button { infoOpen = true } label: { Label("Project info", systemImage: "info.circle") }
                 } label: {
-                    Image(systemName: "magnifyingglass").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    Image(systemName: ChatView.moreSymbol).font(.system(size: 20)).foregroundColor(Palette.primary)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
-                .accessibilityLabel("Search this conversation")
-            }
-            // kosmos#7838: the project's own page (ProjectInfoView), native, in place of the board in a sheet. Its Files
-            // segment is the room's Files (kosmos#7679), so the room no longer has a separate folder button.
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button { infoOpen = true } label: {
-                    Image(systemName: "info.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Project info")
-                .accessibilityIdentifier("room-info")
+                .menuOrder(.fixed)
+                .accessibilityLabel("More for \(project.name)")
+                .accessibilityIdentifier("room-more")
             }
         }
         .background(
