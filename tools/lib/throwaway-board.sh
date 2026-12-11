@@ -125,6 +125,9 @@ tb_sweep_orphans() {
   tb_darwin || return 0
   local list label plist w dead="" why todo="" tmux_bin="${TMUX_REAL:-$(command -v tmux || echo /usr/bin/false)}"
   list="$(tb_gui_labels)" || { say "WARNING: launchctl print gui/$(id -u) gave no answer, so no leftover throwaway board jobs were looked for"; return 0; }
+  # A session domain always holds jobs; none read means its print format was not the one parsed here, and the sweep
+  # would find nothing while reporting nothing.
+  [ -n "$list" ] || say "WARNING: read no jobs at all from launchctl print gui/$(id -u), so no leftover throwaway board jobs could be found"
   while read -r label; do
     tb_is_scoped_label "$label" || continue
     [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
@@ -158,6 +161,19 @@ $w
 " ;; esac; fi
   done <<<"$list"
   local d s
+  # A killed run with no job loaded still leaves its board, supervisors and tmux server: every run folder of this
+  # lib's in this TMPDIR whose owner is dead is stopped once (tb.swept marks it, so later runs do not repeat it).
+  if [ -z "${TB_SWEEP_MATCH:-}" ]; then
+    for d in "$(tb_tmp_root)"/*.??????; do
+      [ -d "$d" ] && [ -f "$d/tb.owner" ] && [ ! -e "$d/tb.swept" ] || continue
+      tb_owner_alive "$d" && continue
+      case "$dead" in *"
+$d
+"*) ;; *) dead="$dead
+$d
+" ;; esac
+    done
+  fi
   tb_kill_under_each "$dead"
   while IFS='	' read -r label why; do
     [ -n "$label" ] || continue
@@ -172,6 +188,7 @@ $w
     # Only a name of the shape tb_init writes (<label>-<pid>), so a damaged record can never name another server.
     [[ "$s" =~ ^[A-Za-z0-9._]+-[0-9]+$ ]] || s=""
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
+    : > "$d/tb.swept" 2>/dev/null
     say "left the killed run's work folder $d on disk (remove it once nothing needs it)"
   done <<<"$dead"
   return 0
