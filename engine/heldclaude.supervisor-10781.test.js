@@ -222,3 +222,19 @@ test('#10781: the agent list says "not recorded" while the hold is on, nothing w
   // A named world's session (name+world) is recorded too.
   assert.equal(held.record('ann+blue', { copy: 'own', why: 'held-copy-missing', version: null }, { root: r }), true);
 });
+
+test('#10781: the count leaves the computer with the report: the sent body ends with it, and a report without one is unchanged', () => {
+  const home = path.join(SANDBOX, 'send-home');
+  const data = path.join(SANDBOX, 'send-data');
+  const env = { ...process.env, AGENT_WORKFORCE_HOME: home, AGENT_WORKFORCE_DATA: data };
+  const script = `const f = require(process.argv[1]); const fs = require('fs'); const path = require('path');
+    fs.mkdirSync(f.dir(), { recursive: true });
+    const head = (extra) => '---\\ndate: 2026-12-11\\ninstall: x\\nversion: 0.8.59\\nplatform: mac\\n' + extra + 'generated_at: y\\n---\\n';
+    fs.writeFileSync(f.pathFor('2026-12-11'), head('claude_copies: held 2, own 1 (held-copy-missing 1)\\n') + '\\nwhat went well\\n');
+    fs.writeFileSync(f.pathFor('2026-12-10'), head('') + '\\nwhat went well\\n');
+    process.stdout.write(JSON.stringify([f.sendBody('2026-12-11'), f.sendBody('2026-12-10')]));`;
+  const [withCount, without] = JSON.parse(execFileSync(process.execPath, ['-e', script, path.join(__dirname, 'feedback.js')], { encoding: 'utf8', env }));
+  assert.ok(/\nclaude_copies: held 2, own 1 \(held-copy-missing 1\)\n$/.test(withCount), 'the count is not in the sent body: ' + JSON.stringify(withCount));
+  assert.ok(!/claude_copies/.test(without), 'a report with no count gained one');
+  assert.ok(/what went well/.test(without), 'CONTROL: the report body was not read at all');
+});

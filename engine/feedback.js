@@ -431,7 +431,14 @@ function showArgs(args) {
 function sendBody(date) {
   const raw = read(date);
   if (raw == null) return null;
-  return forSend(stripFrontmatter(raw));
+  return forSend(stripFrontmatter(raw)) + heldFooter(raw);
+}
+/* kosmos#10781: the send drops the header, so the held Claude Code count (counts only, never a name) rides as the sent
+   body's last line, and reaches the team as Splinter asked. Nothing is added to a report whose header has no count. */
+function heldFooter(raw) {
+  const fm = typeof raw === 'string' ? raw.match(/^---\n([\s\S]*?)\n---\n/) : null;
+  const m = fm ? fm[1].match(/(?:^|\n)(claude_copies: [^\n]+)/) : null;
+  return m ? '\n' + m[1] + '\n' : '';
 }
 
 /** True when a report exists for the day. */
