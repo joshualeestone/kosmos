@@ -69,7 +69,7 @@ const ATTACH_PARAGRAPH = [
   '`kosmos reply --file <path> "what it is"`; they download it wherever they read.',
   'For several files in one message, give --file once for each, up to 10.',
   'Only a file directly in your Files folder, or inside the folder of a project',
-  'you are on, can be attached, up to 100 MB. If it is bigger or refused, say where it is.',
+  'you are on, can be attached, up to 100 MB. If it is bigger or refused, tell them where you saved it.',
   ...(process.platform === 'win32' ? [
     'Give the file\'s full path, not one starting with ~: PowerShell does not',
     'turn ~ into your home folder.',
