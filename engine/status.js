@@ -3152,8 +3152,8 @@ function claudeRows(text) {
 }
 /* kosmos#10772: a name drawn over more than one row, as one string. Claude Code breaks after a hyphen, or, when a word is
    wider than the window, wherever the row is full (one column short of the `width` of the rules, measured at 44 columns);
-   any other break is a space. A word that happens to end exactly there reads the same and then its space is lost, so this
-   is for showing a name, never for telling two prompts apart. */
+   any other break is a space. Approximate: a space that falls just after a hyphen, or at a full row, is drawn the same way
+   and is lost ("report- final.txt" reads "report-final.txt"). The whole box is compared before a press, never this. */
 function claudeJoinRows(rows, width) {
   const bare = (l) => l.replace(/^\s*│\s?/, '').trim();
   return rows.reduce((whole, l, k) => {
@@ -3507,9 +3507,12 @@ function claudePermissionPrompt(text) {
   // Those rows are the question's own only straight under it, and only when its first row does not end it already.
   if (asked.length && (/\?\s*$/.test(lines[q]) || asked.some((l, k) => lines[q + 1 + k].trim() !== l))) return null;
   // A file may be named "Do you want to ...": with another question start above it, under the same rule, this row is the name
-  // and not the question. The file's own text is above that rule and is not looked at.
+  // and not the question. The file's own text is above that rule and is not looked at; nor is anything when no rule is
+  // found before the transcript, since those rows may not be this prompt's.
   let rule = q - 1;
-  for (; rule >= 0 && !/^\s*[╌─]{8,}\s*$/.test(lines[rule]); rule -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[rule])) return null;
+  while (rule >= 0 && !/^\s*[╌─]{8,}\s*$/.test(lines[rule]) && !/^\s*[⏺⎿✻]/.test(lines[rule])) rule -= 1;
+  if (rule >= 0 && /^\s*[⏺⎿✻]/.test(lines[rule])) rule = -1;
+  if (rule >= 0 && lines.slice(rule + 1, q).some((l) => CLAUDE_PERMISSION_QUESTION.test(l))) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
   /* kosmos#10763, measured on 2.1.345: after Tab the highlighted option is a text field ("Yes, and tell Claude what to do
      next", "No, and tell Claude what to do differently", then the words), and a digit is typed into it. Only a web fetch's
