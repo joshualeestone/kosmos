@@ -19,7 +19,13 @@ shell could change the person's words. The command settles all of it, on every s
 - Nothing is sent without `--agreed`. Without it the command checks everything, names the company and account, and exits 4:
   a sent picture cannot be taken back.
 - It says when the result came back smaller (a 4032 x 3024 photo came back at 1448 x 1086).
-- Codex works in a new empty folder with the person's config, hooks and plugins off, and none of the agent's tokens.
+- A picture can carry instructions, so Codex gets its image tool and nothing that can act: the switches the org chart
+  reader uses, bar the two the image tool needs, in a read-only sandbox. Codex's `apps` (the person's connected
+  services) is on by default in 0.169.0, which is why the first version's two switches were not enough. Told to try
+  everything, it could not read a planted file, write one or reach a web page. The picture is taken from where the image
+  tool keeps it, and that copy is removed.
+- Rejected: the org chart reader's hardened model list, which leaves the image tool alone in the list. It needs a file a
+  new account may not have, and the probe found nothing the read-only run could do without it.
 - The result never replaces a file. A HEIC is made a full-size JPEG first, on a Mac.
 - It runs in the agent's process: no board route, so a stopped board does not stop it.
 - The pointer had to fit under engine/create.brief-size-8735.test.js's ceiling (never raised), so the connections block
