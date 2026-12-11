@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: randomreds-10052
-diff_hash: fba8493a8aef912e3835eb5088c06fda6ea107973a0738a462726950716cd69d
-validation: the changed test files pass locally (364 tests across 22 files, then 108 in the four changed after round 1), the six changed shell tests pass, the static guards pass; cli.notice-7153 fails inside an agent session by design and passed for the reviewer without the agent token; the full suite runs on the PR CI
+diff_hash: f2180b1fe285b8698b6029ad8843cb0d003a65d3a051c9e3b521d0849b3a1993
+validation: tools/pre-pr.sh passed after the rebase onto f23211e97f (1217 pass, 0 fail); the rebase changed no reviewed line (git range-diff); after the review only the plan's line on when to merge changed; the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-11T07:22:21Z
+timestamp: 2026-12-11T13:52:26Z
 iterations: 2
 converged: true
 ---
