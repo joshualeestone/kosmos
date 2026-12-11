@@ -383,7 +383,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         if (toTop) { for (let e = el.parentElement; e; e = e.parentElement) kept.push([e, e.scrollTop]); el.scrollIntoView({ block: 'start' }); }
         const line0 = box(el), words0 = words(el);
         const pre = { boxHit: hits(bub0, line0) || hits(nudge0, line0), wordsHit: words0.some((w) => hits(bub0, w) || hits(nudge0, w)),
-          inView: !!line0 && line0.t >= 0 && line0.b <= innerHeight };
+          inView: !!line0 && line0.t >= 0 && line0.b <= innerHeight, atTop: !!line0 && line0.t >= 0 && line0.t <= 8 };
         asbPaint();
         const bub = box(asb), nudge = box(nudgeEl), line = box(el), ws = words(el), send = box(document.getElementById('d-send'));
         const f = nudge && nudge.t < bub.t ? bub.t - nudge.t : 0;
@@ -430,7 +430,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       await page.setViewportSize({ width: 1280, height: 300 });
       await page.waitForTimeout(300);
       const sh = await arm('d-dmoff', Array(8).fill(REASON).join(' '), true);
-      chk(sh.scrolled && sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window, the notice scrolled to the top asks for more lift than the cap', JSON.stringify(sh));
+      chk(sh.scrolled && sh.pre.atTop && sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window, the notice scrolled to the top asks for more lift than the cap', JSON.stringify(sh));
       chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= sh.vh && sh.nudge.b <= sh.vh,
         'B15n on a short window the cap keeps the bubble and "Need help?" wholly on screen (the nudge by its geometry; its own cap term is a guard)', JSON.stringify(sh));
       /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false; counting its empty box
