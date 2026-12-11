@@ -424,7 +424,9 @@ test('#6254 posted wiring: /api/post fires posted after the response from delive
   const route = src.slice(src.indexOf("pathname === '/api/post'"), src.indexOf("pathname === '/api/react'"));
   assert.ok(route, 'the /api/post route moved; this pin reads nothing');
   // The notification comes from the token-resolved sender and the delivery's own id/flag, after sendJson.
-  assert.match(route, /sendJson\(res, 200, \{ delivery \}\);/);
+  // kosmos#10699: a post with files also says which went (attachedAll); the response is still sent before the notification.
+  assert.match(route, /sendJson\(res, 200, postNames \? \{ delivery, attachedAll: postNames \} : \{ delivery \}\);/);
+  assert.ok(route.indexOf('sendJson(res, 200, postNames') < route.indexOf("phonenotify.happened({ kind: 'posted'"), 'the posted notification comes after the response');
   // kosmos#8699: and a post that names the person (an @-name or its own header), set by messages.js as namesPerson.
   assert.match(route, /phonenotify\.happened\(\{ kind: 'posted', namesPerson: delivery\.repliesToPerson === true \|\| delivery\.namesPerson === true,/);
   assert.match(route, /id: 'post:' \+ delivery\.id/);

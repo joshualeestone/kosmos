@@ -411,7 +411,8 @@ test('#6734: the page, the agent\'s instructions and the CLI name the route\'s o
   const dm = fs.readFileSync(path.join(__dirname, 'engine', 'dmfiles.js'), 'utf8');
   assert.ok(dm.includes('can be attached, up to ' + attachments.MAX_WORDS + '.'), 'the agent\'s instructions name another cap');
   const cli = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8');
-  assert.ok(cli.includes('a project you are on, up to ' + attachments.MAX_WORDS + ':'), 'kosmos reply --file help names another cap');
+  // kosmos#10699: a reply carries up to 10 files, so the help names the cap per file.
+  assert.ok(cli.includes('a project you are on, up to ' + attachments.MAX_WORDS + ' each:'), 'kosmos reply --file help names another cap');
 });
 
 test('#6734: an office file over the conversion limit is attached unconverted, and not sent to the PDF fallback', async () => {
