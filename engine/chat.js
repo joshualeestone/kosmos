@@ -2667,7 +2667,7 @@ function codexScreenRefusal(card, sessionName, roster) {
 
 /* #5743: a Claude agent showing its question menu (any form, status.claudeQuestionMenuUp) is not typed at: the menu
    ignores a paste and the Enter after it takes the HIGHLIGHTED answer (measured on 2.1.29x, #5406), so the agent gets a
-   default nobody chose and nothing says so. Read fresh, when the snapshot says needs_you or working (see
+   default nobody chose and nothing says so. Read fresh, when the snapshot says needs_you, working or unknown (see
    claudeMenuRefusal); an idle card pays no capture. Decided: a read that fails is not a refusal, except for a card
    whose own report says it is asking permission (see claudeMenuRefusal).
    needs_you also covers permission prompts and every other question, and the direct-message route reaches here right
@@ -2731,8 +2731,9 @@ function claudeMenuRefusal(card, sessionName, roster) {
     return dialog ? startupDialogSentence(dialog) : null;
   }
   /* needs_you, and working too (review 11): an agent usually reaches a permission prompt mid-turn, while its card still
-     reads working. An idle agent cannot be showing one, so it pays no read. */
-  if (card.state !== status.STATE.NEEDS_YOU && card.state !== status.STATE.WORKING) return null;
+     reads working. An idle agent cannot be showing one, so it pays no read. One whose state the board could not tell can
+     (kosmos#10770: a 2.1.337 question in a narrow window read unknown, and a message was typed into it). */
+  if (![status.STATE.NEEDS_YOU, status.STATE.WORKING, status.STATE.UNKNOWN].includes(card.state)) return null;
   const view = viewport(sessionName, roster);
   if (!(view && typeof view.text === 'string')) {
     /* A read that fails is not a refusal (decided), EXCEPT when the card itself says it is asking permission (its

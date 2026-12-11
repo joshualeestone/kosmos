@@ -3132,7 +3132,7 @@ const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
 const CLAUDE_ASK_FREE = 'Type something else';
 const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
 /* kosmos#10763: a screen's rows, with the newer layout's footer on one row (kosmos#10770: and the older question menu's,
-   "Enter to select · ... · Esc to" / "cancel", measured on 2.1.337 from 70 to 26 columns). A narrow window, or an editor with a long name, wraps
+   "Enter to select · ... · Esc to" / "cancel", seen on 2.1.337 at widths from 70 down to 26 columns). A narrow window, or an editor with a long name, wraps
    it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
    others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
    of these footers does, and only when the joined row ends as they all do. */
@@ -3141,14 +3141,14 @@ function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
   while (end >= 0 && !lines[end].trim()) end -= 1;
-  for (let i = end - 1; i >= Math.max(0, end - 3) && lines[i].trim(); i -= 1) {
-    if (!CLAUDE_FOOTER_START.test(lines[i])) continue;
-    const joined = lines.slice(i, end + 1).map((l) => l.trim()).join(' ');
-    if (!/· [Ee]sc to cancel$/.test(joined)) continue;
-    lines.fill('', i + 1, end + 1);
-    lines[i] = '  ' + joined;
-    break;
-  }
+  // The topmost such row: a later one may start as a footer does too ("... ·" / "ctrl+g to edit in Vim · Esc to cancel").
+  let first = -1;
+  for (let i = end - 1; i >= Math.max(0, end - 5) && lines[i].trim(); i -= 1) if (CLAUDE_FOOTER_START.test(lines[i])) first = i;
+  if (first < 0) return lines;
+  const joined = lines.slice(first, end + 1).map((l) => l.trim()).join(' ');
+  if (!/· [Ee]sc to cancel$/.test(joined)) return lines;
+  lines.fill('', first + 1, end + 1);
+  lines[first] = '  ' + joined;
   return lines;
 }
 /* kosmos#10772: a name drawn over more than one row, as one string. Claude Code breaks after a hyphen, or, when a word is
@@ -3261,11 +3261,13 @@ function claudeQuestionMenu(text) {
   }
   if (foot < 0) return null;
   /* kosmos#10770, measured on 2.1.337: with the highlight on the free row a digit is typed into the person's own words
-     ("4. 2") and answers nothing. The footer says "ctrl+g to edit in <editor>" only then, empty row or not. */
-  if (/·\s*ctrl\+g to edit\b/.test(lines[foot])) return null;
+     ("4. 2") and answers nothing. The footer says "ctrl+g to edit in <editor>" only then, empty row or not; it is not
+     drawn when no editor is found, so the rows themselves are asked too, below. */
+  if (/·\s*\S+ to edit in\b/.test(lines[foot])) return null;
   const opts = [];
   let firstOpt = -1;
   let selected = 0;
+  let chosen = 0;
   for (let i = foot - 1; i >= 0; i -= 1) {
     const l = lines[i];
     if (!l.trim() || /^\s*[─━-]{3,}\s*$/.test(l)) continue;
@@ -3274,8 +3276,7 @@ function claudeQuestionMenu(text) {
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f]/.test(m[3])) return null;
       opts.unshift({ n: Number(m[2]), label: m[3] });
-      if (m[1]) selected += 1;
-      if (m[1] && /^Type something\.?$/.test(m[3])) return null;   // the same, in a version whose footer does not say it
+      if (m[1]) { selected += 1; chosen = Number(m[2]); }
       firstOpt = i;
       continue;
     }
@@ -3288,6 +3289,9 @@ function claudeQuestionMenu(text) {
   /* Review 3, measured: the multi-select form draws "❯ 1. [ ] Apple"; a digit there only ticks a box. */
   if (opts.some((o) => /^\[[ x✓✔]\]/.test(o.label))) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
+  // kosmos#10770: the highlighted row is the free one: by its label, or, once words are typed over that, by its place.
+  const typed = !opts.some((o) => /^Type something\.?$/.test(o.label)) && opts[opts.length - 1].label === 'Chat about this';
+  if (/^Type something\.?$/.test(opts[chosen - 1].label) || (typed && chosen === opts.length - 1)) return null;
   /* The question: the run of non-blank lines just above the first option (Claude Code wraps a long question itself,
      so it can be several lines; review round 1), joined; the header ("☐ ...") above it, if any. */
   let q = -1;
@@ -3517,7 +3521,8 @@ function claudePermissionPrompt(text) {
   let rule = q - 1;
   while (rule >= 0 && !/^\s*[╌─]{8,}\s*$/.test(lines[rule]) && !/^\s*[⏺⎿✻]/.test(lines[rule])) rule -= 1;
   if (rule >= 0 && /^\s*[⏺⎿✻]/.test(lines[rule])) rule = -1;
-  if (rule >= 0 && lines.slice(rule + 1, q).some((l) => CLAUDE_PERMISSION_QUESTION.test(l))) return null;
+  // "Do you want to proceed?" names nothing, so words above it (a hook's reason, a tool's argument) are not the question.
+  if (rule >= 0 && !/^\s*Do you want to proceed\?\s*$/.test(lines[q]) && lines.slice(rule + 1, q).some((l) => CLAUDE_PERMISSION_QUESTION.test(l))) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
   /* kosmos#10763, measured on 2.1.345: after Tab the highlighted option is a text field ("Yes, and tell Claude what to do
      next", "No, and tell Claude what to do differently", then the words), and a digit is typed into it. Only a web fetch's
