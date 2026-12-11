@@ -215,6 +215,113 @@ test('#10763 a long answer being typed into a cut question is still an open ques
   assert.equal(status.claudeQuestionMenuUp(s.replace('↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc', 'enter to submit · ctrl+g to\n  edit in Vim · esc')), true, 'its footer wrapped by a narrow window');
 });
 
+test('#10763 a narrow window wraps the footer anywhere: the form being typed in is still known, and nothing is typed', async () => {
+  for (const w of [57, 51, 45, 36, 30]) {
+    const s = screen(`question-menu-free-row-typed-${w}cols-2.1.345`);
+    assert.equal(status.claudeQuestionMenuUp(s), true, w + ' columns');
+    assert.equal(status.claudeAnswerableMenu(s), null, w + ' columns');
+    await withClaude(s, async (board) => {
+      const t = arm([s]);
+      const d = await chat.deliver('casey', 'hello', board.agents);
+      assert.deepEqual([d.state, t.typed()], [chat.DELIVERY.COULD_NOT, 0], w + ' columns: ' + JSON.stringify(d));
+    });
+  }
+});
+
+/* The footer of each form re-wrapped at every width down to 26, as a longer editor name or another hint would do it. */
+test('#10763 each form reads the same wherever its footer wraps', () => {
+  const wrap = (row, w) => row.trim().split(' ').reduce((rows, word) => {
+    const last = rows[rows.length - 1];
+    if (last && (last + ' ' + word).length <= w) rows[rows.length - 1] = last + ' ' + word; else rows.push(word);
+    return rows;
+  }, []).map((r) => ' ' + r).join('\n');
+  let wrapped = 0;
+  for (const [f, read] of [
+    ['question-menu-2.1.345', (s) => labels(status.claudeQuestionMenu(s))],
+    ['question-menu-multiquestion-2.1.345', (s) => status.claudeQuestionMenuUp(s)],
+    ['permission-prompt-bash-2.1.345', (s) => labels(status.claudePermissionPrompt(s))],
+    ['permission-prompt-fetch-2.1.345', (s) => labels(status.claudePermissionPrompt(s))],
+    ['plan-approval-2.1.345', (s) => status.claudePermissionPromptKind(s)],
+    ['model-picker-2.1.345', (s) => status.claudePermissionPromptKind(s)],
+  ]) {
+    const whole = screen(f).trimEnd();
+    const rows = whole.split('\n');
+    const want = read(whole);
+    assert.ok(want, f + ' is read to begin with');
+    for (let w = 26; w < 90; w += 1) {
+      const foot = wrap(rows[rows.length - 1], w);
+      if (!foot.includes('\n') || foot.split('\n').length > 4) continue;
+      wrapped += 1;
+      assert.deepEqual(read([...rows.slice(0, -1), foot].join('\n')), want, `${f} at ${w}:\n${foot}`);
+    }
+  }
+  assert.ok(wrapped > 60, 'the sweep did wrap footers: ' + wrapped);
+});
+
+test('#10763 while the "don\'t ask again" rule is highlighted a digit is added to it: no buttons, nothing typed', async () => {
+  const s = screen('permission-prompt-bash-rule-highlighted-2.1.345');
+  assert.match(s, /❯ 2\. Yes, and don.t ask again for: curl \*/);
+  assert.equal(status.claudePermissionPromptKind(s), 'wording');
+  assert.equal(status.claudeAnswerableMenu(s), null);
+  const first = s.replace('❯ 2.', '  2.').replace('  1. Yes', '❯ 1. Yes');
+  assert.deepEqual(labels(status.claudePermissionPrompt(first)).slice(0, 1), ['1 Yes'], 'the same prompt with Yes highlighted is offered');
+  await withClaude(s, async (board) => {
+    const t = arm([s]);
+    const r = await chat.answerQuestionMenu('casey', 4, board.agents, { label: 'No', identity: 'x' });
+    const d = await chat.deliver('casey', 'hello', board.agents);
+    assert.deepEqual([r.ok, d.state, t.typed()], [false, chat.DELIVERY.COULD_NOT, 0]);
+  });
+});
+
+test('#10763 long words typed into a prompt never push it out of reach', () => {
+  const more = Array.from({ length: 20 }, (_, i) => '      a row of my words ' + i).join('\n');
+  const amend = screen('permission-prompt-create-amend-no-2.1.345').replace('No, and tell Claude what to do differently', 'No, because\n' + more);
+  assert.equal(status.claudePermissionPromptKind(amend), 'wording');
+  const plan = screen('plan-approval-2.1.345');
+  const foot = plan.trimEnd().split('\n');
+  const long = [...foot.slice(0, -1), more, foot[foot.length - 1]].join('\n');
+  assert.ok(status.claudePermissionPromptKind(plan));
+  assert.equal(status.claudePermissionPromptKind(long), status.claudePermissionPromptKind(plan));
+});
+
+test('#10763 the card shows the words, not the frame a wrapped row is drawn behind', () => {
+  const c = chat.permissionCard(screen('permission-prompt-bash-long-2.1.345'));
+  assert.ok(c && JSON.stringify(c).length > 40);
+  assert.ok(!JSON.stringify(c).includes('│'), JSON.stringify(c));
+  // A body with the bar on only some rows is kept as drawn: there it could be the command's or the file's own.
+  const own = chat.permissionCard(screen('permission-prompt-fetch-2.1.345'));
+  assert.ok(JSON.stringify(own).includes('url: https://example.com/'));
+});
+
+test('#10763 no list of choices is drawn from a form its own reader refused', () => {
+  for (const f of ['permission-prompt-create-amend-no', 'permission-prompt-create-amend-yes', 'permission-prompt-bash-rule-highlighted', 'question-menu-multiselect', 'question-menu-multiquestion']) {
+    assert.equal(chat.optionsIn(screen(f + '-2.1.345')), null, f);
+  }
+  // Its first box highlighted and no descriptions: the shape the generic list reader would take for a plain list.
+  const plain = '────────────────\n Ask · Days\n\n Which days?\n\n   1. Red\n   2. Blue\n ❯ 3. my own words\n\n enter to submit · esc to cancel\n';
+  assert.equal(chat.optionsIn(plain), null);
+});
+
+/* Claude Code's other dialogs with their footers in the newer layout's words. Built from the older texts: these dialogs could
+   not be made to appear on 2.1.345 here. */
+test('#10763 other dialogs are known with a lower-case footer too', () => {
+  const imports = ['────────────────', '  Allow external CLAUDE.md file imports?', '', '  External imports:', '    /Users/someone/NOTES.md', '',
+    '  ❯ No, disable external imports', '    Yes, allow external imports', '', '  enter to confirm · esc to cancel'].join('\n');
+  const c = status.classify(PANE, imports);
+  assert.deepEqual([c.state, c.because], [status.STATE.NEEDS_YOU, status.IMPORTS_BECAUSE || 'it is asking whether its instructions may import files from outside its folder']);
+  const safeguards = ['│ which can sometimes flag non-cybersecurity work. Switch to Opus 4.8 and keep going whenever this happens?', '', '─'.repeat(80),
+    '❯ 1. Switch automatically', '  2. Stay on Opus 5.5', '  3. Type something.', '  4. Chat about this', '↑/↓ to navigate · enter to select · esc to cancel'].join('\n');
+  assert.equal(status.claudeSafeguardsMenuUp(safeguards), true);
+});
+
+test('#10763 a form is known by what is left of it on the screen', () => {
+  const ticks = ['   ↑ 9 more lines', '   4. my own words', ' ❯ 5. Submit answers', '', ' ↑/↓ to navigate · enter to select · esc to cancel'].join('\n');
+  assert.equal(status.claudeQuestionMenuUp(ticks), true, 'its submit row, with the header out of sight');
+  const header = ['─'.repeat(40), ' Ask · Days', '', ' Which days?', '', ' ❯ 1. Red', '   2. my own words', '', ' space to toggle · esc to cancel'].join('\n');
+  assert.equal(status.claudeQuestionMenuUp(header), true, 'its header, with a hint not seen before');
+  assert.equal(status.claudePermissionPromptKind(header), null, 'a question, so not called a permission prompt');
+});
+
 test('#10763 the older layouts read as they did', () => {
   assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-2.1.29x'))), ['1 Apple', '2 Banana', '3 Cherry']);
   assert.equal(status.claudePermissionPrompt(screen('permission-prompt-bash-2.1.296')).options.length, 4);
@@ -241,7 +348,7 @@ test('#10763 words about "esc to cancel" in an agent\'s reply are not a prompt',
     assert.equal(status.claudePermissionPromptKind(t), null);
     assert.equal(status.claudeQuestionMenuUp(t), false);
   }
-  assert.equal(status.claudePermissionPromptKind('❯ my last message\n\n⏺ Usage limit reached · continuing automatically at 3am · esc to cancel'), null);
+  assert.equal(status.claudePermissionPromptKind('❯ 1. fix the sign\n\n⏺ Usage limit reached · continuing automatically at 3am · esc to cancel'), null);
 });
 
 test('#10763 the folder question with its lower-case footer is known', () => {
