@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomask-10782
-diff_hash: 82e57bbce63031d71756613e578754c2a680349becf78676204f3c11e814c6f5
+diff_hash: 00457acca589c74be7e9113562e30850009f90abae0aa2fe9c81dfdcf8041d3f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T11:35:41Z
+timestamp: 2026-12-11T11:50:20Z
 iterations: 4
 converged: true
 ---
 
 # Challenge loop proof: roomask-10782
 diff_base: 16295a7906438d5289d6b4ae36da4c1805996b1f
-reviewed_head: c22545bc0fb08abdc528186921de712f62365fbe
+reviewed_head: 3a0bfc3f704b46a77ccf6f9bcfa339ae2cec1e8d
 
 Four blind rounds (Opus 5.5 and Sonnet 5.5 in turn), the last over the whole branch with no blocker.
 
@@ -41,6 +41,7 @@ The fixes of iteration 4 were not read by a fifth reviewer; their tests fail wit
 
 ## Runs
 - engine messages, roomhold, chat, personhold, awaydigest; server room and reply; all web; reachability; fixtures; browser-check lists; iPhone routes: 5909 tests, 5904 pass, 0 fail, 5 skipped.
+- every test file that reads a changed source file as text (791 files): 11189 tests, 11115 pass, 0 fail, the rest skipped.
 - render-kept-post-10782.js: 48 pass, Chromium and WebKit, light and dark, 1280 and 320.
 - Eight more browser checks this page change selects: pass.
 - Real agents on a throwaway board, before and after: see the card.
