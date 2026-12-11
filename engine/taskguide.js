@@ -115,7 +115,8 @@ function guideText() {
   '',
   '`kosmos task ran <project-id> <task-number> --unchanged "what it checked"`',
   '',
-  'A repeating task is never marked built; it stops when someone closes it.',
+  'A repeating task with a one-off part can be marked built when that part is done: it waits for the person to check',
+  'it, and its runs go on (record each with `kosmos task ran`). It stops repeating only when someone closes it.',
   ].join('\n');
 }
 

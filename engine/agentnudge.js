@@ -69,7 +69,9 @@ function openParts(session, projects, now = Date.now(), seen = null) {
       if (tasks.isOnHold(t)) continue;
       if (require('./taskrepeat').waitingForNextRun(t)) continue;   // #4787: between runs a repeating task holds no work
       const prog = tasks.progressOf(t);
-      if (prog.closed || tasks.builtFor(t, session)) continue;
+      // kosmos#10696 part 3: a built repeating task is still nudged for a due run (waitingForNextRun above skips it between runs).
+      const builtRepeat = !!t.repeat && tasks.builtFor(t, session);
+      if (prog.closed || (tasks.builtFor(t, session) && !builtRepeat)) continue;
       if (require('./projects').isSwarmOff(p, session)) continue;
       // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.
       if (require('./checkdates').waitsForADate(t, session, now)) { if (seen) (seen.waiting = seen.waiting || []).push(p.id + '#' + t.number); continue; }
@@ -97,7 +99,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
         }
         /* #6421 (10-17 feedback: a delivered parent whose subtasks were built, not closed, was nudged with no reason): the
            subtasks' counts, so the line says built ones wait for the person and what is left. */
-        /* Not for a repeating task: it is never marked built (setBuilt refuses it; review 1). */
+        /* Not for a repeating task: its subtasks are not counted here (kosmos#10696 part 3: it can be built now, but its line is about the run). */
         if (!tree && !t.repeat) tree = tasks.treeOf(p);
         const k = t.repeat ? { total: 0 } : tree.progress(t.number);
         /* Another open part (someone else's, or nobody's) means the task is not this agent's alone to mark (review 1:
@@ -112,7 +114,8 @@ function openParts(session, projects, now = Date.now(), seen = null) {
         const subs = k.total > 0 && (k.built > 0 || Number(k.held) > 0) ? { subs: { done: k.done, built: k.built, held: Number(k.held) || 0, total: k.total, others, checks } } : {};
         out.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: x.sentence || '', givenAt, ...due, ...subs,
           /* kosmos#8067: a mark that does not free this agent (a colleague's, or an unnamed caller's) stays open work on purpose, so the line says it is marked. */
-          ...(t.builtAt ? { marked: { by: markedBy, checks } } : {}),
+          // kosmos#10696 part 3: a mark that covers this agent on a repeating task is about its build; the line is the run's.
+          ...(t.builtAt && !builtRepeat ? { marked: { by: markedBy, checks } } : {}),
           /* kosmos#8137: the others still to finish, by the rule the screens show. */
           ...(() => {
             const w = tasks.whoIsLeft(t, new Set(Array.isArray(p.agents) ? p.agents : []));

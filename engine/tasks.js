@@ -1246,7 +1246,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const t = byNumber(p, n);
       if (!t) throw new Error('there is no task by that number on this project');
       if (progressOf(t).closed) { closed = true; throw NO_WRITE; }
-      if (t.repeat) { repeating = true; throw NO_WRITE; }   // kosmos#4787 review 3: a recurring job is never "built, waiting"
+      /* kosmos#10696 part 3: a repeating task can be marked built (its one-off part waits for the person) and its runs go
+         on: the mark used to be refused here (kosmos#4787 review 3), which split a build-then-upkeep job into two tasks. */
       if (refusePersonMark && t.builtAt && t.builtByPerson === true) { personMark = true; throw NO_WRITE; }
       /* kosmos#8934 review 5: a mark that sends only --waiting (or none), with no note and no file, by the agent whose mark
          it is, is a correction of the wait: it keeps that agent's note (and, below, the file). A plain mark with no note still
@@ -1535,7 +1536,6 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
     if (err !== NO_WRITE) return { ok: false, because: String((err && err.message) || err), code: err && err.code };
   }
   if (closed) return { ok: false, closed: true, because: 'that task is closed already, so it is not waiting on anything' };
-  if (repeating) return { ok: false, because: 'that task repeats, so it is never built and waiting: record each run with kosmos task ran instead' };
   /* Review 2: reporting the checks before this mark cannot help (the new file is not stored yet, so the mark would
      stamp the fresh reports again), so this mark is asked for a note, and the checks for after it. */
   if (unsaid && replacedSaid && replacingNow) {
@@ -2330,13 +2330,11 @@ function setRepeat(projectId, n, rule, opts = {}) {
   const person = opts.person === true;
   let changed;
   let didChange = false;
-  let droppedBuilt = false;
   projects.mutate(projectId, (p) => {
     const t = byNumber(p, n);
     if (!t) throw new Error('there is no task by that number on this project');
     if (next && progressOf(t).closed) throw new Error('that task is closed; reopen it to make it repeat');
-    // review 4: the person's built mark is theirs too (#3951): a process's rule must not take it off silently.
-    if (!person && next && t.builtAt && t.builtByPerson === true) throw new Error('the person marked this task built, so only they can make it repeat');
+    // kosmos#10696 part 3: setting a rule keeps a built mark (the person's or an agent's), so nothing of theirs is taken off.
     if (!person && t.repeatByPerson === true && JSON.stringify(t.repeat || null) !== JSON.stringify(next)) {
       throw new Error('the person set how often this task repeats, so only they can change it');
     }
@@ -2352,7 +2350,6 @@ function setRepeat(projectId, n, rule, opts = {}) {
       if (didChange) { delete changed.lastRunLate; delete changed.lastRunRecovered; }   // slice 2 review 1: "late" (and #5920's misses) were measured against the old rule
       // kosmos#5643 review 1: and the streak of runs that found nothing new belonged to the old rule's job.
       if (didChange) dropRunStreak(changed);
-      if (changed.builtAt) { changed = withoutBuilt(changed); droppedBuilt = true; }   // review 3: a recurring job is never built
     } else {
       // review 3: the runs belonged to the rule; a rule set again later starts with no stale "last run".
       delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; delete changed.lastRunAt; delete changed.lastRunBy; delete changed.lastRunByPerson; delete changed.lastRunNote; delete changed.lastRunLate; delete changed.lastRunRecovered;
@@ -2362,9 +2359,6 @@ function setRepeat(projectId, n, rule, opts = {}) {
     }
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
   });
-  if (droppedBuilt) taskchat.record(projectId, changed.number, { kind: 'unbuilt', reason: 'it repeats', ...(person ? { person: true } : {}) });
-  // kosmos#9176 review 6: `opts.out`, when given, learns whether this write dropped a built mark (setOnHold's `out` pattern).
-  if (opts.out && typeof opts.out === 'object') opts.out.droppedBuilt = droppedBuilt;
   if (didChange) {
     // Flat fields (review 1: taskchat keeps strings and numbers; an object was stored as "[object Object]").
     taskchat.record(projectId, changed.number, next

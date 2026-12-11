@@ -155,17 +155,22 @@ test('#4787 review 2: the duplicate guard is per runner: another agent\'s run in
   assert.equal(taskchat.read(id, n).filter((e) => e.kind === 'run').length, 2);
 });
 
-test('#4787 review 3: a repeating task is never built: the mark is refused, and setting a rule takes an existing mark off', () => {
+/* kosmos#10696 part 3 (reverses #4787 review 3): a job with a one-off build part and a daily upkeep part is one task. */
+test('#10696 part 3: a repeating task can be marked built and keeps its rule; a rule set later keeps the mark; a run keeps it too', () => {
   const { id, n } = freshTask();
   tasks.setRepeat(id, n, { every: 'hour' });
-  const out = tasks.setBuilt(id, n, { by: 'ada', note: 'done' });
-  assert.equal(out.ok, false);
-  assert.match(out.because, /repeats/);
+  const out = tasks.setBuilt(id, n, { by: 'ada', note: 'the importer is built' });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.ok(stored(id, n).builtAt && stored(id, n).repeat, 'built and still repeating');
+  tasks.recordRun(id, n, 'ada', 'hourly sync ran');
+  assert.ok(stored(id, n).builtAt, 'a run leaves the mark');
   const two = freshTask();
-  assert.equal(tasks.setBuilt(two.id, two.n, { by: 'ada' }).ok, true, 'CONTROL: a one-off can be marked built');
+  assert.equal(tasks.setBuilt(two.id, two.n, { by: 'ada' }).ok, true);
   tasks.setRepeat(two.id, two.n, { every: 'day', at: '08:00' });
-  assert.equal('builtAt' in stored(two.id, two.n), false, 'the rule took the mark off');
-  assert.ok(taskchat.read(two.id, two.n).some((e) => e.kind === 'unbuilt' && e.reason === 'it repeats'));
+  assert.ok(stored(two.id, two.n).builtAt, 'the rule kept the mark');
+  assert.equal(taskchat.read(two.id, two.n).some((e) => e.kind === 'unbuilt'), false, 'nothing says it was taken off');
+  tasks.close(two.id, two.n, { person: true });
+  assert.equal('builtAt' in stored(two.id, two.n), false, 'CONTROL: closing still takes the mark off, and ends the repeat');
 });
 
 test('#4787 review 3: clearing a rule clears its runs, so a rule set again later has no stale last run', () => {
@@ -177,13 +182,12 @@ test('#4787 review 3: clearing a rule clears its runs, so a rule set again later
   assert.equal('lastRunAt' in t || 'lastRunBy' in t || 'lastRunNote' in t, false);
 });
 
-test('#4787 review 4: an agent cannot make a task repeat over the person\'s built mark; the person can (control)', () => {
+test('#10696 part 3: an agent can make a task the person marked built repeat, and the person\'s mark stays theirs', () => {
   const { id, n } = freshTask();
   assert.equal(tasks.setBuilt(id, n, { person: true }).ok, true);
-  assert.throws(() => tasks.setRepeat(id, n, { every: 'hour' }), /only they can make it repeat/);
-  assert.ok(stored(id, n).builtAt, 'the person\'s mark stays');
-  tasks.setRepeat(id, n, { every: 'hour' }, { person: true });
-  assert.equal('builtAt' in stored(id, n), false);
+  tasks.setRepeat(id, n, { every: 'hour' });
+  const t = stored(id, n);
+  assert.ok(t.repeat && t.builtAt && t.builtByPerson === true, 'rule set, the person\'s mark untouched');
 });
 
 test('#4787 review 4: a rule put on an old task is measured from when the rule was set, not when the task was made', () => {
@@ -392,4 +396,29 @@ test('#5842: Kosmos\'s note that a kept message was dropped is not activity; one
   tick();
   taskchat.record(p.id, n, { kind: 'kept-sent', to: 'casey', from: '', state: 'placed' });
   assert.notEqual(tasks.lastActivityOf(p.id, stored(p.id, n)), before, 'a kept message that reached its agent is activity');
+});
+
+/* kosmos#10696 part 3: the mark covers the one-off part; a due run is still the holder's work. */
+test('#10696 part 3: a due run of a built repeating task keeps its holder busy and nudged (no "marked" line); controls: between runs, and a built one-off', () => {
+  const assigner = require('./assigner');
+  const nudge = require('./agentnudge');
+  const p = projects.create({ name: 'Rep built ' + Math.random().toString(36).slice(2), agents: ['ada'] });
+  const made = tasks.create(p.id, { sentence: 'Build the importer, then sync it hourly', who: 'ada' });
+  const n = made.number;
+  tasks.setRepeat(p.id, n, { every: 'hour' });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: new Date(Date.now() - 3 * 3600000).toISOString() } : t)) }));
+  assert.equal(tasks.setBuilt(p.id, n, { by: 'ada', note: 'importer built' }).ok, true);
+  const proj = () => projects.readAll().filter((x) => x.id === p.id);
+  assert.equal(require('./taskrepeat').waitingForNextRun(stored(p.id, n)), false, 'a run is due');
+  assert.equal(assigner.hasOpenWork('ada', proj()), true, 'the due run keeps ada busy');
+  const part = nudge.openParts('ada', proj()).find((x) => x.n === n);
+  assert.ok(part && part.dueWords, 'the due run is nudged');
+  assert.equal(part.marked, undefined, 'the nudge is the run\'s, not about the mark');
+  assert.doesNotMatch(nudge.nudgeText(part), /already marked built/);
+  tasks.recordRun(p.id, n, 'ada', 'synced');
+  assert.equal(assigner.hasOpenWork('ada', proj()), false, 'CONTROL: between runs ada is free');
+  assert.equal(nudge.openParts('ada', proj()).some((x) => x.n === n), false, 'CONTROL: and not nudged');
+  const one = tasks.create(p.id, { sentence: 'A one-off', who: 'ada' });
+  tasks.setBuilt(p.id, one.number, { by: 'ada', note: 'done' });
+  assert.equal(assigner.hasOpenWork('ada', proj()), false, 'CONTROL: a built one-off frees its holder, as before');
 });

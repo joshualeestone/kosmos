@@ -77957,7 +77957,7 @@ function paintProjectTasks(p) {
     let who;
     if (!assigned.length) {
       /* #5456: a repeating task with nobody on it reads as the Tasks view says it, not as ownerless work. */
-      // A task on hold, or in a paused project, does not say On a schedule. (A repeating task is never built: engine/tasks.js drops the mark.)
+      // A task on hold, or in a paused project, does not say On a schedule. (A built repeating task keeps its schedule, kosmos#10696.)
       who = '<span class="tkcard-who"><span class="tkcard-who-b">' + (t.repeat && t.onHold !== true && p.paused !== true ? 'On a schedule' : 'Nobody yet') + '</span></span>';
     } else if (parts.length > 1) {
       /* #761 item 8: "Multiple assignees, as the pack drew." One face+name

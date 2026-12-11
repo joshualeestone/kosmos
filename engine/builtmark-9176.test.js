@@ -67,18 +67,16 @@ test('#9176: a built task in a paused project reads on hold only, not also built
   assert.doesNotMatch(line, /\[built/, 'two marks on one task: ' + line);
 });
 
-test('#9176 review 6: setRepeat reports, from inside its write, that it dropped a built mark (and not when there was none)', () => {
-  const proj = projects.create({ name: 'Repeat drop 9176' });
+/* kosmos#10696 part 3 replaced #9176 review 6: setRepeat no longer drops a built mark, so it has nothing to report. */
+test('#10696 part 3: a built task given a repeat rule keeps its mark (no drop to re-sync); control: a plain task gets the rule only', () => {
+  const proj = projects.create({ name: 'Repeat keep 10696' });
   const built = tasks.create(proj.id, { sentence: 'built one', made: { via: 'screen' } });
   tasks.setBuilt(proj.id, built.number, { person: true, note: 'done' });
-  const said = {};
-  const after = tasks.setRepeat(proj.id, built.number, require('./taskrepeat').fromWords('day', { at: '09:00' }), { person: true, out: said });
-  assert.equal(said.droppedBuilt, true, 'a built task given a repeat rule: ' + JSON.stringify(said));
-  assert.ok(after && !after.builtAt, 'the mark is gone');
+  const after = tasks.setRepeat(proj.id, built.number, require('./taskrepeat').fromWords('day', { at: '09:00' }), { person: true });
+  assert.ok(after && after.builtAt && after.repeat, 'still built, now repeating');
   const plain = tasks.create(proj.id, { sentence: 'plain one', made: { via: 'screen' } });
-  const said2 = {};
-  tasks.setRepeat(proj.id, plain.number, require('./taskrepeat').fromWords('day', { at: '09:00' }), { person: true, out: said2 });
-  assert.equal(said2.droppedBuilt, false, 'CONTROL: nothing was built');
+  const p2 = tasks.setRepeat(proj.id, plain.number, require('./taskrepeat').fromWords('day', { at: '09:00' }), { person: true });
+  assert.ok(p2.repeat && !p2.builtAt, 'CONTROL: nothing was built');
 });
 
 test('#9177: the block marks a task built exactly when tasks.builtFor says so for this agent', () => {

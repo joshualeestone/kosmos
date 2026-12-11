@@ -725,14 +725,16 @@ test('#5152: work goes on a task first, with Done when checks, and the built not
 
 /* kosmos#4787 slice 1b (doctrine v25): the repeating-work paragraph says what the CLIs accept and what Kosmos does not
    do. Asserted on the text, so removing the paragraph and re-pinning the fingerprint above cannot pass unseen. */
-test('#4787: the block teaches a repeating task: the exact repeat and ran commands, that Kosmos does not start a run, and never built', () => {
+test('#4787: the block teaches a repeating task: the exact repeat and ran commands, that Kosmos does not start a run, and (#10696) built with runs going on', () => {
   // kosmos#8735 slice 2: the repeat procedure is printed by `kosmos task --how` (engine/taskguide.js).
   const b = require('./taskguide').guideText();
   assert.match(b, /`kosmos task repeat <project-id> <task-number> daily --at 09:00`/);
   assert.match(b, /`weekly --on mon --at 09:00`/);
   assert.match(b, /`kosmos task ran <project-id> <task-number> "what this run found"`/);
   assert.match(b, /it does not start the run for you/);
-  assert.match(b, /A repeating task is never marked built/);
+  assert.match(b, /A repeating task with a one-off part can be marked built when that part is done/);
+  assert.match(b, /its runs go on/);
+  assert.doesNotMatch(b, /never marked built/);
   // The block names the situation and the command, so an agent with a schedule is sent to the guide.
   assert.match(defaults.block(), /The first time you set a task to repeat or record one of its runs/);
 });

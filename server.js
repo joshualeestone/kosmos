@@ -31361,7 +31361,6 @@ const server = http.createServer(async (req, res) => {
       if (!viaScreen && !card) { sendJson(res, 403, { error: 'Kosmos could not tell which agent sent that, so the task was not changed' }); return; }
       const by = viaScreen ? 'operator' : card.sessionName;
       let task;
-      let builtDropped = null;   // kosmos#9176 review 5: a repeat rule drops a built mark (setRepeat); its holders are re-synced below
       try {
         if (taskRepeat[3] === 'ran') {
           // kosmos#5643: `unchanged: true` records a run that found nothing new (it rolls up on the task's page).
@@ -31386,9 +31385,8 @@ const server = http.createServer(async (req, res) => {
             if (problem) throw new Error(problem);
           }
           if (rule === null || body.every !== undefined) {
-            const said = {};   // setRepeat says, from inside its write, whether it dropped a built mark
-            task = tasks.setRepeat(id, taskRepeat[2], rule, { person: viaScreen, out: said });
-            if (said.droppedBuilt === true && task) builtDropped = task;
+            // kosmos#10696 part 3: a rule keeps a built mark, so there is no dropped mark to re-sync holders for (#9176).
+            task = tasks.setRepeat(id, taskRepeat[2], rule, { person: viaScreen });
           }
           // Review 3: a time or day with no frequency would be dropped without a word (both CLIs refuse it too).
           if (rule !== null && body.every === undefined && (body.at !== undefined || body.on !== undefined || body.minute !== undefined)) throw new Error('a time or a day goes with how often: hourly, daily or weekly');
@@ -31401,7 +31399,6 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       // kosmos#9176 review 5: the holders' instruction blocks showed it built; they are rewritten now the mark is gone.
-      if (builtDropped) { try { tellEveryoneOn(builtDropped, null, { notice: { projectId: id, by: viaScreen ? null : by } }); } catch { /* the rule stands */ } }
       /* kosmos#6894: a run that changed something is said in the project room (taskrepeat.roomRunLine), so the room does not
          look idle while the job runs. Unchanged runs and duplicates say nothing there. Best effort, as every room note. */
       if (taskRepeat[3] === 'ran' && task) {
