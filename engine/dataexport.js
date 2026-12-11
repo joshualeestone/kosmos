@@ -37,7 +37,7 @@ const zipwrite = require('./zipwrite');
 const OFF_THREAD_BYTES = 1024 * 1024;
 // Office files and PDFs (kosmos#10780) are read inside, so they go to the scan worker off the board's thread.
 // A PDF is read by its bytes, whatever it is called (the scanner chooses the PDF reader by them too).
-const isPdfBytes = (b) => b.length >= 5 && b.subarray(0, 5).toString('latin1') === '%PDF-';
+const isPdfBytes = (b) => require('./backuppdf').pdfHeaderAt(b) >= 0;   // kosmos#10795: the one header test
 const OFFICE_NAME = new RegExp(`\\.(${[...require('./backupoffice').OFFICE_EXTS, 'pdf'].join('|')})$`, 'i');
 // The worker's own heap is bounded (a whole-file scan of MAX_FILE needs a few hundred MB; see backupsnapshot MAX_FILE).
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
