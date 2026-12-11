@@ -22,7 +22,8 @@ final class A11yActionsUITests: XCTestCase {
         app.launch()
         UIKitListArm.assertDrawn(app)
         let marker = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch
-        XCTAssertTrue(marker.waitForExistence(timeout: 30), "CONTROL: the action never reported")
+        // kosmos#10739: 90 s, not 30: on a slow simulator the app's own 6 s timer can run late. A pass never waits it out.
+        XCTAssertTrue(marker.waitForExistence(timeout: 90), "CONTROL: the action never reported")
         // "sample a11y scroll actions elements <n>, found <bool>, names <a|b>, ran <bool>"
         let label = marker.label
         print("UI-NOTE kosmos#8221 slice 13 \(text)\(fixOff ? ", fix off" : ""): \(label)")
