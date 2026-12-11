@@ -5252,8 +5252,13 @@ function hasUnclosedParen(row) {
    through the agent phrase.
    📌 History, corrections, and the measurements behind every number above:
    `.claude/plans/panefixtures-1889.md`. */
+/* kosmos#10775: the same matches as `^\s*✻\s*Waiting\s*for\s*.*background\s*agents?.*to\s*finish(?:\s*·[^\n]*)?\s*$`,
+   read in one pass. That form let two `.*` runs compete for every agent phrase, so a row repeating it cost the square of
+   its length. Here the phrase it uses is the FIRST one with no line end inside it, or else the one whose blanks hold
+   the row's first line end (the only other the old form could reach: a later phrase lies past a line end that `.*`
+   cannot cross). Checked against the old pattern on every string of up to 8 tokens of each test alphabet. */
 const BACKGROUND_AGENT_WAIT =
-  /^\s*✻\s*Waiting\s*for(?:\s*[\n\r\u2028\u2029])?(?:(?!background\s*agents?).)*background\s*agents?.*to\s*finish(?:\s*·[^\n]*)?\s*$/u;   // kosmos#10775: \s*.* as one run, up to the FIRST agent phrase (same matches)
+  /^\s*✻\s*Waiting\s*for(?:\s*[\n\r\u2028\u2029])?(?:(?:(?!background[^\S\n\r\u2028\u2029]*agents?).)*background[^\S\n\r\u2028\u2029]*agents?|[^\n\r\u2028\u2029]*background[^\S\n\r\u2028\u2029]*[\n\r\u2028\u2029]\s*agents?).*to\s*finish(?:\s*·[^\n]*)?\s*$/u;
 
 /* #1889. How far above the COMPOSER ROW the wait line may sit and still be the
    live status line rather than a quotation.
@@ -12470,6 +12475,7 @@ function channelCardFor(name, runner) {
 
 module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, olderCodeFields /* kosmos#10375 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
+  BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
