@@ -273,3 +273,21 @@ test('kosmos#10699: a --check with several files copies none and answers no list
   assert.equal(storedCount(), copies, 'a check copied a file');
   assert.equal(r.json.attachedAll, undefined, r.text);
 }));
+
+test('kosmos#10699 review 1: two identical two-file posts at once leave exactly two copies, and only an answer whose post holds its own copies lists them', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'pair-a.txt'), 'pair a');
+  const b = write(path.join(FILES, 'pair-b.txt'), 'pair b');
+  const copies = storedCount();
+  const send = () => post({ project: 'room-9242', text: 'pair at once', files: [a, b] });
+  const [x, y] = await Promise.all([send(), send()]);
+  assert.ok(x.json.delivery && x.json.delivery.id && y.json.delivery && y.json.delivery.id, x.text + ' / ' + y.text);
+  assert.equal(x.json.delivery.id, y.json.delivery.id, 'the two were not folded into one post');
+  assert.equal(storedCount(), copies + 2, 'copies no post carries were left, or the post\'s own were taken back');
+  const row = roomRows('room-9242').find((r) => r.id === x.json.delivery.id);
+  for (const att of row.attachments) {
+    const dl = await fetch(base + '/api/attachment/' + att.id, { headers: { 'x-kosmos-board-token': TOK } });
+    assert.equal(dl.status, 200, 'a file the post points at was taken back: ' + att.name);
+  }
+  const listed = [x, y].filter((r) => Array.isArray(r.json.attachedAll));
+  assert.equal(listed.length, 1, 'both answers (or neither) said all the files went: ' + x.text + ' / ' + y.text);
+}));

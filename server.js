@@ -24317,25 +24317,29 @@ const server = http.createServer(async (req, res) => {
            - posted and recorded with this copy: kept.
            Kept too, on purpose: a post that reached members but could not be recorded (no row): they were told this copy's
            path, so taking it back would break their download. */
+        let carried = null;   // kosmos#10699: the ids of these copies the post's row carries; null: no row was read
         if (postFiles) {
-          let carries = null;   // true: the post's row carries this copy; false: it carries another or none; null: no row
           if (delivery && delivery.id) {
             try {
               const row = (messages.record().rows || []).find((r) => r && r.kind === 'post' && r.id === delivery.id);
               if (row) {
                 const f = Array.isArray(row.attachments) && row.attachments.length ? row.attachments : (row.attachment ? [row.attachment] : []);
-                carries = postFiles.every((p) => f.some((x) => x && x.id === p.id));
+                carried = new Set(postFiles.filter((p) => f.some((x) => x && x.id === p.id)).map((p) => p.id));
               }
-            } catch { carries = null; }
+            } catch { carried = null; }
           }
-          if (!(delivery && delivery.id) || delivery.duplicate === true || carries === false) for (const rec of postFiles) require('./engine/replyfile').discard(rec);
+          /* kosmos#10699: each copy on its own. With no post, or a duplicate, none is carried; with a row, only the copies
+             it does not carry are taken back, so a download the post points at never breaks. */
+          const none = !(delivery && delivery.id) || delivery.duplicate === true;
+          for (const rec of postFiles) if (none || (carried && !carried.has(rec.id))) require('./engine/replyfile').discard(rec);
         }
         /* #2623: the phone seam (engine/notify.js) was deleted. A post that
            reached the room is delivered on the board as before; it no longer
            POSTs anything off the Mac. */
         /* kosmos#10699: every name the post's row carries, so a command that sent several can tell this board took them
            all (an older one sends no such list). */
-        const postNames = postFiles && postFiles.length && delivery && delivery.id && delivery.duplicate !== true ? postFiles.map((r) => r.name) : null;
+        const postNames = postFiles && postFiles.length && delivery && delivery.id && delivery.duplicate !== true
+          && carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : null;
         sendJson(res, 200, postNames ? { delivery, attachedAll: postNames } : { delivery });
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like
         // the attribution below). A reply to the PERSON's own post, or (kosmos#8699) a post that names them by @-name or
