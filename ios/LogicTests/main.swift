@@ -2170,6 +2170,11 @@ do {
     check(Board.markedName(of: "") == "photo marked.jpg", "an empty name still gets one")
     check(Board.isMarkedName(Board.markedName(of: "IMG_2.jpg")) && !Board.isMarkedName("IMG_2.jpg"),
           "a marked copy is known by its name, so it is not offered for marking again")
+    check(Board.markedName(of: "IMG_2.jpg", taken: ["IMG_2 marked.jpg"]) == "IMG_2 marked 2.jpg"
+          && Board.markedName(of: "IMG_2.jpg", taken: ["IMG_2 marked.jpg", "IMG_2 marked 2.jpg"]) == "IMG_2 marked 3.jpg",
+          "a second marked copy of one picture is numbered")
+    check(Board.isMarkedName("IMG_2 marked 2.jpg") && !Board.isMarkedName("marked.jpg") && !Board.isMarkedName("IMG_2 marked 2.png"),
+          "a numbered marked copy is known too")
     check(Board.markedCaption(original: "IMG_2.jpg") == "Marked to show the part the question is about; the unmarked photo is IMG_2.jpg.",
           "the caption names the unmarked photo")
     check(Board.markedCaption(original: String(repeating: "n", count: 400)).unicodeScalars.count == Board.captionMax,

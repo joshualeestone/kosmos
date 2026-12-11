@@ -2903,7 +2903,7 @@ struct ChatView: View {
     private func addMarked(_ data: Data, original: String) async {
         let epoch = client.chatEpoch
         client.attachLine[agent.session] = nil
-        let name = Board.markedName(of: original)
+        let name = Board.markedName(of: original, taken: (client.attached[agent.session] ?? []).map(\.name))
         await client.attach(.photo(load: { (name, data) }), epoch: epoch, to: agent,
                             caption: Board.markedCaption(original: original))
     }

@@ -2780,13 +2780,25 @@ enum Board {
     }
     // kosmos#10471: the name of a waiting picture's marked copy, "<stem> marked.jpg" (it is always a JPEG), so it sorts
     // beside its original and says what it is.
-    static func markedName(of name: String) -> String {
+    // A second marked copy of the same picture waiting beside the first is numbered ("<stem> marked 2.jpg"), so the
+    // chips, the announcement and the agent's note can tell them apart.
+    static func markedName(of name: String, taken: [String] = []) -> String {
         let dot = name.lastIndex(of: ".").flatMap { $0 == name.startIndex ? nil : $0 }
         let stem = dot.map { String(name[..<$0]) } ?? name
-        return (stem.trimmingCharacters(in: .whitespaces).isEmpty ? "photo" : stem) + " marked.jpg"
+        let base = (stem.trimmingCharacters(in: .whitespaces).isEmpty ? "photo" : stem) + " marked"
+        let used = Set(taken)
+        if !used.contains(base + ".jpg") { return base + ".jpg" }
+        var n = 2
+        while used.contains("\(base) \(n).jpg") { n += 1 }
+        return "\(base) \(n).jpg"
     }
     // kosmos#10471: a marked copy is not offered for marking again (its caption would call it the unmarked photo).
-    static func isMarkedName(_ name: String) -> Bool { name.hasSuffix(" marked.jpg") }
+    static func isMarkedName(_ name: String) -> Bool {
+        guard name.hasSuffix(".jpg") else { return false }
+        let words = name.dropLast(4).split(separator: " ")
+        if words.last == "marked" { return words.count > 1 }
+        return words.count > 2 && words[words.count - 2] == "marked" && Int(words[words.count - 1]) != nil
+    }
     // kosmos#10471: the caption a marked copy carries, which reaches the agent with the file (kosmos#10470): what it is,
     // and which file is the unmarked one. Kept within the Mac's limit as any caption is.
     static func markedCaption(original: String) -> String {

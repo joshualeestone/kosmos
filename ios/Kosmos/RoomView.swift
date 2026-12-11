@@ -2202,7 +2202,7 @@ struct RoomView: View {
     private func addMarked(_ data: Data, original: String) async {
         let epoch = client.chatEpoch
         client.attachLine[attachKey] = nil
-        let name = Board.markedName(of: original)
+        let name = Board.markedName(of: original, taken: (client.attached[attachKey] ?? []).map(\.name))
         _ = await store.attach(.photo(load: { (name, data) }), epoch: epoch, to: project.id,
                                caption: Board.markedCaption(original: original))
     }

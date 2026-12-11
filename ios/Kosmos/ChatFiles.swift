@@ -316,6 +316,7 @@ struct MarkPhotoView: View {
     @State private var drawing = PKDrawing()
     // The size the canvas was laid out at, which the marks are scaled from.
     @State private var canvas: CGSize = .zero
+    @State private var failed = false
 
     var body: some View {
         NavigationView {
@@ -351,14 +352,20 @@ struct MarkPhotoView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Attach") {
-                        if let data = Self.markedJPEG(image, drawing: drawing, canvas: canvas) { attach(data) }
+                        if let data = Self.markedJPEG(image, drawing: drawing, canvas: canvas) { attach(data) } else { failed = true }
                     }
                     .disabled(drawing.strokes.isEmpty)
                     .accessibilityIdentifier("mark-photo-attach")
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Clear") { drawing = PKDrawing() }
-                        .disabled(drawing.strokes.isEmpty)
+                    HStack {
+                        Button("Clear") { drawing = PKDrawing(); failed = false }
+                            .disabled(drawing.strokes.isEmpty)
+                        if failed {
+                            Text("The marked copy could not be made. Try again.")
+                                .font(.footnote).foregroundColor(Palette.secondary)
+                        }
+                    }
                 }
             }
         }

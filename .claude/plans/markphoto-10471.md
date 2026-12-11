@@ -40,6 +40,12 @@ device check (needs-device once merged).
 - A rotation scales the marks with the picture (drawing.transformed); the canvas is never inset.
 - Left: the marked copy is drawn on the main thread at Attach (a picture of at most 1600 px; a short pause).
 
+## Review 2 (sonnet)
+- A second marked copy of the same picture is numbered ("IMG_2 marked 2.jpg"), and is known as marked too.
+- Attach says so when the copy cannot be made, rather than doing nothing.
+- Hidden with VoiceOver on, decided: the pen needs a drawn stroke, and the caption field is the way to say the
+  same in words. Switch Control still sees it (not measured whether it can draw a stroke; Cancel always works).
+
 ## Tests
 - LogicTests (run.sh): markedName and markedCaption (stem kept, extension replaced by .jpg, a name with no extension,
   the caption kept under the Mac's limit with a long original name).

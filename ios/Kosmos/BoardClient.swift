@@ -1200,9 +1200,9 @@ final class BoardClient: ObservableObject {
     // Shared with a project's room (kosmos#7093, RoomStore.attach): `key` is where the files wait (an agent's name, or
     // Board.roomAttachKey), `request` the upload for the Mac's address, the file's name and type.
     // kosmos#8045: answers with the waiting file's id, so a tile can take back the file its own tap made.
-    @discardableResult
     // kosmos#10471: `caption` is put on the file as it lands on the composer, before anything else waits, so a Send in
     // the moment after cannot carry it without one.
+    @discardableResult
     func attach(_ pick: Pick, epoch: Int, key session: String, sample: Bool, caption: String = "",
                 request: (URL, String, String) -> URLRequest?) async -> String? {
         guard epoch == chatEpoch else { return nil }
