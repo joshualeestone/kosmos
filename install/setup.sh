@@ -2364,9 +2364,15 @@ _kt() {
 # (kosmos#10819 measured it on tmux 3.5a and 3.7c): "=$1" is refused outright ("no such session"), which is why
 # this read was always empty and the kill below it never ran, and the bare name falls back to a prefix match. No
 # mark and an error both read as "not ours": a session is left alone unless the read says it is ours.
+# The session's id and its mark in ONE read, so the stop that follows (by that id, which tmux never reuses) lands on
+# the very session whose mark was read. Measured on 3.5a: a missing "=name:" answers rc 0 and an empty line, never
+# a prefix neighbour; an unmarked session answers its id and nothing after it.
 _kt_owned() {
-  _kt_o="$(_kt show-options -t "=$1:" -v @kosmos_agent 2>/dev/null)" || return 1
-  [ "$_kt_o" = "$1" ]
+  _kt_sid=""
+  _kt_o="$(_kt display-message -p -t "=$1:" '#{session_id} #{@kosmos_agent}' 2>/dev/null)" || return 1
+  case "${_kt_o%% *}" in '$'|'$'*[!0-9]*) return 1 ;; '$'*) ;; *) return 1 ;; esac
+  [ "${_kt_o#* }" = "$1" ] || return 1
+  _kt_sid="${_kt_o%% *}"
 }
 
 uninstall() {
@@ -2374,7 +2380,7 @@ uninstall() {
   # kosmos#10841: which sessions this run may stop, and which one it runs in, decided BEFORE anything is removed.
   # ⚠️ IN A SANDBOX NOTHING IS STOPPED, gated as the launchctl calls are: a sandbox redirects files, but tmux has no
   # sandbox, and a session sharing a name with a sandbox agent may be a real one. Only a named private socket lifts it.
-  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_hit=""; _kt_self_owned=no; _kt_copy=""; _kt_copy_kept=no; _kt_stopped=0; _kt_left=""; _kt_other=""; _kt_self_id=""
+  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_hit=""; _kt_self_owned=no; _kt_copy=""; _kt_copy_kept=no; _kt_stopped=0; _kt_left=""; _kt_other=""; _kt_self_id=""; _kt_sid=""
   if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
     _kt_bin="$KOSMOS_HOME/tmux/bin/tmux"
     # ⚠️ AND ONLY FOR THE DEFAULT INSTALL. The mark is only the agent's name, and every install on this account shares
@@ -2479,9 +2485,8 @@ uninstall() {
         # A hang-up, Ctrl-C or TERM before the last stop ends the run through that EXIT trap, as the install does.
         trap 'exit 1' HUP INT TERM
         _kt_self_owned=yes
-        # Stopped last by its id, which a rename or a new session taking the name cannot move.
-        _kt_self_id="$(_kt display-message -p -t "=$_kt_self:" '#{session_id}' 2>/dev/null)" || _kt_self_id=""
-        case "$_kt_self_id" in '$'[0-9]*) ;; *) _kt_self_id="=$_kt_self" ;; esac
+        # Stopped last by the id its ownership was read with, which a rename or a new session taking the name cannot move.
+        _kt_self_id="$_kt_sid"
       fi
     fi
   fi
@@ -3060,11 +3065,12 @@ BOARDEOF
     # leftover plist.
     # kosmos#10841: the read is "=$_name:" (_kt_owned), and a session by that name WITHOUT the mark is left and
     # named at the end. This run's own session is stopped last, below.
-    if [ "$_kt_kill" = yes ] && [ "$_name" != "$_kt_self" ]; then
+    # This run's own session is skipped only when it is an agent (it is stopped last); unmarked, it is named as left.
+    if [ "$_kt_kill" = yes ] && { [ "$_name" != "$_kt_self" ] || [ "$_kt_self_owned" != yes ]; }; then
       if _kt_owned "$_name"; then
         info "stopping $_name (a session marked as a Kosmos agent, with a background job)"
         # A failed stop of a session that is gone anyway (it ended between the read and the stop) is not "left".
-        if _kt kill-session -t "=$_name" 2>/dev/null || ! _kt has-session -t "=$_name" 2>/dev/null; then
+        if _kt kill-session -t "$_kt_sid" 2>/dev/null || ! _kt has-session -t "$_kt_sid" 2>/dev/null; then
           _kt_stopped=$((_kt_stopped + 1))
         else
           _kt_left="$_kt_left$_name
@@ -3113,7 +3119,7 @@ BOARDEOF
     _slist="$(_kt list-sessions -F '#{session_name}' 2>/dev/null || true)"
     while IFS= read -r _sname; do
       [ -n "$_sname" ] || continue
-      [ "$_sname" != "$_kt_self" ] || continue
+      [ "$_sname" != "$_kt_self" ] || [ "$_kt_self_owned" != yes ] || continue
       # Already tried by the job loop above and left: not tried again, so it is never both "stopped" and "left".
       # And one whose job belongs to another install is that install's to stop.
       case "
@@ -3122,7 +3128,7 @@ $_sname
 "*) continue ;; esac
       if _kt_owned "$_sname"; then
         info "stopping $_sname (a session marked as a Kosmos agent, with no background job)"
-        if _kt kill-session -t "=$_sname" 2>/dev/null || ! _kt has-session -t "=$_sname" 2>/dev/null; then
+        if _kt kill-session -t "$_kt_sid" 2>/dev/null || ! _kt has-session -t "$_kt_sid" 2>/dev/null; then
           _agents_stopped=yes
           _kt_stopped=$((_kt_stopped + 1))
         else

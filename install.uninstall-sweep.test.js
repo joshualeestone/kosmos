@@ -22,7 +22,7 @@ function helpers(sb) {
   const to = SH.indexOf('\nuninstall() {', from);
   assert.ok(from > -1 && to > from, 'the _kt helpers moved; re-anchor this test');
   return SH.slice(from, to) + '\n_kt_bin=' + JSON.stringify(path.join(sb, 'tmux', 'bin', 'tmux'))
-    + '\n_kt_kill=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\n_kt_other=""\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
+    + '\n_kt_kill=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\n_kt_other=""\n_kt_sid=""\n_kt_self_owned=no\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
 }
 
 test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop', () => {
@@ -37,9 +37,9 @@ test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop'
   /* kosmos#10841: ownership is _kt_owned, which reads "=name:" (the exact form show-options accepts) and needs the
      session to name ITSELF; install.uninstall-stopagents-10841.test.js runs it on a real tmux. */
   assert.match(tail, /if _kt_owned "\$_sname"; then/, 'the sweep kills without proving ownership');
-  assert.match(SH, /_kt_o="\$\(_kt show-options -t "=\$1:" -v @kosmos_agent 2>\/dev\/null\)" \|\| return 1\n  \[ "\$_kt_o" = "\$1" \]/,
+  assert.match(SH, /_kt_o="\$\(_kt display-message -p -t "=\$1:" '#\{session_id\} #\{@kosmos_agent\}' 2>\/dev\/null\)" \|\| return 1\n[^\n]*\n  \[ "\$\{_kt_o#\* \}" = "\$1" \] \|\| return 1/,
     'the ownership read is not the exact "=name:" form, or does not require the session to name itself');
-  assert.match(tail, /kill-session -t "=\$_sname"/, 'the sweep kill is not exact-match anchored');
+  assert.match(tail, /kill-session -t "\$_kt_sid"/, 'the sweep does not stop the session whose mark it read, by its id');
   assert.doesNotMatch(tail, /kill-server/, 'the sweep must never kill the server; it is not ours on a shared machine');
 });
 
@@ -100,7 +100,7 @@ test('the sweep flag reaches the shell that reads it, proven with a session to s
   fs.writeFileSync(stub, ['#!/bin/sh',
     'case "$1" in',
     '  list-sessions) echo aa ;;',
-    '  show-options) echo aa ;;',
+    '  display-message) echo \'$1 aa\' ;;',
     '  kill-session) : ;;',
     'esac', ''].join('\n'));
   fs.chmodSync(stub, 0o755);
