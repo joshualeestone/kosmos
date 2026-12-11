@@ -22,6 +22,10 @@ wants to change the rest. Nothing the agent gets today is lost.
   what its job is. Rejected: requiring the box, since the Role field is already the required "say what it does".
 - **The roles route says `own.job: true`**, so a client on an older board (which would silently drop `job`) can tell.
   The web form needs no check: the board serves it.
+- **Opening the full editor without changing it still sends the job.** Instructions a person edited skip the
+  messaging block the engine adds to an untouched template (create.js `wantInstructions === undefined`), so sending
+  the unchanged composed text as `instructions` would lose it. Only an edit sends `instructions`, as the editor always
+  did.
 - **The full editor is one way.** Once opened, the full text is what travels; there is no "back to the short box"
   that would throw away edits made in it.
 

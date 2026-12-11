@@ -3173,7 +3173,8 @@ test('kosmos#10833: a job is refused, before anything is made, off own, beside i
     assert.equal(r.outcome, create.OUTCOME.REFUSED, JSON.stringify(Object.keys(opts)));
     assert.match(r.because, why);
     assert.ok(!fs.existsSync(create.workerDir('own-job-no')), 'refused after writing');
-  }  const atBound = create.createAgent({ ...BINS, name: 'own-job-max', role: 'own', label: 'B', job: 'y'.repeat(32 * 1024) });
+  }
+  const atBound = create.createAgent({ ...BINS, name: 'own-job-max', role: 'own', label: 'B', job: 'y'.repeat(32 * 1024) });
   assert.equal(atBound.outcome, create.OUTCOME.CREATED, 'a job exactly at the bound was refused: ' + atBound.because);
 });
 
@@ -3186,7 +3187,7 @@ test('kosmos#10833: the web form\'s ownWithJob writes the same text as the engin
     assert.equal(webWithJob(roles.instructionsFor('own', 'Ada'), words), roles.withJob(roles.instructionsFor('own', 'Ada'), words));
   }
   assert.equal(webWithJob('No headings here.\n', 'w'), roles.withJob('No headings here.\n', 'w'));
-  assert.match(page, /if \(ownShort\(\)\) \{[\s\S]{0,400}?if \(job\) b\.job = job;\s*\} else if \(INSTR_DIRTY/, 'the short box does not send job, or sends instructions too');
+  assert.match(page, /if \(ownShort\(\)\) \{[\s\S]{0,400}?if \(job\) b\.job = job;\s*\} else if \(PICKED === 'own' && job && instr === ownWithJob\(instrTemplate\(\), job\)\) \{[\s\S]{0,400}?b\.job = job;\s*\} else if \(INSTR_DIRTY/, 'the short box does not send job, or sends instructions too');
   assert.match(page, /id="create-job-full">See the full instructions</, 'the link to the full instructions is gone');
 });
 
