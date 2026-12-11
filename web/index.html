@@ -57201,6 +57201,8 @@ async function refreshYou(onlyIfChanged) {
   /* Review 5: the newest check wins; an older check's answer (sent before a save or remove) is dropped. Counted on the
      function itself, a hoisted declaration, because a `let` here would not have run yet at the page's first call. */
   const check = refreshYou.checks = (refreshYou.checks || 0) + 1;
+  /* Review 6: a call that must paint (a save, a remove, the page's first) passes that on if a newer call drops it. */
+  if (!onlyIfChanged) refreshYou.mustPaint = true;
   try {
     const r = await fetch('/api/you/avatar', { method: 'HEAD', cache: 'no-store' });
     if (check !== refreshYou.checks) return;   // a newer check is under way, and its answer is the one that counts
@@ -57210,7 +57212,7 @@ async function refreshYou(onlyIfChanged) {
   } catch { /* keep the last honest answer */ }
   const changed = !(had === null || had === YOU_PIC + '/' + YOU_PIC_V);   // a failed ask changes nothing
   /* Review 4: paint at once (from the route while no copy is in hand), never behind the download. */
-  if (!onlyIfChanged || changed) paintYou();
+  if (!onlyIfChanged || changed || refreshYou.mustPaint) { refreshYou.mustPaint = false; paintYou(); }
   if (had !== null && await keepYouPic()) paintYou();   // review 5: no download while the board does not answer   // kosmos#10842: then once more from the kept copy every row draws from
 }
 /* kosmos#10842: a picture changed in another window or on another computer shows here within a minute, and at once
