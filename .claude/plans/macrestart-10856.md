@@ -20,10 +20,15 @@ Angel measured on current main, in a real page: with What's New open, updateNoth
 - NIT (a menu under What's New not checked): restartHoldWhy asks updateShowsOver('whatsnew'); tested.
 - NIT (PBP, PBF and plusOrgLeave clear busy without a finally): left; their helpers swallow every error today, and a stuck flag means the two-hour question, not a lost update.
 
+## Review 2 (Sonnet): no BLOCKER, converged
+- Taken: an expired Meta sign-in code stays drawn until Get a new code, so it would have held the window two hours. The Meta panel now marks its code `data-expired` while expired (no visible change), and updateShowsLoss skips a `.devcode` inside it. The xAI path clears its code, and the GitHub and Claude paths draw none when failed.
+- Taken: real-function tests for words typed under What's New ('other'), and for every other cover in tipModalOpen beside What's New.
+- Confirmed by the reviewer: `#pb-code` hides after "I saved my recovery code"; every busy flag clears; `besides` is passed in exactly one place.
+
 ## Weakest premise
-That a sign-in code or a running action clears by itself in a reasonable time, so its hold does not become the all-day hold review 1 found. A sign-in poll ends; a busy flag is cleared on every path (the three without a finally rely on helpers that do not throw).
+That a sign-in code or a running action clears by itself in a reasonable time, so its hold does not become the all-day hold review 1 found. A live sign-in code ends or turns expired (marked); a busy flag is cleared on every path (the three without a finally rely on helpers that do not throw).
 
 ## Tests
 - `web.macrestart-10856.test.js` (5 tests): nothing on screen gives true; each page-shows hold and each open-over hold gives 'hold', with controls; What's New answers 'whatsnew' only with nothing under it; a throwing check gives 'unknown'.
 - `web.calmreload-4347.test.js`, `web.reload-toast.test.js`, `native-app.whatsnew-hold-9901.test.js`, `web.connectrestart-10116.test.js`: the lifted helpers get a "nothing on screen" stand-in for the two new checks, since each tests updateNothingToLose or restartHold alone.
-- Wider set (12 files) 145 of 145. Mutants: 7, then 5 for the #9901 fix (one puts the original bug back), then 6 after review 1 (one puts the blocker back), all killed.
+- Wider set (12 files) 148 of 148. Mutants: 7, then 5 for the #9901 fix (one puts the original bug back), then 6 after review 1 (one puts the blocker back), then 1 for the expired code, all killed. Meta sign-in page tests 29 of 29.
