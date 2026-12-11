@@ -140,6 +140,22 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   fs.writeFileSync(path.join(app, 'settings.json'), '{"on":true}');
   assert.equal(run(), path.join(app, '2.1.341', 'claude'), 'the hold was on and the held copy was not started');
   assert.equal(held.read('ann', { root: app }).copy, 'held');
+  // RED TEST (measured, run 48813995651): the held start also gets Kosmos's own settings file keeping the updater off,
+  // because the environment setting alone loses to a settings file that turns it on.
+  const args = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s|" ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(args, '--settings|' + path.join(app, held.NO_UPDATE) + '|', 'a held start is not given the no-update settings file');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(app, held.NO_UPDATE), 'utf8')), { env: { DISABLE_AUTOUPDATER: '1' } });
+  // ...and it comes after the other settings files on both claude launch lines (the last --settings was measured to win).
+  const launches = SUP.split('\n').filter((l) => /^ {6}launch_pane \$\{COMPAT_PREFIX[^\n]*"\$CLAUDE" \$\{MCP_ARGS/.test(l));
+  assert.equal(launches.length, 2, 'CONTROL: the two claude launch lines were not found');
+  for (const l of launches) assert.ok(l.indexOf('${HELD_ARGS[@]+') > l.indexOf('${PERM_ARGS[@]+') && l.indexOf('${HELD_ARGS[@]+') > l.indexOf('${CHAT_ARGS[@]+'), 'the held settings are not last: ' + l);
+  // A held copy whose settings file cannot be written is not started: the person's own copy, said on the board.
+  fs.rmSync(path.join(app, held.NO_UPDATE));
+  fs.mkdirSync(path.join(app, held.NO_UPDATE));   // a folder in its place: the write fails
+  assert.equal(run(), OWN, 'a held copy started without its no-update settings');
+  assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS);
+  fs.rmdirSync(path.join(app, held.NO_UPDATE));
   // A missing engine file never stops the start: the person's own copy, as before.
   const noEng = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, path.join(SANDBOX, 'no-engine'), process.execPath],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });

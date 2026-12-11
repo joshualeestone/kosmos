@@ -2105,9 +2105,18 @@ if [ -z "$adopt" ]; then
     # kosmos#10781: Kosmos's held copy of Claude Code, when this board holds one (engine/heldclaude.js picks, at every
     # start, and records which copy and why). It prints nothing when it cannot answer, and the person's own copy (the
     # job's path) starts as before: the hold never stops an agent from starting.
+    # A held copy also gets its own settings file, last on the command line: measured, the environment setting alone
+    # loses to a settings file that turns the updater on (the person's or the project's). No file, no held copy.
+    HELD_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
       _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" 2>/dev/null || true)"
-      case "$_held" in "BIN /"*) CLAUDE="${_held#BIN }" ;; esac
+      _held_bin="${_held%%$'\n'*}"; _held_set=""
+      case "$_held" in *$'\n'"SETTINGS /"*) _held_set="${_held#*$'\n'SETTINGS }"; _held_set="${_held_set%%$'\n'*}" ;; esac
+      case "$_held_bin" in
+        "BIN /"*"/claude-held/"*) if [ -n "$_held_set" ] && [ -f "$_held_set" ]; then CLAUDE="${_held_bin#BIN }"; HELD_ARGS=(--settings "$_held_set"); else _held=""; fi ;;
+        "BIN /"*) CLAUDE="${_held_bin#BIN }" ;;
+      esac
+      unset _held_bin _held_set
     fi
     # Review 2: no answer (node failed, or the engine has no heldclaude.js) means the person's own copy starts, so a record
     # left from an earlier start would say otherwise. It goes; the board then says "not recorded" while the hold is on.
@@ -2117,9 +2126,9 @@ if [ -z "$adopt" ]; then
     esac
     unset _held
     if [ -n "$MODEL" ]; then
-      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
+      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} ${HELD_ARGS[@]+"${HELD_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
     else
-      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions || exit 1
+      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} ${HELD_ARGS[@]+"${HELD_ARGS[@]}"} --dangerously-skip-permissions || exit 1
     fi
   fi
 fi
