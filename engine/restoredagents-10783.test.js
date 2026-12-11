@@ -1,0 +1,106 @@
+'use strict';
+/* kosmos#10783: a restored Kosmos lists its agents as stopped and starts one only on the person's press, after what came
+   with the backup and runs then was shown. The listing itself is restoreworld's (restoreworld-5536.test.js). */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-restoredagents-'));
+for (const [k, d] of [['DATA', 'data'], ['WORKERS', 'workers'], ['PROJECTS', 'projects'], ['LAUNCH', 'launch']]) {
+  fs.mkdirSync(path.join(ROOT, d)); process.env['AGENT_WORKFORCE_' + k] = path.join(ROOT, d);
+}
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+const worlds = require('./worlds');
+const rw = require('./restoreworld');
+const ra = require('./restoredagents');
+test.after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
+
+const row = (name, more) => ({ folder: name, label: name, from: 'workers', name, dir: '/x/' + name, brief: 'CLAUDE.md', runs: [], because: null, ...more });
+function restored(listing) {
+  const base = fs.mkdtempSync(path.join(ROOT, 'base-'));
+  const world = { id: 'copy' };
+  const dir = worlds.worldBaseDir(base, world);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, rw.RESTORED_MARK), '{}');
+  const calls = { listed: 0, connected: [] };
+  const deps = { here: () => ({ base, world }), known: () => false, workerDir: (n) => '/w/' + n,
+    listing: async () => { calls.listed++; return typeof listing === 'function' ? listing(calls.listed) : { shared: [], more: false, ...listing }; },
+    connectable: async () => ({ ok: true }),
+    connect: (dir2, o) => { calls.connected.push([dir2, o]); return { ok: true, name: o.name, displayName: 'Ada', started: true }; } };
+  return { deps, calls, base, dir };
+}
+
+test('#10783: an ordinary Kosmos, and the first one, answer "not restored" and read nothing', async () => {
+  const r = restored({ agents: [row('ada')] });
+  fs.rmSync(path.join(r.dir, rw.RESTORED_MARK));
+  assert.deepEqual(await ra.list(r.deps), { restored: false });
+  assert.deepEqual(await ra.list({ ...r.deps, here: () => null }), { restored: false });
+  assert.equal(r.calls.listed, 0);
+  assert.equal((await ra.start('ada', {}, r.deps)).ok, false);
+});
+
+test('#10783: a raw folder name or path never leaves the engine; one that cannot start says why and has no key', async () => {
+  const r = restored({ agents: [row('ada'), row(null, { folder: 'x<b>‮', label: 'x<b>', name: null, because: 'its folder name cannot be used to start it here' })] });
+  const out = await ra.list(r.deps);
+  assert.deepEqual(out.agents.map((a) => [a.key, a.label, a.because]), [['ada', 'ada', null], [null, 'x<b>', 'its folder name cannot be used to start it here']]);
+  assert.doesNotMatch(JSON.stringify(out), /"folder"|"dir"|\/x\/|‮/);
+});
+
+test('#10783: an agent this Kosmos has a record of already is left out', async () => {
+  const r = restored({ agents: [row('ada'), row('bea')] });
+  assert.deepEqual((await ra.list({ ...r.deps, known: (n) => n === 'ada' })).agents.map((a) => a.key), ['bea']);
+  const store = require('./store');
+  store.writeProfile('ada', { displayName: 'Ada' });
+  const { known, ...real } = r.deps;
+  assert.deepEqual((await ra.list(real)).agents.map((a) => a.key), ['bea'], 'the real check does not see the record');
+});
+
+test('#10783: a cut list starts nothing, and says so once', async () => {
+  const r = restored({ agents: [row('ada')], more: true });
+  const out = await ra.list(r.deps);
+  assert.equal(out.because, ra.MORE);
+  assert.equal(out.agents[0].key, null);
+  const s = await ra.start('ada', { accepted: ra.sign(row('ada'), []) }, r.deps);
+  assert.deepEqual([s.ok, s.because, r.calls.connected.length], [false, ra.MORE, 0]);
+});
+
+test('#10783: a list that failed is never an empty one', async () => {
+  const r = restored({ agents: [], more: true, because: 'it could not be listed' });
+  assert.deepEqual(await ra.list(r.deps), { restored: true, agents: [], shared: [], more: true, because: 'it could not be listed' });
+});
+
+test('#10783: it starts only what was accepted: a hook that appeared since is shown first', async () => {
+  const hook = '.claude/settings.json can run commands';
+  const r = restored((n) => ({ agents: [row('ada', { runs: n > 1 ? [hook] : [] })], shared: [], more: false }));
+  const first = (await ra.list(r.deps)).agents[0];
+  const out = await ra.start('ada', { accepted: first.sign }, r.deps);
+  assert.deepEqual([out.ok, out.changed, r.calls.connected.length], [false, true, 0]);
+  const second = (await ra.list(r.deps)).agents[0];
+  assert.deepEqual(second.runs, [hook]);
+  assert.equal((await ra.start('ada', { accepted: second.sign }, r.deps)).ok, true);
+  assert.equal((await ra.start('ada', {}, r.deps)).ok, false, 'a start with nothing accepted went through');
+  // What every agent reads is part of what is accepted.
+  assert.notEqual(ra.sign(first, []), ra.sign(first, [{ label: 'notes', runs: ['is a git repository'] }]));
+});
+
+test('#10783: an instructions file several providers read asks which; one that is Claude\'s alone does not', async () => {
+  const r = restored({ agents: [row('ada'), row('cy', { brief: 'AGENTS.md' })] });
+  const [ada, cy] = (await ra.list(r.deps)).agents;
+  assert.deepEqual(ada.providers.map((p) => p.id), ['anthropic']);
+  assert.ok(cy.providers.length > 1 && cy.providers.some((p) => p.id === 'openai') && !cy.providers.some((p) => p.id === 'anthropic'));
+  assert.match((await ra.start('cy', { accepted: cy.sign }, r.deps)).because, /Choose/);
+  assert.equal((await ra.start('cy', { accepted: cy.sign, provider: 'anthropic' }, r.deps)).ok, false, 'a provider that cannot read its instructions was taken');
+  assert.equal((await ra.start('cy', { accepted: cy.sign, provider: 'openai' }, r.deps)).ok, true);
+  assert.deepEqual(r.calls.connected, [['/w/cy', { name: 'cy', provider: 'openai', projects: [] }]]);
+});
+
+test('#10783: with no working sign-in nothing is written, and two presses start it once', async () => {
+  const r = restored({ agents: [row('ada')] });
+  const { sign } = (await ra.list(r.deps)).agents[0];
+  const dead = await ra.start('ada', { accepted: sign }, { ...r.deps, connectable: async () => ({ ok: false, because: 'sign in first' }) });
+  assert.deepEqual([dead.ok, dead.signin, dead.because, r.calls.connected.length], [false, true, 'sign in first', 0]);
+  const both = await Promise.all([ra.start('ada', { accepted: sign }, r.deps), ra.start('ada', { accepted: sign }, r.deps)]);
+  assert.deepEqual([both.filter((x) => x.ok).length, r.calls.connected.length], [1, 1]);
+});

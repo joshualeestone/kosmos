@@ -6894,7 +6894,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/antigravity/signin', 'POST /api/antigravity/signin/switch', 'POST /api/antigravity/win32signin', 'POST /api/muse/signin',
   'POST /api/muse/signin/retry', 'POST /api/github/start', 'POST /api/github-device/start', 'POST /api/vercel/start',
   // Making an agent, including by copying one in with another Kosmos (which starts it at once).
-  'POST /api/agents', 'POST /api/team', 'POST /api/connect-agent', 'POST /api/worlds', 'POST /api/worlds/import',
+  'POST /api/agents', 'POST /api/team', 'POST /api/connect-agent', 'POST /api/restored-agents/start', 'POST /api/worlds', 'POST /api/worlds/import',
   // Writing an agent's launchd job (it starts processes), the same class as bringing an agent back.
   'POST /api/register',
   // #6714 review 12: closing an agent's restart notice silences a warning that it will not come back, so a stale remote
@@ -20482,6 +20482,32 @@ const server = http.createServer(async (req, res) => {
    * into a path. `discover.connect` refuses anything that is not an absolute
    * path to a real directory holding instructions that say who the agent is.
    */
+  /* kosmos#10783: the agents a restore brought into this Kosmos, and starting one of them (engine/restoredagents.js). */
+  if (pathname === '/api/restored-agents' && (req.method === 'GET' || req.method === 'HEAD')) {
+    require('./engine/restoredagents').list()
+      .then((out) => sendJson(res, 200, out))
+      .catch(() => sendJson(res, 200, { restored: true, agents: [], shared: [], more: true, because: 'The restored agents could not be listed just now.' }));
+    return;
+  }
+  if (pathname === '/api/restored-agents/start' && req.method === 'POST') {
+    readBody(req)
+      .then(async (buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { ok: false, because: 'we could not read that request' }); return; }
+        let out;
+        try { out = await require('./engine/restoredagents').start(body.key, { accepted: body.accepted, provider: body.provider }); }
+        catch { out = { ok: false, because: 'It could not be started just now. Nothing was changed.' }; }
+        if (out.ok) {
+          scanCacheInvalidate();
+          try { projects.syncAgent(out.name, safeRoster()); } catch { /* it was told its rooms at birth; the next sync says it again */ }
+        }
+        sendJson(res, out.ok ? 200 : 400, out);
+      })
+      .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
+    return;
+  }
+
   if (pathname === '/api/connect-agent' && req.method === 'POST') {
     readBody(req)
       .then((buf) => {
