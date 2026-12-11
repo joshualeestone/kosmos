@@ -12463,7 +12463,9 @@ const server = http.createServer(async (req, res) => {
       defaults: require('./engine/defaults').block(),
       own: (() => {
         const o = roles.byKey('own');
-        return o ? { key: o.key, blurb: o.blurb, firstAction: o.firstAction, instructions: o.instructions } : null;
+        /* kosmos#10833: `job: true` says this board takes the job in the person's own words (create's `job`). A board
+           without it ignores the field, so a client (the iPhone) sends `job` only when it reads this. */
+        return o ? { key: o.key, blurb: o.blurb, firstAction: o.firstAction, instructions: o.instructions, job: true } : null;
       })(),
       // ⚠️ MENU roles only: `own` (menu: false) prefills the third radio's
       // editor and must not appear in the grouped list or raise any count.
@@ -12689,6 +12691,8 @@ const server = http.createServer(async (req, res) => {
           label: body.label, instructions: body.instructions, model: body.model,
           // #4557: a seeded team member's brief, layered into its role's instructions (never replacing them).
           teamInstructions: body.teamInstructions,
+          // kosmos#10833: the job in the person's own words, layered into the own template (never replacing it).
+          job: body.job,
           // Which provider it runs on (#245). Absent means Anthropic, which
           // is what every existing caller means; the engine validates and
           // refuses anything it does not know.

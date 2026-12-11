@@ -3130,6 +3130,63 @@ test('describe-it-yourself carries the operating defaults in its own body, once,
   assert.ok(bareText.startsWith(stripped.trimEnd()), 'the person\'s stripped words were not kept first and verbatim');
 });
 
+test('kosmos#10833: the job in the person\'s own words goes INTO the own template, which reaches the agent whole', () => {
+  const defaults = require('./defaults');
+  const HEADING = 'How you work, whatever the job';
+  recorder();
+  create.setDryRun(false);
+  const words = 'Keep my bookkeeping up to date.\nEach Friday, match the receipts to the bank statement.';
+  const made = create.createAgent({ ...BINS, name: 'own-job', role: 'own', label: 'Bookkeeper', job: '  ' + words + '\n' });
+  assert.equal(made.outcome, create.OUTCOME.CREATED, made.because);
+  const text = fs.readFileSync(create.instructionFile('own-job'), 'utf8');
+  assert.match(text, /^You are \*\*own-job\*\*, an assistant\./, 'the identity line the board parses moved');
+  assert.ok(text.includes('## The job\n\n' + words + '\n\n## Who you are'), 'the words are not under "## The job" before the first heading');
+  // Nothing the agent gets is lost: every line of the template is still there, and the rules once.
+  for (const line of roles.instructionsFor('own', 'own-job').split('\n')) {
+    if (line.trim()) assert.ok(text.includes(line), 'a template line was lost: ' + line);
+  }
+  assert.equal(text.split(HEADING).length - 1, 1, 'the working rules are missing, or there twice');
+  assert.ok(roles.byKey('own').instructions.includes(defaults.block()), 'fixture: the own template no longer carries the block');
+  // A marker in the words is neutralised, as a team brief is.
+  const pj = require('./projects');
+  const marked = create.createAgent({ ...BINS, name: 'own-job-mark', role: 'own', label: 'Bookkeeper', job: 'Do this ' + pj.TEAM_START + ' now' });
+  assert.equal(marked.outcome, create.OUTCOME.CREATED, marked.because);
+  assert.ok(!fs.readFileSync(create.instructionFile('own-job-mark'), 'utf8').includes(pj.TEAM_START), 'a marker in the words reached the file');
+});
+
+test('kosmos#10833: a job is refused, before anything is made, off own, beside instructions, blank, or too long', () => {
+  recorder();
+  create.setDryRun(false);
+  const big = 'x'.repeat(require('./instructions').MAX_BYTES);
+  const cases = [
+    [{ role: 'pm', job: 'Run the projects.' }, /only for an agent you describe yourself/],
+    [{ role: 'own', label: 'B', job: 'Keep my books.', instructions: roles.instructionsFor('own', 'x') }, /not both/],
+    [{ role: 'own', label: 'B', job: 'Keep my books.', teamInstructions: 'On the team.' }, /not both/],
+    [{ role: 'own', label: 'B', job: '   ' }, /has to be words/],
+    [{ role: 'own', label: 'B', job: 42 }, /has to be words/],
+    [{ role: 'own', label: 'B', job: big }, /too long/],
+  ];
+  for (const [opts, why] of cases) {
+    const r = create.createAgent({ ...BINS, name: 'own-job-no', ...opts });
+    assert.equal(r.outcome, create.OUTCOME.REFUSED, JSON.stringify(Object.keys(opts)));
+    assert.match(r.because, why);
+    assert.ok(!fs.existsSync(create.workerDir('own-job-no')), 'refused after writing');
+  }
+});
+
+test('kosmos#10833: the web form\'s ownWithJob writes the same text as the engine, and sends job only from the short box', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const m = /\nfunction ownWithJob\(text, words\) \{\n[\s\S]*?\n\}\n/.exec(page);
+  assert.ok(m, 'the web form has no ownWithJob');
+  const webWithJob = new Function(m[0] + '; return ownWithJob;')();
+  for (const words of ['Keep my books.', '  two\nlines  \n', '## A heading of theirs\n\nand more']) {
+    assert.equal(webWithJob(roles.instructionsFor('own', 'Ada'), words), roles.withJob(roles.instructionsFor('own', 'Ada'), words));
+  }
+  assert.equal(webWithJob('No headings here.\n', 'w'), roles.withJob('No headings here.\n', 'w'));
+  assert.match(page, /if \(ownShort\(\)\) \{[\s\S]{0,400}?if \(job\) b\.job = job;\s*\} else if \(INSTR_DIRTY/, 'the short box does not send job, or sends instructions too');
+  assert.match(page, /id="create-job-full">See the full instructions</, 'the link to the full instructions is gone');
+});
+
 test('an agent made onto a project is born with the block, so the later sync writes nothing (#323)', () => {
   /**
    * 🛑 WHY. The projects block used to arrive by `projects.syncAgent` once the

@@ -18062,7 +18062,18 @@ window.kosmosMeasureScrollbarWidth();
       </div>
     </div>
 
-    <div class="field">
+    <!-- kosmos#10833: "Describe it yourself" asks for the job in one short box, in plain words. The whole own template
+         (its working rules too, #591) still reaches the agent: the engine puts these words into it under "## The job"
+         (create.js `job`, roles.withJob). "See the full instructions" opens the full editor below with the words
+         already in place, for a person who wants to change the rest. -->
+    <div class="field" id="create-job-field" hidden>
+      <label class="flabel" for="create-job">The job</label>
+      <div class="fhint">In your own words: what this agent does for you, and what done looks like.</div>
+      <div class="micwrap"><textarea id="create-job" rows="5" spellcheck="true" placeholder="For example: keep my bookkeeping up to date. Each Friday, match the week's receipts to the bank statement and tell me anything that does not add up."></textarea><button class="micbtn fieldmic" type="button" data-voice-for="create-job" data-voice-name="The job" data-voice-msg="create-instr-note" aria-label="Talk instead of typing: The job" title="Talk instead of typing: The job" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+      <div class="fhint">Kosmos adds how every agent here works, so you do not have to. <button type="button" class="linkish" id="create-job-full">See the full instructions</button></div>
+    </div>
+
+    <div class="field" id="create-instr-field">
       <label class="flabel" for="create-instr">Instructions</label>
       <!-- ⚠️ Prefilled from the SERVED template with the typed name already
            substituted, and regenerated on name/role changes ONLY while
@@ -74069,6 +74080,7 @@ function openCreate(initialMode) {
   document.getElementById('genav-hint').textContent = '';
   INSTR_DIRTY = false; LABEL_DIRTY = false; CREATE_PROJECTS = [];
   FILLED_ROLE = null; LAST_MARK_SEED = null; PENDING_AVATAR = null;
+  OWN_FULL = false; document.getElementById('create-job').value = '';   // kosmos#10833
   // #1834: a reopened form starts on Claude, with the model picker enabled and
   // the account menu on Claude accounts -- the same reset the role-change branch
   // in refillDetails now performs, so the two entry paths stay consistent.
@@ -74403,6 +74415,9 @@ async function finishImport(data, gen, btn) {
     LABEL_DIRTY = true;
     document.getElementById('create-instr').value = data.instructions || '';
     INSTR_DIRTY = true;
+    // kosmos#10833: an imported file is whole instructions, so it opens in the full editor, not the short job box.
+    OWN_FULL = true;
+    paintOwnJob();
     document.getElementById('create-instr-note').textContent = '';
     LAST_TYPED_NAME = (data.name || '').trim() || 'your agent';
 
@@ -75171,6 +75186,31 @@ let LAST_TYPED_NAME = 'your agent';
    success arm is the earliest moment the PUT can land. */
 let PENDING_AVATAR = null;
 
+/* kosmos#10833: the short "The job" box on Describe it yourself, until the person asks for the full instructions. */
+let OWN_FULL = false;
+/* The same text the engine writes for a `job` (engine/roles.js withJob; engine/ownjob-10833.test.js pins the two
+   equal): the words under "## The job", before the template's first heading. */
+function ownWithJob(text, words) {
+  const body = String(text);
+  const block = '## The job\n\n' + String(words).trim() + '\n\n';
+  const at = body.indexOf('\n## ');
+  return at < 0 ? body.replace(/\n*$/, '\n\n') + block.replace(/\n+$/, '\n') : body.slice(0, at + 1) + block + body.slice(at + 1);
+}
+function ownShort() { return PICKED === 'own' && !OWN_FULL; }
+function paintOwnJob() {
+  document.getElementById('create-job-field').hidden = !ownShort();
+  document.getElementById('create-instr-field').hidden = ownShort();
+}
+document.getElementById('create-job-full').addEventListener('click', () => {
+  const words = document.getElementById('create-job').value.trim();
+  const el = document.getElementById('create-instr');
+  OWN_FULL = true;
+  // Their words move into the full text, so nothing typed is lost; with none, the untouched template stays as it is.
+  if (words && !INSTR_DIRTY) { el.value = ownWithJob(instrTemplate(), words); INSTR_DIRTY = true; }
+  paintOwnJob();
+  el.focus();
+});
+
 function instrTemplate() {
   const role = roleByKey(PICKED);
   if (!role || !role.instructions) return '';
@@ -75226,6 +75266,8 @@ function refillDetails(resetDirty) {
   if (!INSTR_DIRTY) document.getElementById('create-instr').value = instrTemplate();
   LAST_TYPED_NAME = document.getElementById('create-name').value.trim() || 'your agent';
   document.getElementById('create-instr-note').textContent = '';
+  if (resetDirty) { OWN_FULL = false; document.getElementById('create-job').value = ''; }
+  paintOwnJob();
 }
 
 document.getElementById('create-instr').addEventListener('input', () => { INSTR_DIRTY = true; });
@@ -75672,7 +75714,7 @@ document.getElementById('create-go').addEventListener('click', async () => {
   // words" refusal never fires because we send nothing). A plain statement
   // here, not a side effect buried in the body-builder below.
   document.getElementById('create-instr-note').textContent =
-    (INSTR_DIRTY && !document.getElementById('create-instr').value.trim())
+    (!ownShort() && INSTR_DIRTY && !document.getElementById('create-instr').value.trim())
       ? 'The role\'s own instructions stay: an agent cannot start with none.'
       : '';
   let result;
@@ -75694,7 +75736,12 @@ document.getElementById('create-go').addEventListener('click', async () => {
         // menu roles only a changed one does.
         if (PICKED === 'own' ? label : (LABEL_DIRTY && label && role2 && label !== role2.label)) b.label = label;
         const instr = document.getElementById('create-instr').value;
-        if (INSTR_DIRTY && instr.trim() && instr !== instrTemplate()) b.instructions = instr;
+        if (ownShort()) {
+          // kosmos#10833: only the job travels; the engine puts it into the own template. Empty sends nothing (the
+          // agent then asks what its job is, as an untouched editor always did).
+          const job = document.getElementById('create-job').value.trim();
+          if (job) b.job = job;
+        } else if (INSTR_DIRTY && instr.trim() && instr !== instrTemplate()) b.instructions = instr;
         /* #245: the provider travels only when it is not the default, the
            same only-what-changed rule as everything else here. On OpenAI
            the model and account are NOT sent even though their (disabled)

@@ -37,12 +37,15 @@ function run(resetDirty, seed) {
     'create-avatar': { value: seed.avatarInput },
     'genav-hint': { textContent: seed.hint },
     'create-instr-note': { textContent: 'stale' },
+    'create-job': { value: seed.job },   // kosmos#10833: Describe it yourself's short job box
   };
   const document = { getElementById: (id) => els[id] };
   const wrap = `
     let INSTR_DIRTY = _s.dirty, LABEL_DIRTY = _s.dirty, AVATAR_FILE = _s.avatar,
         CREATE_PROJECTS = _s.projects, LAST_TYPED_NAME = 'x',
-        LAST_MARK_SEED = _s.markSeed, PENDING_AVATAR = _s.pendingAvatar;
+        LAST_MARK_SEED = _s.markSeed, PENDING_AVATAR = _s.pendingAvatar, OWN_FULL = _s.ownFull;
+    // kosmos#10833: which of the two boxes shows; its own pin is in engine/create.test.js, so a no-op here.
+    const paintOwnJob = () => {};
     const PICKED = 'pm';
     const roleByKey = () => ({ key: 'pm', label: 'Project Manager', instructions: 'pm {{NAME}}' });
     // Faithful to the real instrTemplate: it embeds create-name's value (the {{NAME}} slot),
@@ -69,6 +72,8 @@ function run(resetDirty, seed) {
       projects: CREATE_PROJECTS,
       markSeed: LAST_MARK_SEED,
       pendingAvatar: PENDING_AVATAR,
+      job: document.getElementById('create-job').value,
+      ownFull: OWN_FULL,
     };
   `;
   // eslint-disable-next-line no-new-func
@@ -78,7 +83,7 @@ function run(resetDirty, seed) {
 const DIRTY_SEED = {
   name: 'Alfred', msg: 'Say what this agent does.', label: 'My Own Label', instr: 'my own words',
   avatar: { name: 'pic.png' }, avatarInput: 'pic.png', hint: 'pic.png will be its picture', projects: ['proj-a'],
-  markSeed: 'old-seed', pendingAvatar: { name: 'pic.png' }, dirty: true,
+  markSeed: 'old-seed', pendingAvatar: { name: 'pic.png' }, dirty: true, job: 'my job', ownFull: true,
 };
 
 test('#1786: a role CHANGE (resetDirty=true) resets the WHOLE form, not just label+instructions', () => {
@@ -96,6 +101,8 @@ test('#1786: a role CHANGE (resetDirty=true) resets the WHOLE form, not just lab
   assert.deepEqual(r.projects, [], 'the picked projects persisted across a role change');
   assert.equal(r.markSeed, null, 'the mark seed persisted across a role change (openCreate clears it)');
   assert.equal(r.pendingAvatar, null, 'the pending avatar persisted across a role change (openCreate clears it)');
+  assert.equal(r.job, '', 'kosmos#10833: the job box persisted across a role change');
+  assert.equal(r.ownFull, false, 'kosmos#10833: the full-instructions choice persisted across a role change');
 });
 
 test('#1786: re-entering step two with the SAME role (resetDirty=false) keeps the person\'s words', () => {
@@ -108,4 +115,6 @@ test('#1786: re-entering step two with the SAME role (resetDirty=false) keeps th
   assert.equal(r.msg, 'Say what this agent does.', 'a same-role return wrongly cleared the status');
   assert.notEqual(r.avatar, null, 'a same-role return wrongly cleared the avatar');
   assert.deepEqual(r.projects, ['proj-a'], 'a same-role return wrongly cleared the projects');
+  assert.equal(r.job, 'my job', 'kosmos#10833: a same-role return wrongly cleared the job box');
+  assert.equal(r.ownFull, true, 'kosmos#10833: a same-role return wrongly closed the full instructions');
 });

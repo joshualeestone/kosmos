@@ -1555,11 +1555,24 @@ function roleTitle(role) {
   return parsed.charAt(0).toUpperCase() + parsed.slice(1);
 }
 
+/* kosmos#10833: "Describe it yourself" with the job in the person's own words, one short box instead of the whole
+   template. The whole template still reaches the agent (nothing it gets is lost); the words go in under "## The job",
+   before its first heading, which is where its opening ("Your job is whatever they describe below") points. The web
+   form's "See the full instructions" puts the same text in its editor (web/index.html ownWithJob, pinned equal by
+   engine/ownjob-10833.test.js). */
+const JOB_HEADING = '## The job';
+function withJob(text, words) {
+  const body = String(text);
+  const block = JOB_HEADING + '\n\n' + String(words).trim() + '\n\n';
+  const at = body.indexOf('\n## ');
+  return at < 0 ? body.replace(/\n*$/, '\n\n') + block.replace(/\n+$/, '\n') : body.slice(0, at + 1) + block + body.slice(at + 1);
+}
+
 function instructionsFor(key, name) {
   const role = byKey(key);
   if (!role) return null;
   return `${role.instructions.split('{{NAME}}').join(String(name))}\n`;
 }
 
-module.exports = { ROLES, BUILT_IN, SUMMARY_RHYTHM, remerge, byKey, roleTitle, instructionsFor, PAGE_FILE, GUIDE_TAG, GUIDE_GREETING, GUIDE_TITLE, NO_SUMMARY, SETUP_HANDS_OFF, HANDS_OFF_LINES,
+module.exports = { ROLES, BUILT_IN, SUMMARY_RHYTHM, remerge, byKey, roleTitle, instructionsFor, withJob, JOB_HEADING, PAGE_FILE, GUIDE_TAG, GUIDE_GREETING, GUIDE_TITLE, NO_SUMMARY, SETUP_HANDS_OFF, HANDS_OFF_LINES,
   SETUP_MAKES_AGENTS, MAKE_AGENTS_LINES, PM_MAKES_AGENTS, PM_MAKE_AGENTS_LINES, HANDS_OFF_LINES_BEFORE_3734, WHO_YOU_ARE_LINES, WHO_YOU_ARE_LINES_BEFORE_3947, GUIDE_SECRETS_HEADING, GUIDE_SECRET_LINES };
