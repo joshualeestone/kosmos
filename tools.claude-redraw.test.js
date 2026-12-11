@@ -163,6 +163,23 @@ test('the controls hold with the real readers, and fail with readers that read n
   assert.equal(w.controls(sure).length, 2, 'a reader that always says yes is caught too');
 });
 
+test('kosmos#10769: the tick-several judge passes the tick buttons and refuses buttons that are not this form\'s rows', () => {
+  const s = screens('/private/tmp/x/bakery-files');
+  for (const f of ['question-menu-multiselect-2.1.345.txt', 'question-menu-multiselect-submit-highlighted-2.1.345.txt']) {
+    assert.deepEqual(s.ticks.judge(readers, kept(f)), [], f);
+  }
+  const text = kept('question-menu-multiselect-2.1.345.txt');
+  const real = readers.status.claudeAnswerableMenu(text);
+  assert.ok(real && real.multi, 'CONTROL: the kept 2.1.345 drawing reads as a tick form, or the arms below test nothing');
+  const said = (menu) => s.ticks.judge({ ...readers, status: { ...readers.status, claudeAnswerableMenu: () => menu } }, text).join(' | ');
+  assert.match(said({ ...real, multi: undefined }), /one key cannot answer/, 'a form not marked as ticks would send a digit as an answer');
+  assert.match(said({ ...real, options: [{ n: 1, label: 'Tick Wheat' }] }), /is not row 1's own/);
+  assert.match(said({ ...real, options: [{ n: 1, label: 'Untick Rye' }] }), /does the opposite/);
+  assert.match(said({ ...real, options: [{ n: 1, label: 'Rye' }] }), /not a row, Submit or Next/);
+  assert.match(said({ ...real, question: 'Which colour would you like? [[ ] Rye; [ ] Wheat; [ ] Spelt]' }), /not this form's own/);
+  assert.match(said({ ...real, question: 'Which breads would you like to show?' }), /no row list/);
+});
+
 test('each judge passes the kept drawing of its own screen and refuses another one', () => {
   const s = screens('/private/tmp/x/bakery-files');
   const idle = '❯ \n  ? for shortcuts\n';
