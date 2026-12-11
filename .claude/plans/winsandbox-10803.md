@@ -38,6 +38,12 @@ registered before this build, or by the same sandbox on a different port, keeps 
 again: re-create it, or change its model. Re-registering a sandbox's agents at board start when field 9 differs is
 slice 2 material.
 
+Also (review 3): every board with its own data folder counts as a sandbox here, a person's chosen real folder
+included. If a second board runs on that same folder on another port and re-registers an agent (a model change), the
+agent's line takes the second board's port, as its data root has since kosmos#9764. Both boards serve the same store,
+so this is one Kosmos on two ports; when the second board closes, that agent's reports go nowhere until it is
+registered again from the first. A board whose port the computer picks (PORT=0) registers no agent, with a sentence.
+
 ## Not in this slice (on the card, next slices)
 
 - The real `~/.claude/settings.json` hooks rewritten by a test board that uses the real home (create and model

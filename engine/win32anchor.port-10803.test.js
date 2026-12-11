@@ -185,3 +185,10 @@ test('through the real anchoring: an app in the updater\'s folder keeps an older
     assert.equal(fs.readFileSync(path.join(runtime, anchor.BOOT_NAME), 'utf8'), older, 'sanity: the older shim was kept');
   } finally { job.setRunner(null); }
 });
+
+test('review 3: a sandbox whose port the computer picks (PORT=0) registers no agent, and says why', () => {
+  const { r, asked } = installWith(anchor.BOOT_JS, { PORT: '0', USERNAME: 'jo', USERDOMAIN: 'PC' });
+  assert.equal(r.refused, 'port', JSON.stringify(r));
+  assert.match(r.because, /a port the computer picked/);
+  assert.ok(!asked.includes('/Create'), 'a task was registered: ' + asked.join(','));
+});
