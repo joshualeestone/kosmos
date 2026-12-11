@@ -10,13 +10,19 @@
      claude-held/agents/<name>.json which copy each agent last started on, and why (written at every start)
 
    🛑 DISABLE_AUTOUPDATER=1 is not set here. The supervisor sets it on EVERY pane whose program lives in a claude-held
-   folder (launch_pane in bin/agent-supervisor.sh), keyed on the path, so no route into a held copy can start one with
+   folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path, so no route into a held copy can start one with
    the updater on. Measured on the card (12-11): with the updater on, a held copy updates the person's own install and
    repoints their launcher within 15 seconds.
 
    Falling back is never silent (Splinter 12-11 09:04): an agent that runs the person's own copy while the hold is on
    has lost the protection, so each start records which copy and why, the agent list carries it, and the feedback
-   report carries the count (summary). */
+   report carries the count (summary). While the hold is off, a start removes the agent's record instead, so a board
+   that never holds gains no files; the agent list then says "not recorded" for any agent started before the hold went
+   on. A removed agent's record goes with it (engine/remove.js forget).
+
+   🛑 The whole folder decides what the next start of every Claude agent runs, so a token-only agent's write guard
+   denies it (the supervisor names it in KOSMOS_GUARD_CONFIG_DIRS). Not offered on Windows in this slice: its agents
+   start through engine/win32supervisor.js, which never picks a held copy. */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -32,6 +38,8 @@ const WHY = {
   NO_VERSION: 'no-version-chosen',    // the hold is on, but no version has been chosen (no or bad `current`)
   MISSING: 'held-copy-missing',       // the chosen version's program is not on disk
   NOT_RUNNABLE: 'held-copy-not-runnable',   // it is there, but not a runnable file
+  FAILED: 'could-not-pick',           // the pick itself failed; the person's own copy started
+  UNRECORDED: 'not-recorded',         // the board's reading: the hold is on and this agent's start left no record
 };
 
 function root(env = process.env, platform = process.platform) {
@@ -74,10 +82,15 @@ function pick(own, opts = {}) {
   return { bin, copy: 'held', version: v, why: WHY.HELD };
 }
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;   // a named world's session is name+world
 function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
 
 /* Written at each start. Best effort: a start never fails over it. */
+function forget(name, opts = {}) {
+  const f = recordFile(name, opts.root);
+  if (!f) return false;
+  try { fs.unlinkSync(f); return true; } catch { return false; }
+}
 function record(name, got, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
@@ -96,7 +109,7 @@ function read(name, opts = {}) {
   if (!f) return null;
   try {
     const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-    if (!j || (j.copy !== 'held' && j.copy !== 'own') || !Object.values(WHY).includes(j.why)) return null;
+    if (!j || (j.copy !== 'held' && j.copy !== 'own') || !Object.values(WHY).includes(j.why) || j.why === WHY.UNRECORDED) return null;
     return { copy: j.copy, version: VERSION.test(String(j.version)) ? j.version : null, why: j.why, at: typeof j.at === 'string' ? j.at : null };
   } catch { return null; }
 }
@@ -129,16 +142,29 @@ function summaryLine(opts) {
   return 'claude_copies: held ' + s.held + ', own ' + s.own + (why ? ' (' + why + ')' : '');
 }
 
-module.exports = { WHY, DIR, root, isOn, currentVersion, pick, record, read, summary, summaryLine };
+/* What the board says for one agent: its record, or, while the hold is on and it has none, that it is not recorded
+   (it last started before the hold went on, or its start could not run the pick). null says nothing. */
+function shown(name, opts = {}) {
+  const r = opts.root || root();
+  const got = read(name, { root: r });
+  const on = isOn(r);
+  if (got) return got.copy === 'held' || got.why !== WHY.OFF || on ? got : null;
+  return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
+}
 
-/* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program>
-   Prints `BIN <path>` for the program to start, and records the choice. Prints nothing if it cannot answer, and the
-   supervisor then starts the person's own copy as before. */
+module.exports = { WHY, DIR, root, isOn, currentVersion, pick, record, read, forget, shown, summary, summaryLine };
+
+/* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder>
+   The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
+   AGENT_WORKFORCE_DATA, so resolving it here could read another board's folder. Prints `BIN <path>` for the program
+   to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
+   the supervisor then starts the person's own copy as before. */
 if (require.main === module && process.argv[2] === 'pick') {
-  const [, , , name, own] = process.argv;
+  const [, , , name, own, given] = process.argv;
   if (!own) process.exit(0);
+  const opts = given && path.isAbsolute(given) ? { root: given } : {};
   let got;
-  try { got = pick(own); } catch { process.exit(0); }
-  record(name, got);
+  try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.exit(0); }
+  if (got.why === WHY.OFF) forget(name, opts); else record(name, got, opts);
   process.stdout.write('BIN ' + got.bin + '\n');
 }
