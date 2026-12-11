@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphy-10648
-diff_hash: 1a9e22d21eb8f6bb911b8e591357c9f2f08eaefeab6ae6c12da457a1954b4a4b
+diff_hash: 5b4c24bfd60fe48afa67a8bfb47d0a0a212c6085a03afd29ed8243367e3e8c9f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-10T18:14:19Z
@@ -153,3 +153,5 @@ None.
 **Rebased 2026-12-10 12:14 CST** onto main afa296c8ba (165 commits): range of 30 patches, patch id unchanged (83e9a34cdf). Final validation re-run on the rebased head 21ff5ba5e1: PASSED (validation-log hash 1cfe3a1f9bee; 6075 tests, 0 fail, 7 skipped); subdir CLAUDE.md audit passed. diff_hash restamped for the new base only.
 **Rebased 2026-12-10 22:06 CST** onto main 48b288e835 (221 commits newer): range-diff 31 of 31 identical, patch id unchanged (83e9a34cdf); diff_hash restamped for the new base only. The relay half, kosmos-relay #982, merged at 22:05.
 **Added 2026-12-10 22:10 CST:** one design-shots screen (room-giphy-preview-10648 in docs/browser-checks/mobile-shots.js, commit ab5ab17ae4), test tooling only. A blind review of that commit (sonnet) found no BLOCKER, WARNING or CONVENTION, and the tests that name mobile-shots.js pass (129). diff_hash restamped to include it.
+
+**Design review changes, added 2026-12-10 22:32 CST** (Mona Lisa on #10723: 44-point buttons on a phone; the preview opened half hidden in the agent chat at 375x667). Commits a9050f12e4..1a6ca9d073: 44px buttons on touch screens, a 96px picture cap on short touch screens and with the keyboard up, gifPreviewInView placing the preview wholly in view above the pinned bar (top first) and leaving a list the person scrolled alone, and a phone section in render-composer-giphy-10648.js with a control arm (placement off: buttons hidden; on: in view). Six blind rounds, alternating opus and sonnet: rounds 1-5 found 13 WARNINGs, all fixed; round 6 found one WARNING (a guard whose comment did not match it), fixed in 1a6ca9d073. Final: render-composer-giphy-10648 59 PASS 0 FAIL, tools.shell-shard-4317 27/27, server.gifs-10648 pass. diff_hash restamped.
