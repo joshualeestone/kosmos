@@ -72,6 +72,9 @@ const ATTACH_PARAGRAPH = [
   'Only a file directly in your Files folder, or inside the folder of a project',
   'you are on, can be attached, up to 100 MB. For a bigger file, or when Kosmos',
   'refuses it, tell them where you saved it.',
+  'To hand them several files at once (two pictures for one question, say),',
+  'give --file once for each, up to 10, and they arrive in one message:',
+  '`kosmos reply --file <first> --file <second> "what they are"`.',
   ...(process.platform === 'win32' ? [
     'Give the file\'s full path, not one starting with ~: PowerShell does not',
     'turn ~ into your home folder.',

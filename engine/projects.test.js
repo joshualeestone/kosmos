@@ -3301,7 +3301,8 @@ test('#10277: an agent\'s project lines say a room post can carry a file, with t
   // The same command text as the post line above it (the full path on a stock install), on any machine.
   const cmdOf = (l) => l.slice(l.indexOf('`') + 1, l.indexOf(' post '));
   assert.ok(cmdOf(lines[post]).length > 0 && cmdOf(file) === cmdOf(lines[post]), 'the form names another command than the post line: ' + file);
-  assert.match(file, /\(one file, from this project's folder or directly in your Files folder, up to 100 MB\)$/);
+  // kosmos#10699: a post carries up to 10 files (attachments.MAX_PER_MESSAGE), each up to 100 MB.
+  assert.match(file, /\(from this project's folder or directly in your Files folder, up to 100 MB each; give --file once for each file, up to 10 in one post\)$/);
   // A project with no id has no room to post to, so no file line either.
   const none = projects.blockBody([{ name: 'No room', folder: dir, agents: ['kai'], tasks: [] }], 'kai');
   assert.doesNotMatch(none, /attaching it to a post/, none);

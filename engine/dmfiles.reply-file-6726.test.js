@@ -42,3 +42,15 @@ test('#6726: on a Mac the Files block teaches --file without the Windows sentenc
   assert.ok(!mac.includes(TILDE), 'the Windows sentence reached the Mac block');
   assert.ok(mac.includes(ELSEWHERE), 'CONTROL: the rest of the block is missing, so this is not the block');
 });
+
+/* kosmos#10699: the block also teaches several files in one reply (attachments.MAX_PER_MESSAGE), on both platforms, so an
+   agent stops sending two pictures for one question as two messages. */
+test('kosmos#10699: the Files block teaches several --file in one reply, up to the per-message cap', () => {
+  const cap = require('./attachments').MAX_PER_MESSAGE;
+  for (const p of ['darwin', 'win32']) {
+    const b = blockOn(p);
+    assert.ok(b.includes('give --file once for each, up to ' + cap + ', and they arrive in one message:'), p + ': no several-files sentence, or another cap');
+    assert.ok(b.includes('`kosmos reply --file <first> --file <second> "what they are"`'), p + ': no several-files form');
+    assert.ok(b.includes(TEACH), 'CONTROL: ' + p + ' block lost the one-file form');
+  }
+});

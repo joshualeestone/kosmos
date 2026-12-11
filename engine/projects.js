@@ -4082,7 +4082,7 @@ function projectPostKey(id) {
    Review 1: only an agent Kosmos started has the agent token a file needs (server.js refuses the post otherwise), so
    the line opens with that condition, as the direct reply's sentence does (dmfiles.js). */
 function projectPostFileLine(cliShown, id) {
-  return `\n  - If Kosmos started you (an agent Kosmos started has its own agent token), you can hand the room a file by attaching it to a post, instead of only saying where it is: \`${cliShown} post --file <path> ${oneLine(String(id))} "what it is"\` (one file, from this project's folder or directly in your Files folder, up to 100 MB)`;
+  return `\n  - If Kosmos started you (an agent Kosmos started has its own agent token), you can hand the room a file by attaching it to a post, instead of only saying where it is: \`${cliShown} post --file <path> ${oneLine(String(id))} "what it is"\` (from this project's folder or directly in your Files folder, up to 100 MB each; give --file once for each file, up to 10 in one post)`;
 }
 /** The project ids from `ids` that the managed block of `text` lists (none when there is no single block). */
 function projectsInBlock(text, ids) {
