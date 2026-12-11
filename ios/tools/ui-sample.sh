@@ -248,14 +248,15 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
-  # kosmos#9644 slices 1 and 2: RoomListUITests (9), a project room on the UIKit list: its newest post stays on screen while
+  # kosmos#9644 slices 1 and 2: RoomListUITests (10), a project room on the UIKit list: its newest post stays on screen while
   #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
   #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
   #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset. (5) Josh's 12-05
   #   sequence: posts answered by an agent, a picture's preview, the box taking typing while an agent works.
   #   Slice 2: earlier pages land above the reader without moving them, a reply jumps to the post it answers, back from the
-  #   archive lands on the boundary row, and a search draws on the same list.
-  classes="$classes RoomListUITests:9"
+  #   archive lands on the boundary row, and a search draws on the same list. kosmos#9964: a drag on the posts takes the
+  #   keyboard down and keeps the words in the box; a drag on the @ list of members leaves the keyboard up.
+  classes="$classes RoomListUITests:10"
   # kosmos#7348, kosmos#8058: DesignShotsUITests (3), screenshots for a person's eye (a sent direct message; a file loading;
   #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL),
   #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: a phone draws a chat on the UIKit list.
