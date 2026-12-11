@@ -75,6 +75,8 @@ done
 # kosmos#7348: SendMovesOnceUITests, a send paced as a real Mac answers does not step as it settles, nor as the agent picks it up (3 checks).
 # kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull (6 checks).
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
+# kosmos#9864: on the new chat list (both arms) its two chat-only checks skip, named (that list draws no ring), and the
+# give-up check runs in a room.
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
 #   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
 #   the first connect stays open; and (review 2) one whose agent turns to an issue and moves in the list (6 checks). The no-session one fails with the fix off by the chat closing (control
