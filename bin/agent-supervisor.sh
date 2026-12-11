@@ -2096,12 +2096,9 @@ if [ -z "$adopt" ]; then
   fi
 fi
 
-# The claim. `set-option` cannot take the `=exact` form, and it is safe here
-# because an exact session of this name has just been made or just been seen.
-# kosmos#10819: "$TARGET:" is exact for set-option, so a session that died
-# between the check above and this line gets no claim, and the claim can never
-# land on a longer-named stranger's session (the race an earlier comment here
-# named as unfixable: the exact form exists, it is the trailing colon).
+# The claim, on "$TARGET:" (=name:, exact for set-option: kosmos#10819). A session
+# that died since the check above gets no claim, and it never lands on a
+# longer-named session.
 #
 # Without it this agent is anonymous on the board after every
 # restart, whatever it was when it was created: no name, no role, no model, and
