@@ -45,8 +45,10 @@ here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
 uikit=0
 # kosmos#9864: both arms draw an agent's chat with the new (UIKit) list, as every phone does since kosmos#9857; --uikit picks
-# only its class list. UI_SAMPLE_UIKITLIST=0 runs the old (lazy) list by hand, while it still exists.
+# only its class list. UI_SAMPLE_UIKITLIST=0 runs the plain arm on the old (lazy) list by hand, while it still exists
+# (the --uikit arm's classes leave out the old list's checks, so it is refused there).
 uikitlist="${UI_SAMPLE_UIKITLIST:-1}"
+case "$uikitlist" in 0|1) ;; *) echo "ui-sample: UI_SAMPLE_UIKITLIST is 0 (the old list) or 1" >&2; exit 2 ;; esac
 shard=""
 build_only=""
 products=""
@@ -204,8 +206,9 @@ classes="$classes RoomSlowArrivalUITests:4"
 # of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Lazy arm only. Its three probes of build 84's
 # room were removed on 12-07 (kosmos#9644): with build 84's changes off they never reached their case.
 classes="$classes RoomQuickSendsUITests:4"
+[ "$uikit" = 1 ] && [ "$uikitlist" = 0 ] && { echo "ui-sample: UI_SAMPLE_UIKITLIST=0 is for the plain arm; --uikit's classes leave out the old list's checks" >&2; exit 2; }
 skip=""
-arm="lazy"
+arm="plain"
 if [ "$uikit" = 1 ]; then
   arm="UIKit"
   # kosmos#8221: KeyboardSlideUITests is 9 less its three rebuild checks, left out rather than run as skips, so a green run
@@ -468,7 +471,7 @@ rc=$?
 # about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
 # script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
-# 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
+# 75, which leaves room for a longer half and one hung test (up to 14 on the UIKit list, both arms since kosmos#9864).
 # Not limited: the simulator calls themselves. A delete or a boot that hangs holds the job to its limit, as the first
 # boot above already can.
 retried=""
@@ -517,8 +520,9 @@ fi
 # with a real red in the job the job is red anyway. At most UI_SAMPLE_RELAUNCH_MAX tests (1: every sighting had one,
 # and the sum below is for one), and not past
 # UI_SAMPLE_RELAUNCH_BEFORE seconds into the script (45 minutes): about 5 minutes of the job come before this script, a
-# new simulator is about 2, and one test with its retry is at most 14 on --uikit (two 7-minute allowances), which is 66
-# of the job's 75; the lazy arm has no per-test allowance, so the relaunch run is given --uikit's 7 minutes (review 1:
+# new simulator is about 2, and one test with its retry is at most 14 on the UIKit list (two 7-minute allowances), which
+# is 66 of the job's 75; a run on the lazy list (UI_SAMPLE_UIKITLIST=0, by hand since kosmos#9864) has no per-test
+# allowance, so the relaunch run is given the UIKit list's 7 minutes (review 1:
 # the longest UI test measured is under 2). Once only, like #9811's.
 # Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.
 launch_words='Timed out while launching application|Failed to get background assertion for target app'
@@ -638,7 +642,7 @@ flaky_report() {
     echo "FLAKY $t: $(grep -m1 -F "error: -[KosmosUITests.${t%%.*} ${t##*.}]" "$log" | sed 's/.*\] : //' | cut -c1-200)"
   done
 }
-# kosmos#8221 slice 14: a test stopped at its time limit (--uikit) prints "exceeded execution time allowance", never "failed"
+# kosmos#8221 slice 14: a test stopped at its time limit (the UIKit list, both arms) prints "exceeded execution time allowance", never "failed"
 # (measured 11-10 06:59), so the tally does not count it, and one that then passed on its retry would read as a clean pass.
 timedout="$(sed -n "s/^Test Case '-\[KosmosUITests\.\([A-Za-z0-9_]*\) \([A-Za-z0-9_]*\)\]' exceeded execution time allowance.*/\1.\2/p" "$log" | sort -u)"
 timedout_report() {

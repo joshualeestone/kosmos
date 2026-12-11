@@ -22,11 +22,12 @@ Deleting the old list (#9864's last step) is a later pull request, after this on
 - Stale comments in ChatView.swift and UIKitListArm.swift now say what each list does; `conversationLazy`'s own no-thread
   branch is marked unreachable (it goes with the old list).
 - ios.uibuild-8993.test.js: its pin on the test-runner variables follows (`$uikitlist`).
-
+- ios/LogicTests/room/main.swift: the source pins follow the two ChatView lines.
 Follow-up, not here: seven classes (KeyboardSlide, StopAdding, SendMovesOnce, EndPull, UnsentDraft, TableBubble,
 ChatDiagSend) now run the same checks on both arms. Once both pass, one copy of each goes, to save hosted Mac minutes.
 The lazy list's rebuild checks then run nowhere, which is correct: no phone draws that list.
-- ios/LogicTests/room/main.swift: the source pins follow the two ChatView lines.
+- The plain arm is labelled "plain" (it was "lazy"); UI_SAMPLE_UIKITLIST takes 0 or 1 only, and 0 is refused with --uikit.
+
 
 ## Rebased
 The WIP (3443ac83fa, 12-04) sat on chatlist-9857's commits, which reached main through #9930. Cherry-picked onto main
