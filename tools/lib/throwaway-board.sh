@@ -72,12 +72,22 @@ tb_tmp_root() { (cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || printf '%s' "${T
 # Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time. A record with no start
 # time (ps gave none when it was written) cannot tell a reused pid from the run, so a live pid then counts as the run:
 # a wrong "alive" leaves jobs for a later sweep, a wrong "dead" stops a running gate. kill -0 is refused for another
-# user's pid; the sweep reads only folders this user owns, so that case does not arise.
+# user's pid; every path of the sweep acts only on folders this user owns (tb_folder_ours, -O), so that case does not
+# arise.
 tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
   [ -z "$start" ] || [ "$(tb_started "$pid")" = "$start" ]
+}
+
+# Whether a dead-owner folder is still the sweep's to stop: this user's, and not stopped cleanly already (tb.swept:
+# a kept folder whose board an operator may have started again by hand, or a tb_stop whose bootout failed). Otherwise
+# the job is named and left.
+tb_folder_ours() {
+  if [ ! -O "$1" ]; then say "left launchd job $2: $1 is not this user's"; return 1; fi
+  if [ -e "$1/tb.swept" ]; then say "left launchd job $2: $1 was stopped cleanly (kept), so what runs there now is not a killed run's"; return 1; fi
+  return 0
 }
 
 # Stop every process whose command line names one of the given folders (one per line): unique mktemp work folders.
@@ -147,12 +157,14 @@ tb_sweep_orphans() {
       if [ -f "${plist%/launch/*}/tb.owner" ]; then
         tb_owner_alive "${plist%/launch/*}" && continue
         w="${plist%/launch/*}"
+        tb_folder_ours "$w" "$label" || continue
       fi
       why="its job file $plist is gone"
     else
       case "$plist" in */launch/"$label".plist) w="${plist%/launch/*}" ;; *) continue ;; esac
       if [ ! -f "$w/tb.owner" ]; then say "left launchd job $label: $w has no throwaway board owner record"; continue; fi
       tb_owner_alive "$w" && continue
+      tb_folder_ours "$w" "$label" || continue
       why="the throwaway board run in $w is gone"
     fi
     todo="$todo$label	$why
