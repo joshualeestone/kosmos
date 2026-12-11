@@ -2483,7 +2483,7 @@ const CODEX_STARTING_SENTENCE = 'it is still starting (its screen is blank), so 
   + 'a question on that screen, and typed text would answer it. Send this again in a moment.';
 const CODEX_HOOK_ROWS = 30;
 function codexHookReview(paneText) {
-  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+$/, ''));
+  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.trimEnd());
   while (rows.length && !rows[rows.length - 1]) rows.pop();
   if (!rows.length) return null;
   const tail = rows.slice(-CODEX_HOOK_ROWS);
@@ -2561,7 +2561,7 @@ function isCodexHookEvidence(evidence) {
    count. codexHookReview does not return this screen (there is no question on it). */
 const CODEX_HOOK_TRUSTED_FOOTER_END = /(?:Pressentertoviewhooks;esctoclose|enterdetails·escclose)$/;
 function codexHookTrustedTable(paneText) {
-  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+$/, ''));
+  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.trimEnd());
   while (rows.length && !rows[rows.length - 1]) rows.pop();
   if (!rows.length) return false;
   const tail = rows.slice(-CODEX_HOOK_ROWS);
@@ -2628,7 +2628,7 @@ const CODEX_HOOK_MENU_TRUST = /^\s*(?:›\s*)?(\d)\.\s+Trust all and continue\s*
 const CODEX_HOOK_MENU_SKIP = /^\s*(?:›\s*)?(\d)\.\s+Continue without trusting\b.*$/;
 function codexHookMenuKeys(paneText) {
   if (!codexHookReview(paneText) || codexHookReview(paneText).screen !== 'menu') return { trust: null, skip: null };
-  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+$/, ''));
+  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.trimEnd());
   while (rows.length && !rows[rows.length - 1]) rows.pop();
   /* Only the menu's OWN rows: after its last "Hooks need review" title (review round 3: an option row echoed in the
      transcript above could otherwise supply a digit when Codex rewords both of its own). */
@@ -2677,7 +2677,7 @@ function codexHookMenuKeys(paneText) {
    anchors is checked: what makes it safe is that Codex's own footer must be the LAST rows, which agent text printed
    above a live Codex screen cannot be. */
 function codexHookScreenExact(paneText, screen) {
-  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+$/, ''));
+  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.trimEnd());
   while (rows.length && !rows[rows.length - 1]) rows.pop();
   const last3 = rows.slice(-3).join('').replace(/\s+/g, '');
   const lastIdx = (re) => { let k = -1; rows.forEach((r, i) => { if (re.test(r)) k = i; }); return k; };
@@ -2706,7 +2706,7 @@ function codexHookSummary(paneText) {
   if (!seen) return codexHookTrustedTable(paneText) ? { screen: 'trusted', count: null, events: [], source: null, command: null } : null;
   /* Only the dialog's own rows, the last on the screen, and the LAST match (review round 2: an earlier count, event or
      source in scrollback or echoed by the agent must not be shown as this dialog's). */
-  const all = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+$/, ''));
+  const all = String(paneText == null ? '' : paneText).split('\n').map((r) => r.trimEnd());
   while (all.length && !all[all.length - 1]) all.pop();
   const rows = all.slice(-CODEX_HOOK_ROWS);
   let count = null;
@@ -2795,7 +2795,16 @@ const GEMINI_QUOTA_OTHER = /^✕\s*\[API Error:.*(?:exceeded your current quota|
 const GEMINI_BOX_EDGE = /^[╭╮╰╯─]+$/;
 const GEMINI_COMPOSER = /Type your message/i;
 const GEMINI_LIMIT_ROWS = 14;
-function geminiRow(r) { return String(r).replace(/^[\s│]+|[\s│]+$/g, ''); }
+/* kosmos#10775: a row with its trailing blanks and right "│" frame cut, as `.replace(/[\s│]+$/, '')` did, in one pass from
+   the end. That pattern retries from every blank of a run that is not at the end, so a row with 20,000 spaces before a
+   word cost about half a second to read, during which the board answered nobody. */
+function trimEndFrame(s) {
+  const t = String(s);
+  let e = t.length;
+  while (e > 0 && (t[e - 1] === '│' || /\s/.test(t[e - 1]))) e -= 1;
+  return t.slice(0, e);
+}
+function geminiRow(r) { return trimEndFrame(String(r).replace(/^[\s│]+/, '')); }
 /* The number Gemini printed beside "Stop" in its quota question, or null. The one parser of that row: the reading
    below and chat.answerGeminiQuotaStop both use it. Reads the LAST such row (the dialog is at the bottom). */
 function geminiStopKey(paneText) {
@@ -2812,7 +2821,7 @@ function geminiQuotaReading(paneText, afterStop) {
      `raw` with only trailing space removed (for the error line). The border strip would also erase what marks a
      QUOTED error: a working agent's tool output prints it behind a "│", and its own answer indents it under "✦".
      Gemini's own error line starts at the left edge (captured), so it is matched there, on the raw row (round 9). */
-  const pairs = String(paneText || '').split('\n').map((line) => ({ row: geminiRow(line), raw: String(line).replace(/\s+$/, '') }))
+  const pairs = String(paneText || '').split('\n').map((line) => ({ row: geminiRow(line), raw: String(line).trimEnd() }))
     .filter((p) => p.row).slice(-GEMINI_LIMIT_ROWS);
   const rows = pairs.map((p) => p.row);
   const raw = pairs.map((p) => p.raw);
@@ -3909,7 +3918,7 @@ function claudeSensitiveFileBox(lines, q) {
   const box = [];
   for (let i = q - 1; i >= 0 && i >= q - 40; i -= 1) {
     if (/^\s*─{8,}\s*$/.test(lines[i]) || /^\s*[⏺⎿✻]/.test(lines[i])) break;   // the box's top, as chat.permissionBox
-    box.unshift(lines[i].replace(/^\s*│\s?/, '').replace(/[\s│]+$/, '').trim());   // the box's "│" frame off
+    box.unshift(trimEndFrame(lines[i].replace(/^\s*│\s?/, '')).trim());   // the box's "│" frame off
   }
   return CLAUDE_SENSITIVE_REASON.test(box.filter(Boolean).join(' ').replace(/\s+/g, ' '));
 }
@@ -5994,7 +6003,7 @@ function authFailed(tail) {
 const TRUST_PROMPT_BECAUSE = 'it is asking whether to trust its folder, and the default answer exits';
 function trustPrompt(tail) {
   const raw = String(tail == null ? '' : tail).split('\n').map((line) => line.trim());
-  const rows = raw.map((line) => line.replace(/^[\s>│├└─*❯›]+/, '').replace(/[\s│]+$/, ''));
+  const rows = raw.map((line) => trimEndFrame(line.replace(/^[\s>│├└─*❯›]+/, '')));
   /* The last non-blank row of the screen: a real dialog ends the screen, a
      paste of one does not (see TRUST_PROMPT_QUESTION).
      🛑 FOUND ON THE RAW ROWS, JUDGED ON THE STRIPPED ONE. The strip erases
@@ -6053,7 +6062,7 @@ function trustPrompt(tail) {
  */
 function consentPrompt(tail) {
   const raw = String(tail == null ? '' : tail).split('\n').map((line) => line.trim());
-  const rows = raw.map((line) => line.replace(/^[\s>│├└─*❯›]+/, '').replace(/[\s│]+$/, ''));
+  const rows = raw.map((line) => trimEndFrame(line.replace(/^[\s>│├└─*❯›]+/, '')));
   /* The last non-blank RAW row must be a dialog row. Found on raw (a blank-padded fresh
      pane), judged on stripped (chrome off), exactly as trustPrompt does -- a bare composer
      `❯ ` / a rule / an old `> ` all strip to nothing and so are never the last dialog row. */
@@ -6119,7 +6128,7 @@ function stripEscapes(text) { return String(text == null ? '' : text).replace(/\
    standing at the bottom of a screen, read the way `classify` reads it: trailing padding off, the last 25 rows. For a
    caller holding a raw capture (plain or ANSI) rather than a card. { because, evidence } or null. */
 function startupDialogIn(text) {
-  const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25).join('\n');
+  const tail = stripEscapes(text).trimEnd().split('\n').slice(-25).join('\n');
   /* The trust dialog first, as `classify` reads it, so its sentence keeps "the default answer exits". */
   const trust = trustPrompt(tail);
   if (trust !== null) return { because: TRUST_PROMPT_BECAUSE, evidence: trust };
@@ -6142,7 +6151,7 @@ function startupMenuIn(text) {
   const dialog = startupDialogIn(text);
   if (dialog) return dialog;
   if (composerText(screenTail(text)).ok) return null;
-  const tail = stripEscapes(text).replace(/\s+$/, '').split('\n').slice(-25);
+  const tail = stripEscapes(text).trimEnd().split('\n').slice(-25);
   if (!drawsOptionMenu(tail.join('\n'))) return null;
   return { because: CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
 }
@@ -6156,7 +6165,7 @@ const IMPORTS_NO_ROW = /^No, disable external imports$/;
 function importsDialogIn(tail) {
   if (!consentPrompt(tail)) return false;
   const rows = String(tail == null ? '' : tail).split('\n')
-    .map((line) => line.trim().replace(/^[\s>│├└─*❯›]+/, '').replace(/[\s│]+$/, ''));
+    .map((line) => trimEndFrame(line.trim().replace(/^[\s>│├└─*❯›]+/, '')));
   let lastAccept = -1;
   rows.forEach((row, i) => { if (CONSENT_PROMPT_ACCEPT.test(row)) lastAccept = i; });
   if (lastAccept === -1 || !IMPORTS_YES_ROW.test(rows[lastAccept])) return false;
@@ -6765,7 +6774,7 @@ function classify(pane, paneText) {
    * only this detector trims, and only trailing whitespace: its own
    * bottom-of-screen rule then still holds against the last real row.
    */
-  const trustTail = paneText.replace(/\s+$/, '').split('\n').slice(-25).join('\n');
+  const trustTail = paneText.trimEnd().split('\n').slice(-25).join('\n');
   const trustLine = trustPrompt(trustTail);
   if (trustLine !== null) {
     return {
@@ -9514,7 +9523,7 @@ function win32PathsIn(cmd) {
   const starts = [...s.matchAll(/(?<![A-Za-z])[A-Za-z]:[\\/]/g)].map((m) => m.index);
   starts.forEach((at, k) => {
     const piece = s.slice(at, k + 1 < starts.length ? starts[k + 1] : s.length);
-    const p = piece.split('"')[0].replace(/\s+$/, '');
+    const p = piece.split('"')[0].trimEnd();
     if (p.length <= 3) return;
     /* A QUOTED path ("C:\...") ends at its closing quote, which is known: no cuts. Only an unquoted one is cut.
        Bounded: cuts only within the first 1024 characters (a real folder path is far shorter), 64 at most, so a command
@@ -12461,6 +12470,7 @@ function channelCardFor(name, runner) {
 
 module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, olderCodeFields /* kosmos#10375 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
+  trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
   waitingTotal,   // #3996: the Dock badge's number
