@@ -3201,7 +3201,7 @@ function claudeAskHeaderAt(lines, foot, re) {
    the same label or the press is refused, so chat.questionIn hands that width on as `cols`. Without the rule, what the
    question's own rows show: a choice or description row was drawn, so a row that long fits (less 1; less 4 for any other
    row), and at least 32, a 36-column window. All measured on 2.1.337 and 2.1.341 from 36 to 200 columns (some kept as test-support/claude-screens/question-menu-long-choices-*.txt). */
-const CLAUDE_WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u;
+const CLAUDE_WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}/u;   // not ✔ or ™, which are drawn one column wide
 const CLAUDE_NO_SPACES = /^[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;   // kana and Chinese characters
 const claudeCells = (t) => [...t].reduce((n, c) => n + (CLAUDE_WIDE_CHAR.test(c) ? 2 : 1), 0);
 function claudeWindowCols(lines, at) {
@@ -3211,7 +3211,7 @@ function claudeWindowCols(lines, at) {
 }
 function claudeRowLimit(textRows, otherRows, cols) {
   const longest = (rows) => rows.reduce((n, l) => Math.max(n, claudeCells(l.trimEnd())), 0);
-  return cols ? Math.max(cols - 3, longest(textRows) - 1) : Math.max(32, longest(textRows) - 1, longest(otherRows) - 4);
+  return cols ? cols - 3 : Math.max(32, longest(textRows) - 1, longest(otherRows) - 4);
 }
 function claudeWholeLabel(row, label, under, limit) {
   if (!under.length) return label;
