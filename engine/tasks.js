@@ -1239,7 +1239,6 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let closed = false;
   let same = false;
   let personMark = false;
-  let repeating = false;
   let unsaid = 0;
   let unmetSaid = false;   // #8464: every check reported, some not met
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
