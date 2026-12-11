@@ -2831,12 +2831,8 @@ BOARDEOF
     # session must carry @kosmos_agent naming itself, or a user's own
     # `tmux new -s notes` would die for sharing a name with an agent's
     # leftover plist.
-    # kosmos#10819: show-options needs "=name:" (with the colon). It rejects
-    # "=name" outright (measured on tmux 3.5a and 3.7c: "no such session"),
-    # so the owner read was always empty and this loop, and the sweep below,
-    # never stopped a session.
     if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
-      _owner="$("$KOSMOS_HOME/tmux/bin/tmux" show-options -t "=$_name:" -v @kosmos_agent 2>/dev/null)" || _owner=""
+      _owner="$("$KOSMOS_HOME/tmux/bin/tmux" show-options -t "=$_name" -v @kosmos_agent 2>/dev/null)" || _owner=""
       if [ "$_owner" = "$_name" ]; then
         "$KOSMOS_HOME/tmux/bin/tmux" kill-session -t "=$_name" 2>/dev/null || true
       fi
@@ -2876,7 +2872,7 @@ BOARDEOF
     _slist="$("$KOSMOS_HOME/tmux/bin/tmux" list-sessions -F '#{session_name}' 2>/dev/null || true)"
     while IFS= read -r _sname; do
       [ -n "$_sname" ] || continue
-      _owner="$("$KOSMOS_HOME/tmux/bin/tmux" show-options -t "=$_sname:" -v @kosmos_agent 2>/dev/null)" || _owner=""
+      _owner="$("$KOSMOS_HOME/tmux/bin/tmux" show-options -t "=$_sname" -v @kosmos_agent 2>/dev/null)" || _owner=""
       if [ "$_owner" = "$_sname" ]; then
         _agents_stopped=yes
         info "stopping $_sname (a Kosmos agent still running with no background job)"

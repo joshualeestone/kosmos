@@ -24,9 +24,7 @@ test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop'
      ITSELF, and the exact-match target (this repo measured `-t sam` killing
      samantha-discord). */
   const tail = SH.slice(sweep, sweep + 900);
-  /* kosmos#10819: "=name:", with the colon. show-options rejects "=name", so the owner read was always empty and this
-     sweep never stopped anything; supervisor.exacttarget-10819.test.js runs this spelling against a real tmux. */
-  assert.match(tail, /show-options -t "=\$_sname:" -v @kosmos_agent/, 'the sweep kills without proving ownership');
+  assert.match(tail, /show-options -t "=\$_sname" -v @kosmos_agent/, 'the sweep kills without proving ownership');
   assert.match(tail, /\[ "\$_owner" = "\$_sname" \]/, 'the sweep does not require the session to name itself');
   assert.match(tail, /kill-session -t "=\$_sname"/, 'the sweep kill is not exact-match anchored');
   assert.doesNotMatch(tail, /kill-server/, 'the sweep must never kill the server; it is not ours on a shared machine');
