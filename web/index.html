@@ -57068,9 +57068,12 @@ let YOU_PIC_V = '0';
    (#9672, AVATAR_BUNDLE): a blob: address never reaches the network or the worker. Until that copy is in hand, or if
    fetching it failed, rows draw from the board route as before (where the worker still heals an old Safari). */
 let YOU_PIC_BLOB = null;   // { v, url } for the version in hand
+/* Review 7: counted up at each save, and in the address only while the board has given no version ('0'), so a save
+   is a new address even if something in front of the board dropped x-picture-version. The board keeps no such ask. */
+let YOU_PIC_SAVES = 0;
 function youPicUrl() {
   if (YOU_PIC_BLOB && YOU_PIC_V !== '0' && YOU_PIC_BLOB.v === YOU_PIC_V) return YOU_PIC_BLOB.url;
-  return '/api/you/avatar?v=' + encodeURIComponent(YOU_PIC_V);
+  return '/api/you/avatar?v=' + encodeURIComponent(YOU_PIC_V === '0' ? '0.' + YOU_PIC_SAVES : YOU_PIC_V);
 }
 /** Fetches the picture at the version the board gave and keeps it as a blob: address. True when a new copy is in hand. */
 async function keepYouPic() {
@@ -57233,7 +57236,8 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
     const out = await res.json().catch(() => null);
     if (!res.ok) { msg.textContent = (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'we could not save that picture'); return; }
     msg.textContent = 'Saved.';
-    YOU_PIC = true; YOU_PIC_V = '0';   // shown at once, never kept, if the HEAD below fails (review 3)
+    YOU_PIC = true; YOU_PIC_V = '0'; YOU_PIC_SAVES += 1;   // never kept, if the HEAD below fails (review 3)
+    paintYou();   // review 7: shown at once, not after the HEAD
     await refreshYou();   // kosmos#10842: the new version comes from the board
   } catch {
     msg.textContent = 'we could not save that picture';
