@@ -102,7 +102,7 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   assert.match(html, /setInterval\(\(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}, 60000\)/, 'another window does not learn a changed picture');
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
   assert.match(ry, /const changed = !\(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\);/, 'a failed ask counts as a change');
-  assert.match(ry, /if \(!onlyIfChanged \|\| changed\) paintYou\(\);/, 'a check with no change (or a failed one) redraws anyway');
+  assert.match(ry, /if \(!onlyIfChanged \|\| changed \|\| refreshYou\.mustPaint\) \{ refreshYou\.mustPaint = false; paintYou\(\); \}/, 'a check with no change (or a failed one) redraws anyway');
   assert.ok(ry.indexOf('await fetch') >= 0 && ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
 });
 
@@ -204,10 +204,22 @@ test('kosmos#10842 review 5: a check answered after a newer one (sent before a r
   held[0]({ status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' } });   // the old answer arrives late
   await older;
   assert.equal(vm.runInContext('YOU_PIC', p.ctx), false, 'a late answer from before the remove brought the picture back');
+  // Review 6: the remove's own check painted, or was dropped and handed its paint on; either way the removal shows.
+  assert.ok(p.paints() >= 1, 'the removal was never painted');
+  // Review 6: a plain check (a remove's) dropped by a newer unchanged check still gets its paint.
+  const r = youPicPage(answers);
+  vm.runInContext("YOU_PIC = false; YOU_PIC_V = '0';", r.ctx);
+  const first = held.length;
+  const removeCheck = r.ctx.refreshYou();
+  const tick = r.ctx.refreshYou(true);
+  held[first]({ status: 204, ok: true, headers: { get: () => null } });
+  held[first + 1]({ status: 204, ok: true, headers: { get: () => null } });
+  await removeCheck; await tick;
+  assert.equal(r.paints(), 1, 'a remove whose check was dropped by an unchanged tick was never painted');
   // CONTROL: the same late answer on its own is taken.
   const q = youPicPage(answers);
   const alone = q.ctx.refreshYou(true);
-  held[2]({ status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' } });
+  held[held.length - 1]({ status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' } });
   await alone;
   assert.equal(vm.runInContext('YOU_PIC', q.ctx), true);
 });
