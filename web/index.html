@@ -69402,7 +69402,7 @@ async function openTeamCreate(key, opts) {
   { const w = document.getElementById('tc-model-why'); if (w) { w.textContent = ''; w.hidden = true; } }   // nor its note
   const msg = document.getElementById('tc-msg');
   document.getElementById('tc-title').textContent = marketIsModule(key) ? 'Loading the agent…' : 'Loading the team…';   // kosmos#10432
-  document.getElementById('tc-model-who').textContent = marketIsModule(key) ? '(you can change it later)' : '(for every agent in the team; you can change each later)';   // kosmos#10715
+  document.getElementById('tc-model-who').textContent = marketIsModule(key) ? '(you can change this later)' : '(for every agent in the team; you can change each later)';   // kosmos#10715
   document.getElementById('tc-purpose').textContent = '';
   document.getElementById('tc-list').replaceChildren();
   document.getElementById('tc-go').hidden = true;

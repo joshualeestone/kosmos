@@ -5,15 +5,15 @@ Found walking #10432 on the staging 0.8.56 build (2026-12-10).
 ## What changes
 1. `#gs-why` (the questions page): for a module, "A few questions first, so the agent starts with what it needs. Your answers are given to it." A team keeps its words.
 2. `#gs-later` (questions left for later): for a module, "The agent will ask you one more question once it is working." Not on the card; the same fault in the same function.
-3. The Team step's Model label: for a module, "(you can change it later)".
+3. The Team step's Model label: for a module, "(you can change this later)", as on the one-agent form.
 4. Kosmos+ sign-in: `var(--space-5)` between the address field and "Finish signing in", which touched it. `#s-sec-plus .field + .frow` gives the other steps that room; here `#plus-si-bought` sits between the two. Only while the field shows: the row stays when the button is hidden, and would add blank space.
 5. The page's own "we could not load that team" under a failed load, in both steps, says "that agent" for a module.
 
 `marketIsModule(key)` decides, as it does for the other words on these pages (#10432). Each text is set on every open, both ways, because a team can be opened after a module on the same page.
 
 ## Not in this change
-- Older team words a module can still meet, all about a failure or a second add while one is running: the server's own sentences (`engine/teamseed.js` `CHANGED` and "there is no prebuilt team called", `server.js` "we could not load that team"), and the Team step's "You can make another team once it finishes" and "then opening the team you picked".
-- The plain square icon on every marketplace tile: nothing sends a `look`. Told to April on #9738.
+- Older team words a module can still meet, all about a failure or a second add while one is running: the server's own sentences (`engine/teamseed.js` `CHANGED` and "there is no prebuilt team called", `server.js` "we could not load that team"), and the Team step's "You can make another team once it finishes" "then opening the team you picked", "Kosmos could not prepare the team", and "Kosmos could not read this team just now" on the module's own page.
+- The plain square icon on every module: `engine/teamseed.js` `list()` gives a team its group's `look` but never gives a module one. Told to April on #9738.
 - The marketplace's own words ("Only teams with a workflow included", "All teams"), which cover both kinds.
 
 ## Checks
