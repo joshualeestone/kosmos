@@ -3183,13 +3183,30 @@ test('kosmos#10833: the web form\'s ownWithJob writes the same text as the engin
   const m = /\nfunction ownWithJob\(text, words\) \{\n[\s\S]*?\n\}\n/.exec(page);
   assert.ok(m, 'the web form has no ownWithJob');
   const webWithJob = new Function(m[0] + '; return ownWithJob;')();
-  for (const words of ['Keep my books.', '  two\nlines  \n', '## A heading of theirs\n\nand more']) {
+  for (const words of ['Keep my books.', '  two\nlines  \n', '## A heading of theirs\n\nand more', 'crlf\r\nlines\r\n']) {
     assert.equal(webWithJob(roles.instructionsFor('own', 'Ada'), words), roles.withJob(roles.instructionsFor('own', 'Ada'), words));
   }
   assert.equal(webWithJob('No headings here.\n', 'w'), roles.withJob('No headings here.\n', 'w'));
-  // A shape check on the body builder (comments inside may grow, hence the wide windows); the boxes' behaviour is run
-  // for real in web.create-role-reset-1786.test.js.
-  assert.match(page, /if \(ownShort\(\)\) \{[\s\S]{0,900}?if \(job\) b\.job = job;\s*\} else if \(PICKED === 'own' && job && instr === ownWithJob\(instrTemplate\(\), job\)\) \{[\s\S]{0,900}?b\.job = job;\s*\} else if \(INSTR_DIRTY/, 'the short box does not send job, or sends instructions too');
+  // The words the create call carries, run for real: the form's ownWords is a function of its inputs only.
+  const w = /\nfunction ownWords\(o\) \{\n[\s\S]*?\n\}\n/.exec(page);
+  assert.ok(w, 'the web form has no ownWords');
+  const ownWords = new Function(m[0] + w[0] + '; return ownWords;')();
+  const tpl = roles.instructionsFor('own', 'Ada');
+  const base = { picked: 'own', dirty: false, template: tpl, instr: tpl };
+  assert.deepEqual(ownWords({ ...base, short: true, job: '  Keep my books.  ' }), { job: 'Keep my books.' });
+  assert.deepEqual(ownWords({ ...base, short: true, job: '   ' }), {}, 'an empty box must send nothing');
+  // The short box sends only the job, even beside an edited full text that is hidden.
+  assert.deepEqual(ownWords({ ...base, short: true, dirty: true, instr: 'edited', job: 'x' }), { job: 'x' });
+  // Full editor opened with the words in place and not changed: still the job.
+  const opened = webWithJob(tpl, 'Keep my books.');
+  assert.deepEqual(ownWords({ ...base, short: false, dirty: true, instr: opened, job: 'Keep my books.' }), { job: 'Keep my books.' });
+  // Changed after opening: the edited text, and never the job beside it.
+  assert.deepEqual(ownWords({ ...base, short: false, dirty: true, instr: opened + 'more', job: 'Keep my books.' }), { instructions: opened + 'more' });
+  // A menu role never sends a job, whatever the hidden box holds.
+  assert.deepEqual(ownWords({ ...base, picked: 'writer', short: false, dirty: false, instr: tpl, job: 'stale' }), {});
+  assert.deepEqual(ownWords({ ...base, picked: 'writer', short: false, dirty: true, instr: 'mine', job: 'stale' }), { instructions: 'mine' });
+  // Untouched, or unchanged from the template: nothing, so the engine writes the template itself.
+  assert.deepEqual(ownWords({ ...base, short: false, dirty: true, instr: tpl, job: '' }), {});
   assert.match(page, /id="create-job-full">See the full instructions</, 'the link to the full instructions is gone');
   // The form's "opened but unchanged" check survives a rename only while the name sits once, in the opener.
   assert.equal(roles.byKey('own').instructions.split('{{NAME}}').length - 1, 1, 'the own template carries {{NAME}} other than once');

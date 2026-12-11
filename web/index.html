@@ -8759,7 +8759,7 @@ html.has-speak.conv-on .convbtn { display: grid; }
 #voice-who:empty { padding: 0; box-shadow: none; background: transparent; }   /* in the tree, so it is heard, but nothing shows */
 html.has-voice .micwrap > textarea:not(:disabled), html.has-voice .micwrap > input:not(:disabled),
 html.has-voice .micwrap > #d-instr:not(:disabled), html.has-voice .micwrap > #create-instr:not(:disabled),
-html.has-voice .micwrap > #create-job:not(:disabled) { padding-right: 44px; }   /* the two ID rules set their own padding */
+html.has-voice .micwrap > #create-job:not(:disabled) { padding-right: 44px; }   /* the ID rules set their own padding */
 html.has-voice .micwrap:not(.line) > textarea:not(:disabled),
 html.has-voice .micwrap > #d-instr:not(:disabled), html.has-voice .micwrap > #create-instr:not(:disabled),
 html.has-voice .micwrap > #create-job:not(:disabled) { padding-right: calc(44px + var(--scrollbar-width, 0px)); }   /* the mic moves left by it */
@@ -18061,7 +18061,7 @@ window.kosmosMeasureScrollbarWidth();
       <div class="fhint" id="create-job-hint">The Role above is its title. Here, in your own words: the work you hand it, how you like it done, and what finished looks like.</div>
       <div class="micwrap"><textarea id="create-job" rows="5" spellcheck="true" placeholder="For example: keep my bookkeeping up to date. Each Friday, match the week's receipts to the bank statement and tell me anything that does not add up."></textarea><button class="micbtn fieldmic" type="button" data-voice-for="create-job" data-voice-name="The job" data-voice-msg="create-job-note" aria-label="Talk instead of typing: The job" title="Talk instead of typing: The job" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
       <div class="fmsg" id="create-job-note" role="status" aria-live="polite"></div>
-      <div class="fhint">Kosmos adds how every agent here works, so you do not have to. <button type="button" class="linkish" id="create-job-full">See the full instructions</button></div>
+      <div class="fhint"><button type="button" class="linkish" id="create-job-full">See the full instructions</button></div><!-- no sentence explaining the working rules: #739 (Josh) took that off this step -->
     </div>
 
     <div class="field" id="create-instr-field">
@@ -74219,6 +74219,8 @@ async function finishImport(data, gen, btn) {
     INSTR_DIRTY = true;
     // kosmos#10833: an imported file is whole instructions, so it opens in the full editor, not the short job box.
     OWN_FULL = true;
+    // An import replaces the whole text, so words typed in the short box before it are cleared, not kept hidden.
+    document.getElementById('create-job').value = '';
     paintOwnJob();
     document.getElementById('create-instr-note').textContent = '';
     LAST_TYPED_NAME = (data.name || '').trim() || 'your agent';
@@ -74999,6 +75001,21 @@ function ownWithJob(text, words) {
   return at < 0 ? body.replace(/\n*$/, '\n\n') + block.replace(/\n+$/, '\n') : body.slice(0, at + 1) + block + body.slice(at + 1);
 }
 function ownShort() { return PICKED === 'own' && !OWN_FULL; }
+/* What of the person's own words the create call carries: { job }, { instructions } or nothing. A function of its
+   inputs only, so engine/create.test.js runs it. */
+function ownWords(o) {
+  const job = String(o.job || '').trim();
+  // Only the job travels; the engine puts it into the own template. Empty sends nothing (the agent then asks what
+  // its job is, as an untouched editor always did).
+  if (o.short) return job ? { job } : {};
+  // The full instructions opened but not changed: still the job, so the engine adds everything it adds to the
+  // template (instructions a person edited skip some of it, create.js `wantInstructions === undefined`). Equal after
+  // a name change too: the name handler rewrites the opener, the template's only {{NAME}} (pinned in
+  // engine/create.test.js). A second {{NAME}} would turn a renamed, unchanged text into `instructions`.
+  if (o.picked === 'own' && job && o.instr === ownWithJob(o.template, job)) return { job };
+  if (o.dirty && o.instr.trim() && o.instr !== o.template) return { instructions: o.instr };
+  return {};
+}
 function paintOwnJob() {
   document.getElementById('create-job-field').hidden = !ownShort();
   document.getElementById('create-instr-field').hidden = ownShort();
@@ -75541,19 +75558,8 @@ document.getElementById('create-go').addEventListener('click', async () => {
         // own's label ALWAYS travels (the engine refuses without it); for
         // menu roles only a changed one does.
         if (PICKED === 'own' ? label : (LABEL_DIRTY && label && role2 && label !== role2.label)) b.label = label;
-        const instr = document.getElementById('create-instr').value;
-        const job = document.getElementById('create-job').value.trim();
-        if (ownShort()) {
-          // kosmos#10833: only the job travels; the engine puts it into the own template. Empty sends nothing (the
-          // agent then asks what its job is, as an untouched editor always did).
-          if (job) b.job = job;
-        } else if (PICKED === 'own' && job && instr === ownWithJob(instrTemplate(), job)) {
-          // Equal after a name change too: the name handler rewrites the opener, the template's only {{NAME}} (pinned
-          // in engine/create.test.js). A second {{NAME}} would turn a renamed, unchanged text into `instructions`.
-          // The full instructions opened but not changed: still the job, so the engine adds everything it adds to the
-          // template (instructions a person edited skip some of it, create.js `wantInstructions === undefined`).
-          b.job = job;
-        } else if (INSTR_DIRTY && instr.trim() && instr !== instrTemplate()) b.instructions = instr;
+        Object.assign(b, ownWords({ picked: PICKED, short: ownShort(), dirty: INSTR_DIRTY, template: instrTemplate(),
+          instr: document.getElementById('create-instr').value, job: document.getElementById('create-job').value }));
         /* #245: the provider travels only when it is not the default, the
            same only-what-changed rule as everything else here. On OpenAI
            the model and account are NOT sent even though their (disabled)
