@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: attachpaste-9923
-diff_hash: fc450fb440f25cbb751d1a63c425fc41bcbfb429744f816ef3f358667b0c598f
+diff_hash: b22b5e4089709c0825c2b3f3bcf4183217d21c00fa0878f3f4a30ef5f6f7c113
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-06T03:41:05Z
@@ -65,3 +65,7 @@ Validation is focused (`yarn test:pre-pr`: guards plus the tests of what changed
 - The auto-merged Swift is coherent: every symbol the branch calls exists on main with the signature it uses (iteration 1)
 - Temp files are removed on every path, with LogicTests on real NSItemProviders including ../escape.pdf and over 100 MB (iterations 1, 2)
 - Controls that can return the dangerous answer: words, addresses, HTML, web archive alone, and no PDF waiting before Paste (iterations 1, 2)
+
+## Rebase onto main 16e19b5ec4 (2026-12-10 21:35 CST)
+
+Rebased clean, no line changed: git patch-id --stable is the same before and after (08a0c941fd6f). Only the blob ids on the diff index lines changed, so diff_hash is restamped. The red `ios-tested-tree` check was a run on an older tree; this push is its fresh run.
