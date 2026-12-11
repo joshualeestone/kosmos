@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: repeatfix-10696
-diff_hash: f02d66610193de6c214f80deae2dc41a178b37b106a55ff685d3d2edb2da42e0
+diff_hash: e8b60164f4bc21ada9e7515c289d877167791a2300ab031cf62d893ef2dae947
 validation: local only (engine/repeatfix-10696.test.js 25/25, server.task-repeat-4787 20/20, cli.task-reviewer-4787 6/6, web.task-runpost-10696 4/4, and 43 related test files (grep of repeatdue|missedtell|taskrepeat|fieldsOf|showLines|tasklist|agentnudge) with 0 failures, on 9c6a0fb368); the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-10T23:44:16Z
@@ -50,3 +50,8 @@ The last suite ran on 9c6a0fb368 (the head this proof covers).
 - Deferred NIT: reviewer line "has no run recorded for 3 runs" could read "no run is recorded for".
 - Deferred NIT: a lower-case roster name starts the reviewer sentence lower-case (round 6 chose roster names as written).
 - Deferred NIT: task show label "Was it run?" above text ending "was that the run?".
+
+#### After iteration 8
+- CI's #1720 browser-check gate was red: web/index.html changed with no docs/browser-checks assertion. Added one to
+  render-tasks-view-3559.js (349f885be8): a holder's post turns the missed line into the question; control `never`.
+  Not run locally (the 0.8.56 cut was running); CI's browser-checks job runs it.
