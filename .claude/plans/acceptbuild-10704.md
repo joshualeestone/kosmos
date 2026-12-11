@@ -8,7 +8,7 @@ Follow-up to kosmos#10696 part 3 (#10706, on main 4c414f56f0): a repeating task 
 
 ## Decisions
 1. **Engine:** a new `tasks.acceptBuilt(projectId, n, { person })`. It drops BUILT_FIELDS only (withoutBuilt). The landed commit, the check results and builtNotes (kosmos#10697) are kept. It records the new taskchat kind `build-accepted` ({ person: true }).
-   - It refuses: no task (404); a closed task (409); a task that does not repeat (400, "a one-off task's build is accepted by marking it done"); a call not from the person.
+   - It refuses: no task (404); a closed task (409); a task that does not repeat (400, "that task does not repeat, so its build is accepted by marking it done"); a call not from the person.
    - An unmarked task is { ok, changed: false } and records nothing, as clearBuilt does.
    - Rejected: reusing `unbuilt` with a reason. `unbuilt` reads as "going backwards" in taskchat's progress notes, AGENT_ROW and the activity words; the card asks that the chat record it as accepted.
 2. **Route:** the existing POST /api/project/<id>/task/<n>/built takes `accept: true`, as it takes `clear: true`.
@@ -21,7 +21,7 @@ Follow-up to kosmos#10696 part 3 (#10706, on main 4c414f56f0): a repeating task 
 
 6. **What the accept keeps and what it lets go** (challenge-loop round 1):
    - The delivered files and their fingerprints are in BUILT_FIELDS, so they go with the mark, as clearBuilt drops them. The next build sends its own files. Rejected: keeping them, which would make the next mark's file logic (replaced, withdrawn) read the accepted build's files as this one's.
-   - The check results stay as the task's record, but the accept stamps `buildAcceptedAt`, and checkCounts counts a report made at or before it as not reported. Without this, the next run's agent could mark built with no note on checks that were met against the accepted build, past the #5705/#8464 gate. A report with no time counts as the earlier build's. The page and the CLI still show the old reports with their dates.
+   - The check results stay as the task's record, but the accept stamps `buildAcceptedAt`, and checkCounts counts a report made at or before it as not reported. Without this, the next run's agent could mark built with no note on checks that were met against the accepted build, past the #5705/#8464 gate. A report with no time counts as the earlier build's. The same words reported again after an accept are written as a new report (setCheckResult), so an agent can re-report a check unchanged. The page and the CLI still show the old reports with their dates.
    - A non-boolean `accept` is refused (400) rather than falling through to a mark.
    - After the press the button is hidden, so focus goes to the page's top (tk-back), as the close does.
 

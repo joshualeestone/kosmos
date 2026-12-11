@@ -1648,8 +1648,8 @@ function clearBuilt(projectId, n, { by = null, person = false, refusePersonMark 
  * #8464). This takes the mark off (BUILT_FIELDS, which include the delivered files, as clearBuilt drops them) and stamps
  * buildAcceptedAt: the commit, the check results and the built notes (kosmos#10697) stay, a report made by then no
  * longer counts toward the next mark (checkCounts), and the chat records `build-accepted`, not `unbuilt` (which counts
- * as going backwards). The person's only: `person` must be true. A task with no mark records nothing, as clearBuilt. A one-off task is refused: its build is
- * accepted by marking it done. */
+ * as going backwards). The person's only: `person` must be true. A task with no mark records nothing, as clearBuilt.
+ * A one-off task is refused: its build is accepted by marking it done. */
 function acceptBuilt(projectId, n, { person = false } = {}) {
   if (person !== true) return { ok: false, notPerson: true, because: "only the person accepts a build, from the task's page" };
   let changed = null;
@@ -2385,7 +2385,9 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     const was = results[check - 1];
     // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
     // kosmos#10697: a report with a file is always written: the file is new (each one sent is stored apart).
-    if (!proof && was && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
+    // kosmos#10704: so is one made by the time the person accepted the last build (checkCounts no longer counts it).
+    const beforeAccept = typeof t.buildAcceptedAt === 'string' && t.buildAcceptedAt !== '' && !(typeof was?.at === 'string' && was.at > t.buildAcceptedAt);
+    if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
     changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}) } : r)) };
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };

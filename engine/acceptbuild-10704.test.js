@@ -133,6 +133,6 @@ test('#10704: a check met before the accept does not let the next bare mark thro
   assert.equal(bare.needsNote, true);
   assert.equal(tasks.setBuilt(p.id, n, { by: 'ada', note: 'ran it again, clean' }).ok, true, 'with a note it goes through');
   tasks.acceptBuilt(p.id, n, { person: true });
-  assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'node --test, 4 of 4 again', { by: 'ada' }).changed, true);
+  assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'node --test, 4 of 4', { by: 'ada' }).changed, true, 'the same words again are a new report');
   assert.equal(tasks.setBuilt(p.id, n, { by: 'ada' }).ok, true, 'a report made after the accept counts');
 });
