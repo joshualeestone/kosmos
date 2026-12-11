@@ -81,11 +81,16 @@ function withCodex(screen, fn) {
 test.beforeEach(() => { chat.resetForTests(); });
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
+/* A second try after a failed one: the recorded failed screen, its rows as Codex's source draws them while it saves. */
+const SAVING_AGAIN = fs.readFileSync(path.join(SCREENS, 'hook-review-menu-trust-failed-0.169.0.txt'), 'utf8')
+  .replace('› 1. Review hooks', '› Review hooks').replace('  2. Trust all', '  Trust all').replace('  3. Continue', '  Continue').replace(/\n[^\n]*enter confirm[^]*$/, '\n');
+assert.ok(/› Review hooks\n {2}Trust all and continue\n {2}Continue without trusting \(hooks won't run\)\n+$/.test(SAVING_AGAIN), 'fixture');
+
 const ALL = [];
 for (const cols of [44, 80, 110]) {
   for (const [name, kind] of [['menu', 'menu'], ['table', 'table'], ['hook', 'hook'], ['table-trusted', 'trusted']]) ALL.push([`${name} at ${cols}`, read(name, cols), kind]);
 }
-ALL.push(['menu with a row marked at 80', PICKED, 'menu'], ['menu with a row marked at 44', read('menu-picked', 44), 'menu'], ['while it saves', SAVING, 'menu']);
+ALL.push(['menu with a row marked at 80', PICKED, 'menu'], ['menu with a row marked at 44', read('menu-picked', 44), 'menu'], ['while it saves', SAVING, 'menu'], ['while it saves a second time', SAVING_AGAIN, 'menu']);
 
 for (const [name, screen, kind] of ALL) {
   test(`#10790 ${name}: recognised, the card says it waits, and no message reaches it`, async () => {
@@ -209,6 +214,7 @@ test('#10790 answer: Enter is pressed only when Trust is the marked row of the s
       assert.deepEqual(t.keys(), ['2'], name + ': no Enter');
       if (name === 'the prompt') assert.match(r.because, /may already have taken effect/, 'somebody may have answered it at the window');
       else assert.doesNotMatch(r.because, /already have taken effect/, name + ': nothing was trusted yet');
+      assert.equal(/Trust is the marked row there now/.test(r.because), name === 'another question', name + ': said only when it is');
     });
   }
 });
@@ -232,6 +238,18 @@ test('#10790 answer: a trust Codex could not save is said, and the person can st
       assert.deepEqual(t.keys(), ['3']);
     });
   }
+});
+
+test('#10790 answer: a second try still being saved is not reported as done', async () => {
+  const failed = fs.readFileSync(path.join(SCREENS, 'hook-review-menu-trust-failed-0.169.0.txt'), 'utf8');
+  const marked = failed.replace('› 1. Review', '  1. Review').replace('  2. Trust', '› 2. Trust');
+  await withCodex(failed, async (board) => {
+    const t = arm([failed, failed, marked, SAVING_AGAIN]);
+    const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(failed));
+    assert.equal(r.ok, false, JSON.stringify(r));
+    assert.match(r.because, /may still take effect/);
+    assert.deepEqual(t.keys(), ['2', 'Enter']);
+  });
 });
 
 /* The lesson of #10790: the installed version moved (#8593) and nobody looked at its screens. Each provider Kosmos pins

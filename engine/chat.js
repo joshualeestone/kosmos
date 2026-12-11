@@ -2627,7 +2627,7 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
         || !sameCodexHooks(seen, status.codexHookSummary(after.text))) {
         /* The question gone, or out of sight, without our Enter: somebody at the window may have answered it. */
         if (after.screen !== 'menu') return no('we chose Trust, and its screen changed before we could confirm it, so Trust may already have taken effect; look at This agent\u2019s Terminal under AI Settings on this page');
-        return no('its screen did not mark Trust the way we know it, so nothing was confirmed; Trust is the marked row there now, so Enter in its window would choose it; look at This agent\u2019s Terminal under AI Settings on this page');
+        return no('its screen did not mark Trust the way we know it, so nothing was confirmed; ' + (marked && marked.picked === key ? 'Trust is the marked row there now, so Enter in its window would choose it; ' : '') + 'look at This agent\u2019s Terminal under AI Settings on this page');
       }
       if (!press('Enter')) return no('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
       trustPressed = true;
