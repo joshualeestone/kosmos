@@ -13116,6 +13116,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
 #plus-state2 .plus-signin-link[aria-disabled="true"] { opacity: .55; pointer-events: none; }
 #plus-state2 #plus-signin-msg:empty { display: none; }
 #plus-state2 .plus-si-lead + .frow { margin-top: 1rem; }   /* a button under a one-line lead gets room (the #3796 landing) */
+#plus-state2 #plus-si-name-field ~ .frow { margin-top: 1rem; }   /* #10715: so does the one under the address field, which it touched */
 @media (max-width: 640px) { .plus-val { grid-template-columns: 1fr; } }
 /* #718 CHAT FIRST ON A PHONE (the query here is repeated in trackVisibleViewportHeight's
    matchMedia; change both together; #3969 added a phone held sideways: a touchscreen in landscape
@@ -17699,7 +17700,7 @@ window.kosmosMeasureScrollbarWidth();
          (fillCreateAccounts fills both; the account row shows only at two or more accounts, #2097).
          #4935: and ONE model, the list the single-agent form offers for that provider (tcPaintModel). -->
     <div class="field" id="tc-model-field">
-      <span class="flabel" id="tc-model-lab">Model <span class="flabel-soft">(for every agent in the team; you can change each later)</span></span>
+      <span class="flabel" id="tc-model-lab">Model <span class="flabel-soft" id="tc-model-who">(for every agent in the team; you can change each later)</span></span>
       <div class="msteps" role="group" aria-labelledby="tc-model-lab">
         <div class="frow"><select id="tc-provider" aria-label="Provider"></select></div>
         <div class="mstep">
@@ -69258,7 +69259,9 @@ function gsPaint() {
   const later = (GS.workflow.setup || []).length - gsQuestionsNow(GS.workflow).length;
   const l = document.getElementById('gs-later');
   l.hidden = later < 1;
-  l.textContent = later === 1 ? 'The team\'s lead will ask you one more question once the team is working.'
+  l.textContent = marketIsModule(GS.key)   // kosmos#10715: a module is one agent, with no lead to ask for it
+    ? 'The agent will ask you ' + (later === 1 ? 'one more question once it is working.' : later + ' more questions once it is working, one at a time.')
+    : later === 1 ? 'The team\'s lead will ask you one more question once the team is working.'
     : 'The team\'s lead will ask you ' + later + ' more questions once the team is working, one at a time.';
 }
 function gsCollect() {
@@ -69283,6 +69286,9 @@ async function guidedSetupOpen(key, onBack, answers) {
   msg.hidden = true; msg.textContent = '';
   document.getElementById('gs-title').textContent = marketIsModule(key) ? 'Loading the agent…' : 'Loading the team…';   // kosmos#10432
   document.getElementById('gs-promise').textContent = '';
+  document.getElementById('gs-why').textContent = marketIsModule(key)   // kosmos#10715: set both ways, since a team can follow a module
+    ? 'A few questions first, so the agent starts with what it needs. Your answers are given to it.'
+    : 'A few questions first, so the team starts with what it needs. Your answers are given to the team\'s lead.';
   document.getElementById('gs-list').replaceChildren();
   document.getElementById('gs-later').hidden = true;
   document.getElementById('gs-go').disabled = true;
@@ -69396,6 +69402,7 @@ async function openTeamCreate(key, opts) {
   { const w = document.getElementById('tc-model-why'); if (w) { w.textContent = ''; w.hidden = true; } }   // nor its note
   const msg = document.getElementById('tc-msg');
   document.getElementById('tc-title').textContent = marketIsModule(key) ? 'Loading the agent…' : 'Loading the team…';   // kosmos#10432
+  document.getElementById('tc-model-who').textContent = marketIsModule(key) ? '(you can change it later)' : '(for every agent in the team; you can change each later)';   // kosmos#10715
   document.getElementById('tc-purpose').textContent = '';
   document.getElementById('tc-list').replaceChildren();
   document.getElementById('tc-go').hidden = true;
