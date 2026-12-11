@@ -185,8 +185,8 @@ test('a Windows launch records the folder-trust line it newly wrote, replacing a
     // store.ROOT is read at load; this file's record must land in a temp store either way.
     assert.ok(path.resolve(store.ROOT).startsWith(path.resolve(os.tmpdir())), 'CONTROL: the store is a temp folder: ' + store.ROOT);
   }
-  const launch = require('./win32launch');
-  assert.equal(typeof launch._recordShortTrustForTests, 'function', 'the launch exposes its record step for this test');
+  // win32launch.recordShortTrust calls exactly this after every launch's trust write.
+  const launch = { _recordShortTrustForTests: (sp, t) => trust.recordLaunchWrite(sp.name, t, sp.configDir || null) };
   trust.dropRecord('zz10803');
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: false, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803').key, path.join(data, 'w', 'zz10803'));
@@ -215,4 +215,12 @@ test('a Windows launch records the folder-trust line it newly wrote, replacing a
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: true, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803'), null, 'a line that was already there is not ours to take back');
   trust.dropRecord('zz10803');
+});
+
+test('every Windows launch hands its trust write to recordLaunchWrite (the wiring the record test above relies on)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'win32launch.js'), 'utf8');
+  const body = src.slice(src.indexOf('function recordShortTrust('), src.indexOf('\n}\n', src.indexOf('function recordShortTrust(')));
+  assert.match(body, /trust\.recordLaunchWrite\(s\.name, trusted, s\.configDir \|\| null\)/);
+  const calls = src.split('recordShortTrust(s, trusted)').length - 1;
+  assert.ok(calls >= 2, 'both launch paths call recordShortTrust after their trust write: ' + calls);
 });

@@ -471,20 +471,9 @@ function spawner() { return spawnFn || spawn; }
    the agent is trusted either way, and a missing record leaves the line, the inert direction it was before. */
 function recordShortTrust(s, trusted) {
   try { if (s && s.name) trust.recordAlsoWrite(s.name, trusted); } catch { /* a courtesy to a future removal */ }
-  /* kosmos#10803 slice 2: on Windows the MAIN folder-trust line is written here, at launch, not by create, so nothing
-     recorded it and removing the agent left it in ~/.claude.json for good (4 such lines on the Windows PC, 12-11). A
-     line this launch newly wrote is recorded under the agent's name, the record remove.js reads to take it back. A
-     newly written line was absent a moment ago, so an earlier record of the SAME line describes one that is gone (an
-     older incarnation's, kept by a removal that failed): this write replaces it (review 2). A record of another key may
-     name a line still there, so it is kept (review 3). Recorded only when removal would edit the file this launch
-     wrote (review 3): removal's forgetFolder edits the board's own default config, never an account's. */
-  try {
-    const had = (s && s.name) ? trust.recordedWrite(s.name) : null;
-    if (s && s.name && trusted && trusted.ok === true && trusted.already === false && trusted.key
-      && !(had && had.key !== trusted.key) && trust.forgetReaches(s.configDir || null)) {
-      trust.recordWrite(s.name, { key: trusted.key, displaced: trusted.displaced, madeEntry: trusted.madeEntry, also: trusted.also });
-    }
-  } catch { /* a courtesy to a future removal, never a gate */ }
+  /* kosmos#10803 slice 2: on Windows the main folder-trust line is written here, at launch, so it is recorded here
+     too, for removal to take back (trust.recordLaunchWrite says when). */
+  try { if (s && s.name) trust.recordLaunchWrite(s.name, trusted, s.configDir || null); } catch { /* a courtesy to a future removal, never a gate */ }
 }
 
 function launch(spec) {
@@ -719,7 +708,6 @@ function launchStreaming(spec) {
 }
 
 module.exports = {
-  _recordShortTrustForTests: recordShortTrust,   // kosmos#10803 slice 2
   launch, launchStreaming, messageLine, streamArgvFor,
   /* binFor is exported for the codex supervisor (#3380), which spawns `codex exec`
      per turn and needs the same path-hint-with-bare-name-fallback the streaming
