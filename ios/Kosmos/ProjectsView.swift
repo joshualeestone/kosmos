@@ -130,7 +130,7 @@ final class RoomStore: ObservableObject {
     // that was in the air when it moved is dropped (each read checks `same`).
     func reset() {
         list = nil; listState = .reaching
-        rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]
+        rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]; heldSay = [:]
         archivedCount = [:]; archive = [:]; archiveNote = [:]; archiveNoteId = [:]; archiveOpens = [:]; archiveRefreshing = []; archiveRefreshFailed = [:]   // kosmos#7365 slice 3c
         returned = [:]; kept = [:]; drafts = [:]; needsFailed = [:]; ownCompare = [:]; ownSeq = [:]; ownAsk = [:]
         held = [:]; roomReads = [:]; roomLanded = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
@@ -202,11 +202,9 @@ final class RoomStore: ObservableObject {
     // kosmos#10858: after a read of the room, the held line follows its post: who has it now, who it did not reach within a
     // day. Only while the line is still the one it wrote: a later line (another post, a refusal) is never replaced.
     private func heldSayCheck(_ project: String, rows: [Board.RoomRow]) {
-        guard let track = heldSay[project] else { return }
-        guard notes[project] == track.said else { heldSay[project] = nil; return }
-        guard let next = Board.roomHeldNext(track, rows: rows, names: names) else { return }
-        heldSay[project] = next.track
-        notes[project] = next.text.isEmpty ? nil : next.text
+        let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)
+        heldSay[project] = step.track
+        if step.changed { notes[project] = step.line }
     }
 
     // The newest page, merged into what is shown (a post written late can land inside it; ios/README.md).
