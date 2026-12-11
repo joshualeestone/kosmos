@@ -2843,7 +2843,7 @@ do {
         check(half?.text == "Posted, not to everyone. Eli has it now. Gus has not got it yet; Kosmos passes it on as soon as it can. Dana could not be reached.",
               "one given, one still held, the failure kept: \(half?.text ?? "nil")")
         check(half?.track?.held == ["gus"] && half?.track?.said == half?.text, "the watching goes on for the one still held")
-    }
+    } else { check(false, "a mixed post produced no held line") }
     if let t = one {
         let newer = Board.roomHeldStep(t, shown: "Not posted. Something else.", rows: row(["eli"], [], []), names: nm)
         check(newer.track == nil && !newer.changed && newer.line == "Not posted. Something else.", "a newer line under the box is never replaced by an older post's news")
@@ -2861,6 +2861,13 @@ do {
           "a note said under the post is not said again under the box (noteIsHeld)")
     check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","pageNote":"B."}}"#) == .posted(note: "B."),
           "the page's own wording is preferred (pageNote)")
+    check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"","pageNote":"B."}}"#) == .posted(note: "B."),
+          "an empty ambiguousNote with a pageNote says the pageNote, as the board does")
+    check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","pageNote":""}}"#) == .posted(note: nil),
+          "an empty pageNote says nothing (no empty footnote)")
+    let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    check(view.contains("if now, store.notes[project.id] != store.heldLine[project.id] { sentWhileSearching = false; hiddenBySearch = false }"),
+          "review 2: a held line does not end the search's line")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
     check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
