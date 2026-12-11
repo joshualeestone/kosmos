@@ -22,3 +22,16 @@ relay's account page now reads "Retired." (kosmos-relay#918). This repo's surfac
 ## Weakest premise
 That the old server sentence is gone everywhere this app meets it: until kosmos-relay#918 merges, the coordinator still
 sends the old retire sentence, which the app shows as it comes.
+
+## Review 1
+- The board's remove confirm (#plus-forget-sure) said "its address is freed" one click before the done line: now
+  "This computer leaves your Kosmos+ account. Your devices will no longer reach it. ..."; the browser check
+  render-plus-panel-3829 asserts the word is absent instead of present.
+- PLUS_FORGET_WORDS.kept ended "cannot sign in again under that name until then", which implies the name comes back:
+  now "while it is there, this computer cannot sign in again under that name" (only what is true now).
+- install/setup.sh (Mac and Linux uninstaller) said "the name is free again after a day": now "its Plus address is
+  retired".
+- The source test reads all five surfaces with FREE = /\bfreed?\b/i; reverting the confirm, the kept line or the
+  uninstaller line turns it red.
+- Still promised after this branch: engine/win32uninstall.js:1007 (Windows, Homer's). So the PR says "Addresses
+  #10720", never closes it; the card stays open for that line.
