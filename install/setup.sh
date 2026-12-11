@@ -2304,20 +2304,24 @@ uninstall() {
     # sandboxes KOSMOS_HOME alone. A job's supervisor path proves the JOB is this install's, not the session.
     # From the account's real home, not $HOME: a run sandboxed by HOME alone still reaches the real tmux server
     # (it is keyed on the user id, not on HOME), and its own "default" folder would otherwise pass. No answer: no kill.
+    # Normalised as KOSMOS_HOME is (repeated and trailing slashes), so a real install always compares equal.
     _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
-    _kt_default_home="$(printf '%s' "${_kt_real_home:-/nonexistent}/.local/share/kosmos" | /usr/bin/tr -s '/')"
+    _kt_default_home="$(printf '%s' "${_kt_real_home%/}/.local/share/kosmos" | /usr/bin/tr -s '/')"
     # On Linux nothing is stopped yet: each agent's systemd unit (Restart=always) is not removed by this uninstall
     # and would start a stopped agent again in 10 seconds (kosmos#10846).
+    # ⚠️ KOSMOS_UNINSTALL_TMUX_SOCKET lifts every guard below, so it must only ever name a private test server.
     if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
       info "using the tmux server at $KOSMOS_UNINSTALL_TMUX_SOCKET (KOSMOS_UNINSTALL_TMUX_SOCKET is set)"
       _kt_kill=yes
     elif [ "$(uname -s)" != Darwin ]; then
-      info "running agents are not stopped on Linux yet (kosmos#10846); stop them from Kosmos first if they still run"
+      info "running agents are not stopped on Linux yet (kosmos#10846); end their tmux sessions by hand if they still run"
     elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
-      if [ -n "$_kt_real_home" ] && [ "$HOME" = "$_kt_real_home" ] && [ "$KOSMOS_HOME" = "$_kt_default_home" ]; then
+      if [ -z "$_kt_real_home" ]; then
+        info "running agents are not stopped: this account's home folder could not be read; end their tmux sessions by hand if they still run"
+      elif [ "$KOSMOS_HOME" = "$_kt_default_home" ]; then
         _kt_kill=yes
       else
-        info "agents this install started are not stopped: it is not in the default folder, and its agents cannot be told from another install's; stop them from Kosmos first if they still run"
+        info "agents this install started are not stopped: it is not in the default folder, and its agents cannot be told from another install's; end their tmux sessions by hand if they still run"
       fi
     fi
   fi
@@ -2944,8 +2948,13 @@ BOARDEOF
     # named at the end. This run's own session is stopped last, below.
     if [ "$_kt_kill" = yes ] && [ "$_name" != "$_kt_self" ]; then
       if _kt_owned "$_name"; then
-        if _kt kill-session -t "=$_name" 2>/dev/null; then _kt_stopped=$((_kt_stopped + 1)); else _kt_left="$_kt_left$_name
-"; fi
+        # A failed stop of a session that is gone anyway (it ended between the read and the stop) is not "left".
+        if _kt kill-session -t "=$_name" 2>/dev/null || ! _kt has-session -t "=$_name" 2>/dev/null; then
+          _kt_stopped=$((_kt_stopped + 1))
+        else
+          _kt_left="$_kt_left$_name
+"
+        fi
       elif _kt has-session -t "=$_name" 2>/dev/null; then
         _kt_left="$_kt_left$_name
 "
@@ -2991,7 +3000,7 @@ BOARDEOF
       if _kt_owned "$_sname"; then
         _agents_stopped=yes
         info "stopping $_sname (a session marked as a Kosmos agent, with no background job)"
-        if _kt kill-session -t "=$_sname" 2>/dev/null; then
+        if _kt kill-session -t "=$_sname" 2>/dev/null || ! _kt has-session -t "=$_sname" 2>/dev/null; then
           _kt_stopped=$((_kt_stopped + 1))
         else
           case "
@@ -3865,7 +3874,7 @@ UNWIREEOF
   # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST. The count
   # is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
   if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ]; then
-    info "found no running Kosmos agents to stop; if one still runs, stop it from Kosmos or end its tmux session"
+    info "found no running Kosmos agents to stop; if one still runs, end its tmux session by hand"
   elif [ "$_kt_stopped" -eq 1 ]; then
     info "stopped 1 running agent"
   elif [ "$_kt_stopped" -gt 1 ]; then
