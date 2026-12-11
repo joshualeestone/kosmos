@@ -120,7 +120,7 @@ test('#10781: every pane the supervisor makes goes through tmux_new_session', ()
 });
 
 test('#10781: the supervisor asks engine/heldclaude.js for the program right before the claude launch, and records it', { skip: BIN_BASH }, () => {
-  const m = SUP.match(/\n( {4}if \[ -n "\$\{_eng:-\}" \] && \[ -f "\$_eng\/heldclaude\.js" \][\s\S]*?\n {4}fi\n)( {4}if \[ -n "\$MODEL" \]; then\n {6}launch_pane [^\n]*"\$CLAUDE")/);
+  const m = SUP.match(/\n( {4}if \[ -n "\$\{_eng:-\}" \] && \[ -f "\$_eng\/heldclaude\.js" \][\s\S]*?\n {4}unset _held\n)( {4}if \[ -n "\$MODEL" \]; then\n {6}launch_pane [^\n]*"\$CLAUDE")/);
   assert.ok(m, 'the held pick is not right before the claude launch');
   const data = path.join(SANDBOX, 'data');
   const app = held.root({ AGENT_WORKFORCE_DATA: data }, process.platform);
@@ -237,4 +237,22 @@ test('#10781: the count leaves the computer with the report: the sent body ends 
   assert.ok(/\nclaude_copies: held 2, own 1 \(held-copy-missing 1\)\n$/.test(withCount), 'the count is not in the sent body: ' + JSON.stringify(withCount));
   assert.ok(!/claude_copies/.test(without), 'a report with no count gained one');
   assert.ok(/what went well/.test(without), 'CONTROL: the report body was not read at all');
+});
+
+test('#10781 review 2: a start whose pick gave no answer leaves no record behind; the guard is handed the supervisor\'s folder; Windows is never on', { skip: BIN_BASH }, () => {
+  const m = SUP.match(/\n( {4}if \[ -n "\$\{_eng:-\}" \] && \[ -f "\$_eng\/heldclaude\.js" \][\s\S]*?\n {4}unset _held\n)/);
+  assert.ok(m, 'the pick block is not where it was');
+  const data = path.join(SANDBOX, 'nopick');
+  const app = held.root({ AGENT_WORKFORCE_DATA: data }, process.platform);
+  held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });
+  held.record('bo', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });
+  const run = (eng, name) => execFileSync('/bin/bash', ['-c', 'set -u\n' + fnOf('held_dir') + 'SESSION="$4"\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, eng, process.execPath, name],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });
+  assert.equal(run(path.join(SANDBOX, 'no-engine'), 'ann'), OWN);
+  assert.equal(held.read('ann', { root: app }), null, 'a stale held record survived a start on the person\'s own copy');
+  assert.equal(held.read('bo', { root: app }).copy, 'held', 'CONTROL: another agent\'s record was removed');
+  assert.ok(/KOSMOS_GUARD_CONFIG_DIRS="\$\{_ls_base:\+\$_ls_base\/launch-secrets\}:\$\(held_dir\)"/.test(SUP), 'the guard is not handed the supervisor\'s held folder');
+  const r = board('win');
+  assert.equal(held.isOn(r, 'win32'), false, 'the hold reads on under Windows');
+  assert.equal(held.isOn(r, 'linux'), true, 'CONTROL: the same folder reads on elsewhere');
 });
