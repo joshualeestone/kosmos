@@ -995,14 +995,14 @@ function chunkUtf8(str, maxBytes) {
  */
 /* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
    pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
-function pasteWire(target, wire) {
-  const steps = pasteWireSteps(target, wire);
+function pasteWire(target, wire, marked) {
+  const steps = pasteWireSteps(target, wire, marked);
   let step = steps.next();
   while (!step.done) step = steps.next(tmux(step.value));
   return step.value;
 }
-async function pasteWireAsync(target, wire) {
-  const steps = pasteWireSteps(target, wire);
+async function pasteWireAsync(target, wire, marked) {
+  const steps = pasteWireSteps(target, wire, marked);
   let step = steps.next();
   while (!step.done) step = steps.next(await tmuxAsync(step.value));
   return step.value;
@@ -1017,8 +1017,17 @@ function bufferArg(chunk) {
   const c = String(chunk);
   return c.endsWith(';') ? c.slice(0, -1) + '\\;' : c;
 }
-function* pasteWireSteps(target, wire) {
+/* kosmos#10813: Gemini CLI is sent a text of more than one piece with the standard paste marks (tmux's -p: ESC[200~ ...
+   ESC[201~, sent only because the program asked its terminal for them). Without them it takes the text key by key and
+   draws its box again for each piece, slower the longer the text gets: 1,865 characters need about 2 s, 3,700 about 16,
+   and an Enter that arrives meanwhile becomes a line break, so the message stood in the box unsent while we said it was
+   delivered (measured on 0.61.0: 0 of 6 from 1,865 characters up; 6 of 6 with the marks, up to 8,348). One piece goes as
+   before: it was never late. Not for the others: Codex takes 8,340 characters whole without them (7 of 7), Claude Code
+   folds a paste into a chip by rules of its own (kosmos#6717), and Grok, Antigravity and Muse were not measured. */
+const pasteMarked = (card) => !!card && card.runner === 'gemini';
+function* pasteWireSteps(target, wire, marked) {
   const chunks = chunkUtf8(wire, PASTE_CHUNK_BYTES);
+  const marks = marked && chunks.length > 1 ? ['-p'] : [];
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
   // deliver would press a BARE Enter — a submit into whatever is on screen, which
   // on a permission prompt takes the highlighted default. `messageProblem` +
@@ -1054,7 +1063,7 @@ function* pasteWireSteps(target, wire) {
     // `-d` deletes the buffer after a successful paste, so no buffer leaks per
     // chunk. On a paste FAILURE the buffer set above still exists (‑d did not
     // run), so clean it up explicitly.
-    const pasted = yield ['paste-buffer', '-b', buf, '-d', '-t', target];
+    const pasted = yield ['paste-buffer', ...marks, '-b', buf, '-d', '-t', target];
     if (!pasted.ran || pasted.status !== 0) {
       yield ['delete-buffer', '-b', buf];
       return { ...pasted, pastedAny };
@@ -3366,8 +3375,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   /* kosmos#9486 slice 15: deliverAsync's line (its pane already marked busy in deliveryQueues, so deliver() refuses it
      and every other typer that honours the mark waits) pastes off the board's thread, chunk by chunk, on the same
      condition the gap after it is awaited. Every other caller pastes synchronously, as before. */
-  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire).then(afterPaste);
-  return afterPaste(pasteWire(target, wire));
+  const marked = pasteMarked(allowed.card);   // kosmos#10813
+  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire, marked).then(afterPaste);
+  return afterPaste(pasteWire(target, wire, marked));
 }
 
 /* #5400: the failover's "your part was moved" notice rides on WHATEVER Kosmos next types into an owed agent. A person
