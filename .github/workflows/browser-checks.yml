@@ -382,6 +382,8 @@ jobs:
         run: echo "prefix=apt-keep-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
       - name: 'restore the kept Ubuntu packages (#10732)'
         id: aptkeep
+        timeout-minutes: 5   # a slow cache service falls through to a cold install, never fails the job
+        continue-on-error: true
         uses: actions/cache/restore@v4
         with:
           path: ~/apt-keep
