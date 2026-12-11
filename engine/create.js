@@ -6675,7 +6675,9 @@ function createAgentInner(opts) {
     if (typeof wantJob !== 'string' || !wantJob.trim()) {
       return { outcome: OUTCOME.REFUSED, because: 'the job has to be words, or leave it out and the agent asks you for it', steps };
     }
-    // Its own bound, as a team brief has: well under the cap, so the blocks spliced in after it always still fit.
+    // Its own bound, as a team brief has: well under the cap, so the blocks spliced in after it always still fit. The
+    // bound is on the words as sent; neutralising a marker can lengthen them a little, which the margin absorbs, and the
+    // second check refuses the composed text outright if it ever reached the cap.
     if (Buffer.byteLength(wantJob, 'utf8') > JOB_MAX
         || Buffer.byteLength(ownJobText(shown, wantJob), 'utf8') > require('./instructions').MAX_BYTES) {
       return { outcome: OUTCOME.REFUSED, because: 'this job is too long, keep it under 32KB (about 5,000 words)', steps };
