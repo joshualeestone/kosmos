@@ -366,12 +366,14 @@ struct TasksView: View {
     private func row(_ t: Board.TaskRow, depth: Int, crumb: Bool, projectShown: Bool) -> some View {
         let line = Tasks.rowLine(t, now: Date(), name: agentName)
         let whoLeft = Tasks.whoLeftLine(t, name: agentName)   // kosmos#8137
+        let newInput = Tasks.newInputLine(t, now: Date())     // kosmos#9945
+        let said = Tasks.spokenLines([line, whoLeft, newInput])
         let large = typeSize >= .accessibility1
         let decision = t.state == "decision" && !t.waitingOn.isEmpty
         return VStack(alignment: .leading, spacing: 6) {
-            Button { open(t) } label: { rowText(t, line: line, whoLeft: whoLeft, crumb: crumb, projectShown: projectShown, large: large) }
+            Button { open(t) } label: { rowText(t, line: line, whoLeft: whoLeft, newInput: newInput, crumb: crumb, projectShown: projectShown, large: large) }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Tasks.spoken(t, line: whoLeft.isEmpty ? line : (line.isEmpty ? whoLeft : line + "\n" + whoLeft), projectShown: projectShown)
+                .accessibilityLabel(Tasks.spoken(t, line: said, projectShown: projectShown)
                     + (crumb ? ", " + Tasks.partOf(t) : ""))
                 .accessibilityHint("Opens the task")
                 .modifier(AnswerAction(on: decision) { answer(t) })
@@ -395,7 +397,7 @@ struct TasksView: View {
         .listRowSeparatorTint(Palette.separator)
     }
 
-    private func rowText(_ t: Board.TaskRow, line: String, whoLeft: String, crumb: Bool, projectShown: Bool, large: Bool) -> some View {
+    private func rowText(_ t: Board.TaskRow, line: String, whoLeft: String, newInput: String, crumb: Bool, projectShown: Bool, large: Bool) -> some View {
         let whole = Tasks.lineShownWhole(t)
         return VStack(alignment: .leading, spacing: 3) {
             if crumb {
@@ -418,6 +420,12 @@ struct TasksView: View {
             if !whoLeft.isEmpty {
                 // Its own Text, with no line limit: on the two-line one above a long built note would cut it off.
                 Text(whoLeft).font(.footnote).foregroundColor(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            }
+            if !newInput.isEmpty {
+                // kosmos#9945: its own Text, in the title's ink and weight as the web row's sentence (no new colour, no
+                // badge), so a built row with new input does not read like an idle one; never cut by the line above.
+                Text(newInput).font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
                     .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
         }

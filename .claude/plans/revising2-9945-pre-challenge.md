@@ -1,0 +1,54 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: revising2-9945
+diff_hash: db7818b5665dfdc59794b85ed39987881e8453dfc436d47d5a3f9704528ac221
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-05T15:30:31Z
+iterations: 6
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary
+
+**Branch:** revising2-9945 (kosmos#9945 slice 2: new input since built, on the iPhone Tasks row and on the task lists both command lines print). It sits on top of slice 1 (revising-9945, pull request #9986).
+**Iterations:** 6 on this branch, one blind reviewer at a time, each a fresh session reading the whole branch. Converged: round 6 found nothing above a nit.
+**After the rebase onto main (slice 1 merged as #9986):** the ten slice 2 commits replayed with no conflict, head 08c85e6c3a. Run again on that head in one queued turn: the validation helper PASSED (type-check, lint, test:pre-pr 1361 tests, 1345 pass, 0 fail, 16 skipped, and the gates; pre-pr runs 139 test files, CI runs the rest), subdir audit rc 0, all 30 iPhone logic suites passed, the iPhone routes guard rc 0. Own tests on that head: 65 of 65.
+
+**Final validation before the rebase:** validation helper PASSED on 8aa833b545 at this hash (rc 0, one queued turn, run after round 6: 5943 tests, 5927 pass, 0 fail, 16 skipped, and the gates); subdir audit rc 0.
+**Measured:** server.tasks-builtinput-9945.test.js 14 of 14, cli.task-list-builtinput-9945.test.js 7 of 7, the 9203 render guard, the tree guards and audits 42 of 42, bash ios/LogicTests/run-tasks.sh 192 of 192 (at round 3; Swift untouched since). After the proof commit, all 29 iPhone logic suites (ios/LogicTests/run-*.sh) in one queued turn on 8f836b0a14: 29 of 29 exit 0.
+**Not shown:** the iPhone row was not seen on a simulator or a phone; its design shots are still owed. Windows was not run locally. The closed-row guard on the board is a second guard with no test that can reach it (round 2).
+**Plan:** .claude/plans/revising2-9945.md
+
+#### Iteration 1
+- [LOW] `task files` paid a transcript read per built row for words it never prints. Fixed: the field needs order=state; pinned.
+- [LOW] VoiceOver ran a note with no stop into "New input". Fixed.
+- [LOW] A held and built task was silent on every list. Fixed: the held group gets it and prints it.
+- [LOW] "Read once" was unguarded. Fixed: a counted read that fails with the hand-over removed.
+- [LOW] No test for --mine --built. Fixed.
+- [NIT] Three checks pin source text (kept, the suite's convention); `task show` says nothing (kept, named under Rejected).
+
+#### Iteration 2
+- [LOW] The words ignored a mark that does not cover the caller. Fixed in all three printers, pinned.
+- [NIT] A second stop after a stop inside a closing bracket or quote. Fixed.
+- [NIT] A comment said every list already paid a read. Fixed.
+- [NIT] The closed-row test could not fail on the board's own guard. Not fixable as asked: closing drops the built mark, so no closed row reaches that guard. The guard stays, untested, and the test fails if a closed row ever keeps its mark.
+- [NIT] Every marked row's transcript was held until the answer was sent. Fixed: kept for one row only.
+
+#### Iteration 3
+- [LOW] Comment, plan and a test title said the View-all door carries no field; it does. Fixed.
+- [LOW] A held row said "new input since built" without saying it is built. Fixed: held rows say "marked built, new input since built".
+- [NIT] The spoken label changed for rows with no new input, against the plan. Fixed and pinned.
+- [NIT] The board sent the field beside a mark that does not cover the caller. Fixed: not sent; pinned.
+
+#### Iteration 4
+- [LOW] On its own list a covered caller that is not the latest marker was told of its own message. Fixed: the caller's own rows are left out; pinned, fails with the filter removed.
+- [NIT] "Finished looks like" did not name the held wording. Fixed.
+
+#### Iteration 5
+- [LOW] The own-message filter ran only on the caller's own list, so --built and --mine --built disagreed. Fixed: every list read with the agent's own token; pinned.
+- [NIT] An old key-only token compares names by key, looser than the engine's exact rule. Kept and said in the comment: it can only leave a row out, never add one.
+
+#### Iteration 6
+- [NIT] Clean: no blocker, no warning. Taken: the own-message comment names the twin-key edge; a test title that claimed more than its body.
