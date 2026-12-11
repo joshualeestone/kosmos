@@ -203,3 +203,27 @@ test('#10784 review 9: a PNG inside inflated or hex-decoded data is refused, and
   refused(png([iccp(Buffer.from('password = ••••Hunter2Secret99xq'))]));
   taken(png([iccp(Buffer.from('password = (none set)'))]));
 });
+
+test('#10784 review 10: a key with no named shape in any PNG text chunk is refused, as in a .txt file (CONTROL: ordinary words and ids are taken)', () => {
+  const RANDOM = 'Zq8Rv2Lm7Xp4Kt9Wb3Nc6Hd1Fs5Gj0Ty';                    // fake, matched only by the random-run rule
+  for (const make of [(t) => zTXt('Comment', t), (t) => tEXt('Comment', t), (t) => iTXt('Comment', t, false), (t) => iTXt('Comment', t, true)]) {
+    refused(png([make('token ' + RANDOM)]));
+    taken(png([make('Made on a sunny afternoon in the garden, image 2024-06-01 #4471')]));
+  }
+});
+
+test('#10784 review 10: after IEND, a compressed chunk type refuses the file only in a chunk header (CONTROL: a text trailer naming it is taken)', () => {
+  taken(png([], Buffer.from('saved by tool; chunks: iTXt tEXt zTXt iCCP')));
+  // a zTXt chunk after IEND, whether its length fits or runs past the end
+  const hidden = zTXt('C', 'token ' + GH);
+  refused(png([], hidden));
+  const long = Buffer.from(hidden); long.writeUInt32BE(9999, 0);
+  refused(png([], long));
+});
+
+test('#10784 review 10: plain text counts against the same text budget as inflated text (CONTROL: under it, taken)', () => {
+  // a small file: the budget is its 1 MB floor. Inflated text just under it, then plain text that tips it over.
+  const near = zTXt('Comment', 'word '.repeat(Math.floor((1024 * 1024 - 20) / 5)));   // 20 bytes under the budget
+  refused(png([near, tEXt('Comment', 'one more line of ordinary words, enough to pass the floor')]));
+  taken(png([near, tEXt('Comment', 'short')]));
+});
