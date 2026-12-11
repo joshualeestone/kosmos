@@ -574,6 +574,27 @@ function spawnFailure(err) {
  * directory name. Here the equivalent slip types something other than what was
  * checked into somebody's agent.
  */
+/* kosmos#10699: answer buttons an agent offers on its reply (`kosmos reply --option "Yes" --option "No"`). At most
+   OPTIONS_MAX, each one line of at most OPTION_MAX_CHARS once its whitespace is folded (as cleanMessage folds a message),
+   none empty, none twice. Returns the cleaned list, or a sentence saying why it is refused. A tap sends the option's
+   words as the person's own message, so these are words the person could have typed. */
+const OPTIONS_MAX = 6;
+const OPTION_MAX_CHARS = 80;
+function replyOptionsProblem(raw) {
+  if (!Array.isArray(raw) || !raw.length) return 'options is a list of 1 to ' + OPTIONS_MAX + ' answers';
+  if (raw.length > OPTIONS_MAX) return 'a reply offers at most ' + OPTIONS_MAX + ' answers';
+  const out = [];
+  for (const o of raw) {
+    if (typeof o !== 'string') return 'each answer is words';
+    const c = cleanMessage(o);
+    if (!c) return 'an answer is empty';
+    if (c.length > OPTION_MAX_CHARS) return 'an answer is at most ' + OPTION_MAX_CHARS + ' characters: ' + c.slice(0, 30) + '...';
+    if (out.some((x) => x.toLowerCase() === c.toLowerCase())) return 'the answer "' + c + '" is offered twice';
+    out.push(c);
+  }
+  return out;
+}
+
 function cleanMessage(raw) {
   // Any run of whitespace — newlines, tabs, the lot — becomes one space. See
   // MAX_TEXT for why a newline cannot survive to the pane.
@@ -5387,6 +5408,10 @@ function appendLocked(projectId, agent, entry, bornAt) {
          the agent having said something only while it stands (noticeStands: paused, and written in this pause). Kept only as `true`, and only when set: every
          row already on disk reads as the agent's own words, as it always has. */
       ...(entry && entry.kosmos === true ? { kosmos: true } : {}),
+      /* kosmos#10699: answer buttons, only on an agent's row (one with a sender), and only a list that passes
+         replyOptionsProblem: what is CHECKED is what is KEPT. */
+      ...(entry && typeof entry.from === 'string' && entry.from.trim() && Array.isArray(entry.options)
+        && Array.isArray(replyOptionsProblem(entry.options)) ? { options: replyOptionsProblem(entry.options) } : {}),
       /* kosmos#8864: a row sent FOR the person without their typing it (POST /thread {automatic: true}: the board's wake
          'hello', or a script on this computer). Still the person's side of the thread (no `from`), so the page shows it where it showed
          before, but engine/feedbackday.js does not count it as their words. Kept only as `true`, and only when set. */
@@ -6369,6 +6394,7 @@ async function deleteDirectAsync(agent, at, roster) {
 }
 
 module.exports = {
+  OPTIONS_MAX, OPTION_MAX_CHARS, replyOptionsProblem,   // kosmos#10699
   confirmedVerdict,   // kosmos#8021: its verdict shapes are what the auto-handoff log line is tested against
   retryDmBegin, retryDmFinish,   // kosmos#6720
   setEarlierSubmittedHook,   // #6256 item 2
