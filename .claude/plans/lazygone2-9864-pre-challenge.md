@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: lazygone2-9864
-diff_hash: 4892834f42c7be57d847ab463148744ae1ef4ae43fe2b83f8f23e0bcac78451f
+diff_hash: 183a2b02e8f7128a28c5f80afacbf3739ca1ba8d6e1f16b1f0b2d8afbc370a1b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T06:58:46Z
-iterations: 5
+timestamp: 2026-12-11T21:34:00Z
+iterations: 6
 converged: true
 ---
 
@@ -87,3 +87,9 @@ converged: true
 - Release behaviour unchanged; noThreadView moved byte for byte and drawn in every no-thread case (iterations 4, 5)
 - `uikit` (class list) and `uikitlist` (list drawn) kept separate, pinned by ios.uibuild-8993 (iteration 5)
 - Checks: 26 ios.*.test.js pass; LogicTests run.sh 3146/3146; run-room.sh 1325/1325 with a failing control
+
+### Iteration 6 (Sonnet, after CI): 0 blockers, 1 warning, 1 nit
+CI's hosted UI run failed BlankRingUITests.testTheRingComesAndGoes ("no ring") and testItGivesUpAndTryAgainStartsOver ("it did not stop"): the ring (BlankListRing) is attached to the old chat list and to rooms, never to the new list. Fixed: the two chat-only checks skip on the new list, naming why; the give-up check runs in a room; the room's ring check asserts the marker its normal-open check reads.
+- [WARNING] the skip decision read the test's list setting while the launch did not pass it to the app. FIXED (UIKitListArm.set on the chat launches).
+- [NIT] header comment still described the chat ring as live. FIXED.
+- Attaching a ring to the new list was considered and left: its blank signal is the old list's row callbacks; the new list has its own report-only blank check.
