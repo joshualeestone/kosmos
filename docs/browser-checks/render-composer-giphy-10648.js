@@ -190,17 +190,17 @@ function chk(ok, label, extra) {
       const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 4).map(Number);
       const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
       const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > 0)) return c; } return [255, 255, 255]; };
-      return [...document.querySelectorAll('.gif-preview-only, .gif-preview-by, .gif-preview-from, .gif-preview-msg')].map((el) => {
+      return [...document.querySelectorAll('.gif-preview-only, .gif-preview-from:not([hidden]), .gif-preview-msg')].map((el) => {
         const a = lum(rgb(getComputedStyle(el).color)), b = lum(bgOf(el));
         return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
       });
     });
     const contrast = await measure();
-    chk(contrast.length === 4 && contrast.every((r) => r >= 4.5), 'the preview\'s small text meets AA contrast (4.5:1) in light', JSON.stringify(contrast));
+    chk(contrast.length === 3 && contrast.every((r) => r >= 4.5), 'the preview\'s small text meets AA contrast (4.5:1) in light', JSON.stringify(contrast));
     await p.emulateMedia({ colorScheme: 'dark' });
     const dark = await measure();
     await p.emulateMedia({ colorScheme: 'light' });
-    chk(dark.length === 4 && dark.every((r) => r >= 4.5), 'the preview\'s small text meets AA contrast (4.5:1) in dark', JSON.stringify(dark));
+    chk(dark.length === 3 && dark.every((r) => r >= 4.5), 'the preview\'s small text meets AA contrast (4.5:1) in dark', JSON.stringify(dark));
     chk(JSON.stringify(dark) !== JSON.stringify(contrast), 'CONTROL: dark mode really changed the colours measured', JSON.stringify(dark));
     chk(open.send && open.shuffle && open.cancel, 'Send, Shuffle and Cancel are offered');
     chk((await rowsNow()) === rows0, 'opening the preview posted nothing to the room');
@@ -231,6 +231,7 @@ function chk(ok, label, extra) {
     await p.waitForTimeout(400);
     chk(sends.length === 1 && sends[0].url === 'https://media1.giphy.com/media/g2/giphy-downsized.gif' && sends[0].words === 'high five',
       'Send copies the GIF being shown, not the first one', JSON.stringify(sends));
+    chk(sends[0].user === '', 'kosmos#10648: Send carries no creator for a GIF that names none, not the first GIF\'s', JSON.stringify(sends[0]));
     chk((await p.locator('.gif-preview').count()) === 0, 'the preview closes on Send');
     const posted = await p.evaluate((attId) => {
       const rows = [...document.querySelectorAll('#pj-room .msg')];
@@ -292,6 +293,7 @@ function chk(ok, label, extra) {
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows2, { timeout: 10000 });
     await p.waitForTimeout(400);
     chk((await p.inputValue('#pj-post')) === 'my next message' && sends.length === 2, 'Send posts the GIF and the words typed meanwhile stay in the box, unsent', await p.inputValue('#pj-post'));
+    chk(sends[1] && sends[1].user === 'dancing_cat', 'kosmos#10648: Send carries the creator of the GIF shown, where GIPHY names one', JSON.stringify(sends[1]));
     await p.fill('#pj-post', '');
 
     // Moving to another project closes this room's preview, so its Send can never post into the other room.
