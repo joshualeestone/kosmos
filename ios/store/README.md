@@ -5,10 +5,13 @@ subtitle, promotional text, description, keywords and the three links; the answe
 content rights; and the countries (every storefront but mainland China and the 27 in the EU). Entered on 2026-11-17: the
 categories, the copyright, the review contact, the demo sign-in and the App Review notes. App Privacy was published by Josh on
 2026-11-24, by hand. The screenshots were not uploaded, as of that evening. The app record exists (created by
-Josh 2026-10-17, "Kosmos: AI Agent Manager", per #6262). Version 1.0 went out with build 89, which App Review
-approved; `listing.md`'s review notes are the ones it read (kosmos #9728).
+Josh 2026-10-17, "Kosmos: AI Agent Manager", per #6262). Version 1.0 was submitted after that and went out with
+build 89, which App Review approved; `listing.md`'s review notes are the ones it read (kosmos #9728).
 
 ## 🛑 For Josh: decide or sign before the first submission
+
+Written before the 1.0 submission, which App Review approved (build 89). Item 1 is settled; the others are
+kept as they were written and were not re-checked against 1.0.
 
 These are listed roughly in the order they would stop a submission.
 
