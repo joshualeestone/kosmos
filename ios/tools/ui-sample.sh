@@ -12,7 +12,7 @@
 # hand. Prints PASS, or FAIL with the failing check's own words.
 #
 #
-#   ios/tools/ui-sample.sh [--keep] [--uikit] [--shard 1/2|2/2] [--products <dir>]
+#   ios/tools/ui-sample.sh [--keep] [--uikit] [--shard 1/2|2/2] [--products <dir>] [--oldest] [--only <Class,Class>]
 #   ios/tools/ui-sample.sh --build-only <dir>
 #
 # kosmos#8993: the app is built once per CI run and shared. --build-only <dir> builds for testing (xcodebuild
@@ -33,6 +33,11 @@
 # is never deleted). SignInUITests and ReviewSignInUITests are left
 # out: they need a real account (ios/tools/ui-signin.sh, ios/tools/ui-review-signin.sh). The keyboard checks need the on-screen keyboard, so a run stops if
 # the Simulator's hardware keyboard preference is on (a setting others on a shared Mac use; it is never changed here).
+# kosmos#9932 (way 2, Splinter 12-11): --oldest runs on the OLDEST iOS runtime the runner carries (at or below the selected
+# Xcode's simulator SDK), on the smallest iPhone that runtime can make, instead of the newest: the app's minimum is iOS 16,
+# and every other job draws it only on the newest. --only <Class,Class> keeps those classes of the arm, each with its own
+# count (a name the arm does not run is refused, so a typo cannot pass on zero tests). The ios-oldest workflow runs both.
+# UI_SAMPLE_PRINT_RUNTIME=1: make the simulator, print its runtime and phone type, and stop (ios.ui-sample-oldest-9932.test.js).
 # UI_SAMPLE_FAILED_RESULT=<path>: on a failed run, copy the result bundle there before it is deleted (CI's job sets it).
 # kosmos#9811: if xcodebuild gives up with exit 70 before any test starts (and no build failed), the run gets a second
 # simulator and one more try, and says so. With UI_SAMPLE_FAILED_RESULT set, the first try's result is copied to
@@ -43,6 +48,8 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
 uikit=0
+oldest=0
+only_list=""
 shard=""
 build_only=""
 products=""
@@ -50,6 +57,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep=1; shift ;;
     --uikit) uikit=1; shift ;;
+    --oldest) oldest=1; shift ;;
+    --only) only_list="${2:-}"; case "$only_list" in ''|-*) echo "ui-sample: --only takes class names, comma-separated" >&2; exit 2 ;; esac; shift 2 ;;
     # kosmos#8453 (UIKit arm) and kosmos#9582 (lazy arm): half of the arm's classes, 1/2 or 2/2; see "shard" below.
     --shard) shard="${2:-}"; case "$shard" in 1/2|2/2) ;; *) echo "ui-sample: --shard takes 1/2 or 2/2" >&2; exit 2 ;; esac; shift 2 ;;
     # kosmos#8993: build once, test from the products (see the header).
@@ -292,12 +301,25 @@ if [ -n "$shard" ]; then
   classes="${kept# }"
   [ -n "$classes" ] || { echo "FAIL  ui-sample: shard $shard holds no class" >&2; exit 1; }
 fi
+# kosmos#9932: --only keeps the named classes of this arm (after --shard), and refuses a name the arm does not run.
+if [ -n "$only_list" ]; then
+  kept=""
+  for n in ${only_list//,/ }; do
+    hit=""
+    for c in $classes; do [ "${c%%:*}" = "$n" ] && hit="$c"; done
+    [ -n "$hit" ] || { echo "FAIL  ui-sample: --only names $n, which the $arm arm${shard:+ (shard $shard)} does not run" >&2; exit 2; }
+    case " $kept " in *" $hit "*) ;; *) kept="$kept $hit" ;; esac
+  done
+  classes="${kept# }"
+  # Review 1: "--only ," names nothing; an empty list would run the whole UI target (sign-in classes too).
+  [ -n "$classes" ] || { echo "FAIL  ui-sample: --only named no class" >&2; exit 2; }
+fi
 # UI_SAMPLE_PRINT_CLASSES=1: print the classes this run would take and stop (ios.ui-sample-shard-8453.test.js).
 if [ "${UI_SAMPLE_PRINT_CLASSES:-}" = 1 ]; then printf '%s\n' $classes; exit 0; fi
 # kosmos#8993: build for testing and stop. A generic simulator destination, so the products run on whichever simulator the
 # test job makes. The products folder is replaced whole, so a half-written earlier one is never used.
 if [ -n "$build_only" ]; then
-  [ -z "$products$shard" ] && [ "$uikit" = 0 ] && [ "$keep" = 0 ] || { echo "ui-sample: --build-only takes no other option" >&2; exit 2; }
+  [ -z "$products$shard$only_list" ] && [ "$uikit" = 0 ] && [ "$keep" = 0 ] && [ "$oldest" = 0 ] || { echo "ui-sample: --build-only takes no other option" >&2; exit 2; }
   # It replaces the folder whole, so only an empty one or a products folder this script made (it holds the marker
   # .ui-sample-products, written only here).
   if [ -e "$build_only" ] && [ -n "$(ls -A "$build_only" 2>/dev/null)" ] && [ ! -f "$build_only/.ui-sample-products" ]; then
@@ -367,22 +389,36 @@ trap 'exit 143' TERM; trap 'exit 130' INT HUP
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null)"
 [ -n "$sdk" ] || echo "ui-sample: no iOS simulator SDK found; the runtime is not capped" >&2
 cap="$(printf '%s' "${sdk:-999}" | tr . -)"
+# kosmos#9932 review 1: --oldest never goes below the app's own minimum (IPHONEOS_DEPLOYMENT_TARGET, the highest any target
+# sets): xcodebuild refuses a simulator older than that before any test starts.
+floor="$(sed -n 's/.*IPHONEOS_DEPLOYMENT_TARGET = \([0-9.]*\);.*/\1/p' "$here/../Kosmos.xcodeproj/project.pbxproj" 2>/dev/null | sort -V | tail -1 | tr . -)"
 runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' \
-  | sort -V | awk -v cap="$cap" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) last = $0 }
+  | sort -V | awk -v cap="$cap" -v oldest="$oldest" -v floor="${floor:-0}" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) { last = $0; if (first == "" && cmp(v, floor) >= 0) first = $0 } }
       function cmp(a, b,   x, y, i, n) { n = split(a, x, "-"); split(b, y, "-"); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) return -1; if (x[i] + 0 > y[i] + 0) return 1 } return 0 }
-      END { print last }')"
+      END { print (oldest == 1 ? first : last) }')"
 [ -n "$runtime" ] || { echo "FAIL  ui-sample: no iOS simulator runtime at or below the iphonesimulator SDK ${sdk:-?}" >&2; exit 1; }
 # The smallest current phone this Xcode knows: the "e" model if there is one, else the newest plain iPhone.
 types="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]*e\{0,1\}\))$/\1/p' | sort -V)"
 dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | tail -1)"
 [ -n "$dtype" ] || dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | tail -1)"
 [ -n "$dtype" ] || { echo "FAIL  ui-sample: no iPhone simulator type found" >&2; exit 1; }
+# kosmos#9932: an old runtime cannot make the newest phones, so --oldest tries the "e" models, then the plain ones, newest
+# first, and takes the first this runtime accepts (still the least room above the keyboard it can draw).
+try_types="$dtype"
+[ "$oldest" = 1 ] && try_types="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | sort -rV) $(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | sort -rV)"
 # A function, so the run can be given a new simulator once (kosmos#9811, below). $1 keeps the two names apart.
 make_simulator() {
-  udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$dtype" "$runtime")" || { echo "FAIL  ui-sample: no ${dtype##*.} simulator could be made on $runtime${1:+ (for the second try)}" >&2; exit 1; }
+  udid=""; why=""
+  for t in ${try_types:-$dtype}; do
+    # Review 1: simctl's own words are kept (the last refusal), so a red run still says why.
+    udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$t" "$runtime" 2>"${work:-${TMPDIR:-/tmp}}/create.err")" && [ -n "$udid" ] && { dtype="$t"; break; }
+    udid=""; why="$(tail -1 "${work:-${TMPDIR:-/tmp}}/create.err" 2>/dev/null)"
+  done
+  [ -n "$udid" ] || { echo "FAIL  ui-sample: no simulator could be made on $runtime (tried: $(printf '%s ' ${try_types:-$dtype} | sed 's/com\.apple\.CoreSimulator\.SimDeviceType\.//g'))${1:+ (for the second try)}${why:+: $why}" >&2; exit 1; }
   xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot${1:+ (for the second try)}" >&2; exit 1; }
 }
 make_simulator
+if [ "${UI_SAMPLE_PRINT_RUNTIME:-}" = 1 ]; then printf '%s %s\n' "$runtime" "$dtype"; exit 0; fi
 echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm chat list"
 only=""; want=0
 for c in $classes; do only="$only -only-testing:KosmosUITests/${c%%:*}"; want=$((want + ${c##*:})); done

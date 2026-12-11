@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: 1329-acceptance
-diff_hash: 891b31d9dd2d1957fec028fa66bd18a57fff096edec4ce298943763862b35d34
+diff_hash: e33eeb595d2dc69198a99beefb02880a90acff6e12ab7845235fc83cdca4b9dd
 validation: passed
 subdir_audit: passed
-timestamp: 2026-09-07T18:21:24Z
+timestamp: 2026-12-11T21:53:38Z
 iterations: 2
 converged: true
 ---
@@ -74,3 +74,5 @@ None.
   ~/.claude / ~/.codex / ~/.gemini are never read.
 - The header accurately separates classification (this file's lane) from location/reach (#2414) and
   documents the SCAN_SKIP neutral-folder footgun so the fixtures are actually reached.
+
+### Iteration (after CI): the oldest-iOS run built with Xcode 26.3 and its compiler gave up on OrbLogic.swift cuts closure (0 tests ran). Fixed by spelling out the types; arithmetic unchanged; run-orb.sh PASS. Not reviewed by a loop round: a type annotation only.

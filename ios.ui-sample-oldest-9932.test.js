@@ -1,0 +1,86 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9932 way 2 (Splinter 12-11): ui-sample.sh --oldest draws the app on the OLDEST iOS runtime the runner carries (at
+   or below the selected Xcode's simulator SDK), on a phone that runtime can make; --only keeps named classes of the arm.
+   A stand-in xcrun answers the runtime and device lists, so nothing here boots a simulator. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const SCRIPT = path.join(__dirname, 'ios', 'tools', 'ui-sample.sh');
+const POSIX = process.platform === 'win32' ? 'it runs a bash script with a stand-in xcrun on PATH' : false;
+
+function run(args, env = {}) {
+  const r = spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+  return { status: r.status, out: r.stdout, err: r.stderr };
+}
+const names = (out) => out.split('\n').filter(Boolean);
+const WF = fs.readFileSync(path.join(__dirname, '.github', 'workflows', 'ios-oldest.yml'), 'utf8');
+
+test('kosmos#9932: --only keeps the named classes of the arm, each with its own count, and refuses a name the arm does not run', { skip: POSIX }, () => {
+  const whole = names(run(['--uikit'], { UI_SAMPLE_PRINT_CLASSES: '1' }).out);
+  const key = whole.find((c) => c.startsWith('KeyboardSlideUITests:'));
+  const room = whole.find((c) => c.startsWith('RoomListUITests:'));
+  assert.ok(key && room, 'CONTROL: the UIKit arm no longer runs these: ' + whole.join(' '));
+  const r = run(['--uikit', '--only', 'RoomListUITests,KeyboardSlideUITests,RoomListUITests'], { UI_SAMPLE_PRINT_CLASSES: '1' });
+  assert.equal(r.status, 0, r.err);
+  assert.deepEqual(names(r.out), [room, key], 'not exactly the named classes, once each, with the arm\'s counts');
+  const bad = run(['--uikit', '--only', 'KeyboardSlideUITests,KeybordSlideUITests'], { UI_SAMPLE_PRINT_CLASSES: '1' });
+  assert.equal(bad.status, 2);
+  assert.match(bad.err, /--only names KeybordSlideUITests, which the UIKit arm does not run/);
+  assert.equal(run(['--uikit', '--only'], {}).status, 2, 'an empty --only was taken');
+  const none = run(['--uikit', '--only', ','], { UI_SAMPLE_PRINT_CLASSES: '1' });
+  assert.equal(none.status, 2, '"--only ," ran (it would run the whole UI target)');
+  assert.match(none.err, /--only named no class/);
+});
+
+test('kosmos#9932: --oldest takes the oldest runtime at or below the SDK, and a phone it can make; without it, the newest (control)', { skip: POSIX }, () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-oldest-'));
+  // The stand-in: SDK 18.5; runtimes 15.5 (below the app's iOS 16 minimum, so never taken), 17.5, 18.5 and 26.0 (above
+  // the SDK, so never taken); the newest phones cannot be
+  // made on 17.5, as on a real runner.
+  fs.writeFileSync(path.join(bin, 'xcrun'), `#!/bin/bash
+case "$*" in
+  "--sdk iphonesimulator --show-sdk-version") echo 18.5 ;;
+  "simctl list runtimes available") printf '%s\\n' "iOS 26.0 (26.0 - 23A1) - com.apple.CoreSimulator.SimRuntime.iOS-26-0" "iOS 15.5 (15.5 - 19F70) - com.apple.CoreSimulator.SimRuntime.iOS-15-5" "iOS 17.5 (17.5 - 21F79) - com.apple.CoreSimulator.SimRuntime.iOS-17-5" "iOS 18.5 (18.5 - 22F76) - com.apple.CoreSimulator.SimRuntime.iOS-18-5" ;;
+  "simctl list devicetypes") printf '%s\\n' "iPhone 15 (com.apple.CoreSimulator.SimDeviceType.iPhone-15)" "iPhone 16 (com.apple.CoreSimulator.SimDeviceType.iPhone-16)" "iPhone 16e (com.apple.CoreSimulator.SimDeviceType.iPhone-16e)" ;;
+  "simctl create "*) case "$4:$5" in *iPhone-16*:*iOS-17-5) echo "incompatible" >&2; exit 1 ;; esac; echo FAKE-UDID ;;
+  *) exit 0 ;;
+esac
+`, { mode: 0o755 });
+  const env = { PATH: bin + path.delimiter + process.env.PATH, UI_SAMPLE_PRINT_RUNTIME: '1' };
+  const old = run(['--uikit', '--oldest'], env);
+  assert.equal(old.status, 0, old.err);
+  assert.equal(old.out.trim(), 'com.apple.CoreSimulator.SimRuntime.iOS-17-5 com.apple.CoreSimulator.SimDeviceType.iPhone-15',
+    'not the oldest runtime, or not the phone it can make');
+  const newest = run(['--uikit'], env);
+  assert.equal(newest.status, 0, newest.err);
+  assert.equal(newest.out.trim(), 'com.apple.CoreSimulator.SimRuntime.iOS-18-5 com.apple.CoreSimulator.SimDeviceType.iPhone-16e',
+    'CONTROL: the default run no longer takes the newest runtime at or below the SDK with the smallest phone');
+});
+
+test('kosmos#9932: --build-only refuses --oldest and --only (they choose what runs, not what is built)', { skip: POSIX }, () => {
+  for (const extra of [['--oldest'], ['--only', 'AttachMenuUITests']]) {
+    const r = run(['--build-only', path.join(os.tmpdir(), 'never-made-9932'), ...extra]);
+    assert.equal(r.status, 2, extra.join(' '));
+    assert.match(r.err, /--build-only takes no other option/);
+  }
+});
+
+test('kosmos#9932: the ios-oldest workflow names classes the UIKit arm runs', { skip: POSIX }, () => {
+  const m = WF.match(/ui-sample\.sh --uikit --oldest \\\n\s+--only (\S+)/);
+  assert.ok(m, 'the workflow no longer runs ui-sample.sh --uikit --oldest --only');
+  const r = run(['--uikit', '--oldest', '--only', m[1]], { UI_SAMPLE_PRINT_CLASSES: '1' });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(names(r.out).length, m[1].split(',').length, 'a class was dropped or doubled');
+});
+
+// Review 1: text only, so it runs on Windows too (a file whose every test skips there is red on the windows job).
+test('kosmos#9932: the ios-oldest job fails unless every test passed, and runs only nightly, by hand and on its own changes', () => {
+  assert.ok(/ui-sample\.sh --uikit --oldest \\\n\s+--only \S+/.test(WF), 'the workflow no longer runs ui-sample.sh --uikit --oldest --only');
+  assert.ok(/grep -q '\^PASS {2}ui-sample:' "\$RUNNER_TEMP\/ui-oldest\.log"/.test(WF), 'the job does not require the PASS line (a filter matching nothing also exits 0)');
+  assert.ok(!/^\s+push:/m.test(WF) && /pull_request:\n\s+paths:\n\s+- "\.github\/workflows\/ios-oldest\.yml"\n\s+- "ios\/tools\/ui-sample\.sh"\n/.test(WF), 'it runs on more than its own changes, nightly and by hand');
+  assert.ok(/schedule:/.test(WF) && /workflow_dispatch:/.test(WF), 'not nightly and by hand');
+});

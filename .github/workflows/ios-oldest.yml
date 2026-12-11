@@ -1,0 +1,79 @@
+# kosmos#9932 way 2 (Splinter, 2026-12-11): the app keeps iOS 16 as its minimum (build 89 is on sale with it), so CI draws
+# it on the OLDEST iOS runtime GitHub's hosted Macs carry, not only on the newest as every ios.yml UI job does. The
+# keyboard and chat list checks only: the UIKit chat list every phone draws (ui-sample.sh --uikit), the keyboard over a
+# chat, the composer, and a project room.
+#
+# ADVISORY, like ios.yml: nothing here blocks a merge. It runs nightly and by hand, never on an ordinary pull request.
+# A pull request runs it only when it changes this file or ui-sample.sh, the two things that decide what it does (such a
+# pull request also runs ios.yml's UI jobs, so this takes one more hosted Mac then).
+#
+# WHAT GREEN CERTIFIES: those classes passed, every expected test ran (ui-sample.sh's count), on the runtime the
+# "which runtime" step names. It does NOT certify iOS versions older than that runtime: GitHub's image does not carry
+# them, so the versions between iOS 16 and it stay undrawn (written on #9932).
+#
+# Hosted Macs only: no credential of ours, sample data only (no account, no real messages).
+
+name: ios-oldest
+
+on:
+  schedule:
+    - cron: "17 9 * * *"     # 03:17 Central in winter, when nothing else waits for a hosted Mac
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/ios-oldest.yml"
+      - "ios/tools/ui-sample.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-oldest-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # a run by hand never cancels the nightly, nor the reverse
+
+# kosmos#6742: CI never records a real install (see ios.yml).
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  oldest:
+    name: keyboard and chat list on the oldest iOS
+    # kosmos#9932 (Splinter 11:25 and 12:13): macos-latest carries iOS 26.2 at the oldest. macos-15 carries iOS 18.5
+    # and 18.6 beside Xcode 26.x (runner-images macos-15-arm64, 2026-11-30), so the app is built once there with its
+    # newest Xcode 26 and drawn on its oldest runtime. If that Xcode cannot build the app, this run is red at the build,
+    # and the next step is to build on macos-latest and run those products here (ui-sample.sh --build-only/--products).
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: the newest Xcode 26 on this image (its default is Xcode 16, which cannot build the app)
+        run: |
+          x=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | grep -E '/Xcode_26\.[0-9]+(\.[0-9]+)?\.app$' | sort -V | tail -1)
+          [ -n "$x" ] || { echo "::error::no Xcode 26 on this image"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$x/Contents/Developer"
+          echo "selected: $x" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: which runtime (every iOS runtime this runner carries)
+        run: |
+          xcodebuild -version
+          echo "simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcrun simctl list runtimes available | grep '^iOS '
+
+      - name: keyboard and chat list on the oldest iOS runtime (UIKit list)
+        run: |
+          set -o pipefail
+          UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/oldest-result.xcresult" ios/tools/ui-sample.sh --uikit --oldest \
+            --only KeyboardSlideUITests,LongPressKeyboardUITests,ComposerSendUITests,EndPullUITests,EarlierPagesUITests,RoomListUITests \
+            | tee "$RUNNER_TEMP/ui-oldest.log"
+          grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-oldest.log"
+          grep -m1 '^ui-sample: .* on ' "$RUNNER_TEMP/ui-oldest.log" | sed 's/^/drawn: /' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: oldest-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/oldest-result*
+          retention-days: 7
