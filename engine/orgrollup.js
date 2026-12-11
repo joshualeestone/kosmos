@@ -20,6 +20,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { externalName } = require('./externalname');
 const usageprice = require('./usageprice');
+const { MODEL_SHAPE } = require('./macmodel');
 
 const ROUTE = '/v1/mac/org/rollup';
 const VERSION = 1;
@@ -348,6 +349,9 @@ function build(input) {
     ...(usageOk(i.policyUsage) ? { policyUsage: { used: i.policyUsage.used, cap: i.policyUsage.cap, warn: i.policyUsage.warn, over: i.policyUsage.over, month: i.policyUsage.month } } : {}),
     lastActive: notAfterTomorrow(day(i.lastActive), nowMs),   // the day only: "when you were last active", not a timeline (review 5)
     backup: { lastOk: iso(i.backupLastOk) },
+    /* kosmos#10826 item 1: this computer's model identifier (engine/macmodel.js), only when the tick read it under words
+       naming it; anything not shaped like one is left out. */
+    ...(typeof i.model === 'string' && MODEL_SHAPE.test(i.model) ? { model: i.model } : {}),
     agents, projects, usage,
     ...(projectUsage ? { projectUsage } : {}),   // kosmos#6842: absent means not reported, [] means none
     /* Contract v1.1 (PigeonPete): while usage is not read (the words do not name it, or no reader scoped to this world),
@@ -1053,6 +1057,13 @@ async function tick(opts) {
       delete g.policyVersion; delete g.policyRefused; delete g.policyUsage;
       repeatLastPolicy(g, st);
     }
+  }
+  /* kosmos#10826 item 1: the model leaves only under words that name it (modelConsented, from NAMES_MODEL). Not part of
+     the signature, so it never makes a change send by itself. */
+  delete g.model;
+  if (accepted.modelConsented === true) {
+    const model = (o.macModel || require('./macmodel').macModel)();
+    if (model) g.model = model;
   }
   if (due && g.partial) {
     const since = Number.isFinite(st.partialSince) && st.partialSince <= now ? st.partialSince : null;
