@@ -34489,6 +34489,7 @@ function start(port = PORT) {
            read but chat.recoverStuckInput, which re-reads the box and the agent's idle state at the moment of the clear. */
         roster: () => safeRosterUnheld(),
         recover: (card, since) => chat.recoverStuckInput(card, since),
+        again: (card) => chat.keptAgain(card),   // kosmos#10797: a line kept in another provider's box before a restart
         stuckMs: chat.STUCK_INPUT_MS,
         log: (line) => process.stdout.write(line),
         // #8021: the same key as a delivery to this agent (chat streakKey), counted as the sweep's and not as a try.

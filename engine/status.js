@@ -1987,7 +1987,7 @@ function composerText(ansi, opts) {
    covers it). `cut`: the prompt shows only the end of a longer text.
    - Gemini 0.61.0: the rows between the last row of lower half blocks and the row of upper ones under it.
    - Codex 0.169.0: from the last row that starts with its mark to the next empty row. Lines sent earlier carry the same
-     mark higher up, so nothing but its footer (three rows at most) may stand below.
+     mark higher up, so nothing but its footer (four rows at most) may stand below.
    - Grok 1.0.41: the last round-cornered box, its first row marked. After a turn it offers a next message of its own in
      there, in italics, which typed text never is. A bar at the right edge means it shows only a part. */
 const PROMPT_GHOST = { gemini: 'Type your message or @path/to/file', codex: 'Ask Codex to do anything', grok: '' };

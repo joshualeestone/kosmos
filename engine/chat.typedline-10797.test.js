@@ -197,18 +197,18 @@ for (const runner of ['codex', 'gemini', 'grok']) {
     assert.deepEqual([w.state, pane.enters, pane.answered], [chat.DELIVERY.UNCONFIRMED, 1, undefined], JSON.stringify(w));
   }));
 
-  test(`#10797 ${runner}: after a restart, what waits behind a kept line still gets it sent`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster, retries, retry }) => {
+  test(`#10797 ${runner}: after a restart the minute sweep sets the later tries of a kept line again, once`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster, retries, retry }) => {
     await chat.deliverAsync('al', MSG, roster);
     pane.asking = false; retries.length = 0;
     chat.restartUnsentForTests();
-    const { isReleased } = require('./limitqueue').sweepHooks({ chat, messages: {} });
-    const held = () => isReleased(roster[0], roster, [{ input: true }]);
-    assert.equal(held(), false);
+    const sweep = require('./stuckinput').makeTick({ allowed: () => true, roster: () => roster, again: chat.keptAgain, recover: async () => null, stuckMs: 1, log: () => {} });
+    await sweep();
     const set = retries.length;
-    held();
+    assert.ok(set > 0, 'no later try was set');
+    await sweep();
     assert.equal(retries.length, set, 'a second set of tries for the same line');
     await retry();
-    assert.deepEqual([pane.sent, pane.text, held()], [[MSG], '', true]);
+    assert.deepEqual([pane.sent, pane.text], [[MSG], '']);
   }));
 
   test(`#10797 ${runner}: a question that opens in the middle of a long text gets no more of it, and no Enter`, () => on(runner, { askAfter: 2 }, async ({ pane, roster }) => {
@@ -256,3 +256,9 @@ test('#10797 grok: an answer in words leaves the line kept behind its question a
   await retry();
   assert.deepEqual([pane.sent, pane.text], [[MSG], '']);
 }));
+
+test('#10797: the board hands its minute sweep the way to set those tries again', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const at = server.indexOf("require('./engine/stuckinput').makeTick({");
+  assert.match(server.slice(at, server.indexOf('\n      });', at)), /\n\s+again: \(card\) => chat\.keptAgain\(card\),/);
+});

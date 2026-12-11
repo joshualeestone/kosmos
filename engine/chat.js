@@ -1307,7 +1307,7 @@ function readComposer(target, card) {
 }
 /* kosmos#10797: Codex's, Gemini's and Grok's prompts are read too (status.promptText), only to follow a line of ours: was it taken
    after the Enter, and does one kept behind a question stand there whole again. What else stands in them is never judged
-   or held back for, as before. Measured: both are empty 5 to 8 ms after an Enter, idle or at work. */
+   or held back for, as before. Measured: Codex's and Gemini's are empty 5 to 8 ms after an Enter, idle or at work. */
 const promptReadable = (card) => !!card && (card.runner === 'codex' || card.runner === 'gemini' || card.runner === 'grok');
 /* The kept line, and nothing else, stands in such a prompt. Only its end counts where the prompt may hide the start (`cut`):
    a prompt that shows all it holds and only a part of ours was shortened by the person. */
@@ -1317,15 +1317,16 @@ const PROMPT_FOLD = /\[Pasted\b/i;
 /* Claude Code's own box, read by status.composerText. */
 const composerReadable = (card) => !!card && String(card.runner || 'claude') === 'claude';
 /* #6256 item 1: true only when the input box is read and holds nothing that holds a delivery (the minute sweeps of what waits
-   behind it); false for anything unread, so an unreadable box keeps its posts waiting. kosmos#10797: a line of ours kept in the
-   box of Codex, Gemini or Grok before this board started has no later tries: the sweep sets them, or what waits would wait on. */
+   behind it); false for anything unread, so an unreadable box keeps its posts waiting. */
 function inputBoxEmpty(card) {
-  const reads = inputBoxReads(card);
-  if (reads === 'text' && promptReadable(card)) {
-    const at = paneTarget(card); const kept = recallUnsent(at);
-    if (kept && !kept.retryChain) scheduleUnsentRetries(at, card);
-  }
-  return reads === 'empty';
+  return inputBoxReads(card) === 'empty';
+}
+/* kosmos#10797: a line of ours kept in the box of Codex, Gemini or Grok before this board started has no later tries: the
+   minute sweep (engine/stuckinput.js) sets them again. Claude Code's box has that sweep's own way. */
+function keptAgain(card) {
+  if (!promptReadable(card) || !card.target) return;
+  const at = paneTarget(card); const kept = recallUnsent(at);
+  if (kept && !kept.retryChain) scheduleUnsentRetries(at, card);
 }
 /* #7212: what the box a delivery types into reads now: 'empty', 'text' (something unsent sits there), or 'unread' (no
    box Kosmos can read). inputBoxEmpty holds deliveries on both of the last two (the #6256 rule), and the
@@ -6514,6 +6515,7 @@ module.exports = {
   retryDmBegin, retryDmFinish,   // kosmos#6720
   setEarlierSubmittedHook,   // #6256 item 2
   inputBoxReads, inputBoxEmpty,   // #6256 item 1
+  keptAgain,   // kosmos#10797
   updateDmDelivery,   // #5805 slice 2b
   setMovedTell,   // #5400
   DELIVERY, DIRECT, dmOwes, noticeStands, MAX_TEXT, MAX_MESSAGES, VIEWPORT_LINES, STORE_GROWTH, storedWithin, storedProblem,
