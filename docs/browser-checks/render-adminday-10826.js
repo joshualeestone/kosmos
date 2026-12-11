@@ -44,6 +44,9 @@ async function open(browser, state) {
       if (/\/api\/org(\?|$)/.test(u)) return enc(JSON.parse(JSON.stringify(st.org)));
       if (/\/api\/policy(\?|$)/.test(u)) return enc(JSON.parse(JSON.stringify(st.policy)));
       if (/\/api\/first-run(\?|$)/.test(u)) return enc({ done: true });
+      // As render-createnav-2190: one menu role keyed 'pm' plus 'own', all the role screen needs to offer a pick.
+      if (u.includes('/api/roles')) return enc({ roles: [{ key: 'pm', label: 'Project manager', blurb: 'runs the work', instructions: 'do the work' }],
+        models: [], own: { key: 'own', label: 'Your own', blurb: 'you say', instructions: '' } });
       if (u.endsWith('/api/remote')) return enc({ enrolled: true, on: true });
       if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: [] });
       if (/\/api\/accounts\/compat(\?|$)/.test(u)) return enc({ enabled: false, vendors: [] });
