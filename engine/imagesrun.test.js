@@ -250,7 +250,7 @@ test('the account: the default ChatGPT one, then another ChatGPT one, then a key
     const k = setUp(t);
     assert.equal(await k.go(k.base, { accounts: () => rows }), 4);
     assert.match(k.text(), want);
-    assert.equal(/charges for each use/.test(k.text()), rows.length === 1);
+    assert.equal(/charges for each use, and this has not been tried on a key/.test(k.text()), rows.length === 1);
   }
 });
 

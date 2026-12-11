@@ -18,6 +18,9 @@ shell could change the person's words. The command settles all of it, on every s
 **Decided:**
 - Nothing is sent without `--agreed`. Without it the command checks everything, names the company and account, and exits 4:
   a sent picture cannot be taken back.
+- `--agreed` is the agent's word that the person said yes; nothing checks it. An agent can already send a file by other
+  means, so this is a reminder at the right moment, not a lock. A yes given in Kosmos itself would be a lock: a later card
+  if it is wanted.
 - It says when the result came back smaller (a 4032 x 3024 photo came back at 1448 x 1086).
 - A picture can carry instructions, so Codex gets its image tool and nothing that can act: the switches the org chart
   reader uses, bar the two the image tool needs, in a read-only sandbox. Codex's `apps` (the person's connected
