@@ -74,10 +74,13 @@ test('#10756: Connect this computer fetches the words with a ticket, moves a com
   assert.ok(pv > 0 && fam > pv && en > fam, 'not preview, then a family\'s words, then the move');
   assert.doesNotMatch(c, /code:/, 'the move sends a code');
   assert.match(c, /if \(PLUS_ORG\.busy\) return;/);
+  // A preview naming another company than the offer joins nothing: the offer is redrawn and the press asked again.
+  const mm = c.indexOf('if (!shown || !p.org || p.org.slug !== shown.slug) {');
+  assert.ok(mm > pv && mm < fam && mm < en, 'the company the offer named is not checked before joining');
   // Refusals name this button, not Connect Account or a code (the engine's and the route's sentences are for the code flow).
   const say = new Function(fn('function plusOrgMemberSay(t)') + '\n}\nreturn plusOrgMemberSay;')();
   assert.equal(say('Nothing was joined. Press Connect Account again.'), 'Nothing was joined. Press Connect this computer again.');
-  assert.equal(say('sign in again with the child\u2019s account, and enter the family\u2019s join code again.'), 'sign in again with the child\u2019s account, and press Connect this computer again.');
+  assert.equal(say('sign in again with the child\u2019s account, and enter the family\u2019s join code again.'), 'sign in again with the child\u2019s account, and press Connect this computer if it shows, or enter the family\u2019s join code.');
   assert.equal(say(undefined), '');
   assert.match(c, /msg\.textContent = plusOrgMemberSay\(r\.because\) \|\| 'Connecting did not go through\.'/);
   assert.match(c, /p\.viaMember = true; plusOrgFamilyShow\(null, p\)/);
