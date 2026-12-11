@@ -8,7 +8,7 @@
 # Only main saves it (the apt-keep seed); a pull request only restores it, and cannot write a cache that main or
 # another pull request reads.
 #
-# Expects provision-pw.sh to have run (install-deps is the pinned Playwright's own command). Stops at the first error.
+# Expects provision-pw.sh to have run (install-deps is the pinned Playwright's own command). Stops at the first error after the sources step.
 set -euo pipefail
 keep="$HOME/apt-keep"
 here="$(cd "$(dirname "$0")" && pwd)"
