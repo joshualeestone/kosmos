@@ -3,7 +3,11 @@
  * kosmos#7840, #7842, #8626: a real throwaway board for ios/KosmosUITests/RealBoardUITests, on a hosted Mac only
  * (.github/workflows/ios-real-board.yml). It starts mobile-shots.js --keep (the one sanctioned throwaway board: temp
  * HOME and data roots, seeded sample team, leak guard), reads the address it prints, and serves a control address:
+ *   POST /fail  the board's answer to an agent's file list is a 503 with words from now on; GET /failed says how many
+ *               times a file list was asked for and not given, refused or unanswered, so a check knows the phone asked
+ *               again (kosmos#7842: that rule is about a board that answers, not only a silent one);
  *   POST /stop  ends the board (SIGINT to mobile-shots, which stops the board and deletes its data), for #7842's look.
+ * The address printed is a pass-through in front of the board, so one read can fail while the rest keep working.
  * Prints "BOARD <url>" and "CONTROL <url>" on stdout once both are up. Exits when the board does.
  *   NODE_PATH=<playwright> node ios/tools/real-board.js
  * Never run it on a person's computer: it is for a CI runner (mobile-shots.js shoots with Playwright first).
@@ -32,6 +36,36 @@ async function giveAda(board) {
   fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: caption-check\ndescription: Check a caption before it is sent\n---\n\nCount the words.\n');
 }
 
+// The pass-through. Everything goes to the board as it came, with the board's own address as Host and Origin (the board
+// refuses a page from elsewhere), except an agent's file list once /fail is asked.
+let failing = false;
+let failed = 0;
+let stopAsked = false;
+const FILES = /^\/api\/agent\/[^/]+\/files(\?|$)/;
+function passThrough(board) {
+  const to = new URL(board);
+  return http.createServer((req, res) => {
+    if (failing && req.method === 'GET' && FILES.test(req.url)) {
+      failed += 1;
+      res.writeHead(503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, because: 'the folder is busy just now' }));
+      return;
+    }
+    const headers = { ...req.headers, host: to.host };
+    if (headers.origin) headers.origin = to.origin;
+    const up = http.request({ host: to.hostname, port: to.port, method: req.method, path: req.url, headers }, (r) => {
+      res.writeHead(r.statusCode, r.headers);
+      r.pipe(res);
+    });
+    up.on('error', () => {   // the board is gone: no answer, as the phone would see it
+      if (req.method === 'GET' && FILES.test(req.url)) failed += 1;
+      res.destroy();
+    });
+    res.on('close', () => up.destroy());
+    req.pipe(up);
+  });
+}
+
 let printed = false;
 let buf = '';
 shots.stdout.on('data', (d) => {
@@ -43,26 +77,32 @@ shots.stdout.on('data', (d) => {
     const control = http.createServer((req, res) => {
       if (req.method === 'POST' && req.url === '/stop') {
         console.log('STOP asked; ending the board');
+        failing = false;
+        stopAsked = true;
         shots.kill('SIGINT');
         res.writeHead(200, { 'content-type': 'text/plain' }); res.end('stopping\n');
         return;
       }
+      if (req.method === 'POST' && req.url === '/fail') { failing = true; res.writeHead(200); res.end('failing\n'); return; }
+      if (req.method === 'GET' && req.url === '/failed') { res.writeHead(200); res.end(String(failed)); return; }
       res.writeHead(404); res.end();
     });
+    const front = passThrough(m[1]);
     control.listen(0, '127.0.0.1', async () => {
       try { await giveAda(m[1]); } catch (e) { console.error('seeding Ada failed: ' + e.message); stop(); return; }
-      console.log('BOARD ' + m[1] + '/');
+      await new Promise((up) => front.listen(0, '127.0.0.1', up));
+      console.log('BOARD http://127.0.0.1:' + front.address().port + '/');
       console.log('CONTROL http://127.0.0.1:' + control.address().port);
     });
-    shots.on('exit', () => control.close());
   }
 });
 shots.on('exit', (code, sig) => {
+  if (stopAsked) { console.log('the board ended (' + (sig || code) + ') as asked; the pass-through answers nobody until this is stopped'); return; }
   console.log('the board ended (' + (sig || code) + ')' + (printed ? '' : ': it never came up'));
   process.exit(printed ? 0 : 1);
 });
 // Asked to stop: Ctrl-C for the board (it deletes its data), and if it has not ended in 30 s, end it and leave, so a
 // board that hangs cannot hang the job.
-const stop = () => { shots.kill('SIGINT'); setTimeout(() => { shots.kill('SIGKILL'); process.exit(1); }, 30000).unref(); };
+const stop = () => { if (shots.exitCode !== null || shots.signalCode) process.exit(0); shots.kill('SIGINT'); setTimeout(() => { shots.kill('SIGKILL'); process.exit(1); }, 30000).unref(); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

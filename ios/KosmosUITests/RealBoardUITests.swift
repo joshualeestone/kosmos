@@ -55,19 +55,50 @@ final class RealBoardUITests: XCTestCase {
         part(app, "Files")
         XCTAssertTrue(shows(app, "captions.md"), "Ada's files are not listed while the board answers")
         shot(app, "6-files")
-        if let control = env["KOSMOS_TEST_CONTROL_URL"], let url = URL(string: control + "/stop") {
-            var req = URLRequest(url: url); req.httpMethod = "POST"
-            let done = expectation(description: "board stopped")
-            URLSession.shared.dataTask(with: req) { _, r, e in
-                print("REAL-BOARD stop: \((r as? HTTPURLResponse)?.statusCode ?? -1) \(e.map { String(describing: $0) } ?? "")")
-                done.fulfill()
-            }.resume()
-            wait(for: [done], timeout: 20)
-            sleep(20)   // more than one refresh (5 s) and a read's timeout
-            print("REAL-BOARD #7842: after the stop, 'We cannot read this right now' shown \(cannot.count) times")
-            shot(app, "7-files-after-stop")
-            XCTAssertTrue(shows(app, "captions.md"), "the file list went away with the board (#7842)")
-        }
+        guard let control = env["KOSMOS_TEST_CONTROL_URL"], !control.isEmpty else { return }
+        // #7842's own case: the board answers, with an error and words of its own. Before the fix those words replaced
+        // the list. The count says the phone really was given that answer.
+        // The page reads once when it opens and again only on a pull, so without one the list would stay whatever the rule.
+        _ = ask(control + "/fail", "POST")
+        pull(app)
+        let given = Int(ask(control + "/failed", "GET")) ?? 0
+        print("REAL-BOARD #7842: the phone was given the 503 \(given) times")
+        shot(app, "7-files-while-refused")
+        XCTAssertGreaterThan(given, 0, "the pull did not ask the board again, so this says nothing about #7842")
+        XCTAssertTrue(shows(app, "captions.md"), "the file list went away on a 503 (#7842)")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "the folder is busy just now")).firstMatch.exists,
+                       "the board's refusal replaced the file list (#7842)")
+
+        print("REAL-BOARD stop: " + ask(control + "/stop", "POST"))
+        sleep(15)   // the board ends and deletes its data
+        pull(app)
+        let unanswered = (Int(ask(control + "/failed", "GET")) ?? 0) - given
+        print("REAL-BOARD #7842: after the stop, the phone asked \(unanswered) times and got no answer")
+        shot(app, "8-files-after-stop")
+        XCTAssertGreaterThan(unanswered, 0, "the pull did not ask the stopped board, so this says nothing about #7842")
+        XCTAssertTrue(shows(app, "captions.md"), "the file list went away with the board (#7842)")
+    }
+
+    /// A pull to refresh, slow and held, from below the top bar; then long enough for the reads to end.
+    private func pull(_ app: XCUIApplication) {
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)),
+                  withVelocity: .slow, thenHoldForDuration: 0.4)
+        sleep(12)
+    }
+
+    /// Asks the job's control server and returns its answer's text, trimmed; "" when there was none.
+    private func ask(_ address: String, _ method: String) -> String {
+        guard let url = URL(string: address) else { return "" }
+        var req = URLRequest(url: url); req.httpMethod = method
+        let done = expectation(description: method + " " + address)
+        var text = ""
+        URLSession.shared.dataTask(with: req) { d, _, _ in
+            if let d = d { text = String(decoding: d, as: UTF8.self) }
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 20)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The segmented control is at the top of the page, and may be scrolled under the bar.

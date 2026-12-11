@@ -35,3 +35,11 @@ job; if it fails, the cards stay needs-event and the job's log says what stopped
 - The switch's safety was read: nil in Release, set only by a launch variable, nothing stored.
 - Before a pull request: remove the temporary push trigger, and list RealBoardUITests wherever kosmos#9815's guard
   wants every UI test class once that guard is on main (it skips without the address, so it is safe in any list).
+
+## After the third hosted run (12-10, 48704805737, green)
+
+- It settled #7840: Ada's own instructions and skill on her Profile, no cannot-read line.
+- It did NOT settle #7842, though it was green. The page reads once when it opens and again only on a pull, so nothing had
+  asked the board after the stop; and that card's change is about a board that answers with an error, not a silent one.
+- Now: a pass-through in front of the board answers the file list with a 503 and words; the test pulls to refresh; a count
+  from the pass-through must show the phone asked, for the 503 and again after the stop.
