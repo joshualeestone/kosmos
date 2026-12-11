@@ -2,7 +2,8 @@
 # request's browser-checks run restores them instead of downloading them all from one mirror. A cache saved by a pull
 # request is visible to that pull request alone; one saved on main is visible to every pull request, so this is the
 # only place the set is saved. It runs when what the set depends on changes on main, every Monday (the hosted runner
-# image changes about weekly, and with it the package versions), and by hand.
+# image changes about weekly, and with it the package versions), and by hand. Each set is built from an empty folder,
+# so it never carries an older image's packages, and a run whose set already exists does nothing.
 name: apt-keep seed
 
 on:
@@ -30,33 +31,36 @@ env:
 jobs:
   seed:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26'
-      - name: provision the pinned Playwright runtime (#1594)
-        run: bash tools/provision-pw.sh
-      # One kept set per runner image and Playwright pin. The browser checks restore by the apt-keep-<image family>-
-      # prefix, so they take the newest one saved here.
+      # One kept set per runner image and per version of what installs it. The browser checks restore by the
+      # apt-keep-<image family>- prefix, so they take the newest one saved here.
       - name: name the kept set
         id: name
         run: |
           echo "prefix=apt-keep-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
-          echo "key=apt-keep-${ImageOS:-unknown}-${ImageVersion:-unknown}-${{ hashFiles('tools/provision-pw.sh', 'tools/ci-browser-deps.sh') }}" >> "$GITHUB_OUTPUT"
-      - name: restore the kept set
+          echo "key=apt-keep-${ImageOS:-unknown}-${ImageVersion:-unknown}-${{ hashFiles('tools/provision-pw.sh', 'tools/ci-ubuntu-sources.sh', 'tools/ci-browser-deps.sh') }}" >> "$GITHUB_OUTPUT"
+      # Only asks whether this exact set exists; nothing is restored, so a new set starts empty.
+      - name: is this set kept already
         id: keep
         uses: actions/cache/restore@v4
         with:
           path: ~/apt-keep
           key: ${{ steps.name.outputs.key }}
-          restore-keys: ${{ steps.name.outputs.prefix }}
+          lookup-only: true
+      - uses: actions/setup-node@v4
+        if: steps.keep.outputs.cache-hit != 'true'
+        with:
+          node-version: '26'
+      - name: provision the pinned Playwright runtime (#1594)
+        if: steps.keep.outputs.cache-hit != 'true'
+        run: bash tools/provision-pw.sh
       - name: install tmux and the system libraries the browsers need
         if: steps.keep.outputs.cache-hit != 'true'
         timeout-minutes: 25
         run: bash tools/ci-browser-deps.sh
-      # If apt did not use the kept folder, it is empty here: stop rather than keep a cache that holds nothing.
+      # The folder started empty, so no packages here means apt did not use it: stop rather than keep nothing.
       - name: the kept set holds packages
         if: steps.keep.outputs.cache-hit != 'true'
         run: |
