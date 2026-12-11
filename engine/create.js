@@ -3812,7 +3812,7 @@ function trustCodexFolder(dir, home, agentDefaultAccount) {
   try { seen = fs.readFileSync(cfg, 'utf8'); } catch { /* first entry ever */ }
   if (seen.includes(key)) return false;   // already there: nothing written (kosmos#10032 review 4 reads this)
   // kosmos#10803 slice 2: a test board never writes this computer's own Codex config (engine/testboardhome.js).
-  if (require('./testboardhome').reachesRealHome(cfg)) throw new Error(require('./testboardhome').refusal('this computer\'s own Codex settings'));
+  if (require('./testboardhome').reachesRealHome(cfg)) throw new Error(require('./testboardhome').refusal('the Codex settings', 'codex'));
   fs.mkdirSync(codexHome, { recursive: true });
   const locked = require('./filelock').withFileLock(cfg, () => appendCodexTrust(cfg, key), {
     busy: 'another Kosmos change to the codex config did not finish in time, so the folder trust was not written',
@@ -6391,6 +6391,7 @@ function createAgent(opts) {
   return out;
 }
 function createAgentInner(opts) {
+  const createBegan = new Date().toISOString();   // kosmos#10803 slice 2: a record newer than this is this create's launch's
   /**
    * ⚠️ TWO NAMES FROM HERE DOWN, and which one goes where is the whole of 6b.
    *
@@ -6849,7 +6850,7 @@ function createAgentInner(opts) {
       : runner === 'codex' ? [path.join(configDir || defaultAgentCodexHome(), 'config.toml')]
         : [require('./agytrust').settingsPath()];
     if (files.some((f) => require('./testboardhome').reachesRealHome(f))) {
-      return { outcome: OUTCOME.REFUSED, because: `no agent is made: ${require('./testboardhome').refusal('the settings ' + shown + ' would use')}`, field: 'account', steps };
+      return { outcome: OUTCOME.REFUSED, because: `no agent is made: ${require('./testboardhome').refusal('the settings ' + shown + ' would use', runner === 'antigravity' ? 'agy' : runner)}`, field: 'account', steps };
     }
   }
 
@@ -8270,8 +8271,11 @@ function createAgentInner(opts) {
            agent, and the eventual removal would then delete THEIR answer on
            the strength of a record about a different agent. Dropping fails
            toward the stale-line world, which was every agent's world before
-           the record existed. */
-        require('./trust').dropRecord(name);
+           the record existed.
+           kosmos#10803 slice 2: except a record THIS create's own launch wrote (on Windows the launch writes the line
+           and records it, before this block runs): that one is about this agent, so it stays. */
+        const rec = require('./trust').recordedWrite(name);
+        if (!(rec && typeof rec.at === 'string' && rec.at >= createBegan)) require('./trust').dropRecord(name);
       }
     } catch { /* the record is a courtesy to a future removal, never a gate */ }
     /* kosmos#8322: this creation's own second key, written while the main one was already true, on the also-record.

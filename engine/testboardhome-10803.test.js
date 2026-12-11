@@ -15,7 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const tbh = require('./testboardhome');
 
-const KEYS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_HOME', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS'];
+const KEYS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_HOME', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_CLAUDE_CONFIG'];
 let saved;
 test.beforeEach(() => { saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]])); });
 test.afterEach(() => {
@@ -50,6 +50,53 @@ test('this computer\'s own home stays protected while a test names a stand-in ho
   assert.equal(tbh.reachesRealHome(path.join(own, '.claude.json'), { env: {} }), false, 'CONTROL: the product');
 });
 
+test('a named world as the Mac supervisor exports it (three roots, no marker) is the product, not a test board', () => {
+  const worlds = require('./worlds');
+  const applied = { KOSMOS_WORLD: 'work' };
+  worlds.applyAgentWorldEnv(applied);
+  assert.ok(applied.AGENT_WORKFORCE_DATA && applied.KOSMOS_PRE_WORLD_ROOTS, 'PRECONDITION: the world applied');
+  // bin/agent-supervisor.sh exports exactly these three, and KOSMOS_WORLD rides from the plist.
+  const exported = { KOSMOS_WORLD: 'work' };
+  for (const k of ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS']) exported[k] = applied[k];
+  const target = path.join(os.userInfo().homedir, '.claude.json');
+  assert.equal(tbh.reachesRealHome(target, { env: exported }), false, 'a named-world launch lost its trust writes');
+  assert.equal(tbh.reachesRealHome(target, { env: applied }), false, 'the board\'s own env (with the marker)');
+  // CONTROL: the same world name with a data folder that is not that world's is still a test board.
+  const tester = Object.assign({}, exported, { AGENT_WORKFORCE_DATA: path.join(os.tmpdir(), 'kosmos-10803-mine') });
+  assert.equal(tbh.reachesRealHome(target, { env: tester }), true);
+});
+
+test('a test board whose own home, or temp folder, is the real home does not switch the rule off', () => {
+  const home = tmp('kosmos-10803real-');
+  const env = { AGENT_WORKFORCE_DATA: path.join(os.tmpdir(), 'kosmos-10803-data'), AGENT_WORKFORCE_HOME: home };
+  assert.equal(tbh.reachesRealHome(path.join(home, '.claude.json'), { env, realHome: home, temp: '' }), true, 'own home = real home');
+  env.AGENT_WORKFORCE_HOME = path.dirname(home);
+  assert.equal(tbh.reachesRealHome(path.join(home, '.claude.json'), { env, realHome: home, temp: '' }), true, 'own home holds the real home');
+  delete env.AGENT_WORKFORCE_HOME;
+  assert.equal(tbh.reachesRealHome(path.join(home, '.claude.json'), { env, realHome: home, temp: home }), true, 'temp = real home');
+  // CONTROL: an own home beside the real one still exempts its own files.
+  const mine = tmp('kosmos-10803mine-');
+  env.AGENT_WORKFORCE_HOME = mine;
+  assert.equal(tbh.reachesRealHome(path.join(mine, '.claude.json'), { env, realHome: home, temp: '' }), false);
+});
+
+test('a link inside the board\'s own home to the real ~/.claude is the real one', () => {
+  const home = tmp('kosmos-10803real-');
+  const mine = tmp('kosmos-10803mine-');
+  fs.mkdirSync(path.join(home, '.claude'));
+  try { fs.symlinkSync(path.join(home, '.claude'), path.join(mine, '.claude-x'), 'junction'); }
+  catch (e) { return test.skip ? undefined : undefined; }
+  const env = { AGENT_WORKFORCE_DATA: path.join(os.tmpdir(), 'kosmos-10803-data'), AGENT_WORKFORCE_HOME: mine };
+  assert.equal(tbh.reachesRealHome(path.join(mine, '.claude-x', 'settings.json'), { env, realHome: home, temp: '' }), true);
+  assert.equal(tbh.reachesRealHome(path.join(mine, '.claude-y', 'settings.json'), { env, realHome: home, temp: '' }), false, 'CONTROL');
+});
+
+test('the Codex and agy refusals give their own how-to, not Claude\'s', () => {
+  assert.match(tbh.refusal('the Codex settings', 'codex'), /add a Codex account/);
+  assert.match(tbh.refusal('agy\'s settings', 'agy'), /sign agy in there once/);
+  assert.doesNotMatch(tbh.refusal('agy\'s settings', 'agy'), /Claude/);
+});
+
 test('the refusal says how a tester still runs a Claude agent, and never to copy the sign-in', () => {
   const s = tbh.refusal('this computer\'s own Claude settings');
   assert.match(s, /test board/);
@@ -73,10 +120,32 @@ test('trust.js writes nothing into the real home from a test board (folder trust
   assert.ok(!fs.existsSync(path.join(acct, '.claude.json')), 'folder trust was written into the real home');
   assert.ok(!fs.existsSync(path.join(acct, 'settings.json')), 'bypass was written into the real home');
   // CONTROL: the same writes into the board's own home go through.
-  process.env.AGENT_WORKFORCE_HOME = home;
-  const t2 = trust.trustFolder(folder, { configDir: acct, createIfAbsent: true });
+  const mine = tmp('kosmos-10803mine-');
+  process.env.AGENT_WORKFORCE_HOME = mine;
+  const acct2 = path.join(mine, '.claude-work1');
+  const t2 = trust.trustFolder(folder, { configDir: acct2, createIfAbsent: true });
   assert.equal(t2.ok, true, JSON.stringify(t2));
-  assert.ok(fs.existsSync(path.join(acct, '.claude.json')));
+  assert.ok(fs.existsSync(path.join(acct2, '.claude.json')));
+});
+
+test('removal from a test board still takes back a folder-trust line it wrote', () => {
+  const home = tmp('kosmos-10803real-');
+  tbh.setForTests({ realHome: home, temp: '' });
+  const trust = require('./trust');
+  const cfgFile = path.join(home, '.claude.json');
+  process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = cfgFile;   // the file forgetFolder edits (CONFIG()), in the stand-in home
+  const folder = tmp('kosmos-10803agent-');
+  delete process.env.AGENT_WORKFORCE_DATA;   // written by the product, as the 4 Windows lines were
+  const t = trust.trustFolder(folder, { createIfAbsent: true });
+  assert.equal(t.ok, true, JSON.stringify(t));
+  process.env.AGENT_WORKFORCE_DATA = path.join(os.tmpdir(), 'kosmos-10803-data');
+  assert.equal(trust.trustFolder(tmp('kosmos-10803other-'), { createIfAbsent: true }).ok, false, 'CONTROL: a new line is refused');
+  const before = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  assert.equal(before.projects[t.key].hasTrustDialogAccepted, true, 'PRECONDITION: the line is there');
+  const f = trust.forgetFolder(t.key, t.displaced, t.madeEntry === true, t.also);
+  assert.equal(f && f.ok, true, JSON.stringify(f));
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  assert.ok(!(cfg.projects && cfg.projects[t.key] && cfg.projects[t.key].hasTrustDialogAccepted === true), 'the line is still there: ' + JSON.stringify(f));
 });
 
 test('Codex and agy trust write nothing into the real home from a test board', () => {

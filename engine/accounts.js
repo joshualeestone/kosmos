@@ -570,7 +570,7 @@ function wireDefaultHooks(opts) {
   try {
     const target = o.settings !== undefined ? o.settings : require('./trust').defaultAgentSettings();
     if (require('./testboardhome').reachesRealHome(target, { env: o.env, realHome: o.realHome, temp: o.temp })) {
-      return { wired: false, skipped: true, because: require('./testboardhome').refusal('this computer\'s own Claude settings') };
+      return { wired: false, skipped: true, because: require('./testboardhome').refusal('the Claude settings', 'claude') };
     }
   } catch { return { wired: false, skipped: false, because: 'this board could not tell whether the settings file is its own, so the hooks were not written' }; }
   try {
