@@ -130,8 +130,9 @@ function tokenAt(root) { try { return fs.readFileSync(path.join(root, 'board.tok
 /* kosmos#9018: which kind of board is driven. 'installed' (the default) is an enforcing board with a
    board.token. 'sandboxed' is a fully sandboxed throwaway board started from the pointer's own tarball
    (tools/plus-signin-auto.sh): every data root redirected and tmux stubbed, so it can never read or
-   type into the fleet's terminals or arm launchd, and therefore it writes no token and enforces none
-   (engine/boardauth.js). Asked for by name, never inferred from a missing token, and refused on a
+   type into the fleet's terminals, and therefore it writes no token and enforces none
+   (engine/boardauth.js). An agent made on it IS registered in the account's real launchd; the lib
+   (tools/lib/throwaway-board.sh) unloads those jobs, kosmos#10839. Asked for by name, never inferred from a missing token, and refused on a
    board that has a token: the record names the kind, so the gate's reader can see which it was. */
 function boardKind(a) {
   const k = String(a['board-kind'] || 'installed');
