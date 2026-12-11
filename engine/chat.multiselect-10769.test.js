@@ -294,6 +294,9 @@ test('#10769 a tick-several tab of several questions: Tick or Untick per row, an
   // the Submit tab after Next is #10788's, not this form
   assert.equal(status.claudeAskMultiWhere(SUBMIT_TAB), null);
   assert.deepEqual(labels(status.claudeQuestionMenu(SUBMIT_TAB)), ['1 Submit answers']);
+  /* Mona's second case: with no question read off the screen, the page fell back to an older question the agent had
+     reported itself. The screen's reader now finds the tab, and the live screen wins over a report (server.js #2456). */
+  for (const s of [TAB, TAB_T, TAB_NEXT, TAB_FREE]) assert.ok(chat.questionIn(s, 'claude'), 'questionIn finds the tab');
 });
 
 test('#10769 Next on a tab walks down to Next and presses Enter there; the Submit tab after it reads answered', async () => {
