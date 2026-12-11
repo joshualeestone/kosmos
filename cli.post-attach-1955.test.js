@@ -60,8 +60,11 @@ test('#9242: --attach is refused before the network, naming --file', async () =>
   }
 });
 
-test('#9242: a bad --file is refused before the network (twice, no path, a flag as the path)', async () => {
-  for (const [args, why] of [[['post', 'p', '--file', '/tmp/a', '--file', '/tmp/b', 'x'], /given twice/],
+test('#9242, kosmos#10699: a bad --file is refused before the network (the same file twice, over 10, no path, a flag as the path)', async () => {
+  const many = [];
+  for (let i = 0; i < 11; i++) many.push('--file', '/tmp/f' + i);
+  for (const [args, why] of [[['post', 'p', '--file', '/tmp/a', '--file', '/tmp/a', 'x'], /--file named a twice/],
+    [['post', 'p', ...many, 'x'], /More than 10 files/],
     [['post', 'p', 'x', '--file'], /needs the path of the file/], [['post', 'p', '--file', '--new', 'x'], /needs the path of the file/]]) {
     const r = await run(args);
     assert.match(r.out, why, args.join(' '));

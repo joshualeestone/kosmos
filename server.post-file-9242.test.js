@@ -225,3 +225,51 @@ test('#9242 review 3: a room post attaches from the room\'s own project folder, 
   assert.equal(asReply.ok, true, JSON.stringify(asReply));
   replyfile.discard(asReply.rec);
 }));
+
+/* kosmos#10699: several files in one room post. `files` carries the list (`file` is the first, what an older board reads). */
+test('kosmos#10699: two files arrive on ONE room post, in order, and the answer names both after the delivery', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'p1.png'), Buffer.from('first'));
+  const b = write(path.join(ROOMDIR, 'p2.txt'), Buffer.from('second'));
+  const before = roomRows('room-9242').length;
+  const r = await post({ project: 'room-9242', text: 'these two', file: a, files: [a, b] });
+  assert.ok(r.json.delivery && r.json.delivery.id, 'not posted: ' + r.text);
+  assert.equal(roomRows('room-9242').length, before + 1, 'two files made more than one post');
+  const row = roomRows('room-9242').find((x) => x.id === r.json.delivery.id);
+  assert.deepEqual(row.attachments.map((x) => x.name), ['p1.png', 'p2.txt']);
+  assert.deepEqual(r.json.attachedAll, ['p1.png', 'p2.txt']);
+  /* The Mac command lifts attachedAll off the END of the answer before its end-anchored reads (install/kosmos). */
+  assert.match(r.text, /^\{"delivery":\{.*\},"attachedAll":\["p1\.png","p2\.txt"\]\}$/);
+  for (const x of row.attachments) {
+    const dl = await fetch(base + '/api/attachment/' + x.id, { headers: { 'x-kosmos-board-token': TOK } });
+    assert.equal(dl.status, 200, x.name);
+  }
+}));
+
+test('kosmos#10699: with no words the post is named after every file', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'n1.md'), 'a');
+  const b = write(path.join(FILES, 'n2.md'), 'b');
+  const r = await post({ project: 'room-9242', text: '', files: [a, b] });
+  assert.ok(r.json.delivery && r.json.delivery.id, r.text);
+  assert.equal(roomRows('room-9242').find((x) => x.id === r.json.delivery.id).text, 'n1.md, n2.md');
+}));
+
+test('kosmos#10699: one refused file posts nothing and keeps no copy of the others; a bad list is a 400', () => withLeo(async () => {
+  const ok = write(path.join(FILES, 'okay.txt'), 'fine');
+  await refused({ project: 'room-9242', text: 'x', files: [ok, write(path.join(OUTSIDE, 'theirs.txt'), 'no')] }, /^theirs\.txt: .*, so nothing was posted$/);
+  await refused({ project: 'room-9242', text: 'x', files: [ok, path.join(SIDEDIR, 'side.txt')] }, /^side\.txt: /);
+  const copies = storedCount();
+  for (const files of [[ok, ok], [], 'okay.txt']) {
+    const r = await post({ project: 'room-9242', text: 'x', files });
+    assert.equal(r.code, 400, JSON.stringify(files) + ' ' + r.text);
+  }
+  assert.equal(storedCount(), copies);
+}));
+
+test('kosmos#10699: a --check with several files copies none and answers no list', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'c1.txt'), 'a');
+  const b = write(path.join(FILES, 'c2.txt'), 'b');
+  const copies = storedCount();
+  const r = await post({ project: 'room-9242', text: '', files: [a, b], check: true });
+  assert.equal(storedCount(), copies, 'a check copied a file');
+  assert.equal(r.json.attachedAll, undefined, r.text);
+}));
