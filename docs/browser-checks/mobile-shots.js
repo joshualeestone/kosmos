@@ -1063,6 +1063,29 @@ async function firstLineGo(page, data) {
   await page.waitForSelector('#d-dmthread .dm-kosmos', { state: 'visible', timeout: 8000 });
 }
 
+/* kosmos#10699: an agent's reply carrying two files in one message (kosmos reply --file a --file b), under the person's
+   question. The thread is stubbed in the route's shape, so nothing is written to the board; the cards are the page's own
+   (pjAttachmentCards). The ids are made up, so a click would find no file: the shot is of the message, not a download. */
+async function replyFilesGo(page, data) {
+  const ago = (min) => new Date(Date.now() - min * 60 * 1000).toISOString();
+  const placed = { state: 'placed', because: null, paneState: null, paneNote: null };
+  const file = (n, name, type, kind, size) => ({ id: String(n).repeat(24).slice(0, 24), name, type, kind, size, url: '/api/attachment/' + String(n).repeat(24).slice(0, 24) });
+  const files = [file(1, 'Welcome note draft.pdf', 'application/pdf', 'pdf', 184320), file(2, 'Starter checklist.md', 'text/markdown', 'text', 2150)];
+  const messages = [
+    { at: ago(9), text: 'Can you send me the welcome note and the checklist together?', from: null, delivery: placed },
+    { at: ago(2), text: 'Here are both: the welcome note as a PDF, and the checklist for the first week.', from: data.chatAgent, delivery: null,
+      attachment: files[0], attachments: files },
+  ];
+  const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: false, question: null, questionBecause: null, codexHooks: null, answerNote: null, messages };
+  await page.route('**/api/agent/*/thread*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify(r.request().method() === 'GET' ? body : { delivery: { state: 'placed' }, recorded: true }) }));
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForFunction(() => document.querySelectorAll('#d-dmthread .att').length === 2, null, { timeout: 8000 });
+  await page.evaluate(() => { const c = document.querySelectorAll('#d-dmthread .att'); c[c.length - 1].scrollIntoView({ block: 'center' }); });
+}
+
 /* kosmos#8039: an agent stopped at Claude Code's "Allow external CLAUDE.md file imports?", with the "Continue without
    them" box under its question. The thread is stubbed in this screen's context in the route's shape (asking, importsAsk),
    so nothing is pressed and no pane is read. The imported path is a made-up one. */
@@ -2090,6 +2113,7 @@ const SCREENS = [
   { name: 'restart-line-7411-one', owner: 'Baron Draxum', noServiceWorker: true, go: (page) => restartLineGo(page, 'one', false) },
   { name: 'room-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyPreviewGo(page, data) },
   { name: 'agent-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyChatPreviewGo(page, data) },
+  { name: 'agent-reply-files-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyFilesGo(page, data) },
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
