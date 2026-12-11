@@ -31,3 +31,14 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
 - The look itself comes from kosmos-catalogue (catalogue PR #68, separate); until it carries `look`, tiles stay the
   plain square. A design shot follows that PR (the plan's weakest premise: a module sharing an icon with a team
   heading).
+
+### Final Ledger
+
+| Round | Finding | Outcome |
+|---|---|---|
+| 1 | [WARNING] a marker in the look leaves the module out (whole-entry rule), against the plan's wording | kept as the safe direction; wording and test FIXED d5662cb9d2 |
+| 1 | [NIT] an unchecked look rode on the module object | FIXED d5662cb9d2 (checked once in moduleAsTeam) |
+| 1 | [NIT] an array guard that could never fire | FIXED d5662cb9d2 |
+| 1 | [STRENGTH] page safety: only names on the page's own lists are drawn | |
+| 2 | No issues found at BLOCKER or WARNING level | converged |
+| 2 | [NIT] no length cap on look names; no test for a marker in the colour | FIXED 0c54f28a82 |
