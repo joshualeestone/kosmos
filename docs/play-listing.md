@@ -1,6 +1,6 @@
 # Google Play Console submission packet
 
-Preparation only. Nothing in this packet has been uploaded to Google Play, and no Play or reviewer account was created.
+The app is live (`io.kosmos.app`, last updated 2026-10-13 on the store page), so its answers are public: <https://play.google.com/store/apps/datasafety?id=io.kosmos.app>. This file is what they should say. Compared on 2026-12-11: the public form does not yet carry the rows marked NEW below, or Analytics. Compare again after each change there.
 
 ## Submission checklist
 
@@ -103,15 +103,21 @@ For every row marked Collected, select **not ephemeral**. The coordinator retain
 | App activity: App interactions | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request method/path, status, Origin, and failure classification are recorded by `coordinator/src/access_log.rs`. Notification acknowledgements and device approval state are stored in `coordinator/src/db.rs`. Select Analytics only because aggregate request activity is retained for operating the service, not for ads or cross-app tracking. |
 | App info and performance: Diagnostics | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request latency and response status are retained by `coordinator/src/access_log.rs`; rotation is configured in `deploy/caddy/Caddyfile`. |
 | Device or other IDs | Yes | Required | App functionality; Account management; Security and fraud prevention | Device IDs, install IDs, Mac public keys, web-push endpoints and keys, and notification tokens are stored by `coordinator/src/db.rs` and used by `coordinator/src/push.rs`. |
+| Personal info: Name (NEW) | Yes | Optional | App functionality | The name in Settings, Your Profile. On Kosmos Cloud it is kept on a computer we host. |
+| Messages: Other in-app messages (NEW) | Yes | Required | App functionality | Conversations with agents and project rooms, on Kosmos Cloud. Required, because writing to agents is the app's main job. |
+| Photos and videos: Photos, and Videos (NEW, two rows in the form) | Yes | Optional | App functionality | What a person attaches or uses as a picture, on Kosmos Cloud. |
+| Audio files: Voice or sound recordings (NEW) | Yes | Optional | App functionality | An attached recording on Kosmos Cloud; and talking to type, which the browser sends to its own speech service. |
+| Files and docs (NEW) | Yes | Optional | App functionality | What a person attaches, on Kosmos Cloud. |
 | Other user-generated content | Yes | Optional | App functionality | Notification metadata can contain agent and project/session names. `Notification` storage in `coordinator/src/db.rs` and `coordinator/src/push.rs` intentionally omit message content. |
 
 ### Data types not to select
 
 - **Crash logs:** no Android crash, analytics, Firebase, or telemetry SDK is present. Server response errors are covered as Diagnostics, not Android crash logs.
 - **Precise or approximate location:** the app does not request location permission or derive a location. Security infrastructure sees a network client key for rate limiting, but source does not derive or retain geographic location. Revisit this answer if a production edge enriches IP addresses with location.
-- **Photos, videos, audio files, files and documents, emails, SMS, and other in-app messages:** board content remains on the user's computer and travels through an encrypted connection that the relay cannot read. Google's unreadable end-to-end encrypted-data exception applies. The coordinator database header in `coordinator/src/db.rs` says it never stores message content, and the public privacy policy says the relay cannot read agent conversations or files.
+- **Emails, SMS or MMS:** the app does not read the person's mail or text messages.
+- **Why messages, photos, sound and files ARE declared above:** on the person's own computer the encrypted connection meets Google's end-to-end exception, and nothing would have to be declared. Two cases do not meet it. On Kosmos Cloud we host the computer and its backups. And messages in a project shared only between a person's own computers pass through the relay without end-to-end encryption; they are not stored, so that case alone would be "processed ephemerally" (on the form, not shown in the store).
 - **Payment information:** Stripe-hosted pages process card details; Kosmos stores the Stripe customer identifier and subscription standing, which is disclosed above as Purchase history.
-- **Name, address, contacts, health and fitness, browsing history, search history, installed apps, calendar, and other financial information:** no collection was found in the Android manifest or coordinator paths audited for this packet. The user-chosen Kosmos URL label is declared as User IDs, not Name or postal Address.
+- **Address, contacts, health and fitness, browsing history, search history, installed apps, calendar, and other financial information:** no collection was found in the Android manifest or coordinator paths audited for this packet. The user-chosen Kosmos URL label is declared as User IDs, not as a postal Address.
 
 ### Collection notes and retention
 
