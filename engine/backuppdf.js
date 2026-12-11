@@ -24,7 +24,7 @@ const MAX_STREAM = 64 * 1024 * 1024;       // one stream, decoded
 const MAX_DECODED = 64 * 1024 * 1024;      // every stream together, decoded: the backup's own cap on one file
 const MAX_DECODED_RATIO = 100;             // ... and at most this many times the file (1 MB floor)
 const RATIO_FLOOR = 1024 * 1024;
-const MAX_TEXT = 16 * 1024 * 1024;         // text read by secretmask, all views together
+const MAX_TEXT = 4 * 1024 * 1024;          // text read by secretmask, all views together: a text file's bound (backupsnapshot MAX_TEXT), since the backup scans on the board's thread (review 2)
 const WEASY_NAME = /\/i[0-9a-f]{32}[0-9]{1,3}(?=[\0\t\n\f\r /<>\[\]()%]|$)/g;
 const XMP_THUMB = /(<xmpGImg:image>)((?:[A-Za-z0-9+/=\s]|&#xA;){1,4000000})(<\/xmpGImg:image>)/g;
 /* A text block that shows a string: BT, then within it a string or array followed by a show operator. */
@@ -403,12 +403,19 @@ function scan(buf, binaryClean) {
   const trailers = [];
   const skeleton = [];
   let i = 0;
+  /* An indirect /Length is read from the last definition of that object in the file: every object header is found once
+     (one pass, on first need), not searched for once per stream (review 2). */
+  let heads = null;
   const findLength = (d) => {
     const L = d.Length;
     if (typeof L === 'number') return L;
     if (L && L.ref) {
-      const m = new RegExp('(?:^|[\\0\\t\\n\\f\\r ])' + L.ref.replace(' ', '\\s+') + '\\s+obj\\s*(\\d+)\\s*endobj').exec(s);
-      if (m) return Number(m[1]);
+      if (!heads) {
+        heads = new Map();
+        for (const h of s.matchAll(/(?:^|[\0\t\n\f\r ])(\d+)[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+obj(?=[\0\t\n\f\r <\[(\/]|\d)/g)) heads.set(Number(h[1]) + ' ' + Number(h[2]), h.index + h[0].length);
+      }
+      const at = heads.get(L.ref);
+      if (at !== undefined) { const m = /^[\0\t\n\f\r ]*(\d+)[\0\t\n\f\r ]*endobj/.exec(s.slice(at, at + 64)); if (m) return Number(m[1]); }
     }
     return no(WHY.damaged);
   };
@@ -424,7 +431,7 @@ function scan(buf, binaryClean) {
       const key = Number(head[1]) + ' ' + Number(head[2]);
       const body = parseValue(s, i + head[0].length, ctx, 0);
       let j = skipWs(s, body.i);
-      let stream = null;
+      let stream = null, rec = null;
       if (s.startsWith('stream', j) && body.v && body.v.dict) {
         j += 6;
         if (s[j] === '\r' && s[j + 1] === '\n') j += 2; else if (s[j] === '\n' || s[j] === '\r') j += 1; else no(WHY.damaged);
@@ -439,14 +446,15 @@ function scan(buf, binaryClean) {
         k = skipWs(s, e + 9);
         skeleton.push(s.slice(e + 9, k));
         j = k;
-        streamsInOrder.push({ key, dict: body.v.dict, data: stream, at: i });
+        rec = { key, dict: body.v.dict, data: stream, at: i };
+        streamsInOrder.push(rec);
       } else {
         skeleton.push(s.slice(i, j));
       }
       if (!s.startsWith('endobj', j)) no(WHY.damaged);
       skeleton.push('endobj');
       i = j + 6;
-      objects.set(key, { v: body.v, stream, at: i });
+      objects.set(key, { v: body.v, stream, at: i, st: rec });
       continue;
     }
     if (s.startsWith('xref', i)) {
@@ -481,7 +489,11 @@ function scan(buf, binaryClean) {
 
   /* 3. Decode every stream. */
   const resolve = (v, seen = 0) => (v && v.ref ? (seen > 32 ? no(WHY.damaged) : resolve((objects.get(v.ref) || { v: null }).v, seen + 1)) : v);
-  const decodedOf = new Map();
+  /* Each stream definition is decoded and read, an older one an update replaced too; a reference reads the definition
+     that wins. Sets of streams below hold definitions, never object numbers, for the same reason (review 2). */
+  const decodedSt = new Map();
+  const recOf = (ref) => { const o = objects.get(ref); return o ? o.st : null; };
+  const decodedOf = { get: (ref) => { const r = recOf(ref); return r ? decodedSt.get(r) : undefined; } };
   const decodeStream = (dict, data) => {
     let filters = resolve(dict.Filter);
     let parms = resolve(dict.DecodeParms);
@@ -510,7 +522,7 @@ function scan(buf, binaryClean) {
   };
   for (const st of streamsInOrder) {
     const d = decodeStream(st.dict, st.data);
-    decodedOf.set(st.key, d);
+    decodedSt.set(st, d);
     /* Object streams hold more objects. Each is parsed only within its own slice (offsets strictly increasing), so one
        large value cannot be parsed once per entry; and the later definition in the file wins, as a viewer reads it. */
     if (st.dict.Type && st.dict.Type.name === 'ObjStm' && d.bytes) {
@@ -670,7 +682,7 @@ function scan(buf, binaryClean) {
             const o = objects.get(ref.ref);
             const sd = o && o.v && o.v.dict;
             if (sd && sd.Subtype && sd.Subtype.name === 'Form') {
-              drawn.add(ref.ref); ran.add(ref.ref);
+              drawn.add(ref.ref); ran.add(recOf(ref.ref));
               const dec = decodedOf.get(ref.ref);
               if (dec && dec.bytes) runContent(dec.bytes, sd.Resources !== undefined ? sd.Resources : resources, depth + 1);
             }
@@ -698,7 +710,7 @@ function scan(buf, binaryClean) {
     const contents = resolve(d.Contents);
     const parts = Array.isArray(contents) ? contents : d.Contents ? [d.Contents] : [];
     // A page's content streams are one stream cut into pieces: read joined, so text split across them is whole.
-    for (const p of parts) if (p && p.ref) ran.add(p.ref);
+    for (const p of parts) if (p && p.ref) ran.add(recOf(p.ref));
     const joined = Buffer.concat(parts.map((p) => { const dec = p && p.ref ? decodedOf.get(p.ref) : null; return dec && dec.bytes ? Buffer.concat([dec.bytes, Buffer.from('\n')]) : Buffer.alloc(0); }));
     runContent(joined, res, 0);
     const annots = resolve(d.Annots);
@@ -708,7 +720,7 @@ function scan(buf, binaryClean) {
       const forms = nrm && nrm.ref ? [nrm] : nrm && resolve(nrm) && resolve(nrm).dict ? Object.values(resolve(nrm).dict) : [];
       for (const f of forms) {
         if (!f || !f.ref || drawn.has(f.ref)) continue;
-        drawn.add(f.ref); ran.add(f.ref);
+        drawn.add(f.ref); ran.add(recOf(f.ref));
         const o = objects.get(f.ref); const dec = decodedOf.get(f.ref);
         if (o && o.v && o.v.dict && dec && dec.bytes) runContent(dec.bytes, o.v.dict.Resources !== undefined ? o.v.dict.Resources : res, 1);
       }
@@ -727,21 +739,21 @@ function scan(buf, binaryClean) {
      colour profiles are skipped. */
   const fontFiles = new Set();
   for (const [, o] of objects) visit(o.v, 0, (d) => {
-    for (const k of ['FontFile', 'FontFile2', 'FontFile3', 'DestOutputProfile']) if (d[k] && d[k].ref) fontFiles.add(d[k].ref);
+    for (const k of ['FontFile', 'FontFile2', 'FontFile3', 'DestOutputProfile']) if (d[k] && d[k].ref) fontFiles.add(recOf(d[k].ref));
   });
   const markIccRefs = (v, depth) => {
     if (!v || depth > MAX_DEPTH) return;
-    if (Array.isArray(v)) { if (v[0] && v[0].name === 'ICCBased' && v[1] && v[1].ref) fontFiles.add(v[1].ref); for (const x of v) markIccRefs(x, depth + 1); }
+    if (Array.isArray(v)) { if (v[0] && v[0].name === 'ICCBased' && v[1] && v[1].ref) fontFiles.add(recOf(v[1].ref)); for (const x of v) markIccRefs(x, depth + 1); }
     else if (v.dict) for (const x of Object.values(v.dict)) markIccRefs(x, depth + 1);
   };
   for (const [, o] of objects) markIccRefs(o.v, 0);
   for (const st of streamsInOrder) {
-    if (ran.has(st.key) || fontFiles.has(st.key)) continue;
-    const d = decodedOf.get(st.key);
+    if (ran.has(st) || fontFiles.has(st)) continue;
+    const d = decodedSt.get(st);
     if (!d || !d.bytes) continue;
     const sub = st.dict.Subtype && st.dict.Subtype.name;
     if (sub === 'Image' || (st.dict.Type && ['XRef', 'ObjStm', 'Metadata'].includes(st.dict.Type.name))) continue;
-    if (sub === 'Form' || resolve(st.dict.PatternType) === 1) { ran.add(st.key); runContent(d.bytes, st.dict.Resources, 1); continue; }
+    if (sub === 'Form' || resolve(st.dict.PatternType) === 1) { ran.add(st); runContent(d.bytes, st.dict.Resources, 1); continue; }
     const cs = d.bytes.toString('latin1');
     if (!SHOWS_TEXT.test(cs)) continue;
     const used = [...new Set([...cs.matchAll(TF_NAME)].map((m) => m[1]))];
@@ -770,18 +782,18 @@ function scan(buf, binaryClean) {
   const samples = new Set();
   const markIcc = (v, depth) => {
     if (!v || depth > MAX_DEPTH) return;
-    if (Array.isArray(v)) { if (v[0] && v[0].name === 'ICCBased' && v[1] && v[1].ref) samples.add(v[1].ref); for (const x of v) markIcc(x, depth + 1); }
+    if (Array.isArray(v)) { if (v[0] && v[0].name === 'ICCBased' && v[1] && v[1].ref) samples.add(recOf(v[1].ref)); for (const x of v) markIcc(x, depth + 1); }
     else if (v.dict) {
-      if (v.dict.DestOutputProfile && v.dict.DestOutputProfile.ref) samples.add(v.dict.DestOutputProfile.ref);   // an output intent's profile
+      if (v.dict.DestOutputProfile && v.dict.DestOutputProfile.ref) samples.add(recOf(v.dict.DestOutputProfile.ref));   // an output intent's profile
       for (const x of Object.values(v.dict)) markIcc(x, depth + 1);
     }
   };
   for (const o of objects.values()) markIcc(o.v, 0);
   // A C2PA manifest (content credentials, signed binary) is read as it is inside a JPEG: as image data.
   const isC2pa = (st) => st.dict.F && st.dict.F.dict && st.dict.F.dict.Subtype && st.dict.F.dict.Subtype.str === 'application/c2pa';
-  const isSample = (st) => (st.dict.Subtype && st.dict.Subtype.name === 'Image') || (st.dict.Type && st.dict.Type.name === 'XRef') || samples.has(st.key) || isC2pa(st);
+  const isSample = (st) => (st.dict.Subtype && st.dict.Subtype.name === 'Image') || (st.dict.Type && st.dict.Type.name === 'XRef') || samples.has(st) || isC2pa(st);
   for (const st of streamsInOrder) {
-    const d = decodedOf.get(st.key);
+    const d = decodedSt.get(st);
     if (d.image) { if (!binaryClean(d.image)) no(WHY.secret); continue; }
     if (isSample(st)) { if (!binaryClean(d.bytes, 'image')) no(WHY.secret); continue; }
     readBytes(d.bytes);
