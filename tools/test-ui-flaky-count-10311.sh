@@ -12,6 +12,7 @@ fails=0
 pass() { printf 'ok   %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
 command -v jq >/dev/null 2>&1 || { echo "skip test-ui-flaky-count-10311: NOT CHECKED HERE, no jq to run the script's filters"; exit 0; }
+JQ_DIR="$(dirname "$(command -v jq)")"   # last on the stub's PATH, so a jq outside /usr/bin is found too
 
 J="ui tests (sample board) 1/2"
 mkdir -p "$T/bin" "$T/w"
@@ -59,7 +60,7 @@ case "$2" in
 esac
 STUB
 chmod +x "$T/bin/gh"
-count() { : > "$T/w/calls"; WORLD="$T/w" PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+count() { : > "$T/w/calls"; WORLD="$T/w" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
 has() { grep -q -E -- "$1" "$T/out"; }
 
 # The control: main's runs alone cannot show what only a pull request run holds.
@@ -105,7 +106,7 @@ printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" 
 cp "$T/r/log-202" "$T/r/log-302"
 printf '%s\n' "2026-12-06T03:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" > "$T/r/log-301"
 printf '%s\n' "2026-12-06T03:00:10Z PASS  ui-sample: 40 of 40 UI checks passed" "2026-12-06T03:00:11Z FLAKY ListOnly.testList: failed once" > "$T/r/log-303"
-rcount() { : > "$T/r/calls"; WORLD="$T/r" PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+rcount() { : > "$T/r/calls"; WORLD="$T/r" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
 [ "$(rcount 10 "$J" all latest)" = 0 ] && ! has 'Rerun\.testGreenLater' && has '^all, latest attempt: asked 10, read 1 runs; 1 jobs that ran: 1 with a verdict, 0 red' \
   && pass "control: the latest attempt alone cannot see a job that failed and was rerun green" || fail "latest: $(cat "$T/out" "$T/err")"
 [ "$(rcount 10 "$J")" = 0 ] && has '^ +1 STILLRED Rerun\.testGreenLater \(on 1 branch\)$' && has '2 jobs that ran: 2 with a verdict, 1 red' \
@@ -135,10 +136,24 @@ cat > "$T/q/jobs-31.json" <<JSON
 JSON
 printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" "2026-12-06T01:00:02Z FLAKY Carried.first: failed once" > "$T/q/log-90"
 printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" "2026-12-06T01:00:02Z FLAKY WrongCopy.read: failed once" > "$T/q/log-50"
-qcount() { : > "$T/q/calls"; WORLD="$T/q" PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+qcount() { : > "$T/q/calls"; WORLD="$T/q" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
 [ "$(qcount 10 "$J")" = 0 ] && has 'Carried\.first' && ! has 'WrongCopy' && pass "a carried job is read by its oldest attempt's id, even when that id is the higher one" || fail "order: $(cat "$T/out")"
 has '1 jobs that ran: 1 with a verdict' && has '^3 jobs never started' && ! grep -q -E 'jobs/9[123]/logs' "$T/q/calls" \
   && pass "an empty-string runner, a missing start time, and empty strings elsewhere: never started, not read" || fail "shapes: $(cat "$T/out") calls: $(cat "$T/q/calls")"
+
+# Review (rebased branch): the jobs that end with no test result, one run each. 41 skipped, 42 a job list that cannot be
+# read (no file), 43 a log with no verdict line (a failed build), 44 a log that cannot be fetched, 45 a simulator that
+# never started (a red, no test named).
+mkdir -p "$T/n"; printf '4%s\tnoresult\tpull_request\tcompleted\n' 1 2 3 4 5 > "$T/n/runs.tsv"
+njob() { printf '{"jobs":[{"id":%s,"name":"%s","conclusion":"%s","runner_name":"r1","started_at":"2026-12-06T01:00:00Z","run_attempt":1}]}\n' "$2" "$J" "$3" > "$T/n/jobs-$1.json"; }
+njob 41 411 skipped; njob 43 431 failure; njob 44 441 failure; njob 45 451 failure
+printf '%s\n' "2026-12-06T01:00:01Z FAIL  ui-sample build: xcodebuild build-for-testing failed; its last lines:" > "$T/n/log-431"
+printf '%s\n' "2026-12-06T01:00:01Z FAIL  ui-sample: the simulator did not boot" > "$T/n/log-451"
+ncount() { : > "$T/n/calls"; WORLD="$T/n" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+[ "$(ncount 10 "$J")" = 0 ] && has '^all, every attempt: asked 10, read 4 runs; 3 jobs that ran: 1 with a verdict, 1 red; 1 with no verdict ' \
+  && pass "a failed build is no verdict, a simulator that never started is a red, an unreadable log is neither" || fail "no result: $(cat "$T/out" "$T/err")"
+has '^1 jobs in 5 runs skipped ' && ! grep -q 'jobs/411/logs' "$T/n/calls" && pass "a skipped job is said and not read" || fail "skipped: $(cat "$T/out")"
+has '^1 of 5 runs: their job list could not be read$' && pass "a run whose job list cannot be read is said" || fail "job list: $(cat "$T/out")"
 
 [ "$fails" = 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1

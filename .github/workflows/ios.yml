@@ -694,7 +694,7 @@ jobs:
         shard: ["1/2", "2/2"]
     # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
-    # failed jobs" runs it again. Pull requests only: main's halves always run. If the run cannot be read,
+    # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
     # the half runs. Measurements and reasoning are on the card and in the plan file.
     permissions:
       contents: read
@@ -796,7 +796,7 @@ jobs:
         shard: ["1/2", "2/2"]
     # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
-    # failed jobs" runs it again. Pull requests only: main's halves always run. If the run cannot be read,
+    # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
     # the half runs. Measurements and reasoning are on the card and in the plan file.
     permissions:
       contents: read

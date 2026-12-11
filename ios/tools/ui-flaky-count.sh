@@ -14,6 +14,7 @@
 # "latest" (the latest attempt's jobs only, as before). GitHub lists a job carried into a rerun again under a new id
 # with the same start time, so a job is counted once by its name and start time, and one that never got a runner is not
 # counted. The job word "all-ui" reads the four UI jobs together ("ui tests ..." and "uikit list ..." halves).
+# A job whose simulator never started is a red with no test named.
 set -u
 R=joshualeestone/kosmos; N="${1:-10}"; J="${2:-ui tests (sample board) 1/2}"; W="${3:-all}"; A="${4:-every}"; T="$(mktemp)"; trap 'rm -f "$T" "$T.runs"' EXIT
 case "$A" in
@@ -63,7 +64,7 @@ while IFS="$(printf '\t')" read -r id br; do
   done <<< "$mine"
 done < "$T.runs"
 JL="$J"; NJ="no job named \"$J\""; [ "$J" = all-ui ] && { JL="the four UI jobs"; NJ="none of the four UI jobs"; }
-echo "$W, $A attempt: asked $N, read $((asked - apierr)) runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled, timed out, or ended before its tests reported, as on a failed build or boot); the rest had a log that could not be read"
+echo "$W, $A attempt: asked $N, read $((asked - apierr)) runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled, timed out, stopped early, or a failed build); the rest had a log that could not be read"
 [ "$neverran" -gt 0 ] && echo "$neverran jobs never started (cancelled in the queue) and are not counted"
 [ "$skipped" -gt 0 ] && echo "$skipped jobs in $asked runs skipped \"$JL\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
 [ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had $NJ (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
