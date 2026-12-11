@@ -296,13 +296,23 @@ test('#6734: an upload exactly at the cap is kept byte-identical, without the bo
   const before = stored().length;
   // kosmos#7302 review 2: a settled baseline here too, so a leftover from the test before cannot hide the upload's hold.
   const base = await settled();
+  /* kosmos#10733: what the board HOLDS is read after a forced collection. The sender here is this same process (a 64 KB
+     read stream), so a raw reading also counts chunks already passed on and not yet collected, and how many depends on
+     when the collector last ran: measured on a Mac, raw peaks of 19 to 27 MB against 0.0 to 0.3 MB after a collection,
+     and 49 MB raw on a busy Windows runner. The raw peak is still said, for the record. A reading is taken each time
+     another 8 MB has left the sender, so the count does not depend on how fast the machine is. */
   let peak = 0;
-  const sample = setInterval(() => { peak = Math.max(peak, process.memoryUsage().arrayBuffers - base); }, 10);
-  let got;
-  try {
-    got = await put({ 'content-type': 'application/octet-stream', 'content-length': String(attachments.MAX_BYTES), 'x-attachment-name': 'at-cap.bin' },
-      (req) => fs.createReadStream(src.file).pipe(req));
-  } finally { clearInterval(sample); }
+  let raw = 0;
+  let readings = 0;
+  let sent = 0;
+  const read = () => {
+    raw = Math.max(raw, process.memoryUsage().arrayBuffers - base);
+    collect();
+    peak = Math.max(peak, process.memoryUsage().arrayBuffers - base);
+    readings += 1;
+  };
+  const got = await put({ 'content-type': 'application/octet-stream', 'content-length': String(attachments.MAX_BYTES), 'x-attachment-name': 'at-cap.bin' },
+    (req) => fs.createReadStream(src.file).on('data', (c) => { const was = sent; sent += c.length; if (Math.floor(sent / (8 * MB)) > Math.floor(was / (8 * MB))) read(); }).pipe(req));
   assert.equal(got.status, 200, JSON.stringify(got));
   const att = JSON.parse(got.body).attachment;
   assert.equal(att.size, attachments.MAX_BYTES);
@@ -314,7 +324,8 @@ test('#6734: an upload exactly at the cap is kept byte-identical, without the bo
   assert.equal(h.digest('hex'), src.sum, 'the stored file differs from the uploaded one');
   assert.equal(stored().length, before + 1);
   assert.deepEqual(parts(), [], 'a part file was left behind');
-  assert.ok(peak < 48 * MB, 'the board held ' + Math.round(peak / MB) + ' MB while a 100 MB upload arrived');
+  assert.ok(readings >= 10, 'the memory was read only ' + readings + ' time(s) while the upload arrived');
+  assert.ok(peak < 48 * MB, 'the board held ' + Math.round(peak / MB) + ' MB while a 100 MB upload arrived (read after a collection, ' + readings + ' readings; ' + Math.round(raw / MB) + ' MB before collecting)');
   fs.rmSync(rec.dir, { recursive: true, force: true });
   fs.rmSync(src.file, { force: true });
 });
