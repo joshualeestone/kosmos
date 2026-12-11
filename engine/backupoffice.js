@@ -67,8 +67,15 @@ const XMLNS = /\sxmlns(:[A-Za-z_][\w.-]{0,60})?="[^"<>]{0,400}"/g;
 /* Labels the writing app generates, never typed by a person, that read as random runs (measured on 1,289 real files):
    a bookmark's anchor name (Word's _Ref and _Toc ids, Google Docs' heading ids) and the app's own name and build
    (LibreOffice writes its build hash). Their values are blanked in both views; the rest of the part is scanned. */
-const GENERATED = /(<w:bookmarkStart\b[^<>]{0,400}?\sw:name=")[^"<>]{0,400}"|(<(Application|meta:generator)>)[^<>]{0,400}(?=<\/)/g;
-const blankGenerated = (s) => s.replace(GENERATED, (m, bm, app) => (bm ? bm + '"' : app));
+/* Each label is blanked only in the parts it belongs to: bookmark names in Word's parts, the application name in
+   docProps/app.xml, the generator in meta.xml. Anywhere else the same element is scanned like any text. */
+const BOOKMARK = /(<w:bookmarkStart\b[^<>]{0,400}?\sw:name=")[^"<>]{0,400}"/g;
+const LABEL = { 'docProps/app.xml': /(<Application>)[^<>]{0,400}(?=<\/)/g, 'meta.xml': /(<meta:generator>)[^<>]{0,400}(?=<\/)/g };
+function blankGenerated(s, name) {
+  let out = name.startsWith('word/') ? s.replace(BOOKMARK, '$1"') : s;
+  if (LABEL[name]) out = out.replace(LABEL[name], '$1');
+  return out;
+}
 const withheld = (t) => t === WITHHELD || t === UNCHECKED;
 const KEY_OPEN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/;
 
@@ -76,7 +83,9 @@ const KEY_OPEN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User
    formatting, a span) disappear, so a word split across two runs is joined; the end of any other element, and a
    line or tab break, becomes a line break, so separate values (two cells, two properties) never run together.
    Entities are decoded. */
-const INLINE = new Set(['r', 't', 'rPr', 'span', 'ins', 'del', 'smartTag', 'proofErr', 'bookmarkStart', 'bookmarkEnd', 'softHyphen', 'lang', 'noProof']);
+const INLINE = new Set(['r', 't', 'rPr', 'span', 'ins', 'del', 'smartTag', 'proofErr', 'bookmarkStart', 'bookmarkEnd', 'softHyphen', 'lang', 'noProof',
+  'delText', 'instrText', 'fldSimple', 'fldChar', 'hyperlink', 'sdt', 'sdtPr', 'sdtContent', 'sdtEndPr', 'customXml', 'moveFrom', 'moveTo',
+  'dir', 'bdo', 'a', 'fld', 'rubyBase', 'ruby', 'rt']);
 const BREAK = new Set(['br', 'tab', 'cr', 'line-break', 's']);
 function plainText(xml) {
   return xml.replace(/<(\/?)(?:[A-Za-z_][\w.-]{0,60}:)?([A-Za-z_][\w.-]{0,60})?[^<>]*>/g, (m, close, name) => {
@@ -238,7 +247,7 @@ function officeScan(ext, buf, binaryClean, compressed) {
         if (!Buffer.from(text, 'utf8').equals(data)) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
         if (holdsPlaceholder(text)) return refuse(WHY.unchecked);
         // As written, less the namespace names (schema addresses that read as a random run), and as plain text.
-        const kept = blankGenerated(text);
+        const kept = blankGenerated(text, e.name);
         for (const view of [kept.replace(XMLNS, ''), plainText(kept)]) {
           const m = mask(view);
           if (withheld(m.text)) return refuse(WHY.unchecked);

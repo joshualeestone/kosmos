@@ -287,3 +287,28 @@ test('#10780 review 3: the page names a PDF in its own words from the scanner\'s
   const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
   assert.ok(page.includes("if (s === " + JSON.stringify(bs.PDF_WHY).replace(/"/g, "'") + ") return 'a PDF: Kosmos does not back up PDFs yet';"));
 });
+
+test('#10780 review 4: a key split by deleted text, a field code, a hyperlink, a content control or a link is joined and refuses the file (CONTROL: the same words in two paragraphs are not joined)', () => {
+  const half = ['password: hunter', '2xyz9qv'];
+  const wrap = (open, close) => '<w:document><w:body><w:p>' + `<w:r><w:t>${half[0]}</w:t></w:r>${open}<w:r><w:t>${half[1]}</w:t></w:r>${close}` + '</w:p></w:body></w:document>';
+  const del = '<w:document><w:body><w:p><w:del><w:r><w:delText>' + half[0] + '</w:delText></w:r><w:r><w:delText>' + half[1] + '</w:delText></w:r></w:del></w:p></w:body></w:document>';
+  const instr = '<w:document><w:body><w:p><w:r><w:instrText>' + half[0] + '</w:instrText></w:r><w:r><w:instrText>' + half[1] + '</w:instrText></w:r></w:p></w:body></w:document>';
+  for (const body of [del, instr, wrap('<w:hyperlink r:id="rId9">', '</w:hyperlink>'), wrap('<w:sdt><w:sdtContent>', '</w:sdtContent></w:sdt>'), wrap('<w:fldSimple w:instr="PAGE">', '</w:fldSimple>')]) {
+    assert.ok(bo.plainText(body).includes(half.join('')), body);
+    refused(bs.scanFile('a/report.docx', docx(body)), bo.WHY.secret);
+  }
+  const odtLink = `<text:p><text:a xlink:href="#x">${half[0]}</text:a>${half[1]}</text:p>`;
+  assert.ok(bo.plainText(odtLink).includes(half.join('')));
+  const apart = '<w:document><w:body><w:p><w:r><w:t>' + half[0] + '</w:t></w:r></w:p><w:p><w:r><w:t>' + half[1] + '</w:t></w:r></w:p></w:body></w:document>';
+  assert.ok(!bo.plainText(apart).includes(half.join('')), 'CONTROL: a paragraph end breaks');
+});
+
+test('#10780 review 4: a label is blanked only in its own part: the app name in docProps/app.xml, a bookmark name in a Word part (CONTROL: the same in another part is read)', () => {
+  const id = 'Q3x9Fk2LmZ8pR4tW7yB1nC6vD0hJ5sG2aE8uK3o';
+  const app = `<Properties><Application>${id}</Application></Properties>`;
+  const okApp = docx(docXml('Contents'), [{ name: 'docProps/app.xml', data: app }]);
+  taken(bs.scanFile('a/report.docx', okApp), okApp);
+  refused(bs.scanFile('a/report.docx', docx(docXml('Contents'), [{ name: 'docProps/custom.xml', data: app }])), bo.WHY.secret);
+  const bm = `<w:bookmarkStart w:id="0" w:name="${id}"/>`;
+  refused(bs.scanFile('a/deck.pptx', zip([TYPES, { name: 'ppt/slides/slide1.xml', data: '<p:sld>' + bm + '</p:sld>' }])), bo.WHY.secret);
+});
