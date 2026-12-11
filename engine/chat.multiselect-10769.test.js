@@ -145,7 +145,10 @@ test('#10769 review 1: Submit is where the highlight is, whatever the footer say
   assert.equal(status.claudeAskMultiWhere(form(['Rye'], 'submit').replace('  ❯    Submit', '       Submit')), null, 'no highlight');
   assert.equal(status.claudeQuestionMenu(CHOICE_UNDER_SUBMIT_FOOT), null);
   // Review 2: on the free row only Submit is offered (a digit there is not measured), with either footer.
-  for (const s of [FREE_NO_EDITOR, form(['Rye'], 4)]) assert.deepEqual(labels(status.claudeQuestionMenu(s)), ['5 Submit: Rye']);
+  const vsCode = form(['Rye'], 4).replace('edit in Vim', 'edit in VS Code');
+  assert.notEqual(vsCode, form(['Rye'], 4));
+  for (const s of [FREE_NO_EDITOR, form(['Rye'], 4), vsCode]) assert.deepEqual(labels(status.claudeQuestionMenu(s)), ['5 Submit: Rye']);
+  assert.equal(status.claudeAskMultiWhere(vsCode).where, 'free', 'review 3: an editor name of two words');
 });
 
 test('#10769 review 1: the walk passes a free row with no editor hint, and never presses Enter on a row', async () => {

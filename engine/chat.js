@@ -2723,7 +2723,7 @@ function codexScreenRefusal(card, sessionName, roster) {
 const CLAUDE_MENU_SENTENCE = 'it is showing a question on its screen, and a message typed now would pick an answer nobody chose, '
   + 'so we did not type anything; answer the question in its window first';
 /* Said only when the screen is the form the direct-message route answers by number (status.claudeQuestionMenu), and
-   not a step of several, which only a page press answers (kosmos#10769 review 5). */
+   not a step of several or the tick-several form, which only a page press answers (kosmos#10769 review 5). */
 const CLAUDE_MENU_DM_CLAUSE = ', or by its number in its direct messages';
 /* #5743 review 10: the safeguards model-switch menu (#5051). Kosmos never presses it, and a typed line's Enter would. */
 const CLAUDE_SAFEGUARDS_SENTENCE = 'it is asking on its screen whether to switch models, and a message typed now would '

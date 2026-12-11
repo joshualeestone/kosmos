@@ -3136,7 +3136,7 @@ const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switc
    once, or, with nothing ticked, opens a review step ("Breads:  Not answered"). A narrow window can cut the footer's
    first hint, as with the other footers. */
 const CLAUDE_ASK_MULTI_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(space to toggle|enter to confirm) · esc to cancel\s*$/;
-const CLAUDE_ASK_MULTI_FREE_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to confirm · ctrl\+g to edit in \S+ · esc to cancel\s*$/;
+const CLAUDE_ASK_MULTI_FREE_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to confirm · ctrl\+g to edit in \S.*? · esc to cancel\s*$/;   // any editor name, one word or more (review 3)
 const CLAUDE_ASK_MULTI_SUBMIT = /^ {2}(❯| ) {4}Submit\s*$/;
 const CLAUDE_ASK_TICK = /^\[([ ✔])\] (\S.*)$/;
 /* kosmos#10769: the same layout's form with several questions, one tab per question and a last "Submit" tab: "Ask  Sign
@@ -3361,7 +3361,7 @@ function claudeAskMulti(lines, foot, allowed, walk) {
 }
 /* kosmos#10769: for chat.answerQuestionMenu's walk down to Submit: where the tick-several form's highlight is ('choice',
    'free' or 'submit', each only with its own footer) and the form's identity (claudeAskMulti's `question`), or null for
-   any other screen. The free row is read here only so the walk can pass it; it never has buttons. Where comes from the
+   any other screen. The free row is read so the walk can pass it (claudeQuestionMenu offers only Submit there, review 2). Where comes from the
    HIGHLIGHT, never the footer: "enter to confirm" is read as Submit or the free row (the "ctrl+g to edit" hint is not
    drawn when no editor is found, chat.questionIn's #10770 note, and then the free row's footer reads as Submit's), and
    only a highlight on Submit is 'submit'. */
