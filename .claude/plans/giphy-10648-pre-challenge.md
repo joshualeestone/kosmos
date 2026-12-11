@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphy-10648
-diff_hash: 1cfe3a1f9bee899f33efec5727708fda6d9ab00ba8251f6939614152dc3a8cb5
+diff_hash: d32f4bfa5afba098042d8cf9777bb9b7e1c7e771b9ec69e3b1db9c5d286d0da4
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-10T18:14:19Z
@@ -151,3 +151,4 @@ None.
 - The preview's lifecycle (switches, double Send, Cancel during a copy, focus while disabled, picture still loading) each has a true sentence and a browser check that fails without its fix.
 
 **Rebased 2026-12-10 12:14 CST** onto main afa296c8ba (165 commits): range of 30 patches, patch id unchanged (83e9a34cdf). Final validation re-run on the rebased head 21ff5ba5e1: PASSED (validation-log hash 1cfe3a1f9bee; 6075 tests, 0 fail, 7 skipped); subdir CLAUDE.md audit passed. diff_hash restamped for the new base only.
+**Rebased 2026-12-10 22:06 CST** onto main 48b288e835 (221 commits newer): range-diff 31 of 31 identical, patch id unchanged (83e9a34cdf); diff_hash restamped for the new base only. The relay half, kosmos-relay #982, merged at 22:05.
