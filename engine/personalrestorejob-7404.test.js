@@ -297,11 +297,11 @@ test('with names hidden, status gives counts and not the person\'s file names', 
   job.start('k1', { fork, base: SANDBOX });
   await tick();
   made[0].emit('message', { done: { ok: true, world: { id: 'w1', name: 'Personal backup, Nov 2' }, restored: 2, failed: 1,
-    moved: ['taxes-2025', 'diary'], kept: ['k'], heldBack: [], details: { failed: [{ path: 'secret/plans.txt', why: 'x' }], leftOutAtBackup: 3, fetchProblems: [] } } });
+    moved: ['taxes-2025', 'diary'], kept: ['k'], heldBack: [], details: { failed: [{ path: 'secret/plans.txt', why: 'x' }], leftOutAtBackup: 3, leftOut: [{ path: 'money/ledger.xlsx', why: 'something inside it looks like a password or key' }], fetchProblems: [] } } });
   await tick(); await tick();
   const hidden = job.status({ namesHidden: true });
   const text = JSON.stringify(hidden);
-  for (const name of ['taxes-2025', 'diary', 'secret/plans.txt']) assert.ok(!text.includes(name), name + ' shown with names hidden');
+  for (const name of ['taxes-2025', 'diary', 'secret/plans.txt', 'money/ledger.xlsx']) assert.ok(!text.includes(name), name + ' shown with names hidden');
   assert.equal(hidden.last.movedCount, 2);
   assert.equal(hidden.last.keptCount, 1);
   assert.equal(hidden.last.details.failedCount, 1);
@@ -309,6 +309,8 @@ test('with names hidden, status gives counts and not the person\'s file names', 
   assert.equal(job.status({ namesHidden: true }).last.because, undefined, 'a finished restore has no reason to give');
   // Control: at the computer, the names are there, so the check above is what hides them.
   assert.ok(JSON.stringify(job.status()).includes('taxes-2025'));
+  // kosmos#10780: and the file the backup left out is named there, with its reason.
+  assert.deepEqual(job.status().last.details.leftOut, [{ path: 'money/ledger.xlsx', why: 'something inside it looks like a password or key' }]);
 });
 
 test('with names hidden, a failed restore\'s own reason is replaced by one fixed line', async () => {

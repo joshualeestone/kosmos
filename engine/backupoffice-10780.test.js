@@ -192,3 +192,17 @@ test('#10780 labels the app generates (a bookmark id, the app name and build, na
   // CONTROL: the same random id typed into the text (not a bookmark's name) is read, and refuses the file.
   refused(bs.scanFile('a/report.docx', docx(body('ref ' + id))), bo.WHY.secret);
 });
+
+test('#10780 the page shows every office reason as written: its list is exactly backupoffice.WHY', () => {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const m = page.match(/const PB_WHY_PLAIN = \[\n([\s\S]*?)\n\];/);
+  assert.ok(m, 'PB_WHY_PLAIN is in the page');
+  const listed = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  assert.deepEqual(listed.sort(), Object.values(bo.WHY).sort());
+});
+
+test('#10780 a PDF is left out under its own reason, so the backup and the restore can name it as a PDF (CONTROL: a gzip keeps the generic one)', () => {
+  const pdf = Buffer.from('%PDF-1.7\n1 0 obj << /Filter /FlateDecode /Length 3 >> stream\nabc\nendstream endobj\n');
+  assert.deepEqual(bs.scanFile('Files/report.pdf', pdf), { action: 'skip', why: bs.PDF_WHY });
+  assert.equal(bs.scanFile('Files/data.bin', Buffer.from('1f8b0800000000000003', 'hex')).why, 'compressed content (cannot be scanned)');
+});

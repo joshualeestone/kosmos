@@ -176,6 +176,8 @@ const FILES_NAMED = 200;   // failed files named to the person; the count covers
 const detailsOf = (r) => {
   const res = r && r.result;
   return { failed: (res && Array.isArray(res.failed) ? res.failed : []).slice(0, FILES_NAMED), leftOutAtBackup: res && Array.isArray(res.skippedAtBackup) ? res.skippedAtBackup.length : 0,
+    // kosmos#10780: the files the backup left out, named with the backup's reason, so the restore can say which and why.
+    leftOut: (res && Array.isArray(res.skippedAtBackup) ? res.skippedAtBackup : []).slice(0, FILES_NAMED),
     fetchProblems: r && Array.isArray(r.fetchProblems) ? r.fetchProblems : [] };
 };
 
