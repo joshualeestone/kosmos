@@ -370,29 +370,40 @@ test('#10696 review 6: the reviewer line keeps a lower-case roster name as it is
 
 /* Review 7 fixes. */
 const nudge = require('../engine/agentnudge');
-test('#10696 review 7: with the Prompter on, the holder\'s nudge asks about a post in the run\'s window; control: no post', () => {
-  const now = Date.now();
-  const slotAt = new Date(now - 2 * 3600000);
-  const hhmm = String(slotAt.getHours()).padStart(2, '0') + ':' + String(slotAt.getMinutes()).padStart(2, '0');
-  const ago = iso(now - 3 * 86400000);
-  const { id, n } = fixture({ repeat: { every: 'day', at: hhmm }, repeatSetAt: ago, lastRunAt: iso(now - 26 * 3600000), repeatReviewer: null, repeatReviewerSetAt: null });
-  const messages = require('../engine/messages');
-  fs.rmSync(messages.LOG_FILE, { force: true });
-  const partOf = () => nudge.openParts(REX, only(id), now).find((x) => x.projectId === id && x.n === n);
-  const plainPart = partOf();
-  assert.ok(plainPart && plainPart.dueWords, 'the run is due');
-  assert.equal(plainPart.runPost, undefined, 'control: no post');
-  assert.match(nudge.nudgeText(plainPart), /has not been reported: run it now/);
-  fs.writeFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, slotAt.getTime() + 5 * 60000)) + '\n');
-  try {
-    const part = partOf();
-    assert.ok(part.runPost, 'the post reaches the part');
-    const text = nudge.nudgeText(part);
-    assert.match(text, /No run is recorded for its scheduled run \([^)]+\), but you posted m\d+ in the room (?:today|yesterday) at \d+:\d+[ap]m: was that the run\? If it was, record it/);
-    assert.match(text, new RegExp('--note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n));
-    assert.doesNotMatch(text, /has not been reported/);
-  } finally { fs.rmSync(messages.LOG_FILE, { force: true }); }
-});
+/* kosmos#10726: the clock is pinned, at two set times, so the run time never decides the words. A run that started at
+   minute 55 to 59 put the post exactly on the hour, which reads "at 1pm" with no minutes, and the old regex wanted
+   minutes. Both shapes are now checked on purpose: the post on the hour, and off it. */
+for (const [label, now, said] of [
+  ['the post on the hour', at(2026, 11, 16, 14, 55), 'today at 1pm'],     // slot 12:55pm, post 1:00pm
+  ['the post off the hour', at(2026, 11, 16, 14, 20), 'today at 12:25pm'], // slot 12:20pm, post 12:25pm
+]) {
+  test(`#10696 review 7: with the Prompter on, the holder's nudge asks about a post in the run's window; control: no post (${label})`, (t) => {
+    // The whole clock, not only openParts' now: dueSlot and latestAtOrBefore read Date.now() themselves.
+    t.mock.timers.enable({ apis: ['Date'], now });
+    assert.equal(Date.now(), now, 'the clock is pinned');
+    const slotAt = new Date(now - 2 * 3600000);
+    const hhmm = String(slotAt.getHours()).padStart(2, '0') + ':' + String(slotAt.getMinutes()).padStart(2, '0');
+    const ago = iso(now - 3 * 86400000);
+    const { id, n } = fixture({ repeat: { every: 'day', at: hhmm }, repeatSetAt: ago, lastRunAt: iso(now - 26 * 3600000), repeatReviewer: null, repeatReviewerSetAt: null });
+    const messages = require('../engine/messages');
+    fs.rmSync(messages.LOG_FILE, { force: true });
+    const partOf = () => nudge.openParts(REX, only(id), now).find((x) => x.projectId === id && x.n === n);
+    const plainPart = partOf();
+    assert.ok(plainPart && plainPart.dueWords, 'the run is due');
+    assert.equal(plainPart.runPost, undefined, 'control: no post');
+    assert.match(nudge.nudgeText(plainPart), /has not been reported: run it now/);
+    fs.writeFileSync(messages.LOG_FILE, JSON.stringify(post(id, REX, slotAt.getTime() + 5 * 60000)) + '\n');
+    try {
+      const part = partOf();
+      assert.ok(part.runPost, 'the post reaches the part');
+      const text = nudge.nudgeText(part);
+      assert.match(text, /No run is recorded for its scheduled run \([^)]+\), but you posted m\d+ in the room /);
+      assert.ok(text.includes(' in the room ' + said + ': was that the run? If it was, record it'), `the post's time reads "${said}": ${text}`);
+      assert.match(text, new RegExp('--note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n));
+      assert.doesNotMatch(text, /has not been reported/);
+    } finally { fs.rmSync(messages.LOG_FILE, { force: true }); }
+  });
+}
 
 test('#10696 review 7: "If not" gives the plain command (no --note); the line says "No run is recorded yet"; controls', () => {
   const { id, n } = fixture({ repeatReviewer: null, repeatReviewerSetAt: null });
