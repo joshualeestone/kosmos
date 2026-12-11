@@ -7,7 +7,7 @@ Card kosmos#10870. Run 48831662707 on 829506f6a1 (hosted `macos-latest`). It was
 - The check was added in this window (e7256e4ae0), so 12-11 was its first night in the full run.
 - After Send, it waited for the room's row count to grow, then a fixed 400ms, then required the last row to carry the picture.
 - The first row to appear is the one marked "Sending..."; the board's kept row, with the picture, replaces it once the room holds it. On the hosted runner that took longer than 400ms, so the check read the "Sending..." row: "the room message names the GIF" passed and "shows the GIF as a picture" failed, twice in the same run.
-- **Change:** wait for the last row to carry the attachment's picture (up to 10s, with no error raised if it never comes); the existing checks still decide, so a picture that never comes still fails.
+- **Change:** wait for the last row to carry the attachment's picture (up to 10s, with no error raised if it never comes, so a broken product goes red up to 10s later than before); the existing checks still decide, so a picture that never comes still fails.
 - **Measured both ways on this Mac, with a control copy that delays every room POST by 1.2s (16 requests slowed in each run):**
   - the old check fails exactly as the nightly did ("the room message shows the GIF as a picture");
   - the new check passes;
@@ -23,7 +23,7 @@ Card kosmos#10870. Run 48831662707 on 829506f6a1 (hosted `macos-latest`). It was
 - This Mac never reports them, even with the proxied polls slowed by 1.5s.
 - **Change:** every cut-off-shaped error that fails the check now carries, in the failure text, how long after its page opened it arrived, and on the LO1 page how long after the click and after the new document (or that no Log out click happened on that page, or that the wait for the new document ended without one). The next red night then says which page they come from and how far outside the window they land, which is what the fix needs.
 - Nothing is ignored that was not ignored before.
-- The timing comes before the message, because the run's summary keeps only the first 200 characters of each FAIL line (tools/browser-checks.sh). The check prints at most its first three errors, which covers the three URLs seen so far.
+- The timing comes before the message, because the run's summary keeps only the first 200 characters of each FAIL line (tools/browser-checks.sh). That keeps the FIRST error's timing in the summary; the message after it is cut mid-URL, and errors 2 and 3 (with their timings) are in the check's full output in the job log, since the check prints at most its first three errors on one line. The first error's timing is enough to say whether the cut-offs land outside the window.
 - **Control:** a copy throws a cut-off-shaped error for /api/setup-guide (the longest URL) after the window closes. The check still fails, and the first 200 characters of the line read "chromium light: [2646ms after this page opened, 1102ms after the LO1 click, 572ms after the new document] Fetch API cannot load ..." (review round 3 run).
 - **Rejected for now:**
   - widening the window: a guess at a number with no measurement behind it;
