@@ -2536,7 +2536,20 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   // Review 3: the route saw the menu; a screen it cannot read now is not "no menu" (a paste there takes its default).
   if (!before) return { ok: false, because: 'we could not see its screen to close its question, so this was not sent; try again' };
   const shown = status.claudeQuestionMenu(before);
+  /* kosmos#10769 review 6: a form of the question menu this reader refuses (a free row highlighted, a cut, a step of
+     several in an unknown shape) is not "nothing to close": its Enter would still take the message as a choice. */
+  if (!shown && status.claudeQuestionMenuUp(before)) {
+    return { ok: false, because: 'its screen is asking a question in a form we cannot answer from here, so this was not sent; answer it in its window first' };
+  }
   if (!shown) return { ok: true, closed: false };
+  /* kosmos#10769 reviews 1 and 2: a typed reply never closes a form with several questions. Escape there would throw
+     away answers already given on its tabs (perhaps by somebody at the computer), and what Escape does on it is not
+     measured (it could step back a tab into another answerable screen). Its buttons answer it; nothing is pressed. */
+  if (shown.many) {
+    return { ok: false, because: shown.answered > 0
+      ? 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent: a question with buttons on this page is answered by its buttons, and one that needs your own words still needs its computer'
+      : 'it is asking several questions on one form, and a typed reply cannot answer them from here, so this was not sent: a question with buttons on this page is answered by its buttons, and one that needs your own words still needs its computer' };
+  }
   // Review round 1: only the question the person saw; a menu that redrew into another one is not closed for them.
   if (expect && expect.question && expect.question !== shown.question) {
     return { ok: false, because: 'its question changed on its screen, so this was not sent. What is on this page now is current' };
@@ -2547,7 +2560,9 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   const after = look();
   // Review 3: an unreadable screen is not a closed menu; a paste into a menu that stayed takes its highlighted option.
   if (!after) return { ok: false, because: 'we could not see its screen after closing its question, so this was not sent; try again' };
-  if (status.claudeQuestionMenu(after)) return { ok: false, because: 'its question is still on its screen, so this was not sent; answer it there or press a choice' };
+  // kosmos#10769 review 1: any form of the question menu still up, not only one with buttons (Escape on a step of several
+  // was not measured: a form left in a state this reader refuses must not take the message's Enter as a choice).
+  if (status.claudeQuestionMenu(after) || status.claudeQuestionMenuUp(after)) return { ok: false, because: 'its question is still on its screen, so this was not sent; answer it there or press a choice' };
   return { ok: true, closed: true };
 }
 
@@ -2777,7 +2792,8 @@ function codexOpenScreen(card, sessionName, roster) {
    floor above still covers the dialog that ends a session. */
 const CLAUDE_MENU_SENTENCE = 'it is showing a question on its screen, and a message typed now would pick an answer nobody chose, '
   + 'so we did not type anything; answer the question in its window first';
-/* Said only when the screen is the form the direct-message route answers by number (status.claudeQuestionMenu). */
+/* Said only when the screen is the form the direct-message route answers by number (status.claudeQuestionMenu), and
+   not a step of several, which only a page press answers (kosmos#10769 review 5). */
 const CLAUDE_MENU_DM_CLAUSE = ', or by its number in its direct messages';
 /* #5743 review 10: the safeguards model-switch menu (#5051). Kosmos never presses it, and a typed line's Enter would. */
 const CLAUDE_SAFEGUARDS_SENTENCE = 'it is asking on its screen whether to switch models, and a message typed now would '
@@ -2938,11 +2954,12 @@ function claudeMenuRefusal(card, sessionName, roster) {
   if (status.claudeSafeguardsMenuUp(view.text)) return CLAUDE_SAFEGUARDS_SENTENCE;   // its own reading (#5051), never pressed
   if (status.claudeQuestionMenuUp(view.text)) {   // first: its free-answer row is the stricter signal
     /* The direct-message route answers by number only when the card reads needs_you (it reads the screen only then). */
-    // #6054: the page draws buttons for the single-select form (status.claudeQuestionMenu) only.
+    // #6054: the page draws buttons for the single-select form (status.claudeQuestionMenu) only, a step of several
+    // questions included (kosmos#10769); never the tick-several form.
     const qm = status.claudeQuestionMenu(view.text);
     const single = Boolean(qm);
     return (single && labelsPressable(qm) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_MENU_SENTENCE) : CLAUDE_MENU_SENTENCE)
-      + (card.state === status.STATE.NEEDS_YOU && single ? CLAUDE_MENU_DM_CLAUSE : '');
+      + (card.state === status.STATE.NEEDS_YOU && single && !qm.many ? CLAUDE_MENU_DM_CLAUSE : '');
   }
   // kosmos#9001: Claude Code's self-declining safety check: typing would answer it, and nobody needs to.
   if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
@@ -4491,9 +4508,9 @@ function optionsIn(questionText, cols) {
   /* #6054: Claude Code's permission prompt, by its own reader too, so the buttons the page draws are the options the key
      path answers (a wrapped label is one whole option here, where the line rule below would refuse the menu). */
   { const pp = status.claudePermissionPrompt(whole); if (pp) return pp.options.map((o) => ({ n: o.n, label: o.label, ...(o.lasting ? { lasting: true } : {}), ...(o.asksAgain ? { asksAgain: true } : {}) })); }   // #6172: lasting ones too; #10034
-  /* kosmos#10763: any other form of Claude Code's question menu (several questions, checkboxes, its "Submit answers" step)
-     is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line rule below offers no
-     button that could only be refused. */
+  /* kosmos#10763: any other form of Claude Code's question menu (checkboxes; a step of several the reader above did not
+     offer, kosmos#10769) is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line
+     rule below offers no button that could only be refused. */
   if (status.claudeQuestionMenuUp(whole)) return null;
   // The same for a permission prompt its own reader (above) refused, such as one with an option being amended.
   if (status.claudePermissionPromptKind(whole) === 'wording') return null;
