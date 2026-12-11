@@ -60,7 +60,7 @@ async function open(browser, state) {
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
 
 async function policies(page) {
-  await page.evaluate(() => { showTab('settings'); settingsGo('policy'); });
+  await page.evaluate(() => { showTab('settings'); settingsOpen('policy'); });   // settingsOpen paints; settingsGo only switches
   await page.waitForFunction(() => { const el = document.getElementById('pol-state'); return el && el.textContent.trim() !== ''; }, null, { timeout: 5000 }).catch(() => {});
   await settle(page);
   return page.evaluate(() => {
@@ -73,7 +73,13 @@ async function policies(page) {
   });
 }
 async function newAgent(page) {
+  // As render-create-prefs-3081: New agent opens on the three-way choice; Single leads to the role screen, whose Next
+  // runs loadCreateExtras (the provider default and the policy line).
   await page.evaluate(() => { showTab('create'); openCreate(); });
+  await page.click('#cstep-kind [data-path="single"]');
+  await page.waitForSelector('#pick-pm:not([hidden])', { timeout: 8000 });
+  await page.evaluate(() => { document.getElementById('pick-pm').click(); document.getElementById('role-next').click(); });
+  await page.waitForFunction(() => !document.getElementById('cstep-name').hidden, null, { timeout: 8000 });
   await page.waitForFunction(() => { const el = document.getElementById('create-account'); return el && !/Checking/.test(el.textContent); }, null, { timeout: 5000 }).catch(() => {});
   await settle(page, 800);
   return page.evaluate(() => {
