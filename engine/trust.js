@@ -1371,8 +1371,22 @@ function forgetReaches(configDir) {
   return path.resolve(wrote).toLowerCase() === path.resolve(CONFIG()).toLowerCase();
 }
 
+/* kosmos#10803 slice 2: on Windows the MAIN folder-trust line is written at launch, not by create, so nothing recorded
+   it and removing the agent left it in ~/.claude.json for good (4 such lines on the Windows PC, 12-11). A line a launch
+   newly wrote is recorded under the agent's name, the record remove.js reads to take it back. Newly written means it
+   was absent a moment ago, so an earlier record of the SAME line describes one that is gone (an older incarnation's,
+   kept by a removal that failed) and is replaced (review 2). A record of another key may name a line still there, so
+   it is kept (review 3). Recorded only when removal would edit the file this launch wrote (review 3). */
+function recordLaunchWrite(name, trusted, configDir) {
+  if (!name || !trusted || trusted.ok !== true || trusted.already !== false || !trusted.key) return false;
+  const had = recordedWrite(name);
+  if (had && had.key !== trusted.key) return false;
+  if (!forgetReaches(configDir || null)) return false;
+  return recordWrite(name, { key: trusted.key, displaced: trusted.displaced, madeEntry: trusted.madeEntry, also: trusted.also });
+}
+
 function claudeTargets(configDir) {
   return [configTarget({ configDir: configDir || null, agentDefaultAccount: !configDir }), settingsTarget(configDir || null, !configDir)];
 }
 
-module.exports = { forgetReaches, claudeTargets, trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
+module.exports = { recordLaunchWrite, forgetReaches, claudeTargets, trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
