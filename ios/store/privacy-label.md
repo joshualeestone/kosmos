@@ -49,7 +49,13 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 
 - **Messages, photos, videos, files, audio.** The camera and microphone
   permissions are there so a photo or video taken in the app can be sent to an
-  agent; it goes to the person's own Mac, end to end encrypted (see above). Two
+  agent; it goes to the person's own Mac, end to end encrypted (see above).
+  One exception to "encrypted": a project shared only between the person's own
+  computers is not sealed end to end (the app's room note says so). Its
+  messages pass through our relay to the other computer and are not stored
+  there, so by Apple's test (kept "for longer than it takes to answer the
+  request") they are still not collected; only the sentence changes, not the
+  ticks. Two
   Photos permissions: one lets the app save an image the person chooses into
   their own Photos (`NSPhotoLibraryAddUsageDescription`). The other shows their
   recent photos when they tap + (`NSPhotoLibraryUsageDescription`, kosmos#8045);
