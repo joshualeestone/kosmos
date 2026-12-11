@@ -57067,13 +57067,14 @@ function paintYou() {
   paintOrg();
 }
 async function refreshYou(onlyIfChanged) {
-  const had = YOU_PIC + '/' + YOU_PIC_V;
+  let had = null;   // read only after the first await: the page calls this before YOU_PIC's let has run
   try {
     const r = await fetch('/api/you/avatar', { method: 'HEAD', cache: 'no-store' });
+    had = YOU_PIC + '/' + YOU_PIC_V;
     YOU_PIC = r.status === 200;   // 204 means no picture yet (#617); ok would be true for both
     YOU_PIC_V = (YOU_PIC && r.headers.get('x-picture-version')) || '0';
   } catch { /* keep the last honest answer */ }
-  if (onlyIfChanged && had === YOU_PIC + '/' + YOU_PIC_V) return;
+  if (onlyIfChanged && (had === null || had === YOU_PIC + '/' + YOU_PIC_V)) return;   // a failed ask changes nothing
   paintYou();
 }
 /* kosmos#10842: a picture changed in another window or on another computer shows here within a minute, and at once
