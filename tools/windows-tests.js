@@ -96,7 +96,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
   'feedbackday-rooms-9943.test.js',   // #9943: its room and agent-message counts (readers injected)
   'feedbackday-rooms-record-9943.test.js',   // #9943: the same through the real message-log reader, in a sandbox
   'howhint.test.js', 'howhint-cli-8935.test.js',   // kosmos#8935: the first-use pointer through the Windows CLI (a launch-token agent); its bash half skips there with a reason
-  'communityguide.test.js', 'taskguide.test.js', 'claimguide.test.js', 'postguide.test.js', 'agentguide.test.js', 'imagesguide.test.js',   // kosmos#8735, #10695: kosmos community --how, kosmos task --how, kosmos claim --how, kosmos post --how and kosmos agent --how through the Windows CLI; their bash halves skip there with a reason
+  'communityguide.test.js', 'taskguide.test.js', 'claimguide.test.js', 'postguide.test.js', 'agentguide.test.js', 'imagesguide.test.js',   // kosmos#8735, #10695: kosmos community --how, kosmos task --how, kosmos claim --how, kosmos post --how, kosmos agent --how and kosmos images --how through the Windows CLI; their bash halves skip there with a reason
   'agentpermission-5406.test.js', 'backupdevicekey-5535.test.js', 'platform.test.js', 'store.test.js', 'windows-coupling-audit-1732.test.js', 'runners.win-runnable-2270.test.js',
   'create.test.js', 'create.apostrophe-8784.test.js', 'outbox.test.js', 'remove.test.js', 'world-guard-lift-1704.test.js', 'personalinstr.test.js',
   'setup-assistant.winrules-4752.test.js',   // #4752: the guide's real rules, read on a Windows host
