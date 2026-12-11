@@ -431,7 +431,7 @@ final class RoomStore: ObservableObject {
     // The ids a refused or not-confirmed post put back on the chips, so the room does not announce them as added.
     @Published private(set) var cameBack: [String: Set<String>] = [:]
     @discardableResult
-    func attach(_ pick: BoardClient.Pick, epoch: Int, to project: String) async -> String? {
+    func attach(_ pick: BoardClient.Pick, epoch: Int, to project: String, marks: String? = nil) async -> String? {   // kosmos#10471: marks
         let key = Board.roomAttachKey(project)
         let counted = Board.roomFilesCounted(waiting: client.attached[key]?.count ?? 0, uploading: client.uploading[key] ?? 0,
                                              inAir: filesInAir(project))
@@ -442,7 +442,7 @@ final class RoomStore: ObservableObject {
         let sample = false
         #endif
         return await client.attach(pick, epoch: epoch, key: Board.roomAttachKey(project), sample: sample) { mac, name, type in
-            Board.roomUploadRequest(mac: mac, project: project, name: name, type: type)
+            Board.withMarks(Board.roomUploadRequest(mac: mac, project: project, name: name, type: type), marks)
         }
     }
 

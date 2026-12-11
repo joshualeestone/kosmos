@@ -2861,6 +2861,87 @@ enum Board {
         return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
+    // MARK: A marked copy of a waiting photo (kosmos#10471)
+
+    /// The marked copy's name: the photo's own without its ending, then " (marked).jpg". The Mac names it to the agent.
+    static func markedName(_ name: String) -> String {
+        let base = (name as NSString).deletingPathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (base.isEmpty ? "photo" : base) + " (marked).jpg"
+    }
+    /// Whether a waiting file is itself a marked copy (its name is `markedName`'s), so Mark is not offered on it again.
+    /// By name only: a copy whose name the Mac cut (past 160 characters) reads as a plain photo and offers Mark, which
+    /// makes a copy of a copy, as before; a person's own file ending " (marked).jpg" is not offered it.
+    static func isMarkedName(_ name: String) -> Bool { name.hasSuffix(" (marked).jpg") }
+    /// Whether the picture's preview offers Mark: not with the composer already at `maxFiles` (the copy would be refused
+    /// after the drawing), and not on a copy that is already marked.
+    static func offersMark(name: String, atFileLimit: Bool) -> Bool { !atFileLimit && !isMarkedName(name) }
+    /// The upload says which waiting file it marks (the Mac checks it is the same chat's or room's picture; anything
+    /// else is kept as a plain file). Only an attachment id is ever sent.
+    static func withMarks(_ request: URLRequest, _ original: String) -> URLRequest {
+        guard isAttachmentId(original) else { return request }
+        var r = request
+        r.setValue(original, forHTTPHeaderField: "X-Attachment-Marks")
+        return r
+    }
+    /// The chat's and the room's upload alike (review 1: one place, so neither can drop the header alone).
+    static func withMarks(_ request: URLRequest?, _ original: String?) -> URLRequest? {
+        guard let request else { return nil }
+        guard let original else { return request }
+        return withMarks(request, original)
+    }
+    /// kosmos#10471 review 5: the Mark sheet's own history of its drawing, one entry per step the person took (a stroke,
+    /// or Clear), so Undo is right whichever undo manager PencilKit uses for its strokes. `now` is what is drawn.
+    struct MarkHistory<Drawing> {
+        private(set) var now: Drawing
+        private var past: [Drawing] = []
+        init(_ start: Drawing) { now = start }
+        var canUndo: Bool { !past.isEmpty }
+        /// The person drew: `next` is the drawing after the stroke.
+        mutating func drew(_ next: Drawing) { past.append(now); now = next }
+        /// Clear (or any whole replacement): one step back takes it back.
+        mutating func replace(with next: Drawing) { past.append(now); now = next }
+        /// One step back; nil when there is none.
+        mutating func undo() -> Drawing? { guard let last = past.popLast() else { return nil }; now = last; return last }
+        /// The canvas changed size: every kept drawing is rescaled with it, so Undo never puts a mark back in the wrong place.
+        mutating func rescale(_ scale: (Drawing) -> Drawing) { now = scale(now); past = past.map(scale) }
+        mutating func forget() { past = [] }
+        /// Review 6: the canvas holds `strokes` strokes; every one the history does not hold yet is a step of its own,
+        /// counted however late or bunched the canvas reported it. `count` reads a drawing's strokes, `prefix(n)` is the
+        /// canvas's drawing cut to its first n.
+        mutating func catchUp(strokes: Int, count: (Drawing) -> Int, prefix: (Int) -> Drawing) {
+            let have = count(now)   // review 7: bounded by construction, whatever `prefix` gives
+            guard strokes > have else { return }
+            for n in (have + 1)...strokes { drew(prefix(n)) }
+        }
+    }
+
+    /// Where the photo is drawn in the Mark sheet: the largest size that fits `box` at the photo's own shape.
+    static func markFit(_ image: CGSize, in box: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return .zero }
+        let s = min(box.width / image.width, box.height / image.height)
+        return CGSize(width: image.width * s, height: image.height * s)
+    }
+    /// The photo with the person's marks drawn over it, as a JPEG whose longest side is at most `maxPixels` (the
+    /// composer's own copy is already that size, so the Mac makes no smaller copy of it). `marks` is drawn stretched over
+    /// the whole photo, so it is drawn at the photo's own aspect. Nil when either cannot be drawn.
+    static func markedJPEG(photo: CGImage, marks: CGImage?, maxPixels: Int = attachPreviewMaxPixels) -> Data? {
+        let w = photo.width, h = photo.height
+        guard w > 0, h > 0, maxPixels > 0 else { return nil }
+        let scale = min(1, Double(maxPixels) / Double(max(w, h)))
+        let ow = max(1, Int((Double(w) * scale).rounded())), oh = max(1, Int((Double(h) * scale).rounded()))
+        guard let ctx = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        let rect = CGRect(x: 0, y: 0, width: ow, height: oh)
+        ctx.draw(photo, in: rect)
+        if let marks { ctx.draw(marks, in: rect) }
+        guard let image = ctx.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
     static let maxFiles = 10
     static let maxFileBytes = 100 * 1024 * 1024
     // #6734: a file this large may outlast the Mac's or a relay's wait on a slow connection.

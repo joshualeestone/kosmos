@@ -2807,7 +2807,12 @@ struct ChatView: View {
                             setCaption: { client.caption($0, on: open.id, for: agent.session) }, remove: {
                 client.unattach(open.id, for: agent.session)
                 RoomView.say("Removed \(open.name)")
-            })
+            }, mark: { data in   // kosmos#10471: the marked copy goes beside the photo, which stays as it was
+                let epoch = client.chatEpoch
+                client.attachLine[agent.session] = nil
+                Task { await client.attach(.photo(load: { (Board.markedName(open.name), data) }), epoch: epoch, to: agent, marks: open.id) }
+                RoomView.say("Adding a marked copy of \(open.name)")
+            }, offerMark: Board.offersMark(name: open.name, atFileLimit: atFileLimit))
         }.appTextSize() }
         // It closes if its file leaves the composer while it is open (sent, or another account or computer).
         .onChange(of: previewing.map { client.attachedPreviews[$0.id] != nil } ?? true) { still in

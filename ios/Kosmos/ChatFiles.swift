@@ -1,4 +1,5 @@
 import SwiftUI
+import PencilKit   // kosmos#10471: the Mark sheet
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -207,16 +208,21 @@ struct OpenPicture: Identifiable {
 // kosmos#10470 (a feedback report: a photo arrived with a one-line question and the agent had to guess which photo it
 // meant): a caption field between the picture and Remove. What is typed is kept on the waiting file as it is typed
 // (`caption`), so closing the sheet loses nothing; it is sent with the message and told to the agent with this file.
+// kosmos#10471 (#10452 slice 3): Mark, above Remove, draws on the photo; Done adds the marked copy beside it.
 struct AttachedPreview: View {
     let name: String
     let preview: Data
     var caption: String = ""
     var setCaption: (String) -> Void = { _ in }
     let remove: () -> Void
+    var mark: ((Data) -> Void)? = nil
+    var offerMark = true   // Board.offersMark: false at the file limit and on a copy already marked
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
     @State private var words = ""
     @State private var wordsRead = false
+    @State private var marking = false
+    @State private var markedOne = false   // review 1: the preview closes after the Mark sheet has, not with it
     // The danger red of the light theme in both: white on it is about 6.6:1, where the dark theme's lighter red
     // (dangerWord, made for words on a dark ground) would put white under 3:1.
     static let removeFill = Color(red: 0xb3 / 255, green: 0x26 / 255, blue: 0x1e / 255)
@@ -249,6 +255,28 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
+            // Offered only where it can work (Board.offersMark), but kept while a marking is open and after Done: the
+            // marked copy can itself fill the last place, and removing the button would take its sheet, and the
+            // onDismiss that closes this preview, with it. After Cancel nothing waits on the dismissal.
+            if mark != nil, offerMark || marking || markedOne, let image = decoded ?? UIImage(data: preview) {
+                Button { marking = true } label: {
+                    Label("Mark", systemImage: "pencil.tip.crop.circle")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundColor(Palette.primary)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.secondary, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Mark \(name)")
+                .accessibilityHint("Draw on the photo to show which part you mean")
+                .accessibilityIdentifier("attached-preview-mark")
+                .fullScreenCover(isPresented: $marking, onDismiss: { if markedOne { dismiss() } }) {
+                    MarkSheet(name: name, photo: image) { data in
+                        markedOne = true
+                        mark?(data)
+                    }.appTextSize()
+                }
+            }
             Button {
                 remove()
                 dismiss()
@@ -272,6 +300,193 @@ struct AttachedPreview: View {
         .presentationDragIndicator(.visible)
         .background(Palette.ground.ignoresSafeArea())
     }
+}
+
+// kosmos#10471: the photo, as large as the screen allows, with a red pen over it. Cancel leaves everything as it was;
+// Done hands back the photo with the marks drawn on it (Board.markedJPEG), and is off until something is drawn.
+struct MarkSheet: View {
+    let name: String
+    let photo: UIImage
+    let done: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var canvas = MarkCanvasView()
+    @State private var hasMarks = false
+    @State private var failed = false
+    @State private var sent = false   // review 2: Done once, however fast it is tapped twice
+    @State private var canUndo = false   // review 5: from the canvas's own history (Board.MarkHistory)
+    // A fixed red, the same in both themes (PencilKit would otherwise lighten a mark drawn in the dark theme).
+    static let ink = UIColor(red: 0.92, green: 0.1, blue: 0.1, alpha: 1)
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                GeometryReader { geo in
+                    let fit = Board.markFit(photo.size, in: geo.size)
+                    ZStack {
+                        Image(uiImage: photo).resizable().frame(width: fit.width, height: fit.height)
+                            .accessibilityLabel("Picture")
+                        MarkCanvas(canvas: canvas) { refresh() }
+                            .frame(width: fit.width, height: fit.height)
+                            .accessibilityLabel("Drawing area over the picture")
+                            .accessibilityAddTraits(.allowsDirectInteraction)   // review 1: VoiceOver can draw too
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                // Review 3: always laid out (shown by opacity), so its appearing never resizes the canvas.
+                // Review 5: a hidden copy keeps its room at any text size, so the canvas never resizes when it shows.
+                ZStack {
+                    Text(Self.failedLine).hidden()
+                    if failed { Text(Self.failedLine) }
+                }
+                .font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 24) {
+                    Button { canvas.undoStep(); refresh() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                        .disabled(!canUndo).accessibilityIdentifier("mark-undo")
+                    Button { canvas.clearMarks(); refresh() } label: { Label("Clear", systemImage: "xmark.circle") }
+                        .disabled(!hasMarks).accessibilityIdentifier("mark-clear")
+                }
+                .padding(.bottom, 8)
+            }
+            .padding(.horizontal, 12)
+            .background(Palette.ground.ignoresSafeArea())
+            .navigationTitle("Mark the photo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.accessibilityIdentifier("mark-cancel") }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { finish() }.disabled(!hasMarks || sent).accessibilityIdentifier("mark-done")
+                }
+            }
+        }
+    }
+
+    static let failedLine = "We could not make the marked copy. Try again."
+    // Review 6: said every time it fails (Try again included), not only the first: VoiceOver is told here, at the failure.
+    private func fail() {
+        failed = true
+        // Review 7: on the next turn, so the button's own speech does not cut it off.
+        DispatchQueue.main.async { UIAccessibility.post(notification: .announcement, argument: Self.failedLine) }
+    }
+    private func refresh() {
+        hasMarks = !canvas.drawing.strokes.isEmpty
+        canUndo = canvas.history.canUndo
+    }
+
+    private func finish() {
+        guard !sent else { return }
+        failed = false
+        // Review 2: from the canvas's own origin, not its bounds' (a scroll view's bounds start at its scroll offset).
+        let bounds = CGRect(origin: .zero, size: canvas.bounds.size)
+        guard bounds.width > 0, let upright = Self.upright(photo) else { fail(); return }
+        var marks: CGImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            marks = canvas.drawing.image(from: bounds, scale: CGFloat(upright.width) / bounds.width).cgImage
+        }
+        guard let data = Board.markedJPEG(photo: upright, marks: marks) else { fail(); return }
+        sent = true
+        done(data)
+        dismiss()
+    }
+
+    /// The photo's pixels the right way up (the composer's copy already is; a turned one is redrawn).
+    static func upright(_ image: UIImage) -> CGImage? {
+        if image.imageOrientation == .up, let cg = image.cgImage { return cg }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: image.size)) }.cgImage
+    }
+}
+
+// Review 1: the canvas is resized when the phone turns (or the line under it appears). Its marks are scaled with it, so
+// they stay on the part of the photo they were drawn on (the photo keeps its shape, so one scale fits both sides).
+// Review 3: never the window's undo manager, which also holds the composer's typing. Review 5: Undo and Clear use the
+// canvas's own history (Board.MarkHistory), right whichever manager PencilKit records strokes in; PencilKit's own steps
+// go to a private manager nothing reads, so a shake cannot reach the draft or put a stale drawing back.
+final class MarkCanvasView: PKCanvasView {
+    private let ignoredUndos: UndoManager = {   // review 7: PencilKit's own steps are never kept at all
+        let u = UndoManager()
+        u.disableUndoRegistration()
+        return u
+    }()
+    override var undoManager: UndoManager? { ignoredUndos }
+    private(set) var history = Board.MarkHistory(PKDrawing())
+    private var applying = false
+    private var drawnAt: CGSize = .zero
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let now = bounds.size
+        guard now.width > 0, now != drawnAt else { return }
+        let was = drawnAt
+        drawnAt = now   // review 2: before the drawing is set, so a layout that setting starts does not scale it twice
+        guard was.width > 0 else { return }
+        reconcile()   // review 6: a stroke not yet reported is counted before the drawing is replaced
+        // Review 5: every kept drawing is rescaled, an empty one after Clear included, so Undo after a turn is in place.
+        let scale = CGAffineTransform(scaleX: now.width / was.width, y: now.width / was.width)
+        history.rescale { $0.transformed(using: scale) }
+        apply(history.now)
+        ignoredUndos.removeAllActions()
+    }
+    /// The delegate said the drawing changed. Only a stroke the person added is a step (the pen adds strokes; nothing
+    /// here erases), so a change this class made itself, told late or not at all, is never counted.
+    func drawingChanged() {
+        guard !applying else { return }
+        // Review 7: strokes taken away by anything but this sheet (a system undo the canvas still answered) become the
+        // current drawing, so the history never holds a stroke the person no longer sees.
+        if drawing.strokes.count < history.now.strokes.count { history.replace(with: drawing); return }
+        reconcile()
+    }
+    /// Review 6: counts every stroke on the canvas the history does not hold yet, one step each, whenever it is told
+    /// (late, coalesced, or not at all before a resize, a Clear or an Undo).
+    private func reconcile() {
+        let strokes = drawing.strokes
+        history.catchUp(strokes: strokes.count, count: { $0.strokes.count }, prefix: { PKDrawing(strokes: Array(strokes.prefix($0))) })
+    }
+    /// Clear, as one step Undo can take back.
+    func clearMarks() {
+        reconcile()
+        guard !drawing.strokes.isEmpty else { return }
+        history.replace(with: PKDrawing())
+        apply(history.now)
+    }
+    /// One step back: the last stroke, or a Clear.
+    func undoStep() {
+        reconcile()
+        guard let back = history.undo() else { return }
+        apply(back)
+    }
+    private func apply(_ next: PKDrawing) {
+        applying = true
+        drawing = next
+        applying = false
+        ignoredUndos.removeAllActions()
+    }
+}
+
+struct MarkCanvas: UIViewRepresentable {
+    let canvas: MarkCanvasView
+    let changed: () -> Void
+    final class Coordinator: NSObject, PKCanvasViewDelegate {
+        let changed: () -> Void
+        init(_ changed: @escaping () -> Void) { self.changed = changed }
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            (canvasView as? MarkCanvasView)?.drawingChanged()
+            changed()
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(changed) }
+    func makeUIView(context: Context) -> MarkCanvasView {
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.overrideUserInterfaceStyle = .light   // the ink stays the red chosen, in either theme
+        canvas.drawingPolicy = .anyInput             // a finger draws, not only a Pencil
+        canvas.isScrollEnabled = false               // review 2: the marks never move off the photo under them
+        canvas.bounces = false
+        canvas.contentOffset = .zero
+        canvas.tool = PKInkingTool(.pen, color: MarkSheet.ink, width: 8)
+        canvas.delegate = context.coordinator
+        return canvas
+    }
+    func updateUIView(_ uiView: MarkCanvasView, context: Context) {}
 }
 
 struct FileCard: View {
