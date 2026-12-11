@@ -124,7 +124,7 @@ const {
      placeholder as the question the person should answer. */
   ASKING_GENERIC,
   /* #4607: what a Codex agent's "Hooks need review" screen says, for the thread's two buttons. */
-  codexHookSummary,
+  codexHookSummary, codexHookPageOpen,
   panePid,   // kosmos#9948: the pid a switch's restart replaces
 } = require('./engine/status');
 const accountmove = require('./engine/accountmove'); // #6173: several agents' account move, one request, restarts without blocking the board's thread
@@ -24781,7 +24781,9 @@ const server = http.createServer(async (req, res) => {
     // its screen and the question is not in the capture" is not "we could not
     // read its screen at all". Null too once a reported question stands in.
     const questionBecause = (asking && !question && !pressSettling)
-      ? ((view && view.noWindow === true)
+      ? (view && typeof view.text === 'string' && (card || {}).runner === 'codex' && codexHookPageOpen(view.text))   // kosmos#10790
+        ? 'one of Codex\u2019s hook pages is open there; press Escape in its Terminal until it closes'
+        : ((view && view.noWindow === true)
         ? NO_WINDOW_QUESTION_BECAUSE
         : (!view || view.text == null)
         ? 'we could not read its screen just now to show the question'
@@ -32711,7 +32713,9 @@ const server = http.createServer(async (req, res) => {
     // asking something, and we could not read..." doubled back on itself on
     // screen (round 15). One derivation of the sentence, on this side.
     const questionBecause = (asking && !question)
-      ? (view.noWindow === true
+      ? (view && typeof view.text === 'string' && member.runner === 'codex' && codexHookPageOpen(view.text))   // kosmos#10790
+        ? 'one of Codex\u2019s hook pages is open there; press Escape in its Terminal until it closes'
+        : (view.noWindow === true
         ? NO_WINDOW_QUESTION_BECAUSE
         : view.text == null
         ? 'we could not read its screen just now to show the question'

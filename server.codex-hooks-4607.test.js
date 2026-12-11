@@ -153,3 +153,18 @@ test('#4607 the thread says when the trusted list is left open, which draws only
     chat.resetForTests();
   }
 });
+
+test('kosmos#10790 the thread names an open hook page that carries no choice, and how it closes', async () => {
+  const page = '  SubagentStop hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n› [x]  1  Unnamed hook\n\n  Trust     Trusted\n\n  space/enter toggle · esc back';
+  const board = fleet.install([fleet.agent('sam', { state: 'needs_you', runner: 'codex', command: 'node', screen: page })]);
+  try {
+    scriptedCodex([page, page, page]);
+    const thread = await fetch(base + '/api/agent/sam/thread', { headers: PAGE(), signal: AbortSignal.timeout(10000) });
+    const body = await thread.json();
+    assert.equal(body.codexHooks, null, 'no box with buttons');
+    assert.equal(body.questionBecause, 'one of Codex’s hook pages is open there; press Escape in its Terminal until it closes');
+  } finally {
+    board.restore();
+    chat.resetForTests();
+  }
+});

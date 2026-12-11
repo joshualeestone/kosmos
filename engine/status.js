@@ -2486,7 +2486,7 @@ const CODEX_HOOK_DIALOG_SENTENCE = 'it is waiting on a Codex hook approval: Code
 /* #4607 (review round 3): the trusted-but-open list. Its hooks are trusted already; Codex waits for the list to close. */
 const CODEX_HOOK_PAGE_EVIDENCE = 'a Codex hook page is open';
 const CODEX_HOOK_PAGE_SENTENCE = 'one of Codex\u2019s hook pages is open on its screen, and a message typed there would change its hooks, so nothing '
-  + 'was typed. Close it with Escape in This agent\u2019s Terminal, under AI Settings on its page in Kosmos; then send this again.';
+  + 'was typed. Press Escape until it closes, in This agent\u2019s Terminal, under AI Settings on its page in Kosmos; then send this again.';
 const CODEX_HOOK_LIST_SENTENCE = 'its Codex hook list is open on its screen, so nothing was typed: Codex waits for it to be '
   + 'closed. It is closed on its agent page in Kosmos (the box above the conversation), by the person; then send this again.';
 /* True when a card's evidence is this dialog's. Only the Codex hook branch of classify writes these rows as
@@ -2576,6 +2576,15 @@ function codexHookMenuKeys(paneText) {
   if (block.length < 6) return { trust: null, skip: null };
   if (!CODEX_HOOK_MENU_COUNT.test(block[0])) return { trust: null, skip: null };
   if (!/^\s*Hooks can run outside the sandbox after you trust them\.\s*$/.test(block[1])) return { trust: null, skip: null };
+  /* kosmos#10790: when Codex could not write the trust down it draws the menu again with the reason in between (its own
+     recorded screen, both versions). The choices are the same, so the person can still continue without the hooks. */
+  let failed = false;
+  if (/^\s*Failed to trust hooks:/.test(block[2])) {
+    const menuAt = block.findIndex((r) => /^\s*(?:›\s*)?1\.\s+Review hooks\s*$/.test(r));
+    if (menuAt < 0) return { trust: null, skip: null };
+    block.splice(2, menuAt - 2);
+    failed = true;
+  }
   if (!/^\s*(?:›\s*)?1\.\s+Review hooks\s*$/.test(block[2])) return { trust: null, skip: null };
   const pair = [block[3], block[4]];
   const t = pair.map((r) => CODEX_HOOK_MENU_TRUST.exec(r)).filter(Boolean);
@@ -2586,7 +2595,7 @@ function codexHookMenuKeys(paneText) {
   if (!newer && footer !== 'Pressentertoconfirmoresctogoback') return { trust: null, skip: null };
   const trust = t[0][1];
   const skip = k[0][1];
-  const keys = { trust, skip: skip !== trust ? skip : null };
+  const keys = { trust, skip: skip !== trust ? skip : null, ...(failed ? { failed: true } : {}) };
   if (!newer) return keys;
   /* kosmos#10790, measured on 0.169.0: the Trust number only moves the mark to that row, and Enter confirms it; the
      Continue number still acts at once. `picked` is the number of the row marked now. */
@@ -6054,7 +6063,7 @@ function classify(pane, paneText) {
       return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'its Codex hooks are trusted and their list is still open', evidence: 'Press enter to view hooks; esc to close' };
     }
     if (codexHookPageOpen(paneText)) {   // kosmos#10790
-      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'one of Codex\u2019s hook pages is open on its screen', evidence: CODEX_HOOK_PAGE_EVIDENCE };
+      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'one of Codex\u2019s hook pages is open on its screen; press Escape in its Terminal until it closes', evidence: CODEX_HOOK_PAGE_EVIDENCE };
     }
     const codexTail = paneText.split('\n').slice(-25).join('\n');
     if (CODEX_NEEDS_YOU_MARKERS.some((re) => re.test(codexTail))) {
