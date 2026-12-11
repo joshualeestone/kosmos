@@ -133,6 +133,7 @@ test('#10792 the person\'s own number answers, as that number alone', async () =
 test('#10792 a number that is not the person\'s answer types nothing', async () => {
   for (const [why, screen, args] of [
     ['a room post or a colleague: no mayAnswer', QUESTION, ['2', FROM, undefined, {}]],
+    ['nothing in front of it and not the person', QUESTION, ['2', undefined, undefined, undefined]],
     ['the row that opens a text field', QUESTION, ['3', FROM, undefined, { mayAnswer: true }]],
     ['no such answer', QUESTION, ['9', FROM, undefined, { mayAnswer: true }]],
     ['a file rides along', QUESTION, ['2', FROM, ' [file: plan.pdf]', { mayAnswer: true }]],
@@ -147,6 +148,22 @@ test('#10792 a number that is not the person\'s answer types nothing', async () 
       assert.deepEqual(calls.typed(), [], why);
     });
   }
+});
+
+test('#10792 a number on its way when the question closes is not left standing in the prompt', async () => {
+  await on(QUESTION, async (board, calls) => {
+    let looks = 0;
+    chat.setRunner((args) => {
+      calls.push(args);
+      if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: 'node\t\t0\n', err: '' };
+      if (args[0] === 'capture-pane') { looks += 1; return { ran: true, spawnFailed: false, status: 0, out: looks === 1 ? QUESTION : PROMPT, err: '' }; }
+      return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+    });
+    const v = await chat.deliverAsync('casey', '2', board.agents, FROM, undefined, { mayAnswer: true });
+    assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
+    assert.match(v.because, /^its question closed or changed before your answer went/);
+    assert.deepEqual(calls.typed(), []);
+  });
 });
 
 test('#10792 CONTROL: at its prompt Gemini gets the message, and a number keeps its words in front', async () => {

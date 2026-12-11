@@ -37,6 +37,8 @@ const CODEX_OPEN = {
   'Codex hook list': fs.readFileSync(path.join(CODEX, 'hook-review-table-trusted-80cols-0.169.0.txt'), 'utf8'),
   'Codex hook page': '  SubagentStop hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n› [x]  1  Unnamed hook\n\n  Trust     Trusted\n\n  space/enter toggle · esc back',
 };
+/* kosmos#10792: and for Gemini's own question. */
+const gemini = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'gemini-screens', f + '-0.61.0.txt'), 'utf8');
 const IDLE = '❯ \n';
 const PROJECT = 'henderson-lease';
 const MEMBERS = ['leo', 'april'];
@@ -78,7 +80,8 @@ test.beforeEach(() => {
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 for (const [kind, open, idle, spec] of [...Object.keys(OPEN).map((k) => [k, OPEN[k], IDLE, {}]),
-  ...Object.keys(CODEX_OPEN).map((k) => [k, CODEX_OPEN[k], CODEX_IDLE, { runner: 'codex', command: 'codex' }])]) {
+  ...Object.keys(CODEX_OPEN).map((k) => [k, CODEX_OPEN[k], CODEX_IDLE, { runner: 'codex', command: 'codex' }]),
+  ['Gemini question', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }]]) {
   test('#10782: the person\'s post while a ' + kind + ' is open is kept, told once when it is closed, in the person\'s own form', async () => {
     const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
     try {
@@ -290,8 +293,10 @@ test('#10782: a room read gives the agent a post, but not its files: one with fi
 });
 
 /* kosmos#10790: a colleague's post. No turn end follows Codex's startup question, so the minute's look must tell it. */
-test('#10790: a colleague\'s post held by Codex\'s hook question is told once by the minute\'s look, with no turn end', async () => {
-  const { board, at, typed } = boardWith({ state: 'needs_you', screen: CODEX_OPEN['Codex hook question'], runner: 'codex', command: 'codex' });
+for (const [whose, open, idle, spec] of [['Codex\'s hook', CODEX_OPEN['Codex hook question'], CODEX_IDLE, { runner: 'codex', command: 'codex' }],
+  ['Gemini\'s', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }]]) {
+test('#10790: a colleague\'s post held by ' + whose + ' question is told once by the minute\'s look, with no turn end', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
   try {
     const look = () => roomhold.flushReleased(board.agents, { isAgy: () => false, isLimitable: () => false, readReport: () => ({ report: null }), now: Date.now(), decayMs: 60000,
       deliver: chat.deliverAutomaticAsync, shownOf: (p) => p, DELIVERY: chat.DELIVERY, stale: null, boxEmpty: () => true });
@@ -304,7 +309,7 @@ test('#10790: a colleague\'s post held by Codex\'s hook question is told once by
     fs.rmSync(path.join(roomhold.dir(), 'april.paused'));
     assert.equal(say(board, '@april and the oven').outcomes.april, roomhold.HELD);
     assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'the older post lost its note');
-    at.screen = CODEX_IDLE;
+    at.screen = idle;
     await look();
     assert.deepEqual(await look(), [], 'told twice');
     const got = typed().join('');   // a long line reaches Codex in more than one paste
@@ -313,6 +318,7 @@ test('#10790: a colleague\'s post held by Codex\'s hook question is told once by
     assert.deepEqual(roomhold.heldIn('april', PROJECT), []);
   } finally { board.restore(); }
 });
+}
 
 test('#10790: a post held for another reason, whose turn-end line then meets the open question, is told by the minute\'s look', async () => {
   for (const [runner, screen, noted] of [['codex', CODEX_OPEN['Codex hook page'], [PROJECT]], ['claude', OPEN.question, []]]) {
