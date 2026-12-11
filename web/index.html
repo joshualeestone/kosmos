@@ -26868,9 +26868,10 @@ function paintRebootNote(note) {
    kept until closed: the line itself usually goes once everyone has restarted, so this is where the person learns it. */
 /* `progress`: while restarts run, which button is running ('all' or an agent's name) and its words, drawn by
    paintRestartLine so a repaint in the middle (a wake result arriving) keeps them. */
+/* `refused`: why the last Not now was not recorded, drawn with the line so a repaint keeps it; the next press clears it. */
 /* `gen`: bumped by Not now and by each restart press, so a re-check that was already asking before it cannot answer
    after it and bring back what the press changed. */
-let RLINE = { line: null, open: false, busy: false, woke: { said: [], manual: [], held: [], missed: [] }, progress: null, gen: 0 };
+let RLINE = { line: null, open: false, busy: false, woke: { said: [], manual: [], held: [], missed: [] }, progress: null, gen: 0, refused: '' };
 /* "Ada", "Ada and Kai", "Ada, Kai and Lee" (escaped). */
 function rlineList(labels) {
   const n = labels.map((l) => esc(l));
@@ -26899,24 +26900,19 @@ function rlineHead(line) {
   return rlineNames(line.agents) + (one ? ' gets ' : ' get ') + (line.notes.length === 1 ? 'a fix' : line.notes.length + ' fixes')
     + (one ? ' at the next start' : ' at their next start') + (line.notes.length === 1 ? ': ' + esc(line.notes[0].title) : '') + '.';
 }
-/* What the board says a named agent is doing: 'working', 'free', or null when it cannot say (no card yet, or an unread
-   state), which is never taken for free. */
+/* What the board says a named agent is doing: 'working', 'free', or null when it is neither or the board cannot say (no
+   card yet, an old reading, an unread state). Free is only what its own pill calls Idle or Not started yet: an idle card
+   can also be not reporting, stuck or restarting, or hold unsent words, and none of those is free. */
 function rlineDoing(a) {
-  const card = typeof boardCardOf === 'function' ? boardCardOf(a.name) : null;
-  const state = card && typeof agentStateOf === 'function' ? agentStateOf(card).state : null;
-  return state === 'working' ? 'working' : state === 'idle' ? 'free' : null;
+  const card = boardReadingStale() ? null : agentStateOf(boardCardOf(a.name));
+  if (!card) return null;
+  if (card.state === 'working') return 'working';
+  return card.state === 'idle' && !card.unsentInput && ['Idle', 'Not started yet'].includes(stateCopyOf(card).label) ? 'free' : null;
 }
 /* The live region's words, written only when they change, so the minute's re-check does not repeat them. */
 function rlineAnnounce(words) {
   const say = document.getElementById('rline-say');
   if (say && say.textContent !== words) say.textContent = words;
-}
-function rlineSay(where, words) {
-  if (!where) return;
-  rlineAnnounce(words);
-  const old = where.querySelector(':scope > .rerr');
-  if (old) old.remove();   // removed and added again, so a second failure is announced too
-  where.insertAdjacentHTML('beforeend', '<small class="rerr">' + esc(words) + '</small>');
 }
 function paintRestartLine() {
   const slot = document.getElementById('rline-slot');
@@ -26935,13 +26931,14 @@ function paintRestartLine() {
     + '<div class="utxt"><b>' + rlineHead(line) + '</b>'
     + line.notes.map((x) => (line.notes.length > 1 ? '<small class="rlfix">' + esc(x.title) + '.' + (x.until ? ' ' + esc(x.until) : '') + '</small>'
       : x.until ? '<small class="rluntil">' + esc(x.until) + '</small>' : '')).join('')
-    + '<small>You do not have to do anything: they keep working. Restarting stops what they are doing now.</small>'
-    + (woke ? '<small class="rlwoke">' + woke + '</small>' : '') + '</div>'
+    + '<small>You do not have to do anything. Restarting stops whatever an agent is doing.</small>'
+    + (woke ? '<small class="rlwoke">' + woke + '</small>' : '')
+    + (RLINE.refused ? '<small class="rerr">' + esc(RLINE.refused) + '</small>' : '') + '</div>'
     + '<div class="uacts">'
     + '<button type="button"' + (free ? ' class="uprime"' : '') + ' data-rl-all' + (RLINE.progress && RLINE.progress.all ? ' aria-disabled="true">' + esc(RLINE.progress.text) : '>' + (one ? 'Restart ' + esc(line.agents[0].label) : 'Restart all')) + '</button>'
     + (one ? '' : '<button type="button" data-rl-who aria-expanded="' + (RLINE.open ? 'true' : 'false') + '" aria-controls="rl-who">' + (RLINE.open ? 'Hide who' : 'Show who') + '</button>')
     + '<button type="button"' + (free ? '' : ' class="uprime"') + ' data-rl-later>Not now</button></div>'
-    + (!one && RLINE.open ? '<ul class="rlwho" id="rl-who" aria-label="Agents that need a restart">' + line.agents.map((a) =>
+    + (!one && RLINE.open ? '<ul class="rlwho" id="rl-who" aria-label="Agents that get it at their next start">' + line.agents.map((a) =>
       '<li class="rlrow"><span>' + esc(a.label) + (rlineDoing(a) === 'working' ? ' <small>working now</small>' : '') + '</span><button type="button" data-rl-one="' + esc(a.name) + '" aria-label="Restart ' + esc(a.label) + '"' + (RLINE.progress && !RLINE.progress.all && RLINE.progress.name === a.name ? ' aria-disabled="true">Restarting' : '>Restart') + '</button></li>').join('') + '</ul>' : '')
     + '</div>';
   // The same words do not repaint, so the minute's re-check never takes focus off a button or drops a refusal.
@@ -26982,6 +26979,7 @@ async function rlineClick(e) {
   if (btn.hasAttribute('data-rl-later')) {
     RLINE.busy = true;
     RLINE.gen++;
+    if (RLINE.refused) { RLINE.refused = ''; paintRestartLine(); }   // taken off first, so the same refusal again is announced again
     let ok = false, why = '';
     try {
       const r = await fetch('/api/restart-line/not-now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version: RLINE.line.version }) });
@@ -26989,11 +26987,12 @@ async function rlineClick(e) {
       ok = r.ok; why = (out && out.error) || '';
     } catch { ok = false; }
     RLINE.busy = false;
-    if (!ok) { rlineSay(slot.querySelector('.utxt'), why || 'Kosmos could not record that just now. Try again in a moment.'); return; }
+    if (!ok) { RLINE.refused = why || 'Kosmos could not record that just now. Try again in a moment.'; paintRestartLine(); return; }
     RLINE.line = null; RLINE.open = false;
     paintRestartLine();
     return;
   }
+  RLINE.refused = '';
   const one = btn.getAttribute('data-rl-one');
   // Names and labels taken now: a re-check during the restarts can rebuild or clear RLINE.line.
   const labels = new Map(RLINE.line.agents.map((a) => [a.name, a.label]));
@@ -29889,6 +29888,7 @@ async function tick() {
 
     const lim = new URLSearchParams(location.search).get('limit');
     LAST = data.agents;
+    if (RLINE.line) paintRestartLine();   // kosmos#10843: who is working decides its main button
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */

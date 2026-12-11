@@ -19,9 +19,10 @@
  * starts in whole seconds, so the moment is compared in whole seconds too: an agent started in the same second as the
  * board counts as started after it. A session start that could not be read is left out rather than guessed.
  *
- * NOT NOW is for good for what it was pressed on (kosmos#10843): it is kept as the version running then, and no fix
- * filed under that version or an older one is said again, whatever updates follow. Only a fix from a later update can
- * ask. Until kosmos#10843 the next update brought every refused line back. The line also goes by itself once no named agent is still on an old session. Every read and write is best effort: this is a courtesy,
+ * NOT NOW is for good for what it was pressed on (kosmos#10843): it is kept as the version running then, with the titles
+ * of the marked fixes that version carried. No fix filed under that version or an older one is said again, whatever
+ * updates follow, and none with such a title: a note no release has stamped yet is filed under each later build
+ * (engine/releasenotes.js filedUnder), so its version alone would ask again. Only a new fix can ask. Until kosmos#10843 the next update brought every refused line back. The line also goes by itself once no named agent is still on an old session. Every read and write is best effort: this is a courtesy,
  * never a gate.
  */
 const fs = require('node:fs');
@@ -43,7 +44,8 @@ function read() {
     const history = v && Array.isArray(v.history) ? v.history.filter((h) => h && VERSION.test(h.version) && Number.isFinite(h.at)) : [];
     if (!history.length) return null;
     const version = history[history.length - 1].version;
-    return { version, history, notNow: VERSION.test(String(v.notNow || '')) ? v.notNow : null };
+    return { version, history, notNow: VERSION.test(String(v.notNow || '')) ? v.notNow : null,
+      refused: Array.isArray(v.refused) ? v.refused.filter((t) => typeof t === 'string' && t) : [] };
   } catch { return null; }
 }
 function write(rec) {
@@ -66,9 +68,10 @@ function atStart(version, now = Date.now(), seenBefore = null) {
   if (was && was.version === version) return was;
   const seeded = !was && VERSION.test(String(seenBefore || '')) && cmp(seenBefore, version) < 0 ? [{ version: seenBefore, at: 0 }] : [];
   const history = (was ? was.history : seeded).concat([{ version, at: now }]).slice(-MAX_HISTORY);
-  const notNow = was ? was.notNow : null;   // kept over the update: it was said about the fixes up to that version
-  write(notNow ? { history, notNow } : { history });
-  return { version, history, notNow };
+  // Not now is kept over the update: it was said about those fixes, not about that version.
+  const notNow = was ? was.notNow : null, refused = was ? was.refused : [];
+  write(notNow ? { history, notNow, refused } : { history });
+  return { version, history, notNow, refused };
 }
 
 /** When a fix shipped in `v` reached this computer: the first start of the latest run that went from below `v` to `v`
@@ -92,7 +95,7 @@ function markedNotes(record, notes) {
   for (const n of Array.isArray(notes) ? notes : []) {
     if (!n || n.restart !== 'agents' || !VERSION.test(n.version) || cmp(n.version, record.version) > 0) continue;
     if (typeof n.title !== 'string' || !n.title.trim()) continue;
-    if (record.notNow && cmp(n.version, record.notNow) <= 0) continue;
+    if (record.notNow && (cmp(n.version, record.notNow) <= 0 || (record.refused || []).includes(n.title.trim()))) continue;
     const reachedAt = fixReachedAt(record.history, n.version);
     if (reachedAt !== null) out.push({ version: n.version, title: n.title.trim(), until: typeof n.until === 'string' ? n.until.trim() : '', reachedAt });
   }
@@ -101,7 +104,7 @@ function markedNotes(record, notes) {
 
 /**
  * The line to show, or null. Pure, so the rule is tested without a disk or tmux.
- *   record  what atStart recorded ({ version, history, notNow: the version Not now was pressed on, or null })
+ *   record  what atStart recorded ({ version, history, notNow: the version Not now was pressed on, or null, refused: the titles it was about })
  *   notes   this install's release notes (releasenotes.readNotes(...).notes)
  *   agents  the running agents: [{ name, label, startedAt }], startedAt in ms or null when it could not be read
  * Answers { version, notes: [{ version, title, until }], agents: [{ name, label }] }: the agents that lack at least one fix,
@@ -121,13 +124,14 @@ function lineFor({ record, notes, agents }) {
   };
 }
 
-/** Not now: never say the fixes up to this version again. Only for the version recorded now, so an old page cannot hide a
+/** Not now: never say the fixes this version carries again (`notes`: this install's release notes). Only for the version recorded now, so an old page cannot hide a
  *  newer update's line. Returns true only when it was recorded. */
-function notNow(version) {
+function notNow(version, notes) {
   const rec = read();
   if (!rec) return false;
   if (rec.version !== version) return false;
-  return write({ history: rec.history, notNow: rec.version });
+  const titles = markedNotes({ ...rec, notNow: null }, notes).map((n) => n.title);
+  return write({ history: rec.history, notNow: rec.version, refused: [...new Set(titles.concat(rec.refused))].slice(0, 200) });
 }
 
 /** Whether `v` is a version as this record keeps them (x.y.z, up to six digits each). */

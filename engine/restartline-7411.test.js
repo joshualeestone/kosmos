@@ -123,6 +123,16 @@ test('#10843: Not now is for good for the fixes it was pressed on; only a later 
   // Back to the older version and up again: still refused.
   const back = [...next, { version: '0.7.71', at: N + HOUR }, { version: '0.7.72', at: N + 2 * HOUR }];
   assert.equal(rl.lineFor({ record: rec(back, '0.7.72'), notes: quiet, agents }), null);
+  // A note no release has stamped is filed under each later build: pressed on 0.7.72, it comes back as 0.7.73's.
+  fs.writeFileSync(RECORD, JSON.stringify({ history: REC.history }));
+  assert.equal(rl.notNow('0.7.72', quiet), true);
+  const moved = rl.atStart('0.7.73', N);
+  assert.deepEqual(moved.refused, ['Hooks fix']);
+  assert.equal(rl.lineFor({ record: moved, notes: [fix('0.7.73', 'Hooks fix')], agents }), null, 'a fix filed under a later build asked again');
+  assert.deepEqual(rl.lineFor({ record: rl.read(), notes: [fix('0.7.73', 'Hooks fix'), fix('0.7.73', 'Newer fix')], agents }).notes, [said('0.7.73', 'Newer fix')]);
+  // A second Not now keeps the first one's titles.
+  assert.equal(rl.notNow('0.7.73', [fix('0.7.73', 'Newer fix')]), true);
+  assert.deepEqual(rl.read().refused.sort(), ['Hooks fix', 'Newer fix']);
   // A Not now an older Kosmos recorded reads the same way.
   fs.writeFileSync(RECORD, JSON.stringify({ history: REC.history, notNow: '0.7.72' }));
   assert.equal(rl.atStart('0.7.73', N).notNow, '0.7.72');

@@ -36,7 +36,7 @@ fs.writeFileSync(RECORD, JSON.stringify({ history: [{ version: '0.0.1', at: AT -
 const sessions = (pairs) => pairs.map(([s, ms]) => s + '\t' + Math.floor(ms / 1000)).join('\n');
 let sessionText = '';
 st.setSessionSource(() => sessionText);
-notes.readNotes = () => ({ version, notes: [{ version, title: 'Hooks fix', line: 'x', restart: 'agents' }] });
+notes.readNotes = () => ({ version, notes: [{ version, title: 'Hooks fix', line: 'x', restart: 'agents', until: 'Until then its hooks do not run.' }] });
 
 const { start, server } = require('./server');
 
@@ -58,7 +58,7 @@ test('#7411: start keeps this version\'s first start; the line names running age
   sessionText = sessions([['claudebot-discord', AT - 3600000], ['fresh-discord', AT + 30000], ['stranger', AT - 3600000]]);
   assert.deepEqual(await line(), {
     version,
-    notes: [{ version, title: 'Hooks fix', until: '' }],
+    notes: [{ version, title: 'Hooks fix', until: 'Until then its hooks do not run.' }],
     agents: [{ name: 'claudebot', label: 'Splinter' }],
   });
 
@@ -100,4 +100,5 @@ test('#7411: start keeps this version\'s first start; the line names running age
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { hidden: true });
   assert.equal(await line(), null, 'the line was served after Not now');
+  assert.deepEqual(rl.read().refused, ['Hooks fix'], 'Not now did not keep which fix it was about');
 });

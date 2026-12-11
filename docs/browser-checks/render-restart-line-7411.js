@@ -42,7 +42,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
 
 const AGENTS = ['Ada', 'Kai', 'Lee', 'Mo', 'Ty'].map((l) => ({ name: l.toLowerCase(), label: l }));
 const LINE = { version: '0.7.73', notes: [{ version: '0.7.73', title: 'Hooks fix', until: 'Until then its hooks do not run.' }], agents: AGENTS };
-const COST = 'You do not have to do anything: they keep working. Restarting stops what they are doing now.';
+const COST = 'You do not have to do anything. Restarting stops whatever an agent is doing.';
 
 /* One page with the routes stubbed. `state.line` is what GET answers; `state.refuse` names agents whose restart the
    engine refuses; `state.notNow` is the status Not now answers. Every POST is recorded in order. */
@@ -108,6 +108,10 @@ const text = (pg, sel) => pg.evaluate((s) => { const el = document.querySelector
       finally { LAST = was; paintRestartLine(); }
     }, states);
     const names = ['ada', 'kai', 'lee', 'mo', 'ty'];
+    // A board poll by itself repaints it: the line's own re-check is a minute away.
+    await pg.evaluate(() => { document.querySelector('#rline-slot .uacts').dataset.old = '1'; delete document.getElementById('rline-slot').dataset.v; });
+    await pg.waitForFunction(() => !document.querySelector('#rline-slot .uacts').dataset.old, null, { timeout: 12000 }).catch(() => {});
+    say(await pg.evaluate(() => !document.querySelector('#rline-slot .uacts').dataset.old), 'main button: a board poll looks at the line again');
     const free = await mainOf(names.map((n) => [n, 'idle']));
     const busyOne = await mainOf(names.map((n) => [n, n === 'mo' ? 'working' : 'idle']));
     const unread = await mainOf(names.slice(1).map((n) => [n, 'idle']));

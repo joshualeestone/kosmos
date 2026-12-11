@@ -26191,7 +26191,10 @@ const server = http.createServer(async (req, res) => {
         if (!now) { sendJson(res, 500, { error: 'Kosmos could not record that just now. Try again in a moment.' }); return; }
         if (now.version !== v) { sendJson(res, 409, { error: 'Kosmos has been updated again since this page loaded. Reload to see what is new.' }); return; }
         let ok = false;
-        try { ok = rl.notNow(v); } catch { ok = false; }
+        // Unread notes lose only the titles: the version still hides everything filed up to now.
+        let notes = [];
+        try { notes = require('./engine/releasenotes').readNotes(__dirname).notes; } catch { notes = []; }
+        try { ok = rl.notNow(v, notes); } catch { ok = false; }
         if (!ok) { sendJson(res, 500, { error: 'Kosmos could not record that just now. Try again in a moment.' }); return; }
         sendJson(res, 200, { hidden: true });
       })
