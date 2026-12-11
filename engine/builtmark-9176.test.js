@@ -88,3 +88,13 @@ test('#9177: the block marks a task built exactly when tasks.builtFor says so fo
   const body = projects.blockBody([{ id: 'live', name: 'Live', folder: '/tmp/live', tasks: list }], 'ada');
   for (const t of list) assert.equal(/\[built:/.test(lineOf(body, 'Live', t.number)), tasks.builtFor(t, 'ada'), `task ${t.number}: ${body}`);
 });
+
+test('#10696 part 3 review 1: a built repeating task is listed as "its runs go on", not "done and waiting"; control: a built one-off', () => {
+  const at = '2026-12-10T12:00:00Z';
+  const rep = { number: 1, sentence: 'Import then sync hourly', parts: [{ id: 1, who: 'ada' }], builtAt: at, builtWho: ['ada'], repeat: { every: 'hour' }, repeatSetAt: at };
+  const one = { number: 2, sentence: 'A one-off', parts: [{ id: 1, who: 'ada' }], builtAt: at, builtWho: ['ada'] };
+  const body = projects.blockBody([{ id: 'live', name: 'Live', folder: '/tmp/live', tasks: [rep, one] }], 'ada');
+  assert.match(lineOf(body, 'Live', 1), /\[built: its one-off part waits for the person; its runs go on, record each with \S+ task ran\]$/, body);
+  assert.doesNotMatch(lineOf(body, 'Live', 1), /done and waiting/);
+  assert.match(lineOf(body, 'Live', 2), /\[built: done and waiting; /, 'control');
+});

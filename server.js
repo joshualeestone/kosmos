@@ -8448,7 +8448,8 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
    that file off), one holding a part of it that it has not reported finished (its mark would report that too: review 1),
    or a task on hold, closed or repeating. Same plain characters as above. */
 function taskReviewHint(t, senderName, projectId, byKey) {
-  if (!t || !senderName || t.repeat || t.builtWaitingOn !== 'review' || t.builtByPerson === true) return '';
+  // kosmos#10696 part 3 review 1: a built repeating task can wait on a review too; its acceptance is recorded the same way.
+  if (!t || !senderName || t.builtWaitingOn !== 'review' || t.builtByPerson === true) return '';
   if (tasks.taskState(t) !== 'built') return '';
   if (!t.builtBy || sameAgentName(t.builtBy, senderName, byKey)) return '';
   const reported = Array.isArray(t.builtWho) ? t.builtWho : [];
@@ -31413,10 +31414,9 @@ const server = http.createServer(async (req, res) => {
         }
       } catch (err) {
         const msg = String((err && err.message) || 'we could not change that task');
-        sendJson(res, /no project by that name|no task by that number/.test(msg) ? 404 : /closed/.test(msg) ? 409 : /only they can (change it|make it repeat|stop it repeating)|only the person can name/.test(msg) ? 403 : 400, { error: msg });
+        sendJson(res, /no project by that name|no task by that number/.test(msg) ? 404 : /closed/.test(msg) ? 409 : /only they can (change it|stop it repeating)|only the person can name/.test(msg) ? 403 : 400, { error: msg });
         return;
       }
-      // kosmos#9176 review 5: the holders' instruction blocks showed it built; they are rewritten now the mark is gone.
       /* kosmos#6894: a run that changed something is said in the project room (taskrepeat.roomRunLine), so the room does not
          look idle while the job runs. Unchanged runs and duplicates say nothing there. Best effort, as every room note. */
       if (taskRepeat[3] === 'ran' && task) {

@@ -4209,7 +4209,10 @@ function blockBody(projects, sessionName) {
        Another holder's mark alone leaves it unmarked. A hold or a paused project is named first (held, as #5864). */
     // kosmos#9177: the shared rule (tasks.builtFor), the one the Assigner reads.
     const built = (t) => (typeof t.builtAt === 'string' && t.builtAt && require('./tasks').builtFor(t, sessionName)
-      ? (p.id ? ` [built: done and waiting; \`${cliShown} task show ${oneLine(String(p.id))} ${Number(t.number)}\` has the rest]` : ' [built: done and waiting]') : '');
+      ? (t.repeat
+        // kosmos#10696 part 3 review 1: on a repeating task the mark is its one-off part's; the runs are still this agent's.
+        ? ' [built: its one-off part waits for the person; its runs go on, record each with ' + cliShown + ' task ran]'
+        : p.id ? ` [built: done and waiting; \`${cliShown} task show ${oneLine(String(p.id))} ${Number(t.number)}\` has the rest]` : ' [built: done and waiting]') : '');
     /* kosmos#9179: a task's own words cannot pass for a mark of the board's: a title that uses a mark word at all is
        printed quoted, said to be the task's own words, so its words never end the line in a forged mark (the rule, its
        folding and its stated residual are in engine/markwords.js, which the task list is meant to share, #9188). A

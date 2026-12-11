@@ -98,12 +98,13 @@ test('#9176 CONTROL: a mark that changed nothing syncs nobody', async (t) => {
 
 /* kosmos#10696 part 3 replaced #9176 review 5: a repeat rule keeps the built mark, so the holders' lists do not change
    and nobody is re-synced for it. */
-test('#10696 part 3: a repeat rule on a built task keeps the mark and re-syncs nobody for it', async (t) => {
+/* Review 1: with setRepeat stubbed, this pins the ROUTE (it has no re-sync path left); engine/builtmark-9176.test.js pins
+   that the real setRepeat keeps the mark. */
+test('#10696 part 3: the repeat route re-syncs nobody for a built task\'s mark (the engine keeps it)', async (t) => {
   const w = world(t, { built: true });
   const r = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { every: 'day' } });
   assert.equal(r.code, 200, r.code + ' ' + r.text.slice(0, 200));
   assert.deepEqual(w.synced, []);
-  assert.ok(JSON.parse(r.text).task.builtAt, 'the answer still carries the mark');
 });
 
 test('#9176 review 5 CONTROL: a repeat rule on a task that was not built syncs nobody for the mark', async (t) => {
