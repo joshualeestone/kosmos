@@ -107,7 +107,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    and has no retention, so it only grows", `db.rs:125`).
 4. **Federated projects.** When projects are shared between two accounts, the
    project name and description are stored on the coordinator
-   (`federation_invites`, `db.rs:330-343`). Room messages: settled 12-11 (kosmos#9901 thread, PigeonPete's report). A room
+   (`federation_invites`, `db.rs:330-343`). Room messages: settled 12-11 (PigeonPete's report, read against the code). A room
    with an outside person is sealed end to end; a room shared only between the
    person's own computers is not, and the relay passes its messages on without
    storing them (see "Not collected" above). Neither is collected.
