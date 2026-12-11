@@ -2874,6 +2874,8 @@ do {
     check(view.contains("if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }")
           && view.contains("if sentWhileSearching, Board.keepSearchLine(note: note, heldLine: store.heldLine[project.id]) {"),
           "review 2/3: both places in the room ask keepSearchLine")
+    check(view.contains(".onChange(of: store.heldLine[project.id]) { line in if visible, let line, !line.isEmpty { Self.say(line) } }"),
+          "review 4: the held line is spoken, and only while the room is the screen shown")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
     check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
