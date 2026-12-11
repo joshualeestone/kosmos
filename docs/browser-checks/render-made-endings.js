@@ -41,7 +41,7 @@ const MADE = {
   steps: [
     { label: 'made its folder', ok: true },
     { label: 'wrote its instructions', ok: true },
-    { label: 'put the script that starts agents in place', ok: true },
+    { label: 'got it ready to start', ok: true },
     { label: 'set it up to keep running', ok: true },
     { label: 'started it', ok: true },
   ],

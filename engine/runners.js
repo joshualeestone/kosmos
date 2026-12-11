@@ -100,7 +100,7 @@ const MANIFEST = Object.assign(Object.create(null), {
        📌 "OpenAI's Codex" keeps the parallel with "Claude Code" (vendor named
        alongside product) and is accurate to what is actually downloaded.
        Mona Lisa's call, 2026-08-26, and the copy on the Connect screens uses
-       the same three names: the provider is OpenAI, the row says GPT, the
+       the same three names: the provider is OpenAI, the row says ChatGPT (kosmos#10831), the
        thing installed is OpenAI's Codex. */
     name: "OpenAI's Codex",
     /* kosmos#8593: 0.169.0 (was 0.149.1), the first pin whose Codex can run gpt-6-astra (0.149.1 is refused by the

@@ -12,8 +12,8 @@
  * present and both branches work: the picker offers Sign-in-with-ChatGPT AND an
  * API key; choosing the key reveals #fr-openai-flow; choosing the subscription
  * reveals #fr-openai-sub-step; and a stubbed subscription start -> connected
- * paints the SAME gold "OpenAI GPT Codex is connected" box the key path uses
- * (a subscription carries no keyTail, so "This computer is signed in." with no
+ * paints the SAME gold box the key path uses, reading "ChatGPT is connected" (kosmos#10831:
+ * a ChatGPT sign-in names ChatGPT, a key names OpenAI) (a subscription carries no keyTail, so "This computer is signed in." with no
  * key suffix), with the connect button flipped and the flow cleared.
  *
  * Hermetic: loads web/index.html over file://, no board. Reds on origin/main,
@@ -188,7 +188,8 @@ const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
   if (!r.startCalled) problems.push('the subscription Sign-in did not POST subscription/start');
   if (!r.reauthDirOmitted) problems.push('first-run sent a reauthDir on a fresh add (must be a new account, never a reauth)');
   if (!after.goldBox) problems.push('a connected subscription did not paint the gold #fr-openai-msg box');
-  if (!/OpenAI GPT Codex is connected/.test(after.says)) problems.push('the connected box did not read "OpenAI GPT Codex is connected": ' + JSON.stringify(after.says));
+  if (!/ChatGPT is connected/.test(after.says)) problems.push('the connected box did not read "ChatGPT is connected": ' + JSON.stringify(after.says));
+  if (/OpenAI is connected/.test(after.says)) problems.push('kosmos#10831: a ChatGPT sign-in was called an OpenAI key connection: ' + JSON.stringify(after.says));
   if (/API key ending/.test(after.says)) problems.push('a subscription connect wrongly showed an "API key ending" suffix: ' + JSON.stringify(after.says));
   if (!after.connectFlipped) problems.push('the Connect button did not flip to Connected after a subscription connect');
   if (!after.focusOnBox) problems.push('#4082: after the subscription connected, keyboard focus was not on the connected box (it is on ' + JSON.stringify(after.focusedIs) + ')');
