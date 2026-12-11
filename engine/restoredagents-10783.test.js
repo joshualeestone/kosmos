@@ -137,6 +137,8 @@ test('#10783: an @word in its instructions is a warning only when it names a fil
   assert.match((await runs('Read @a@b.md'))[0], /load "a@b\.md/);
   assert.match((await runs('Read @notes.md#part'))[0], /load "notes\.md/);
   assert.match((await runs(Array.from({ length: 5000 }, (_, i) => '@w' + i).join(' ')))[0], /may load other files/, 'more than it looks up is a warning, never none');
+  fs.symlinkSync(path.join(ROOT, 'nowhere'), path.join(dir, 'link'));
+  assert.match((await runs('Read @link/x.md'))[0], /load "link\/x\.md"/, 'through a link: named, never followed');
   // A provider ends a name at a space, not at a non-breaking one; and a name outside is said whatever its letters.
   assert.match((await runs('Read @a\u00a0b.md'))[0], /may load other files/);
   assert.match((await runs('Read @../_'))[0], /load "\.\.\/_"/);
@@ -194,7 +196,7 @@ test('#10783: once a list came back empty, a page load asks for no other; a name
   const r = restored({ agents: [row('ada', { runs: ['.x imports'] })] });
   assert.deepEqual((await ra.list(r.deps)).agents[0].runs, ['.x imports'], 'only a real instructions file has its line looked up');
   assert.equal(ra.waiting(r.deps), true);
-  await ra.list({ ...r.deps, known: () => 'unsure' });
+  assert.equal((await ra.list({ ...r.deps, known: () => 'unsure' })).unsure, true, 'and the page can say so');
   assert.equal(ra.waiting(r.deps), true, 'a record that could not be read is asked again');
   await ra.list({ ...r.deps, known: () => true });
   assert.equal(ra.waiting(r.deps), false);

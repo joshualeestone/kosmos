@@ -8,7 +8,7 @@
  *
  *   list(opts)          { restored: false } in an ordinary Kosmos (nothing is read), else
  *                       { restored: true, agents: [{ key, label, runs, because, providers }], shared: [{ label, runs }],
- *                         more, because }
+ *                         more, because, unsure? }; unsure: a record here could not be read, so an agent may be missing from it
  *                       `key` is the agent's name when it can be started and null when it cannot. An agent that has a
  *                       record here already (started before, or made here since) is left out. Never a raw folder name
  *                       or a path: only a name create.js accepts is sent as it is.
@@ -129,6 +129,14 @@ function loaded(dir, brief, left) {
         if ((left.looks -= 1) < 0) return null;
         const at = path.resolve(dir, word);
         if (/^[~/\\]|^[A-Za-z]:/.test(word) || !(at + path.sep).startsWith(dir + path.sep)) { if (!/^[.~/\\]*$/.test(word)) found.add(word); break; }   // dots and slashes alone are a folder
+        /* Through a link it made, a name leads outside too: said without a look. */
+        const parts = path.relative(dir, at).split(path.sep);
+        let linked = false;
+        for (let i = 1; i < parts.length && !linked; i++) {
+          if ((left.looks -= 1) < 0) return null;
+          try { linked = fs.lstatSync(path.join(dir, ...parts.slice(0, i))).isSymbolicLink(); } catch { break; }
+        }
+        if (linked) { found.add(word); break; }
         let there = false;
         try { fs.lstatSync(at); there = at !== dir; } catch (e) { there = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'ENAMETOOLONG')); }
         if (there) { found.add(word); break; }
@@ -185,11 +193,12 @@ async function list(deps = {}) {
     agents.push(because ? mine : { ...mine, sign: sign({ ...mine, raw: exact }, shared) });
   }
   allStarted = !agents.length && !got.more && !unsure;
-  return { restored: true, agents, shared, more: got.more === true, because: got.more ? MORE : null };
+  return { restored: true, agents, shared, more: got.more === true, because: got.more ? MORE : null, ...(unsure ? { unsure: true } : {}) };
 }
 
 /* What a page asks as it loads: was this Kosmos made by a restore, and is any of its agents still to be listed. Once
-   this board's list came back empty, no later page load looks through the folders again. */
+   this board's list came back empty for certain, no later page load looks through the folders again; one that cannot
+   be started here stays listed with its reason, so that Kosmos keeps looking. */
 let allStarted = false;
 function waiting(deps = {}) { return !allStarted && isHere(deps); }
 
