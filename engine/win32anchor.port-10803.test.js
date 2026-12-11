@@ -16,6 +16,15 @@ const anchor = require('./win32anchor');
 const job = require('./win32job');
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-port-10803-')); }
+/* As win32anchor.test.js does: on this Mac a Windows-shaped anchor path is a RELATIVE folder name, so the anchoring
+   would create it in the cwd (the worktree). Run from a temp dir instead, removed at the end. */
+const origCwd = process.cwd();
+const leakCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-port-10803-cwd-'));
+process.chdir(leakCwd);
+test.after(() => {
+  try { process.chdir(origCwd); } catch { /* the process is ending anyway */ }
+  try { fs.rmSync(leakCwd, { recursive: true, force: true }); } catch { /* best effort */ }
+});
 function rootsOf(dir) { return JSON.parse(fs.readFileSync(path.join(dir, anchor.ROOTS_NAME), 'utf8')); }
 function anchored(env) {
   const dir = tmp();
