@@ -616,6 +616,10 @@ const visible = (page, sel) => page.evaluate((s) => {
         // kosmos#10715: the button under the address field touched it.
         const gap = await page.evaluate(() => document.getElementById('plus-si-register-go').getBoundingClientRect().top - document.getElementById('plus-si-name').getBoundingClientRect().bottom);
         chk(gap >= 10 && gap <= 24, `[${key}] #10715: Finish signing in has room under the address field`, String(gap));
+        // CONTROL: with the field hidden (checking addresses, connecting, the bought list) the row adds no space of its own.
+        const bare = await page.evaluate(() => { const f = document.getElementById('plus-si-name-field'); const was = f.hidden; f.hidden = true;
+          const m = getComputedStyle(document.getElementById('plus-si-register-go').closest('.frow')).marginTop; f.hidden = was; return m; });
+        chk(bare === '0px', `[${key}] #10715: and adds none while that field is hidden`, bare);
         await page.fill('#plus-si-name', '');
         await page.type('#plus-si-name', 'Sunny Otter');
         chk((await page.inputValue('#plus-si-name')) === 'sunny-otter', `[${key}] #3796 addenda 5 and 6: a name typed with capitals and a space is cleaned as typed`, await page.inputValue('#plus-si-name'));
