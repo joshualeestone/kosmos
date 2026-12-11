@@ -57194,6 +57194,7 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
     const out = await res.json().catch(() => null);
     if (!res.ok) { msg.textContent = (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'we could not save that picture'); return; }
     msg.textContent = 'Saved.';
+    YOU_PIC = true; YOU_PIC_V = '0';   // shown at once, never kept, if the HEAD below fails (review 3)
     await refreshYou();   // kosmos#10842: the new version comes from the board
   } catch {
     msg.textContent = 'we could not save that picture';
@@ -57210,6 +57211,7 @@ document.getElementById('you-remove').addEventListener('click', async () => {
     const res = await fetch('/api/you/avatar', { method: 'DELETE' });
     if (!res.ok) { msg.textContent = 'we could not remove it'; return; }
     msg.textContent = '';
+    YOU_PIC = false; YOU_PIC_V = '0';
     await refreshYou();
   } catch { msg.textContent = 'we could not remove it'; }
 });
