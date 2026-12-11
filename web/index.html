@@ -49740,7 +49740,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   GIF_PREVIEWS.set(key, st);
   // A phone keyboard going away (or coming) resizes the list and the picture's cap at its own pace: placed again then.
   if (window.visualViewport) {
-    const again = () => { if (!st.gone && (st.loaded || el.querySelector('.gif-preview-msg').textContent)) gifPreviewInView(el, box, st); };   // a picture, or words to act on
+    const again = () => { if (!st.gone) gifPreviewInView(el, box, st); };   // whatever it shows now: a picture, its words, or a search still going
     visualViewport.addEventListener('resize', again);
     st.offs.push(() => visualViewport.removeEventListener('resize', again));
   }
