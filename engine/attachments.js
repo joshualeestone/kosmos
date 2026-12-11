@@ -685,7 +685,13 @@ function wireNote(recs) {
       const orig = inPair.has(r.marks) ? byId.get(r.marks) : null;
       const own = r.file + ' (' + MARKED + '; ' + factsOf(r) + ')';
       if (orig && named.has(orig.id)) return ' [attached file: ' + own + '; another marked copy of the original named above' + notWhole(r) + captionNote(r) + ']';
-      if (orig) { named.add(orig.id); return ' [attached file: ' + own + '; the original, unmarked: ' + namedFile(orig) + asText(orig) + notWhole(orig) + captionNote(orig) + notWhole(r) + captionNote(r) + ']'; }
+      /* Each file's own words sit beside it, and say whose they are, so two captions in one bracket are never read as
+         both about the original (the copy's first, then the original's). */
+      if (orig) {
+        named.add(orig.id);
+        return ' [attached file: ' + own + notWhole(r) + captionNote(r, 'the marked copy') + '; the original, unmarked: ' +
+          namedFile(orig) + asText(orig) + notWhole(orig) + captionNote(orig, 'the original') + ']';
+      }
       const was = read(r.marks);   // the original was sent earlier, or not at all: named by its name when it is still here
       return ' [attached file: ' + own + (was ? '; it is a copy of ' + JSON.stringify(String(was.name)) + ', not attached here' : '') + notWhole(r) + captionNote(r) + ']';
     }
@@ -696,7 +702,7 @@ function wireNote(recs) {
    photos says which is which:
       [attached file: /…/IMG_2.jpg (image/jpeg, 4032x3024, 2.1 MB); the person's caption for this file: "the cracked hinge"]
    The words are the person's, cleaned by cleanCaption below before they get here. */
-function captionNote(r) { return r && typeof r.caption === 'string' && r.caption ? '; the person\'s caption for this file: "' + r.caption + '"' : ''; }
+function captionNote(r, whom = 'this file') { return r && typeof r.caption === 'string' && r.caption ? '; the person\'s caption for ' + whom + ': "' + r.caption + '"' : ''; }
 /* A caption as it is kept and typed: one line of at most MAX_CAPTION characters (code points). What cannot be seen
    becomes a space, so the note never says what the person did not see themselves write (review 1): every control,
    format, unassigned and private-use character and every lone half of a pair (Unicode's C classes, which hold the

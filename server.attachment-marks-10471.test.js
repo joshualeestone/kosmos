@@ -142,6 +142,22 @@ test('the note names the marked copy and the original in one bracket, the origin
     assert.ok(note.includes(doc.file), 'the other file is still named');
   }
 
+  // Review 9 (after the rebase onto #10470's captions): each caption sits beside its own file and says whose it is.
+  const cap = (r, c) => Object.assign({}, r, { caption: c });
+  const both = attachments.wireNote([cap(orig, 'the hinge'), cap(marked, 'the red circle')]);
+  assert.ok(both.includes("the person's marked copy") && both.indexOf('"the red circle"') < both.indexOf('the original, unmarked:'),
+    "the copy's caption comes before the original is named: " + both);
+  assert.ok(both.includes('caption for the marked copy: "the red circle"') && both.includes('caption for the original: "the hinge"'), both);
+  assert.ok(!both.includes('caption for this file'), 'in the pair, no caption is left as "this file": ' + both);
+  const onlyOrig = attachments.wireNote([cap(orig, 'the hinge'), marked]);
+  assert.ok(onlyOrig.includes('caption for the original: "the hinge"') && !onlyOrig.includes('caption for the marked copy'), onlyOrig);
+  const second = await upload(project.id, 'IMG_2 (marked 2).png', 'image/png', PNG, { 'x-attachment-marks': orig.id });
+  const two = attachments.wireNote([orig, marked, cap(second, 'the left edge')]);
+  assert.ok(/another marked copy of the original named above; the person's caption for this file: "the left edge"\]/.test(two), two);
+  const away = attachments.wireNote([cap(marked, 'the red circle')]);
+  assert.ok(/not attached here; the person's caption for this file: "the red circle"\]$/.test(away), away);
+  assert.ok(attachments.wireNote([cap(doc, 'my list')]).endsWith('; the person\'s caption for this file: "my list"]'), 'a plain file keeps the plain words');
+
   // Review 2: a copy whose photo is no longer kept on this computer is still named as a marked copy, without the clause.
   const lost = await upload(project.id, 'IMG_9.png', 'image/png', PNG);
   const lostCopy = await upload(project.id, 'IMG_9 (marked).png', 'image/png', PNG, { 'x-attachment-marks': lost.id });
