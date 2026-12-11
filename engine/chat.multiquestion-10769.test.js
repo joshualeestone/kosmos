@@ -107,7 +107,7 @@ test('#10769 a typed reply never closes a several-question form, answered or not
     const t = arm([TAB1, IDLE]);
     const r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
     assert.deepEqual([r.ok, t.keys()], [false, []]);
-    assert.match(r.because, /several questions/);
+    assert.match(r.because, /several questions.*needs your own words still needs its computer/);
   });
 });
 

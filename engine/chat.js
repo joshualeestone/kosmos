@@ -2472,13 +2472,13 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   if (!before) return { ok: false, because: 'we could not see its screen to close its question, so this was not sent; try again' };
   const shown = status.claudeQuestionMenu(before);
   if (!shown) return { ok: true, closed: false };
-  /* kosmos#10769 reviews 1 and 2: a typed reply never closes a form with several questions. Escape there would throw away
-     answers already given on its tabs (perhaps by somebody at the computer), and what Escape does on it is not measured
-     (it could step back a tab into another answerable screen). Its buttons answer it; nothing is pressed here. */
+  /* kosmos#10769 reviews 1 and 2: a typed reply never closes a form with several questions. Escape there would throw
+     away answers already given on its tabs (perhaps by somebody at the computer), and what Escape does on it is not
+     measured (it could step back a tab into another answerable screen). Its buttons answer it; nothing is pressed. */
   if (shown.many) {
     return { ok: false, because: shown.answered > 0
       ? 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent; finish it with the buttons on this page'
-      : 'it is asking several questions on one form, so this was not sent; answer them with the buttons on this page, one at a time (a question that needs your own words still needs its computer)' };
+      : 'it is asking several questions on one form, and a typed reply cannot answer them from here, so this was not sent: a question with buttons on this page is answered by its buttons, and one that needs your own words still needs its computer' };
   }
   // Review round 1: only the question the person saw; a menu that redrew into another one is not closed for them.
   if (expect && expect.question && expect.question !== shown.question) {
@@ -4259,8 +4259,8 @@ function optionsIn(questionText) {
      path answers (a wrapped label is one whole option here, where the line rule below would refuse the menu). */
   { const pp = status.claudePermissionPrompt(whole); if (pp) return pp.options.map((o) => ({ n: o.n, label: o.label, ...(o.lasting ? { lasting: true } : {}), ...(o.asksAgain ? { asksAgain: true } : {}) })); }   // #6172: lasting ones too; #10034
   /* kosmos#10763: any other form of Claude Code's question menu (checkboxes; a step of several the reader above did not
-     offer, kosmos#10769) is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line rule below offers no
-     button that could only be refused. */
+     offer, kosmos#10769) is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line
+     rule below offers no button that could only be refused. */
   if (status.claudeQuestionMenuUp(whole)) return null;
   // The same for a permission prompt its own reader (above) refused, such as one with an option being amended.
   if (status.claudePermissionPromptKind(whole) === 'wording') return null;
