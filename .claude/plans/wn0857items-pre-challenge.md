@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: wn0857items
-diff_hash: bec9e982bfd77570327e660e45cd6aa456dd8e9477442f2878a88bbc4f4c1336
+diff_hash: 9eaaae5bac409cb594b99f0d124aba6656e5243c0f7d2b172535e7aef341a03b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T08:22:42Z
+timestamp: 2026-12-11T08:48:28Z
 iterations: 1
 converged: true
 ---
@@ -61,3 +61,11 @@ Reviewer checks that came back clean (STRENGTHs):
 - Built file byte-identical to the tool's output (iteration 1)
 - Every claim traced to merged code (iteration 1)
 - Plan names its weakest premise (iteration 1)
+
+### Restamp after rebase (2026-12-11T08:48:28Z)
+Baron's #10762 merged (main 81fe1c6d73). The branch was rebased onto it, dropping his 79e910a106; the
+rebase applied with no conflicts. `node tools/whats-new-pool.js build 0.8.57` rebuilt web/whats-new.json
+with no change to the committed file, and `whats-new-check.js 0.8.57` passes (mac 4, windows 3). The
+branch's own change (pool, built file, plan; index and hunk lines stripped) is byte-identical to the
+reviewed one (cmp; control: one appended line differs). Validation re-ran and passed on the new diff;
+diff_hash above is over origin/main...HEAD.
