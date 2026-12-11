@@ -243,9 +243,13 @@ function setupBriefSection(s, inProject, file, fileThere, mod) {
  *  trimmed heading; the catalogue's builder refuses a heading with spaces around it, so the keys match. */
 function lookFor(looks, group) {
   if (!looks || typeof looks !== 'object' || typeof group !== 'string') return null;
-  const l = Object.prototype.hasOwnProperty.call(looks, group) ? looks[group] : null;
+  return lookOf(Object.prototype.hasOwnProperty.call(looks, group) ? looks[group] : null);
+}
+/** A look as { icon, colour } when both are shaped like names, else null. kosmos#9738: a module carries its own (its
+ *  module.json `look`), checked by the same rule as a team heading's, so a module tile is not the plain square. */
+function lookOf(l) {
   const name = (v) => typeof v === 'string' && LOOK_NAME.test(v);   // test() would read undefined as the word "undefined"
-  return l && typeof l === 'object' && name(l.icon) && name(l.colour) ? { icon: l.icon, colour: l.colour } : null;
+  return l && typeof l === 'object' && !Array.isArray(l) && name(l.icon) && name(l.colour) ? { icon: l.icon, colour: l.colour } : null;
 }
 
 /** A team's workflow as { promise, featured, setup: [{ key, ask, help?, choices?, asked?, optional?, default? }] }, or
@@ -287,7 +291,7 @@ function moduleAsTeam(key, c) {
   const roles = require('./roles');
   const role = typeof m.agent.role === 'string' && roles.byKey(m.agent.role) ? m.agent.role : MODULE_ROLE;
   return { key: m.key, label: m.label, blurb: m.blurb, purpose: m.purpose, kind: 'module', rank: m.rank, project: m.project,
-    workflow: m.workflow, module: true,
+    workflow: m.workflow, module: true, ...(m.look !== undefined ? { look: m.look } : {}),
     members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
 }
 
@@ -324,7 +328,9 @@ function list(cat, opts) {
     const t = moduleAsTeam(raw.key, c);
     if (!t) continue;
     const wf = workflowOf(t);
+    const look = lookOf(t.look);   // kosmos#9738: the module's own look; none (or malformed) keeps the plain square
     teams.push({ key: t.key, label: t.label, blurb: t.blurb, kind: 'module', rank: t.rank, count: 1, module: true,
+      ...(look ? { look } : {}),
       ...(wf ? { workflow: { promise: wf.promise, featured: false, questions: wf.setup.length } } : {}),
       ...(plusteam.requires(t) ? { plus: true } : {}) });
   }
