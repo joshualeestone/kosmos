@@ -10,16 +10,19 @@ until somebody reached its computer. Measured on 2.1.337, 2.1.341 and 2.1.345 (t
   "Ask  <name>  <name>  Submit" (a tick after each answered name) and its footer may carry "←/→ to switch". Each question
   tab is read by the one-question rules (choices 1..n, one highlighted, the free row last). The Submit tab is read only
   when it is exactly the answers ("Name:  value" rows) over "1. Submit answers" / "2. Cancel" with Submit highlighted.
-  Each answer row must name its tab, in order. Cancel is not offered as a button (it throws every answer away).
+  Each answer row must name its tab, in order, and hold no ";" (the identity joins the rows with "; ", so an answer
+  holding it could make two sets of answers read alike). Cancel is not offered as a button (it throws every answer away).
   The open tab is drawn in colour only, so its name is not read; the question's identity carries the header row, so a
   tab before and after a tick are never one question to the press that checks it. Any two tabs with the same words
-  and choices, answered or not, do read alike, so a press for one could land on the other (a known limit, pinned by
-  a test): nothing is final before the Submit tab, which lists
+  and choices, answered or not, do read alike, so a press for one could land on the other (a known limit; a test
+  pins that the identity is the header row, not which tab is open): nothing is final before the Submit tab, which lists
   every answer under its tab's name.
 - A cut several-question form is grown like the one-question form (claudeAskCut no longer refuses its header).
 - `engine/chat.js`: a typed reply never closes a several-question form (closeQuestionMenu refuses and presses nothing):
-  Escape would throw away answers already given, and what it does on this form is not measured. After Escape on the
-  one-question form, any form of the menu still up refuses, not only one with buttons.
+  Escape would throw away answers already given, and what it does on this form is not measured. A form of the menu the
+  reader cannot answer (a highlighted free row, a cut, an unknown step) also refuses a typed reply before any key,
+  rather than reading as nothing to close. After Escape on the one-question form, any form of the menu still up
+  refuses, not only one with buttons. No refusal sentence offers typing a number on this form.
 - `server.js`: on a several-question form only a press of a page button answers (it carries `asked`, the screen it was
   drawn for). A typed digit is not pressed: the screen moves on after each answer, so a "1" typed while the page showed
   the last question could submit the whole form.
@@ -33,7 +36,8 @@ until somebody reached its computer. Measured on 2.1.337, 2.1.341 and 2.1.345 (t
 
 ## Checked
 - New engine/chat.multiquestion-10769.test.js (captures plus a second tab built from the first) and
-  server.multiquestion-10769.test.js (a typed digit is not pressed; a page press of Submit is); the #10763 tests that
+  server.multiquestion-10769.test.js (a typed digit is not pressed; a page press of Submit is; a stale press of Submit
+  after the answers changed is not); the #10763 tests that
   pinned "no buttons on several questions" updated; every test file naming the reader, the press or the close run.
 
 ## Weakest premise
