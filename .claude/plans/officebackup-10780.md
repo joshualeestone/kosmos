@@ -48,6 +48,11 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
   ODF links and DrawingML fields. The generated labels are blanked only in their own parts (bookmark names in word/,
   the app name in docProps/app.xml, the generator in meta.xml). Real-file counts unchanged. Parts named .html, .js and
   the like inside a package are checked as binary (printable runs), as the backup checks a binary file.
+- Review 5: each part name goes through backupscan's name rules (less the compressed-name rule), so a part named
+  .pgpass, id_ed25519 or .env is refused as that file would be. Header fields that carry no content must hold what
+  zip tools write (versions, attributes), and a local header must repeat its record's version, time and date. Scanning
+  those bytes as one binary was tried and refused a real file (times read as a token), so it is validation instead.
+  Residual: a DOS time and date (4 bytes a part) is free; only a crafted file could carry text there.
 
 ## 2. Everything still left out is named, with its reason in plain words
 - Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown

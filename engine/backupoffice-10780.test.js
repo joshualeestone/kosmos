@@ -65,7 +65,7 @@ const pptx = (text) => zip([TYPES, { name: 'ppt/slides/slide1.xml', data: `<p:sl
 const odt = (text, mimetype = 'application/vnd.oasis.opendocument.text') => zip([{ name: 'mimetype', data: mimetype, method: 0 },
   { name: 'content.xml', data: `<office:document-content><office:body><office:text><text:p>${text}</text:p></office:text></office:body></office:document-content>` },
   { name: 'META-INF/manifest.xml', data: '<manifest:manifest/>' }]);
-const scan = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')), bs.compressed);
+const scan = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')), bs.compressed, bs.pathDecision);
 const taken = (r, buf) => { assert.equal(r.action, 'store', JSON.stringify(r)); if (buf) assert.ok(r.data.equals(buf), 'taken byte for byte'); };
 const refused = (r, why) => { assert.equal(r.action, 'skip', JSON.stringify(r)); if (why) assert.equal(r.why, why); };
 
@@ -311,4 +311,26 @@ test('#10780 review 4: a label is blanked only in its own part: the app name in 
   refused(bs.scanFile('a/report.docx', docx(docXml('Contents'), [{ name: 'docProps/custom.xml', data: app }])), bo.WHY.secret);
   const bm = `<w:bookmarkStart w:id="0" w:name="${id}"/>`;
   refused(bs.scanFile('a/deck.pptx', zip([TYPES, { name: 'ppt/slides/slide1.xml', data: '<p:sld>' + bm + '</p:sld>' }])), bo.WHY.secret);
+});
+
+test('#10780 review 5: a part named like a credential file is refused by name, as that file would be (CONTROL: ordinary part names are taken)', () => {
+  for (const name of ['word/.pgpass', 'word/.netrc', 'word/id_ed25519', 'word/.env', 'word/.npmrc']) {
+    refused(bs.scanFile('a/report.docx', docx(docXml('cover'), [{ name, data: 'localhost:5432:db:josh:s3cr3tpw' }])), bo.WHY.secret);
+  }
+  const ok = docx(docXml('cover'), [{ name: 'word/settings.xml', data: '<w:settings/>' }, { name: 'docProps/core.xml', data: '<cp:coreProperties/>' }]);
+  taken(bs.scanFile('a/report.docx', ok), ok);
+});
+
+/* The central record of the first part: after the locals, at the end record's directory offset. */
+const firstCentral = (buf) => buf.readUInt32LE(buf.length - 22 + 16);
+
+test('#10780 review 5: header fields that carry no content must hold what zip tools write, and a local header must repeat its directory record (CONTROL: a Unix file mode is taken)', () => {
+  const base = () => docx(docXml('cover'));
+  const patched = (fn) => { const b = base(); fn(b, firstCentral(b)); return b; };
+  refused(scan('docx', patched((b, c) => b.write('sk-a', c + 38, 'latin1'))), bo.WHY.damaged);   // text in the attributes
+  refused(scan('docx', patched((b, c) => b.writeUInt16LE(0x7a7a, c + 4))), bo.WHY.damaged);        // a version no tool writes
+  refused(scan('docx', patched((b, c) => b.writeUInt16LE(3, c + 6))), bo.WHY.damaged);   // local says 20, record says 3
+  refused(scan('docx', patched((b) => b.writeUInt32LE(0x5a5a5a5a, 10))), bo.WHY.damaged);          // the local time differs
+  const mode = patched((b, c) => b.writeUInt32LE((0o100644 << 16) >>> 0, c + 38));
+  taken(scan('docx', mode), mode);
 });
