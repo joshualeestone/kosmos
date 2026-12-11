@@ -97,11 +97,11 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   const fn = (name) => { const i = html.indexOf('async function ' + name + '('); assert.ok(i >= 0, name + ' is gone'); return html.slice(i, html.indexOf('\n}\n', i)); };
   const ry = fn('refreshYou');
   assert.match(ry, /r\.headers\.get\('x-picture-version'\)/, 'refreshYou does not read the version from the HEAD');
-  assert.match(html, /return '\/api\/you\/avatar\?v=' \+ encodeURIComponent\(YOU_PIC_V\);\n\}/, 'the picture address (before the kept copy is in hand) does not carry the board version');
+  assert.match(html, /return '\/api\/you\/avatar\?v=' \+ encodeURIComponent\(YOU_PIC_V === '0' \? '0\.' \+ YOU_PIC_SAVES : YOU_PIC_V\);\n\}/, 'the picture address (before the kept copy is in hand) does not carry the board version, or a save is not a new address without one');
   assert.ok(!/YOU_PIC_V \+= 1/.test(html), 'the page still counts its own version (0, 1, 2 on every page load), which a kept answer would serve stale on another window');
   assert.match(html, /setInterval\(\(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}, 60000\)/, 'another window does not learn a changed picture');
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
-  assert.match(ry, /const changed = !\(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\);/, 'a failed ask counts as a change');
+  assert.match(ry, /const changed = !\(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\);/, 'a failed ask must count as no change');
   assert.match(ry, /if \(!onlyIfChanged \|\| changed \|\| refreshYou\.mustPaint\) \{ refreshYou\.mustPaint = false; paintYou\(\); \}/, 'a check with no change (or a failed one) redraws anyway');
   assert.ok(ry.indexOf('await fetch') >= 0 && ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
 });
@@ -222,6 +222,16 @@ test('kosmos#10842 review 5: a check answered after a newer one (sent before a r
   held[held.length - 1]({ status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' } });
   await alone;
   assert.equal(vm.runInContext('YOU_PIC', q.ctx), true);
+});
+
+test('kosmos#10842 review 7: with no version from the board, each save is still a new address', async () => {
+  const p = youPicPage((method) => ({ status: 200, ok: true, headers: { get: () => null }, blob: async () => ({}) }));
+  await p.ctx.refreshYou();
+  const before = p.ctx.youPicUrl();
+  vm.runInContext('YOU_PIC_SAVES += 1;', p.ctx);   // what the save handler does
+  assert.notEqual(p.ctx.youPicUrl(), before, 'a save without a board version kept the same picture address');
+  assert.match(p.ctx.youPicUrl(), /^\/api\/you\/avatar\?v=0\.1$/);
+  assert.equal(p.made.length, 0, 'a picture with no version was kept as a copy');
 });
 
 test('kosmos#10842 review 1: two pictures of the same size saved at once are two versions; an empty or unreadable picture is no picture on HEAD as on GET', async () => {
