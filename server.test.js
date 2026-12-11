@@ -7235,6 +7235,14 @@ test('the tab icons are served as images, and a wrong icon path cannot fall thro
     assert.ok(res.body.length > 200, 'a real image, not an empty file');
     assert.ok(!/^<!doctype/i.test(String(res.body).slice(0, 20)), 'the page leaked through as an icon');
   }
+  // kosmos#10681: Apple's App Store badge for What's New, the two named SVGs only.
+  for (const f of ['app-store-black.svg', 'app-store-white.svg']) {
+    const res = await req('/icons/' + f);
+    assert.equal(res.status, 200, f);
+    assert.equal(res.type, 'image/svg+xml', f);
+    assert.match(String(res.body).slice(0, 400), /<svg[\s>]/, f + ' is not the SVG');
+  }
+  assert.equal((await req('/icons/app-store-red.svg')).status, 404, 'a third badge name fell through');
   const miss = await req('/icons/kosmos-64.png');
   assert.equal(miss.status, 404);
   assert.match(JSON.parse(miss.body).error, /no such icon/);

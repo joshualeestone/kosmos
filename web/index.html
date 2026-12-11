@@ -1605,7 +1605,9 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
   :root:not([data-theme="light"]) .wn-badge .on-dark { display: inline; }
 }
 /* A narrow window: the badge takes its own row, under the words (52px = the icon and its gap). */
-@media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-badge { flex: 0 0 calc(100% - 52px); margin-left: 52px; } }
+/* The words take the row beside the icon, so the badge wraps under them; the link stays the size of its artwork, so the
+   empty row beside it is not a link and the focus ring hugs the badge. */
+@media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - 52px); } .wn-tile.wide .wn-badge { margin-left: 52px; } }
 /* ⚠️ THE `.dbox` HALVES ARE NOT DECORATION, and the button they save is the one
    Josh named. `#d-send` (Send, on an agent) is a `.btn.uprime` INSIDE a `.dbox`,
    and the dialog skin above sets both a transparent fill (`.dbox .btn`, 0-2-0)
@@ -12404,6 +12406,9 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 @media (prefers-contrast: more) {
 :root[data-theme="dark"] { --label-2: rgba(255,255,255,0.87); --separator: rgba(255,255,255,0.45); }
 }
+
+:root[data-theme="dark"] .wn-badge .on-light { display: none; }
+:root[data-theme="dark"] .wn-badge .on-dark { display: inline; }
 
 @media (max-width: 56rem) {
 :root[data-theme="dark"] .apphead .tab.on { background: rgba(245,245,244,.08); }
