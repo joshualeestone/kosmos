@@ -137,6 +137,13 @@ test('#10783: an @word in its instructions is a warning only when it names a fil
   assert.match((await runs('Read @a@b.md'))[0], /load "a@b\.md/);
   assert.match((await runs('Read @notes.md#part'))[0], /load "notes\.md/);
   assert.match((await runs(Array.from({ length: 5000 }, (_, i) => '@w' + i).join(' ')))[0], /may load other files/, 'more than it looks up is a warning, never none');
+  // A provider ends a name at a space, not at a non-breaking one; and a name outside is said whatever its letters.
+  assert.match((await runs('Read @a\u00a0b.md'))[0], /may load other files/);
+  assert.match((await runs('Read @../_'))[0], /load "\.\.\/_"/);
+  // An embedded picture: one unbroken run, as long as a file that is read can be.
+  const t0 = Date.now();
+  assert.match((await runs('@x ' + 'a'.repeat(250 * 1024)))[0], /^\.claude/);
+  assert.ok(Date.now() - t0 < 2000, 'the board waited ' + (Date.now() - t0) + ' ms on one file');
   fs.rmSync(path.join(dir, 'CLAUDE.md'));
   assert.match((await ra.list(restored({ agents: [row('ada', { dir, runs: ['CLAUDE.md imports'] })] }).deps)).agents[0].runs[0], /may load other files/);
 });
@@ -149,13 +156,26 @@ test('#10783: what came is compared again after the sign-in check, by the listin
   assert.notEqual(ra.sign({ runs: ['x'], raw: ['a'] }, []), ra.sign({ runs: ['x'], raw: ['b'] }, []), 'a change the words do not show counts too');
 });
 
-test('#10783: an agent whose start failed is still on the list; one with a record is not', () => {
-  const store = require('./store');
-  assert.equal(ra.known('bea'), false);
-  store.writeProfile('bea', { dir: '/x/bea', displayName: 'Bea', connectedAs: 'bea' });
+test('#10783: an agent whose start failed is still on the list, through the real connect; one with a record is not', async () => {
+  const store = require('./store'), create = require('./create');
+  require('./status').setPaneSource(() => '');
+  const dir = path.join(ROOT, 'workers', 'bea');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'You are Bea, a writer.\n');
+  const r = restored({ agents: [row('bea', { dir })] });
+  const { connect, known, workerDir, ...deps } = r.deps;
+  const real = create.installJob;
+  create.installJob = () => ({ ok: false, because: 'we could not find Claude' });
+  try {
+    const shown = (await ra.list(deps)).agents[0];
+    const out = await ra.start('bea', { accepted: shown.sign }, deps);
+    assert.deepEqual([out.ok, out.because], [false, 'we could not find Claude']);
+  } finally { create.installJob = real; }
+  assert.ok(Object.keys(store.readProfile('bea') || {}).length, 'the put-back leaves a record, or this test says nothing');
+  assert.deepEqual((await ra.list(deps)).agents.map((a) => a.key), ['bea']);
+  store.writeProfile('bea', { dir, displayName: 'Bea', connectedAs: 'bea' });
   assert.equal(ra.known('bea'), true);
-  store.writeProfile('bea', { dir: null, displayName: null, provider: null, connectedAs: null });   // discover.connect's put-back
-  assert.equal(ra.known('bea'), false);
+  assert.deepEqual((await ra.list(deps)).agents, []);
 });
 
 test('#10783: another job that starts it is said with words for this window, and only a second press goes on', async () => {
@@ -174,6 +194,8 @@ test('#10783: once a list came back empty, a page load asks for no other; a name
   const r = restored({ agents: [row('ada', { runs: ['.x imports'] })] });
   assert.deepEqual((await ra.list(r.deps)).agents[0].runs, ['.x imports'], 'only a real instructions file has its line looked up');
   assert.equal(ra.waiting(r.deps), true);
+  await ra.list({ ...r.deps, known: () => 'unsure' });
+  assert.equal(ra.waiting(r.deps), true, 'a record that could not be read is asked again');
   await ra.list({ ...r.deps, known: () => true });
   assert.equal(ra.waiting(r.deps), false);
 });

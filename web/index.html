@@ -46530,7 +46530,8 @@ let RA_OPEN = null;   // the row the dialog is about
 let RA_BUSY = false;
 function restoredHtml() {
   if (!RA || RA.restored !== true) return '';
-  const rows = Array.isArray(RA.agents) ? RA.agents : [];
+  /* One already on the board was started in another window, or by a press whose answer was lost. */
+  const rows = (Array.isArray(RA.agents) ? RA.agents : []).filter((a) => !a.key || !(LAST || []).some((x) => x && x.sessionName === a.key));
   if (!RA.loading && !RA.because && !rows.length) return '';   // all started: the board's own cards say the rest
   const head = '<section class="ra-wrap" aria-label="Restored agents"><h2 class="ra-title">Restored agents</h2>';
   if (RA.loading && !rows.length) return head + '<p class="ra-say">Looking through what came back. This can take up to a minute.</p></section>';
@@ -46584,7 +46585,7 @@ function raModal() {
   m = document.getElementById('ra-modal');
   document.getElementById('ra-cancel').addEventListener('click', raClose);
   document.getElementById('ra-go').addEventListener('click', raStart);
-  document.getElementById('ra-on').addEventListener('change', () => { if (RA_OPEN) raOn(RA_OPEN); });
+  document.getElementById('ra-on').addEventListener('change', () => { if (RA_OPEN) { raOn(RA_OPEN); if (RA_ANYWAY) raGo('Start'); } });
   m.addEventListener('click', (e) => { if (e.target === m) raClose(); });
   return m;
 }
@@ -46595,13 +46596,13 @@ function raRunLines(a) {
   const shared = (RA && RA.shared) || [];
   for (const s of shared) for (const r of s.runs || []) all.push([s.label + ': ', r]);
   const bare = shared.filter((s) => !(s.runs && s.runs.length)).map((s) => s.label);
-  const isBrief = (l) => /\.md$/i.test(l) && /^(claude|agents|gemini)\b/i.test(l);   // an agent below it follows these
+  const isBrief = (l) => /^(claude|agents|gemini)\b.*\.md$/i.test(l.normalize('NFKC'));   // an agent below it follows these; a look-alike letter is the same name to the disk
   for (const l of bare.filter(isBrief)) all.push(['', l + ': instructions every agent here may follow']);
   const loose = bare.filter((l) => !isBrief(l));   // the rest in one line, so it never buries the others
   const isQuiet = ([, r]) => /^\.git\/config(\.worktree)? sets core\.(ignorecase|precomposeunicode)$/i.test(r);
   const quiet = all.filter(isQuiet).length;
   return all.filter((x) => !isQuiet(x)).map(([l, r]) => l + r).concat(quiet ? ['Git settings for how this disk spells file names (' + quiet + ')'] : [])
-    .concat(loose.length ? ['Files every agent here can read (' + loose.length + '): ' + loose.slice(0, 3).join(', ') + (loose.length > 3 ? ' and more' : '')] : []);
+    .concat(loose.length ? ['Files every agent here can read (' + loose.length + '): ' + loose.slice(0, 3).join(', ') + (loose.length > 3 ? ' and ' + (loose.length - 3) + ' more' : '')] : []);
 }
 function raProvider(a) {
   return a.providers.length > 1 ? a.providers.find((p) => p.id === document.getElementById('ra-on').value) || null : a.providers[0];
@@ -46676,14 +46677,16 @@ async function raStart() {
     return;
   }
   const why = asSentence((out && (out.because || out.error)) || 'Kosmos did not answer, so it may not have started. Look at the list before you try again');
-  if (RA_OPEN !== a) { msgToast(a.label + ' was not started. ' + why); return; }
+  if (!out) raLoad(0, true);   // it may have started after all
+  if (RA_OPEN !== a) { msgToast(a.label + (out ? ' was not started. ' : ': ') + why); return; }
   say.textContent = why;
   if (out && out.otherJob) { raGo('Start anyway'); RA_ANYWAY = true; }
   if (out && out.changed) {   // what was shown is not what is there: show what is, and ask again
     await raLoad();
     if (RA_OPEN !== a) return;
     const now = RA && (RA.agents || []).find((x) => x.key === a.key);
-    if (now) { RA_OPEN = now; raFill(now); } else { raGo('Start', true); document.getElementById('ra-cancel').focus(); }
+    if (now) { RA_OPEN = now; raFill(now); } else raGo('Start', true);
+    document.getElementById('ra-cancel').focus();   // the new lines are read before a press counts
   }
 }
 /* Tab stays among the window's own controls, as the What's new window keeps it. */
