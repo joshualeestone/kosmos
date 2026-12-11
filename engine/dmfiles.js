@@ -65,16 +65,11 @@ const FOLDER = 'Files';
    agent (a tmux session Kosmos found, launched by its own script) receives this block too and has none, so the
    sentence says who can (review r7 finding 3). */
 const ATTACH_PARAGRAPH = [
-  'If Kosmos started you (an agent Kosmos started has its own agent token), you',
-  'can hand them the file itself by attaching it to your reply:',
-  '`kosmos reply --file <path> "what it is"`. It arrives in your conversation',
-  'with them as a file they can download, wherever they read it.',
+  'If Kosmos started you (it gave you an agent token), attach the file itself:',
+  '`kosmos reply --file <path> "what it is"`; they download it wherever they read.',
+  'For several files in one message, give --file once for each, up to 10.',
   'Only a file directly in your Files folder, or inside the folder of a project',
-  'you are on, can be attached, up to 100 MB. For a bigger file, or when Kosmos',
-  'refuses it, tell them where you saved it.',
-  'To hand them several files at once (two pictures for one question, say),',
-  'give --file once for each, up to 10, and they arrive in one message:',
-  '`kosmos reply --file <first> --file <second> "what they are"`.',
+  'you are on, can be attached, up to 100 MB. If it is bigger or refused, say where it is.',
   ...(process.platform === 'win32' ? [
     'Give the file\'s full path, not one starting with ~: PowerShell does not',
     'turn ~ into your home folder.',
