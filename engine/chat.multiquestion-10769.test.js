@@ -181,6 +181,8 @@ test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highli
     REVIEW.replace(/\n {2}Opening day: {2}Saturday\n/, '\n'),
     // Review 2: an answer row that names no tab, or a tick an agent wrote into a tab's name.
     REVIEW.replace('Opening day:  Saturday', 'Closing day:  Saturday'),
+    // Review 7: an answer holding the separator could make two sets of answers read alike.
+    REVIEW.replace('Sign colour:  Red', 'Sign colour:  Red; Opening day: Friday'),
     REVIEW.replace('Ask  Sign colour ✔   Opening day ✔   Submit', 'Ask  Sign ✔ colour ✔   Opening day   Submit'),
   ];
   for (const v of variants) {

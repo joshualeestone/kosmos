@@ -3263,6 +3263,9 @@ function claudeAskManyStep(lines, at, foot) {
   /* Review 2: and each answer row names its tab, in order, so a "✔" an agent wrote into a tab's name cannot stand in
      for an answered tab. */
   if (rows.some((r, k) => r.slice(0, r.indexOf(': ')) !== questionTabs[k])) return null;
+  /* Review 7: the identity joins the rows with "; ", so an answer that itself holds "; " could make two different sets of
+     answers read alike. Such a Submit tab is not offered. */
+  if (rows.some((r) => r.slice(r.indexOf(': ') + 2).includes(';'))) return null;
   /* Review 2: "Cancel" throws every answer away, so it is not offered from a page; it stays a choice at the computer.
      `count` is still 2: a press of 2 names no offered option and is refused before any key. */
   return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: [opts[0]], count: 2, many: true, answered: ticked };

@@ -62,6 +62,7 @@ async function withForm(screen, fn) {
   chat.setPauser(() => {});
   calls.keys = () => calls.filter((a) => a[0] === 'send-keys').map((a) => a[a.length - 1]);
   calls.pasted = () => calls.filter((a) => a[0] === 'set-buffer').map((a) => a[a.length - 1]).join('');
+  calls.setScreen = (s) => { now = s; };
   try { return await fn(calls); } finally { chat.resetForTests(); board.restore(); }
 }
 
@@ -85,5 +86,29 @@ test('#10769 review 3: a press of Submit answers from the page goes out as its d
     const r = await post({ text: '1', chose: back.options[0].label, asked: back.asked });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual(calls.keys(), ['1']);
+  });
+});
+
+test('#10769 review 7: a stale press of Submit answers is refused before any key (the answers changed on the screen)', async () => {
+  const changed = REVIEW.replace('Opening day:  Saturday', 'Opening day:  Friday').replace('Saturday', 'Friday');
+  assert.notEqual(changed, REVIEW);
+  assert.ok(status.claudeQuestionMenu(changed), 'the control: the changed Submit step is still offered');
+  await withForm(REVIEW, async (calls) => {
+    const back = await getThread();
+    assert.ok(back.asked);
+    calls.setScreen(changed);
+    const r = await post({ text: '1', chose: back.options[0].label, asked: back.asked });
+    assert.notEqual(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(calls.keys(), [], 'Submit answers was pressed for answers the page never showed');
+  });
+});
+
+test('#10769 review 7: a press whose words fail their check is not told it can type its number', async () => {
+  await withForm(REVIEW, async (calls) => {
+    const back = await getThread();
+    const r = await post({ text: '1', asked: back.asked });
+    assert.notEqual(r.status, 200);
+    assert.doesNotMatch(JSON.stringify(r.json), /typing its number/);
+    assert.deepEqual(calls.keys(), []);
   });
 });
