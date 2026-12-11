@@ -37,11 +37,14 @@ function pre(env) {
   let derived = null;
   try {
     const bare = Object.assign({}, src);
+    w.canonWorldNames(bare);   // review 2: another spelling of the same names (a Windows env copy)
     for (const k of w.WORLD_ROOT_ENV_VARS) delete bare[k];
     w.applyAgentWorldEnv(bare);
     if (bare.KOSMOS_PRE_WORLD_ROOTS !== undefined) derived = bare;
   } catch { derived = null; }
-  if (derived && w.WORLD_ROOT_ENV_VARS.every((k) => samePath(derived[k], src[k]))) {
+  const canon = Object.assign({}, src);
+  try { w.canonWorldNames(canon); } catch { /* compared as spelled */ }
+  if (derived && w.WORLD_ROOT_ENV_VARS.every((k) => samePath(derived[k], canon[k]))) {
     for (const k of w.WORLD_ROOT_ENV_VARS) delete out[k];
   }
   return out;
@@ -90,15 +93,15 @@ function reachesRealHome(target, o) {
   if (!e.AGENT_WORKFORCE_DATA) return false;
   let own = null;
   try { own = os.userInfo().homedir || null; } catch { own = null; }
-  if (!own) return true;   // a home that could not be read: fail closed
+  if (!own) { try { own = os.homedir() || null; } catch { own = null; } }   // review 2: a service account's userInfo can throw
   const stand = opts.realHome !== undefined ? opts.realHome : homeForTests;
-  if (stand === null) return true;
-  const homes = [own].concat(stand !== undefined ? [stand] : []);
+  const homes = [own, stand].filter(Boolean);
   /* A folder that holds a home (the home itself, or C:\Users) is never "the board's own" or "temp": a tester who sets
      AGENT_WORKFORCE_HOME, TEMP or TMPDIR to the real home must not switch the rule off (review 1). */
   const holdsAHome = (root) => homes.some((h) => inside(h, root));
   const ownRoot = OWN_ROOT_KEYS.some((k) => e[k] && !holdsAHome(e[k]) && inside(target, e[k]));
   if (ownRoot) return false;
+  if (!own || stand === null) return true;   // no home to compare with: fail closed, but only outside the board's own folders
   const exempt = (temp) => Boolean(temp) && !holdsAHome(temp) && inside(target, temp);
   if (stand !== undefined) {
     const temp = opts.temp !== undefined ? opts.temp : tempForTests !== undefined ? tempForTests : os.tmpdir();
