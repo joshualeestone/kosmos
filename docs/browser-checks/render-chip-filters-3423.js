@@ -1,4 +1,4 @@
-// Browser-check-surface: st-attn-tile data-attn BOARD_FILTERS
+// Browser-check-surface: st-attn-tile data-attn BOARD_FILTERS board-issue-why
 'use strict';
 /**
  * #6180 (Josh, 2026-10-14): the "No project" chip and filter are GONE ("people dont have to assign an agent to a
@@ -31,6 +31,9 @@
  *   4. the CSS actually hides non-matching grid cards while a filter is on, and the
  *      exit restores them.
  *   5. clicking the Issue tile toggles the filter (aria-pressed + body class).
+ *   6. kosmos#10747: while the Issue filter is on (and only then) one block above the agents says why each is listed,
+ *      in the grid, the list and the org chart, at desktop and phone widths; a name opens that agent; a poll keeps the
+ *      keyboard focus on a name; no tile carries the sentence.
  *
  *   HEADED=0 node docs/browser-checks/render-chip-filters-3423.js
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-chip-filters-3423.js
@@ -276,6 +279,50 @@ function chk(ok, label, extra) {
       return { on, off };
     });
     chk(clickToggle.on && clickToggle.off, 'clicking the Issue tile toggles the filter on then off', JSON.stringify(clickToggle));
+
+    // 6. kosmos#10747: the block that says why.
+    const WHY = 'Waiting for you';
+    const block = () => page.evaluate((why) => {
+      const b = document.getElementById('board-issue-why'), r = b.getBoundingClientRect();
+      const shown = !b.hidden && r.height > 0;
+      const tile = document.querySelector('#grid .acard[data-agent="nyx"]');
+      const first = [...document.querySelectorAll('#grid .acard, #alist .lrow, #orgview .onode')].filter((e) => e.getClientRects().length)
+        .map((e) => e.getBoundingClientRect().top);
+      return { shown, text: shown ? b.innerText : '', names: [...b.querySelectorAll('[data-biw]')].map((x) => x.dataset.biw),
+        onTile: !!tile && [...tile.querySelectorAll(':not(.vh)')].some((e) => !e.closest('.vh') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.includes(why))),
+        above: shown && first.length > 0 && r.bottom <= Math.min(...first) + 1,
+        fits: r.left >= 0 && r.right <= document.documentElement.clientWidth + 1 && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 };
+    }, WHY);
+    const before = await block();
+    chk(!before.shown, '6a: with the filter off the block takes no room', JSON.stringify(before));
+    for (const layout of ['grid', 'list', 'org']) {
+      await page.click('.viewtoggle[data-scope="agents"] .vt[data-layout="' + layout + '"]');
+      await page.click('#st-attn-tile');
+      const on = await block();
+      chk(on.shown && on.names.join() === 'nyx' && on.text.includes('Nyx') && on.text.includes(WHY) && on.above && on.fits && !on.onTile,
+        '6b: ' + layout + ': the Issue filter says why, above the agents, and not on a tile', JSON.stringify(on));
+      await page.evaluate(() => setBoardFilter('msgs'));
+      chk(!(await block()).shown, '6c: ' + layout + ': the Messages filter does not show it');
+      await page.evaluate(() => setBoardFilter(null));
+    }
+    await page.click('.viewtoggle[data-scope="agents"] .vt[data-layout="grid"]');
+    await page.evaluate(() => setBoardFilter('attn'));
+    const kept = await page.evaluate(() => {
+      document.querySelector('[data-biw="nyx"]').focus();
+      LAST = LAST.map((a) => (a.sessionName === 'bea' ? { ...a, deliveryStall: { since: 1 } } : a));
+      paintBoardIssueWhy();
+      return { at: document.activeElement && document.activeElement.dataset.biw, names: [...document.querySelectorAll('[data-biw]')].map((b) => b.dataset.biw) };
+    });
+    chk(kept.at === 'nyx' && kept.names.sort().join() === 'bea,nyx', '6d: a repaint that adds an agent keeps the focus on the name', JSON.stringify(kept));
+    await page.screenshot({ path: path.join(OUT, 'issue-why-desktop.png') }).catch(() => {});
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone = await block();
+    chk(phone.shown && phone.above && phone.fits, '6e: at phone width it is above the agents and nothing runs off the side', JSON.stringify(phone));
+    await page.screenshot({ path: path.join(OUT, 'issue-why-phone.png') }).catch(() => {});
+    await page.setViewportSize({ width: 1400, height: 950 });
+    await page.click('[data-biw="nyx"]');
+    const opened = await page.evaluate(() => ({ cur: CURRENT && CURRENT.sessionName, detail: !document.getElementById('panel-detail').hidden }));
+    chk(opened.cur === 'nyx' && opened.detail, '6f: pressing a name opens that agent', JSON.stringify(opened));
 
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
     await page.screenshot({ path: path.join(OUT, 'chip-filters.png'), clip: { x: 0, y: 0, width: 900, height: 120 } }).catch(() => {});
