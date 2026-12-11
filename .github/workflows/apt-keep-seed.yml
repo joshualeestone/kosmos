@@ -25,6 +25,7 @@ concurrency:
   group: apt-keep-seed
   cancel-in-progress: false
 
+# Every workflow sets this (tools/test-ci-created-url-6742.sh), so a board started by it cannot report to a real one.
 env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
 

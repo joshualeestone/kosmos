@@ -380,6 +380,7 @@ jobs:
         id: aptkeep-name
         run: echo "prefix=apt-keep-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
       - name: 'restore the kept Ubuntu packages (#10732)'
+        id: aptkeep
         uses: actions/cache/restore@v4
         with:
           path: ~/apt-keep
@@ -387,6 +388,8 @@ jobs:
           restore-keys: ${{ steps.aptkeep-name.outputs.prefix }}
       - name: 'install tmux and the system libraries the browsers need (#3973, #4119, #9889)'
         timeout-minutes: 20
+        env:
+          KEPT_SET: ${{ steps.aptkeep.outputs.cache-matched-key }}
         run: bash tools/ci-browser-deps.sh
       # The page gate itself, the same driver the cut runs at 3b (here on Linux, with this job's list): strict version so a
       # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
