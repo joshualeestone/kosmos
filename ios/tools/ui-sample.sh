@@ -38,6 +38,9 @@
 # simulator and one more try, and says so. With UI_SAMPLE_FAILED_RESULT set, the first try's result is copied to
 # <path minus .xcresult>-try1.xcresult
 # (CI uploads it only from a job that ends red).
+# UI_SAMPLE_SHOTS=<folder>: after the run, passed or failed, copy its design shots there (export-design-shots.sh: the
+# screenshots kept under a name starting "design-shot-", DesignShotsUITests). Never changes the verdict. CI's UIKit
+# jobs set it; only the half whose list holds DesignShotsUITests exports anything.
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -245,14 +248,19 @@ if [ "$uikit" = 1 ]; then
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
   #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
   classes="$classes TenSendsUITests:1"
-  # kosmos#9644 slices 1 and 2: RoomListUITests (9), a project room on the UIKit list: its newest post stays on screen while
+  # kosmos#9644 slices 1 and 2: RoomListUITests (10), a project room on the UIKit list: its newest post stays on screen while
   #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
   #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
   #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset. (5) Josh's 12-05
   #   sequence: posts answered by an agent, a picture's preview, the box taking typing while an agent works.
   #   Slice 2: earlier pages land above the reader without moving them, a reply jumps to the post it answers, back from the
-  #   archive lands on the boundary row, and a search draws on the same list.
-  classes="$classes RoomListUITests:9"
+  #   archive lands on the boundary row, and a search draws on the same list. kosmos#9964: a drag on the posts takes the
+  #   keyboard down and keeps the words in the box; a drag on the @ list of members leaves the keyboard up.
+  classes="$classes RoomListUITests:10"
+  # kosmos#7348, kosmos#8058: DesignShotsUITests (3), screenshots for a person's eye (a sent direct message; a file loading;
+  #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL),
+  #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: a phone draws a chat on the UIKit list.
+  classes="$classes DesignShotsUITests:3"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`
@@ -260,8 +268,8 @@ fi
 # (ios.ui-sample-shard-8453.test.js checks it). Move a class across if a run shows a half near the job's limit.
 # kosmos#10692: over the 23 runs before 12-10 evening 1/2 jobs took 17 to 36 minutes (median 28) and passing 2/2 jobs 45
 # to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
-# the largest class in 2/2.
-earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests "
+# the largest class in 2/2. kosmos#7348: DesignShotsUITests (3 short tests) is in 1/2 too.
+earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests DesignShotsUITests "
 # kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582;
@@ -454,8 +462,8 @@ rc=$?
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
-# script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
-# 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
+# script, 10 here, then a whole half, in a job of 75 minutes. That fits the lazy halves (35 at the longest measured). It
+# may not fit a UIKit half, whose whole jobs have taken up to 66: there a late second try can be cut off at the limit.
 # Not limited: the simulator calls themselves. A delete or a boot that hangs holds the job to its limit, as the first
 # boot above already can.
 retried=""
@@ -636,6 +644,19 @@ timedout_report() {
     echo "TIMED OUT $t (last result: ${last:-none})"
   done
 }
+# kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).
+# Only in a run that holds the design-shot class: the other half would export every kept attachment to find none.
+# Both bundles: after a relaunch (kosmos#10478) the first run's bundle is result-launch1.xcresult and holds the shots
+# taken before it.
+if [ -n "${UI_SAMPLE_SHOTS:-}" ] && case " $classes " in *" DesignShotsUITests:"*) true ;; *) false ;; esac; then
+  for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
+    [ -d "$b" ] && { "$here/export-design-shots.sh" "$b" "$UI_SAMPLE_SHOTS" | sed 's/^/  /' || true; }
+  done
+  # None copied is said where a person sees it (a warning on CI's run page): the upload ignores an empty folder.
+  if ! ls "$UI_SAMPLE_SHOTS"/design-shot-*.png >/dev/null 2>&1; then
+    echo "${GITHUB_ACTIONS:+::warning title=ui-sample::}no design shot was copied to $UI_SAMPLE_SHOTS, though DesignShotsUITests is on this run's list"
+  fi
+fi
 # Review 1: each class must have run exactly its own number, so one class gaining a test cannot hide another skipping one.
 short=""
 for c in $classes; do
