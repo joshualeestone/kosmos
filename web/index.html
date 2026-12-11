@@ -8336,7 +8336,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-from[hidden] { display: none; }
 .gif-preview-by { position: relative; margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }   /* relative: holds its .vh words */
 .gif-mark { display: block; width: 120px; height: auto; }   /* kosmos#10648: GIPHY's mark, light ground by default */
-.gif-mark-dark { display: none; }
+.gif-mark-dark { display: none; margin-left: -5px; }   /* its file has a transparent margin: lines up with the creator line and Send (Mona Lisa) */
 /* Kosmos+ sets a navy surface in both themes; the light-ground mark is an opaque box, so the dark-ground one there. */
 body.plus-active .gif-mark-light { display: none; }
 body.plus-active .gif-mark-dark { display: block; }
