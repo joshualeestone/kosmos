@@ -453,12 +453,12 @@ run_xcodebuild() {
 # that test says nothing about the simulator (the lazy run has the same test as a check), so only a launch failure, a try
 # stopped at its time limit, or a run that died makes the simulator "cold". Then: a new simulator, once, and one more
 # warm-up on it. Still cold, or no new simulator to be had: the checks run all the same.
-# Only on --uikit: the lazy halves have their opener, and their jobs run closer to the limit.
+# Only on --uikit: the lazy halves have their opener.
 # Only on a shared build (--products, as CI runs it): without one the warm-up would build the app too, and a build that
 # failed would read as a cold simulator.
 # The time: a new simulator only if the first warm-up ended within UI_SAMPLE_WARM_BEFORE seconds of the script's start (10
-# minutes). 5 minutes of the job before this script, 10 here, 2 for the simulator and two tries of 4 is 25 of the job's 75,
-# which leaves 50 for a half. #9811's limit below leaves out the time spent here (warm_spent), so a slow warm-up does not
+# minutes). 5 minutes of the job before this script, 10 here, 2 for the simulator and two tries of 3 is 23 of the job's 75,
+# which leaves 52 for a half. #9811's limit below leaves out the time spent here (warm_spent), so a slow warm-up does not
 # take its second try away; #10478's counts it, as that limit keeps the job inside its 75 minutes.
 warm_before="${UI_SAMPLE_WARM_BEFORE:-600}"
 case "$warm_before" in ''|*[!0-9]*) warm_before=0 ;; esac
@@ -472,7 +472,7 @@ warm_state() {
 }
 warm_up() {   # run_xcodebuild reads these four; they are this function's own, so the checks' run is as it was
   local log="$work/warm$1.log" only=" -only-testing:KosmosUITests/AIPoliciesUITests" skip="" at=$SECONDS
-  local allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240"
+  local allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180"
   echo "ui-sample: warm-up$1: opening the app once before the checks (kosmos#10739)"   # before it, so a hang here is named (#9346)
   run_xcodebuild
   rm -rf "${work:?}/result.xcresult"   # xcodebuild refuses a result that is already there
@@ -496,8 +496,8 @@ if [ "$uikit" = 1 ] && [ -n "$run_file" ]; then
       warm_up "-again"
     else
       echo "ui-sample: no new simulator could be made, so the checks run on the first one:"
-      sed -e 's/^FAIL  ui-sample: //' -e 's/^/ui-sample:   /' "$work/newsim.txt" 2>/dev/null   # not as a FAIL: the job has not failed
-      [ -n "$udid" ] && xcrun simctl delete "$udid" >/dev/null 2>&1
+      sed -e 's/^FAIL  ui-sample: //' -e 's/ (for the second try)$//' -e 's/^/ui-sample:   /' "$work/newsim.txt" 2>/dev/null   # not as a FAIL: the job has not failed
+      [ -n "$udid" ] && { xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; }
       udid="$old_udid"; old_udid=""
       xcrun simctl boot "$udid" >/dev/null 2>&1; xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1
     fi
@@ -521,7 +521,7 @@ rc=$?
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
-# script, 10 here (not counting kosmos#10739's warm-up, which on --uikit can add up to about 20 if every try of it is stopped at its limit), then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
+# script, 10 here (and kosmos#10739's warm-up on --uikit, not counted: at most about 14, two tries of 3 minutes on each of two simulators, which then leaves 44 of the 75), then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
 # 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
 # Not limited: the simulator calls themselves. A delete or a boot that hangs holds the job to its limit, as the first
 # boot above already can.
