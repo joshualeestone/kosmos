@@ -44,6 +44,9 @@ export TMUX_TMPDIR="$ROOT/tmux"; mkdir -p "$TMUX_TMPDIR"; unset TMUX TMUX_PANE
 TMUX_SOCK="$TMUX_TMPDIR/tmux-$(id -u)/default"   # kosmos#9898: the line that ends the server names its socket
 export AGENT_WORKFORCE_WORKERS="$ROOT/workers"
 export AGENT_WORKFORCE_DATA="$ROOT/data"
+# kosmos#10803 slice 2: a test board writes no settings of this computer's own; its agent's Claude settings live here.
+export AGENT_WORKFORCE_CLAUDE_CONFIG="$ROOT/claude.json"   # a default-account agent's trust file (not CLAUDE_CONFIG_DIR: #2129)
+export AGENT_WORKFORCE_CLAUDE_SETTINGS="$ROOT/claude-settings.json"
 export AGENT_WORKFORCE_TMUX_BIN="$TMUX_BIN"   # as a real board has it (see the header)
 NAME=liverestart6183
 cleanup() {
