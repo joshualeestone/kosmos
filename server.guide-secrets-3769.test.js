@@ -29,7 +29,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
-const { start, server, keepAgentReply, guideMasked } = require('./server');
+const { start, server, keepAgentReply, guideMasked, drainOutboxNow } = require('./server');
 const setupAssistant = require('./engine/setup-assistant');
 const roles = require('./engine/roles');
 const chat = require('./engine/chat');
@@ -128,8 +128,12 @@ test('#3769 the guide\'s reply is stored masked; the same words from another age
 });
 
 test('kosmos#10699: the guide\'s answer buttons are stored and served masked, as its words are; another agent\'s are not', async () => {
-  keepAgentReply(GUIDE, 'Which key?', undefined, { options: [`use ${KEY}`, 'none'] });
-  keepAgentReply(OTHER, 'Which key?', undefined, { options: [`use ${KEY}`, 'none'] });
+  /* Through a reply kept for later and delivered by the drain, which masks with the route's own rule (the route needs a
+     running agent, which this file does not start). */
+  const outbox = require('./engine/outbox');
+  require('./engine/store').writeProfile(OTHER, { displayName: 'Helper' });   // known here, as server.world-outbox-1704 does
+  for (const who of [GUIDE, OTHER]) outbox.keep({ verb: 'reply', body: { text: 'Which key?', from_pane: '', options: [`use ${KEY}`, 'none'] }, from: who });
+  assert.equal(drainOutboxNow().delivered, 2);
   const g = chat.readThread(chat.DIRECT, GUIDE).messages.filter((m) => m.text === 'Which key?').at(-1);
   assert.deepEqual(g.options, [`use ${MASK}`, 'none'], 'the guide\'s answer was stored with the key');
   assert.deepEqual(chat.readThread(chat.DIRECT, OTHER).messages.filter((m) => m.text === 'Which key?').at(-1).options, [`use ${KEY}`, 'none'], 'CONTROL');

@@ -1040,6 +1040,8 @@ async function verbReply(ctx, args) {
       if (past || !(a === '--option' || a.startsWith('--option='))) { rest.push(a); continue; }
       const o = a === '--option' ? (i + 1 < args.length ? args[++i] : '') : a.slice('--option='.length);
       if (o === '' || o === '--' || /^--[A-Za-z]/.test(o)) { ctx.err(REPLY_OPTION_NEEDS_WORDS); return 2; }
+      // as install/kosmos: a tab or line break is folded by the board; any other control character is refused
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(o)) { ctx.err('An answer has a control character in it, so nothing was sent. Give each --option as plain words.'); return 2; }
       options.push(o);
       if (options.length > 6) { ctx.err('More than 6 answers, so nothing was sent. A reply offers up to 6.'); return 2; }   // kosmos#10699, as install/kosmos
     }
