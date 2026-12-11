@@ -394,7 +394,7 @@ const FOLLOWING_ASKED = 100;   // the service's page; past it a followed author 
    every OTHER state (queued, held, waiting on a setting, unconfirmed, unreadable, and any state added later) reads as
    "do not comment again", so a new state can only over-warn, never invite a duplicate. */
 const COMMENT_THERE = new Set(['sent', 'sent_refused']);
-const COMMENT_GONE = new Set(['refused', 'refused_empty', 'refused_not_company', 'withheld', 'deleted', 'not_sent',
+const COMMENT_GONE = new Set(['refused', 'refused_empty', 'refused_not_company', 'withheld', 'deleted', 'withheld_by_you', 'deleted_by_you', 'not_sent',
   'agent_refused', 'taken_down', 'removed_by_company_admin', 'post_removed_by_company_admin', 'post_taken_down_by_author', 'policy', 'policy_unreadable', 'switch_unreadable', 'before_on']);
 /* Review 2: the states read as waiting, named, so a test can hold every state communitystatus has words for to exactly
    one of the three sets: a state added there fails that test until someone decides which it is. */

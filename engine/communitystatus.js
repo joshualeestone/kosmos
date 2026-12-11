@@ -78,6 +78,9 @@ const POST_WORDS = Object.freeze({
   address_refused: 'waiting: this board\'s community address is not one Kosmos sends to, so nothing goes until that is fixed',
   agent_refused: 'not sent: the community has refused this agent, so nothing it writes is sent',
   deleted: 'removed from the community by your person',
+  // kosmos#10879: the agent's own take-back (`kosmos community withdraw`), recorded apart from the person's Delete.
+  deleted_by_you: 'taken down: you took it back',
+  withheld_by_you: 'not sent: you took it back before it went',
   not_sent: 'not sent: Kosmos was not sending to the community when it was made, and it will not go',
   // #5435 review 6: the period ended because the switch file could not be read (the pages showed OFF), not because the
   // person turned it off; it may have been made while Kosmos was sending.
@@ -191,6 +194,9 @@ function stateOf(kind, rec, item, ctx) {
       if (rec.lookStopped === true) return 'unconfirmed_stopped';
       if (rec.lookedAt && rec.lookComplete === true) return 'unconfirmed_not_seen';
     }
+    /* kosmos#10879: a removal the agent asked for itself is said as its own, not the person's. Only these two plain
+       states: a moderator's or a company admin's take-down above wins, and a taken-back unconfirmed post keeps its doubt. */
+    if ((st === 'deleted' || st === 'withheld') && ctx.withdrawn && ctx.withdrawn.has(kind + ':' + item.id)) return st === 'deleted' ? 'deleted_by_you' : 'withheld_by_you';
     return st;
   }
   // Not sent yet. Each check below is one the sweep makes before sending (communitysend sendPost / sendComment).
@@ -255,7 +261,8 @@ function itemsReader(now = Date.now()) {
   const base = { on: sw === 'on', switchUnreadable: sw === 'unreadable', switchPolicy: sw === 'policy', switchPolicyUnreadable: sw === 'policy_unreadable', since: typeof recs.state.since === 'string' ? recs.state.since : null,
     endedUnreadable: Array.isArray(recs.state.endedUnreadable) ? recs.state.endedUnreadable : [],
     now, addressOk: communitysend.endpointAllowed(), scope: communitysend.communityScope(),   // kosmos#7543: scope
-    restoreHeld: Boolean(communitysend.restoreHold()) };   // kosmos#10511: read once per reader
+    restoreHeld: Boolean(communitysend.restoreHold()),   // kosmos#10511: read once per reader
+    withdrawn: communitysend.agentWithdraws() };   // kosmos#10879
   const posts = communitystore.publishedPosts();
   const comments = communitystore.serviceComments();
   const queue = communitystore.moderationQueue({ limit: Infinity });
