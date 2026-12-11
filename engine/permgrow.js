@@ -59,7 +59,8 @@
  * QUESTIONS TOO (kosmos#10763, measured on 2.1.345): its one-question form leaves choices out of a short window ("↓ 4 more")
  * or its top ("↑ 11 more lines"), and draws whole once there is room, so the same wait, marks and limits apply to it. A
  * left-out choice has no known height, so the first growth is an estimate (status.claudeAskCut) and the next tick grows
- * again if it fell short. A form Kosmos has no buttons for (several questions, checkboxes) is not grown.
+ * again if it fell short. A form Kosmos has no buttons for (several questions, checkboxes) is not grown,
+ * except once when its header is out of sight and it looks like one question; then it is put back.
  *
  * NOT DONE: a box taller than MAX_ROWS stays cut and slice (c)'s No stays. A window with more than one pane is left alone.
  * The lock-screen notice is unchanged: it offers buttons only for a one-line command (server.js phonePermissionNow).

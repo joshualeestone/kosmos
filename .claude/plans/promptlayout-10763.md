@@ -4,8 +4,9 @@
 Claude Code 2.1.341 (its "latest" channel) and 2.1.345 draw both screens another way. Kosmos read neither: no question, no
 choices, no Allow or Deny, and a typed message was not held back from an open form.
 
-## Change (engine/status.js, one line of engine/chat.js)
-- The older readers stay as they are. The newer question menu has its own strict reader (`claudeAskMenu`): the header
+## Change (engine/status.js, a few lines of engine/chat.js)
+- The older layouts are read as they were, but for two things: no buttons while the "don't ask again" rule is highlighted, and
+  the card no longer shows the "│" a wrapped row is drawn behind. The newer question menu has its own strict reader (`claudeAskMenu`): the header
   "Ask · ...", one question, numbered choices 1..n, the free row last, one highlighted choice, and the exact footer.
   Anything else reads null, so no button.
 - `claudeQuestionMenuUp` (never type over an open form) knows every form of the newer layout by its free row, its header or
@@ -24,7 +25,8 @@ choices, no Allow or Deny, and a typed message was not held back from an open fo
 - The answer path (`answerQuestionMenu`, `closeQuestionMenu`, the route) is not changed.
 
 ## Not in scope
-Several questions in one form, and checkbox forms, still have no buttons, as with the older layout.
+Several questions in one form, and checkbox forms, still have no buttons, as with the older layout (#10769). The older
+layout's own footer, wrapped by a narrow window, is still not read (#10770).
 
 ## Proof
 - Captures from real 2.1.341 and 2.1.345 windows at 80, 60 and 44 columns: test-support/claude-screens/*-2.1.34[15].txt.
