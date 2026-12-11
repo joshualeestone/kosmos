@@ -216,6 +216,8 @@ struct AttachedPreview: View {
     var setCaption: (String) -> Void = { _ in }
     let remove: () -> Void
     var mark: ((Data) -> Void)? = nil
+    var offerMark = true   // Board.offersMark: false at the file limit and on a copy already marked
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
     @State private var words = ""
@@ -254,7 +256,8 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
-            if mark != nil, let image = decoded ?? UIImage(data: preview) {
+            // Not with VoiceOver: the pen needs a drawn stroke, and the caption field says it in words.
+            if mark != nil, offerMark, !voiceOver, let image = decoded ?? UIImage(data: preview) {
                 Button { marking = true } label: {
                     Label("Mark", systemImage: "pencil.tip.crop.circle")
                         .font(.body.weight(.semibold))

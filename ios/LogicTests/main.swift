@@ -2119,6 +2119,11 @@ do {
     check(Board.markedName("IMG_0042.HEIC") == "IMG_0042 (marked).jpg", "marked: the photo's name, its ending replaced")
     check(Board.markedName("shot.png") == "shot (marked).jpg" && Board.markedName(".jpg") == ".jpg (marked).jpg"
           && Board.markedName("  .png") == "photo (marked).jpg", "marked: a name with nothing before its ending still reads as a name")
+    check(Board.isMarkedName(Board.markedName("IMG_0042.HEIC")) && !Board.isMarkedName("IMG_0042.HEIC")
+          && !Board.isMarkedName("marked.jpg") && !Board.isMarkedName("x (marked).png"), "marked: a marked copy is told by its name")
+    check(Board.offersMark(name: "IMG_0042.HEIC", atFileLimit: false), "marked: a plain photo offers Mark")
+    check(!Board.offersMark(name: "IMG_0042.HEIC", atFileLimit: true), "marked: not at the file limit, where the copy would be refused")
+    check(!Board.offersMark(name: Board.markedName("IMG_0042.HEIC"), atFileLimit: false), "marked: not on a copy already marked")
     let bare = URLRequest(url: URL(string: "https://mac.example/api/agent/dana/attachment")!)
     check(Board.withMarks(bare, "0123456789abcdef01234567").value(forHTTPHeaderField: "X-Attachment-Marks") == "0123456789abcdef01234567",
           "marked: the upload names the photo it marks")

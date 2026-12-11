@@ -2864,6 +2864,11 @@ enum Board {
         let base = (name as NSString).deletingPathExtension.trimmingCharacters(in: .whitespacesAndNewlines)
         return (base.isEmpty ? "photo" : base) + " (marked).jpg"
     }
+    /// Whether a waiting file is itself a marked copy (its name is `markedName`'s), so Mark is not offered on it again.
+    static func isMarkedName(_ name: String) -> Bool { name.hasSuffix(" (marked).jpg") }
+    /// Whether the picture's preview offers Mark: not with the composer already at `maxFiles` (the copy would be refused
+    /// after the drawing), and not on a copy that is already marked.
+    static func offersMark(name: String, atFileLimit: Bool) -> Bool { !atFileLimit && !isMarkedName(name) }
     /// The upload says which waiting file it marks (the Mac checks it is the same chat's or room's picture; anything
     /// else is kept as a plain file). Only an attachment id is ever sent.
     static func withMarks(_ request: URLRequest, _ original: String) -> URLRequest {
