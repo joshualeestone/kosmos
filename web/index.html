@@ -49689,14 +49689,22 @@ function gifPreviewInView(el, box, st) {
   if (a && a !== document.body && !el.contains(a) && !box.contains(a)) return;
   const sc = gifPreviewList(el);
   if (!sc) return;
-  // Once the person scrolls the list themselves (a wheel, a drag or a scroll key outside the preview and its box, so
-  // a tap that wobbles on Shuffle is not one), it is theirs: no later picture, line or keyboard change moves it back.
-  if (st && !st.watched) {
-    st.watched = true;
-    const mine = (e) => { if (e.type === 'wheel' || !(el.contains(e.target) || box.contains(e.target))) {
-      if (e.type !== 'keydown' || /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) el.gifMoved = true; } };
-    for (const t of ['wheel', 'touchmove', 'keydown']) sc.addEventListener(t, mine, { passive: true });
-    st.offs.push(() => { for (const t of ['wheel', 'touchmove', 'keydown']) sc.removeEventListener(t, mine); });
+  // Once the person scrolls the list themselves (a wheel, a finger drag of more than 10 points anywhere on it, the
+  // preview included, so a tap that wobbles on Shuffle is not one, or a scroll key outside the preview and its box),
+  // it is theirs: no later picture, line or keyboard change moves it back. Each list the preview is placed in is watched.
+  st.watched = st.watched || new Set();
+  if (!st.watched.has(sc)) {
+    st.watched.add(sc);
+    let y0 = null;
+    const mine = (e) => {
+      if (e.type === 'touchstart') { y0 = e.touches && e.touches[0] ? e.touches[0].clientY : null; return; }
+      if (e.type === 'touchmove') { const t = e.touches && e.touches[0]; if (t && y0 !== null && Math.abs(t.clientY - y0) > 10) el.gifMoved = true; return; }
+      if (e.type === 'wheel') { el.gifMoved = true; return; }
+      if (!el.contains(e.target) && !box.contains(e.target) && /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) el.gifMoved = true;
+    };
+    const kinds = ['touchstart', 'touchmove', 'wheel', 'keydown'];
+    for (const t of kinds) sc.addEventListener(t, mine, { passive: true });
+    st.offs.push(() => { for (const t of kinds) sc.removeEventListener(t, mine); });
   }
   // The limit is the box where it is pinned over the list (a phone), else the list's own bottom edge (a computer).
   const limit = Math.min(box.getBoundingClientRect().top, sc.getBoundingClientRect().bottom);
