@@ -97,3 +97,11 @@ OpenDocument meta:generator, or as a namespace value. All four were blanked befo
 05:22): keep the blanking, and read what was blanked, as written and decoded, against every key shape except
 long_token (the random-run rule those values set off). One test per way in, each red on the old code; the 1,289 real
 files read as before. The fifth (a key in a PNG's compressed text) is older than this branch: kosmos#10784.
+Renet's second try (3ed9cef9c5) found two more, both crafted: a secret only long_token knows, in those four fields;
+and a key split between a bookmark name and its text, or over two names. Final rule (Splinter 05:27): blank only the
+exact values apps write that read as random, measured on the 1,289 real files: Word's X + 39 hex bookmark names (97),
+LibreOffice's 40 hex build hash after LibreOffice_project/, and namespace addresses on the standard schema hosts. All
+else in those fields is ordinary text under every rule. A bookmark name is read inline in the plain view, and a run of
+names is read again closed by a line break. One test each, red on 3ed9cef9c5; real files read as before.
+Limit, stated on the card: what is left needs a file built by hand (a key shaped like Word's own id, or hidden in a
+standard schema address), placed in the person's own backup, which their own key encrypts.

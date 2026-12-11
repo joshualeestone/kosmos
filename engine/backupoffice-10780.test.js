@@ -185,7 +185,7 @@ test('#10780 plainText: runs join, blocks break, entities decode, in one linear 
 });
 
 test('#10780 labels the app generates (a bookmark id, the app name and build, namespace names) are not read as keys; a key beside them still is', () => {
-  const id = 'Q3x9Fk2LmZ8pR4tW7yB1nC6vD0hJ5sG2aE8uK3o';   // shaped like the bookmark ids Word and Google Docs write
+  const id = 'X' + 'da3f09c1b2e4a7d68f05c3b1e9a2d4f7c8b6e1a';   // Word's X + 39 hex bookmark id (97 of the real files)
   const body = (t) => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du"><w:body><w:p>'
     + `<w:bookmarkStart w:id="0" w:name="${id}"/><w:r><w:t>${t}</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p></w:body></w:document>`;
   const app = '<Properties><Application>LibreOffice/7.4.2.3$MacOSX_AARCH64 LibreOffice_project/382eef1f22670f7f4118c8c2dd222ec7ad009daf</Application></Properties>';
@@ -306,11 +306,13 @@ test('#10780 review 4: a key split by deleted text, a field code, a hyperlink, a
 });
 
 test('#10780 review 4: a label is blanked only in its own part: the app name in docProps/app.xml, a bookmark name in a Word part (CONTROL: the same in another part is read)', () => {
-  const id = 'Q3x9Fk2LmZ8pR4tW7yB1nC6vD0hJ5sG2aE8uK3o';
-  const app = `<Properties><Application>${id}</Application></Properties>`;
-  const okApp = docx(docXml('Contents'), [{ name: 'docProps/app.xml', data: app }]);
+  const id = 'X' + 'da3f09c1b2e4a7d68f05c3b1e9a2d4f7c8b6e1a';
+  const build = '<Properties><Application>LibreOffice/7.4.2.3$MacOSX_AARCH64 LibreOffice_project/382eef1f22670f7f4118c8c2dd222ec7ad009daf</Application></Properties>';
+  const okApp = docx(docXml('Contents'), [{ name: 'docProps/app.xml', data: build }]);
   taken(bs.scanFile('a/report.docx', okApp), okApp);
-  refused(bs.scanFile('a/report.docx', docx(docXml('Contents'), [{ name: 'docProps/custom.xml', data: app }])), bo.WHY.secret);
+  refused(bs.scanFile('a/report.docx', docx(docXml('Contents'), [{ name: 'docProps/custom.xml', data: build.replace(/Application/g, 'Note') }])), bo.WHY.secret);
+  const okBm = docx(docXml('Contents').replace('<w:p>', `<w:p><w:bookmarkStart w:id="0" w:name="${id}"/>`));
+  taken(bs.scanFile('a/report.docx', okBm), okBm);
   const bm = `<w:bookmarkStart w:id="0" w:name="${id}"/>`;
   refused(bs.scanFile('a/deck.pptx', zip([TYPES, { name: 'ppt/slides/slide1.xml', data: '<p:sld>' + bm + '</p:sld>' }])), bo.WHY.secret);
 });
@@ -410,5 +412,34 @@ test('#10780 attack 4: a key as a namespace value is refused, written or as char
   const ns = (v) => `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:k="${v}"><w:body><w:p><w:r><w:t>cover</w:t></w:r></w:p></w:body></w:document>`;
   for (const k of [GH, AKIA, 'ghp&#95;' + GH.slice(4)]) refused(scan('docx', docx(ns(k))), bo.WHY.secret);
   const ok = docx(ns('urn:schemas-microsoft-com:office:office'));
+  taken(scan('docx', ok), ok);
+});
+
+/* Renet's second try on 3ed9cef9c5: a secret only the random-run rule knows, and a key split between a bookmark name and
+   the text. Only the exact values apps write are blanked now; the rest of those fields is ordinary text. */
+const RANDOM40 = 'wJalrXUtnF' + 'EMI/K7MDENG/bPxRfiCYzq3Lk8mPtW';
+
+test('#10780 attack 5: a 40-character random secret with no prefix is refused in each of the four fields (CONTROL: the real values apps write there are taken)', () => {
+  refused(scan('docx', docx(docXml('cover'), [{ name: 'docProps/app.xml', data: `<Properties><Application>${RANDOM40}</Application></Properties>` }])), bo.WHY.secret);
+  const bm = (n) => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>'
+    + `<w:bookmarkStart w:id="0" w:name="${n}"/><w:r><w:t>cover</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p></w:body></w:document>`;
+  refused(scan('docx', docx(bm(RANDOM40))), bo.WHY.secret);
+  const meta = (g) => ({ name: 'meta.xml', data: `<office:document-meta><office:meta><meta:generator>${g}</meta:generator></office:meta></office:document-meta>` });
+  refused(scan('odt', odtWith([meta(RANDOM40)])), bo.WHY.secret);
+  const ns = (v) => `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:k="${v}"><w:body><w:p><w:r><w:t>cover</w:t></w:r></w:p></w:body></w:document>`;
+  refused(scan('docx', docx(ns(RANDOM40))), bo.WHY.secret);
+  const okBm = docx(bm('X' + 'da3f09c1b2e4a7d68f05c3b1e9a2d4f7c8b6e1a'));
+  taken(scan('docx', okBm), okBm);
+  const okNs = docx(ns('http://schemas.microsoft.com/office/word/2023/wordml/word16du'));
+  taken(scan('docx', okNs), okNs);
+  const okMeta = odtWith([meta('LibreOffice/7.6.4.1$MacOSX_AARCH64 LibreOffice_project/e19e193f88cd6c0525a17fb7a176ed8e6a3e2aa1')]);
+  taken(scan('odt', okMeta), okMeta);
+});
+
+test('#10780 attack 6: a key id split between a bookmark name and its text, or over two bookmark names, is refused (CONTROL: Word bookmarks beside text are taken)', () => {
+  const doc = (inner) => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>' + inner + '</w:p></w:body></w:document>';
+  refused(scan('docx', docx(doc(`<w:bookmarkStart w:id="0" w:name="${AKIA.slice(0, 4)}"/><w:r><w:t>${AKIA.slice(4)}</w:t></w:r><w:bookmarkEnd w:id="0"/>`))), bo.WHY.secret);
+  refused(scan('docx', docx(doc(`<w:bookmarkStart w:id="0" w:name="${AKIA.slice(0, 4)}"/><w:bookmarkStart w:id="1" w:name="${AKIA.slice(4)}"/><w:r><w:t>cover</w:t></w:r>`))), bo.WHY.secret);
+  const ok = docx(doc('<w:bookmarkStart w:id="0" w:name="_Ref184722391"/><w:r><w:t>Figure 3</w:t></w:r><w:bookmarkEnd w:id="0"/><w:bookmarkStart w:id="1" w:name="_GoBack"/><w:bookmarkEnd w:id="1"/>'));
   taken(scan('docx', ok), ok);
 });
