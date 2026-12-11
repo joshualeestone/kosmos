@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: openaiwords-10831
-diff_hash: 320f13f6ce7a0ffd26f4b5e4af35c51335c4b1a7e4accd5a58ed5c8ba31f8f52
+diff_hash: 29209d13626494b2af690b0b6c0fbccb6eeee5fd8133f6a31a56678e6d8561f5
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T18:22:02Z
@@ -90,3 +90,7 @@ Validation at the final head 7a77a287ad: pre-pr 5864 tests, 5798 pass, 0 fail (6
 - sizes measured, recorded with date and runner version, and tied to the manifest by a test shown able to fail (iterations 3, 4)
 - every old pinned string swept repo-wide outside the excluded ios/ tree (iterations 1, 3, 4)
 - text set with textContent, no injection surface (iteration 2)
+
+### Rebase after the 0.8.59 cut
+
+Rebased onto origin/main 2ecbce4001 (v0859). `git range-diff` shows all five patches identical (`=`), so the reviewed code is unchanged; only the diff's context and index ids moved, and `diff_hash` was recomputed for the new base. Validation re-run at the rebased head (see the PR).
