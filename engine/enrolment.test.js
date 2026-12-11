@@ -32,8 +32,6 @@ test('the mark never stands in for the identity', () => {
    latch, and no certificate. With the caller's latch answer (engine/cloudmachine.js latchCoversIdentity) it counts as
    set up, so the board starts its tunnel, which fetches the certificate. */
 test('#10710: with hosted true, the identity alone is set up; with it false (the default), it is not', () => {
-  const { HOSTED_FILE } = require('./enrolment');
-  assert.equal(HOSTED_FILE, require('./cloudmachine').LATCH, 'the same file engine/cloudmachine.js reads');
   assert.deepEqual(missingFor(having('mac_id', 'address'), { hosted: true }), []);
   assert.equal(enrolledBy(having('mac_id', 'address'), { hosted: true }), true);
   assert.equal(enrolledBy(having('mac_id', 'address', 'hosted')), false, 'control: the file alone, without the caller\'s answer, is not enough');

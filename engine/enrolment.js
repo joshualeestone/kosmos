@@ -20,7 +20,6 @@
 const ENROL_FILES = ['mac_id', 'address', 'tls.crt', 'tls.key'];
 const CERT_FILES = ['tls.crt', 'tls.key'];
 const HELD_FILE = 'held';
-const HOSTED_FILE = 'hosted';   // kosmos#10710: engine/cloudmachine.js LATCH, install/setup.sh _kosmos_cloud_join
 
 /** The enrolment files missing, given `exists(name)`: the certificate files are not missing while `held` is there, or
     while `hosted` is true. kosmos#10710: `hosted` is the caller's answer from engine/cloudmachine.js latchCoversIdentity
@@ -65,4 +64,4 @@ function currentMacIdBy(read, mtimeOf) {
   return id;
 }
 
-module.exports = { ENROL_FILES, CERT_FILES, HELD_FILE, HOSTED_FILE, IDENTITY_FILE, missingFor, enrolledBy, currentMacIdBy };
+module.exports = { ENROL_FILES, CERT_FILES, HELD_FILE, IDENTITY_FILE, missingFor, enrolledBy, currentMacIdBy };
