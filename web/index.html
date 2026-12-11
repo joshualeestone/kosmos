@@ -102240,24 +102240,43 @@ function asbLayerEnsure() {
    up the whole column of cards to the header. The open panel does not dodge anything itself: it sits where the
    bubble sits (asbAnchor). Measured against the page, not the assistant. */
 const ASB_SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="switch"], [role="tab"], [data-agent], [contenteditable="true"]';
-function asbLift(el) {
+/* kosmos#10837: the lines beside a message box that say why it cannot send, or what a send did (an agent page's
+   "cannot be handed a message" line, its working line, a composer's message line). They are words, not controls, so
+   covering any of a line hides part of a sentence: the bubble rises above one it touches at all, where a control is
+   only dodged when a quarter of it is covered. An empty line has no height and is passed over. */
+const ASB_TEXT_SEL = '.dmoff, .dmbusy, .fmsg';
+/* `follower`: the "Need help?" nudge, which sits 8px above the bubble's bottom, to its left. It is measured with the
+   bubble and moved with it, so neither covers what the other cleared. */
+function asbLift(el, follower) {
   if (!el || el.hidden) return;
   el.style.bottom = '';
+  const withF = !!(follower && !follower.hidden);
+  if (withF) follower.style.bottom = '24px';   // its stylesheet place: 8px above the bubble's own 16px
   const vh = window.innerHeight;
   for (let pass = 0; pass < 3; pass++) {
-    const a = el.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const f = withF ? follower.getBoundingClientRect() : null;
+    const boxes = f && f.width >= 1 && f.height >= 1 ? [r, f] : [r];
+    const top = Math.min(...boxes.map((x) => x.top));
     let lift = 0;
-    for (const q of document.querySelectorAll(ASB_SEL)) {
-      if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
-      const b = q.getBoundingClientRect();
-      if (b.width < 1 || b.height < 1 || getComputedStyle(q).visibility === 'hidden') continue;
-      const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      if (ix > 0 && iy > 0 && ix * iy >= 0.25 * b.width * b.height) lift = Math.max(lift, vh - b.top + 12);
-    }
+    const over = (sel, enough) => {
+      for (const q of document.querySelectorAll(sel)) {
+        if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
+        const b = q.getBoundingClientRect();
+        if (b.width < 1 || b.height < 1 || getComputedStyle(q).visibility === 'hidden') continue;
+        for (const a of boxes) {
+          const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (ix > 0 && iy > 0 && enough(ix * iy, b)) lift = Math.max(lift, vh - b.top + 12);   // the bubble's bottom is the lower of the two
+        }
+      }
+    };
+    over(ASB_SEL, (area, b) => area >= 0.25 * b.width * b.height);
+    over(ASB_TEXT_SEL, () => true);
     if (!lift) return;
     /* Never above the window: a lift is capped so the whole thing stays on screen (a short window). */
-    lift = Math.min(lift, Math.max(16, vh - el.offsetHeight - 12));
+    lift = Math.min(lift, Math.max(16, vh - el.offsetHeight - (r.top - top) - 12));
     el.style.bottom = Math.round(lift) + 'px';
+    if (withF) follower.style.bottom = Math.round(lift) + 8 + 'px';
   }
 }
 /* Josh 2026-09-25: the chat pops up in the bottom-right corner, where the bubble was, like a support chat: its
@@ -102321,9 +102340,10 @@ function asbPaint() {
   for (const img of [bub.querySelector('img'), panel.querySelector('.asp-h img')]) if (img.getAttribute('src') !== src) img.setAttribute('src', src);
   panel.hidden = !ASB.open;
   bub.hidden = ASB.open;
-  asbLift(bub);
-  asbAnchor(panel, bub);
   const nudge = document.getElementById('asb-nudge');
+  nudge.hidden = ASB.open || ASB.nudgeGone || ASB.wroteOnce || !ASB.readOnce;   // not before the thread says whether they wrote
+  asbLift(bub, nudge);   // kosmos#10837: with the nudge, so a line it would cover lifts both
+  asbAnchor(panel, bub);
   nudge.style.bottom = (parseFloat(bub.style.bottom) || 16) + 8 + 'px';
   /* #4496: the X follows a lifted bubble (its centre on the bubble's top-right edge: bottom + 52 - 14). */
   const xb = document.getElementById('asb-close');
@@ -102383,7 +102403,6 @@ function asbPaint() {
   const lab = ASB.dot && !ASB.open ? 'Open the setup assistant, there is something new to read'
     : working && !ASB.open ? 'Open the setup assistant, ' + who + ' is ' + WORKING_VERB : 'Open the setup assistant';
   if (bub.getAttribute('aria-label') !== lab) bub.setAttribute('aria-label', lab);   // the dot, for a screen reader
-  document.getElementById('asb-nudge').hidden = ASB.open || ASB.nudgeGone || ASB.wroteOnce || !ASB.readOnce;   // not before the thread says whether they wrote
   document.getElementById('asp-ask').hidden = !ASB.asking;
   document.getElementById('asp-hide').hidden = !ASB.offering;
   const ended = !row && !asbIsHosted();
