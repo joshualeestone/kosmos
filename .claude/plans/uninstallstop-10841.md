@@ -25,16 +25,17 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
    - `_kt_kill=yes` only when the tmux binary is there and the run is not sandboxed (AGENT_WORKFORCE_LAUNCH,
      AGENT_WORKFORCE_SYSTEMD_DIR, KOSMOS_APP_DIR, KOSMOS_SYS_APP_DIR, KOSMOS_HOME_APP_DIR all unset), or when
      KOSMOS_UNINSTALL_TMUX_SOCKET names a private server (then every call is `tmux -S <socket>` with TMUX unset).
-   - "Inside" means `$TMUX` names the agents' server: its socket path equals what that server reports, OR its pid
-     field equals the server's `#{pid}` (so a differently spelled path is not read as "not inside", which would let
-     the sweep end this run halfway through). With TMUX scrubbed but TMUX_PANE kept, the pane is looked up on the
-     agents' server, and a pane it knows makes this run inside. Inside any other server, or with no agents' server, it runs as from Terminal.
-   - Inside, its own session is `display-message -p -t "$TMUX_PANE" '#{pane_id} #{session_name}'`, accepted only
-     when the pane id answered equals `$TMUX_PANE` (a stale pane id answers rc 0 and an empty line, measured on 3.5a).
+   - Its own session is found first by process ancestry: the agents' server lists each pane's process
+     (`list-panes -a -F '#{pane_pid} #{session_name}'`), and the run is inside a pane when that process is this shell
+     or a parent of it. This needs no variable (it holds with TMUX and TMUX_PANE scrubbed) and cannot match another
+     server's pane, whose id may repeat on this one.
+   - Not found that way but `$TMUX` names the agents' server (its socket path, or its pid field, so a differently
+     spelled path still counts): its own session is `display-message -p -t "$TMUX_PANE"`, accepted only when the pane
+     id answered equals `$TMUX_PANE` (a stale pane id answers rc 0 and an empty line, measured on 3.5a).
      Otherwise `die` with "run it from Terminal", before anything is removed.
    - If its own session is owned, a copy of `$KOSMOS_HOME/tmux` (bin and lib: the bundled tmux loads `../lib`) is kept
      in a mktemp folder for the last call; a failed copy also dies before anything is removed. An EXIT trap removes
-     the copy on any exit before the last stop takes it over.
+     the copy on any exit before the last stop takes it over, and HUP, INT and TERM end the run through it.
    - It says "running Kosmos agents will be stopped".
 3. The job loop: an owned session is stopped and counted; a session with the job's name but no mark is left and named.
 4. Nothing is stopped on Linux yet: each agent's systemd unit (Restart=always) is not removed by the uninstall and
@@ -88,7 +89,9 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
 - ANOTHER SERVER: TMUX names a different server: no refusal, the agent on the agents' server is stopped.
 - A SECOND INSTALL (source pin): `_kt_kill=yes` is set in exactly two places, the private-socket arm and the
   default-folder arm. Not run end to end, because a run with no sandbox variable acts on the real launchd domain.
-- TMUX SCRUBBED: TMUX unset, TMUX_PANE kept: its own session is kept for last, not stopped by the job loop.
+- TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE removed: found by ancestry, stopped last.
+- A PANE ID FROM ANOTHER SERVER: TMUX_PANE naming a pane the agents' server also has does not make that session
+  "this run"; it is stopped by the job loop like any other.
 - A NAME WITH A SPACE: a left session is named whole, once (the list is newline separated).
 - THE GATE, RUN: the gate block run with a stub uname and dscl: on only for a Mac, no sandbox, the default folder of
   the real home; off for a HOME-only sandbox and when the real home cannot be read.

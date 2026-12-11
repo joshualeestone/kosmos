@@ -216,28 +216,46 @@ test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothin
   assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
 });
 
-test('TMUX SCRUBBED: TMUX unset but TMUX_PANE kept still finds its own session, and stops it last', { skip: SKIP }, (t) => {
-  /* sudo, env -i or a wrapper can drop TMUX and keep TMUX_PANE; read as "outside", the job loop would end this run's
-     own session halfway through. */
+test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both removed, it still stops that session last', { skip: SKIP }, (t) => {
+  /* sudo, env -i or a wrapper can drop both variables; read as "outside", the job loop would end this run's own
+     session halfway through. The session is found by the run's own process ancestry. */
   const sb = sandbox(t, ['me'], 'guard');
-  sb.start('me', 'me');
+  sb.start('zed', 'zed');
   sb.start('bystander', null);
-  const pane = sb.tx('list-panes', '-t', '=me:', '-F', '#{pane_id}').stdout.trim();
-  assert.match(pane, /^%\d+$/, 'control: the pane id was not read');
+  const log = path.join(sb.root, 'me.out');
+  const q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
+  const cmd = `env -u TMUX -u TMUX_PANE KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; exec cat`;
+  assert.equal(sb.tx('new-session', '-d', '-s', 'me', '/bin/sh', '-c',
+    `while [ "$(${q(REAL_TMUX)} -S ${q(sb.sock)} show-options -t =me: -v @kosmos_agent 2>/dev/null)" != me ]; do sleep 0.1; done; ${cmd}`).status, 0,
+    'the session did not start');
+  assert.equal(sb.tx('set-option', '-t', '=me:', '@kosmos_agent', 'me').status, 0, 'me was not marked');
+  let gone = false;
+  for (let i = 0; i < 300 && !gone; i++) {
+    gone = sb.tx('has-session', '-t', '=me').status !== 0;
+    if (!gone) spawnSync('/bin/sleep', ['0.1']);
+  }
+  const out = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no output)';
+  assert.ok(gone, `its own session was not stopped: ${out}`);
+  assert.match(out, /stopping me, the session this ran in, now/, `it did not keep its own session for last: ${out}`);
+  assert.ok(!fs.existsSync(sb.home), `the uninstall did not finish: ${out}`);
+  assert.deepEqual(sb.sessions(), ['bystander'], out);
+});
+
+test('A PANE ID FROM ANOTHER SERVER: a TMUX_PANE the agents\' server also uses does not make that session "this run"', { skip: SKIP }, (t) => {
+  /* Pane ids repeat across servers: %0 here is zed's first pane. A run from outside carrying TMUX_PANE=%0 is not in
+     zed, so zed is stopped by the job loop like any other agent, not saved for "last". */
+  const sb = sandbox(t, ['zed'], 'guard');
+  sb.start('zed', 'zed');
+  sb.start('bystander', null);
+  const pane = sb.tx('list-panes', '-t', '=zed:', '-F', '#{pane_id}').stdout.trim();
   const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
     encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock, TMUX_PANE: pane },
   });
   const out = (r.stdout || '') + (r.stderr || '');
   assert.equal(r.status, 0, out);
-  assert.match(out, /stopping me, the session this ran in, now/, `its own session was not kept for last: ${out}`);
-  assert.doesNotMatch(out, /stopped \d+ running agent/, `its own session was stopped by the job loop: ${out}`);
-  let gone = false;
-  for (let i = 0; i < 50 && !gone; i++) {
-    gone = sb.tx('has-session', '-t', '=me').status !== 0;
-    if (!gone) spawnSync('/bin/sleep', ['0.1']);
-  }
-  assert.ok(gone, 'the last stop did not happen');
-  assert.deepEqual(sb.sessions(), ['bystander']);
+  assert.doesNotMatch(out, /the session this ran in/, `another server's pane id was taken for this run: ${out}`);
+  assert.match(out, /stopped 1 running agent\n/, out);
+  assert.deepEqual(sb.sessions(), ['bystander'], out);
 });
 
 test('A NAME WITH A SPACE: a left session is named whole, once', { skip: SKIP }, (t) => {

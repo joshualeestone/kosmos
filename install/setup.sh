@@ -2296,7 +2296,7 @@ uninstall() {
   # kosmos#10841: which sessions this run may stop, and which one it runs in, decided BEFORE anything is removed.
   # ⚠️ IN A SANDBOX NOTHING IS STOPPED, gated as the launchctl calls are: a sandbox redirects files, but tmux has no
   # sandbox, and a session sharing a name with a sandbox agent may be a real one. Only a named private socket lifts it.
-  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_self_owned=no; _kt_copy=""; _kt_copy_kept=no; _kt_stopped=0; _kt_left=""
+  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_hit=""; _kt_self_owned=no; _kt_copy=""; _kt_copy_kept=no; _kt_stopped=0; _kt_left=""
   if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
     _kt_bin="$KOSMOS_HOME/tmux/bin/tmux"
     # ⚠️ AND ONLY FOR THE DEFAULT INSTALL. The mark is only the agent's name, and every install on this account shares
@@ -2325,36 +2325,38 @@ uninstall() {
     # Inside tmux, this run's own session is stopped LAST, after everything else is gone: skipping it would leave
     # one agent running, the same fault in small. It must be told for certain. $TMUX_PANE is checked against what
     # tmux answers for it, because a stale pane id answers with rc 0 and an empty line (measured, tmux 3.5a).
-    # "Inside" means inside the server the agents run on: $TMUX names the socket of the server this run is in, and
-    # that server reports its own socket path. A run inside the person's own, separate tmux server is a run from
-    # Terminal as far as the agents are concerned. No agents' server running means nothing to stop, and nothing inside.
-    _kt_inside=no
-    # The server's pid is the second field of $TMUX, so the same server is recognised even if the path is spelled
-    # differently. A false "not inside" would let the sweep end this run halfway through.
-    if [ -n "${TMUX:-}" ]; then
+    # Which session this run is in, on the server the agents run on. First by ancestry: the agents' server lists each
+    # pane's process, and this run is inside a pane when one of them is this shell or a parent of it. That needs no
+    # variable at all, so it holds when TMUX and TMUX_PANE were scrubbed (sudo, env -i, a wrapper), and it cannot
+    # match another server's pane, whose id may repeat on this one. A run inside the person's own, separate tmux
+    # server is a run from Terminal as far as the agents are concerned.
+    _kt_panes="$(_kt list-panes -a -F '#{pane_pid} #{session_name}' 2>/dev/null || true)"
+    _kt_p=$$
+    while [ -n "$_kt_panes" ] && [ -n "$_kt_p" ] && [ "$_kt_p" -gt 1 ] 2>/dev/null; do
+      _kt_hit="$(printf '%s\n' "$_kt_panes" | awk -v p="$_kt_p" '$1 == p { sub(/^[^ ]+ /, ""); print; exit }' || true)"
+      if [ -n "$_kt_hit" ]; then _kt_self="$_kt_hit"; break; fi
+      _kt_p="$(ps -o ppid= -p "$_kt_p" 2>/dev/null | tr -d ' ' || true)"
+    done
+    if [ -z "$_kt_self" ] && [ -n "${TMUX:-}" ]; then
+      # Not found by ancestry, but $TMUX names the agents' server (its socket path, or its pid, the second field, so a
+      # differently spelled path still counts): then its pane must answer for itself, or nothing is removed.
       _kt_srv="$(_kt list-sessions -F '#{pid} #{socket_path}' 2>/dev/null || true)"
       _kt_srv="${_kt_srv%%
 *}"
       _kt_tpid="${TMUX#*,}"; _kt_tpid="${_kt_tpid%%,*}"
       if [ -n "$_kt_srv" ] && { [ "${TMUX%%,*}" = "${_kt_srv#* }" ] || [ "$_kt_tpid" = "${_kt_srv%% *}" ]; }; then
-        _kt_inside=yes
+        _kt_me=""
+        if [ -n "${TMUX_PANE:-}" ]; then
+          _kt_me="$(_kt display-message -p -t "$TMUX_PANE" '#{pane_id} #{session_name}' 2>/dev/null)" || _kt_me=""
+        fi
+        if [ -n "${TMUX_PANE:-}" ] && [ "${_kt_me%% *}" = "$TMUX_PANE" ] && [ -n "${_kt_me#* }" ]; then
+          _kt_self="${_kt_me#* }"
+        else
+          die "this uninstall runs inside tmux, and it cannot tell which session, so it stopped before removing anything. Run it from Terminal, outside tmux."
+        fi
       fi
-    elif [ -n "${TMUX_PANE:-}" ]; then
-      # TMUX scrubbed (sudo, env -i, a wrapper) but TMUX_PANE kept: if that pane is on the agents' server, this run is
-      # inside it. A pane id that server does not know is another server's, or gone: run as from Terminal.
-      _kt_me="$(_kt display-message -p -t "$TMUX_PANE" '#{pane_id}' 2>/dev/null)" || _kt_me=""
-      [ "$_kt_me" = "$TMUX_PANE" ] && _kt_inside=yes
     fi
-    if [ "$_kt_inside" = yes ]; then
-      _kt_me=""
-      if [ -n "${TMUX_PANE:-}" ]; then
-        _kt_me="$(_kt display-message -p -t "$TMUX_PANE" '#{pane_id} #{session_name}' 2>/dev/null)" || _kt_me=""
-      fi
-      if [ -n "${TMUX_PANE:-}" ] && [ "${_kt_me%% *}" = "$TMUX_PANE" ] && [ -n "${_kt_me#* }" ]; then
-        _kt_self="${_kt_me#* }"
-      else
-        die "this uninstall runs inside tmux, and it cannot tell which session, so it stopped before removing anything. Run it from Terminal, outside tmux."
-      fi
+    if [ -n "$_kt_self" ]; then
       if _kt_owned "$_kt_self"; then
         # The tmux it stops this session with must outlive the folder it lives in, libraries and all (the bundled
         # tmux loads ../lib), so a copy is kept for that one call and removed by it.
@@ -2365,6 +2367,8 @@ uninstall() {
         fi
         # Removed on any exit before the last stop takes it over (the install's own EXIT trap is not armed here).
         trap '[ "$_kt_copy_kept" = yes ] || [ -z "$_kt_copy" ] || { rm -rf "${_kt_copy:?}/tmux"; rmdir "${_kt_copy:?}"; } 2>/dev/null || true' EXIT
+        # A hang-up, Ctrl-C or TERM before the last stop ends the run through that EXIT trap, as the install does.
+        trap 'exit 1' HUP INT TERM
         _kt_self_owned=yes
       fi
     fi
