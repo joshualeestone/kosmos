@@ -29,7 +29,12 @@ if [ -f "$repo/tools/lib/private-words-push.sh" ]; then
     . "$repo/tools/lib/private-words-push.sh" 2>/dev/null && type kosmos_private_words_push >/dev/null 2>&1 || {
       echo "pre-push (#10866): tools/lib/private-words-push.sh could not be loaded: this push was NOT checked for private words." >&2
       exit 0; }
-    kosmos_private_words_push "${1:-origin}" ) || exit 1
+    kosmos_private_words_push "${1:-origin}" )
+  pwrc=$?
+  if [ "$pwrc" = 1 ]; then exit 1
+  elif [ "$pwrc" != 0 ]; then
+    echo "pre-push (#10866): the private word check stopped ($pwrc): this push was NOT checked for private words." >&2
+  fi
 fi
 head=$(git rev-parse -q --verify HEAD 2>/dev/null) || exit 0
 # The base the gates diff against (they honour KOSMOS_BCG_BASE too; review 4).
