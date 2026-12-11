@@ -3172,6 +3172,26 @@ function claudeAskMenu(lines, foot) {
   const question = asked.filter(Boolean).join(' ');
   return question ? { at, question, options, count: opts.length } : null;
 }
+/* kosmos#10763: the same one-question form when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
+   or the top of the form ("↑ 11 more lines"), just above its footer. Returns about how many rows are missing (a left-out
+   choice is counted as ASK_CHOICE_ROWS), or null for anything else. engine/permgrow.js makes the window taller by it. */
+const ASK_CHOICE_ROWS = 6;
+function claudeAskCut(text) {
+  const lines = String(text == null ? '' : text).replace(/\s+$/, '').split('\n');
+  const foot = lines.length - 1;
+  if (!CLAUDE_ASK_FOOTER.test(lines[foot])) return null;
+  let rows = 0;
+  let choices = 0;
+  for (let i = foot - 1; i >= 0 && !CLAUDE_FULL_RULE.test(lines[i]); i -= 1) {
+    const hint = foot - i <= 4 && /^\s*([↑↓])\s*(\d{1,4})\s+more(\s+lines?)?\s*$/.exec(lines[i]);
+    if (hint) { rows += Number(hint[2]) * (hint[3] ? 1 : ASK_CHOICE_ROWS); continue; }
+    const m = CLAUDE_ASK_OPTION.exec(lines[i]);
+    if (!m) continue;
+    if (/^\[[ x✓✔]\]/.test(m[3])) return null;   // a checkbox form has no buttons at any height
+    choices += 1;
+  }
+  return rows > 0 && choices > 0 ? rows : null;
+}
 const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S.*?)\s*$/;
 function claudeQuestionMenu(text) {
   // Never the safeguards model-switch menu (#5051): it has its own reading and is never answered by a press.
@@ -11937,7 +11957,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   /* #2456: the placeholder `because` string, so the routes can tell a real
      reported question from the board's generic "asking" and never render the
      placeholder as if the agent had said it. */
-  CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
+  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
   startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
