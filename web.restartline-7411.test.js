@@ -162,3 +162,18 @@ test('#10843: what is wrong until the restart is said, with each fix when there 
   api.paintRestartLine();
   assert.match(slot.innerHTML, /<small class="rlfix">B\. Until then &lt;b&gt;B&lt;\/b&gt; is off\.<\/small>/);
 });
+
+test('#10843: why a Not now was not recorded stays over a repaint, and an unset one draws nothing', () => {
+  const doing = { ada: { state: 'idle' } };
+  const { api, slot } = page(doing);
+  api.RLINE.line = { version: '0.7.73', notes: [fix('A')], agents: agents('Ada') };
+  api.paintRestartLine();
+  assert.ok(!slot.innerHTML.includes('rerr'), 'CONTROL: a refusal is drawn with none set');
+  api.RLINE.refused = 'Could not <i>write</i>.';
+  api.paintRestartLine();
+  const before = slot.innerHTML;
+  doing.ada = { state: 'working' };   // the next board poll: the main button moves, so the line is drawn again
+  api.paintRestartLine();
+  assert.notEqual(slot.innerHTML, before, 'the line was not drawn again, so this test proves nothing');
+  assert.match(slot.innerHTML, /<small class="rerr">Could not &lt;i&gt;write&lt;\/i&gt;\.<\/small>/);
+});

@@ -26868,7 +26868,7 @@ function paintRebootNote(note) {
    kept until closed: the line itself usually goes once everyone has restarted, so this is where the person learns it. */
 /* `progress`: while restarts run, which button is running ('all' or an agent's name) and its words, drawn by
    paintRestartLine so a repaint in the middle (a wake result arriving) keeps them. */
-/* `refused`: why the last Not now was not recorded, drawn with the line so a repaint keeps it; the next press clears it. */
+/* `refused`: why the last Not now was not recorded, drawn with the line so a repaint keeps it; the next Not now or restart clears it. */
 /* `gen`: bumped by Not now and by each restart press, so a re-check that was already asking before it cannot answer
    after it and bring back what the press changed. */
 let RLINE = { line: null, open: false, busy: false, woke: { said: [], manual: [], held: [], missed: [] }, progress: null, gen: 0, refused: '' };
@@ -26931,7 +26931,7 @@ function paintRestartLine() {
       + '<button type="button" class="ux" data-rl-close aria-label="Close this notice" title="Close this notice">&times;</button></div>'
     : '<div class="utoast rline"><span class="udot" aria-hidden="true"></span>'
     + '<div class="utxt"><b>' + rlineHead(line) + '</b>'
-    + line.notes.map((x) => (line.notes.length > 1 ? '<small class="rlfix">' + esc(x.title) + '.' + (x.until ? ' ' + esc(x.until) : '') + '</small>'
+    + line.notes.map((x) => (line.notes.length > 1 ? '<small class="rlfix">' + esc(x.title) + (/[.?!]$/.test(x.title) ? '' : '.') + (x.until ? ' ' + esc(x.until) : '') + '</small>'
       : x.until ? '<small class="rluntil">' + esc(x.until) + '</small>' : '')).join('')
     + '<small>You do not have to do anything. Restarting stops whatever an agent is doing.</small>'
     + (woke ? '<small class="rlwoke">' + woke + '</small>' : '')
@@ -29903,7 +29903,8 @@ async function tick() {
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
     try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
-    if (RLINE.line) paintRestartLine();   // kosmos#10843: who is working decides its main button; after LAST_AT, which agentStateOf reads
+    // kosmos#10843: who is working decides the restart line's main button; after LAST_AT, which agentStateOf reads.
+    try { if (RLINE.line) paintRestartLine(); } catch { /* the line never breaks the poll */ }
     try { paintBoardMemory(data.boardMemory); } catch { /* kosmos#10380: a line in Settings never breaks the poll */ }
     // #3574: whether this is someone new is decided by the board's FIRST answer, whatever the
     // tips are doing then (off, a dialog, first run); see tipAutoOk.

@@ -258,6 +258,7 @@ const text = (pg, sel) => pg.evaluate((s) => { const el = document.querySelector
     await pg.waitForTimeout(300);
     say(posts[posts.length - 1] === 'not now {"version":"0.7.73"}'.replace('not now', 'not-now'), 'not now: posts this version', JSON.stringify(posts));
     say(await pg.evaluate(() => document.getElementById('rline-slot').innerHTML.trim() === ''), 'not now: the slot empties');
+    say(await pg.evaluate(() => RLINE.refused === ''), 'not now: the next press clears why the last one was refused');
     const away = await pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.tagName) : null; });
     say(away === 'klink', 'not now: keyboard focus moves to the K mark', JSON.stringify(away));
     await pg.evaluate(async () => { await restartLineCheck(); });
