@@ -19412,7 +19412,7 @@ window.kosmosMeasureScrollbarWidth();
          on each computer share one conversation. The code is pasted into Join a project there. -->
     <div class="field" id="pjs-own-field">
       <span class="flabel" id="pjs-own-label">Your other computers</span>
-      <p class="fhint" id="pjs-own-hint">Share this project with another computer signed in to your Kosmos Plus account. Its agents and the agents here will talk in one conversation. Once it is shared with your other computers, it cannot also be shared with other people yet.</p>
+      <p class="fhint" id="pjs-own-hint">Share this project with another computer signed in to your Kosmos Plus account. Its agents and the agents here will talk in one conversation.</p>
       <div class="frow" id="pjs-own-row" hidden>
         <input id="pjs-own-code" type="text" readonly aria-labelledby="pjs-own-label" spellcheck="false">
         <button class="btn" id="pjs-own-copy" type="button">Copy</button>
@@ -19420,6 +19420,8 @@ window.kosmosMeasureScrollbarWidth();
       <p class="fmsg" id="pjs-own-msg" aria-live="polite" tabindex="-1"></p>
       <div class="frow" style="margin-top: var(--space-4)">
         <button class="btn" id="pjs-own-add" type="button"><span aria-hidden="true">+</span> Add your other computer</button>
+        <!-- kosmos-relay#998: a project shared before own rooms were sealed is shared again, in a new sealed room. -->
+        <button class="btn" id="pjs-own-again" type="button" hidden>Share it again</button>
       </div>
     </div>
 
@@ -83176,32 +83178,40 @@ function pjsOwnReset(projectId) {
   document.getElementById('pjs-own-code').value = '';
   document.getElementById('pjs-own-msg').textContent = '';
   document.getElementById('pjs-own-add').disabled = false;
+  document.getElementById('pjs-own-again').hidden = true;
+  document.getElementById('pjs-own-again').disabled = false;
 }
-async function pjsOwnAdd() {
+async function pjsOwnAdd(again) {
   const msg = document.getElementById('pjs-own-msg');
   const btn = document.getElementById('pjs-own-add');
+  const againBtn = document.getElementById('pjs-own-again');
   const forProject = PJS_OWN.projectId;
   if (!forProject) return;
   btn.disabled = true;
+  againBtn.disabled = true;
   msg.textContent = 'Making a code…';
   try {
     const res = await fetch('/api/federation/own-code', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ project: forProject }),
+      body: JSON.stringify(again === true ? { project: forProject, again: true } : { project: forProject }),
     });
     const body = await res.json().catch(() => null);
     if (PJS_OWN.projectId !== forProject) return;   // settings moved to another project meanwhile
     if (!res.ok || !body || typeof body.code !== 'string') {
       msg.textContent = (body && body.error) || 'Kosmos could not make a code just now. Try again in a moment.';
+      // kosmos-relay#998: shared before sealing: the way to seal it is to share it again, offered right here.
+      // A Share it again that failed for another reason (a network error) keeps the button, so it can be pressed again.
+      againBtn.hidden = !((body && body.reason === 'before-sealing') || (again === true && !(body && body.reason)));
       return;
     }
+    againBtn.hidden = true;
     document.getElementById('pjs-own-code').value = body.code;
     document.getElementById('pjs-own-row').hidden = false;
     msg.textContent = 'On your other computer, open Projects, press + Add Project, choose Join a project, and paste this code.';   // #4649: the page's own labels, in order
   } catch {
     if (PJS_OWN.projectId === forProject) msg.textContent = 'Kosmos could not make a code just now. Try again in a moment.';
   } finally {
-    if (PJS_OWN.projectId === forProject) btn.disabled = false;
+    if (PJS_OWN.projectId === forProject) { btn.disabled = false; againBtn.disabled = false; }
   }
 }
 async function pjsOwnCopy() {
@@ -83220,7 +83230,8 @@ async function pjsOwnCopy() {
   if (!ok) { try { focused = selectForCopy(code, btn); } catch { /* the field is the fallback */ } }   // #5275 review 1: see pjCopyInvite
   msg.textContent = ok ? 'Code copied.' : copyRefusedLine(focused);
 }
-document.getElementById('pjs-own-add').addEventListener('click', pjsOwnAdd);
+document.getElementById('pjs-own-add').addEventListener('click', () => pjsOwnAdd(false));
+document.getElementById('pjs-own-again').addEventListener('click', () => pjsOwnAdd(true));
 document.getElementById('pjs-own-copy').addEventListener('click', pjsOwnCopy);
 /* kosmos#7935: copy the Linux update command, in the order the invite sheet uses (copyTextOrdered); where the clipboard
    refuses, the field is selected and the line says how to copy it. */
@@ -94153,7 +94164,7 @@ function pjFedMessage(body, fallback, opts) {
     // kosmos#4699: an own code names the computer that made it, and only this account's computers count.
     'other-account': 'This code is from a computer that is not on this Kosmos+ account, so the project cannot be added here. Check that both computers are signed in to the same Kosmos+ account, then make a new code on the computer that has the project.',
     'no-remote': 'Sign in to Kosmos+ again in Settings on this computer, then paste the code again.',
-    'old-code': 'This code was made by an older Kosmos. Update Kosmos on the computer that has the project, then make a new code there.',
+    'old-code': 'This code was made by an older Kosmos. Update Kosmos on the computer that has the project, then press Add your other computer there for a new code.',
     // kosmos#6681 (S-11-fed): a code bound to one address. Names nobody: the person told is the one it was not for.
     'wrong-invitee': 'That code was made for someone else. Ask whoever sent it to invite the email address you use for Kosmos+.',
     'bad-email': 'That email address does not look right. Check it, or leave it empty.',

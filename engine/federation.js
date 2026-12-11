@@ -215,26 +215,86 @@ function ownFromOf(address) {
 /* The key an own-account join is held under between verify and join (never an edge id,
    which the coordinator mints as 32 hex characters). */
 const OWN_KEY_PREFIX = 'own:';
-/* Why no own code can be made for this project, or null when one can: 'guest' for a project joined from
-   someone else. A sealed room's code is version 2 (ownCodeSealed, #4658), made only by a computer that holds
-   the room's key: 'sealed-waiting' for an owner whose key no guest's hello has made yet, 'sealed-not-in' for a
-   computer joined by own code that has not been let in itself, 'not-in' for one still waiting to be let into an
-   unsealed room (slice 2). Throws when the room's record cannot be read. */
+/* Why no own code can be made for this project, or null when one can: 'guest' for a project joined from someone else;
+   'sealed-not-in' for a computer joined by own code that does not hold the room's key. kosmos-relay#998: every own code
+   is for a sealed room now, so a room shared with own computers before that gets no more codes: 'before-sealing' on
+   the computer that first shared it (it can share the project again, in a new room: ownCode's `again`), and
+   'before-sealing-other' on one that joined it. 'guests-before-sealing': an owner room with people from outside,
+   invited before invites were sealed (no seal anywhere: every invite since #3728 marks its ref sealed); sealing it
+   would lock them out and sharing it again would leave them behind, so it is not shared with own computers.
+   'sealed-waiting': a sealed room with guests seated whose key this computer does not hold.
+   Throws when the room's record cannot be read. */
 function ownCodeRefusal(projectId) {
   const link = linkFor(projectId);
   if (!link) return null;
   if (link.role !== 'owner' && link.role !== 'self') return 'guest';
+  const sealed = ownCodeSealed(projectId, link);
+  if (link.role === 'owner') {
+    const st = fedseal.roomState(projectId);   // an unreadable record throws here: no key is ever made over one
+    /* A sealed room whose guests are seated (peers) but whose key this computer lost: a new key made here would be
+       one those guests do not hold, so nothing is made until a guest's hello brings the room's key back. */
+    /* Only a room no guest was ever invited into may have its key made (or made again) here. A guest-sealed room
+       (its ref stashed by an invite, a link marked by an invite, or seated peers) whose key this computer does not
+       hold waits for a guest's hello, as before: the room record can be lost, so its peers are not the only sign. */
+    const guests = (refOk(link.ref) && fedseal.isSealedRef(link.ref) === true) || link.guestsSealed === true
+      || (link.sealed === true && link.sealedOwn !== true) || !!(st && st.peers && Object.keys(st.peers).length);
+    if (sealed && guests && !roomKeyHeld(st)) return 'sealed-waiting';
+    if (sealed) return null;
+    return link.selfShared === true ? 'before-sealing' : 'guests-before-sealing';
+  }
+  if (roomKeyHeld(fedseal.roomState(projectId))) return null;
+  return sealed ? 'sealed-not-in' : 'before-sealing-other';
+}
+/** kosmos-relay#998: the own rooms on this computer that were shared before sealing and whose room has not been told so
+    yet, as [{ projectId, note }], the note being the line its room gets. A record that cannot be read gives none (the next start asks again). */
+const BEFORE_SEALING_NOTE = {
+  'before-sealing': 'This project was shared with your other computers before sealing, so our relay can read its messages. To seal it, open this project\'s settings and press Add your other computer, then Share it again.',
+  'before-sealing-other': 'This project was shared with your other computers before sealing, so our relay can read its messages. To seal it, share it again from the computer that first shared it. The new code makes a new copy of the project here; remove this one once the new one is in.',
+};
+function beforeSealingUntold() {
+  let all;
+  try { all = readLinks(); } catch { return []; }
+  const out = [];
+  for (const [projectId, link] of Object.entries(all)) {
+    if (!link || link.toldBeforeSealing === true || (link.role !== 'owner' && link.role !== 'self')) continue;
+    let why = null;
+    try { why = ownCodeRefusal(projectId); } catch { why = null; }
+    if (why === 'before-sealing' || why === 'before-sealing-other') out.push({ projectId, note: BEFORE_SEALING_NOTE[why] });
+  }
+  return out;
+}
+/** Writes the once-only line in each such room. `here(id)`: the link is this project's own (fedseats.linkFor, the #3851
+    stamp check), so a link left by an earlier project of the same id is never told. A line that was not written is
+    not marked told: the next start tries again. */
+function tellBeforeSealing({ note, here }) {
+  for (const old of beforeSealingUntold()) {
+    try {
+      if (!here(old.projectId)) continue;
+      if (note(old.projectId, old.note)) markToldBeforeSealing(old.projectId);
+    } catch { /* told on the next start instead */ }
+  }
+}
+function markToldBeforeSealing(projectId) {
+  const link = linkFor(projectId);
+  if (link) recordLink(projectId, Object.assign({}, link, { toldBeforeSealing: true }));
+}
+/** kosmos-relay#998: the room's key, made by its owner when the project is first shared with the person's other
+    computers (a guest's hello makes it otherwise, fedseats ownerHello), or made again when this computer lost it. Its
+    number is the time in seconds, so a key made again is newer than any the others hold: they see they are behind and
+    ask again (fedseats ownRejoin), where a second key under an old number could never be told apart. That rests on
+    this computer's clock not having gone back since the first key. Only a room with no guests gets here
+    (ownCodeRefusal's sealed-waiting). */
+function makeRoomKey(projectId) {
   const st = fedseal.roomState(projectId);
-  // Slice 2: a computer still waiting to be let into an own room (pendingClear) vouches for nothing yet.
-  if (link.role === 'self' && !roomKeyHeld(st) && (link.pendingClear === true || (st && st.pendingClear === true))) return 'not-in';
-  const noKey = ownCodeSealed(projectId, link) && !roomKeyHeld(st);
-  if (noKey) return link.role === 'owner' ? 'sealed-waiting' : 'sealed-not-in';
-  return null;
+  if (roomKeyHeld(st)) return;
+  const epoch = Math.floor(Date.now() / 1000);
+  fedseal.setRoomState(projectId, Object.assign({ peers: {} }, st && st.role === 'owner' ? st : {}, { role: 'owner', epoch, keys: { [epoch]: fedseal.randomSecret() } }));
 }
 /** Mark every owner link for `ref` as sealed (`sealed: true`). Throws on an unreadable or unwritable links record. */
 function markOwnerSealed(ref) {
   for (const [id, l] of Object.entries(links())) {
-    if (l && l.role === 'owner' && l.ref === ref && l.sealed !== true) recordLink(id, Object.assign({}, l, { sealed: true }));
+    // guestsSealed (kosmos-relay#998): a room an own code sealed may be sealed for guests too; then its key is theirs.
+    if (l && l.role === 'owner' && l.ref === ref && (l.sealed !== true || l.guestsSealed !== true)) recordLink(id, Object.assign({}, l, { sealed: true, guestsSealed: true }));
   }
 }
 /** Whether a room's seal record holds the key for its current epoch. The same test as fedseats' hasKey (fedseats
@@ -252,37 +312,52 @@ function ownCodeSealed(projectId, link) {
   if (link.role === 'owner') return link.sealed === true || link.sealedOwn === true || (refOk(link.ref) && fedseal.isSealedRef(link.ref) === true);
   if (link.role === 'self') {
     if (link.sealed === true) return true;
+    // A record waiting for an unsealed room's answer (pendingClear, from a version 3 join) is not a sealed room.
     const st = fedseal.roomState(projectId);
-    return !!(st && st.role === 'member' && st.ownComputer === true);
+    return !!(st && st.role === 'member' && st.ownComputer === true && st.pendingClear !== true && link.pendingClear !== true);
   }
   return false;
 }
-function ownCode(projectId, projectName, from) {
+/** The code that lets another computer of this account join this project's room, or null when none can be made. The
+    first one seals the room: the key is written before the link, so no moment has a shared room without one.
+    `again`: a project shared before own rooms were sealed is shared in a NEW room (a new ref, its key from the start).
+    Nothing that sits in the old room can follow into it without a new code and an Allow. */
+function ownCode(projectId, projectName, from, { again = false } = {}) {
   // Before anything is recorded: a code that cannot name its maker is never made.
   if (typeof from !== 'string' || !OWN_FROM_RE.test(from)) return null;
-  if (ownCodeRefusal(projectId)) return null;
+  const refusal = ownCodeRefusal(projectId);
+  const anew = refusal === 'before-sealing' && again === true;
+  if (refusal && !anew) return null;
   const link = linkFor(projectId);
-  const sealed = ownCodeSealed(projectId, link);
-  let ref = link && (link.role === 'owner' || link.role === 'self') && OWN_REF_RE.test(String(link.ref)) ? link.ref : null;
-  if (!ref) {
-    if (link) return null;   // a member of someone else's project: not ours to add computers to
-    ref = require('crypto').randomUUID();
-    recordLink(projectId, { role: 'owner', ref, selfShared: true });
-  } else if (link.role === 'owner' && link.selfShared !== true) {
-    // Shared with the person's other computers from now on: the owner seats its own room
-    // even before a guest joins (fedseats.ensure). A room first shared this way while sealed is
-    // marked sealedOwn: every own computer in it came in by a sealed code, so guests may still be
-    // invited (selfSharedRef).
-    recordLink(projectId, Object.assign({}, link, { selfShared: true }, sealed ? { sealedOwn: true } : {}));
+  let ref = link && !anew && OWN_REF_RE.test(String(link.ref)) ? link.ref : null;
+  if (!ref && link && !anew) return null;   // a link whose room cannot be named
+  if (!ref) ref = require('crypto').randomUUID();
+  if (!link || link.role === 'owner') {
+    const roomBefore = fedseal.roomState(projectId);
+    try {
+      // No link: any room state here was left by an earlier project of this id, and its key is not this project's.
+      if (!link || anew) fedseal.forgetRoom(projectId);
+      makeRoomKey(projectId);
+      if (!link || anew) {
+        recordLink(projectId, Object.assign({ role: 'owner', ref, selfShared: true, sealedOwn: true, sealed: true },
+          link && link.project_created ? { project_created: link.project_created } : {}));
+      } else if (link.selfShared !== true) {
+        // Shared with the person's other computers from now on: the owner seats its own room even before a guest joins
+        // (fedseats.ensure). sealedOwn: every own computer in it came in by a sealed code, so guests may be invited too.
+        recordLink(projectId, Object.assign({}, link, { selfShared: true, sealedOwn: true, sealed: true }));
+      }
+    } catch (err) {
+      /* The link was not written, so the room's state goes back to what it was: a new key left beside an old,
+         unsealed link would read as sealed (ownCodeSealed) and let the next press hand out a code into the old room. */
+      try { if (roomBefore) fedseal.setRoomState(projectId, roomBefore); else fedseal.forgetRoom(projectId); } catch { /* the throw below says it failed */ }
+      throw err;
+    }
   }
   // parseOwnCode refuses a code over OWN_CODE_MAX; the name is cut, by whole characters, to fit.
   let chars = Array.from(String(projectName || '').slice(0, NAME_MAX));
-  // A sealed room's code is version 2: a Kosmos older than #4658's sealed own join does not read it as an own
-  // code (parseOwnCode there takes v 1 only), so it never joins by it.
-  // Slice 2: an unsealed room's code is version 3: the computer that joins by it holds its posts until this room's
-  // owner answers (key-own-clear), so it never trusts the code about sealing. Version 1 is no longer made.
-  const make = () => OWN_PREFIX + Buffer.from(JSON.stringify(sealed ? { v: 2, ref, from, name: chars.join(''), sealed: true }
-    : { v: 3, ref, from, name: chars.join('') }), 'utf8').toString('base64url');
+  // Version 2: a Kosmos older than #4658's sealed own join does not read it as an own code (parseOwnCode there takes
+  // v 1 only), so it never joins by it. Versions 1 and 3 (unsealed rooms) are no longer made.
+  const make = () => OWN_PREFIX + Buffer.from(JSON.stringify({ v: 2, ref, from, name: chars.join(''), sealed: true }), 'utf8').toString('base64url');
   let code = make();
   while (code.length > OWN_CODE_MAX && chars.length > 1) { chars = chars.slice(0, Math.floor(chars.length / 2)); code = make(); }
   return code;
@@ -476,10 +551,10 @@ async function verify(remote, body, { projectHere } = {}) {   // projectHere: ko
     /* kosmos#4699: only a code made on one of THIS account's computers. The own room a seat opens is
        always the caller's own account's, so another account's code leaked nothing, but it made a
        project that sat alone under a note saying it was shared. */
-    // Slice 2: a version 1 code (an older Kosmos's) says nothing a computer could check about sealing, so it is not
-    // joined by: whatever the code claims, the room might be sealed, and this computer would post in the clear.
-    if (!own.from || own.v === 1) {
-      return { status: 409, body: { reason: 'old-code', error: 'This code was made by an older Kosmos. Update Kosmos on the computer that has the project, then make a new code there.' } };
+    // kosmos-relay#998: only a sealed room's code is joined by. Versions 1 and 3 come from an older Kosmos, whose room is
+    // not sealed, so this computer would read and post in the clear there.
+    if (!own.from || own.sealed !== true) {
+      return { status: 409, body: { reason: 'old-code', error: 'This code was made by an older Kosmos. Update Kosmos on the computer that has the project, then press Add your other computer there for a new code.' } };
     }
     const key = OWN_KEY_PREFIX + own.ref;
     const mine = await ownAccountNames(remote);
@@ -491,13 +566,7 @@ async function verify(remote, body, { projectHere } = {}) {   // projectHere: ko
       verified.delete(key);
       return { status: 409, body: { reason: 'other-account', error: 'This code is from a computer that is not on this Kosmos+ account, so the project cannot be added here. Check that both computers are signed in to the same Kosmos+ account, then make a new code on the computer that has the project.' } };
     }
-    // A sealed snapshot for this room, still unexpired, is never replaced by an unsealed one (reviews 3 and 4): a
-    // second verify of an altered or older code for the same room would otherwise make the next Join post in the
-    // clear. Read here, after the await, so a verify that finished meanwhile is seen.
-    const prevOwn = verified.get(key);
-    const sealedOwnCode = own.sealed === true || !!(prevOwn && prevOwn.sealed === true && Date.now() - prevOwn.at <= SNAPSHOT_TTL_MS);
-    const snap = Object.assign({ edge_id: key, own: true, project_name: externalName(own.name, NAME_MAX), project_desc: null, owner_handle: 'your other computer' },
-      sealedOwnCode ? { sealed: true } : { pendingClear: true });
+    const snap = { edge_id: key, own: true, project_name: externalName(own.name, NAME_MAX), project_desc: null, owner_handle: 'your other computer', sealed: true };
     verified.delete(key);
     verified.set(key, Object.assign({ at: Date.now(), ref: own.ref }, snap));
     while (verified.size > SNAPSHOT_MAX) verified.delete(verified.keys().next().value);
@@ -575,6 +644,7 @@ function sharedRoomOf(link) {
 module.exports = {
   memberEdgeHere, // kosmos#10502: the join's own check
   sharedRoomOf,
+  beforeSealingUntold, markToldBeforeSealing, tellBeforeSealing,   // kosmos-relay#998
   ownCode, ownCodeRefusal, ownCodeSealed, ownRefHere, parseOwnCode, ownFromOf, OWN_PREFIX,
   FILE, MAC_INVITE, MAC_VERIFY,
   invite, verify, joinSnapshot, forgetSnapshot, linkFor, recordLink, forgetLink, readLinks, reasonFor, refOk,

@@ -1,4 +1,4 @@
-// Browser-check-surface: pjs-own-field pjs-own-add pjs-own-code pjs-own-copy pjs-own-msg pjs-own-row pj-join-owner
+// Browser-check-surface: pjs-own-field pjs-own-add pjs-own-again pjs-own-code pjs-own-copy pjs-own-msg pjs-own-row pj-join-owner
 'use strict';
 /**
  * kosmos#4649 (weekend goal #4647): "Add your other computer" in a project's settings.
@@ -116,10 +116,26 @@ function chk(ok, label, extra) {
           await open(b.id);
           const other = await page.evaluate(() => ({ code: document.getElementById('pjs-own-code').value, row: !document.getElementById('pjs-own-row').hidden }));
           chk(other.code === '' && !other.row, `${E} another project's settings do not show the first one's code`, JSON.stringify(other));
+          // kosmos-relay#998: a project shared before own rooms were sealed makes no code into its old room; the line says
+          // so and offers Share it again, which makes a code for a NEW, sealed room. Only the owner's side offers it.
+          const c = projects.create({ name: 'Shared Before ' + engineName + width });
+          federation.recordLink(c.id, { role: 'owner', ref: 'bc-before-' + engineName + width, selfShared: true });
+          await open(c.id);
+          await page.click('#pjs-own-add');
+          await page.waitForFunction(() => /shared before sealing/.test(document.getElementById('pjs-own-msg').textContent), null, { timeout: 8000 }).catch(() => null);
+          const before = await page.evaluate(() => ({ msg: document.getElementById('pjs-own-msg').textContent, again: !document.getElementById('pjs-own-again').hidden, code: document.getElementById('pjs-own-code').value }));
+          chk(before.again && before.code === '' && /shared before sealing.*Share it again to seal it/.test(before.msg), `${E} a project shared before sealing says so, makes no code, and offers Share it again`, JSON.stringify(before));
+          await page.click('#pjs-own-again');
+          await page.waitForFunction(() => document.getElementById('pjs-own-code').value !== '', null, { timeout: 8000 }).catch(() => null);
+          const after = await page.evaluate(() => ({ code: document.getElementById('pjs-own-code').value, again: !document.getElementById('pjs-own-again').hidden }));
+          const anew = federation.parseOwnCode(after.code);
+          chk(anew && anew.sealed === true && anew.ref !== 'bc-before-' + engineName + width && !after.again, `${E} Share it again gives a sealed code for a new room and the button goes`, JSON.stringify({ anew, after }));
+          await open(b.id);
+          chk(await page.evaluate(() => document.getElementById('pjs-own-again').hidden), `${E} another project's settings do not offer Share it again`);
           // The joining side: an own code for a room NOT on this board (this board's own code would
-          // be refused as already here), verified through the real /api/federation/verify. Version 3, an unsealed
-          // room's code as a current board makes it: since #4658 slice 2 (#7124) verify refuses version 1 as old.
-          const ownCodeFrom = (from) => federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 3, ref: 'bc-' + from + '-' + engineName + width, name: 'From the ' + from, from }), 'utf8').toString('base64url');
+          // be refused as already here), verified through the real /api/federation/verify. Version 2, a sealed room's code,
+          // the only kind a current board makes or joins by (kosmos-relay#998).
+          const ownCodeFrom = (from) => federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 2, ref: 'bc-' + from + '-' + engineName + width, name: 'From the ' + from, from, sealed: true }), 'utf8').toString('base64url');
           // An accepted code FIRST, so the refusal after it is measured on a screen that is showing a
           // project to join: the refusal has something to take away.
           const foreign = ownCodeFrom('laptop');

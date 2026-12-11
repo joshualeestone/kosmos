@@ -58,7 +58,7 @@ remote.macRequest = async (method, route, body) => {
 remote.address = () => 'attic.kosmos.test';
 // The account's computers are trusted only under the coordinator's own domain (account-computers.js).
 remote.COORDINATOR = () => 'https://login.kosmos.test';
-const ownCodeOf = (ref, name, from) => federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 3, ref, name, from: from || 'study' })).toString('base64url');
+const ownCodeOf = (ref, name, from) => federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 2, ref, name, from: from || 'study', sealed: true })).toString('base64url');
 
 let base;
 test.before(async () => {
@@ -401,7 +401,7 @@ test('#3728: a join with a code from an older owner (no second half) says in the
 /* kosmos#4649: a project from ANOTHER computer of this account ("add your other computer").
    Nothing is redeemed with the coordinator; the join makes a `self` link seated in the
    account's own room, unsealed, and says so in the room. */
-test('#4649 an own-account code joins as a self link, with one signed read of the account\'s computers and nothing sealed', async (t) => {
+test('#4649 an own-account code joins as a self link, with one signed read of the account\'s computers, sealed from the start', async (t) => {
   const realPlus = remote.kosmosPlus;
   t.after(() => { remote.kosmosPlus = realPlus; });
   remote.kosmosPlus = () => true;
@@ -421,13 +421,13 @@ test('#4649 an own-account code joins as a self link, with one signed read of th
   assert.equal(link.role, 'self');
   assert.equal(link.ref, 'ref-own-1');
   assert.equal(link.edge_id, undefined, 'a self link has no edge');
-  // Slice 2: it holds until the room's owner answers after a code compare (key-own-clear), whatever the code says.
-  assert.deepEqual(require('./engine/fedseal').roomState(j.json.id), { role: 'member', ownComputer: true, pendingClear: true, keys: {} },
-    'an own join waits to be let in');
-  assert.equal(link.pendingClear, true, 'and the link remembers it');
+  // kosmos-relay#998: every own room is sealed, so it holds its posts until it is let in with the key.
+  assert.deepEqual(require('./engine/fedseal').roomState(j.json.id), { role: 'member', ownComputer: true, keys: {} },
+    'an own join waits for the key');
+  assert.equal(link.sealed, true, 'and the link remembers it');
   const room = await (await fetch(base + '/api/project/' + encodeURIComponent(j.json.id) + '/room?as=text')).text();
-  assert.match(room, /shared with your other computers\. This computer can post here once you let it in/);
-  assert.doesNotMatch(room, /not sealed end to end/, 'the join note decides sealing from the code (slice 2: only the owner\'s answer does)');
+  assert.match(room, /shared with your other computers and sealed end to end\. This computer can read and post here once you let it in/);
+  assert.doesNotMatch(room, /not sealed end to end/);
   assert.doesNotMatch(room, /older Kosmos/, 'the unsealed-owner note is not for an own room');
 
   // The same project cannot be joined twice on one computer.
@@ -435,16 +435,15 @@ test('#4649 an own-account code joins as a self link, with one signed read of th
   assert.equal(again.status, 409, JSON.stringify(again.json));
   assert.equal(again.json.reason, 'already_joined');
 
-  // Not let in yet: it cannot hand a code on (slice 2).
+  // Not let in yet: it cannot hand a code on.
   const early = await post('/api/federation/own-code', { project: j.json.id }, SCREEN);
-  assert.deepEqual([early.status, early.json.reason], [409, 'not-in'], JSON.stringify(early.json));
-  // Once let in (the owner's clear adopted: the waiting record goes, the link's mark too), it can hand a code on to a
-  // third one; the room was told at join, so no second note.
-  require('./engine/fedseal').forgetRoom(j.json.id);
-  federation.recordLink(j.json.id, Object.assign({}, federation.linkFor(j.json.id), { pendingClear: false }));
+  assert.deepEqual([early.status, early.json.reason], [409, 'sealed-not-in'], JSON.stringify(early.json));
+  // Once let in (it holds the key), it can hand a code on to a third one; the room was told at join, so no second note.
+  const fs0 = require('./engine/fedseal');
+  fs0.setRoomState(j.json.id, { role: 'member', ownComputer: true, epoch: 0, keys: { 0: fs0.randomSecret() } });
   const fwd = await post('/api/federation/own-code', { project: j.json.id }, SCREEN);
   assert.equal(fwd.status, 200, JSON.stringify(fwd.json));
-  assert.equal(federation.parseOwnCode(fwd.json.code).v, 3);
+  assert.equal(federation.parseOwnCode(fwd.json.code).v, 2);
   assert.equal(federation.parseOwnCode(fwd.json.code).ref, 'ref-own-1');
   await post('/api/federation/own-code', { project: j.json.id }, SCREEN);
   const room2 = await (await fetch(base + '/api/project/' + encodeURIComponent(j.json.id) + '/room?as=text')).text();
@@ -464,10 +463,10 @@ test('#4658: a sealed (version 2) own code joins holding the room as sealed from
   const sealedCode = federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 2, ref: 'ref-own-s1', name: 'Sealed Plans', from: 'study', sealed: true })).toString('base64url');
   const v = await post('/api/federation/verify', { code: sealedCode }, SCREEN);
   assert.equal(v.status, 200, JSON.stringify(v.json));
-  // A second verify of an unsealed (version 1) code for the same room, before the Join, does not unseal it.
-  const v1 = await post('/api/federation/verify', { code: ownCodeOf('ref-own-s1', 'Sealed Plans') }, SCREEN);
-  assert.equal(v1.status, 200, JSON.stringify(v1.json));
-  assert.equal(v1.json.edge_id, v.json.edge_id, 'the same room: one snapshot');
+  // A code for the same room from an older Kosmos (version 3, unsealed), before the Join, is refused and unseals nothing.
+  const v3 = federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 3, ref: 'ref-own-s1', name: 'Sealed Plans', from: 'study' })).toString('base64url');
+  const old = await post('/api/federation/verify', { code: v3 }, SCREEN);
+  assert.deepEqual([old.status, old.json.reason], [409, 'old-code'], JSON.stringify(old.json));
   const j = await post('/api/federation/join', { edge_id: v.json.edge_id, agents: [], sealed: false }, SCREEN);
   assert.equal(j.status, 200, JSON.stringify(j.json));
   assert.deepEqual([federation.linkFor(j.json.id).role, federation.linkFor(j.json.id).sealed], ['self', true], 'the link remembers it joined sealed');
@@ -491,7 +490,7 @@ test('#4658: a sealed (version 2) own code joins holding the room as sealed from
   assert.equal(oc.status, 200, JSON.stringify(oc.json));
   assert.equal(federation.parseOwnCode(oc.json.code).sealed, true);
   const oroom = await (await fetch(base + '/api/project/' + encodeURIComponent(pid) + '/room?as=text')).text();
-  assert.match(oroom, /now shared with your other computers\. Messages in this room stay sealed end to end/);
+  assert.match(oroom, /now shared with your other computers\. Messages in this room are sealed end to end/);
   assert.doesNotMatch(oroom, /not sealed end to end/);
 });
 
@@ -580,7 +579,10 @@ test('#4649 own-code: the screen gets a code for its own project that another co
   // The owner's side is told its room now reaches the relay, once, not on every press.
   assert.equal((await post('/api/federation/own-code', { project: id }, SCREEN)).status, 200);
   const ownerRoom = await (await fetch(base + '/api/project/' + encodeURIComponent(id) + '/room?as=text')).text();
-  assert.equal((ownerRoom.match(/now shared with your other computers\. Messages in this room are not sealed end to end/g) || []).length, 1, ownerRoom);
+  assert.equal((ownerRoom.match(/now shared with your other computers\. Messages in this room are sealed end to end/g) || []).length, 1, ownerRoom);
+  assert.doesNotMatch(ownerRoom, /not sealed/);
+  const st0 = require('./engine/fedseal').roomState(id);
+  assert.ok(st0 && st0.role === 'owner' && typeof st0.keys[st0.epoch] === 'string', 'the room has its key from the first share');
   // A failure reading this computer's records is ours: a 500 with a sentence, not a 400 with the raw error.
   const realRefusal = federation.ownCodeRefusal;
   federation.ownCodeRefusal = () => { throw new Error('EACCES: raw internals'); };
@@ -617,4 +619,35 @@ test('#4649 own-code: the screen gets a code for its own project that another co
   const sealed = await post('/api/federation/own-code', { project: sid }, SCREEN);
   assert.equal(sealed.status, 200, JSON.stringify(sealed.json));
   assert.equal(federation.parseOwnCode(sealed.json.code).sealed, true, 'a sealed room makes a version 2 code (#4658), not a refusal');
+});
+
+test('kosmos-relay#998: a project shared before sealing gets no code into the old room; Share again makes a new, sealed one', async (t) => {
+  const realPlus = remote.kosmosPlus;
+  t.after(() => { remote.kosmosPlus = realPlus; });
+  remote.kosmosPlus = () => true;
+  const c = await post('/api/projects', { name: 'Shared Before' }, SCREEN);
+  const id = (c.json.project && c.json.project.id) || c.json.id;
+  federation.recordLink(id, { role: 'owner', ref: 'ref-before-sealing', selfShared: true });
+  const no = await post('/api/federation/own-code', { project: id }, SCREEN);
+  assert.deepEqual([no.status, no.json.reason], [409, 'before-sealing'], JSON.stringify(no.json));
+  assert.match(no.json.error, /shared before sealing.*Share it again to seal it/);
+  assert.equal(federation.linkFor(id).ref, 'ref-before-sealing', 'a refusal changes nothing');
+  const fedseats = require('./engine/fedseats');
+  const realStop = fedseats.stop;
+  const stopped = [];
+  fedseats.stop = (pid) => { stopped.push(pid); return realStop(pid); };
+  let yes;
+  try { yes = await post('/api/federation/own-code', { project: id, again: true }, SCREEN); } finally { fedseats.stop = realStop; }
+  assert.ok(stopped.includes(id), 'this computer\'s seat leaves the old room');
+  assert.equal(yes.status, 200, JSON.stringify(yes.json));
+  const got = federation.parseOwnCode(yes.json.code);
+  assert.deepEqual([got.sealed, got.ref !== 'ref-before-sealing'], [true, true]);
+  const room = await (await fetch(base + '/api/project/' + encodeURIComponent(id) + '/room?as=text')).text();
+  assert.equal((room.match(/shared again, sealed end to end from here on/g) || []).length, 1, room);
+  // A computer that joined the old room is told where to share it again from.
+  const j = await post('/api/projects', { name: 'Joined Before' }, SCREEN);
+  const jid = (j.json.project && j.json.project.id) || j.json.id;
+  federation.recordLink(jid, { role: 'self', ref: 'ref-before-sealing', letIn: true });
+  const other = await post('/api/federation/own-code', { project: jid, again: true }, SCREEN);
+  assert.deepEqual([other.status, other.json.reason], [409, 'before-sealing-other'], JSON.stringify(other.json));
 });

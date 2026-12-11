@@ -114,8 +114,12 @@ const LEAVE_MS = 30000;                                                     // h
 // + seats 90 + 3 sends x 30 + 2 deliveries x 30 + C's seat 45 + C leaving 30 + 2 absences
 // x 12 + 7b send 30 + 2 + 6b's let-in (4 polls x 30 + an absence 12 + its held delivery 30) = ~935 s,
 // before HTTP timeouts. 20 min covers it with margin.
-const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 20 * 60 * 1000;
+const WATCHDOG_MS = Number(process.env.FEDPROOF_WATCHDOG_MS) || 32 * 60 * 1000;   // kosmos-relay#998: +10 min for step 4c's pairing window
 const RUN = crypto.randomBytes(3).toString('hex');
+/* kosmos-relay#998: the wire proof. FEDPROOF_EXPECT_PLAIN=1 is the CONTROL run, from a checkout where own rooms are not
+   sealed: there the listener (step 6w) must FIND the posted words, which shows it can. Without it (this checkout), the
+   listener must find none of them, in any spelling it can decode. */
+const EXPECT_PLAIN = process.env.FEDPROOF_EXPECT_PLAIN === '1';
 const T0 = Date.now();
 
 const results = [];
@@ -620,6 +624,40 @@ async function main() {
   const email = 'fedproof-' + RUN + '@example.com';
   chk(await webSignup(email), 'step 4: the Kosmos+ account is created through the web sign-up (terms accepted)');
   chk(await boardSignin(A, email, 'fedown-a-' + RUN), 'step 4: A signs in to the account (signin-start/verify/register)');
+  // 4c. kosmos-relay#998: a third computer of the SAME account (D), allowed on the account by A before B signs in, that never joins
+  // the project. Its identity is used in step 6w by a raw connector seat in the room: what the relay hands any computer
+  // of the account, which is all the relay itself can read.
+  const D = await startBoard('D');
+  chk(await boardSignin(D, email, 'fedown-d-' + RUN), 'step 4c: D signs in to the same account');
+  const macD = fedproofStateFile(D, 'mac_id');
+  let joinCodeD = '';
+  let waitingD = null;
+  let allowerD = null;
+  let lastD = '';
+  // D's request can reach either computer already allowed on the account (A, or B since step 4b): allow it from whichever shows it.
+  const pairedD = await waitFor(async () => {
+    const j = await http(D.base, 'GET', '/api/remote/join');
+    if (j.status === 200 && j.json && j.json.join_code) joinCodeD = j.json.join_code;
+    lastD = 'D join ' + j.status + ' ' + j.text.slice(0, 120);
+    if (!joinCodeD) return null;
+    for (const X of [A, B]) {
+      const p = await http(X.base, 'GET', '/api/remote/pending');
+      const devs = p.json && Array.isArray(p.json.devices) ? p.json.devices : [];
+      lastD += ' | ' + X.letter + ' pending ' + devs.map((d) => d.code).join(',');
+      waitingD = devs.find((d) => d.code === joinCodeD) || null;
+      if (waitingD) { allowerD = X; return waitingD; }
+    }
+    return null;
+  }, 90000, 1500);
+  if (pairedD) {
+    const a0 = await http(allowerD.base, 'POST', '/api/remote/devices/allow', { device_id: waitingD.device_id, code: joinCodeD }, SCREEN);
+    const c0 = await http(D.base, 'POST', '/api/remote/join/confirm', { code: joinCodeD }, SCREEN);
+    chk(a0.status === 200 && c0.status === 200 && c0.json && c0.json.confirmed === true, 'step 4c: A allows D on the account, D confirms', a0.status + ' / ' + c0.status);
+  } else chk(false, 'step 4c: D shows a join code and A or B lists it as waiting', lastD);
+  // A computer that answered a new one waits ANSWER_EVERY_SECS (600 s, pairing.rs: a bound on guesses) before it answers
+  // the next, and B's step 4b asks A. So B signs in only once that window, counted from D's Allow, has passed.
+  const pairedAtD = Date.now();
+  { const wait = pairedAtD + 615000 - Date.now(); if (wait > 0) { info('step 4c: waiting ' + Math.round(wait / 1000) + ' s for A\'s answer window (600 s) before B asks it'); await sleep(wait); } }
   chk(await boardSignin(B, email, 'fedown-b-' + RUN), 'step 4: B signs in with the same email, as a second computer (same account is asserted at the seats, step 6)');
   const macA = fedproofStateFile(A, 'mac_id');
   const macB = fedproofStateFile(B, 'mac_id');
@@ -660,6 +698,10 @@ async function main() {
     chk(!!gone, 'step 4b: after the Allow, B is no longer waiting on A (it was, above)');
   }
 
+  // D's board stops here: from now on only the raw seat speaks as D.
+  try { D.proc.child.kill('SIGTERM'); } catch { /* gone */ }
+  await waitFor(() => D.proc.child.exitCode !== null || D.proc.child.signalCode !== null, 15000, 250);
+
   // 5. A: a project with an agent, and its own code. B: verify + join with that code.
   let r = await http(A.base, 'POST', '/api/projects', { name: 'Shared ' + RUN });
   const pidA = r.json && r.json.project && r.json.project.id;
@@ -696,27 +738,49 @@ async function main() {
   chk(new Set(parts.map((p) => p[1])).size === 2 && parts.some((p) => p[1] === macA) && parts.some((p) => p[1] === macB),
     'step 6: each computer holds its OWN seat (member = its own mac_id)', parts.map((p) => p[1]).join(' / '));
 
+  // 6w. kosmos-relay#998: D's raw seat in the same room, recording every line the relay hands it. It is never let in,
+  // so it holds no key: it reads exactly what the relay reads.
+  const listenLog = path.join(LOGS, 'listener-D.log');
+  const lfd = fs.openSync(listenLog, 'a');
+  const listener = spawn(BIN.tunnel, ['fed-room', '--relay', REL.tunnelAddr, '--state-dir', D.state, '--coordinator', REL.coordinator,
+    '--own-project', ref, '--tunnel-ca', REL.ca], { cwd: SANDBOX, env: serviceEnv(D.home, {}), stdio: ['pipe', lfd, lfd] });
+  fs.closeSync(lfd);
+  started.push({ name: 'listener-D', child: listener, log: listenLog, env: {} });
+  listener.on('error', (err) => { try { fs.appendFileSync(listenLog, '\n[harness] spawn error: ' + err.message + '\n'); } catch { /* sandbox gone */ } });
+  const dIn = await waitFor(() => relayMembers().some((m) => m.room === seats.room && m.member.endsWith(':' + macD)), 45000, 500);
+  chk(!!dIn, 'step 6w: D\'s raw seat (allowed on the account, never let in) sits in the SAME relay room', 'D ' + (macD || '-'));
+
   // The board marks a seat connected when the connector prints its event, just after the
   // relay's line; a post before that is answered "stayed on this computer" (or held), so retry until not.
   const sa = await postUntilSent(A, pidA, 'from-A-' + RUN);
   const aText = sa.text;
   chk(!!aText && sa.r.json && sa.r.json.delivery && sa.r.json.delivery.state !== 'could_not', 'step 6: A posts into the room (placed, and no stayed-on-this-computer note after it)',
     'attempts ' + sa.tried.length + ', ' + sa.r.text.slice(0, 160));
-  const gotA = aText && await waitFor(() => hasExternal(B, pidB, aText), DELIVERY_MS);
-  chk(!!gotA, 'step 6: A\'s post arrives on B as an external row');
+  if (EXPECT_PLAIN) {
+    const gotA = aText && await waitFor(() => hasExternal(B, pidB, aText), DELIVERY_MS);
+    chk(!!gotA, 'step 6 (control run, unsealed): A\'s post arrives on B before B is let in');
+  } else {
+    // kosmos-relay#998: sealed from the first code, so B, not let in yet, holds no key and cannot read it.
+    const early = aText && await waitFor(() => hasExternal(B, pidB, aText), ABSENCE_MS);
+    chk(!early, 'step 6: A\'s post does NOT reach B as readable before B is let in (' + ABSENCE_MS / 1000 + ' s watched)');
+  }
   // 6b. kosmos#9740: B is let into the room (kosmos#4658). Until the owner's computer allows it, a computer that
   // joined by own code holds its posts, by design. Before this step the harness posted from B straight away and
   // reported that designed hold as a FAIL, so a real regression could not be told from the missing step.
-  const heldText = 'held-B-' + RUN;
+  const heldText = 'held-B-' + RUN + '-' + crypto.randomBytes(3).toString('hex');
   r = await post(B, pidB, heldText);
   const heldNext = fedproofNextLine(await linesAfter(B, pidB, heldText));
-  chk(r.status === 200 && /held on this computer: this computer is waiting to be let into this shared project/.test(heldNext),
+  // kosmos-relay#998: a sealed room (every own room now) says why in its own words; the control run is unsealed.
+  const HELD_WHY = EXPECT_PLAIN ? /held on this computer: this computer is waiting to be let into this shared project/
+    : /held on this computer: this shared room is sealed, and the owner's computer has not shared its key yet/;
+  chk(r.status === 200 && HELD_WHY.test(heldNext),
     'step 6b: before the let-in, B\'s post is held on B because B waits to be let in (the very next row says so)', r.status + ' ' + JSON.stringify(heldNext).slice(0, 200));
   const cmp = await waitFor(async () => {
     const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
     return x.status === 200 && x.json && x.json.code ? x.json : null;
   }, 30000, 500);
-  chk(!!cmp && cmp.pending === true, 'step 6b: B shows a code and says it is waiting to be let in', JSON.stringify(cmp));
+  // pending marks an UNSEALED room's wait (pendingClear); a sealed one waits for the key instead (asserted by the held note above).
+  chk(!!cmp && (EXPECT_PLAIN ? cmp.pending === true : cmp.pending === false), 'step 6b: B shows a code' + (EXPECT_PLAIN ? ' and says it is waiting to be let in' : ' (a sealed wait: no unsealed pending)'), JSON.stringify(cmp));
   const waitingB = cmp && await waitFor(async () => {
     const x = await http(A.base, 'GET', '/api/federation/own-waiting?project=' + encodeURIComponent(pidA), undefined, SCREEN);
     return x.status === 200 && x.json && (x.json.computers || []).find((c) => c.mac === macB) || null;
@@ -739,22 +803,58 @@ async function main() {
     }, 30000, 1000);
     chk(!!conf, 'step 6b: B confirms the codes match', lastConfirm);
     const letIn = await waitFor(async () => {
+      if (!EXPECT_PLAIN) return /This shared room is sealed: only the computers in it can read its messages\./.test(await roomText(B, pidB));
       const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
       return x.status === 200 && x.json && x.json.pending === false;
     }, 30000, 500);
-    chk(!!letIn, 'step 6b: B is no longer waiting to be let in (it was, above)');
-    chk(/This computer was let into this shared project/.test(await roomText(B, pidB)), 'step 6b: B\'s room says it was let in');
+    chk(!!letIn, EXPECT_PLAIN ? 'step 6b: B is no longer waiting to be let in (it was, above)' : 'step 6b: B took the room\'s key: its room says the room is sealed');
+    if (EXPECT_PLAIN) chk(/This computer was let into this shared project/.test(await roomText(B, pidB)), 'step 6b: B\'s room says it was let in');
     const heldArrived = await waitFor(() => hasExternal(A, pidA, heldText), DELIVERY_MS);
     chk(!!heldArrived, 'step 6b: the post B held while waiting arrives on A after the let-in');
     chk(!fedproofReadLog(A.typed).includes(heldText), 'step 6b: B\'s held post was NOT typed into A\'s agent pane');
     TYPED_WATCH.push({ board: A, text: heldText, expect: false });
   }
+  // After the let-in B holds the key: a post from A now arrives.
+  const sa2 = await postUntilSent(A, pidA, 'from-A2-' + RUN);
+  const a2Text = sa2.text;
+  const gotA2 = a2Text && await waitFor(() => hasExternal(B, pidB, a2Text), DELIVERY_MS);
+  chk(!!gotA2, 'step 6: after the let-in, A\'s post arrives on B as an external row');
   const sb = await postUntilSent(B, pidB, 'from-B-' + RUN);
   const bText = sb.text;
   chk(!!bText && sb.r.json && sb.r.json.delivery && sb.r.json.delivery.state !== 'could_not', 'step 6: B posts into the room (placed, and no stayed-on-this-computer or held note after it)',
     'attempts ' + sb.tried.length + ', ' + sb.r.text.slice(0, 160));
   const gotB = bText && await waitFor(() => hasExternal(A, pidA, bText), DELIVERY_MS);
   chk(!!gotB, 'step 6: B\'s post arrives on A as an external row');
+  // 6w. What D recorded. Every line, and every base64 or base64url run in it decoded (twice, for a payload inside a
+  // frame), is searched for each posted text; a split word is caught by also searching for its two halves.
+  await sleep(3000);
+  const rawD = fedproofReadLog(listenLog);
+  const decoded = [rawD];
+  let frontier = [rawD];
+  for (let round = 0; round < 2; round++) {
+    const next = [];
+    for (const t of frontier) for (const m of t.match(/[A-Za-z0-9+/_-]{16,}={0,2}/g) || []) {
+      for (const enc of ['base64', 'base64url']) { try { const d = Buffer.from(m, enc).toString('utf8'); if (/[ -~]{6,}/.test(d)) next.push(d); } catch { /* not that */ } }
+    }
+    decoded.push(...next); frontier = next;
+  }
+  const hay = decoded.join('\n');
+  const words = [aText, heldText, a2Text, bText].filter(Boolean);
+  const found = words.filter((w) => hay.includes(w) || hay.includes(w.slice(0, Math.ceil(w.length / 2))) || hay.includes(w.slice(Math.floor(w.length / 2))));
+  // Post envelopes only ({v, epoch, nonce, ct}, no "t"): a key frame (key-own-share and the like) carries ct too.
+  const sealedSeen = rawD.split('\n').filter((l) => {
+    try { const o = JSON.parse(l); return o.event === 'message' && o.data && typeof o.data.ct === 'string' && o.data.t === undefined; } catch { return false; }
+  }).length;
+  info('step 6w: D recorded ' + rawD.length + ' bytes, ' + rawD.split('\n').length + ' lines; sealed envelopes seen ' + sealedSeen);
+  if (EXPECT_PLAIN) {
+    chk(found.length === words.length, 'step 6w CONTROL (unsealed room): the listener finds every posted text, so it can see one', found.length + '/' + words.length);
+  } else {
+    chk(found.length === 0, 'step 6w: the listener finds NONE of the posted texts, plain, base64 or split', found.length + ' found: ' + found.join(', '));
+    chk(sealedSeen >= words.length, 'step 6w control: the listener did receive the posts, as sealed post envelopes (key frames not counted)', sealedSeen + ' for ' + words.length + ' posts');
+  }
+  // D's listener leaves now, so the seat counts below (step 6 and 7a) count only A and B.
+  try { listener.kill('SIGTERM'); } catch { /* gone */ }
+  await waitFor(() => listener.exitCode !== null || listener.signalCode !== null, 15000, 250);
   // Read off the relay log's authenticated/disconnected pairs. The "disconnected" half is
   // proven parseable by the live control at the end of 7a (C's seat must leave).
   const still = relayMembers().filter((s) => s.room === seats.room);
