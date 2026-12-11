@@ -14,11 +14,12 @@ Rejected: holding back whenever anything stands in the box, as for Claude Code. 
 and nobody asked for it.
 
 Not covered: Antigravity and Muse (their boxes were not measured). A very small window stays between a look and the key
-press after it; no look can close it. A long text of which the box shows only the end is not sent by itself: it goes, as a
-message of its own, just before the next one. If a question opens in the middle of a long text, the part already typed stays in
-the box and goes along with the next message. The later tries end when the board restarts; the line then goes before the next
-message. A text the program draws as a pasted mark
-is not followed: its words cannot be seen (pieces this small were never drawn so). A room post held back by a question can be told twice: it only points to the post, and never being told is worse.
+press after it; no look can close it. A long line changed in the part the box does not show is sent as it is. If a
+question opens in the middle of a long text, the part already typed stays in the box and goes along with the next
+message. After a restart of the board the later tries begin again only when something waits behind the line; else it
+goes before the next message. A text the program draws as a pasted mark is not followed: its words cannot be seen
+(pieces this small were never drawn so). A room post held back by a question can be told twice: it only points to the
+post, and never being told is worse.
 
 Checked on the real programs, shut off from the internet: plain and long messages, at rest and at work, and a question
 opening between the text and its Enter (Gemini, Grok).

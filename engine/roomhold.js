@@ -798,7 +798,7 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
         /* Review 1: a menu up or text in the box would hold the line again, and the take, put-back and log line would
            repeat every minute (#4797), so those wait too, as the input-box path above does. */
         if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)
-          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)   // review 3: only a Claude box can be read; any other reads never-empty
+          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)   // review 3: what stands in another provider's box holds no post back
           && require('./agyquota').heldForCap(inName, roster, now, undefined, env || process.env, undefined, true) === null) {
           const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: capIn, modeOf, now });
           capProjects(inName);   // drop the notes for posts now told
@@ -821,7 +821,7 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
       if (pausedIn.length && !(card.swarm && card.swarm.active === false) && !workingNow(readReport, inName, now, decayMs) && !pausedBackingOff(inName, now)) {
         const chatMod = require('./chat');
         if (chatMod.addressable(inName, roster).ok === true && !chatMod.accountHeldVerdict(inName, roster) && !chatMod.menuHeld(inName, roster)
-          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)   // as the cap path: only a Claude box can be read
+          && (String(card.runner || 'claude') !== 'claude' || typeof boxEmpty !== 'function' || boxEmpty(card) === true)   // as the cap path
           && pausedQuotaFree(inName, roster, now, env)) {
           const done = await flushOnIdle(inName, { deliver, roster, shownOf, DELIVERY, env, stale, afterOf, only: pausedIn, modeOf, now });
           for (const d of done) out.push({ name: inName, why: 'paused', ...d });

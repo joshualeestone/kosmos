@@ -35,11 +35,20 @@ test('#10797: no prompt is read where a question covers it, nor a line that was 
   assert.deepEqual(status.promptText('antigravity', '› ' + LINE), { ok: false }, 'a provider with no reader');
 });
 
+test('#10797: gemini: a line it took, with its prompt not drawn below it, is not read as the prompt', () => {
+  const band = ['\u2584'.repeat(80), ' > ' + LINE, '\u2580'.repeat(80)];
+  const foot = [' workspace (/directory)', ' /proj'];
+  assert.deepEqual(status.promptText('gemini', [...band, '\u2500'.repeat(80), ' YOLO Ctrl+Y', ...foot, ''].join('\n')), { ok: false });
+  assert.equal(status.promptText('gemini', [...band, ...foot, ''].join('\n')).ok, true, 'CONTROL: without the rule it is one');
+});
+
 test('#10797: codex: words added under an empty row are read too, in a narrow window as well; a prompt without its last rows is unknown', () => {
   assert.equal(read('codex', screen('codex', '44x40-empty')).text, '');
   assert.equal(read('codex', screen('codex', '44x40-line')).text, LINE);
   for (const size of ['80x40', '44x40']) assert.equal(read('codex', screen('codex', size + '-added')).text, LINE + ' my own words here', size);
   assert.deepEqual(status.promptText('codex', '\u203a ' + LINE + '\n\n  my own words here\n'), { ok: false });
+  const under = (n) => status.promptText('codex', '\u203a ' + LINE + '\n\n' + '  \x1b[33mcoloured\x1b[39m\n'.repeat(n)).ok;
+  assert.deepEqual([under(4), under(5)], [true, false], 'more rows than its own last ones');
 });
 
 test('#10797: grok: an empty prompt, a line and a long one; its own suggestion is not a typed line; no prompt under a question', () => {

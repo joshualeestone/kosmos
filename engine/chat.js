@@ -1314,12 +1314,18 @@ const promptReadable = (card) => !!card && (card.runner === 'codex' || card.runn
 const promptShowsKept = (box, kept) => !!kept && box.ok === true && !!box.text && rememberedShows(box.text, kept, box.cut !== true, box.rows);
 /* A long paste these programs draw as a mark of their own, "[Pasted ...]": its words cannot be seen, so nobody can say it went. */
 const PROMPT_FOLD = /\[Pasted\b/i;
-/* Only Claude Code's box is read this way; other runners draw their own and keep today's verdict. */
+/* Claude Code's own box, read by status.composerText. */
 const composerReadable = (card) => !!card && String(card.runner || 'claude') === 'claude';
-/* #6256 item 1: true only when a Claude Code card's input box is read and holds nothing (roomhold's retry of posts
-   held by text in the box); false for anything unread, so an unreadable box keeps its posts waiting. */
+/* #6256 item 1: true only when the input box is read and holds nothing that holds a delivery (the minute sweeps of what waits
+   behind it); false for anything unread, so an unreadable box keeps its posts waiting. kosmos#10797: a line of ours kept in the
+   box of Codex, Gemini or Grok before this board started has no later tries: the sweep sets them, or what waits would wait on. */
 function inputBoxEmpty(card) {
-  return inputBoxReads(card) === 'empty';
+  const reads = inputBoxReads(card);
+  if (reads === 'text' && promptReadable(card)) {
+    const at = paneTarget(card); const kept = recallUnsent(at);
+    if (kept && !kept.retryChain) scheduleUnsentRetries(at, card);
+  }
+  return reads === 'empty';
 }
 /* #7212: what the box a delivery types into reads now: 'empty', 'text' (something unsent sits there), or 'unread' (no
    box Kosmos can read). inputBoxEmpty holds deliveries on both of the last two (the #6256 rule), and the
@@ -1531,7 +1537,7 @@ const UNSENT_NOT_PRESSED_BECAUSE = 'it went into its input box, which by then he
  * the person's typing or another sender's text, so Enter is NEVER pressed on it).
  * The one retry (async only) is pressed only on a box that holds nothing but ours, on a pane still an agent's.
  */
-function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SETTLE_MS, chip = null) {   // chip: composerHolds'
+function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SETTLE_MS, chip = null, asks = null) {   // chip: composerHolds'; asks: whether a question is open now
   let waited = 0;
   let retried = false;
   /* kosmos#6717: after an Enter only an exact chip ties a chip to our paste (one seen before our Enter, or the one kept
@@ -1571,6 +1577,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
     }
     if (retried || !mayRetry) return { outcome: 'unsent', retried, text: box.text };
     if (!verifyAtSend(card).ok) return { outcome: 'unsent', retried, text: box.text };   // never an Enter into what it became
+    if (asks && asks()) return { outcome: 'unsent', retried, text: box.text };   // kosmos#10797: nor one that would answer it
     const now = readComposer(target, card);   // round 4: read again right before it, so nothing typed meanwhile goes with ours
     if (!now.ok) return { outcome: 'unread', retried };   // round 6: a box that cannot be read is not someone's text
     if (composerHolds(now.text, wire, pin) !== 'ours') return { outcome: now.text ? 'other' : 'sent', retried, ...(now.text && seesOurs(now.text, wire) ? { ours: true } : {}) };   // #6249
@@ -1633,7 +1640,7 @@ async function pressRememberedNow(target, card, wide = false) {
     return 'empty';
   }
   /* Wide only while the box is over STUCK_ROWS_MAX, at each read: a box cut down meanwhile is no longer ours. */
-  const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
+  const wideAt = (b) => (wide && (b.rows || 0) > STUCK_ROWS_MAX) || (promptReadable(card) && b.cut === true);   // kosmos#10797: as promptShowsKept
   if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
     if (kept.sentWatch) noteSentWatch(kept, 'its input box does not hold our line alone, so it was left as it is', () => watchedBoxShape(box.text, kept.wire, box.rows));
     return 'changed';
@@ -3570,7 +3577,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   /* #6249: `placed` is no longer only "tmux took the Enter": on a Claude Code pane the box is watched until it empties
      (submitConfirmSteps), and a line left in it is said as UNCONFIRMED with `unsubmitted: true`. Not a fourth state:
      every sender already treats UNCONFIRMED as "may be there, do not type it again", which is exactly the case. */
-  const needsConfirm = (v) => !!v && v.state === DELIVERY.PLACED && answer !== 'key' && (composerReadable(allowed.card) || promptReadable(allowed.card));
+  /* kosmos#10797: an answer in words is not followed while a line of ours waits behind its question: the prompt then shows that
+     line, not the answer, and settle would forget it. */
+  const needsConfirm = (v) => !!v && v.state === DELIVERY.PLACED && answer !== 'key' && (composerReadable(allowed.card)
+    || (promptReadable(allowed.card) && !(gate.into.evidence && recallUnsent(target))));
   const settle = (v, result) => {
     let seq = null;
     let keptMixed = false;
@@ -3626,7 +3636,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   };
   const confirmAsync = async (v) => {
     if (!needsConfirm(v)) return v;
-    const steps = submitConfirmSteps(allowed.card, target, wire, true, SUBMIT_SETTLE_MS, ourChip);   // kosmos#6717: only a chip pinned before our Enter
+    const steps = submitConfirmSteps(allowed.card, target, wire, true, SUBMIT_SETTLE_MS, ourChip,   // kosmos#6717: only a chip pinned before our Enter
+      promptReadable(allowed.card) ? () => !!questionOpenedMeanwhile(allowed.card, sessionName, roster, at) : null);
     let step = steps.next();
     while (!step.done) {
       const ms = step.value.wait;

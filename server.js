@@ -34217,7 +34217,7 @@ function start(port = PORT) {
             afterOf: (p, ids, who2) => messages.memberAfter(p, ids, who2),   // #4926 N7
             isLimitable: chat.limitReleased,   // #5805: the card reads idle, or idle on screen under its StopFailure limit report
             modeOf: roomNoticeModeOf,   // #7246: a big room's unasked posts wait for its digest here too
-            boxEmpty: chat.inputBoxEmpty,   // #6256 item 1: posts held by text in a Claude agent's box, once it empties
+            boxEmpty: chat.inputBoxEmpty,   // #6256 item 1: posts held by text in an agent's box, once it empties
           }).then((done) => {
             for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : d.why === 'paused' ? 'once it was switched back on after its daily token limit, or the question on its screen was closed' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256; kosmos#9735
           }).catch(() => { /* the posts stay held for the next minute */ });

@@ -2011,7 +2011,8 @@ function promptText(runner, ansi) {
   if (runner === 'gemini') {
     for (let i = raw.length - 1; i >= 0 && to < 0; i -= 1) if (/^\u2580{10,}\s*$/.test(raw[i])) to = i;
     for (let i = to - 1; i >= 0 && from < 0; i -= 1) if (/^\u2584{10,}\s*$/.test(raw[i])) from = i + 1;
-    if (from < 0 || from >= to || raw.slice(to + 1).filter((r) => r.trim()).length > 4) return { ok: false };
+    const under = raw.slice(to + 1).filter((r) => r.trim());   // a rule there: what was found is a line it took, its prompt is not drawn
+    if (from < 0 || from >= to || under.length > 4 || under.some((r) => /^\u2500{10,}/.test(r))) return { ok: false };
     cut = to - from >= 10;   // Gemini does not say so, but never draws more than 10 rows
   } else {
     for (let i = raw.length - 1; i >= 0 && from < 0; i -= 1) if (/^\u203a(\s|$)/.test(raw[i])) from = i;
