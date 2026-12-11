@@ -103,14 +103,23 @@ test('#10787 review 1: permalinks with short path names, dated paths, words with
     'see https://example.com/blog/2024/03/15/how-we-scaled-our-postgres-cluster-to-10x',
     'see https://example.com/store/nightly-builds/release-2024-06-01-rc2',
     'see https://example.com/products/landscape-lighting-kit-12v-500lm-warm',
-    'see https://www.notion.so/Quarterly-Planning-Notes-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d',
-    'see https://medium.com/@me/understanding-microservices-architecture-8f3a2b1c9d0e',
     'see https://example.com/archive/2024/03/monthly-report-on-q1-results-v2-final',
   ];
   for (const t of links) {
     assert.deepEqual(kinds(t, PLAIN), [], t);
     assert.ok(kinds(t).includes('long_token'), 'control: ' + t);
   }
+});
+
+test('#10787 review 2: a hex key after words is still a key, a Notion or Medium id with it (CONTROL: the old rule reads each as one)', () => {
+  for (const t of [
+    'deploy-signing-key-3207747c3ce5c96be376a605dcd90240',
+    'staging-admin-password-3e6da4953365d9fba2a9326d',
+    'datadog-api-key-35dc06fdadf7db6ef6a71e145c8763de',
+    'https://example.com/reset/password-for-account-ff49faf8fdf6da13b837741ef63c1e4f',
+    'https://www.notion.so/Quarterly-Planning-Notes-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d',
+    'https://medium.com/@me/understanding-microservices-architecture-8f3a2b1c9d0e',
+  ]) { assert.ok(kinds(t, PLAIN).includes('long_token'), t); assert.ok(kinds(t).includes('long_token'), 'control: ' + t); }
 });
 
 test('#10787 review 1: a random id is still a key where the new allowances do not reach (a Google file id, an id after too few words, a second id)', () => {
