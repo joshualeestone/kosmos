@@ -1,0 +1,17 @@
+❯ [message from your operator · to answer, run: kosmos reply] Use your
+  AskUserQuestion tool now for one question: which colour for the shop sign,
+  choices Red, Blue, Green. Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Sign colour
+
+  Which colour for the shop sign?
+  ❯ 1. Red
+       Make the shop sign red.
+    2. Blue
+       Make the shop sign blue.
+    3. Green
+       Make the shop sign green.
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

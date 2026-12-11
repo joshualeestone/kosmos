@@ -1,0 +1,14 @@
+❯ [message from your operator · to answer, run: kosmos reply] Use your
+  AskUserQuestion tool now, ONE call with TWO questions: which colour for the
+  sign (Red, Blue) and which day to open (Friday, Saturday). Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask  Sign colour ✔   Opening day ✔   Submit
+
+  Sign colour:  Red
+  Opening day:  Saturday
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

@@ -1,0 +1,22 @@
+      er-name/with-another-long-name/and-another-long-name && ls -la .git &&
+      echo all of it w…)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ python3 -c "print(sum(range(10)))" && mkdir -p .git/zz-a-rather-long-folder-
+ │ name/with-another-long-name/and-another-long-name && ls -la .git && echo all
+ │  of it worked as planned
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Claude requested permissions to edit /private/tmp/folder-501/s/bakery-files/
+ │ scratchpad/wa/home/work/workers/ada/.git/zz-a-rather-long-folder-name/with-a
+ │ nother-long-name/and-another-long-name which is a sensitive file.
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

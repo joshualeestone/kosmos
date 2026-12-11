@@ -4242,6 +4242,10 @@ function optionsIn(questionText) {
   /* #6054: Claude Code's permission prompt, by its own reader too, so the buttons the page draws are the options the key
      path answers (a wrapped label is one whole option here, where the line rule below would refuse the menu). */
   { const pp = status.claudePermissionPrompt(whole); if (pp) return pp.options.map((o) => ({ n: o.n, label: o.label, ...(o.lasting ? { lasting: true } : {}), ...(o.asksAgain ? { asksAgain: true } : {}) })); }   // #6172: lasting ones too; #10034
+  /* kosmos#10763: any other form of Claude Code's question menu (several questions, checkboxes, its "Submit answers" step)
+     is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line rule below offers no
+     button that could only be refused. */
+  if (status.claudeQuestionMenuUp(whole)) return null;
   const found = [];
   let marked = false;
   const lines = whole.split('\n');

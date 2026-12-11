@@ -1,0 +1,27 @@
+# kosmos#10763: read the question menu and permission prompt newer Claude Code versions draw
+
+## Problem
+Claude Code 2.1.341 (its "latest" channel) and 2.1.345 draw both screens another way. Kosmos read neither: no question, no
+choices, no Allow or Deny, and a typed message was not held back from an open form.
+
+## Change (engine/status.js, one line of engine/chat.js)
+- The older readers stay as they are. The newer question menu has its own strict reader (`claudeAskMenu`): the header
+  "Ask · ...", one question, numbered choices 1..n, the free row last, one highlighted choice, and the exact footer.
+  Anything else reads null, so no button.
+- `claudeQuestionMenuUp` (never type over an open form) knows every form of the newer layout by its free row, its header or
+  its "Submit answers" row.
+- The permission footer has its newer form ("tab to amend · ... · esc to cancel"), and the plan approval's. The model
+  picker's footer is the 'shape' kind only: held, never offered.
+- The folder question's footer is matched in either case.
+- `chat.optionsIn`: no buttons for a form that is open but not answered by key.
+- The answer path (`answerQuestionMenu`, `closeQuestionMenu`, the route) is not changed.
+
+## Not in scope
+Several questions in one form, and checkbox forms, still have no buttons, as with the older layout.
+
+## Proof
+- Captures from real 2.1.341 and 2.1.345 windows at 80, 60 and 44 columns: test-support/claude-screens/*-2.1.34[15].txt.
+- engine/chat.promptlayout-10763.test.js; docs/browser-checks/render-permcard-6727.js (both screens, phone and desktop,
+  with the older layouts beside them).
+- On a throwaway board with real 2.1.345 agents, pressed from a 390-pixel page: Allow ran the command, Deny did not, choice
+  2 picked choice 2 for a short and a long question, a typed reply closed the question and arrived.

@@ -1,0 +1,15 @@
+  question: which colour for the shop
+  sign, choices Red and Blue. Do nothing
+  else.
+
+────────────────────────────────────────────
+  Ask · Sign colour
+
+  Which colour for the shop sign?
+  ❯ 1. Red
+       A red shop sign.
+    2. Blue
+       A blue shop sign.
+    3. Type something else
+
+  enter to select · esc to cancel
