@@ -744,6 +744,23 @@ function chk(ok, label, extra) {
         chk(never.missed && /^Missed (the run due|\d+ runs, the latest due) .+ at 9am\. Repeats every day at 9am\. Next (today|tomorrow) at 9am\.$/.test(never.line || '')
           && !/No run reported yet/.test(never.line || ''),
           `${tag} #5444 a missed run on a task never run says the miss once, not "No run reported yet" after it`, JSON.stringify(never));
+        /* kosmos#10696 part 1: the holder posted in the room just after the latest missed slot, so the line asks whether
+           that was the run instead of saying it was missed, and names the post. It stays red (a run is still not recorded).
+           The post is taken out again, so the steps below see the room as before. Control: `never` above, no post. */
+        const messagesEngine = require('../../engine/messages');
+        const nine = new Date(); nine.setHours(9, 0, 0, 0); if (nine.getTime() > Date.now()) nine.setDate(nine.getDate() - 1);
+        const roomPost = { kind: 'post', id: 'm10696', from: 'rex', project: news.id, to: [], text: 'bounced addresses cleaned', outcomes: {}, at: new Date(nine.getTime() + 5 * 60000).toISOString() };
+        fs.appendFileSync(messagesEngine.LOG_FILE, JSON.stringify(roomPost) + '\n');
+        await page.evaluate(() => tskLoad());
+        await page.waitForTimeout(300);
+        const asked = await red();
+        const logNow = fs.readFileSync(messagesEngine.LOG_FILE, 'utf8').split('\n').filter((l) => l && !l.includes('"id":"m10696"'));
+        fs.writeFileSync(messagesEngine.LOG_FILE, logNow.length ? logNow.join('\n') + '\n' : '');
+        await page.evaluate(() => tskLoad());
+        await page.waitForTimeout(300);
+        chk(asked.missed && /^No run is recorded for (the one due|\d+ runs, the latest due) .+ at 9am; Rex posted m10696 in the room .+\. Was that the run\? Repeats every day at 9am\. Next (today|tomorrow) at 9am\.$/.test(asked.line || '')
+          && !/^Missed/.test(asked.line || '') && /^Missed/.test(never.line || ''),
+          `${tag} #10696 a holder's room post in the run's window turns the missed line into "was that the run?" (control: no post says Missed)`, JSON.stringify({ asked, never }));
         /* kosmos#10146: the same task, nobody named to review it, its latest run due while Kosmos was not running for
            hours: the row is the person's (Needs Your Decision) and says why and what to do, in Mona Lisa's words. Its daily
            time is three hours ago, so the latest run is inside the down time (which ends two hours ago) at any hour this
