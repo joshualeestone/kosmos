@@ -379,3 +379,10 @@ test('kosmos#10699: more than 6 --option is refused before the network (Windows,
   assert.equal(r.calls.length, 0);
   assert.match(r.err, /More than 6 answers, so nothing was sent/);
 });
+
+test('kosmos#10699: an answer with a control character is refused before the network (Windows, as the Mac)', async () => {
+  const r = await run(['reply', '--option', 'a\u0001b', 'Q?'], kept);
+  assert.equal(r.code, 2);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.err, /An answer has a control character in it/);
+});

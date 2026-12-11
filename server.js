@@ -6336,9 +6336,8 @@ function keepAgentReply(who, text, at, opts) {
     ...(opts && opts.kosmos === true ? { kosmos: true } : {}),
     // #6726: a file the agent attached, as the same record a person's upload rides its row with
     ...(opts && Array.isArray(opts.files) ? attachments.rowFields(opts.files) : {}),
-    // kosmos#10699: answer buttons, already checked by the route (chat.appendMessage checks them again), masked as the
-    // words are (#3769): a tap sends an answer back as the person's own message
-    ...(opts && Array.isArray(opts.options) ? { options: opts.options.map((o) => guideMasked(who, o)) } : {}),
+    // kosmos#10699: answer buttons, already masked (#3769) and checked by the caller; chat.appendMessage checks them again
+    ...(opts && Array.isArray(opts.options) ? { options: opts.options } : {}),
   });
   /* kosmos#8259: a reply that names one of this agent's for-you holds has told the person about it. Only a reply the
      thread kept, and never Kosmos's own words in the agent's name. Best-effort: holdtold never throws. */
@@ -6576,7 +6575,8 @@ function drainOutboxNow(pass) {
       // Kosmos; they are looking at it, so a buzz would add nothing.
       /* kosmos#10699: answer buttons kept with the reply go with it; a list that no longer passes is dropped, and the
          question still goes (they can answer by typing). */
-      const opts = entry.body.options == null ? null : chat.replyOptionsProblem(entry.body.options);
+      const opts = entry.body.options == null ? null
+        : chat.replyOptionsProblem(Array.isArray(entry.body.options) ? entry.body.options.map((o) => guideMasked(entry.from, o)) : entry.body.options);
       const kept = keepAgentReply(entry.from, entry.body.text, entry.at, Array.isArray(opts) ? { options: opts } : undefined);
       return kept.recorded === true ? { outcome: 'delivered' } : { outcome: 'retry', because: kept.because };
     },
@@ -23599,6 +23599,12 @@ const server = http.createServer(async (req, res) => {
         if (!sender.ok) { sendJson(res, 200, { kept: false, because: sender.because }); return; }
 
         const who = sender.card.sessionName;
+        /* kosmos#10699: once the sender is known, its answers are masked (#3769: the setup guide's answers are its words)
+           and checked again, so what is counted in optionsKept and kept is the same list. */
+        if (replyOptions) {
+          replyOptions = chat.replyOptionsProblem(replyOptions.map((o) => guideMasked(who, o)));
+          if (typeof replyOptions === 'string') { const bad = new Error(replyOptions); bad.status = 400; throw bad; }
+        }
         /* #6726: checked and copied only now that the sender is known, since which folders count is the sender's. */
         let attached = null;
         const attachedAll = [];

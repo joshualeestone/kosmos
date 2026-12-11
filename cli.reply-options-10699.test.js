@@ -121,3 +121,14 @@ test('kosmos#10699: more than 6 --option is refused before the network', { skip:
     assert.match(r.stdout, /More than 6 answers, so nothing was sent/);
     assert.equal(seen.length, 0);
   }));
+
+test('kosmos#10699: an answer with a control character is refused before the network; a tab is folded, not refused', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"kept":true,"optionsKept":2}', async (port, seen) => {
+    const bad = await runCli(['reply', '--option', 'a\u0001b', '--option', 'No', 'Q?'], envFor(port));
+    assert.equal(bad.code, 2, bad.stdout);
+    assert.match(bad.stdout, /An answer has a control character in it, so nothing was sent/);
+    assert.equal(seen.length, 0);
+    const tab = await runCli(['reply', '--option', 'a\tb', '--option', 'No', 'Q?'], envFor(port));
+    assert.equal(tab.code, 0, tab.stdout);
+    assert.deepEqual(seen[0].options, ['a b', 'No']);
+  }));

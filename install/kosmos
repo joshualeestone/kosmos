@@ -3618,6 +3618,13 @@ cmd_reply() {
               say "--option needs the answer's words, so nothing was sent: kosmos reply --option \"Yes\" --option \"No\" \"the question\""
               exit 2 ;;
           esac
+          # A tab or line break is folded to a space, as the board folds it; any other control character cannot be
+          # sent as written, so it is refused here rather than sent as a request the board cannot read.
+          case "${_ro//[$'\t\r\n']/ }" in
+            *[[:cntrl:]]*)
+              say "An answer has a control character in it, so nothing was sent. Give each --option as plain words."
+              exit 2 ;;
+          esac
           _ropts+=("$_ro")
           if [ "${#_ropts[@]}" -gt 6 ]; then   # kosmos#10699: the board's cap (engine/chat.js OPTIONS_MAX), said before a reply is kept for later
             say "More than 6 answers, so nothing was sent. A reply offers up to 6."
