@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // every suite test file loads it first (#9104), temp dirs or not
 /* kosmos#10835: the wake 'hello' Kosmos sends when an agent is started or restarted is drawn in the direct message as
    Kosmos's quiet line, never as a bubble on the person's own side. Lifts the page's own dmRow. */
 const test = require('node:test');
