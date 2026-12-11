@@ -2,72 +2,98 @@
 pre_challenge: true
 method: challenge-loop
 branch: replyfiles-10699
-diff_hash: a993f4e6476cb2655765edad86947c1cb4a5b00339c9f73bee2fc837b0908244
+diff_hash: 2d7ebeddd94941d4755a9ca5aa79607abd922ceb9e4022f6f8a885ff61c9ad9d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T02:03:05Z
-iterations: 3
+timestamp: 2026-12-11T07:11:40Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
-**Converged:** Yes. Iteration 3 returned no BLOCKER, WARNING or CONVENTION. Final validation (6j) passed on 8018d60208: 1288 pass, 0 fail, audit rc 0.
-**Total findings:** 3 (0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 15 NITs)
-**Fixed:** 3 | **Deferred:** 0 (one WARNING judged not an issue, below) | **Asked (awaiting user):** 0
+Re-run after CI went red (since 12-10 20:46) and a rebase onto main (232 commits, no conflict). The earlier
+run's proof (13582189f6) described the pre-rebase branch; this one replaces it.
 
-Note on validation: a full run on 0bfc854398 was queued and withdrawn before it started (Splinter, 19:54: validate once, on the final version). The run on cb8c8e1d0a passed (1285 pass, 0 fail).
+**Iterations:** 5
+**Converged:** Yes
+**Total findings:** 23 (0 BLOCKERs, 8 WARNINGs, 1 CONVENTION, 14 NITs)
+**Fixed:** 9 | **Deferred:** 0 | **Asked (awaiting user):** 0
+
+Before iteration 1: two CI reds on run 48695147721 (Linux 1/3, Windows 3 and 4) were this branch's own pins of
+old text. server.attachment-stream-6734.test.js now expects "up to 100 MB each"; server.phonenotify-718.test.js
+expects the new /api/post response line and that the posted notification comes after it. Control: a wrong cap in
+the help fails the pin (1dcc09ec86).
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] server.js:24275 - attachedAll sent even when the post's row did not carry these copies, so the command could say all files went --> FIXED (23662f4cbe)
-- [WARNING] server.js:24265 - a row carrying only some copies had every copy discarded, breaking its downloads --> FIXED (23662f4cbe; each copy kept or taken back on its own)
-- Test note: the concurrent two-file test does not reach the partial-carry case (control run on the old server passed too); it is named for what it covers (0bfc854398)
+- [WARNING] engine/projects.js:4085 — the room post line still said "one file" --> FIXED (67ebaf55b6)
+- [WARNING] engine/dmfiles.js:68 — the reply paragraph taught only the one-file form --> FIXED (67ebaf55b6; pinned on Mac and Windows; a wrong cap fails)
+- [NIT] CLIs hard-code 10 (fixed in iteration 4)
+- [NIT] duplicate-path check compares strings
 
 #### Iteration 2
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 5 NITs
 **Self-generated:** 0 of the above
-- [WARNING] server.js:~24266 - a post whose row could not be read back answered no attachedAll, so both commands said "this Kosmos is older" --> FIXED (8018d60208; an empty list means posted but not confirmed, said as such, tests on Mac and Windows)
-- [WARNING] install/kosmos cmd_reply, kosmos-cli.js verbReply - does a refused file's reason reach the agent? --> NOT AN ISSUE: both print `because` as before ("That was not kept: ..."), covered by the existing "board's refusal is said" tests
+- [WARNING] server.js /api/post and /api/reply — attachedAll was added for a one-file post too, changing the answer's end that an older Mac command reads its notes from --> FIXED (d9be4a3b08: only for two or more; a one-file post is pinned to end in the delivery, with a control)
+- [CONVENTION] server.js:5868 — replyFilesOf sat between agentReplyProblem's comment and the function --> FIXED (d9be4a3b08)
+- [NIT] post help said "up to 100 MB" without "each" --> FIXED (d9be4a3b08)
+- [NIT] daily-total figures in a later file's refusal include copies about to be discarded
+- [NIT] a partly read-back post answers [] rather than which went
+- [NIT] symlink / case duplicate paths
 
 #### Iteration 3
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] server.js postNames — a post that went with no id answered no list, which the command reads as "older board" --> FIXED (f8a87598f0: answers [] unless refused or checked)
+- [NIT] Windows case-insensitive duplicates
+- [NIT] file/files mismatch wording for direct API callers
+
+#### Iteration 4
 **Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 6 NITs
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
-**Converged** - no new actionable findings.
+- [WARNING] cli.post-files-10699.test.js:105 — the lookalike control could not fail for the reason it claimed --> FIXED (61237b7e46: new test with the lookalike before the real list; control: cutting at the first occurrence fails it)
+- [WARNING] server.js attach loops — a throw mid-copy left earlier copies --> FIXED (61237b7e46)
+- [WARNING] 10 typed in both CLIs and the room line with no tie to MAX_PER_MESSAGE --> FIXED (61237b7e46: one test ties all of them; control: changing the Windows check fails it)
+- [NIT] install/kosmos:8140 stale comment --> FIXED (61237b7e46)
+- [NIT] post usage shows [--file <path>] without "..."
+- [NIT] 10 x 100 MB invites hitting the 200 MB daily total
+
+#### Iteration 5
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+**Converged** — no new actionable findings.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | WARNING | server.js:24275 | BRANCH | attachedAll without the row carrying the copies | FIXED | 23662f4cbe |
-| 2 | 1 | WARNING | server.js:24265 | BRANCH | all copies discarded on a partial carry | FIXED | 23662f4cbe |
-| 3 | 2 | WARNING | server.js:24266 | BRANCH | unread row read as an older Kosmos | FIXED | 8018d60208 |
-| 4 | 2 | WARNING | install/kosmos cmd_reply | BRANCH | refusal reason reaching the agent | DEFERRED | not an issue: printed verbatim, tested |
-
-### Outstanding questions (ASKED, still unresolved when the run ended)
-- None.
+| 1 | 1 | WARNING | engine/projects.js:4085 | BRANCH | room post line says one file | FIXED | 67ebaf55b6 |
+| 2 | 1 | WARNING | engine/dmfiles.js:68 | BRANCH | reply paragraph teaches one file | FIXED | 67ebaf55b6 |
+| 3 | 2 | WARNING | server.js | BRANCH | attachedAll on one-file answers | FIXED | d9be4a3b08 |
+| 4 | 2 | CONVENTION | server.js:5868 | BRANCH | helper between comment and function | FIXED | d9be4a3b08 |
+| 5 | 3 | WARNING | server.js postNames | SELF | no-id post read as older board | FIXED | f8a87598f0 |
+| 6 | 4 | WARNING | cli.post-files-10699.test.js:105 | BRANCH | control could not fail | FIXED | 61237b7e46 |
+| 7 | 4 | WARNING | server.js attach loops | BRANCH | throw leaves copies | FIXED | 61237b7e46 |
+| 8 | 4 | WARNING | install/kosmos, kosmos-cli.js | BRANCH | cap not tied to MAX_PER_MESSAGE | FIXED | 61237b7e46 |
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] duplicate check compares spellings, not files (./a vs a, case on Windows, a link) (iterations 1, 2, 3)
-- [NIT] "older Kosmos" wording assumes a board from #9242 or later for posts (iteration 1)
-- [NIT] the unrecorded-post branch says nothing about files (iteration 1)
-- [NIT] engine/dmfiles.js:70 agent instructions still show one --file (iterations 1, 3)
-- [NIT] require inside replyFilesOf (iteration 2)
-- [NIT] nested bash function becomes global (iteration 2)
-- [NIT] replyFilesOf sits under agentReplyProblem's comment (iteration 3)
-- [NIT] partial carry answers an empty list though the board knows which went (iteration 3)
-- [NIT] the CLIs hard-code 10 beside MAX_PER_MESSAGE (iteration 3)
-- [NIT] up to 10 synchronous copies in one request (iteration 3)
+- [NIT] duplicate-path check compares the path as typed (symlinks, case on Windows) (iterations 1-5)
+- [NIT] refusal's daily-total figures include copies about to be discarded (iteration 2)
+- [NIT] a partly read-back post answers [] (iteration 2; no route to it found)
+- [NIT] post usage line shows [--file <path>] without "..." (iteration 4)
+- [NIT] 10 x 100 MB vs the 200 MB daily total wording (iteration 4)
+- [NIT] cmd_reply escapes with LC_ALL=C sed, cmd_post plain sed (iteration 5)
 
 ### Strengths (across all iterations)
-- All or nothing: a refused file takes back the copies already made, and the daily total with them (every iteration)
-- Older and newer boards and commands work together in all four directions; files that did not go are always named (every iteration)
-- The Mac command lifts attachedAll off before its end-anchored reads, with a control for post words that spell it (iterations 1, 3)
-- Mac and Windows commands give the same sentences, caps and refusals; usage lines pinned word for word (every iteration)
+- All or nothing on both routes; each post copy judged against the stored row, so a download never breaks
+- One-file reply and post answer byte for byte as before; older boards and older commands handled and pinned
+- Mac and Windows commands agree, pinned word for word; the cap has one source
