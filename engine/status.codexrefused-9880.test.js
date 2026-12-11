@@ -94,7 +94,7 @@ test('#9880: only a short code reaches the card', () => {
 
 test('#9880: the sweep reconciles the card from the stand-in report, and keeps the record itself for the rest', () => {
   const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
-  const at = src.indexOf('const reportForCard = codexFailedTurnOf(pane, reportNow, codexSess, now);');
+  const at = src.indexOf('const reportForCard = askEnded ? { found: false } : codexFailedTurnOf(pane, reportNow, codexSess, now);');
   assert.notEqual(at, -1, 'the sweep builds the stand-in from the record and the Codex session');
   const READ = 'const codexSess = (isNamedOurs(pane) && isCodexPane) ? readCodexSession(pane.name) : null;';
   const sessAt = src.indexOf(READ);
