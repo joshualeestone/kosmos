@@ -24,6 +24,7 @@ const HOUR = 3600 * 1000;
 const T0 = Date.parse('2026-12-11T10:00:00Z');
 const fresh = () => fs.rmSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true, force: true });
 const OUT = { next: '2.1.350', latest: '2.1.341', installer: '2.1.345' };
+const KNOWN = { versions: { '2.1.341': { result: 'read' }, '2.1.345': { result: 'read' } } };   // so only 2.1.350 is left to run
 const drawn = (over = {}) => ({ id: 'question', width: 80, title: 'a question with three choices', fixture: 'question-menu', text: '❯ SCREEN question\n  ❯ 1. Red\n', came: true, pressed: null, bad: [], ...over });
 const good = (v) => ({ version: v, result: 'read', screens: [drawn()] });
 async function turn(over) {
@@ -32,10 +33,15 @@ async function turn(over) {
   return { code, said, state: w.readState() };
 }
 
-test('only versions newer than the newest judged one are run, oldest first, each once', async () => {
+test('every version out that has no result of its own is run, oldest first, each once', async () => {
   assert.deepEqual(w.toRun(OUT, { versions: {} }), ['2.1.341', '2.1.345', '2.1.350']);
-  assert.deepEqual(w.toRun(OUT, { versions: { '2.1.345': { result: 'read' } } }), ['2.1.350']);
-  assert.deepEqual(w.toRun({ ...OUT, next: '2.2.0' }, { versions: { '2.1.350': { result: 'unread' } } }), ['2.2.0'], 'by number, not by letters');
+  const at = { seen: T0 };
+  assert.deepEqual(w.toRun(OUT, { versions: { '2.1.345': { result: 'read' } } }, T0), ['2.1.341', '2.1.350']);
+  assert.deepEqual(w.toRun({ ...OUT, next: '2.1.1000' }, { versions: { '2.1.341': { result: 'unread' } } }, T0), ['2.1.345', '2.1.1000'], 'by number, not by letters');
+  const newer = { versions: { '2.1.345': { ...at, tries: 1 }, '2.1.350': { ...at, result: 'read' } } };
+  const moved = { next: '2.1.350', latest: '2.1.350', installer: '2.1.350' };
+  assert.deepEqual(w.toRun(moved, newer, T0 + HOUR), ['2.1.345'], 'a newer version that reads does not answer for an older one');
+  assert.deepEqual(w.toRun(moved, newer, T0 + 80 * HOUR), [], 'nobody gets it any more');
   assert.deepEqual(w.toRun(OUT, { versions: { '2.1.350': { tries: 2 } } }), ['2.1.341', '2.1.345', '2.1.350'], 'a run that never finished judged nothing');
   fresh();
   const ran = [];
@@ -47,12 +53,12 @@ test('only versions newer than the newest judged one are run, oldest first, each
 
 test('a screen that does not read is said once, with the version, the screen, the file and the last good drawing beside it', async () => {
   fresh();
-  await turn({ lookFn: async () => ({ next: '2.1.345', latest: '2.1.345', installer: '2.1.345' }) });
+  await turn({ lookFn: async () => ({ next: '2.1.345', latest: '2.1.341', installer: '2.1.345' }) });
   const run = (v) => ({ version: v, result: 'unread', screens: [drawn({ text: '❯ SCREEN question\n  ◆ 1) Red\n', bad: ['no choices are read, so no buttons'] }), drawn({ width: 44, text: 'x', bad: ['no choices are read, so no buttons'] })] });
   const { code, said, state } = await turn({ runFn: async (v) => run(v) });
   assert.equal(code, 1);
   assert.equal(said.length, 1);
-  assert.match(said[0], /Claude Code 2\.1\.350 draws 2 of 2 screens in a way Kosmos does not read \(the installer still serves 2\.1\.345\)/);
+  assert.match(said[0], /Claude Code 2\.1\.350 draws 2 of 2 screens in a way Kosmos does not read \(the installer serves 2\.1\.345\)/);
   assert.match(said[0], /a question with three choices: no choices are read, so no buttons \(80 and 44 columns\)/);
   assert.match(said[0], /2\.1\.345 beside 2\.1\.350/);
   assert.match(said[0], /\* .*❯ 1\. Red\s+\|\s+◆ 1\) Red/, 'old and new on one row, marked');
@@ -70,7 +76,7 @@ test('a run that could not finish is never a pass: tried three times, then said,
     ['a screen never came', async (v) => ({ version: v, result: 'incomplete', screens: [drawn(), drawn({ width: 44, came: false, why: 'the typed line never reached the model' })] }), /1 of 2 screens never came up.*not a pass.*never reached the model/s],
   ]) {
     fresh();
-    w.writeState({ versions: { '2.1.345': { result: 'read' } } });
+    w.writeState(KNOWN);
     const said = [];
     for (let i = 0; i < 3; i += 1) {
       const r = await turn({ runFn, now: T0 + i * 900000 });
@@ -105,12 +111,12 @@ test('could not look for a day is an alarm of its own, once a day, and a good lo
 test('a message that did not go is kept and sent on the next turn', async () => {
   fresh();
   const bad = async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['no buttons'] })] });
-  w.writeState({ versions: { '2.1.345': { result: 'read' } } });
+  w.writeState(KNOWN);
   await turn({ runFn: bad, sayFn: () => false });
   const next = await turn({ now: T0 + 900000 });
   assert.equal(next.said.length, 1);
   assert.match(next.said[0], /2\.1\.350 draws/);
-  assert.equal(next.state.unsaid, undefined);
+  assert.deepEqual(next.state.unsaid, []);
 });
 
 test('what is out: anything that is not three versions is "could not look", not "nothing new"', async () => {
@@ -198,4 +204,113 @@ test('the job: every 15 minutes, its own log, and never installed into the real 
   const was = process.env.AGENT_WORKFORCE_LAUNCH;
   delete process.env.AGENT_WORKFORCE_LAUNCH;
   try { assert.throws(() => w.install(), /under test/); } finally { if (was !== undefined) process.env.AGENT_WORKFORCE_LAUNCH = was; }
+});
+
+test('a run that dies, is cut off, or cannot keep its drawings is said too, and never passes', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  for (let i = 0; i < 3; i += 1) {   // killed during the run: the turn never comes back
+    const state = w.readState();
+    state.versions['2.1.350'] = { ...state.versions['2.1.350'], tries: i + 1, tried: T0 + i * 900000, running: true, seen: T0 };
+    w.writeState(state);
+  }
+  const cut = await turn({ now: T0 + 3 * 900000 });
+  assert.equal(cut.said.length, 1);
+  assert.match(cut.said[0], /COULD NOT RUN Claude Code 2\.1\.350.*not a pass.*cut off/s);
+
+  fresh();
+  w.writeState(KNOWN);
+  fs.writeFileSync(path.join(process.env.CLAUDE_REDRAW_STATE, 'captures'), 'a file where the folder should be');
+  const said = [];
+  for (let i = 0; i < 3; i += 1) said.push(...(await turn({ now: T0 + i * 900000 })).said);
+  assert.equal(said.length, 1, 'a good run whose drawings cannot be kept');
+  assert.match(said[0], /not a pass/);
+  assert.equal(w.readState().versions['2.1.350'].result, undefined);
+});
+
+test('a message is on disk before it is sent, and one nobody got is reported by the other job', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  const bad = async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['no buttons'] })] });
+  let onDisk = null;
+  await assert.rejects(turn({ runFn: bad, sayFn: () => { onDisk = w.readState(); throw new Error('killed while sending'); } }), /killed while sending/);
+  assert.equal(onDisk.unsaid.length, 1);
+  assert.equal(onDisk.versions['2.1.350'].result, 'unread', 'the result and its message are one write');
+  assert.equal((await turn({ sayFn: () => false, now: T0 + HOUR })).code, 2, 'a turn with something unsaid is not a good one');
+  await turn({ sayFn: () => false, now: T0 + 4 * HOUR });
+  assert.match(w.alive(T0 + 4 * HOUR), /could not send for 4 hours: Claude Code 2\.1\.350 draws/);
+  assert.equal((await turn({ now: T0 + 5 * HOUR })).said.length, 1);
+  assert.equal(w.alive(T0 + 5 * HOUR), null);
+});
+
+test('a damaged memory is kept aside and said, not taken for an empty one', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  fs.writeFileSync(path.join(process.env.CLAUDE_REDRAW_STATE, 'state.json'), '{"versions":{"2.1.3');
+  const { said } = await turn({});
+  assert.match(said[0], /memory was damaged/);
+  assert.equal(fs.readFileSync(path.join(process.env.CLAUDE_REDRAW_STATE, 'state.json.damaged'), 'utf8'), '{"versions":{"2.1.3');
+});
+
+test('a pass needs every screen at every width: up once, read, and pressed right', () => {
+  const ids = ['trust', ...Object.keys(screens('/x'))];
+  const all = () => w.WIDTHS.flatMap((width) => ids.map((id) => ({ id, width, came: true, bad: [] })));
+  assert.equal(w.verdict(all()), 'read');
+  assert.equal(w.verdict([]), 'incomplete');
+  assert.equal(w.verdict(all().slice(1)), 'incomplete');
+  assert.equal(w.verdict([...all().slice(1), all()[1]]), 'incomplete', 'one twice does not stand in for one missing');
+  for (let i = 0; i < all().length; i += 1) {
+    const a = all(); a[i].came = false;
+    const b = all(); b[i].bad = ['no choices'];
+    assert.deepEqual([w.verdict(a), w.verdict(b)], ['incomplete', 'unread'], a[i].id + a[i].width);
+  }
+});
+
+test('a screen is called unread only when two goes agree', () => {
+  const r = (bad, came = true) => [{ id: 'question', width: 80, came, bad }];
+  assert.deepEqual(w.both(r(['a']), r(['b']))[0].bad, ['b']);
+  assert.deepEqual(w.both(r(['a']), r([]))[0], r([])[0]);
+  assert.deepEqual(w.both(r(['a']), r([], false))[0].came, false);
+  const odd = w.both(r([]), r(['slow']))[0];
+  assert.deepEqual([odd.bad, odd.came], [[], false], 'bad only the second time: not known, so no pass either');
+});
+
+test('a job has no $TMUX and the message still goes; a pasted one is not pasted twice', { skip: process.platform === 'win32' ? 'it sends through a #!/bin/sh stub run by its shebang line' : false }, () => {
+  const out = path.join(dir, 'sent');
+  const stub = path.join(dir, 'msg.sh');
+  const was = { TMUX: process.env.TMUX, CMD: process.env.CLAUDE_REDRAW_MSG_CMD };
+  const write = (end) => fs.writeFileSync(stub, `#!/bin/sh\n[ -n "$TMUX" ] || exit 3\necho "$TMUX" > '${out}'; cat >> '${out}'\nexit ${end}\n`, { mode: 0o755 });
+  try {
+    delete process.env.TMUX;
+    process.env.CLAUDE_REDRAW_MSG_CMD = stub;
+    write(0);
+    assert.equal(w.say('a screen changed'), true);
+    assert.match(fs.readFileSync(out, 'utf8'), /\/default,0,0\nclaude-redraw \(automated, kosmos#10779\): a screen changed/);
+    write(7);
+    assert.equal(w.say('x'), true);
+    write(8);
+    assert.equal(w.say('x'), false);
+  } finally {
+    if (was.TMUX === undefined) delete process.env.TMUX; else process.env.TMUX = was.TMUX;
+    if (was.CMD === undefined) delete process.env.CLAUDE_REDRAW_MSG_CMD; else process.env.CLAUDE_REDRAW_MSG_CMD = was.CMD;
+  }
+});
+
+test('one run at a time, and a dead one blocks nobody and leaves nothing behind', { skip: process.platform === 'win32' ? 'the watch runs on a Mac; it asks for the owner of a folder' : false }, () => {
+  fresh();
+  const free = w.lock();
+  assert.equal(typeof free, 'function');
+  assert.equal(w.lock(), null);
+  free();
+  const lock = path.join(process.env.CLAUDE_REDRAW_STATE, 'lock');
+  fs.writeFileSync(lock, '99999999');   // above any pid
+  const again = w.lock();
+  assert.equal(typeof again, 'function');
+  again();
+  assert.equal(fs.existsSync(lock), false);
+  const root = fs.mkdtempSync(path.join(dir, 'root-'));
+  for (const [n, pid] of [['claude-redraw-aaaaaa', '99999999'], ['claude-redraw-bbbbbb', String(process.pid)], ['claude-redraw-test-x', '99999999']]) { fs.mkdirSync(path.join(root, n)); fs.writeFileSync(path.join(root, n, 'pid'), pid); }
+  assert.deepEqual(w.sweep(Date.now(), root), ['claude-redraw-aaaaaa']);
+  assert.deepEqual(fs.readdirSync(root).sort(), ['claude-redraw-bbbbbb', 'claude-redraw-test-x']);
+  assert.deepEqual(w.sweep(Date.now() + 4 * HOUR, root), ['claude-redraw-bbbbbb'], 'no run lasts that long');
 });
