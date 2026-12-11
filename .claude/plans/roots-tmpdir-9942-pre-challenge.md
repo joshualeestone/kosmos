@@ -2,14 +2,27 @@
 pre_challenge: true
 method: challenge-loop
 branch: roots-tmpdir-9942
-diff_hash: fd9b560ae50d115cd444c0e14524127a2e529473a8f1c2022f3b3b4844e8a1dd
-subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-05T20:16:31Z
-iterations: 5
+diff_hash: 8e0eb455e175f489c0d25a7741980ddabb26038d6d49cc35701d8df6fe89ebd4
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-11T00:53:06Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+### Iteration 6 (2026-12-10, after rebuilding the branch as one commit on main)
+**Reviewer model:** opus (whole branch, blind)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [NIT] .claude/plans/roots-tmpdir-9942.md:37 - the older Tests line says 62 tests; the rebuilt section and the run say 70 (63 pass, 7 Windows skips). Left: the newer section is the current count.
+- [NIT] tools/print-roots.js:869 - the moved-HOME sentence shows even when HOME was not moved, and reads oddly when AGENT_WORKFORCE_HOME equals HOME. Wording only, not the verdict.
+- [NIT] tools.print-roots-9942.test.js:1494 - an explicit assert.ok(row) before reading row.source would not depend on statement order.
+- [NIT] tools.print-roots-9942.test.js:1488 - assertion 1 is measured on a Mac only; Ubuntu CI is its first run there.
+**Converged** - no new actionable findings. Validation (pre-pr) passed on this head.
+
+The record of iterations 1 to 5 (12-05) follows unchanged.
 
 **Iterations:** 5, one blind reviewer at a time, Sonnet and Opus alternating, rounds 2 to 5 on the whole branch.
 **Converged:** yes. Round 5 found no BLOCKER and no WARNING. The record of every finding follows, from the plan.
