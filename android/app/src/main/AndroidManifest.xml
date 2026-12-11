@@ -22,9 +22,31 @@
             android:name="asset_statements"
             android:resource="@string/assetStatements" />
 
+        <!-- kosmos#8046 hybrid shell: the native entry point (Compose + the board WebView host). It replaces the
+             TWA KosmosLauncherActivity below as the launcher. Deep-link (https VIEW) routing into the native shell
+             is a later increment, so those filters are not carried over yet; until then https links fall back to
+             the browser. What has been checked on a device is listed in android/README.md. -->
+        <activity
+            android:name="io.kosmos.app.MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/KosmosLauncherTheme">
+            <!-- adjustResize (kosmos#8046): below Android 15 the window is not edge-to-edge, so Compose's imePadding
+                 sees no keyboard; the window resizing is what keeps the Projects room's box above the keyboard there
+                 (and its header on screen, where adjustPan would slide it off). -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Demoted from launcher by kosmos#8046: kept declared for the TWA machinery OpenAddressActivity uses
+             (androidbrowserhelper). No longer the MAIN/LAUNCHER activity and no longer the https deep-link target.
+             Not exported: with no intent filter only this app starts it (LoadErrorActivity), so no other app can
+             (iteration 6 review). -->
         <activity
             android:name="io.kosmos.app.KosmosLauncherActivity"
-            android:exported="true">
+            android:exported="false">
 
             <meta-data
                 android:name="android.support.customtabs.trusted.DEFAULT_URL"
@@ -62,19 +84,6 @@
                 android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY"
                 android:value="@string/providerAuthority" />
 
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <!-- Deep-link verification: opening an https://<host> link launches
-                 the TWA instead of the browser once asset links verify. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="@string/hostName" />
-            </intent-filter>
         </activity>
 
         <activity
@@ -149,5 +158,23 @@
         <activity
             android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
             android:exported="false" />
+
+        <!-- kosmos#8046 native push (#718, #2854): FCM delivers the coordinator's data-only notices here, and the app
+             draws them with its own icon and a tap into MainActivity. Auto-init is off here; FirebasePush.start
+             turns it on, only in a build that carries a Firebase app's settings, and FirebasePush.stop turns it off. -->
+        <service
+            android:name="io.kosmos.app.push.KosmosMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
     </application>
 </manifest>

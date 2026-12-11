@@ -6,6 +6,8 @@ local.properties
 # Keystores must never be committed (PKCS12 uses .p12/.pfx; JKS uses .jks/.keystore)
 *.jks
 *.keystore
+# kosmos#8046: the Firebase settings file is read from KOSMOS_FIREBASE_CONFIG, never kept in the tree
+google-services.json
 *.p12
 *.pfx
 

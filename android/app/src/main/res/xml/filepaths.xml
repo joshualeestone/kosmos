@@ -3,4 +3,8 @@
     <files-path
         name="twa_splash"
         path="twa_splash/" />
+    <!-- kosmos#8046 slice E1: a chat file fetched from the Mac, handed to the app that opens it (ChatFileOpener). -->
+    <cache-path
+        name="chat_files"
+        path="chatfiles/" />
 </paths>
