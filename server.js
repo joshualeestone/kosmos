@@ -6331,6 +6331,8 @@ function keepAgentReply(who, text, at, opts) {
     ...(opts && opts.kosmos === true ? { kosmos: true } : {}),
     // #6726: a file the agent attached, as the same record a person's upload rides its row with
     ...(opts && Array.isArray(opts.files) ? attachments.rowFields(opts.files) : {}),
+    // kosmos#10699: answer buttons, already checked by the route (chat.appendMessage checks them again)
+    ...(opts && Array.isArray(opts.options) ? { options: opts.options } : {}),
   });
   /* kosmos#8259: a reply that names one of this agent's for-you holds has told the person about it. Only a reply the
      thread kept, and never Kosmos's own words in the agent's name. Best-effort: holdtold never throws. */
@@ -23548,6 +23550,14 @@ const server = http.createServer(async (req, res) => {
         if (wordless) body.text = replyFiles.map((f) => path.basename(f)).join(', ');
         const problem = agentReplyProblem(body.text);
         if (problem) { const bad = new Error(problem); bad.status = 400; throw bad; }
+        /* kosmos#10699: `options`, answer buttons shown under the reply (engine/chat.js replyOptionsProblem). They need
+           the question in words: a file's name standing in for the words is no question. */
+        let replyOptions = null;
+        if (body.options !== undefined && body.options !== null) {
+          replyOptions = chat.replyOptionsProblem(body.options);
+          if (typeof replyOptions === 'string') { const bad = new Error(replyOptions); bad.status = 400; throw bad; }
+          if (wordless) { const bad = new Error('answer buttons need the question in words'); bad.status = 400; throw bad; }
+        }
         /* The path names a file on THIS computer, so it is taken only from a caller on it: a remote agent's
            folders are on its own computer, and a forwarded request must not make this one read a path. */
         if (replyFile && isRemoteRequest(req)) {
@@ -23618,7 +23628,8 @@ const server = http.createServer(async (req, res) => {
         /* Review r1 finding 6: a copy no message carries is taken back, whether the keep said no or threw. */
         let kept;
         try {
-          kept = keepAgentReply(who, body.text, replyAt, attachedAll.length ? { files: attachedAll } : undefined);
+          kept = keepAgentReply(who, body.text, replyAt, (attachedAll.length || replyOptions)
+            ? { ...(attachedAll.length ? { files: attachedAll } : {}), ...(replyOptions ? { options: replyOptions } : {}) } : undefined);
         } catch (err) {
           for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
           throw err;
@@ -23637,6 +23648,9 @@ const server = http.createServer(async (req, res) => {
           /* kosmos#10699: every name, so a command that sent several can tell this board took them all (an older one
              answers only `attached`). A one-file reply answers as before. */
           ...(attachedAll.length > 1 && kept.recorded === true ? { attachedAll: attachedAll.map((r) => r.name) } : {}),
+          /* kosmos#10699: how many answer buttons the reply carries, so a command that offered some can tell this board
+             shows them (an older one ignores `options` and answers without this). */
+          ...(replyOptions && kept.recorded === true ? { optionsKept: replyOptions.length } : {}),
         });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || err) }));
