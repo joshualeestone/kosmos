@@ -8268,7 +8268,7 @@ cmd_task() {
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
       say "  kosmos task activity <project-id> <task-number>              read a task's conversation, oldest first, in this computer's local time, and whether the person has viewed it"
       say "  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered"
-      say "  kosmos task files <project-id|--all>                         check each built task's delivered file again on this computer: matches, changed or missing"
+      say "  kosmos task files <project-id|--all>                         check each built or closed task's delivered file again on this computer: matches, changed or missing"
       say "  kosmos task built <project-id> <task-number> [\"note\"]  mark it built; with checks, the note says how each went"
       say "      --clear                                                  take the built mark off"
       say "      --file <path>                                            send the delivered file's fingerprint (sha256:, its plain sha256; for a PDF, pdf-normalized:, with its own dates and ID left out) and its path with the mark, once per file; a file sent again by its name replaces only that one, and files not sent stay as they were; another agent's mark keeps them, your own mark without --file drops them, unless it sends only --waiting"
@@ -8533,9 +8533,9 @@ cmd_task() {
       _no_more_words "task show" 2 "Usage: kosmos task show <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;
     files)
       # kosmos#8214: check each built task's delivered file again. Validated before the health check, as show is.
-      [ -n "${1:-}" ] || { say "Usage: kosmos task files <project-id|--all>   (checks each built task's delivered file again on this computer)"; exit 2; }
-      [ "${1:-}" = --all ] || case "${1:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task files" "Usage: kosmos task files <project-id|--all>   (checks each built task's delivered file again on this computer)" "$1" ;; esac
-      _no_more_words "task files" 1 "Usage: kosmos task files <project-id|--all>   (checks each built task's delivered file again on this computer)" "$@" ;;
+      [ -n "${1:-}" ] || { say "Usage: kosmos task files <project-id|--all>   (checks each built or closed task's delivered file again on this computer)"; exit 2; }
+      [ "${1:-}" = --all ] || case "${1:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task files" "Usage: kosmos task files <project-id|--all>   (checks each built or closed task's delivered file again on this computer)" "$1" ;; esac
+      _no_more_words "task files" 1 "Usage: kosmos task files <project-id|--all>   (checks each built or closed task's delivered file again on this computer)" "$@" ;;
     activity)
       # #5874: read a task's conversation. Validated before the health check, as close is.
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task activity <project-id> <task-number>   (the number is shown by kosmos task list)"; exit 2; }
