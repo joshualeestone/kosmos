@@ -71,6 +71,13 @@ for f in "$W"/*.yml; do
   bad="$(awk '/^ *- (name|uses|run|id|if):/{called=0} /^[[:space:]]*#/{next} /bash tools\/ci-ubuntu-sources\.sh/{called=1} /apt-get (update|install)/{if(!called) print FNR}' "$f" | tr '\n' ' ')"
   [ -z "$bad" ]; ok $? "$(basename "$f") calls it before apt${bad:+ (not before line(s) $bad)}"
 done
+# kosmos#10732: browser-checks and the apt-keep seed update apt inside tools/ci-browser-deps.sh, which calls it first.
+D="$HERE/ci-browser-deps.sh"
+bad="$(awk '/^[[:space:]]*#/{next} /ci-ubuntu-sources\.sh/{called=1} /apt-get (update|install)/{if(!called) print FNR}' "$D" | tr '\n' ' ')"
+[ -z "$bad" ] && grep -q 'apt-get update' "$D"; ok $? "ci-browser-deps.sh calls it before apt${bad:+ (not before line(s) $bad)}"
+for f in "$W"/*.yml; do
+  grep -vE '^[[:space:]]*#' "$f" | grep -q 'bash tools/ci-browser-deps\.sh' && n=$((n + 1))
+done
 a="$(grep -n 'run: bash tools/ci-ubuntu-sources\.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"; b="$(grep -n 'name: Execute install/setup.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"
 [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; ok $? "the Linux installer's workflow calls it before setup.sh"
 [ "$n" -ge 4 ]; ok $? "the workflows that use apt were found ($n)"

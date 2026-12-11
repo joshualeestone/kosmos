@@ -178,6 +178,8 @@ if command -v ruby >/dev/null 2>&1; then
     ssi = ss.index { |st| st["uses"].to_s.start_with?("actions/cache/save@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
     abort "the apt-keep seed must run tools/ci-browser-deps.sh and then save ~/apt-keep (#10732)" unless sgi && ssi && sgi < ssi
     abort "the apt-keep seed must save under the image family prefix the browser checks restore by (#10732)" unless ss.any? { |st| st["run"].to_s.include?(%q{key=apt-keep-${ImageOS:-unknown}-}) }
+    abort "the apt-keep seed must save with the key its name step made (#10732)" unless ss[ssi]["with"]["key"].to_s.gsub(/\s+/, "") == "${{steps.name.outputs.key}}"
+    abort "the apt-keep seed must check the kept set holds packages before saving it (#10732)" unless (kci = ss.index { |st| st["run"].to_s.include?(".deb") }) && sgi < kci && kci < ssi
     abort "the browser checks must run when the install script changes (#10732)" unless Array(((d["on"] || d[true] || {})["pull_request"] || {})["paths"]).include?("tools/ci-browser-deps.sh")
     # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
     abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
