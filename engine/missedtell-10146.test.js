@@ -83,8 +83,9 @@ test('#10146 review 4: a sleep split by a brief wake is measured whole', () => {
 });
 
 test('#10146: the app icon adds it to what waits on the person', () => {
-  assert.equal(waitingTotal({ needsYou: 1, projectsUnread: 2, heldForYou: 1, missedForYou: 3 }, []), 7);
-  assert.equal(waitingTotal({ needsYou: 1, projectsUnread: 2, heldForYou: 1 }, []), 4, 'CONTROL: absent counts 0');
+  // kosmos#9745: unread room posts (projectsUnread) are not on the icon, so they add nothing here.
+  assert.equal(waitingTotal({ needsYou: 1, projectsUnread: 2, heldForYou: 1, missedForYou: 3 }, []), 5);
+  assert.equal(waitingTotal({ needsYou: 1, projectsUnread: 2, heldForYou: 1 }, []), 2, 'CONTROL: absent counts 0');
 });
 
 test('#10146: missedWhileDown is the count missedLine words (the factor kept the words)', () => {
