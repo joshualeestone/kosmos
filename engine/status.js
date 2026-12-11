@@ -3182,23 +3182,27 @@ function claudeAskMenu(lines, foot) {
 }
 /* kosmos#10763: the same one-question form when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
    or the top of the form ("↑ 11 more lines"), just above its footer. Returns about how many rows are missing (a left-out
-   choice is counted as ASK_CHOICE_ROWS), or null for anything else. engine/permgrow.js makes the window taller by it. */
+   choice is counted as ASK_CHOICE_ROWS, and then `guess` is true), or null for anything else: engine/permgrow.js makes the
+   window taller by it. */
 const ASK_CHOICE_ROWS = 6;
 function claudeAskCut(text) {
   const lines = String(text == null ? '' : text).replace(/\s+$/, '').split('\n');
   const foot = lines.length - 1;
   if (!CLAUDE_ASK_FOOTER.test(lines[foot])) return null;
+  const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER);
+  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at])) return null;   // several questions: no buttons at any height
   let rows = 0;
+  let guess = false;
   let choices = 0;
   for (let i = foot - 1; i >= 0 && !CLAUDE_FULL_RULE.test(lines[i]); i -= 1) {
     const hint = foot - i <= 4 && /^\s*([↑↓])\s*(\d{1,4})\s+more(\s+lines?)?\s*$/.exec(lines[i]);
-    if (hint) { rows += Number(hint[2]) * (hint[3] ? 1 : ASK_CHOICE_ROWS); continue; }
+    if (hint) { rows += Number(hint[2]) * (hint[3] ? 1 : ASK_CHOICE_ROWS); if (!hint[3]) guess = true; continue; }
     const m = CLAUDE_ASK_OPTION.exec(lines[i]);
     if (!m) continue;
     if (/^\[[ x✓✔]\]/.test(m[3])) return null;   // a checkbox form has no buttons at any height
     choices += 1;
   }
-  return rows > 0 && choices > 0 ? rows : null;
+  return rows > 0 && choices > 0 ? { rows, guess } : null;
 }
 const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S.*?)\s*$/;
 function claudeQuestionMenu(text) {
@@ -3289,6 +3293,9 @@ function claudeQuestionMenuUp(text) {
     /* The free-answer entry is the menu's last numbered row, just above the footer (two rows in every capture): look
        only that close, so an old menu in scrollback above a live permission prompt is not taken for this one. */
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j]) || (lower && CLAUDE_ASK_SUBMIT_ROW.test(lines[j]))) return true;
+    /* kosmos#10763: "enter to submit" is drawn while words are typed into the free row, however tall they are; a narrow
+       window wraps that footer over up to three rows. */
+    if (lower && /\benter to submit\b/.test(lines.slice(Math.max(0, i - 2), i + 1).join(' '))) return true;
     /* kosmos#10763: the free row shows the person's own words once they type in it, so the form's header says it too. */
     if (lower && claudeAskHeaderAt(lines, i, CLAUDE_ASK_HEADER) >= 0) return true;
     break;   // #5749 review 3: a footer with no free-answer row is not this menu; the review check still gets its look
@@ -3333,10 +3340,15 @@ function claudeQuestionReviewUp(lines) {
 /* The whole footer line (review 17): "Esc to cancel" first (2.1.296: "Esc to cancel · Tab to amend"), or the older
    select footer ending in it, so agent prose that merely ends in those words is not a footer. */
 const CLAUDE_PERMISSION_FOOTER_OLD = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to cancel(?:\s*·.*)?\s*$/;
-/* kosmos#10763: the newer layout (2.1.341, 2.1.345): "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
-   shorter in a narrow window; the plan approval's starts "ctrl+g to edit in <editor> ·". */
-const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?:(?:tab to amend|ctrl\+g to edit in [^·]+?)\s*·(?:.*·)?\s*)?esc to cancel\s*$/;
-const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.test(l) || CLAUDE_PERMISSION_FOOTER_NEW.test(l) };
+/* kosmos#10763: the newer layout (2.1.341, 2.1.345) ends every footer in "esc to cancel", with whatever hints apply before
+   it: "tab to amend · ctrl+x r to report unwanted prompt ·" on a command or a file, without "tab to amend" while another
+   option is highlighted or its words are being amended, "ctrl+g to edit in <editor> · <plan file> ·" on a plan approval.
+   Any such row counts, except a transcript row (a reply, the limit line) and the two footers below. */
+const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?![⏺●∷✻⎿❯\s])(?:.*·\s*)?esc to cancel\s*$/;
+/* A web fetch's permission prompt ends "enter to confirm · esc to cancel", as Claude Code's startup dialogs do; those have
+   no numbered options, so it is this prompt only over a highlighted numbered one (claudePermissionPromptKind). */
+const CLAUDE_CONFIRM_FOOTER = /^\s*enter to confirm · esc to cancel\s*$/;
+const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.test(l) || (CLAUDE_PERMISSION_FOOTER_NEW.test(l) && !CLAUDE_PICKER_FOOTER.test(l)) };
 /* kosmos#10763: the footer of the newer layout's other menus (the model picker: "↑/↓ to navigate · s to use this session
    only · enter to save · esc to cancel"). Over a highlighted row it is the 'shape' kind only, never a permission prompt. */
 const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|enter to (?:select|save|submit))\s*·(?:.*·)?\s*esc to cancel\s*$/;
@@ -3360,6 +3372,7 @@ function claudePermissionPromptKind(text) {
     }
     if (!CLAUDE_PERMISSION_FOOTER.test(lines[i])) continue;
     if (claudeQuestionMenuUp(text)) return null;   // kosmos#10763: its header, when its free row holds typed words
+    if (CLAUDE_CONFIRM_FOOTER.test(lines[i]) && !lines.slice(Math.max(0, i - 14), i).some((l) => /^\s*❯\s*\d{1,2}\.\s+\S/.test(l))) return null;
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j])) return null;   // the question menu
     for (let j = i - 1; j >= Math.max(0, i - 14); j -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[j])) return 'wording';
     /* Review 11: or any other wording, by its shape: a highlighted numbered option just above that footer. */
@@ -3440,6 +3453,11 @@ function claudePermissionPrompt(text) {
   if (wrap.length) return null;   // indented text directly under the question, above the first option
   if (q < 0 || opts.length < 2 || opts.length > 9 || selected !== 1) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
+  /* kosmos#10763, measured on 2.1.345: after Tab the highlighted option is a text field ("Yes, and tell Claude what to do
+     next", "No, and tell Claude what to do differently", then the words), and a digit is typed into it. Only a web fetch's
+     prompt has that No as a plain option. A "Yes, ..." first option is refused below in any layout. */
+  if (CLAUDE_PERMISSION_FOOTER_NEW.test(lines[foot]) && !CLAUDE_CONFIRM_FOOTER.test(lines[foot])
+    && opts.some((o) => /^No\b/.test(o.label) && o.label !== 'No')) return null;
   /* #6172 (a person, via Josh 10-14): every option the prompt lists is answerable, so "Yes, and don't ask again for ..."
      can be chosen from the page. The ones other than "Yes" and the "No" one save a lasting choice in the agent's settings
      or session (an allow rule, auto mode, accept edits), so they are marked `lasting`: the page asks once more before it
@@ -6220,7 +6238,8 @@ function classify(pane, paneText) {
      blank padding beneath it.
      An agent parked here is waiting on the person, exactly like any other prompt -- the one
      thing the board must never render as "can't tell" for a state it can see. */
-  const consent = consentPrompt(trustTail);
+  // kosmos#10763: a web fetch's permission prompt has the consent dialogs' footer, and is read as what it is, below.
+  const consent = claudePermissionPromptKind(paneText) === 'wording' ? null : consentPrompt(trustTail);
   if (consent !== null) {
     return {
       state: STATE.NEEDS_YOU,

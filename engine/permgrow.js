@@ -46,6 +46,7 @@
  *                 at      the report it was last grown (or grown again) for; null when not known (a board restart)
  *                 req     the request id of its box, learned the first time it reads whole
  *                 hidden  the hint at the last grow, while the box has not yet read whole
+ *                 guess   that hint was an estimate (a question's left-out choices), not a count of rows
  *                 misses  consecutive reads with no prompt on screen (MISSES puts it back)
  *                 stuck   consecutive grown reads of the same box whose hint did not shrink (STUCK puts it back)
  *                 unread  consecutive unreadable reads (UNREADABLE_TICKS puts it back)
@@ -146,7 +147,7 @@ function oneRowPerWindow(rows, cards) {
    options). null when there is none. */
 function hiddenRows(text) {
   const asked = status.claudeAskCut(text);
-  if (asked) return asked;
+  if (asked) return asked.rows;
   const tail = String(text == null ? '' : text).replace(/\s+$/, '').split('\n').slice(-6);
   for (const l of tail) {
     const m = HIDDEN_ABOVE.exec(l);
@@ -157,13 +158,14 @@ function hiddenRows(text) {
 
 /* kosmos#10763: what this sweep looks for: a permission prompt or a one-question form (cut or whole), whether it is drawn
    whole, and which one it is. */
+const hintGuessed = (text) => { const a = status.claudeAskCut(text); return Boolean(a && a.guess); };
 const promptUp = (text) => Boolean(status.claudePermissionPrompt(text) || status.claudeQuestionMenu(text) || status.claudeAskCut(text));
 const promptWhole = (text) => chat.permissionAnswerable(text) || Boolean(status.claudeQuestionMenu(text));
 function promptId(text) {
   const box = chat.permissionCard(text);
   if (box) return chat.permissionRequestId(box);
   const q = status.claudeQuestionMenu(text);
-  return q ? `question:${q.question}` : null;
+  return q ? ['question', q.question, ...q.options.map((o) => o.label)].join('\u001f') : null;
 }
 
 /* Is this a card this sweep may grow at all (ours, on a window, a Claude agent)? */
@@ -237,7 +239,8 @@ function plan({ cards, windows, waiting = new Map(), skip = new Set(), reportOf 
     const hidden = hiddenRows(text);
     const rows = hidden && w.size ? w.size.h + hidden + FIT_MARGIN : 0;
     const sameBox = sameReport(g, name) && !g.req;
-    const notShrinking = sameBox && g.hidden != null && hidden != null && hidden >= g.hidden;
+    const notShrinking = sameBox && g.hidden != null && hidden != null && hidden >= g.hidden
+      && Boolean(g.guess) === hintGuessed(text);   // kosmos#10763: an estimate and a real row count do not compare
     if (!hidden || rows > MAX_ROWS || (notShrinking && g.stuck + 1 >= STUCK)) {
       // Growing cannot help (no hint, no room, or Claude Code keeps it cut): put back; settle this report.
       acts.push(restore);
@@ -245,7 +248,7 @@ function plan({ cards, windows, waiting = new Map(), skip = new Set(), reportOf 
       continue;
     }
     if (notShrinking) { grownNext.push([w.id, { ...g, stuck: g.stuck + 1 }]); continue; }
-    acts.push({ act: 'grow', id: w.id, session: w.session, window: w.window, size: w.mark.size, rows, again: true, hidden, name });
+    acts.push({ act: 'grow', id: w.id, session: w.session, window: w.window, size: w.mark.size, rows, again: true, hidden, name, ...(hintGuessed(text) ? { guess: true } : {}) });
   }
 
   // 2. Waiting agents with no mark on their window: grow a cut box, or say why not.
@@ -268,7 +271,7 @@ function plan({ cards, windows, waiting = new Map(), skip = new Set(), reportOf 
     if (!hidden) { unsure.push(name); continue; }
     const rows = w.size.h + hidden + FIT_MARGIN;
     if (rows > MAX_ROWS) { settle.push(name); continue; }
-    acts.push({ act: 'grow', id: w.id, session: w.session, window: w.window, size: w.size, rows, hidden, name });
+    acts.push({ act: 'grow', id: w.id, session: w.session, window: w.window, size: w.size, rows, hidden, name, ...(hintGuessed(text) ? { guess: true } : {}) });
   }
   return { acts, settle, unsure, watching, grownNext };
 }
@@ -406,7 +409,7 @@ function sweepOnce({ roster, tmux = chat.tmuxCall, screenOf, busy = chat.paneKey
     if (until && now < until) continue;
     const took = run(a, tmux, world);
     if (took && a.act === 'restore') memory.grown.delete(a.id);
-    if (took && a.act === 'grow') { memory.grown.set(a.id, { ...blankGrown(), at: reportOf(a.name), hidden: a.hidden }); memory.oursSeen = true; }
+    if (took && a.act === 'grow') { memory.grown.set(a.id, { ...blankGrown(), at: reportOf(a.name), hidden: a.hidden, guess: a.guess === true }); memory.oursSeen = true; }
     if (!took && a.act === 'grow' && waiting.has(a.name)) countUnsure(waiting.get(a.name));   // a window tmux will not resize
     if (took) memory.failedUntil.delete(a.id); else memory.failedUntil.set(a.id, now + RETRY_AFTER_MS);
     if (typeof log === 'function' && (took || !until)) {
