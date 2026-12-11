@@ -6,6 +6,24 @@
       "title": "Now available on iPhone",
       "line": "Kosmos is in the App Store. Read and answer your agents, and get their notifications, wherever you are.",
       "badge": "app-store"
+    },
+    {
+      "icon": "spark",
+      "title": "Agents can make and change pictures",
+      "line": "On a Mac, an agent can make a picture, or change one you give it, with your OpenAI account. It asks you before anything is sent.",
+      "platforms": [
+        "mac"
+      ]
+    },
+    {
+      "icon": "tasks",
+      "title": "Repeating tasks keep running once built",
+      "line": "A repeating task can be marked built and its runs go on. When a run looks missed, Kosmos first asks whether a room post was it."
+    },
+    {
+      "icon": "list",
+      "title": "A task keeps every built note",
+      "line": "A task built again lists its earlier notes on its page, and a check can carry a file, such as a screenshot, as its proof."
     }
   ]
 }
