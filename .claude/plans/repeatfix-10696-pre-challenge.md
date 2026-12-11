@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: repeatfix-10696
-diff_hash: e8b60164f4bc21ada9e7515c289d877167791a2300ab031cf62d893ef2dae947
+diff_hash: ad3e941c8bde1b5248f4a91d162183558d494ee2fd81069d4c51dd2b79795229
 validation: local only (engine/repeatfix-10696.test.js 25/25, server.task-repeat-4787 20/20, cli.task-reviewer-4787 6/6, web.task-runpost-10696 4/4, and 43 related test files (grep of repeatdue|missedtell|taskrepeat|fieldsOf|showLines|tasklist|agentnudge) with 0 failures, on 9c6a0fb368); the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-10T23:44:16Z
@@ -55,3 +55,6 @@ The last suite ran on 9c6a0fb368 (the head this proof covers).
 - CI's #1720 browser-check gate was red: web/index.html changed with no docs/browser-checks assertion. Added one to
   render-tasks-view-3559.js (349f885be8): a holder's post turns the missed line into the question; control `never`.
   Not run locally (the 0.8.56 cut was running); CI's browser-checks job runs it.
+
+## After iteration 8 (CI, 2026-12-10 18:38 CST)
+- engine/repeatfix-10696.test.js Prompter-on test used the real clock and required "today"; CI at 00:28 UTC saw "yesterday". Widened to today|yesterday; reproduced under TZ=UTC (old regex red, new green). Test-only.
