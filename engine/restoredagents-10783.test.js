@@ -112,3 +112,24 @@ test('#10783: the other computer\'s setup guide is not offered: this Kosmos make
   fs.writeFileSync(path.join(dir, require('./setup-assistant').GUIDE_MARKER), '');
   assert.deepEqual((await ra.list(r.deps)).agents.map((a) => a.key), ['ada']);
 });
+
+test('#10783: an @word in its instructions is a warning only when it names a file that is there', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, 'brief-'));
+  const runs = async (text) => {
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), text);
+    return (await ra.list(restored({ agents: [row('ada', { dir, runs: ['CLAUDE.md imports', '.claude'] })] }).deps)).agents[0].runs;
+  };
+  const settings = '.claude: its Claude settings, which can hold commands that run by themselves';
+  // Kosmos's own words, in every agent it makes.
+  assert.deepEqual(await runs('Mention @<their-name>. Start with a name, @-name them, or use @all): `x`\n'), [settings]);
+  fs.writeFileSync(path.join(dir, 'notes.md'), 'x');
+  for (const t of ['Read @notes.md', 'Read (@notes.md).', 'Read @./notes.md, then go', 'x@notes.md']) {
+    assert.match((await runs(t))[0], /^its instructions \(CLAUDE\.md\) load (\.\/)?notes\.md$/, t);
+  }
+  fs.symlinkSync('/nowhere/at/all', path.join(dir, 'gone'));
+  assert.match((await runs('@gone'))[0], /load gone/, 'a link to nothing yet is named: it may not stay that way');
+  assert.match((await runs('@my\\ file.md'))[0], /may load other files/);
+  assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /\) load \//, 'a whole path, cut short for the screen');
+  fs.rmSync(path.join(dir, 'CLAUDE.md'));
+  assert.match((await ra.list(restored({ agents: [row('ada', { dir, runs: ['CLAUDE.md imports'] })] }).deps)).agents[0].runs[0], /may load other files/);
+});
