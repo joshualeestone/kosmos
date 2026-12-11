@@ -59,6 +59,11 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
   move does not wait for. A company allowing only one of those can leave the form on Claude; Create agent then refuses
   it, saying why, and the line above the menu already names the allowed provider. Waiting on every vendor read before
   the default settles is a larger change than the card asks for.
+- Known gap (post-cap review): a policy read slower than the 3 s bound still says its line when it lands, but the
+  default is not moved for that open (the menu stays on the default, and Create agent refuses it saying why).
+- Item 6 is the console's words, but its promise ("usually within about an hour") holds only while the board asks
+  hourly, so this branch pins the board's half: server.adminday-10826.test.js fails if ORG_REFRESH_MS goes past an
+  hour, naming the console's sentence.
 - The iPhone app's AI Policies (ios/Kosmos/AIPoliciesLogic.swift) has the same "No policies here yet" and is not
   changed here. It is raised with Liu Kang in the hand-off for a card of its own.
 - /api/policy sends the list to the screen only (isViaScreen), as /api/org does.

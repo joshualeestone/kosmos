@@ -60,7 +60,9 @@ async function open(browser, state) {
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
 
 async function policies(page) {
-  await page.evaluate(() => { showTab('settings'); settingsOpen('policy'); });   // settingsOpen paints; settingsGo only switches
+  // As a person does: Settings, then AI Policies in its menu (as render-policy-company-5534 does).
+  await page.evaluate(() => showTab('settings'));
+  await page.click('#s-nav button[data-go="policy"]');
   await page.waitForFunction(() => { const el = document.getElementById('pol-state'); return el && el.textContent.trim() !== ''; }, null, { timeout: 5000 }).catch(() => {});
   await settle(page);
   return page.evaluate(() => {
@@ -78,7 +80,8 @@ async function newAgent(page) {
   await page.evaluate(() => { showTab('create'); openCreate(); });
   await page.click('#cstep-kind [data-path="single"]');
   await page.waitForSelector('#pick-pm:not([hidden])', { timeout: 8000 });
-  await page.evaluate(() => { document.getElementById('pick-pm').click(); document.getElementById('role-next').click(); });
+  await page.click('#pick-pm');
+  await page.click('#role-next');
   await page.waitForFunction(() => !document.getElementById('cstep-name').hidden, null, { timeout: 8000 });
   await page.waitForFunction(() => { const el = document.getElementById('create-account'); return el && !/Checking/.test(el.textContent); }, null, { timeout: 5000 }).catch(() => {});
   await settle(page, 800);
