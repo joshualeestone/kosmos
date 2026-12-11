@@ -3135,9 +3135,13 @@ const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switc
    on Submit does nothing; Down moves one row and stops at Submit (no wrap); Enter on Submit submits the ticked set at
    once, or, with nothing ticked, opens a review step ("Breads:  Not answered"). A narrow window can cut the footer's
    first hint, as with the other footers. */
-const CLAUDE_ASK_MULTI_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(space to toggle|enter to confirm) · esc to cancel\s*$/;
+/* Inside a form of several questions (one tab per question) the same tick-several tab ends in "Next", not "Submit", and
+   its choice rows' footer also says "←/→ to switch" (measured on 2.1.345 by Ice Cream Kitty 12-11, after Mona Lisa found
+   no buttons there): Enter on Next opens the next tab (the Submit tab, when it is the last question), a digit on Next does
+   nothing, and the free row's and Next's footers are the one-question form's. */
+const CLAUDE_ASK_MULTI_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?(space to toggle|enter to confirm) · esc to cancel\s*$/;
 const CLAUDE_ASK_MULTI_FREE_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to confirm · ctrl\+g to edit in \S.*? · esc to cancel\s*$/;   // any editor name, one word or more (review 3)
-const CLAUDE_ASK_MULTI_SUBMIT = /^ {2}(❯| ) {4}Submit\s*$/;
+const CLAUDE_ASK_MULTI_SUBMIT = /^ {2}(❯| ) {4}(Submit|Next)\s*$/;
 const CLAUDE_ASK_TICK = /^\[([ ✔])\] (\S.*)$/;
 /* kosmos#10769: the same layout's form with several questions, one tab per question and a last "Submit" tab: "Ask  Sign
    colour   Opening day   Submit", a tick after each answered name, and "←/→ to switch" in its footer
@@ -3309,8 +3313,12 @@ function claudeAskManyStep(lines, at, foot) {
    `question` carries every box, so a press made before somebody ticked or unticked a row is refused; it leaves the
    highlight out, so the Downs that walk to Submit do not change it. `multi` marks the form, `ticked` names its ticks. */
 function claudeAskMulti(lines, foot, allowed, walk) {
-  const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
+  let at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
+  // One question ends in Submit; a tab of several ends in Next (above). Any other pairing is not this form.
+  const many = at < 0;
+  if (many) at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_MANY);
   if (at < 0) return null;
+  const end = many ? 'Next' : 'Submit';
   const opts = [];
   const asked = [];
   let selected = null;
@@ -3324,6 +3332,7 @@ function claudeAskMulti(lines, foot, allowed, walk) {
     if (submitAt >= 0) return null;   // nothing is drawn between Submit and the footer
     const sm = CLAUDE_ASK_MULTI_SUBMIT.exec(l);
     if (sm && opts.length) {
+      if (sm[2] !== end) return null;
       submitAt = i;
       if (sm[1] === '❯') { if (selected !== null) return null; selected = 'submit'; }
       continue;
@@ -3353,9 +3362,10 @@ function claudeAskMulti(lines, foot, allowed, walk) {
   const ticked = choices.filter((o) => o.ticked).map((o) => o.label);
   // The labels are joined with "; " below, so a label holding ";" could make two sets of ticks read alike.
   if (choices.some((o) => o.label.includes(';'))) return null;
-  const boxes = choices.map((o) => (o.ticked ? '[✔] ' : '[ ] ') + o.label).join('; ');
+  // A tab's identity also carries the tab header ("Ask  Sign colour ✔   Breads ✔   Submit"), so another tab is never it.
+  const boxes = choices.map((o) => (o.ticked ? '[✔] ' : '[ ] ') + o.label).join('; ') + (many ? '] [' + lines[at].trim() : '');
   if (walk) return { question: question + ' [' + boxes + ']', where };
-  const submit = ticked.length ? [{ n: opts.length + 1, label: 'Submit: ' + ticked.join('; '), submit: true }] : [];
+  const submit = ticked.length ? [{ n: opts.length + 1, label: end + ': ' + ticked.join('; '), submit: true }] : [];
   const options = where !== 'choice' ? submit : choices.map((o) => ({ n: o.n, label: (o.ticked ? 'Untick ' : 'Tick ') + o.label })).concat(submit);
   if (!options.length) return null;
   return { at, question: question + ' [' + boxes + ']', options, count: opts.length + 1, multi: true, ticked, where };

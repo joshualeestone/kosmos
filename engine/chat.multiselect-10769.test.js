@@ -268,3 +268,48 @@ test('#10769 review 2: an Enter on Submit that leaves the form up reads as not c
     assert.deepEqual([r.ok, r.answered, t.keys()], [true, false, ['Enter']]);
   });
 });
+
+/* A tick-several question as a TAB of a form of several questions (Mona Lisa 12-11, on #10769: no buttons there, on
+   #10788 and on public 0.8.57). Measured on 2.1.345 (real captures below): the tab ends in "Next", not "Submit"; its
+   choice rows' footer adds "←/→ to switch"; a digit ticks its row; a digit on Next does nothing; Enter on Next opens the
+   Submit tab, which #10788's buttons already answer. */
+const TAB = screen('question-menu-multiselect-tab-choice-2.1.345');   // first question answered, nothing ticked here
+const TAB_T = screen('question-menu-multiselect-tab-ticked-2.1.345');   // Rye ticked, highlight on Rye
+const TAB_NEXT = screen('question-menu-multiselect-tab-next-highlighted-2.1.345');   // Rye ticked, highlight on Next
+const TAB_FREE = screen('question-menu-multiselect-tab-free-highlighted-2.1.345');   // Rye ticked, highlight on the free row
+const SUBMIT_TAB = TAB_NEXT.replace(/ {2}Which breads[\s\S]*$/, '  Sign colour:  Red\n  Breads:       Rye\n\n  ❯ 1. Submit answers\n    2. Cancel\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel\n');
+
+test('#10769 a tick-several tab of several questions: Tick or Untick per row, and Next once something is ticked', () => {
+  assert.deepEqual(labels(status.claudeQuestionMenu(TAB)), ['1 Tick Rye', '2 Tick Wheat', '3 Tick Spelt']);
+  assert.deepEqual(labels(status.claudeQuestionMenu(TAB_T)), ['1 Untick Rye', '2 Tick Wheat', '3 Tick Spelt', '5 Next: Rye']);
+  assert.deepEqual(labels(status.claudeQuestionMenu(TAB_NEXT)), ['5 Next: Rye']);
+  assert.deepEqual(labels(status.claudeQuestionMenu(TAB_FREE)), ['5 Next: Rye']);
+  const m = status.claudeQuestionMenu(TAB_T);
+  assert.equal(m.multi, true);
+  assert.match(m.question, /Ask {2}Sign colour ✔ {3}Breads ✔ {3}Submit/, 'the tab header is part of the identity');
+  // the highlight is not: every place in the tab reads as the same form
+  assert.equal(status.claudeQuestionMenu(TAB_NEXT).question, m.question);
+  assert.equal(status.claudeAskMultiWhere(TAB_NEXT).question, m.question);
+  assert.deepEqual([TAB_T, TAB_NEXT, TAB_FREE].map((s) => status.claudeAskMultiWhere(s).where), ['choice', 'submit', 'free']);
+  // the Submit tab after Next is #10788's, not this form
+  assert.equal(status.claudeAskMultiWhere(SUBMIT_TAB), null);
+  assert.deepEqual(labels(status.claudeQuestionMenu(SUBMIT_TAB)), ['1 Submit answers']);
+});
+
+test('#10769 Next on a tab walks down to Next and presses Enter there; the Submit tab after it reads answered', async () => {
+  const mid = TAB_T.replace('  ❯ 1. [✔] Rye', '    1. [✔] Rye').replace('    2. [ ] Wheat', '  ❯ 2. [ ] Wheat');
+  const low = TAB_T.replace('  ❯ 1. [✔] Rye', '    1. [✔] Rye').replace('    3. [ ] Spelt', '  ❯ 3. [ ] Spelt');
+  await withClaude(TAB_T, async (board) => {
+    const m = status.claudeQuestionMenu(TAB_T);
+    const t = arm([TAB_T, TAB_T, mid, low, TAB_FREE, TAB_NEXT, SUBMIT_TAB]);
+    const r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: m.question, label: 'Next: Rye' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['Down', 'Down', 'Down', 'Down', 'Enter']], JSON.stringify(r));
+  });
+});
+
+test('#10769 a tab must end in Next and one question in Submit: either the other way is refused', () => {
+  assert.notEqual(TAB_T.replace('       Next', '       Submit'), TAB_T);
+  assert.equal(status.claudeQuestionMenu(TAB_T.replace('       Next', '       Submit')), null, 'a tab ending in Submit');
+  assert.equal(status.claudeQuestionMenu(form(['Rye'], 2).replace('       Submit', '       Next')), null, 'one question ending in Next');
+  assert.equal(status.claudeQuestionMenu(TAB_NEXT.replace('  ❯    Next', '  ❯    Next step')), null, 'another word on the end row');
+});
