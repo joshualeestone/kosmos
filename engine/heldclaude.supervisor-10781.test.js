@@ -18,6 +18,8 @@ const { skipOnWin32 } = require('../test-support/skip-on-win32');
 const BIN_BASH = skipOnWin32('it runs the supervisor (a bash script) through /bin/bash by an absolute POSIX path, which Windows cannot run');
 // The hold is not offered on Windows in this slice (win32supervisor never picks a held copy), and Windows has no
 // execute bit, so a program's mode cannot make it "not runnable" there.
+// Review 3: isOn() is false on Windows by design, so a test that turns the hold on cannot run there.
+const HOLD_OFFERED = skipOnWin32('it turns the hold on, and the hold is not offered on Windows in this slice (isOn is false there)');
 const POSIX_MODES = skipOnWin32('it marks a file not runnable by its mode, which Windows ignores; the hold is not offered on Windows in this slice');
 const held = require('./heldclaude');
 
@@ -56,7 +58,7 @@ test('#10781: the held copy is picked only when the hold is on, a version is cho
   assert.equal(held.pick(OWN, { root: path.join(SANDBOX, 'no-folder-at-all', held.DIR) }).why, 'hold-off');
 });
 
-test('#10781: a pointer that is not a version never leaves the held folder', () => {
+test('#10781: a pointer that is not a version never leaves the held folder', { skip: HOLD_OFFERED }, () => {
   const r = board('traversal', { current: '../../evil' });
   fs.mkdirSync(path.join(SANDBOX, 'evil'), { recursive: true });
   fs.writeFileSync(path.join(SANDBOX, 'evil', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
@@ -68,7 +70,7 @@ test('#10781: a pointer that is not a version never leaves the held folder', () 
   assert.equal(held.pick(OWN, { root: bad }).why, 'hold-off');
 });
 
-test('#10781: each start is recorded with its copy and reason, and the count leaves out a board that never held', () => {
+test('#10781: each start is recorded with its copy and reason, and the count leaves out a board that never held', { skip: HOLD_OFFERED }, () => {
   const r = board('records');
   held.record('ann', held.pick(OWN, { root: r }), { root: r });
   held.record('bo', { bin: OWN, copy: 'own', version: '2.1.341', why: 'held-copy-missing' }, { root: r });
@@ -144,7 +146,7 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   assert.equal(noEng, OWN);
 });
 
-test('#10781: kosmos agent list carries which copy an agent started on, and says nothing while the hold is off', () => {
+test('#10781: kosmos agent list carries which copy an agent started on, and says nothing while the hold is off', { skip: HOLD_OFFERED }, () => {
   const clilists = require('./clilists');
   const ours = { name: 'Ann', cardWord: 'Working', isNamedOurs: true };
   const row = (copy) => clilists.rosterRow(ours, null, null, Date.now(), null, copy);
@@ -166,7 +168,7 @@ test('#10781: kosmos agent list carries which copy an agent started on, and says
   }
 });
 
-test('#10781: the feedback report header carries the count when the hold matters, and nothing otherwise', () => {
+test('#10781: the feedback report header carries the count when the hold matters, and nothing otherwise', { skip: HOLD_OFFERED }, () => {
   const data = path.join(SANDBOX, 'report-data');
   const env = { AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: path.join(SANDBOX, 'report-home') };
   const r = held.root(env, process.platform);
@@ -209,7 +211,7 @@ test('#10781: a token-only agent may not write the held folder (it decides every
   assert.ok(/need\('the held Claude Code folder', look\.heldClaudeDir\(\)\)/.test(fs.readFileSync(path.join(__dirname, 'setup-assistant.js'), 'utf8')), 'the held folder is not among the guard\'s config folders');
 });
 
-test('#10781: the agent list says "not recorded" while the hold is on, nothing while it is off; a removed agent is forgotten', () => {
+test('#10781: the agent list says "not recorded" while the hold is on, nothing while it is off; a removed agent is forgotten', { skip: HOLD_OFFERED }, () => {
   const r = board('shown');
   assert.deepEqual(held.shown('zed', { root: r }), { copy: 'unknown', version: null, why: 'not-recorded', at: null });
   fs.writeFileSync(path.join(r, 'settings.json'), '{"on":false}');
@@ -223,7 +225,7 @@ test('#10781: the agent list says "not recorded" while the hold is on, nothing w
   assert.equal(held.record('ann+blue', { copy: 'own', why: 'held-copy-missing', version: null }, { root: r }), true);
 });
 
-test('#10781: the count leaves the computer with the report: the sent body ends with it, and a report without one is unchanged', () => {
+test('#10781: the count leaves the computer with the report: the sent body ends with it, and a report without one is unchanged', { skip: HOLD_OFFERED }, () => {
   const home = path.join(SANDBOX, 'send-home');
   const data = path.join(SANDBOX, 'send-data');
   const env = { ...process.env, AGENT_WORKFORCE_HOME: home, AGENT_WORKFORCE_DATA: data };
