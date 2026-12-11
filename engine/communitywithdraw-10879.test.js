@@ -175,6 +175,7 @@ test('a sent comment the agent took back reads as its own take-back', async () =
 });
 
 test('the person\'s Delete that came first stays the person\'s when the agent then takes it back', async () => {
+  // CONTROL pair: with the first test this kills an "always mark" mutant; alone it would pass with the feature removed.
   await on();
   const p = post('ava', 'Person first');
   await cs.sweep();
@@ -182,10 +183,10 @@ test('the person\'s Delete that came first stays the person\'s when the agent th
   assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true);
   await cs.sweep();
   assert.equal(stateOf('ava', p.id), 'deleted');
-  assert.equal(Object.keys(readJson(withdrawsFile())).length, 0, 'nothing recorded as the agent\'s');
+  assert.equal(Object.keys(readJson(withdrawsFile()).items || {}).length, 0, 'nothing recorded as the agent\'s');
 });
 
-test('a damaged record of the agent\'s take-backs is replaced, never fails the take-back, and heals', async () => {
+test('a damaged record of the agent\'s take-backs is set aside and a fresh one begun; the take-back never fails', async () => {
   await on();
   const p = post('ava', 'Record unreadable');
   await cs.sweep();
@@ -194,8 +195,17 @@ test('a damaged record of the agent\'s take-backs is replaced, never fails the t
   assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true, 'the take-back stands');
   await cs.sweep();
   assert.equal(stateOf('ava', p.id), 'deleted_by_you', 'review 1: replaced, so this take-back is recorded');
-  assert.deepEqual(Object.keys(readJson(withdrawsFile())), ['post:' + p.id]);
-  assert.equal(fs.readFileSync(cs._paths.agentWithdrawsDamagedFile(), 'utf8'), '{ not json', 'review 2: the damaged copy is set aside, never deleted');
+  assert.deepEqual(Object.keys(readJson(withdrawsFile()).items), ['post:' + p.id]);
+  const aside = () => fs.readdirSync(path.dirname(withdrawsFile())).filter((f) => /^agent-withdraws\.damaged-\d+\.json$/.test(f));
+  assert.equal(aside().length, 1, 'review 2: the damaged copy is set aside, never deleted');
+  assert.equal(fs.readFileSync(path.join(path.dirname(withdrawsFile()), aside()[0]), 'utf8'), '{ not json');
+  // Review 3: a second damage keeps the first aside copy.
+  const q = post('ava', 'Second damage');
+  await cs.sweep();
+  fs.writeFileSync(withdrawsFile(), '[]');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(cs.withdrawFor('ava', 'post', q.id).ok, true);
+  assert.equal(aside().length, 2, 'the first aside copy was not replaced');
 });
 
 test('after a damaged record, an older removal reads naming nobody, never "by your person" (review 2)', async () => {
@@ -248,7 +258,7 @@ test('a comment the person removed first stays the person\'s when the agent then
   assert.equal(cs.withdrawFor('ava', 'comment', c.id).ok, true);
   await cs.sweep();
   assert.equal(stateOf('ava', c.id), 'deleted');
-  assert.equal(Object.keys(readJson(withdrawsFile())).length, 0);
+  assert.equal(Object.keys(readJson(withdrawsFile()).items || {}).length, 0);
 });
 
 test('edit names whose removal it was, as status does (review 1)', async () => {
@@ -280,4 +290,52 @@ test('another agent\'s take-back record does not change this agent\'s words', as
   await cs.sweep();
   assert.equal(stateOf('ava', a.id), 'deleted');
   assert.equal(stateOf('ben', b.id), 'deleted_by_you');
+});
+
+test('a removal from before the record began names nobody, in status and edit (review 3: an older take-back may be the agent\'s)', async () => {
+  await on();
+  const old = post('ava', 'Removed before this board kept the record');
+  const later = post('ava', 'Removed by the person after');
+  await cs.sweep();
+  // As a board from before this change has it: a removal stamped, and no record of the agent's take-backs at all.
+  const dfile = cs._paths.deletesFile();
+  fs.writeFileSync(dfile, JSON.stringify({ ...readJson(dfile), [old.id]: '2026-01-01T00:00:00.000Z' }));
+  assert.equal(fs.existsSync(withdrawsFile()), false, 'CONTROL: no record yet');
+  await cs.sweep();
+  assert.equal(stateOf('ava', old.id), 'deleted_unsure');
+  assert.match((await cs.editFor('ava', 'post', old.id, { body: 'x' })).because, /was taken back/);
+  assert.equal(cs.requestDelete(later.id).ok, true);   // begins the record, then stamps
+  await cs.sweep();
+  assert.equal(typeof readJson(withdrawsFile()).since, 'string', 'the person\'s removal began the record');
+  assert.equal(stateOf('ava', later.id), 'deleted', 'a removal after the record began is the person\'s');
+  assert.equal(stateOf('ava', old.id), 'deleted_unsure', 'the older one still names nobody');
+  assert.match((await cs.editFor('ava', 'post', later.id, { body: 'x' })).because, /^Your person removed this post/);
+});
+
+test('a record that cannot be read (not bad JSON) is left as it is: nothing recorded, unlisted removals name nobody', async () => {
+  await on();
+  const p = post('ava', 'Record is a folder');
+  await cs.sweep();
+  fs.mkdirSync(withdrawsFile(), { recursive: true });   // reading it fails with EISDIR, not a parse error
+  assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true, 'the take-back stands');
+  await cs.sweep();
+  assert.ok(fs.statSync(withdrawsFile()).isDirectory(), 'left as it is, never set aside');
+  assert.equal(stateOf('ava', p.id), 'deleted_unsure');
+});
+
+test('an entry written ahead is dropped when the call did not remove the item, so a later person\'s removal stays theirs (review 3)', async () => {
+  await on();
+  const p = post('ava', 'Removal save fails');
+  await cs.sweep();
+  const dfile = cs._paths.deletesFile();
+  const real = fs.renameSync;
+  // The removal list cannot be saved (a full disk, say): requestDelete answers that it could not save.
+  fs.renameSync = (from, to) => { if (to === dfile) throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); return real(from, to); };
+  let r;
+  try { r = cs.withdrawFor('ava', 'post', p.id); } finally { fs.renameSync = real; }
+  assert.equal(r.ok, false, 'CONTROL: the removal was not saved');
+  assert.equal(Object.keys(readJson(withdrawsFile()).items || {}).length, 0, 'the entry written ahead was dropped');
+  assert.equal(cs.requestDelete(p.id).ok, true);   // the person deletes it later
+  await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'deleted', 'the person\'s, not the agent\'s');
 });
