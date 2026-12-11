@@ -75,3 +75,14 @@ by every rule except the random-run one; a hand-built PDF is the only way to put
 - ASCII85 wrote into a plain array and checked the stream limit only at the end, so a deflate stage over runs of z reached 1 GB and could exhaust the heap. It now writes into a Buffer and refuses as too big the moment it passes the limit.
 - Inline image data goes through the image check, as an image stream does, instead of being read as text.
 - 610 PDFs: unchanged from round 2 (481 taken, 108 key-like, 7 unreadable text, 7 too big, 4 damaged, 2 holding a file, 1 password), none over 3 s.
+
+## Review round 4 (no code change)
+
+Two warnings, both left as they are, with the reasons:
+
+- A stream that calls itself an image, a cross-reference stream, a colour profile or a C2PA manifest gets the image check, which runs every named key rule but not the random-run rule. The label is the file's own, so a stream could claim it. This is the rule an image file already gets: a PNG's pixels are read the same way. The backup exists to catch keys left in files by accident, and no writer labels text as an image (none of the 610 real files does). What would change this: a real file whose text stream carries such a label.
+- The room route stats each attachment to mark a file the backup left out. Measured: 5,000 attachments take about 7 ms when the files are there, and 36 ms when every one is missing (a stat and a record read each). That is small beside the route's other per-row work, so there is no cache. What would change this: a room page that times out with that many files.
+
+Known limits, as in a text file: a label on one line with its value on the next is not joined (the text rule does the same), and a record whose file was deleted by hand reads as left out of a backup.
+
+#10787's plain rule, measured on this branch: 496 of the 610 taken (481 without it). 8 files move from key-like to too big: their first check no longer fires, and their text is past the 4 MB bound, so they are refused either way.
