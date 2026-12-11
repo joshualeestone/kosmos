@@ -726,7 +726,7 @@ test('kosmos#10827: the held line is taken back once the post reaches the agent,
   // a mixed post keeps what else its receipt said: the failure clause and the headline, and the @-word note
   const mixed = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', nils: 'placed', ida: 'could_not' } }, 'Posted, not to everyone. x', 'The @-word named two agents.');
   assert.equal(page.pjHeldSayNext(mixed, [post({ given: ['otto'] })], p).text,
-    'Otto has it now. Posted, not to everyone. Placed with Nils. Ida could not be reached. The @-word named two agents.');
+    'Posted, not to everyone. Otto has it now. Placed with Nils. Ida could not be reached. The @-word named two agents.');
 });
 
 /* The page's room reads, both kinds: the window (an ordinary visit) and the whole room (a search is typed). */
