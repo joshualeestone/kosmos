@@ -123,3 +123,18 @@ That freehand marks at fit-to-screen size are precise enough to say "this part";
 ## Review 8 (Sonnet): ready, no BLOCKER or MAJOR
 Three NITs recorded, not done (the eighth round): a high-priority announcement; the fewer-strokes branch is not in a
 pure tested method; no test for strokes below the held count.
+
+## Rebased onto main 12-11 (after #10470's captions), and review 9 (opus)
+- The rebase met #10470 in two files. engine/attachments.js: the branch's wireNote keeps main's captionNote on every
+  bracket. ios/Kosmos/ChatFiles.swift: the AttachedPreview sheet holds both the caption field (main) and Mark (this
+  branch), caption first; both callers (ChatView, RoomView) pass both.
+- Review 9 WARNING: in the pair bracket the copy's caption came after the original's, so both read as the original's.
+  Now each file's words sit beside it and say whose they are ("caption for the marked copy" before the original is
+  named, "caption for the original" after it); single brackets keep "this file". Arms: both captions, only the
+  original's, a second copy's, a copy whose original is not attached, a plain file. Mutant (old order) red.
+- After the rebase: the seven attachment test files, 147 tests, pass; all 30 ios/LogicTests runners exit 0 on this
+  tree. The simulator build is CI's (no simulator on the fleet Mac); the earlier "Simulator build green" was measured
+  before the caption field shared this sheet.
+- Left as NITs: Mark offered at the file limit (the attach then refuses with the limit line); the epoch read at Done
+  rather than at open (the sheet closes when the file leaves); a marked copy named by its file, not namedFile; old
+  copy-to-copy records; MarkHistory.forget() used only by its check.
