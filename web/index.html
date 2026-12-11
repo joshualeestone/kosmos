@@ -102241,7 +102241,7 @@ function asbLayerEnsure() {
    bubble sits (asbAnchor). Measured against the page, not the assistant. */
 const ASB_SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="switch"], [role="tab"], [data-agent], [contenteditable="true"]';
 /* kosmos#10837: on an agent's page, the lines just above its message box that say why it cannot send (#d-dmoff) or
-   that it is working (#d-busy): the band the bubble is lifted into when it clears Send. They are words, not controls,
+   that it is working or must sign in again (#d-busy): the band the bubble is lifted into when it clears Send. They are words, not controls,
    so the bubble rises above one it touches at all, where a control is dodged only when a quarter of it is covered.
    Named by id: a form message elsewhere on the page keeps the old behaviour (the bubble floats over it), so it never
    climbs a page of them. The lines come and go (the working line with each turn), and the bubble follows them on the
@@ -102288,8 +102288,8 @@ function asbLift(el, follower) {
       for (const t of rects) if (boxes.some((x) => hit(x, t))) lift = Math.max(lift, vh - t.top + 12);
     }
     if (!lift) return;
-    /* Never above the window: a lift is capped so the whole thing stays on screen (a short window), the nudge too
-       when it reaches higher than the bubble. */
+    /* Never above the window: a lift is capped so the whole thing stays on screen (a short window). The nudge term
+       is a guard: today's nudge is shorter than the bubble, so it decides nothing unless the nudge grows or wraps. */
     const over = boxes.length > 1 ? Math.max(0, a.top - f.top) : 0;   // a nudge hidden by the stylesheet (narrow) has no box
     lift = Math.min(lift, Math.max(16, vh - el.offsetHeight - over - 12));
     el.style.bottom = Math.round(lift) + 'px';
