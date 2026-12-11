@@ -3356,6 +3356,22 @@ const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
    "enter to select · esc to cancel". With the highlight on the free row the footer says "enter to submit" and a digit
    is typed into that answer, so that screen is never read as answerable. */
 const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?enter to select · esc to cancel\s*$/;
+/* kosmos#10769: the same layout's tick-several form (multiSelect), measured on 2.1.345: "Ask · <header>", the question,
+   numbered rows "1. [ ] Rye" (a tick is "[✔]"), the free row "N. [ ] Type something else" last, then an unnumbered
+   "Submit" row. Its footer says what Enter does where the highlight is: "space to toggle" on a choice, "enter to confirm"
+   on Submit, and "enter to confirm · ctrl+g to edit in Vim" on the free row. Measured keys: a digit ticks or unticks its
+   row and the highlight stays; Enter on a choice row ALSO toggles it (it never submits there); a digit with the highlight
+   on Submit does nothing; Down moves one row and stops at Submit (no wrap); Enter on Submit submits the ticked set at
+   once, or, with nothing ticked, opens a review step ("Breads:  Not answered"). A narrow window can cut the footer's
+   first hint, as with the other footers. */
+/* Inside a form of several questions (one tab per question) the same tick-several tab ends in "Next", not "Submit", and
+   its choice rows' footer also says "←/→ to switch" (measured on 2.1.345 by Ice Cream Kitty 12-11, after Mona Lisa found
+   no buttons there): Enter on Next opens the next tab (the Submit tab, when it is the last question), a digit on Next does
+   nothing, and the free row's and Next's footers are the one-question form's. */
+const CLAUDE_ASK_MULTI_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?(space to toggle|enter to confirm) · esc to cancel\s*$/;
+const CLAUDE_ASK_MULTI_FREE_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to confirm · ctrl\+g to edit in \S.*? · esc to cancel\s*$/;   // any editor name, one word or more (review 3)
+const CLAUDE_ASK_MULTI_SUBMIT = /^ {2}(❯| ) {4}(Submit|Next)\s*$/;
+const CLAUDE_ASK_TICK = /^\[([ ✔])\] (\S.*)$/;
 /* kosmos#10769: the same layout's form with several questions, one tab per question and a last "Submit" tab: "Ask  Sign
    colour   Opening day   Submit", a tick after each answered name, and "←/→ to switch" in its footer
    (test-support/claude-screens/question-menu-multiquestion*-2.1.345.txt). A digit answers the open question and opens
@@ -3552,6 +3568,100 @@ function claudeAskManyStep(lines, at, foot, given) {
      `count` is still 2: a press of 2 names no offered option and is refused before any key. */
   return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: [opts[0]], count: 2, many: true, answered: ticked };
 }
+/* kosmos#10769: the tick-several form (CLAUDE_ASK_MULTI_FOOTER above), its footer at row `foot`; `allowed` names the
+   places of the highlight that footer can go with ('choice' for "space to toggle"; 'submit' or 'free' for "enter to
+   confirm", since the free row's "ctrl+g to edit" hint is missing when no editor is found; 'free' for the footer with
+   that hint). Every row from the header to the footer must be one this form draws, else null: one question only
+   ("Ask · ", never a tab of a several-question form, whose keys there are not measured), 2 to 8 numbered rows counting
+   1, 2, 3 (the free row among them), each with a box, the free row last and once, then Submit once, and exactly one
+   highlight, in a place its footer allows. Nothing cut. Its buttons:
+   - with the highlight on a choice: "Tick <label>" or "Untick <label>" for each choice, answered by its digit, and
+     "Submit: <ticked labels>" once at least one is ticked (nothing ticked opens a review step instead, so it is not
+     offered);
+   - with the highlight on Submit, or on the free row (where a digit's effect is not measured; a Submit walk stopped part
+     way can leave it there, review 2): only that Submit, so the form is never left without a way to answer it.
+   The Submit button's `n` is the number of numbered rows plus one (equal to the returned `count`, which counts Submit
+   as a row), a number no row has; it is never typed: `submit` marks it, and
+   chat.answerQuestionMenu moves the highlight down to Submit and presses Enter only on a screen that shows it there.
+   `question` carries every box, so a press made before somebody ticked or unticked a row is refused; it leaves the
+   highlight out, so the Downs that walk to Submit do not change it. `multi` marks the form, `ticked` names its ticks. */
+function claudeAskMulti(lines, foot, allowed, walk) {
+  let at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
+  // One question ends in Submit; a tab of several ends in Next (above). Any other pairing is not this form.
+  const many = at < 0;
+  if (many) at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_MANY);
+  if (at < 0) return null;
+  const end = many ? 'Next' : 'Submit';
+  const opts = [];
+  const asked = [];
+  let selected = null;
+  let submitAt = -1;
+  for (let i = at + 1; i < foot; i += 1) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    if (/^\s*[↑↓]\s*\d+\s+more\b/.test(l)) return null;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(l)) return null;
+    if (submitAt >= 0) return null;   // nothing is drawn between Submit and the footer
+    const sm = CLAUDE_ASK_MULTI_SUBMIT.exec(l);
+    if (sm && opts.length) {
+      if (sm[2] !== end) return null;
+      submitAt = i;
+      if (sm[1] === '❯') { if (selected !== null) return null; selected = 'submit'; }
+      continue;
+    }
+    const m = CLAUDE_ASK_OPTION.exec(l);
+    if (m) {
+      const box = CLAUDE_ASK_TICK.exec(m[3]);
+      if (!box) return null;
+      opts.push({ n: Number(m[2]), label: box[2], ticked: box[1] === '✔' });
+      if (m[1] === '❯') { if (selected !== null) return null; selected = opts.length; }
+    } else if (!opts.length) {
+      asked.push(l);
+    } else if (!/^ {7,}\S/.test(l)) return null;   // under a choice: its description, or a long label's next row
+  }
+  // At most 8 rows, so Submit's number (the count plus one) is one key wide like every press the route takes.
+  if (submitAt < 0 || opts.length < 2 || opts.length > 8 || opts.some((o, k) => o.n !== k + 1)) return null;
+  const free = opts[opts.length - 1];
+  const choices = opts.slice(0, -1);
+  if (free.label !== CLAUDE_ASK_FREE || free.ticked || choices.some((o) => o.label === CLAUDE_ASK_FREE)) return null;
+  const where = selected === 'submit' ? 'submit' : selected === opts.length ? 'free' : typeof selected === 'number' ? 'choice' : null;
+  // The footer must agree with the highlight; for the walk to Submit (`walk`), the free row's own footer too.
+  if (!where || !allowed.includes(where)) return null;
+  if (new Set(choices.map((o) => o.label)).size !== choices.length) return null;
+  if (asked.length > 1 && !asked.every((l) => /^\s*│/.test(l))) return null;
+  const question = asked.map((l) => l.replace(/^\s*│/, '').trim()).filter(Boolean).join(' ');
+  if (!question) return null;
+  const ticked = choices.filter((o) => o.ticked).map((o) => o.label);
+  // The labels are joined with "; " below, so a label holding ";" could make two sets of ticks read alike.
+  if (choices.some((o) => o.label.includes(';'))) return null;
+  // A tab's identity also carries the tab header ("Ask  Sign colour ✔   Breads ✔   Submit"), so another tab is never it.
+  const boxes = choices.map((o) => (o.ticked ? '[✔] ' : '[ ] ') + o.label).join('; ') + (many ? '] [' + lines[at].trim() : '');
+  if (walk) return { question: question + ' [' + boxes + ']', where };
+  const submit = ticked.length ? [{ n: opts.length + 1, label: end + ': ' + ticked.join('; '), submit: true }] : [];
+  const options = where !== 'choice' ? submit : choices.map((o) => ({ n: o.n, label: (o.ticked ? 'Untick ' : 'Tick ') + o.label })).concat(submit);
+  if (!options.length) return null;
+  return { at, question: question + ' [' + boxes + ']', options, count: opts.length + 1, multi: true, ticked, where };
+}
+/* kosmos#10769: for chat.answerQuestionMenu's walk down to Submit: where the tick-several form's highlight is ('choice',
+   'free' or 'submit', each with a footer it can have: Submit's footer also goes with the free row, see below) and the form's identity (claudeAskMulti's `question`), or null for
+   any other screen. The free row is read so the walk can pass it (claudeQuestionMenu offers only Submit there, review 2). Where comes from the
+   HIGHLIGHT, never the footer: "enter to confirm" is read as Submit or the free row (the "ctrl+g to edit" hint is not
+   drawn when no editor is found, chat.questionIn's #10770 note, and then the free row's footer reads as Submit's), and
+   only a highlight on Submit is 'submit'. */
+function claudeAskMultiWhere(text) {
+  if (safeguardsMenuAt(String(text == null ? '' : text))) return null;
+  const lines = claudeRows(text);
+  let seen = 0;
+  for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
+    if (!lines[i].trim()) continue;
+    seen += 1;
+    const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]);
+    if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice'], true);
+    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, ['free'], true);
+  }
+  return null;
+}
 /* kosmos#10763: the same one-question form (a step of several too, kosmos#10769) when the window is too short for it:
    Claude Code leaves choices out ("↓ 4 more") or the top of the form ("↑ 11 more lines"), just above its footer.
    Returns about how many rows are missing (a left-out choice is counted as ASK_CHOICE_ROWS, and then `guess` is true),
@@ -3573,7 +3683,9 @@ function claudeAskCut(text) {
     if (hint) { rows += Number(hint[2]) * (hint[3] ? 1 : ASK_CHOICE_ROWS); if (!hint[3]) guess = true; continue; }
     const m = CLAUDE_ASK_OPTION.exec(lines[i]);
     if (!m) continue;
-    if (/^\[[ x✓✔]\]/.test(m[3])) return null;   // a checkbox form has no buttons at any height
+    /* The tick-several form (kosmos#10769) has buttons only when drawn whole: its footers are not CLAUDE_ASK_FOOTER, so
+       a cut one never reaches here and is not grown, and a short window shows it without buttons. */
+    if (/^\[[ x✓✔]\]/.test(m[3])) return null;
     choices += 1;
   }
   return rows > 0 && choices > 0 ? { rows, guess } : null;
@@ -3590,6 +3702,8 @@ function claudeQuestionMenu(text, given) {
     if (!lines[i].trim()) continue;
     seen += 1;
     if (CLAUDE_ASK_FOOTER.test(lines[i])) return claudeAskMenu(lines, i, given);   // kosmos#10763
+    { const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]); if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice']); }   // kosmos#10769
+    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, ['free']);   // kosmos#10769 review 2
     if (CLAUDE_QMENU_FOOTER.test(lines[i])) { foot = i; break; }
   }
   if (foot < 0) return null;
@@ -3661,7 +3775,8 @@ function claudeQuestionMenu(text, given) {
 }
 
 /* #5743: is ANY form of Claude Code's question menu on screen (single-select, multi-select, multi-question)? Wider than
-   claudeQuestionMenu, which answers only the single-select form by key (a step of several too, kosmos#10769): this one
+   claudeQuestionMenu, which answers by key the single-select form, a step of several, and the tick-several form drawn
+   whole (kosmos#10769): this one
    decides whether a message may be typed at all, and every form takes a pasted line's Enter as a choice. The menu's
    footer within the last three non-blank lines, and its own free-answer entry ("Type something" / "Chat about this")
    among the rows above it, which is what tells it from a permission prompt drawn with the same footer. */
@@ -12416,7 +12531,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   /* #2456: the placeholder `because` string, so the routes can tell a real
      reported question from the board's generic "asking" and never render the
      placeholder as if the agent had said it. */
-  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
+  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeAskMultiWhere /* kosmos#10769: chat.answerQuestionMenu */, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
   startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
