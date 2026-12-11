@@ -38,6 +38,7 @@ on:
       - "engine/autoupdate.js"
       - "engine/remote.js"
       - "tools/test-board-supervised-linux-4918.sh"
+      - "tools/ci-ubuntu-sources.sh"
       - ".github/workflows/linux-systemd.yml"
   pull_request:
     paths:
@@ -74,6 +75,7 @@ on:
       - "engine/autoupdate.js"
       - "engine/remote.js"
       - "tools/test-board-supervised-linux-4918.sh"
+      - "tools/ci-ubuntu-sources.sh"
       - ".github/workflows/linux-systemd.yml"
 
 permissions:

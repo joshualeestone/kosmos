@@ -101,6 +101,10 @@ jobs:
           test -f "$SRC/app/engine/linuxboard.js"
           echo "KOSMOS_SRC=$SRC" >> "$GITHUB_ENV"
 
+      - name: a package source, if this runner started with none
+        # kosmos#10658: setup.sh installs tmux with apt when the image lacks it.
+        run: bash tools/ci-ubuntu-sources.sh || true
+
       - name: Execute install/setup.sh
         # sh, not bash: people run curl ... | sh, and on Ubuntu sh is dash, so the installer is tested in the shell it
         # really meets (the bash 3.2 parse is covered on the Mac by install.linux-board-4920.test.js).

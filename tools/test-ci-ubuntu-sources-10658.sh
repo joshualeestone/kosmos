@@ -1,6 +1,6 @@
 #!/bin/bash
-# kosmos#10658: tools/ci-ubuntu-sources.sh writes Ubuntu's package source only on a runner that has none, and every CI step
-# that updates apt calls it first. Runs the real script on made-up /etc folders; no apt, no network, no root.
+# kosmos#10658: tools/ci-ubuntu-sources.sh writes Ubuntu's package source only on a runner that has none, and every
+# workflow step that runs apt-get calls it first (and the Linux installer's workflow, whose setup.sh runs it). Runs the real script on made-up /etc folders; no apt, no network, no root.
 set -u
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 T="$(mktemp -d "${TMPDIR:-/tmp}/test-ci-ubuntu-sources-10658.XXXXXXXXXX")"; trap 'rm -rf "${T:?}"' EXIT
@@ -20,11 +20,34 @@ mk() {   # $1 name
 go() { OUT="$(KOSMOS_CI_ROOT="$R" /bin/bash "$HERE/ci-ubuntu-sources.sh" 2>&1)"; RC=$?; }
 has() { grep -qxF "$1" "$U"; }
 
-mk empty; go
-[ "$RC" = 0 ] && has 'URIs: http://azure.archive.ubuntu.com/ubuntu/' && has 'Suites: resolute resolute-updates resolute-backports' && has 'Suites: resolute-security' \
-  && [ "$(grep -cxF 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' "$U")" = 2 ]; ok $? "an empty ubuntu.sources gets the standard source, checked with Ubuntu's own key"
+# The whole file after its first (comment) line: apt reads a missing field or a missing blank line as a broken source.
+FULL='Types: deb
+URIs: http://azure.archive.ubuntu.com/ubuntu/
+Suites: resolute resolute-updates resolute-backports
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: http://security.ubuntu.com/ubuntu/
+Suites: resolute-security
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'
+full() { [ "$(sed -n '1p' "$U" | cut -c1-1)" = '#' ] && [ "$(sed 1d "$U")" = "$FULL" ]; }
+
+mk empty; go; [ "$RC" = 0 ] && full; ok $? "an empty ubuntu.sources gets the standard source, checked with Ubuntu's own key"
 case "$OUT" in *'::warning '*kosmos#10658*) ok 0 "and the run says so" ;; *) ok 1 "and the run says so (got: $OUT)" ;; esac
 before="$(cat "$U")"; go; [ "$(cat "$U")" = "$before" ] && [ -z "$OUT" ]; ok $? "a second call changes nothing and says nothing"
+
+# On a real runner the folder is root's, so the write goes through sudo: a stub that opens the
+# file for the one command it runs.
+if [ "$(id -u)" = 0 ]; then echo "skip the write through sudo: run as root, no folder is closed to it"; else
+  mk rootowned; mkdir "$T/bin"
+  chmod 444 "$U"
+  printf '#!/bin/bash\necho "$1" >> "%s/sudo.log"\nchmod 644 "%s"; "$@"; rc=$?; chmod 444 "%s"; exit $rc\n' "$T" "$U" "$U" > "$T/bin/sudo"; chmod +x "$T/bin/sudo"; chmod 555 "$R/etc/apt/sources.list.d"
+  P="$PATH"; PATH="$T/bin:$PATH"; go; PATH="$P"
+  [ "$RC" = 0 ] && full && [ "$(cat "$T/sudo.log" 2>/dev/null)" = tee ]; ok $? "a folder only root may write is written through sudo"
+  chmod 755 "$R/etc/apt/sources.list.d"
+fi
 
 mk gone; rm "$U"; go; has 'Suites: resolute-security'; ok $? "a missing ubuntu.sources is written too"
 mk commented; printf '# URIs: http://archive.ubuntu.com/ubuntu/\n' > "$U"; go; has 'Suites: resolute-security'; ok $? "a source that is only a comment counts as none"
@@ -48,6 +71,8 @@ for f in "$W"/*.yml; do
   bad="$(awk '/^ *- (name|uses|run|id|if):/{called=0} /^[[:space:]]*#/{next} /bash tools\/ci-ubuntu-sources\.sh/{called=1} /apt-get (update|install)/{if(!called) print FNR}' "$f" | tr '\n' ' ')"
   [ -z "$bad" ]; ok $? "$(basename "$f") calls it before apt${bad:+ (not before line(s) $bad)}"
 done
+a="$(grep -n 'run: bash tools/ci-ubuntu-sources\.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"; b="$(grep -n 'name: Execute install/setup.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"
+[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; ok $? "the Linux installer's workflow calls it before setup.sh"
 [ "$n" -ge 4 ]; ok $? "the workflows that use apt were found ($n)"
 
 [ "$fails" = 0 ] && { echo "PASS test-ci-ubuntu-sources-10658"; exit 0; }

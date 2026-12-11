@@ -158,6 +158,7 @@ on:
       - 'docs/browser-checks/**'
       - 'tools/browser-checks.sh'
       - 'tools/provision-pw.sh'
+      - 'tools/ci-ubuntu-sources.sh'
       # test-support/ is a HARD dependency of the checks (fleet.js builds the board
       # the checks assert against; fake-tmux.sh is the tmux the driver + ~30 checks
       # use), so a change there can break a check the same way a page change can. It

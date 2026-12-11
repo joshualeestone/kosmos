@@ -6,7 +6,8 @@
 #
 # Run before the first apt-get update of a CI step. If no Ubuntu source is configured at all, it writes the standard one
 # for this release (Ubuntu's own archive, and its signing key already on the image, so apt still checks every index). If
-# one is, it changes nothing. Suites and components are the ones a healthy runner's own file names. It never fails the step: when it cannot help, the install after it says what is wrong.
+# one is, it changes nothing. Suites and components are the ones a healthy runner's own file names. It never fails the
+# step: when it cannot help, the install after it says what is wrong.
 #
 # Only for the hosted amd64 runners. For the test: KOSMOS_CI_ROOT is put before every path read or written.
 set -u
