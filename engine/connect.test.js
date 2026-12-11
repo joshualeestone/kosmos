@@ -1966,6 +1966,9 @@ driverTest('#727 item 4: the abandonment clock survives the real-world browser-o
     if (connect.state().phase === connect.PHASE.STUCK) {
       // Only the expiry itself counts as a missed window; any other way to STUCK is a real failure.
       assert.match(connect.state().because, /expired/, 'STUCK before awaiting-code, and not by the expiry: ' + seen());
+      // A real expiry cannot come before the whole budget has passed since t0 (the clock starts after t0), so an engine
+      // that expires early fails here instead of being retried as a slow runner.
+      assert.ok(Date.now() - t0 >= budget, 'expired before its budget of ' + budget + ' ms: ' + seen());
       missed = 'budget ' + budget + ' ms: ' + seen();
       await connect.cancel().catch(() => {});
       connect.resetForTests();
