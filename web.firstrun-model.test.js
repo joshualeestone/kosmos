@@ -143,7 +143,8 @@ test('OpenAI is choosable too, with its own key-entry connect', () => {
   // Anchored on OpenAI's own row start (its pmark), not just any "llm on":
   // a wide unanchored window cleared Claude's row by only ~100 chars, so a
   // modest markup shortening could have let this pass with OpenAI dimmed.
-  assert.match(STEP, /class="llm on"><span class="llm-m pmark live" data-pmark="openai"[\s\S]{0,4500}<b>GPT<\/b>/,
+  // kosmos#10831: the row names ChatGPT (what a subscriber knows it as) and says a subscription works, as Gemini and Grok do.
+  assert.match(STEP, /class="llm on"><span class="llm-m pmark live" data-pmark="openai"[\s\S]{0,4500}<b>ChatGPT<\/b><small>OpenAI &middot; subscription or API key today<\/small>/,
     'OpenAI is not shown at full weight alongside Claude');
   assert.match(STEP, /id="fr-openai-connect"/, 'the OpenAI Connect button is missing');
   assert.match(STEP, /id="fr-openai-key"/, 'the OpenAI key field is missing');
@@ -172,7 +173,7 @@ test('OpenAI is choosable too, with its own key-entry connect', () => {
 test('no disclosure survives: all eleven providers render in the open', () => {
   assert.ok(!/<details/.test(STEP), 'a collapsed disclosure came back');
   assert.ok(!/<summary/.test(STEP), 'a collapsed disclosure came back');
-  for (const name of ['Claude', 'Gemini', 'Grok', 'GPT', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'GLM', 'Kimi', 'MiniMax']) {
+  for (const name of ['Claude', 'Gemini', 'Grok', 'ChatGPT', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'GLM', 'Kimi', 'MiniMax']) {
     assert.ok(STEP.includes(name), name + ' is missing from the step');
   }
   /* Nine coming-soon rows (Gemini, then #3386's Grok grouped with it, then Llama,
@@ -411,7 +412,9 @@ test('frPaintOpenai marks the row Connected, told directly or by asking the mach
   assert.equal(els['fr-openai-flow'].hidden, true, 'the key form should close once connected');
   // #2241: the connected state renders the gold check-row box (same as Claude), not a plain "Added" line.
   assert.equal(els['fr-openai-msg'].className, 'fr-connbox', 'connected -> the gold check-row box, not a plain hint');
-  assert.match(els['fr-openai-msg'].innerHTML, /OpenAI GPT Codex is connected/, 'the box reads "OpenAI GPT Codex is connected"');
+  // kosmos#10831: no authMode told (an API-key add tells 'apikey'; a caller that cannot tell tells none) reads OpenAI.
+  assert.match(els['fr-openai-msg'].innerHTML, /OpenAI is connected/, 'the box reads "OpenAI is connected"');
+  assert.doesNotMatch(els['fr-openai-msg'].innerHTML, /ChatGPT is connected/, 'a key connection was called a ChatGPT sign-in');
   assert.match(els['fr-openai-msg'].innerHTML, /This computer is signed in/, 'the box says the computer is signed in');
   assert.match(els['fr-openai-msg'].innerHTML, /ab12/, 'the key tail stays as a secondary detail in the box');
   assert.equal(cont && cont.label, 'Next', '#2134: a connected OpenAI account (Claude not) offers Next on the model step (Continue->Next rename)');
@@ -477,6 +480,29 @@ test('frPaintOpenai marks the row Connected, told directly or by asking the mach
     'first run makes a promise about the key again; Josh removed that line deliberately (#1207)');
   assert.match(els['fr-openai-msg'].innerHTML, /is connected/, 'the connected box should still say it is connected');
   assert.match(els['fr-openai-msg'].innerHTML, /cd34/, 'the connected box names the key tail it read');
+  assert.match(els['fr-openai-msg'].innerHTML, /OpenAI is connected/, 'kosmos#10831: a key row read cold names OpenAI');
+
+  /* kosmos#10831: a ChatGPT subscription sign-in names ChatGPT, both when told directly (the subscription connect
+     passes authMode 'chatgpt') and when read cold off the account row's authMode. */
+  els = makeEls();
+  // eslint-disable-next-line no-new-func
+  await new Function('document', 'fetch', 'known', 'FR', 'frActions', 'frGo', 'frCheckRow', body + '\nreturn frPaintOpenai(known);')(
+    { getElementById: (id) => els[id] || null },
+    () => { throw new Error('should not have fetched -- known was supplied'); },
+    { connected: true, authMode: 'chatgpt', justAdded: true },
+    FR, frActions, frGo, frCheckRowStub,
+  );
+  assert.match(els['fr-openai-msg'].innerHTML, /ChatGPT is connected/, 'a ChatGPT sign-in told directly did not read "ChatGPT is connected"');
+  assert.doesNotMatch(els['fr-openai-msg'].innerHTML, /OpenAI is connected/);
+  els = makeEls();
+  const subFetch = async () => ({ ok: true, json: async () => ({ accounts: [{ provider: 'openai', authMode: 'chatgpt', keyTail: null, connection: { state: 'connected' } }] }) });
+  // eslint-disable-next-line no-new-func
+  await new Function('document', 'fetch', 'FR', 'frActions', 'frGo', 'frCheckRow', body + '\nreturn frPaintOpenai();')(
+    { getElementById: (id) => els[id] || null },
+    subFetch, FR, frActions, frGo, frCheckRowStub,
+  );
+  assert.match(els['fr-openai-msg'].innerHTML, /ChatGPT is connected/, 'a ChatGPT sign-in read cold did not read "ChatGPT is connected"');
+  assert.doesNotMatch(els['fr-openai-msg'].innerHTML, /OpenAI is connected/);
 
   // Asked the machine, a real answer of "nothing there" -- a DEFINITE no,
   // not an unknown, so the row must repaint back to Connect. This is the

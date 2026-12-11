@@ -64,6 +64,7 @@ function check(name, pass, detail) {
       const fill = bar ? bar.querySelector('i') : null;
       return {
         copy: title.textContent.trim(),
+        platform: (document.querySelector('meta[name="kosmos-platform"]') || { getAttribute: () => null }).getAttribute('content'),
         go: go.textContent.trim(),
         no: no.textContent.trim(),
         titleBox: rect(title), msgBox: rect(msg),
@@ -86,8 +87,13 @@ function check(name, pass, detail) {
       `title ${Math.round(seen.titleBox.w)}x${Math.round(seen.titleBox.h)}, status ${Math.round(seen.msgBox.w)}x${Math.round(seen.msgBox.h)}`);
     if (!painted) { await browser.close(); continue; }
 
-    check(`${engine}: the copy is the sentence Josh asked for`,
-      seen.copy === 'In order to connect to OpenAI GPT we need to download the installer.', seen.copy);
+    /* kosmos#10832: who it is from, how big (measured, see the comment above openaiInstallAsk in web/index.html), that
+       it is free, and where it is kept. This check runs against a served board on a Mac, so the page is stamped darwin
+       and names the Mac build's size; the other systems and the unstamped fallback are pinned in
+       web.win32-board-copy.test.js. */
+    check(`${engine}: the copy says what is downloaded, from whom, how big on a Mac, and that it is free`,
+      seen.copy === "To connect ChatGPT, Kosmos downloads OpenAI's free program for it: about 155 MB, from OpenAI, kept inside Kosmos.",
+      seen.copy + ' (served platform ' + seen.platform + ')');
     check(`${engine}: the buttons are Confirm and Not now`,
       seen.go === 'Confirm' && seen.no === 'Not now', `"${seen.go}" / "${seen.no}"`);
     check(`${engine}: the status line is not bigger than the line above it`,

@@ -109,8 +109,8 @@ test('#2095 CONTROL: two accounts typed the SAME name are counted ambiguous and 
 
 test('#2241 (superseding the #2095 "Added" toast): the Settings OpenAI success is the gold box', () => {
   // #2241 (Josh, 0.6.35, Splinter-routed) replaced the #2095 "Added: <name>" toast for the
-  // OpenAI connected state with the fixed gold check-row box ("OpenAI GPT Codex is connected. /
-  // This computer is signed in."). The human-chosen name still leads the repainted list
+  // OpenAI connected state with the fixed gold check-row box ("OpenAI is connected. /
+  // This computer is signed in."; kosmos#10831, it read "OpenAI GPT Codex is connected"). The human-chosen name still leads the repainted list
   // (acctPrimaryName) and the Move picker -- the tests below -- which is where #2095 lives now;
   // the success surface follows the newer, explicit gold-box copy. Source-pinned (the OpenAI add
   // is inside an async fetch handler). Bounded at the NEXT handler (acct-code-go), not a fixed
@@ -120,8 +120,12 @@ test('#2241 (superseding the #2095 "Added" toast): the Settings OpenAI success i
   const handler = PAGE.slice(at, PAGE.indexOf("acct-code-go", at));
   assert.match(handler, /const goldBox = frCheckRow\(/,
     'the OpenAI success no longer builds the gold check-row box');
-  assert.match(handler, /OpenAI GPT Codex is connected/,
-    'the gold box lost its "OpenAI GPT Codex is connected" title');
+  // kosmos#10831: this handler is the API-key add, so the box names OpenAI, not ChatGPT.
+  assert.match(handler, /title: 'OpenAI is connected'/,
+    'the gold box lost its "OpenAI is connected" title');
+  // (Not a doesNotMatch on "ChatGPT is connected": this slice runs on to acct-code-go and so also holds the
+  // subscription sign-in's own box, which rightly says ChatGPT.)
+  assert.doesNotMatch(handler, /GPT Codex/, 'the old "OpenAI GPT Codex" title came back');
   assert.match(handler, /acctShowSuccess\([\s\S]*?,\s*goldBox\)/,
     'the gold box is no longer handed to acctShowSuccess');
   assert.doesNotMatch(handler, /msg\.textContent = 'Added'/,

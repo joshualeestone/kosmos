@@ -316,7 +316,7 @@ test('#2811: WHICH of the four writes can abort the switch, asserted rather than
   }
   assert.equal(sw.outcome, create.OUTCOME.REFUSED,
     'a failing TRUST write no longer aborts the switch: setProvider reported ' + sw.outcome);
-  assert.match(String(sw.because), /work in its folder/,
+  assert.match(String(sw.because), /let it work in its own folder/,
     'the refusal no longer names the trust write as the reason');
 
   /* ⇒ AND "nothing was changed" IS PART OF THAT REFUSAL'S OWN SENTENCE, so it is

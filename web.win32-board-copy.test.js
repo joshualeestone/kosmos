@@ -915,3 +915,30 @@ test('#6358: on Linux the not-signed-in panel leads with the tab\'s own sign-in 
   // platformCopy has no Linux branch: on Linux every key keeps the Mac words (the Linux panel reads linuxCopy itself).
   assert.equal(runPage('linux', [], "platformCopy('no-such-key-6358', 'MAC WORDS')"), 'MAC WORDS');
 });
+
+/* kosmos#10832: the OpenAI download sentence names this system's MEASURED size (see the comment above openaiInstallAsk in
+   web/index.html for the bytes). Each system is pinned whole, read from the served meta as the page reads it, plus the
+   unstamped fallback, and both copies in the markup carry the hook and the fallback wording. */
+test('kosmos#10832: the OpenAI download sentence names each system\'s measured size, and the whole range when unknown', () => {
+  const say = (size) => 'To connect ChatGPT, Kosmos downloads OpenAI\'s free program for it: ' + size + ', from OpenAI, kept inside Kosmos.';
+  const want = { darwin: say('about 155 MB'), win32: say('about 180 MB'), linux: say('about 170 MB') };
+  for (const [platform, sentence] of Object.entries(want)) {
+    assert.equal(runPage(platform, ['openaiInstallAsk'], 'openaiInstallAsk()'), sentence, platform + ' from the served meta');
+    assert.equal(runPage(undefined, ['openaiInstallAsk'], 'openaiInstallAsk(' + JSON.stringify(platform) + ')'), sentence, platform + ' told directly');
+  }
+  const unknown = say('about 150 to 190 MB');
+  assert.equal(runPage(undefined, ['openaiInstallAsk'], 'openaiInstallAsk()'), unknown, 'an unstamped page keeps the whole range');
+  assert.equal(runPage('freebsd', ['openaiInstallAsk'], 'openaiInstallAsk()'), unknown, 'a system with no measured build keeps the whole range');
+
+  // Both copies (Settings and first run) carry the hook with the unknown wording as their static default.
+  const hooked = [...PAGE.matchAll(/<p [^>]*data-openai-install-ask[^>]*>([^<]*)<\/p>/g)].map((m) => m[1]);
+  assert.equal(hooked.length, 2, 'the Settings and first-run copies should both carry data-openai-install-ask');
+  for (const text of hooked) assert.equal(text, unknown);
+
+  // The painter sets every hooked element, and it runs at load.
+  const els = [{ textContent: unknown }, { textContent: unknown }];
+  const root = { querySelectorAll: (sel) => (sel === '[data-openai-install-ask]' ? els : []) };
+  runPage('darwin', ['openaiInstallAsk', 'paintOpenaiInstallAsk'], 'paintOpenaiInstallAsk(root)', { root });
+  assert.deepEqual(els.map((e) => e.textContent), [want.darwin, want.darwin], 'the painter did not set both copies');
+  assert.match(PAGE, /\npaintOpenaiInstallAsk\(typeof document === 'undefined' \? null : document\);\n/, 'the sentence is never painted at load');
+});

@@ -58,14 +58,14 @@ test('#4082: the box says the result the moment focus lands, not the poll\'s sta
   const r = run('fr-openai-sub-open', { during: (el) => { atRead = el('fr-openai-msg').textContent; } });
   r.el('fr-openai-msg').textContent = 'Finish signing in on the page that opened.';
   await r.fn({});
-  assert.equal(atRead, 'GPT is connected.', 'during the accounts read the focused box said: ' + JSON.stringify(atRead));
+  assert.equal(atRead, 'ChatGPT is connected.', 'during the accounts read the focused box said: ' + JSON.stringify(atRead));
 });
 
 test('#4082: from the page itself too (focus already dropped), and even when the repaint fails', async () => {
   const r = run('body', { paintFails: true });
   await r.fn({});   // must not reject: it runs in the poll's interval callback, where a rejection goes unhandled
   assert.equal(r.doc.activeElement, r.el('fr-openai-msg'));
-  assert.equal(r.el('fr-openai-msg').textContent, 'GPT is connected.', 'the sentence did not survive the failed repaint');
+  assert.equal(r.el('fr-openai-msg').textContent, 'ChatGPT is connected.', 'the sentence did not survive the failed repaint');
 });
 
 test('#4082: focus in the re-shown picker (Connect pressed again mid sign-in) also lands on the box when it connects', async () => {
@@ -86,8 +86,8 @@ test('#4082: focus lands first, then the sentence is written (Grok\'s order: the
   const r = run('fr-openai-sub-open');
   r.el('fr-openai-msg').textContent = 'Finish signing in on the page that opened.';
   await r.fn({});
-  assert.notEqual(r.el('fr-openai-msg').textAtFocus, 'GPT is connected.', 'the sentence was written before focus moved');
-  assert.equal(r.el('fr-openai-msg').textContent, 'GPT is connected.');
+  assert.notEqual(r.el('fr-openai-msg').textAtFocus, 'ChatGPT is connected.', 'the sentence was written before focus moved');
+  assert.equal(r.el('fr-openai-msg').textContent, 'ChatGPT is connected.');
 });
 test('#4082: off the model step, focus is not moved', async () => {
   const r = run('fr-openai-sub-open', { frStep: 6 });

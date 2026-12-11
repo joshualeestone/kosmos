@@ -65,6 +65,10 @@ test('#2140 note: a 5xx reads as a temporary OpenAI problem, retryable', () => {
 test('#2140 note CONTROL: the ChatGPT (not-an-api-key) case is unchanged by the new arms', () => {
   const n = note('this sign-in cannot list models yet; it is not an API key');
   assert.match(n, /signed in with ChatGPT/);
+  /* kosmos#10834: the subscriber is not sent to an API key (separate, pay-as-you-go billing); the note says OpenAI
+     picks the model and its default suits most work. */
+  assert.equal(n, 'This account is signed in with ChatGPT, so OpenAI picks the model. Its default suits most work.');
+  assert.doesNotMatch(n, /API key/, 'the ChatGPT note still sends a subscriber to an API key');
 });
 
 test('#2140 note CONTROL: a genuinely unreachable OpenAI still reads as could-not-reach', () => {

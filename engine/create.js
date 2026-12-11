@@ -2260,7 +2260,7 @@ function setCodexAccount(clean, spoken, dir, job, platform) {
   let trust = null;
   if (!DRY_RUN) {
     try { trustCodexFolder(workerDir(clean), homeArg, homeArg === null); }
-    catch { trust = { ok: false, because: 'we could not let the OpenAI runner work in its folder' }; }
+    catch { trust = { ok: false, because: 'we could not let it work in its own folder' }; }
   }
   /* #6231 item 8: report the configDir written (homeArg) so account-move can cache the `to` read.
      This is the override-aware value: a default Codex account with CODEX_HOME in force writes a
@@ -2816,7 +2816,7 @@ function setProvider(name, provider, opts) {
        card is about. */
     try { trustCodexFolder(workerDir(clean), acct.dir, !acct.dir); }
     catch {
-      return { outcome: OUTCOME.REFUSED, because: 'we could not let the OpenAI runner work in its folder, so nothing was changed' };
+      return { outcome: OUTCOME.REFUSED, because: 'we could not let it work in its own folder, so nothing was changed' };
     }
   }
   /* #3296/#3391: the Gemini/Grok analog of the codex account block above, and
@@ -7877,9 +7877,9 @@ function createAgentInner(opts) {
      script launchd runs, which this platform has no launchd to run. Its win32
      counterpart is the anchor (engine/win32anchor.js), and that is written by the
      job registration below, where it can be reported honestly. A step saying "put
-     the script that starts agents in place: ok" when nothing was put anywhere is
+     the script that starts agents in place: ok" (now "got it ready to start", kosmos#10836) when nothing was put anywhere is
      the kind of true-looking line this file spends most of its comments avoiding. */
-  const installedSupervisor = jobPlatform === 'win32' ? true : step('put the script that starts agents in place', () => {
+  const installedSupervisor = jobPlatform === 'win32' ? true : step('got it ready to start', () => {
     if (DRY_RUN) return true;
     const done = installSupervisor();
     supervisorMissing = done.missing === true;
@@ -7916,7 +7916,7 @@ function createAgentInner(opts) {
   /* #5977 review 7: not for Qwen. The supervisor trusts the folder in codex's private runtime home (#4592) on every
      launch, which is the copy codex reads; an entry in the Qwen account folder would be unread. */
   const trustedFolder = provider !== 'openai'
-    || ((wroteInstructions && installedSupervisor) && step('let the OpenAI runner work in its folder', () => {
+    || ((wroteInstructions && installedSupervisor) && step('let it work in its own folder', () => {
       if (DRY_RUN) return true;
       trustCodexFolder(workerDir(name), configDir, !configDir);
       /* Same moment, same home, same reason: a first-run prompt nothing will
@@ -7975,7 +7975,7 @@ function createAgentInner(opts) {
         outcome: OUTCOME.PARTIAL,
         because: supervisorMissing
           ? `a file this app needs to start agents (${supervisorMissingFile || 'the start script'}) is missing from this app, so we have not made it. Trying again will not help until that is fixed; installing Kosmos again usually does.`
-          : 'we could not put the script that starts agents in place, so we have not made it. You can try that name again.',
+          : 'we could not get it ready to start, so we have not made it. You can try that name again.',
         steps,
       };
     }

@@ -3,8 +3,9 @@
 /**
  * kosmos#2241 (Josh, 0.6.35): when an OpenAI/codex account is connected, the
  * first-run OpenAI row renders the SAME gold check-row box Claude's connection
- * uses (frPaintSubscription -> frCheckRow -> #fr-sub), reading "OpenAI GPT Codex
- * is connected. / This computer is signed in.", instead of the plain "Added: API
+ * uses (frPaintSubscription -> frCheckRow -> #fr-sub), reading "OpenAI is connected.
+ * / This computer is signed in." for an API key (kosmos#10831; "ChatGPT is connected" for a
+ * ChatGPT sign-in), instead of the plain "Added: API
  * key ending X" line. This is the OpenAI sibling of render-firstrun-connect-box-2187.
  *
  * ⚠️ WHY A BROWSER. The unit test (web.firstrun-model.test.js) runs frPaintOpenai's
@@ -75,7 +76,7 @@ function isGold(rgb) {
     host.removeAttribute('hidden');
 
     // CONNECTED: the real paint, told directly (no fetch).
-    await frPaintOpenai({ connected: true, keyTail: 'NfYA', justAdded: true });
+    await frPaintOpenai({ connected: true, authMode: 'apikey', keyTail: 'NfYA', justAdded: true });
     const row = host.querySelector('.fr-check.ok');
     const rr = row && row.getBoundingClientRect();
     const cs = getComputedStyle(host);
@@ -100,8 +101,8 @@ function isGold(rgb) {
 
   const c = r.connected;
   // Non-vacuous first: the check-row must actually paint, or the style asserts are about an empty box.
-  check('the "OpenAI GPT Codex is connected" checkrow paints in #fr-openai-msg',
-    c.hasRow && c.rowSized && /OpenAI GPT Codex is connected/.test(c.rowText) && /signed in/i.test(c.rowText),
+  check('the "OpenAI is connected" checkrow paints in #fr-openai-msg',
+    c.hasRow && c.rowSized && /OpenAI is connected/.test(c.rowText) && /signed in/i.test(c.rowText),
     'text ' + JSON.stringify(c.rowText.slice(0, 64)) + ', sized ' + c.rowSized);
   if (c.hasRow && c.rowSized) {
     check('the connected box carries the .fr-connbox gold-wash background',
@@ -120,5 +121,5 @@ function isGold(rgb) {
     for (const p of problems) console.error('  FAIL  ' + p);
     process.exit(1);
   }
-  console.log('render-firstrun-openai-connectbox-2241: the connected OpenAI state renders the same gold check-row box as Claude ("OpenAI GPT Codex is connected. This computer is signed in."); a not-connected state stays a plain hint.');
+  console.log('render-firstrun-openai-connectbox-2241: the connected OpenAI state renders the same gold check-row box as Claude ("OpenAI is connected. This computer is signed in."); a not-connected state stays a plain hint.');
 })();

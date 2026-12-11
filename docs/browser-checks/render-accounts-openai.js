@@ -126,7 +126,7 @@ let failed = 0;
      now: sets #acct-openai-msg to a transient "Checking the connection…", runs a
      live paintAccounts() verification, then acctShowSuccess() HIDES the whole
      acct-openai-flow (including #acct-openai-msg) and shows a gold #acct-success-box
-     ("OpenAI GPT Codex is connected" + the key TAIL). So the msg line's frozen last
+     ("OpenAI is connected" + the key TAIL; kosmos#10831). So the msg line's frozen last
      value is "Checking the connection…", never "Added: <label>". Wait for the real
      success surface (a proper settle-wait, replacing the old fixed 1200ms) and
      assert it there; the chosen LABEL is now asserted on the account row below

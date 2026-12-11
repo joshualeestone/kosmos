@@ -119,7 +119,7 @@ const chk = (ok, label, extra) => {
       later: !!document.getElementById('fr-later-models'), runs: /Runs on this computer/i.test(text) };
   });
   chk(list.visible, 'frGo(5) shows the model step', JSON.stringify(list));
-  chk(JSON.stringify(list.first4) === JSON.stringify(['Claude', 'GPT', 'Gemini', 'Grok']), 'the list starts Claude, GPT, Gemini, Grok', JSON.stringify(list.first4));
+  chk(JSON.stringify(list.first4) === JSON.stringify(['Claude', 'ChatGPT', 'Gemini', 'Grok']), 'the list starts Claude, ChatGPT, Gemini, Grok', JSON.stringify(list.first4));
   chk(!list.heading && !list.runs, 'one uninterrupted list: no "Runs on this computer" heading', JSON.stringify(list));
   chk(!list.after && !list.later, 'no "After setup" pill and no "connect later in Settings" line', JSON.stringify(list));
 

@@ -3,8 +3,8 @@
  * kosmos#2241 sibling (Josh, 0.6.35): when an OpenAI/codex account is added in
  * SETTINGS (the add-a-provider modal), the success reads as the SAME gold check-row
  * box the first-run flow uses (frCheckRow -> #acct-success-box, the .acct-connbox
- * gold wash), reading "OpenAI GPT Codex is connected. / This computer is signed in.
- * (API key ending X)", instead of the plain "Added: API key ending X" line Josh
+ * gold wash), reading "OpenAI is connected. / This computer is signed in.
+ * (API key ending X)" (kosmos#10831: a key names OpenAI, a ChatGPT sign-in names ChatGPT), instead of the plain "Added: API key ending X" line Josh
  * screenshotted. This is the Settings sibling of render-firstrun-openai-connectbox-2241.
  *
  * #2241 only covered first-run (frPaintOpenai -> #fr-openai-msg). The Settings add flow
@@ -129,7 +129,7 @@ function isGold(rgb) {
   // Non-vacuous first: the check-row must actually paint, or the style asserts are about an empty box.
   check('the OpenAI Settings success paints the frCheckRow gold box in #acct-success-box',
     g.boxVisible && g.hasRow && g.rowSized
-      && /OpenAI GPT Codex is connected/.test(g.rowText) && /signed in/i.test(g.rowText) && /m61a/.test(g.rowText),
+      && /OpenAI is connected/.test(g.rowText) && /signed in/i.test(g.rowText) && /m61a/.test(g.rowText),
     'text ' + JSON.stringify(g.rowText.slice(0, 80)) + ', sized ' + g.rowSized);
   if (g.boxVisible && g.hasRow && g.rowSized) {
     check('the connected box carries the gold-wash background', isGold(g.bg), 'bg ' + g.bg);
@@ -150,5 +150,5 @@ function isGold(rgb) {
     for (const p of problems) console.error('  FAIL  ' + p);
     process.exit(1);
   }
-  console.log('render-settings-openai-goldbox: the OpenAI Settings connected state renders the same gold check-row box as first-run ("OpenAI GPT Codex is connected. This computer is signed in."); a plain success stays the green-check panel.');
+  console.log('render-settings-openai-goldbox: the OpenAI Settings connected state renders the same gold check-row box as first-run ("OpenAI is connected. This computer is signed in."); a plain success stays the green-check panel.');
 })();
