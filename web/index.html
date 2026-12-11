@@ -78967,14 +78967,21 @@ function tkCheckResults(t) {
           kind: ['image', 'pdf', 'text', 'other'].includes(r.file.kind) ? r.file.kind : 'other', ...(r.file.incomplete === true ? { incomplete: true } : {}) } } : {}),
       // kosmos#9803: reported before a delivered file was replaced (engine/tasks.js replacedMark).
       ...(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
-        ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}) } : null;
+        ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}),
+      // kosmos#10704: made by the time the person accepted the last build, so about that build (engine/tasks.js checkCounts).
+      ...(typeof t.buildAcceptedAt === 'string' && t.buildAcceptedAt && !(typeof r.at === 'string' && r.at > t.buildAcceptedAt)
+        ? { beforeAccept: true } : {}) } : null;
   });
 }
 function tkCheckCount(t) {
   const r = tkCheckResults(t);
   // kosmos#9803: a report made before its file was replaced is counted apart, never met or not met (as both CLIs).
-  return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length,
-    notMet: r.filter((x) => x && !x.met && !x.replaced).length, replaced: r.filter((x) => x && x.replaced).length } : null;
+  // kosmos#10704: a report made by the time the person accepted the last build is counted apart too.
+  const old = (x) => x && x.beforeAccept && !x.replaced;
+  const accepted = r ? r.filter(old).length : 0;
+  return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced && !old(x)).length,
+    notMet: r.filter((x) => x && !x.met && !x.replaced && !old(x)).length, replaced: r.filter((x) => x && x.replaced).length,
+    ...(accepted ? { accepted } : {}) } : null;
 }
 /* kosmos#9803: the words after a report made before a delivered file was replaced. */
 function tkReplacedWords(r) {
@@ -79939,7 +79946,8 @@ function tskRow(t, at) {
   const checksLine = !checkCount || !checkCount.reported ? ''
     : '<div class="why tsk-checks">' + checkCount.met + ' of ' + checkCount.total + (checkCount.total === 1 ? ' check' : ' checks') + ' reported met'
       + (checkCount.notMet ? ', ' + checkCount.notMet + ' reported not met' : '')
-      + (checkCount.replaced ? ', ' + checkCount.replaced + ' reported before a file was replaced' : '') + '</div>';   // kosmos#9803, as both CLIs
+      + (checkCount.replaced ? ', ' + checkCount.replaced + ' reported before a file was replaced' : '')   // kosmos#9803, as both CLIs
+      + (checkCount.accepted ? ', ' + checkCount.accepted + ' reported before the build was accepted' : '') + '</div>';   // kosmos#10704
   const whoLeft = t.state === 'closed' || typeof tkWhoLeftWords !== 'function' ? '' : tkWhoLeftWords(t, tskAgentName);   // kosmos#8137; typeof: tests lift this function alone
   const whoLeftLine = whoLeft ? '<div class="why">' + esc(whoLeft) + '</div>' : '';
   /* #7508 (Mona Lisa's words): the commit a code fix was saved as, from the agent's built mark, on open and closed rows
@@ -80772,7 +80780,8 @@ function paintTaskPage() {
     if (row && list) {
       const items = (results || []).map((r, i) => ({ check: String(t.doneWhen[i]),
         says: !r ? 'Not reported yet' : (r.by ? tkMemberName(p, r.by) : 'An agent') + ' says ' + (r.met ? 'met' : 'not met') + ': ' + r.how
-          + (typeof tkReplacedWords === 'function' ? tkReplacedWords(r) : ''),   // kosmos#9803; typeof: tests lift functions alone
+          + (typeof tkReplacedWords === 'function' ? tkReplacedWords(r) : '')   // kosmos#9803; typeof: tests lift functions alone
+          + (r.beforeAccept && !r.replaced ? ' (reported before the build was accepted, so not counted until it is reported again)' : ''),   // kosmos#10704
         movedTo: r && r.movedTo ? r.movedTo : null, file: r && r.file ? r.file : null }));
       /* #8668: the unmet checks of other tasks on this project that say their part moved HERE, worked out from theirs
          (the link is stored once, on the reporting task, as #6923's replaced-by is). Each names the task it came from. */

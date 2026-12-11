@@ -86,7 +86,7 @@ test('#10704: from the screen, accept calls acceptBuilt as the person; control: 
   assert.equal(w.calls[1][0], 'clear', 'CONTROL: a clear is still a clear');
 });
 
-test('#10704: an agent cannot accept: 403 and no write; control: the same agent can still clear its own mark', async (t) => {
+test('#10704: an agent cannot accept: 403 and no write; control: a clear from the same agent is still routed to clearBuilt', async (t) => {
   const w = world(t);
   const r = await call('POST', '/api/project/p10704/task/1/built', { headers: asAgent(w.mara), body: { accept: true } });
   assert.equal(r.code, 403, r.code + ' ' + r.text.slice(0, 200));
@@ -129,4 +129,10 @@ test('#10704: an accept that is not true or false is refused, never read as a ma
   const c = await call('POST', '/api/project/p10704/task/1/built', { headers: screen(), body: { accept: false, clear: true } });
   assert.equal(c.code, 200, 'CONTROL: ' + c.text.slice(0, 200));
   assert.equal(w.calls[0][0], 'clear');
+});
+
+test('#10704: the engine refusing a caller that is not the person answers 403, as the route does', async (t) => {
+  world(t, { accept: { ok: false, notPerson: true, because: "only the person accepts a build, from the task's page" } });
+  const r = await call('POST', '/api/project/p10704/task/1/built', { headers: screen(), body: { accept: true } });
+  assert.equal(r.code, 403, r.text.slice(0, 200));
 });
