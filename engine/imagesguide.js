@@ -8,9 +8,11 @@
  *
  * Constant by design, as the connections guide is: it says where to look, never what is connected on this computer.
  * MEASURED 2026-12-10 on a Mac: the Codex command below (0.149.1, a ChatGPT sign-in) changed the words on a 900 x 600
- * sign in 41 seconds and on a 4032 x 3024 photo in 32, the photo coming back at 1448 x 1086; `sips` made the full-size
- * JPEG from a HEIC. NOT MEASURED: the PowerShell form, and Grok's and Antigravity's own tools (found in their apps, not
- * run). Claude Code had no image tool. Muse Code and the Gemini CLI on a key: not known, and the guide says so.
+ * sign in 55 seconds, with a space in the folder's path and quotes and a $ in the request. With the request in the
+ * command and stdin left open, as an agent's shell can leave it, Codex had not answered in 150 seconds. A 4032 x 3024 picture came
+ * back at 1448 x 1086; `sips` made the full-size JPEG from a HEIC. NOT MEASURED: the command on Windows or Linux, an
+ * OpenAI account on an API key, and Grok's and Antigravity's own tools (found in their apps, not run). Claude Code had
+ * no image tool. Muse Code and the Gemini CLI on a key: not known, and the guide says so.
  */
 function guideText() {
   return [
@@ -22,24 +24,32 @@ function guideText() {
     'yourself from code or a web page, change that instead and make the picture again.',
     '',
     '**2. If you have none, find who does.** `kosmos accounts` shows the providers set up on this computer, and',
-    '`kosmos agent list` shows each agent\'s model. Either a teammate on one of the providers above does it, or you use',
-    'the person\'s OpenAI account yourself (step 3). These checks send no picture, so make them before you ask. An',
-    'account shown as not confirmed may not work: say so if it is the only one.',
+    '`kosmos agent list` shows each agent\'s model. Either a teammate on one of the providers above does it (ask',
+    'them first whether they have an image tool: the list cannot show it), or you use the person\'s OpenAI account yourself',
+    '(step 3). None of this sends the picture, so do it before you ask the person. An account shown as not confirmed may',
+    'not work: say so if it is the only one.',
     '**Ask the person first, unless they already agreed for this picture:** say which company the picture will be sent',
     'to, and that it uses their account with it. A picture that has been sent cannot be taken back.',
     '',
-    '**3. Through Codex, when OpenAI is set up here.** `codex login status` says whether it is signed in. Put the picture',
-    'in the folder you will hand it over from, use that folder\'s full path for <folder>, and put the picture\'s own name',
-    'in place of photo. On a Mac or Linux:',
+    '**3. Through Codex, when OpenAI is set up here.** `codex login status` says whether it is signed in. Write the',
+    'request in a file, so nothing in it can be read by your shell, with your file tool:',
     '',
-    '    codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<folder>/photo.jpg" - <<\'KOSMOS_END\'',
     '    Use your image tool to edit the attached picture: <what to change>. Change nothing else.',
-    '    Save the result as photo-edited.png in this folder, at the size the tool gives you. Install nothing.',
+    '    Save the result as <a new name>.png in the current folder, at the size the tool gives you. Install nothing.',
     '    If you have no image tool, say so and stop.',
-    '    KOSMOS_END',
     '',
-    'Write KOSMOS_END at the very start of its line. In PowerShell, leave out the heredoc and put the request in quotes',
-    'after the picture: `-i "<folder>\\photo.jpg" -- "<the request>"`. To make a new picture, leave out `-i` and its file.',
+    'Then run this, with full paths. <folder> is where the result should go; pick a new name that no file there has yet,',
+    'or it is overwritten. On a Mac or Linux:',
+    '',
+    '    codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<picture>" -- - < "<request file>"',
+    '',
+    'In PowerShell, which has no `<`:',
+    '',
+    '    Get-Content -Raw "<request file>" | codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<picture>" -- -',
+    '',
+    'Give it the request this way and not in the command: with nothing given to it, Codex can wait for input forever.',
+    '',
+    'To make a new picture, say "make a picture of" in the request and leave out `-i "<picture>"`.',
     'It takes about a minute. `codex` can be signed in to one account while Kosmos uses another: if it says it is not',
     'signed in, ask an OpenAI teammate instead, and never sign it in yourself.',
     '',
