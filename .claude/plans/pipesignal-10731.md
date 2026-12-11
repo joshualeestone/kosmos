@@ -17,16 +17,16 @@ The card's second branch: the failure prints enough to explain itself next time.
 In tools/test-staging-agent-online-check.sh, for the TERM case and the HUP/PIPE loop:
 - `sigdiag`, just BEFORE the kill: whether the check ignores, blocks or catches the signal (Linux /proc
   SigIgn/SigBlk/SigCgt, decoded for that signal; "no /proc here" on a Mac), and its command and children.
-- `sigafter`, just AFTER the kill and before the wait: it waits up to 0.5 s for the check to end, polling, so a pass
-  waits only as long as the check takes; then `sigpend` reads the state (an exited check is an unreaped zombie and is
-  said as exited) and, while it still runs, whether the signal is pending (SigPnd/ShdPnd). Still running there, it reads
-  again 3 s later; only a failing case gets that far.
+- `sigafter`, just AFTER the kill and before the wait: it polls up to 4 s for the check to end (a passing check usually
+  needs up to about 1 s, since bash runs the trap only after its current `sleep "$POLL_INT"`, then its cleanup); then
+  `sigpend` reads the state (exited, or running and whether the signal is pending: SigPnd/ShdPnd). Still running then,
+  it reads again 3 s later.
 - The check's output goes to a file (it was /dev/null), and kill's own status and error are kept.
 - `sigreport`, on a failure only: the card number, how long the first agent took, kill's answer, both readings, and the
-  check's whole output (at most 40 lines). A pass prints exactly what it did before.
+  check's last 40 lines. A pass prints exactly what it did before.
 
 Timing, stated because the failure is a race: the reading before the kill adds a few forks between "first agent
-exists, 1 s later" and the signal, and the poll after it adds at most one 0.1 s step before the wait. Neither changes a
+exists, 1 s later" and the signal, and the poll after it ends within 0.1 s of the check ending (one still running at 4 s gets the extra 3 s reading). Neither changes a
 case's exit code; both shift when the signal lands by milliseconds.
 
 ## Weakest premise
