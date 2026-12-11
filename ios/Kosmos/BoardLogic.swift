@@ -1403,7 +1403,10 @@ enum Board {
             // Keyed on the state, not the word: the Mac words a restart its own way ("Switching to Opus"). Any other quiet
             // word, including one the Mac adds later, stays unsaid, as calm as Idle.
             // A trust prompt waits on the person whatever tone the board gave it (its row pill is the blue asks).
-            return a.state == "restarting" || a.reconnecting || a.crashLooping || a.needsTrust ? "Status: \(word)" : nil
+            // Review 1: two quiet words reach the phone only as the Mac's own words (engine/cardlabel.js labelOf, #9422,
+            // #10422, #7786) and only the title said them, so they are named here.
+            let quietSaid = word == "Not reporting" || word == "Not started yet"
+            return a.state == "restarting" || a.reconnecting || a.crashLooping || a.needsTrust || quietSaid ? "Status: \(word)" : nil
         }
     }
 

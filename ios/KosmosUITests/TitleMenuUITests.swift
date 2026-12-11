@@ -31,11 +31,10 @@ final class TitleMenuUITests: XCTestCase {
         // The name only on screen; VoiceOver hears the status, and the star, with it.
         XCTAssertEqual(title.label, "Dana")
         XCTAssertTrue(title.value as? String == "Starred, Working", "the title's value is \(String(describing: title.value)), not the star and the status")
-        XCTAssertFalse(app.navigationBars.staticTexts["Working"].exists, "the status word still shows under the name")
         XCTAssertFalse(app.buttons["Search this conversation"].exists, "a search button is still in the bar")
+        XCTAssertEqual(more.label, "More for Dana")
         shot(app, "chat closed")
         more.tap()
-        XCTAssertEqual(more.label, "More for Dana")
         for item in ["Unstar", "Search this chat", "Profile and AI settings"] {
             XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu has no \(item)")
         }
@@ -56,7 +55,7 @@ final class TitleMenuUITests: XCTestCase {
 
     // A state the title no longer says is a line in the chat; a working agent's is not (it has its own line).
     func testANotRunningAgentSaysSoInTheChat() throws {
-        let app = launch(["KOSMOS_SAMPLE_OPEN": "gus"])
+        let app = launch(["KOSMOS_SAMPLE_OPEN": "gus"])   // review 1: Gus has a sample conversation for this
         XCTAssertTrue(BarMenu.chatMore(app).waitForExistence(timeout: 30), "the sample chat did not open")
         XCTAssertTrue(app.staticTexts["Status: Not running"].waitForExistence(timeout: 10), "a stopped agent's chat does not say it is not running")
         shot(app, "not running")

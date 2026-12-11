@@ -6457,6 +6457,11 @@ do {
         check(line(q(a("idle")) { $0.macWord = "Compacting"; $0.macTone = .quiet }, false) == nil,
               "kosmos#10800: CONTROL: another quiet word the Mac sends says nothing")
         check(line(stuckWord, false) == "Status: Messages stuck", "kosmos#10800: a needs-you word the Mac sends is said as sent")
+        check(line(q(a("connection_lost")) { $0.reconnecting = true; $0.macTone = .quiet }, false) == "Status: Reconnecting\u{2026}",
+              "kosmos#10800 review 1: a reconnect is said")
+        check(line(q(a("idle")) { $0.macWord = "Not reporting"; $0.macTone = .quiet }, false) == "Status: Not reporting"
+              && line(q(a("idle")) { $0.macWord = "Not started yet"; $0.macTone = .quiet }, false) == "Status: Not started yet",
+              "kosmos#10800 review 1: the Mac's Not reporting and Not started yet are said (only the title said them)")
         check(Board.pill(a("working")) == .working, "working is the green pill with the Sweep")
         check(Board.pill(q(a("needs_you")) { $0.reportedByAgent = true }) == .asks, "an agent's question is blue")
         check(Board.pill(q(a("needs_you")) { $0.awaitingApproval = true }) == .asks, "a permission waiting is blue")
