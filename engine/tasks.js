@@ -168,8 +168,13 @@ function ranOnRecord(t) {
 
 /** { total, reported, met } over a task's checks, or null when it has none. */
 function checkCounts(t) {
-  const r = checkResultsOf(t);
-  if (!r) return null;
+  const all = checkResultsOf(t);
+  if (!all) return null;
+  /* kosmos#10704: a report made at or before the person accepted the last build (buildAcceptedAt) was about that build.
+     It stays on the task as its record, and counts here as not reported, so the next build's mark needs fresh reports
+     or a note. A report with no time is counted as the earlier build's. */
+  const acc = t && typeof t.buildAcceptedAt === 'string' ? t.buildAcceptedAt : '';
+  const r = acc ? all.map((x) => (x && typeof x.at === 'string' && x.at > acc ? x : null)) : all;
   // kosmos#9803: a check met before a delivered file was replaced is not counted met: its evidence changed.
   return { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length };
 }
@@ -1640,9 +1645,10 @@ function clearBuilt(projectId, n, { by = null, person = false, refusePersonMark 
 
 /** kosmos#10704: the person accepts a built REPEATING task's build and its runs go on. Close is "it is done" and ends a
  * repeating task's runs; clearBuilt says the work is NOT done and drops the landed commit and the check reports (#7508,
- * #8464). This takes only the mark off (BUILT_FIELDS): the commit, the check results and the built notes (kosmos#10697)
- * stay, and the chat records `build-accepted`, not `unbuilt` (which counts as going backwards). The person's only:
- * `person` must be true. A task with no mark records nothing, as clearBuilt. A one-off task is refused: its build is
+ * #8464). This takes the mark off (BUILT_FIELDS, which include the delivered files, as clearBuilt drops them) and stamps
+ * buildAcceptedAt: the commit, the check results and the built notes (kosmos#10697) stay, a report made by then no
+ * longer counts toward the next mark (checkCounts), and the chat records `build-accepted`, not `unbuilt` (which counts
+ * as going backwards). The person's only: `person` must be true. A task with no mark records nothing, as clearBuilt. A one-off task is refused: its build is
  * accepted by marking it done. */
 function acceptBuilt(projectId, n, { person = false } = {}) {
   if (person !== true) return { ok: false, notPerson: true, because: "only the person accepts a build, from the task's page" };
@@ -1656,8 +1662,8 @@ function acceptBuilt(projectId, n, { person = false } = {}) {
       if (progressOf(t).closed) { closed = true; throw NO_WRITE; }
       if (!t.repeat) throw new Error("that task does not repeat, so its build is accepted by marking it done");
       had = typeof t.builtAt === 'string' && t.builtAt !== '';
-      if (!had) throw NO_WRITE;
-      changed = withoutBuilt(t);
+      if (!had) { changed = t; throw NO_WRITE; }
+      changed = { ...withoutBuilt(t), buildAcceptedAt: new Date().toISOString() };
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
     });
   } catch (err) {

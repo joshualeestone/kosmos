@@ -18999,7 +18999,8 @@ window.kosmosMeasureScrollbarWidth();
       <!-- ⚠️ THE ONLY STATE A PERSON OWNS IS "DONE". Working and Waiting are
            DERIVED from what each agent reported holding; letting a person
            declare one would let them assert a fact the system is supposed to
-           observe. So: one human verb, and its undo. -->
+           observe. So: one human verb, and its undo. (Accept the build, kosmos#10704,
+           is not a state: it takes a built repeating task's mark off and its runs go on.) -->
       <div class="tkstate">
         <button class="btn-quiet" id="tk-done" type="button"></button>
         <!-- kosmos#10704: a built repeating task's build is accepted here and its runs go on; "Mark as done" ends them. -->
@@ -81925,8 +81926,8 @@ document.getElementById('tk-done').addEventListener('click', async () => {
 });
 
 /* kosmos#10704: Accept the build. The person accepts a built repeating task's build: it leaves Built, and its runs, its
-   commit and its check results stay (POST .../built with accept). As Mark as done, the act is the one the button showed:
-   if the task is no longer open, built and repeating since the paint, the page is repainted instead. */
+   commit and its check results stay (POST .../built with accept). If the task is no longer open, built and repeating
+   by the time of the click, the page is repainted instead. */
 document.getElementById('tk-accept').addEventListener('click', async () => {
   const p = pjById(PJ_CURRENT);
   const t = p && (p.tasks || []).find((x) => x.number === TK_OPEN);
@@ -81945,6 +81946,8 @@ document.getElementById('tk-accept').addEventListener('click', async () => {
       : 'Build accepted. Task ' + t.number + ' keeps repeating.';
     await pjReload();
     paintTaskActivity(TK_OPEN);
+    // The repaint hides the button that had focus, so focus goes to the top of the page, as the close does.
+    if (btn.hidden) { const back = document.getElementById('tk-back'); if (back) back.focus(); }
   } catch {
     msg.textContent = 'We could not reach Kosmos, so the build was not accepted.';
   } finally {

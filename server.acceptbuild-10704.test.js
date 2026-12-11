@@ -117,3 +117,16 @@ test('#10704: a closed task answers 409', async (t) => {
   const r = await call('POST', '/api/project/p10704/task/1/built', { headers: screen(), body: { accept: true } });
   assert.equal(r.code, 409, r.text.slice(0, 200));
 });
+
+test('#10704: an accept that is not true or false is refused, never read as a mark; control: accept false with clear clears', async (t) => {
+  const w = world(t);
+  for (const accept of ['true', 1, {}]) {
+    const r = await call('POST', '/api/project/p10704/task/1/built', { headers: screen(), body: { accept } });
+    assert.equal(r.code, 400, JSON.stringify(accept) + ' ' + r.text.slice(0, 200));
+    assert.match(JSON.parse(r.text).error, /accept is true or false/);
+  }
+  assert.deepEqual(w.calls, [], 'nothing was written');
+  const c = await call('POST', '/api/project/p10704/task/1/built', { headers: screen(), body: { accept: false, clear: true } });
+  assert.equal(c.code, 200, 'CONTROL: ' + c.text.slice(0, 200));
+  assert.equal(w.calls[0][0], 'clear');
+});

@@ -10,7 +10,9 @@
  *  - pressing Accept sends { accept: true } once; the task leaves Built (no mark stored) and keeps its rule and its commit;
  *    the button hides, the message says it keeps repeating, and the activity says "You accepted the build; it keeps
  *    repeating"; "Mark as done" is still there;
- *  - light and dark, 1400 and 390 wide, with no sideways scroll and no page errors.
+ *  - after Accept, focus goes to the top of the page (the button it was on is hidden);
+ *  - a repeating task nobody holds shows the runs note on its own;
+ *  - light and dark, each at 1400 and 390 wide, with no sideways scroll and no page errors.
  *
  * Not part of `npm test` -- it needs a browser. See README.md in this directory.
  *
@@ -62,8 +64,8 @@ function chk(ok, label, extra) {
   require('../../engine/store').writeSettings({ tasksTabShown: true });
   const COMMIT = 'b'.repeat(40);
   /* A task held by ada: made to repeat when `repeat`, marked built by ada when `built`, with a landed commit. */
-  const make = (sentence, { repeat, built }) => {
-    const n = tasks.create(proj.id, { sentence, who: 'ada', made }).number;
+  const make = (sentence, { repeat, built, who = 'ada' }) => {
+    const n = tasks.create(proj.id, { sentence, ...(who ? { who } : {}), made }).number;
     if (repeat) tasks.setRepeat(proj.id, n, { every: 'day', at: '08:00' });
     if (built) {
       tasks.setBuilt(proj.id, n, { by: 'ada', note: 'the importer is built' });
@@ -83,11 +85,12 @@ function chk(ok, label, extra) {
   const stored = (n) => tasks.byNumber(projects.readAll().find((p) => p.id === proj.id), n);
   const shown = (page, id) => page.evaluate((x) => { const e = document.getElementById(x); return !!e && !e.hidden && e.getClientRects().length > 0; }, id);
   try {
-    for (const [theme, width] of [['light', 1400], ['dark', 1400], ['light', 390]]) {
+    for (const [theme, width] of [['light', 1400], ['dark', 1400], ['light', 390], ['dark', 390]]) {
       const tag = `[${theme} ${width}]`;
       const job = make('Build the importer, then sync daily', { repeat: true, built: true });
       const oneOff = make('Build the exporter', { repeat: false, built: true });
       const notYet = make('Sync the prices daily', { repeat: true, built: false });
+      const nobody = make('Check the feed daily', { repeat: true, built: false, who: null });
       const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
@@ -104,6 +107,9 @@ function chk(ok, label, extra) {
       chk(!(await shown(page, 'tk-accept')), `${tag} CONTROL: a repeating task that is not built shows no Accept`);
       chk(/It repeats, so marking it done also ends its runs\./.test(await page.textContent('#tk-note')) && await shown(page, 'tk-note'),
         `${tag} a repeating task's note says marking it done ends its runs`, await page.textContent('#tk-note'));
+      await openTask(page, nobody);
+      chk((await page.textContent('#tk-note')).trim() === 'It repeats, so marking it done also ends its runs.' && await shown(page, 'tk-note'),
+        `${tag} a repeating task nobody holds shows the runs note on its own`, await page.textContent('#tk-note'));
 
       /* A built repeating task: Accept beside Mark as done. */
       await openTask(page, job);
@@ -128,6 +134,8 @@ function chk(ok, label, extra) {
       await page.waitForFunction(() => document.getElementById('tk-accept').hidden, null, { timeout: 8000 }).catch(() => {});
       chk(!(await shown(page, 'tk-accept')) && await shown(page, 'tk-done') && await page.textContent('#tk-done') === 'Mark as done',
         `${tag} after it, Accept is gone and Mark as done is still there`);
+      chk(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'tk-back',
+        `${tag} focus went to the top of the page`, await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)));
       chk(/^Build accepted\. Task \d+ keeps repeating\.$/.test(await page.textContent('#tk-msg')), `${tag} the message says it keeps repeating`, await page.textContent('#tk-msg'));
       await page.waitForFunction(() => /accepted the build/.test(document.getElementById('tk-activity').textContent), null, { timeout: 8000 }).catch(() => {});
       chk(/You accepted the build; it keeps repeating/.test(await page.textContent('#tk-activity')), `${tag} the activity says you accepted the build`,
