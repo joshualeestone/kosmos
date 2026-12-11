@@ -373,6 +373,7 @@ const SITE_COUNTS = {
   'render-community-industry-4375.js': [1, 1],
   'render-community-switch-4288.js': [1, 1],
   'render-composer-caret-4585.js': [2, 1],
+  'render-composer-giphy-10648.js': [2, 1],
   'render-composer-reset.js': [1, 0],
   'render-composer-stroke.js': [2, 2],
   'render-conn-ask-4451.js': [1, 0],
