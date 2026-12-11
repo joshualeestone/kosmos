@@ -1,7 +1,18 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: choicelabel-10771
+diff_hash: 1910c6203fa8dc670913a8551806b3162dfd676ffa837581fe7382640caf37b1
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-11T10:46:27Z
+iterations: 2
+converged: true
+---
+
 # Challenge loop proof: choicelabel-10771
-diff_hash: 511f00e2f9bf45b9bd48af33839c8adfc1c0c066c4dcab3aaaee74d0c209a184
-diff_base: 15ab4f17f7a9f785dcb544ff55087c2be156a215
-reviewed_head: b04c906b8a5727af572b8c3a4997ec884b6bcf6d
+diff_base: 4027edb66f90cfa562f6265b59fb5392a184f878
+reviewed_head: 7a61237e61e0701baf6676de1963e68387a9f03a
 
 Two blind rounds (Opus 5.5, then Sonnet 5.5 over the whole change after the rebase). No blocker in either.
 
@@ -23,7 +34,7 @@ The fix of iteration 2 was not read by a third reviewer; its test and the sweeps
 ## Runs
 - 776 choice labels on real Claude Code screens (2.1.337 and 2.1.341, 36 to 200 columns): 709 whole, 67 with an ellipsis, 0 cut without one.
 - Real agents on a throwaway board, before the review fixes: four presses on long choices, both versions, right each time.
-- The question, permission, window-growing and route test files: 1332 pass, 0 fail.
+- The question, permission, window-growing and route test files, on PigeonPete's final head: 1365 pass, 0 fail, 2 skipped.
 
 ## Mutations, each put back
 - no ellipsis; only the first row; wide characters as one column; the width not handed on (reader, read route, press route); always a space; the margin removed: each red.
