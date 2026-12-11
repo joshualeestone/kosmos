@@ -38,6 +38,9 @@ const path = require('path');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 const { officeScan, OFFICE_EXTS } = require('./backupoffice');
 const OFFICE_ENDING = new RegExp(`\\.(${OFFICE_EXTS.join('|')})$`, 'i');
+/* kosmos#10780: a PDF with compressed streams (nearly every PDF) is left out under its own reason, so the backup and the
+   restore can name it as a PDF. Reading inside PDFs is the next slice of #10780. */
+const PDF_WHY = 'a PDF (Kosmos does not check inside PDFs yet)';
 
 const CONFIGISH = '(json|ya?ml|toml|ini|txt|conf|cfg|xml|properties|csv)';
 // Credential-shaped paths, matched case-insensitively on a forward-slash relative path.
@@ -408,7 +411,7 @@ function scanFile(rel, buf) {
     if (!Buffer.isBuffer(buf)) return { action: 'skip', why: 'unreadable' };
     const office = OFFICE_ENDING.exec(rel.split(path.sep).join('/'));
     if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean);
-    if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
+    if (compressed(buf)) return { action: 'skip', why: buf.subarray(0, 5).toString('latin1') === '%PDF-' ? PDF_WHY : 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     const u16 = utf16(buf);
     if (u16) {
@@ -441,5 +444,6 @@ module.exports = {
   pathDecision,
   insideWorkKosmos,
   scanFile,
+  PDF_WHY,
   compressed,   // kosmos#10157: the export keeps compressed BYTES from Files and project folders, never a compressed name
 };

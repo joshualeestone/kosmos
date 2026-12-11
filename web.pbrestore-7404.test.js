@@ -12,7 +12,10 @@ const page = require('./test-support/page');
 
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
-const { pbfLastWords, pbfBackupWhen, pbfStartedWhen } = new Function(
+// kosmos#10780: pbfLastWords names left-out files in pbWhyWords' plain words, so its tables come too.
+const WHY_BLOCK = (PAGE.match(/const PB_WHY = \[[\s\S]*?\n\];\n[\s\S]*?function pbWhyWords\(why\) \{[\s\S]*?\n\}\n/) || [''])[0];
+assert.ok(WHY_BLOCK, 'PB_WHY and pbWhyWords are in the page');
+const { pbfLastWords, pbfBackupWhen, pbfStartedWhen } = new Function(WHY_BLOCK +
   page.liftAll(SCRIPT, ['asSentence', 'pbfWhen', 'pbfStartedWhen', 'pbfBackupWhen', 'pbfLastWords']) + '\nreturn { pbfLastWords, pbfBackupWhen, pbfStartedWhen };')();
 
 const WORLD = { id: 'w-restored', name: 'Restored: Josh, 2 Nov' };
@@ -635,4 +638,24 @@ test('a switch waiting across Off, then On and a new answer, still lands in a ta
 
 test('the end line starts quiet in the markup', () => {
   assert.match(PAGE, /<p [^>]*id="pb-files-last"[^>]*aria-live="off"/);
+});
+
+test('kosmos#10780: on this computer the restore names each file the backup left out, with its reason in plain words (CONTROL: no names, the count alone)', () => {
+  const leftOut = [{ path: 'Files/budget.xlsx', why: 'something inside it looks like a password or key' },
+    { path: 'Files/report.pdf', why: 'a PDF (Kosmos does not check inside PDFs yet)' }, { path: 'Files/old.zip', why: 'compressed container (contents cannot be scanned)' }];
+  const w = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failed: [], leftOutAtBackup: 3, leftOut } });
+  assert.doesNotMatch(w.line, /not in this backup/, 'the named list says it, not the line');
+  assert.equal(w.leftOutSum, '3 files were not in this backup (they were left out when it was made)');
+  assert.deepEqual(w.leftOutItems, ['Files/budget.xlsx: something inside it looks like a password or key',
+    'Files/report.pdf: a PDF: Kosmos does not back up PDFs yet', 'Files/old.zip: a zip or other compressed file: Kosmos cannot check inside it for passwords and keys']);
+  assert.equal(pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { leftOutAtBackup: 250, leftOut } }).leftOutSum,
+    '250 files were not in this backup (they were left out when it was made), the first 3 are named');
+  const remote = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failedCount: 0, leftOutAtBackup: 3 } });
+  assert.equal(remote.leftOutSum, '');
+  assert.match(remote.line, /3 files were not in this backup/);
+});
+
+test('kosmos#10780: the page has the list the named left-out files go in, hidden until there is one', () => {
+  assert.match(PAGE, /<details id="pb-files-leftout" hidden><summary class="fhint" id="pb-files-leftout-sum"><\/summary><ul id="pb-files-leftout-list"><\/ul><\/details>/);
+  assert.match(SCRIPT, /ld\.hidden = !\(w && w\.leftOutSum\);/);
 });
