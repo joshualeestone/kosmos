@@ -2,20 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: pngtext-10784
-diff_hash: f1a75beeff40790d6d319ad8f1d4cab8b90d99f80a0501626cd89b9af94f6b63
-validation: passed (focused: 956 of 956 tests across 34 backup, scan, export and restore test files plus backupscan-10784; browser-check gate rc 0; surface gate rc 0; 2,413 real PNGs all taken on main and branch. No whole-suite local run, per Splinter 11-30; CI runs the suite)
+diff_hash: 5e55ce565ab22f8fe6760d96335b8d28a590e776272833d9f1f9d7f9773010b8
+validation: passed (focused: 960 of 960 tests across 34 backup, scan, export and restore test files plus backupscan-10784; browser-check gate rc 0; surface gate rc 0; 2,412 of 2,413 real PNGs taken, the one refusal a LibreOffice background whose Source URL slug fires long_token. No whole-suite local run, per Splinter 11-30; CI runs the suite)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-11T13:48:35Z
-iterations: 9
+timestamp: 2026-12-11T14:31:18Z
+iterations: 10
+final_review: one blind round of everything since round 8 (Sonnet, Splinter 08:06 "exactly one"): no BLOCKER, no MAJOR; one MINOR fixed after it (keywords read as text, tested, 5 of 5 mutants killed), the rest recorded as known limits
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
+**Iterations:** 10 (nine rounds, then one final review)
 **Converged:** No. Round 8 raised a BLOCKER (in round 7's own code), so round 9 ran under Splinter's rule that only
 an open BLOCKER continues past round 8. Round 9 found no BLOCKER, so the loop stopped there. Round 9's fixes have a
-test each that fails on the old code, and 3 of 3 mutants are killed, but no blind reviewer has read them.
+test each that fails on the old code, and 3 of 3 mutants are killed, and the final review below read them.
+**Final review (round 10, Sonnet):** after Renet's attack and Splinter's ruling (text in a PNG gets every text rule;
+deliberate hiding is a known limit), exactly one blind review of everything since round 8's fix. No BLOCKER, no MAJOR.
+MINOR 1 (keywords) was fixed after it and is not itself reviewed; MINORs 2 to 4 and the NIT are known limits or costs in
+the plan. converged stays false because the last fix had no review after it, not because a finding is open.
 **Reviewer models:** alternating Opus and Sonnet, one reviewer at a time.
 
 Origin column: not looked up per finding, so every row counts as BRANCH, the fail-safe value.
@@ -30,11 +35,15 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
 - **Round 6:** iCCP profile inflated and read; another PNG inside a chunk refused; raw deflate read. FIXED (13896b36c4, fcdaea63f9).
 - **Round 7:** deflate form from the header; no IDAT exemption; hex raw profiles decoded; 7 of 7 mutants killed. FIXED (c471683890).
 - **Round 8:** BLOCKER, a quadratic regex on a raw profile body (65 s on one file). FIXED (44dd7db45f), 2 of 2 mutants killed.
-- **Round 9:** a PNG inside decoded data refused; placeholder check covers the profile. FIXED (fb2176028a), 3 of 3 mutants killed. Not reviewed blind.
+- **Round 9:** a PNG inside decoded data refused; placeholder check covers the profile. FIXED (fb2176028a), 3 of 3 mutants killed.
+- **Renet's attack:** a random-run key in PNG text was taken (the image exemption). FIXED (ddc2752097): text views count every rule; H3 trailer check reads headers only. 8 of 8 mutants killed.
+- **Round 10 (final review):** MINOR keywords FIXED (fe9ef3e9b4); after-IEND tEXt, eXIf and the XMP thumbnail cost recorded.
 
 ### Known limits, decided and documented in the plan
 
-- Plain-text long_token rule not applied to inflated text, as for plain tEXt on main.
+- Deliberate hiding (Splinter 08:06): a key deflated into a private chunk, eXIf, an extra IDAT or an APNG frame, a blob after IEND with no chunk header, an uncompressed tEXt after IEND, or a deflated stream inside a tEXt body. A key with a named shape is still found in the raw bytes.
+- eXIf keeps the image exemption for the random-run rule, as a .jpg's EXIF does on main.
+- An Adobe XMP packet with a base64 thumbnail in plain iTXt refuses the picture (none among the 2,413 here).
 - Profile views have no control-bytes-deleted view.
 - Raw profiles decoded only in the ImageMagick and exiftool layout.
 - A PNG at an offset inside another binary is not read by this reader.
