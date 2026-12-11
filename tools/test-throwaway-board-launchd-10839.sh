@@ -92,6 +92,7 @@ run_lib "$SANDBOX/a1.log" '
   : > "$WORK/launch/com.kosmos.agent.gamma.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.gamma"
   : > "$WORK/launch/com.kosmos.agent.other+launch-0123abcd.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.other+launch-0123abcd"
   : > "$WORK/launch/notes.txt"
+  printf %s "$WORK/launch/gone" > "$FAKE_DIR/loaded/com.kosmos.agent.fileless+launch-$H"   # loaded, its file gone
   mkdir -p "$WORK/bin"; sup "$WORK/bin/sup.sh" own; sh "$WORK/bin/sup.sh" &
   tb_stop; echo "WORK=$WORK"'
 H1="$(sed -n 's/^H=//p' "$SANDBOX/a1.log")"
@@ -99,7 +100,8 @@ check "tb_stop unloads its scoped job alpha" '[ -n "$H1" ] && ! loaded com.kosmo
 check "tb_stop unloads its scoped job beta" '! loaded com.kosmos.agent.beta+launch-$H1'
 check "tb_stop leaves a bare-labelled job file alone (could be a real agent), and says so" 'loaded com.kosmos.agent.gamma && ! booted com.kosmos.agent.gamma && grep -q "left .*com.kosmos.agent.gamma.plist alone" "$SANDBOX/a1.log"'
 check "tb_stop leaves a job file whose hash is another folder's, and says so" 'loaded com.kosmos.agent.other+launch-0123abcd && ! booted com.kosmos.agent.other+launch-0123abcd && grep -q "its label is not this folder.s" "$SANDBOX/a1.log"'
-check "tb_stop boots out nothing but its two labels" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 2 ]'
+check "tb_stop unloads a job of its own hash still loaded whose file is gone" '! loaded com.kosmos.agent.fileless+launch-$H1'
+check "tb_stop boots out nothing but its three labels" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 3 ]'
 check "tb_stop boots out before its process sweep (launchd cannot restart what the sweep stops)" 'grep -q "^killed own" "$FAKE/calls" && ! grep -q "bootout after a kill" "$FAKE/calls"'
 check "tb_stop marks its folder swept, so a kept folder is never taken for a killed run's" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); [ -e "$W/tb.swept" ]'
 check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); grep -q "^pid=[0-9]" "$W/tb.owner" && grep -q "^start=." "$W/tb.owner" && grep -q "^sock=tbtest-" "$W/tb.owner"'
@@ -244,6 +246,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=47; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=50
+EXPECTED=48; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=51
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]

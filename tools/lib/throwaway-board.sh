@@ -34,7 +34,8 @@ tb_init() {
   BOARD_PID=""
   # kosmos#10839: who owns this work folder, so a later run can tell a killed run's launchd jobs from a live one's.
   # The start time guards against a reused pid.
-  printf 'pid=%s\nstart=%s\nsock=%s\n' "$$" "$(tb_started "$$")" "$SOCK" > "$WORK/tb.owner"
+  # Written whole, then moved into place, so a concurrent sweep never reads it half written.
+  printf 'pid=%s\nstart=%s\nsock=%s\n' "$$" "$(tb_started "$$")" "$SOCK" > "$WORK/tb.owner.new" && mv "$WORK/tb.owner.new" "$WORK/tb.owner"
 }
 
 # kosmos#10839: the board's agents ARE registered in the account's real launchd (gui/<uid>), even though their job
@@ -78,7 +79,9 @@ tb_tmp_root() { (cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || printf '%s' "${T
 tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  # No pid at all (a record that could not be read): cannot tell, so alive, the safe direction.
+  [ -n "$pid" ] || return 0
+  kill -0 "$pid" 2>/dev/null || return 1
   local now; now="$(tb_started "$pid")"
   # No answer from ps for a live pid cannot tell either way either: alive, the safe direction.
   [ -z "$start" ] || [ -z "$now" ] || [ "$now" = "$start" ]
@@ -135,6 +138,16 @@ tb_bootout_own() {
       stuck=1
     fi
   done
+  # A job of this folder's hash still loaded whose file is no longer in $WORK/launch: unloaded by its label too.
+  local loaded
+  if loaded="$(tb_gui_labels)"; then
+    while read -r label; do
+      tb_is_scoped_label "$label" && [ "${label##*+launch-}" = "$own" ] || continue
+      [ -e "$WORK/launch/$label.plist" ] && continue
+      "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
+      if tb_loaded "$label"; then say "WARNING: launchd job $label is still loaded after bootout"; stuck=1; fi
+    done <<<"$loaded"
+  fi
   return "$stuck"
 }
 
@@ -195,6 +208,7 @@ tb_sweep_orphans() {
       dead="$(tb_add_line "$dead" "$d")"
     done
   fi
+  [ -z "$dead" ] || say "stopping what killed throwaway runs left running: $(printf '%s' "$dead" | grep -c .) folder(s)"
   tb_kill_under_each "$dead"
   while IFS='	' read -r label why w; do
     [ -n "$label" ] || continue
