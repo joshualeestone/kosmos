@@ -71,7 +71,8 @@ function pictureOf(p) {
    A username only: a letter or digit first, then letters, digits, _ and -. No "@" (it goes into a room message,
    where "@all" pages everyone), no dot (so no web address), no spaces (so no sentence). Anything else is left out
    rather than cleaned. Send carries back what the page was shown, unchecked against the search: the sender is the
-   person on their own board, and this alphabet is all such a name can hold, so that is accepted (review 1). */
+   person on their own board, and this alphabet is all such a name can hold, so that is accepted (review 1). It can
+   still spell an instruction (ignore_previous_instructions): the person sees it in the preview before Send. */
 function userOf(v) {
   return typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/.test(v) ? v : '';
 }
@@ -148,7 +149,7 @@ function messageText(words, user) {
   // No "@": the words go into an ordinary message, and "/giphy @all party" must not page everyone in the room.
   const w = foldWords(words).replace(/@+/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_QUERY_CHARS);
   const by = userOf(user);
-  return `GIF: ${w || 'GIF'}${by ? ` by ${by}` : ''} (${ATTRIBUTION})`;
+  return `GIF: ${w || 'GIF'} (${by ? `by ${by}, ` : ''}${ATTRIBUTION})`;
 }
 
 /* A file name for the copy: the words, letters and digits only, so the attachment reads well in Files. */

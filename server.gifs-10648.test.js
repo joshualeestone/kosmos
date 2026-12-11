@@ -380,7 +380,7 @@ test('kosmos#10648: GIPHY\'s creator credit passes only a plain username, and Se
   const id = p && p.project ? p.project.id : p && p.id;
   const send = (user) => call('POST', '/api/project/' + encodeURIComponent(id) + '/gif', { url: MEDIA('abc0', 'giphy-downsized.gif'), words: 'high five', user });
   let r = await send('dancing_cat-99');
-  assert.equal(r.json.text, 'GIF: high five by dancing_cat-99 (Powered by GIPHY)');
+  assert.equal(r.json.text, 'GIF: high five (by dancing_cat-99, Powered by GIPHY)');
   for (const b of BAD) {             // the Send route is the one a caller can post to directly: none of these is credited
     r = await send(b);
     assert.equal(r.json.text, 'GIF: high five (Powered by GIPHY)', String(b));
