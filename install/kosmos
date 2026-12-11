@@ -3599,10 +3599,27 @@ cmd_reply() {
   # words. The board decides which files may go (engine/replyfile.js); this only makes a relative path absolute.
   # kosmos#10699: --file may be given up to 10 times (engine/attachments.js MAX_PER_MESSAGE), all in one message.
   local _rfile="" _rpast=0 _rargs=() _rfiles=() _rf=""
+  # kosmos#10699: --option <answer> (or --option=<answer>), repeatable: answer buttons shown under the reply, and a tap
+  # sends that answer as the person's own message. Taken out before `--` like --file; the board checks the list
+  # (engine/chat.js replyOptionsProblem: up to 6, each up to 80 characters).
+  local _ropts=() _ro=""
   while [ $# -gt 0 ]; do
     if [ "$_rpast" = 0 ]; then
       case "$1" in
         --) _rpast=1 ;;
+        --option|--option=*)
+          if [ "$1" = --option ]; then
+            _ro=""; if [ $# -ge 2 ]; then _ro="$2"; shift; fi
+          else
+            _ro="${1#--option=}"
+          fi
+          case "$_ro" in
+            ''|--|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
+              say "--option needs the answer's words, so nothing was sent: kosmos reply --option \"Yes\" --option \"No\" \"the question\""
+              exit 2 ;;
+          esac
+          _ropts+=("$_ro")
+          shift; continue ;;
         --file|--file=*)
           _rfile=""
           if [ "$1" = --file ]; then
@@ -3658,6 +3675,7 @@ cmd_reply() {
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
     say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
     say "       kosmos reply --file <path> [--file <path> ...] [\"what it is\"]   (attach up to 10 files, in one message, from your Files folder or from inside a project you are on, up to 100 MB each: they download them from your conversation)"   # #6726, kosmos#10699
+    say "       kosmos reply --option <answer> [--option <answer> ...] \"the question\"   (up to 6 answers of up to 80 characters, shown as buttons under the question: a tap sends that answer as their message)"   # kosmos#10699
     say "       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)"   # kosmos#9810
     exit 2
   fi
@@ -3703,6 +3721,14 @@ cmd_reply() {
       _data="{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"file\":\"$esc_file\",\"files\":[$_fl]}"
     fi
   fi
+  if [ "${#_ropts[@]}" -gt 0 ]; then   # kosmos#10699: the answers, escaped as the words are
+    local _ol="" _oe
+    for _ro in "${_ropts[@]}"; do
+      _oe=$(printf '%s' "$_ro" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r\n' '   ')
+      _ol="${_ol:+$_ol,}\"$_oe\""
+    done
+    _data="${_data%\}},\"options\":[$_ol]}"
+  fi
   # #4582: refuse a body over the board's read limit with the real reason (the board would drop the
   # connection, which reads as unreachable), and send it to curl on stdin, not argv, so a long piped
   # reply meets the board's own 10000-character refusal instead of an argument-length failure.
@@ -3744,6 +3770,12 @@ cmd_reply() {
       _keep_piped
       exit 1 ;;
     *'"kept":true'*)
+      if [ "${#_ropts[@]}" -gt 0 ]; then   # kosmos#10699: an older board ignores the answers, and says nothing of them
+        case "$body" in
+          *'"optionsKept":'*) [ -n "$_rfile" ] || { say "Sent, with ${#_ropts[@]} answers to tap. It is in their conversation with you."; return 0; } ;;
+          *) say "This Kosmos is older and shows no answer buttons, so they will see the question only: they can still answer by typing. Update Kosmos to offer buttons." ;;
+        esac
+      fi
       if [ "${#_rfiles[@]}" -gt 1 ]; then   # kosmos#10699
         case "$body" in
           *'"attachedAll":['*)
