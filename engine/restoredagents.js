@@ -63,15 +63,20 @@ function providersFor(brief, deps = {}) {
   return out;
 }
 
-/* An agent Kosmos has a record of here is on the board already. A record that cannot be read counts as one: offering a
-   second start is the worse mistake. */
+/* An agent Kosmos has a record of here is on the board already (or was removed from it by the person): true. False when it
+   is still to be started, 'unsure' when a record could not be read: not offered, since a second start is the worse
+   mistake, but asked again on the next list. A start that failed leaves a profile with its name fields emptied and
+   other notes in it (discover.connect's put-back), so only the fields that make it an agent count. */
 function known(name) {
-  const create = require('./create');
-  const store = require('./store');
-  try { if (create.jobPresence(name) !== 'no') return true; } catch { return true; }
-  /* A start that failed leaves its record behind with every field emptied (discover.connect's put-back): that agent is
-     still to be started, so only a record that says something counts. */
-  try { return Object.entries(store.readProfile(name) || {}).some(([k, v]) => k !== 'id' && k !== 'updatedAt' && v !== null && v !== undefined); } catch { return true; }
+  try {
+    const job = require('./create').jobPresence(name);
+    if (job === 'yes') return true;
+    const p = require('./store').readProfile(name) || {};
+    if (p.dir || p.displayName || p.connectedAs) return true;
+    const gone = require('./remove').removedNames();
+    if (gone.names.includes(name)) return true;
+    return job === 'no' && gone.ok ? false : 'unsure';
+  } catch { return 'unsure'; }
 }
 
 /* The other computer's setup guide came back as a folder too. This Kosmos makes its own, so it is not offered. Its marker
@@ -105,9 +110,12 @@ function loaded(dir, brief, left) {
     text = fs.readFileSync(file, 'utf8');
   } catch { return null; }
   const words = new Set();
-  for (const run of text.matchAll(/[^\s]*@[^\s]*/gu)) {
-    if (run[0].includes('\\') || run[0].length > 4096) return null;   // an escaped space: the name goes on past this word
-    for (let at = run[0].indexOf('@'); at !== -1; at = run[0].indexOf('@', at + 1)) words.add(run[0].slice(at + 1));
+  /* Cut at the four characters every provider ends a name at. Any other blank inside a word (a non-breaking space), or
+     an escaped one, may or may not be part of the name, so that word cannot be told. */
+  for (const run of new Set(text.split(/[ \t\r\n]/))) {
+    if (!run.includes('@')) continue;
+    if (run.length > 1024 || run.includes('\\') || /\s/u.test(run)) return null;
+    for (let at = run.indexOf('@'); at !== -1; at = run.indexOf('@', at + 1)) words.add(run.slice(at + 1));
     if (words.size > left.looks) return null;
   }
   const found = new Set();
@@ -120,7 +128,7 @@ function loaded(dir, brief, left) {
         tried.add(word);
         if ((left.looks -= 1) < 0) return null;
         const at = path.resolve(dir, word);
-        if (/^[~/\\]|^[A-Za-z]:/.test(word) || !(at + path.sep).startsWith(dir + path.sep)) { if (/[\p{L}\p{N}]/u.test(word)) found.add(word); break; }
+        if (/^[~/\\]|^[A-Za-z]:/.test(word) || !(at + path.sep).startsWith(dir + path.sep)) { if (!/^[.~/\\]*$/.test(word)) found.add(word); break; }   // dots and slashes alone are a folder
         let there = false;
         try { fs.lstatSync(at); there = at !== dir; } catch (e) { there = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'ENAMETOOLONG')); }
         if (there) { found.add(word); break; }
@@ -130,16 +138,18 @@ function loaded(dir, brief, left) {
   }
   return [...found];
 }
-function wordsFor(runs, dir, left) {
-  const clean = (t) => Array.from(t.replace(/[\p{C}\p{Z}]+/gu, ' ')).slice(0, 80).join('');
+/* `exact` collects what the words stand for in full, for sign(): a change the window would cut short counts too. */
+function wordsFor(runs, dir, left, exact = []) {
+  const clean = (t) => { const c = Array.from(t.replace(/[\p{C}\p{Z}]+/gu, ' ')); return c.slice(0, 80).join('') + (c.length > 80 ? '\u2026' : ''); };
   const out = [];
   for (const line of runs || []) {
     const brief = importsOf(line);
     if (brief) {
       const files = dir ? loaded(dir, brief, left) : null;
       if (files && !files.length) continue;
-      out.push(files ? `its instructions (${brief}) load ${files.slice(0, FILES_SHOWN).map((f) => `"${clean(f)}"`).join(', ')}${files.length > FILES_SHOWN ? ' and more' : ''}` : `its instructions (${brief}) may load other files`);
-    } else out.push(meansOf(line) ? `${line}: ${meansOf(line)}` : line);
+      exact.push([line, files]);
+      out.push(files ? `its instructions (${brief}) load ${files.slice(0, FILES_SHOWN).map((f) => `"${clean(f)}"`).join(', ')}${files.length > FILES_SHOWN ? ` and ${files.length - FILES_SHOWN} more` : ''}` : `its instructions (${brief}) may load other files`);
+    } else exact.push(line) && out.push(meansOf(line) ? `${line}: ${meansOf(line)}` : line);
   }
   return out;
 }
@@ -163,20 +173,23 @@ async function list(deps = {}) {
   const shared = got.shared.map((s) => ({ label: s.label, runs: wordsFor(s.runs) }));
   const agents = [];
   const left = { looks: LOOKUPS, bytes: READS };
+  let unsure = false;
   for (const a of got.agents) {
-    if (a.name && isKnown(a.name)) continue;
+    const had = a.name ? isKnown(a.name) : false;
+    if (had) { if (had !== true) unsure = true; continue; }
     if (isGuide(a)) continue;
     const providers = a.because ? [] : providersFor(a.brief, deps);
     const because = a.because || (got.more ? MORE : null) || (providers.length ? null : 'no provider on this computer can run it');
-    const mine = { key: because ? null : a.name, label: a.label, runs: wordsFor(a.runs, a.dir, left), because, providers: because ? [] : providers };
-    agents.push(because ? mine : { ...mine, sign: sign({ ...mine, raw: a.runs }, shared) });
+    const exact = [];
+    const mine = { key: because ? null : a.name, label: a.label, runs: wordsFor(a.runs, a.dir, left, exact), because, providers: because ? [] : providers };
+    agents.push(because ? mine : { ...mine, sign: sign({ ...mine, raw: exact }, shared) });
   }
-  if (!agents.length && !got.more) allStarted = true;
+  allStarted = !agents.length && !got.more && !unsure;
   return { restored: true, agents, shared, more: got.more === true, because: got.more ? MORE : null };
 }
 
-/* What a page asks as it loads: was this Kosmos made by a restore, and is any of its agents still to be listed. Once a
-   list of this board's run came back empty, no later page load looks through the folders again. */
+/* What a page asks as it loads: was this Kosmos made by a restore, and is any of its agents still to be listed. Once
+   this board's list came back empty, no later page load looks through the folders again. */
 let allStarted = false;
 function waiting(deps = {}) { return !allStarted && isHere(deps); }
 
