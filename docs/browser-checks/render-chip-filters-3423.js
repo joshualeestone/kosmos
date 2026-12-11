@@ -309,10 +309,12 @@ function chk(ok, label, extra) {
     // The page's own poll brings bea in: nothing here repaints the block.
     await page.evaluate(() => document.querySelector('[data-biw="nyx"]').focus());
     const stall = async (route) => {
-      const r = await route.fetch(), j = await r.json();
-      for (const a of j.agents) if (a.sessionName === 'bea') a.deliveryStall = { since: 1 };
-      j.counts.needsYou += 1;
-      await route.fulfill({ response: r, json: j });
+      try {
+        const r = await route.fetch(), j = await r.json();
+        for (const a of j.agents) if (a.sessionName === 'bea') a.deliveryStall = { since: 1 };
+        j.counts.needsYou += 1;
+        await route.fulfill({ response: r, json: j });
+      } catch { /* the page went away */ }
     };
     await page.route('**/api/status*', stall);
     await page.waitForSelector('[data-biw="bea"]', { timeout: 30000 }).catch(() => {});
@@ -333,6 +335,7 @@ function chk(ok, label, extra) {
     chk(phone.shown && phone.above && phone.fits, '6e: at phone width it is above the agents and nothing runs off the side', JSON.stringify(phone));
     await page.screenshot({ path: path.join(OUT, 'issue-why-phone.png') }).catch(() => {});
     await page.setViewportSize({ width: 1400, height: 950 });
+    await page.unroute('**/api/status*', stall);
     await page.click('[data-biw="nyx"]');
     const opened = await page.evaluate(() => ({ cur: CURRENT && CURRENT.sessionName, detail: !document.getElementById('panel-detail').hidden }));
     chk(opened.cur === 'nyx' && opened.detail, '6f: pressing a name opens that agent', JSON.stringify(opened));
