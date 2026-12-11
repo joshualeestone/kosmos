@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
 const { start, server, withCardWords } = require('./server');
 const fleet = require('./test-support/fleet');
 const cardlabel = require('./engine/cardlabel');
+const { ASKING_GENERIC } = require('./engine/status');
 
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 function slice(startWords) {
@@ -99,11 +100,26 @@ test('a question is said in the agent\'s own words, and two different questions 
   assert.match(groups[0], /Waiting for your answer: “Which price should I print\?”/);
   assert.match(groups[1], /data-biw="bob"[\s\S]*data-biw="cleo"/);
   // A question with no words of its own, and a wait read off the screen, quote nothing.
-  for (const patch of [ask('it is asking you something'), { state: 'needs_you', because: 'its screen says something' }]) {
+  for (const patch of [ask(ASKING_GENERIC), { state: 'needs_you', because: 'its screen says something' }]) {
     const bare = page.boardIssueWhyHtml([row('dana', patch)]);
     assert.match(bare, /Waiting for you/);
     assert.equal(bare.includes('“'), false, bare);
   }
+});
+
+test('two long questions that differ only after the cut are two rows, each shown whole; one alone is cut', () => {
+  const head = 'q'.repeat(170);
+  const ask = (because) => ({ state: 'needs_you', stateReportedBy: 'agent', because });
+  const html = page.boardIssueWhyHtml([row('ada', ask(head + ' one')), row('bob', ask(head + ' two'))]);
+  assert.equal(rowsIn(html).length, 2);
+  assert.ok(html.includes(head + ' one”') && html.includes(head + ' two”'), html);
+  assert.ok(page.boardIssueWhyHtml([row('ada', ask(head + ' one'))]).includes('…”'), 'CONTROL: alone it is cut');
+});
+
+test('the sentences the project page has no words for are the iPhone Today\'s, word for word', () => {
+  const swift = fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'TodayLogic.swift'), 'utf8');
+  assert.equal(Object.keys(page.BOARD_WHY_MORE).length, 3);
+  for (const [why, words] of Object.entries(page.BOARD_WHY_MORE)) assert.ok(swift.includes(`"${why}": ("${words}"`), why);
 });
 
 test('a stalled delivery has its own words, though the server has no code for it', () => {

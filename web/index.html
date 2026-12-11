@@ -2951,6 +2951,7 @@ body.filter-attn #orgview .onode:not([data-attn]) { opacity: .26; }
 .board-issuewhy { grid-column: 1 / -1; order: 4; min-width: 0; }
 .board-issuewhy > .pnotice { display: block; margin: 0; background: var(--k-surface); }   /* the cards' own ground, not the grey */
 .board-issuewhy .pnrow { display: block; margin-top: 0; }
+.board-issuewhy .pnwhy { overflow-wrap: anywhere; }
 .board-issuewhy .pnrow + .pnrow { margin-top: 10px; padding-top: 10px; }
 .biw-names { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .biw-go { font: inherit; font-size: .875rem; font-weight: 650; line-height: 1.5; color: var(--k-ink); background: none; border: 0;
@@ -22140,7 +22141,7 @@ window.kosmosMeasureScrollbarWidth();
   <button class="board-msgfilter-exit" type="button">View all agents</button>
   <!-- kosmos#10747: while the Issue filter is on, why each agent is listed (paintBoardIssueWhy). Inside this row, not a
        body child of its own, because the one-screen layout reserves a fixed number of those. -->
-  <div class="board-issuewhy" id="board-issue-why" role="group" aria-label="Why these agents need you" hidden></div>
+  <div class="board-issuewhy" id="board-issue-why" role="status" aria-live="polite" aria-label="Why these agents need you" hidden></div>
 </div>
 <!-- The residual honesty line: the tiles carry total/working/idle/attn;
      what stays here is what has no tile home -- unknowns, unknown memory
@@ -45768,11 +45769,11 @@ function boardWhyOf(a) {
   const said = typeof a.needsReason === 'string' && known(a.needsReason) ? a.needsReason : 'other';
   return said === 'other' && a.deliveryStall ? 'delivery_stall' : said;   // the engine has no Today code for a stalled delivery
 }
-/* The agent's own question, in its words: only one it reported itself, and never the engine's stand-in for a question
-   asked without words (ASKING_GENERIC), as pjNeedsNotice. */
+/* The agent's own question, whole: only one it reported itself, and never the engine's stand-in for a question asked
+   without words (ASKING_GENERIC), as pjNeedsNotice. */
 function boardWhySaid(a, why) {
   if ((why !== 'question' && why !== 'held') || a.stateReportedBy !== 'agent') return '';
-  const w = pjSaidWords(a.because);
+  const w = String(a.because == null ? '' : a.because).replace(/\s+/g, ' ').trim();
   return w === 'it is asking you something' ? '' : w;
 }
 function boardIssueWhyHtml(agents) {
@@ -45783,10 +45784,13 @@ function boardIssueWhyHtml(agents) {
     groups.get(key).who.push(a);
   }
   if (!groups.size) return '';
+  // As pjNeedsNotice (#8215): shown cut, or whole when two different questions would read the same once cut.
+  const cuts = [...groups.values()].map((g) => pjSaidWords(g.said).toLowerCase());
+  const shown = (said) => { const cut = pjSaidWords(said); return cuts.filter((c) => c === cut.toLowerCase()).length > 1 ? said : cut; };
   return '<div class="pnotice">' + [...groups.values()].map((g) => {
     const one = Object.prototype.hasOwnProperty.call(BOARD_WHY_MORE, g.why) ? BOARD_WHY_MORE[g.why] : PJ_NEEDS_WHY[g.why][0];
     const base = g.who.length > 1 && BOARD_WHY_MANY[g.why] ? BOARD_WHY_MANY[g.why] : one;
-    const words = g.said ? base.slice(0, -1) + ': \u201c' + g.said + '\u201d' : base;
+    const words = g.said ? base.slice(0, -1) + ': \u201c' + shown(g.said) + '\u201d' : base;
     return '<div class="pnrow"><div class="biw-names">' + g.who.map((a) => {
       const name = String(a.name || a.sessionName);
       return '<button class="biw-go" type="button" data-biw="' + esc(String(a.sessionName)) + '" aria-label="' + esc('Open ' + name) + '">' + esc(name) + '</button>';
