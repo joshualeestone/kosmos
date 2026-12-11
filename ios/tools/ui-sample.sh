@@ -115,6 +115,7 @@ classes="$classes AutomationUITests:1"
 classes="$classes HeldQuestionUITests:3"
 # kosmos#8632: FilesSortUITests, an agent's and a project's Files in the four orders, Newest first by default, the choice
 #   kept across a relaunch and per screen (2 checks; a chat is opened only for its info button, so this lazy-arm run only). Its own line, as above.
+#   In the 1/2 half (lazyfirst): about 4 to 5.5 minutes in three CI jobs, and on 12-11 2/2 ran 55 and 63 minutes of its 75, 1/2 44 and 53.
 classes="$classes FilesSortUITests:2"
 # kosmos#8959 slice D1b1: GlobalSkillsUITests, Settings' Global skills row opening the native list, Remove asking once,
 #   and a skill added (1 check; lazy arm only). Its own line, as above.
@@ -205,8 +206,8 @@ classes="$classes RoomSlowArrivalUITests:4"
 classes="$classes RoomQuickSendsUITests:4"
 # kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
 #   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
-#   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no CI list, so no run had
-#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half by the kosmos#10582
+#   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no CI list, so no run
+#   ran it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half by the kosmos#10582
 #   medians (about 41 minutes against 45). One short check: move it if a run shows 1/2 near its limit.
 classes="$classes AgentActionsUITests:1"
 skip=""
@@ -289,7 +290,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests FilesSortUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
