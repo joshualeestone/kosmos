@@ -8335,6 +8335,10 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
 .gif-preview-msg { margin: 6px 0 0; min-height: 1.2em; font-size: .8125rem; color: var(--k-ink-2); }   /* always rendered, so its words are announced */
+/* Design review of #10723: on a phone the three buttons are 44 tall, as the agent chat's Post is; on a short screen the
+   picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
+@media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
+@media (max-height: 700px) { .gif-preview-pic { max-height: 120px; } }
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
