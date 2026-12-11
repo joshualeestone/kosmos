@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: winsandbox-10803-s2
-diff_hash: ae6e3cedf76841dc92491f80a087023ea38f4b5e87ceac9aa00fd2654faa81eb
+diff_hash: b202e4b852323907c174dfd0589b2768eb1793eb1b88561ef3a31aeec69c0014
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T23:31:51Z
+timestamp: 2026-12-11T23:41:52Z
 iterations: 4
 converged: true
 ---
@@ -91,3 +91,7 @@ Converged: round 4 has no BLOCKER and its one WARNING is in the inert direction 
 - 19 perturbations, each red against the code at its stage.
 - This Mac's real home checked before and after every run: unchanged (after the one test-call slip, undone and
   reported, recorded in the plan).
+- After the PR opened, CI systemd-keepalive showed the gate refusing tools/test-linux-restart-async-live-6183.sh: its
+  board (own data folder) would have written the runner's real ~/.claude.json. Fixed in the test, which now gives its
+  board its own trust file and settings file under its temp root. Checked with the gate's own functions: with them,
+  both targets stay in the temp root; without them, both reach the home (control).
