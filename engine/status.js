@@ -2022,7 +2022,8 @@ function promptText(runner, ansi) {
   const carry = { dim: false };
   const shown = lines.slice(from, to).map((l, i) => visibleWithoutDim(l, i ? carry.dim : false, carry));
   const text = [shown[0].replace(runner === 'gemini' ? /^\s*\S\s?/ : /^\u203a\s?/, ''), ...shown.slice(1)].join(' ').replace(/\s+/g, ' ').trim();
-  const cut = runner === 'codex' && /\s\u2191\s*$/.test(raw[from]);
+  /* Codex says with an arrow that there is more above. Gemini says nothing, but never draws more than 10 rows. */
+  const cut = runner === 'codex' ? /\s\u2191\s*$/.test(raw[from]) : to - from >= 10;
   return { ok: true, text: text === PROMPT_GHOST[runner] ? '' : text, cut, rows: to - from };
 }
 /* An ANSI capture of one pane (the colours say which text is dim), with its own seam for tests. */

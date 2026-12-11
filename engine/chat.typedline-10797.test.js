@@ -40,12 +40,14 @@ async function on(runner, opts, fn) {
   let buffer = '';
   chat.setRunner((args) => {
     const ok = (out) => ({ ran: true, spawnFailed: false, status: 0, out: out || '', err: '' });
-    if (args[0] === 'display-message') return ok(COMMAND[runner] + '\t\t0\n');
+    if (args[0] === 'display-message') return ok((pane.shell ? 'zsh' : COMMAND[runner]) + '\t\t0\n');
+    if (args[0] === 'capture-pane' && pane.onLook) pane.onLook(args.includes('-e'));
     if (args[0] === 'capture-pane') return ok(args.includes('-e') ? screen() : screen().replace(/\x1b\[[0-9;]*m/g, ''));
     if (args[0] === 'set-buffer') buffer = args[args.length - 1];
     if (args[0] === 'paste-buffer') { pane.pastes = (pane.pastes || 0) + 1; if (pane.asking) pane.into = true; else pane.text += buffer; if (pane.pastes === pane.askAfter) pane.asking = true; if (pane.askAfterPaste) { pane.asking = true; pane.askAfterPaste = false; } }
     if (args[0] === 'send-keys' && args[args.length - 1] === 'Enter') {
       pane.enters += 1;
+      if (pane.askOnEnter) { pane.asking = true; pane.askOnEnter = false; if (!pane.deaf) { pane.sent.push(pane.text); pane.text = ''; } return ok(); }
       if (pane.asking) pane.answered = true; else if (pane.deaf > 0) pane.deaf -= 1; else if (pane.text) { pane.sent.push(pane.text); pane.text = ''; }
     }
     return ok();
@@ -56,7 +58,7 @@ async function on(runner, opts, fn) {
   chat.setUnsentRetryScheduler((ms, go) => retries.push(go));
   chat.setRosterSource(() => board.agents);
   const flush = async () => { for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(r)); };
-  try { await fn({ pane, roster: board.agents, retry: async () => { assert.ok(retries.length, 'no later try was set'); retries.shift()(); await flush(); } }); } finally { board.restore(); }
+  try { await fn({ pane, roster: board.agents, retries, retry: async () => { assert.ok(retries.length, 'no later try was set'); retries.shift()(); await flush(); } }); } finally { board.restore(); }
 }
 test.after(() => { chat.setRunner(null); chat.setUnsentRetryScheduler(null); chat.resetForTests(); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
@@ -104,6 +106,79 @@ for (const runner of ['codex', 'gemini', 'grok']) {
     pane.asking = false; pane.deaf = 99;
     const w = await chat.deliverAsync('al', NEXT, roster);
     assert.deepEqual([w.state, w.inputHeld, pane.text], [chat.DELIVERY.COULD_NOT, true, MSG], JSON.stringify(w));
+    // What waits behind it is let go as soon as ours is gone, whatever a person has begun to type there (round 1).
+    const { isReleased } = require('./limitqueue').sweepHooks({ chat, messages: {} });
+    const held = () => isReleased(roster[0], roster, [{ input: true }]);
+    assert.equal(held(), false, 'let go while the kept line still stands there');
+    pane.text = 'my own half written note';
+    assert.equal(held(), true);
+    pane.text = '';
+    assert.equal(held(), true);
+    pane.asking = true;
+    assert.equal(held(), false, 'let go into a question');
+  }));
+
+  test(`#10797 ${runner}: a question that opens on the Enter of the kept line gets nothing typed into it`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster }) => {
+    for (const deaf of [0, 1]) {
+      Object.assign(pane, { text: '', asking: false, askAfterPaste: true, deaf: 0 });
+      await chat.deliverAsync('al', MSG, roster);
+      Object.assign(pane, { asking: false, askOnEnter: true, deaf, pastes: 0 });
+      const v = await chat.deliverAsync('al', NEXT, roster);
+      assert.deepEqual([v.state, v.menuOpen, pane.pastes, pane.into], [chat.DELIVERY.COULD_NOT, true, 0, undefined], JSON.stringify(v));
+    }
+  }));
+
+  test(`#10797 ${runner}: the prompt is read again right before the Enter on a kept line`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster }) => {
+    const added = MSG + ' and something I added';
+    await chat.deliverAsync('al', MSG, roster);
+    Object.assign(pane, { asking: false, enters: 0 });
+    let looks = 0;
+    pane.onLook = (colours) => { if (colours) looks += 1; if (looks === 2) pane.text = added; };
+    const v = await chat.deliverAsync('al', NEXT, roster);
+    assert.deepEqual([v.state, pane.enters, pane.text], [chat.DELIVERY.COULD_NOT, 0, added], JSON.stringify(v));
+  }));
+
+  test(`#10797 ${runner}: the prompt is read again right before a second Enter`, () => on(runner, { deaf: 1 }, async ({ pane, roster }) => {
+    const added = MSG + ' and something I added';
+    let last = 0;   // 25 looks wait for the line to go, the 26th ends the wait, the 27th is the one before the Enter
+    pane.onLook = (colours) => { if (!colours || !pane.enters) return; last += 1; if (last === 27) pane.text = added; };
+    const w = await chat.deliverAsync('al', MSG, roster);
+    assert.ok(last >= 27, 'CONTROL: the last look was reached: ' + last);
+    assert.deepEqual([w.state, pane.enters, pane.sent], [chat.DELIVERY.UNCONFIRMED, 1, []], JSON.stringify(w));
+  }));
+
+  test(`#10797 ${runner}: a room post held back by a question stays untold`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster }) => {
+    const v = await chat.deliverAsync('al', MSG, roster);
+    assert.equal(v.untold, true, JSON.stringify(v));
+  }));
+
+  test(`#10797 ${runner}: a text the program draws as a pasted mark is not called sent`, () => on(runner, { deaf: 99 }, async ({ pane, roster, retries }) => {
+    pane.onLook = () => { if (pane.enters) pane.text = '[Pasted Content 1250 chars]'; };
+    const w = await chat.deliverAsync('al', MSG, roster);
+    assert.deepEqual([w.state, w.confirm, pane.enters], [chat.DELIVERY.PLACED, 'unread', 1], JSON.stringify(w));
+    assert.equal(retries.length, 0, 'a later try was set for a line nobody saw stay');
+  }));
+
+  test(`#10797 ${runner}: no Enter on a kept line for a paused agent, nor into a window that is a shell by then`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster }) => {
+    await chat.deliverAsync('al', MSG, roster);
+    Object.assign(pane, { asking: false, enters: 0 });
+    let looks = 0;
+    pane.onLook = (colours) => { if (colours && (looks += 1) === 1) pane.shell = true; };
+    await chat.deliverAsync('al', NEXT, roster);
+    assert.deepEqual([pane.enters, pane.text], [0, MSG], 'pressed into a shell');
+    Object.assign(pane, { shell: false, onLook: null });
+    roster[0].swarm = { active: false, pausedBecause: 'paused for the night' };
+    const v = await chat.deliverAsync('al', '/compact', roster);   // a bare command passes the pause, the kept line does not
+    assert.deepEqual([v.inputHeld, pane.enters, pane.text], [true, 0, MSG], JSON.stringify(v));
+  }));
+
+  test(`#10797 ${runner}: a kept line the person shortened is not sent`, () => on(runner, { deaf: 99 }, async ({ pane, roster }) => {
+    const long = '[from bob] ' + Array.from({ length: 70 }, (_, i) => 'word' + i).join(' ');   // under 10 rows, so all of it shows
+    await chat.deliverAsync('al', long, roster);
+    assert.equal(pane.text, long, 'CONTROL: all of it stands there');
+    Object.assign(pane, { deaf: 0, enters: 0, text: long.slice(60) });
+    const v = await chat.deliverAsync('al', NEXT, roster);
+    assert.ok(!pane.sent.includes(long.slice(60)), JSON.stringify([v.state, pane.sent]));
   }));
 
   test(`#10797 ${runner}: a person's own words in the prompt are never sent for a kept line`, () => on(runner, { askAfterPaste: true }, async ({ pane, retry, roster }) => {
