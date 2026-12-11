@@ -2539,7 +2539,7 @@ async function answerCodexHooks(sessionName, choice, roster, seen) {
   CODEX_HOOK_BUSY.add(lockKey);
   try { return await answerCodexHooksOnce(sessionName, choice, roster, keys, no, allowed.card, seen); } finally { CODEX_HOOK_BUSY.delete(lockKey); }
 }
-/* #4607 (review round 5): the ONLY screen steps this answer takes, each one measured on 0.149.1. `[screen, key, next]`:
+/* #4607 (review round 5): the ONLY screen steps this answer takes, each one measured on 0.149.1 and 0.169.0 (kosmos#10790). `[screen, key, next]`:
    `key` is pressed on `screen` and the next read must be `next` ('gone' = no hook screen and not blank). Any other
    step stops, so no key is ever pressed on a screen reached by a step nobody measured (a Trust that landed on a new
    menu pressed "2" there before). 'digit' is the number beside the chosen option on that menu, read then.
@@ -3532,7 +3532,8 @@ function quotaHeldVerdict(sessionName, roster, opts = {}) {
    safeguards menu; heldBy 'menu' covers all three) is HELD, never typed and never closing the menu (that
    would dismiss a question the person may not have seen). The #4588 hold shape, so every automatic sender already
    keeps it: a room keeps the post for the member's next idle flush once the question is answered and the turn ends,
-   or else for its next typed arrival. */
+   or else for its next typed arrival. kosmos#10790: a Codex agent on one of its hook screens too; no turn end follows
+   that one, so the room tells its post from the minute's look (roomhold.noWakeAfterMenu). */
 function menuHeldVerdict(sessionName, roster) {
   const card = Array.isArray(roster) ? resolveCard(roster, sessionName) : null;
   if (!card || card.isNamedOurs !== true || addressable(sessionName, roster).ok !== true) return null;
@@ -3653,7 +3654,7 @@ function limitQueueReleased(card, roster) {
   if (limitReleased(card)) return true;
   try { return !!card && limitHeldVerdict(card.sessionName, roster) === null; } catch { return false; }
 }
-/* #5743/#5754: true while this agent's screen waits for an answer (question menu, permission prompt, safeguards menu), for a sweep that decides BEFORE it types
+/* #5743/#5754: true while this agent's screen waits for an answer (question menu, permission prompt, safeguards menu, Codex's hook screens), for a sweep that decides BEFORE it types
    anything (the recommender holds a whole convening on it, as it does on the quota). */
 function menuHeld(sessionName, roster) {
   try { return menuHeldVerdict(sessionName, roster) !== null; } catch { return false; }

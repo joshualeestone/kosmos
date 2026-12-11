@@ -228,6 +228,12 @@ function pausedFileFor(name) { return path.join(dir(), store.safeKey(String(name
 function pausedByLimit(card) {
   return Boolean(card && card.isNamedOurs === true && card.swarm && card.swarm.active === false && card.swarm.pausedBecause === 'limit');
 }
+/* kosmos#10790: the same note for a post held by a question on the screen of an agent that is not Claude. Claude's menus
+   stand inside a turn, so a turn end follows the answer; Codex's hook question stands at startup, before any turn, and
+   closing it wakes nobody. flushReleased's paused path then tells it once no menu is up. */
+function noWakeAfterMenu(sent, card) {
+  return Boolean(sent && sent.held === true && sent.heldBy === 'menu' && card && String(card.runner || 'claude') !== 'claude');
+}
 function notePaused(name, projectId, id) {
   if (!name || !projectId || !id) return false;
   try {
@@ -697,11 +703,13 @@ async function flushOnIdle(name, { deliver, roster, shownOf, DELIVERY, env, stal
     let state;
     let capped = false;
     let limitUntil = null;
+    let refused = null;
     try {
       // kosmos#7406: telling a member the posts kept for it is a burst source (a turn end, a digest, the retry): it asks
       // for the per-account cap. These are other agents' posts; a person's post is never held, so never here.
       const sent = await deliver(name, clauseFor(projectId, shown, ids, { digest: due }), roster, undefined, undefined, { workCap: true });
       state = sent && sent.state;
+      refused = sent;
       capped = !!(sent && sent.held === true && sent.heldBy === 'cap');
       if (sent && sent.held === true && sent.heldBy === 'limit') limitUntil = sent.limitReset;
     } catch { state = DELIVERY.COULD_NOT; }
@@ -714,7 +722,7 @@ async function flushOnIdle(name, { deliver, roster, shownOf, DELIVERY, env, stal
       /* kosmos#9735: a flush (a turn end, a digest, another hold's retry) that took a limit-paused swarm's posts and
          was refused notes them again, since pausedProjects may have dropped their note while they were taken out. */
       let paused = false;
-      try { paused = pausedByLimit(require('./chat').resolveCard(roster, name)); } catch { paused = false; }
+      try { const c = require('./chat').resolveCard(roster, name); paused = pausedByLimit(c) || noWakeAfterMenu(refused, c); } catch { paused = false; }   // kosmos#10790
       if (paused) for (const x of ids) notePaused(name, projectId, x);
     }
     else if (due) noteDigest(name, projectId, now);   // #7246: a digest was typed (or held for typing): the next waits an hour
@@ -802,7 +810,8 @@ async function flushReleased(roster, { isAgy, isLimitable, readReport, now, deca
           if (done.length) continue;
         }
       }
-      /* kosmos#9735: posts kept while this member's swarm was paused at its daily token limit are told once the card
+      /* kosmos#9735 (and kosmos#10790: posts held by a question on a screen that no turn end follows): posts kept while
+         this member's swarm was paused at its daily token limit are told once the card
          no longer reads switched off, the member is not in a fresh working turn, it can be typed into, no usage limit,
          sign-out, menu, shared Google quota or working-at-once cap holds it, and a Claude member's input box reads
          empty. A minute in which every line was refused is not tried again for CAP_RETRY_MS (#4797, as the cap path
@@ -919,4 +928,4 @@ function carriedLine(name, projectId, ids, after, state) {
     : `room-hold: ${name} could not yet be told of ${ids.length} held post(s) in ${projectId} on an arrival there (delivery=${state || 'none'})\n`;
 }
 
-module.exports = { QUIET, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, pausedBackingOff, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };
+module.exports = { QUIET, noWakeAfterMenu, capKept, NOTICE_MODES, BIG_ROOM, DIGEST_MS, DIGEST_RETRY_MS, noticeMode, digestDue, noteDigest, flushDigests, withoutStale, HELD, KEEP, SHOWN, dir, fileFor, off, shouldHold, hold, heldIn, heldProjects, take, restore, forget, forgetProject, dropShown, noteTold, toldIn, TOLD_KEEP_MS, TOLD_MAX, clauseFor, flushOnIdle, addressedId, plainId, flushReleased, noteInput, noteCap, capProjects, forgetCap, agyCard, pausedByLimit, notePaused, pausedProjects, forgetPaused, pausedBackingOff, toldLine, cappedId, isAddressed, isCapped, noteLimit, limitKept, carriedLine };

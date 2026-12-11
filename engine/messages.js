@@ -4389,6 +4389,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
           // kosmos#7406: told once the per-account cap frees. Review 4: the older held posts restored above are noted too, so
           // a retry that read the file while they were taken out cannot have dropped their notes for good.
           if (sent.heldBy === 'cap' && !roomhold.agyCard(name, roster)) for (const x of [id, ...heldIds]) roomhold.noteCap(name, projectId, x);
+          // kosmos#10790: a question no turn end follows; the older held posts put back above wait on it too.
+          if (roomhold.noWakeAfterMenu(sent, chat.resolveCard(roster, name))) for (const x of [id, ...heldIds]) roomhold.notePaused(name, projectId, x);
           reached += 1;
         } else outcomes[name] = chat.DELIVERY.COULD_NOT;
         logCarried('held');   // #4926 N7: put back, so not told
