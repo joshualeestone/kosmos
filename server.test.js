@@ -729,8 +729,6 @@ const UNREAD_ON_PURPOSE = {
     + 'hint); the page reads the same fact from its own kosmos-cloud-machine meta tag (onCloudMachine)',
   cardTone: '#7004: the tone of that word in the iPhone app\'s Agents list (cardlabel toneOf); the page colours its '
     + 'cards its own way',
-  needsReason: '#7030: why the iPhone app\'s Today shows the agent (cardlabel reasonOf); the page words its own '
-    + 'needs-you rows from projects.needsYouReason through PJ_NEEDS_WHY',
   stateProjectName: '#7030: the name of the project stateProject names, ready-made for the iPhone app; the page '
     + 'looks names up in its own projects list',
   isAgentPane: 'a classification the board uses to decide what IS an agent; it '
