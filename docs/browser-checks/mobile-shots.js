@@ -3474,6 +3474,16 @@ const SCREENS = [
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
   } },
+  /* #10833: "Describe it yourself" opens on one short box for the job, not the whole standard text. */
+  { name: 'create-own-job-10833', owner: 'Scorpion', go: async (page) => {
+    await page.click('#new-agent', { timeout: 5000 });
+    await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
+    await page.click('#pick-own', { timeout: 5000 });
+    await page.click('#role-next', { timeout: 5000 });
+    await page.waitForSelector('#create-job', { state: 'visible', timeout: 5000 });
+    // The box sits below the model menus, past the fold at both sizes: bring it, its hint and its link into the shot.
+    await page.evaluate(() => document.getElementById('create-job-field').scrollIntoView({ block: 'center' }));
+  } },
   /* #4470: Create an agent in the new look, for the side by side with 'create-single'. */
   { name: 'nl-create-single', owner: 'Mona Lisa', go: async (page) => {
     await newLook(page);
