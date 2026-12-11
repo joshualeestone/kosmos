@@ -1,7 +1,18 @@
-# Challenge loop proof: duedate-10766
+---
+pre_challenge: true
+method: challenge-loop
+branch: duedate-10766
 diff_hash: e5eacf44bcb7f5efd6cd6b6668a47ea6ca0ef54401eb332742633810d151fb35
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-11T10:14:25Z
+iterations: 3
+converged: true
+---
+
+# Challenge loop proof: duedate-10766
 diff_base: 16295a7906438d5289d6b4ae36da4c1805996b1f
-reviewed_head: 8eaec34194ee26fba285eb1a42e29d2ffe97ce8f
+reviewed_head: 712b6a41cfdf9cc9d4953b1a2d60a1bfafc6e9a0
 
 Three blind rounds (Sonnet 5.5, Opus 5.5, Sonnet 5.5), each a fresh agent reading the whole branch. No round found a blocker.
 
