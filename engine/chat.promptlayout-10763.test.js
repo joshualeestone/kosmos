@@ -96,6 +96,7 @@ test('#10763 refused when it cannot be sure (each against the real screen, which
     'a checkbox': MENU.replace('1. Red', '1. [ ] Red'),
     'rows left out': MENU.replace('    4. Type something else\n', '    4. Type something else\n    ↓ 3 more lines\n'),
     'a row this layout does not draw': MENU.replace('       A blue shop sign\n', 'A blue shop sign\n'),
+    'two choices that read the same': MENU.replace('2. Blue', '2. Red'),
     'not the live screen': MENU + '\n⏺ Blue\n\nlater output\nmore output\nand more',
   };
   for (const [why, s] of Object.entries(cases)) {
@@ -109,6 +110,22 @@ test('#10763 a digit inside the question or a description is never taken for a c
   const s = MENU.replace('       A red shop sign\n', '       A red shop sign\n       2. not a choice, a line of the description\n')
     .replace('  Which colour would you like for the shop sign?', '  │ Which colour would you like?\n  │ 1. think of the street');
   assert.deepEqual(labels(status.claudeQuestionMenu(s)), ['1 Red', '2 Blue', '3 Green']);
+  // Real screens: a question holding a numbered list with line breaks, and one that starts with a number.
+  const list = status.claudeQuestionMenu(screen('question-menu-numbered-list-2.1.345'));
+  assert.equal(list.question, 'Pick a sign: 1. Foo sign for the door 2. Bar sign for the wall');
+  assert.deepEqual(labels(list), ['1 Red', '2 Blue']);
+  const one = status.claudeQuestionMenu(screen('question-menu-starts-with-number-2.1.345'));
+  assert.deepEqual([one.question, labels(one)], ['1. Which colour?', ['1 Red', '2 Blue']]);
+  // The same list without its frame is not a screen Claude Code draws: no buttons.
+  assert.equal(status.claudeQuestionMenu(screen('question-menu-numbered-list-2.1.345').replace(/^ {2}│/gm, '  ')), null);
+});
+
+test('#10763 an older form further up never hides the permission prompt that is up now', () => {
+  const cut = screen('permission-prompt-bash-2.1.345').split('\n');
+  const top = cut.findIndex((l) => /^─{8,}$/.test(l));
+  const s = '─'.repeat(80) + '\n  Ask · Sign colour\n\n  Which colour?\n⏺ Ran things\n' + cut.slice(top + 1).join('\n');
+  assert.equal(status.claudeQuestionMenuUp(s), false);
+  assert.equal(status.claudePermissionPromptKind(s), 'wording');
 });
 
 const FORMS = ['question-menu-multiselect-2.1.345', 'question-menu-multiselect-submit-highlighted-2.1.345', 'question-menu-multiquestion-2.1.345',
@@ -170,8 +187,10 @@ test('#10763 the plan approval and the model picker: no buttons, and nothing typ
 
 test('#10763 words about "esc to cancel" in an agent\'s reply are not a prompt', () => {
   const s = '⏺ Do you want to proceed?\n  1. Yes\n  2. No\n  press ↑/↓ to navigate · esc to cancel\n\n' + IDLE;
-  assert.equal(status.claudePermissionPromptKind(s), null);
-  assert.equal(status.claudeQuestionMenuUp(s), false);
+  for (const t of [s, s.replace('\n\n' + IDLE, '')]) {   // and as the last line on the screen
+    assert.equal(status.claudePermissionPromptKind(t), null);
+    assert.equal(status.claudeQuestionMenuUp(t), false);
+  }
   assert.equal(status.claudePermissionPromptKind('❯ my last message\n\n⏺ Usage limit reached · continuing automatically at 3am · esc to cancel'), null);
 });
 

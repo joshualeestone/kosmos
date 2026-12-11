@@ -3127,24 +3127,30 @@ const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
    is typed into that answer, so that screen is never read as answerable. */
 const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to select · esc to cancel\s*$/;
 const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
-const CLAUDE_ASK_HEADER = /^\s*Ask(?: ·)?\s+\S/;
+const CLAUDE_ASK_HEADER = /^\s*Ask(?: · | {2,})\S/;
 const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
 const CLAUDE_ASK_FREE = 'Type something else';
 const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
 /* kosmos#10763: the row of that form's header, for a footer at row `foot`: the first non-blank row under the nearest
    full-width rule above it (or at the top of the text: the region chat.questionIn returns starts at the header). -1
-   when that row is not a header, such as a form whose top has scrolled out of the capture. */
+   when that row is not a header, such as a form whose top has scrolled out of the capture. A transcript row (a reply, a
+   result, the status line) ends the walk: the rule above it belongs to something older (chat.permissionBox does the same). */
 function claudeAskHeaderAt(lines, foot, re) {
   let first = -1;
   for (let i = foot - 1; i >= 0; i -= 1) {
     if (CLAUDE_FULL_RULE.test(lines[i])) break;
+    if (/^\s*[⏺⎿✻]/.test(lines[i])) return -1;
     if (lines[i].trim()) first = i;
   }
   return first >= 0 && re.test(lines[first]) ? first : -1;
 }
 /* kosmos#10763: claudeQuestionMenu for that layout, for the footer at row `foot`. Every row from the header to the footer
    must be one this layout draws, else null: one question only, 2 to 9 numbered rows counting 1, 2, 3, exactly one
-   highlighted and that one an answer, the free row last and once, no checkbox, nothing cut ("↑ 4 more lines"). */
+   highlighted and that one an answer, the free row last and once, no checkbox, nothing cut ("↑ 4 more lines"). A question
+   of more than one row is drawn behind "│" (measured with line breaks and a numbered list in it), so a numbered row of the
+   question is never mistaken for choice 1; more than one row without it is not this layout. A long label's next row
+   looks like a description, so `label` is its first row, as with the older layout; two labels that read the same are
+   refused, since a person could not tell them apart. */
 function claudeAskMenu(lines, foot) {
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
   if (at < 0) return null;
@@ -3162,14 +3168,16 @@ function claudeAskMenu(lines, foot) {
       opts.push({ n: Number(m[2]), label: m[3] });
       if (m[1] === '❯') { if (selected !== null) return null; selected = opts.length; }
     } else if (!opts.length) {
-      asked.push(l.replace(/^\s*│/, '').trim());
-    } else if (!/^ {7,}\S/.test(l)) return null;   // under an option only its description, or the rest of a long label
+      asked.push(l);
+    } else if (!/^ {7,}\S/.test(l)) return null;   // under a choice: its description, or a long label's next row
   }
   if (opts.length < 2 || opts.length > 9 || opts.some((o, k) => o.n !== k + 1)) return null;
   const options = opts.filter((o) => o.label !== CLAUDE_ASK_FREE);
   if (options.length !== opts.length - 1 || opts[opts.length - 1].label !== CLAUDE_ASK_FREE) return null;
   if (selected === null || selected === opts.length) return null;
-  const question = asked.filter(Boolean).join(' ');
+  if (new Set(options.map((o) => o.label)).size !== options.length) return null;
+  if (asked.length > 1 && !asked.every((l) => /^\s*│/.test(l))) return null;
+  const question = asked.map((l) => l.replace(/^\s*│/, '').trim()).filter(Boolean).join(' ');
   return question ? { at, question, options, count: opts.length } : null;
 }
 /* kosmos#10763: the same one-question form when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")

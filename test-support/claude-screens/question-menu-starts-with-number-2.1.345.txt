@@ -1,0 +1,13 @@
+  AskUserQuestion tool now for one question with exactly the text: 1. Which
+  colour? choices Red and Blue, both with an empty description. Do nothing
+  else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  1. Which colour?
+  ❯ 1. Red
+    2. Blue
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
