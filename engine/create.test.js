@@ -3205,6 +3205,8 @@ test('kosmos#10833: the web form\'s ownWithJob writes the same text as the engin
   // A menu role never sends a job, whatever the hidden box holds.
   assert.deepEqual(ownWords({ ...base, picked: 'writer', short: false, dirty: false, instr: tpl, job: 'stale' }), {});
   assert.deepEqual(ownWords({ ...base, picked: 'writer', short: false, dirty: true, instr: 'mine', job: 'stale' }), { instructions: 'mine' });
+  // The Create button feeds ownWords from the right places: the short-box state, both boxes, and the template.
+  assert.match(page, /Object\.assign\(b, ownWords\(\{ picked: PICKED, short: ownShort\(\), dirty: INSTR_DIRTY, template: instrTemplate\(\),\s*instr: document\.getElementById\('create-instr'\)\.value, job: document\.getElementById\('create-job'\)\.value \}\)\);/, 'the Create button no longer passes ownWords its inputs as built');
   // Untouched, or unchanged from the template: nothing, so the engine writes the template itself.
   assert.deepEqual(ownWords({ ...base, short: false, dirty: true, instr: tpl, job: '' }), {});
   assert.match(page, /id="create-job-full">See the full instructions</, 'the link to the full instructions is gone');
