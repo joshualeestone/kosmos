@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: replyoptions-10699
-diff_hash: 3c3a1c3e1caadda7b540c0a56b11b9478c359127bc0b5d2c3fb623842840047a
+diff_hash: a88cc9d1ff272379bc5c593946e1463c53f40710ba38226118826939698f4d5e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T03:06:52Z
+timestamp: 2026-12-11T15:02:09Z
 iterations: 8
 converged: false
 ---
@@ -74,3 +74,9 @@ Note on validation: one full run, on the final code 4f652445f7 (Splinter 19:54: 
 - One shared check (replyOptionsProblem) at the route, after masking, in appendLocked and in the outbox drain.
 - Answers escaped on the page (esc, CSS.escape); masked wherever the words are.
 - Mac and Windows commands match: flag forms, cap, refusals, older-board fallback via optionsKept.
+
+### Rebase onto main, 2026-12-11T15:02:09Z
+- Conflicts: mobile-shots.js (both screens kept); web/index.html sendTalk, four times, against kosmos#10648's GIF send (attachment, notSentTail, the unsure GIF line, files = !attachment && pendingIds.length > 0). Both kept: the answer arm of notSentWhere is unchanged, the other arm takes main's files argument, the GIF lines stay on every call site.
+- Windows red (the two checks): cli.reply-options-10699.test.js skips every test on Windows (it runs the bash CLI by its shebang), so it is listed in ALL_SKIP_OK like its siblings; the Windows CLI's --option has its own test.
+- A blind round (Sonnet) on the hand resolution: no blocker, no should-fix; its nit taken (pin both GIF lines in the test).
+- Changed tests pass (one regex widened for main's && !attachment form); iPhone logic 3154/3154; render-composer-giphy-10648.js run and passed on this branch (surface trailer); both gates clean. Hash restamped.
