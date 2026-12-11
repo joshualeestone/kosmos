@@ -117,11 +117,15 @@ test('#9738: a module carries its own look onto its tile; a malformed or missing
   for (const bad of [{ icon: 'book' }, { icon: 'Book!', colour: 'purple' }, { icon: 'book', colour: 7 }, ['book', 'purple'], 'book', null]) {
     hold([mod({ look: bad })]);
     const t = tile();
-    assert.ok(t, 'a malformed look never drops the module: ' + JSON.stringify(bad));
+    assert.ok(t, 'a malformed look (no marker in it) never drops the module: ' + JSON.stringify(bad));
     assert.equal('look' in t, false, 'a malformed look gives the tile none: ' + JSON.stringify(bad));
   }
   hold([mod({})]);
   assert.equal('look' in tile(), false, 'CONTROL: a module with no look has none, as before');
+  // a look holding a template or comment marker falls under the catalogue's whole-entry marker rule: the module is left
+  // out, as it is for a marker anywhere else in its entry (the safe direction; review 1)
+  hold([mod({ look: { icon: '{{x}}', colour: 'red' } })]);
+  assert.equal(tile(), undefined, 'a marker in the look leaves the module out, like a marker anywhere in it');
 });
 
 test('#10432: a module whose key is a team\'s is left out, so a key always means one thing', () => {

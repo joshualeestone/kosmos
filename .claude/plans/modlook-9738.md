@@ -13,8 +13,9 @@ Rejected: one shared look for all modules (Josh 12-03: items should not look the
 ## Change (this repo)
 - engine/teamseed.js: `lookOf(l)` is the one check for a look (both names shaped like names; only icon and colour
   copied); `lookFor` uses it for a heading; `moduleAsTeam` keeps the module's `look` when present; `list()` adds
-  `look` to a module's tile only when `lookOf` accepts it. Malformed or missing: no look, the plain square, never a
-  dropped module.
+  `look` to a module's tile only when `lookOf` accepts it (checked once, in `moduleAsTeam`). Malformed or missing: no
+  look, the plain square. One exception, by design: a template or comment marker in the look falls under the
+  catalogue's whole-entry marker rule, which leaves the module out as it does for a marker anywhere in its entry.
 - No web/ change: `marketTile` already draws `t.look`.
 
 ## Compatibility
@@ -28,3 +29,9 @@ shapes give none and never drop the module, CONTROL no look). Mutant: removing t
 
 ## Weakest premise
 That a module sharing an icon with a team heading does not confuse on the page. Design shot after the catalogue PR.
+
+## Review round 1 (Opus)
+No BLOCKER or MAJOR. Page safety clean (marketIcon draws only names on its own lists; an unknown name is the plain
+square). MINOR: a marker in the look leaves the module out (whole-entry rule): kept as the safe direction, wording and
+test corrected. NITs: the look is checked once in moduleAsTeam, so no unchecked look rides on the module object; the
+array guard that could never fire is gone.
