@@ -1,0 +1,18 @@
+❯ [message from your operator · to answer, run: kosmos reply] Use your
+  AskUserQuestion tool now for one question with multiSelect true: which breads
+  to show, choices Rye, Wheat, Spelt. Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Breads
+
+  Which breads would you like to show?
+  ❯ 1. [ ] Rye
+           Show rye bread
+    2. [ ] Wheat
+           Show wheat bread
+    3. [ ] Spelt
+           Show spelt bread
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel
