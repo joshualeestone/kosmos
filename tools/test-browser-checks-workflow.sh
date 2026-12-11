@@ -172,6 +172,7 @@ if command -v ruby >/dev/null 2>&1; then
     # The seed: on main (push and a schedule), the same script, and the save with the key it restored by.
     sd = YAML.load_file(ARGV[3]); son = sd["on"] || sd[true] || {}
     abort "the apt-keep seed must run on pushes to main and on a schedule (#10732)" unless Array((son["push"] || {})["branches"]).include?("main") && son.key?("schedule")
+    abort "the apt-keep seed must rebuild when what its key hashes changes on main (#10732)" unless %w[tools/provision-pw.sh tools/ci-ubuntu-sources.sh tools/ci-browser-deps.sh].all? { |x| Array((son["push"] || {})["paths"]).include?(x) }
     abort "the apt-keep seed must not run on pull requests (#10732: their saves are visible to them alone)" if son.key?("pull_request") || son.key?("pull_request_target")
     ss = (sd["jobs"] || {}).values.flat_map { |jb| jb["steps"] || [] }
     sgi = ss.index { |st| st["run"].to_s.strip == "bash tools/ci-browser-deps.sh" }
@@ -182,7 +183,7 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the browser checks must restore by the prefix the apt-keep seed saves under (#10732), got #{pfx.call(gs).inspect} and #{pfx.call(ss).inspect}" unless pfx.call(gs) && pfx.call(gs) == pfx.call(ss) && ss.any? { |st| st["run"].to_s.include?("key=" + pfx.call(ss)) }
     abort "the apt-keep seed must only look its key up, so each new set starts empty (#10732)" unless ss.any? { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["lookup-only"] == true && !st["with"].key?("restore-keys") }
     abort "the apt-keep seed must save with the key its name step made (#10732)" unless ss[ssi]["with"]["key"].to_s.gsub(/\s+/, "") == "${{steps.name.outputs.key}}"
-    abort "the apt-keep seed must check the kept set holds packages before saving it (#10732)" unless (kci = ss.index { |st| st["run"].to_s.include?(".deb") }) && sgi < kci && kci < ssi
+    abort "the apt-keep seed must check the kept set holds packages before saving it (#10732)" unless (kci = ss.index { |st| st["run"].to_s.include?(%q{[ "$n" -gt 0 ] || }) }) && sgi < kci && kci < ssi
     abort "the browser checks must run when the install script changes (#10732)" unless Array(((d["on"] || d[true] || {})["pull_request"] || {})["paths"]).include?("tools/ci-browser-deps.sh")
     # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
     abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
