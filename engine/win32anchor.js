@@ -232,6 +232,13 @@ const BOOT_JS = [
   "  if (!full(v)) stop('this agent\\'s ' + k + ' is not a full path (' + v + ')');",
   "  process.env[k] = v;",
   '}',
+  '/* kosmos#10803: a sandboxed board on its own port names that port beside the shim too, because a task carries no',
+  '   environment and the agent\'s hooks would otherwise report to the board on the default port, which refuses them. */',
+  "if (roots && roots.KOSMOS_PORT !== undefined) {",
+  "  const p = String(roots.KOSMOS_PORT);",
+  "  if (!/^[0-9]{1,5}$/.test(p) || Number(p) < 1 || Number(p) > 65535) stop('the board port named beside ' + __dirname + ' is not a port (' + p + ')');",
+  "  process.env.KOSMOS_PORT = p;",
+  '}',
   "const onLine = typeof args[7] === 'string' && args[7] !== '' && args[7] !== '-' ? args[7] : '';",
   "if (onLine) {",
   "  if (!full(onLine)) stop('this agent\\'s data folder is not a full path (' + onLine + ')');",
@@ -261,12 +268,29 @@ const BOOT_JS = [
  * sandbox's file cannot be written. On the product's path a failed removal is only a failure when the file is still
  * there afterwards (review 6: a shim reading it at logon must not fail a real install's create).
  */
+/**
+ * kosmos#10803: the port a board serves when it is not the default one, as a string of digits, else ''. Read as
+ * server.js and create.boardPort read it (PORT, else 16180). Absent means the default, as for the Mac's plist (#577):
+ * stamping 16180 would only make every file look changed.
+ */
+const DEFAULT_BOARD_PORT = 16180;
+function ownBoardPort(env) {
+  const raw = env && env.PORT;
+  if (raw === undefined || raw === null || raw === '') return '';
+  const p = String(raw).trim();
+  if (!/^[0-9]{1,5}$/.test(p)) return '';
+  const n = Number(p);
+  return n >= 1 && n <= 65535 && n !== DEFAULT_BOARD_PORT ? String(n) : '';
+}
+
 function writeRootsAt(dir, env) {
   const pre = worlds.preWorldEnv(env || {});
   const rootsAt = path.join(dir, ROOTS_NAME);
   if (pre.AGENT_WORKFORCE_DATA) {
     const own = {};
     for (const k of ROOTS_KEYS) if (typeof pre[k] === 'string' && pre[k]) own[k] = pre[k];
+    const port = ownBoardPort(env);   // kosmos#10803: the agents' hooks must reach THIS board
+    if (port) own.KOSMOS_PORT = port;
     win32swap.writeFileAtomic(rootsAt, JSON.stringify(own));
     return;
   }
@@ -311,7 +335,10 @@ function refreshSandboxRoots(opts) {
     const engine = o.engineDir || __dirname;
     let pointed = null;
     try { pointed = String(fs.readFileSync(path.join(dir, POINTER_NAME), 'utf8')).trim() || null; } catch { pointed = null; }
-    if (!shim.includes(ROOTS_NAME) && !bundleIsInUpdateWork(path.resolve(String(engine), '..', '..')) && !wouldDowngradePointer(pointed, engine)) {
+    /* kosmos#10803: a shim that reads the folders but not the port (built before the port rode) is replaced too, when
+       there is a port to read; otherwise its agents keep reporting to the default port until the next create. */
+    const shimIsOld = !shim.includes(ROOTS_NAME) || (ownBoardPort(env) !== '' && !shim.includes('KOSMOS_PORT'));
+    if (shimIsOld && !bundleIsInUpdateWork(path.resolve(String(engine), '..', '..')) && !wouldDowngradePointer(pointed, engine)) {
       win32swap.writeFileAtomic(bootAt, BOOT_JS);
     }
     return { done: 'wrote' };
@@ -499,7 +526,7 @@ function readPointer(platform, home, env) {
 }
 
 module.exports = {
-  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH, refreshSandboxRoots /* kosmos#9764 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
+  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH, refreshSandboxRoots /* kosmos#9764 */, ownBoardPort /* kosmos#10803 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
   RETIRED_SWEEP_MIN_AGE_MS, UPDATE_JOURNAL_NAME, UPDATE_HELD_NAME, UPDATE_STATUS_NAME, UPDATE_WORK_DIRNAME, bundleIsInUpdateWork,
   anchorDir, ensureAnchored, readPointer, interpreterSizeDiffers,
 };
