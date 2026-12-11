@@ -3115,8 +3115,9 @@ function safeguardsMenuAt(text) {
    Returns { at, question, options: [{ n, label }], count } or null. `at` is the header (or question) line; `options`
    are the answers (not "Type something." / "Chat about this"); `count` is every numbered entry. Refused (null), so
    nothing is answered by key on a guess: no footer within the last three non-blank lines, more than one question tab
-   (its multi-question form), a checkbox menu (multiSelect), numbering that is not 1..count in order, no highlighted
-   option, a control character in a label, or no question line. */
+   (its multi-question form, in this older layout; the newer one's is read step by step, kosmos#10769), a checkbox menu
+   (multiSelect), numbering that is not 1..count in order, no highlighted option, a control character in a label, or no
+   question line. */
 const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
 /* kosmos#10763: the layout Claude Code draws since 2.1.341 or a little earlier (captured on 2.1.341 and 2.1.345,
    test-support/claude-screens/*-2.1.345.txt): under a full-width rule a header "Ask · <header>" (a form with several
@@ -3266,9 +3267,14 @@ function claudeAskManyStep(lines, at, foot) {
   // Review 1: one answer row per tab, and every tab ticked, so a Submit tab with a question unanswered is not offered.
   const questionTabs = header.replace(/^Ask\s+/, '').replace(/\s+Submit$/, '').split(/\s*✔\s*/).filter(Boolean);
   if (ticked !== rows.length || questionTabs.length !== rows.length) return null;
-  return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: opts, count: 2, many: true, answered: ticked };
+  /* Review 2: and each answer row names its tab, in order, so a "✔" an agent wrote into a tab's name cannot stand in for
+     an answered tab. */
+  if (rows.some((r, k) => r.slice(0, r.indexOf(': ')) !== questionTabs[k])) return null;
+  /* Review 2: "Cancel" throws every answer away, so it is not offered from a page; it stays a choice at the computer.
+     `count` is still 2: a press of 2 names no offered option and is refused before any key. */
+  return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: [opts[0]], count: 2, many: true, answered: ticked };
 }
-/* kosmos#10763: the same one-question form (or one step of several, kosmos#10769) when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
+/* kosmos#10763: the same one-question form (a step of several too, kosmos#10769) when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
    or the top of the form ("↑ 11 more lines"), just above its footer. Returns about how many rows are missing (a left-out
    choice is counted as ASK_CHOICE_ROWS, and then `guess` is true), or null for anything else: engine/permgrow.js makes the
    window taller by it. */
@@ -3370,7 +3376,7 @@ function claudeQuestionMenu(text) {
 }
 
 /* #5743: is ANY form of Claude Code's question menu on screen (single-select, multi-select, multi-question)? Wider than
-   claudeQuestionMenu, which answers only the single-select form by key: this one decides whether a message may be
+   claudeQuestionMenu, which answers only the single-select form by key (a step of several too, kosmos#10769): this one decides whether a message may be
    typed at all, and every form takes a pasted line's Enter as a choice. The menu's footer within the last three
    non-blank lines, and its own free-answer entry ("Type something" / "Chat about this") among the rows above it, which
    is what tells it from a permission prompt drawn with the same footer. */
