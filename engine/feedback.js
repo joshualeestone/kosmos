@@ -496,7 +496,7 @@ function readFolder(folder, since, reports, notes) {
   return true;
 }
 /* kosmos#10698: `feedback triage --new`. A triage of a FOLDER (the pulled reports, or a plain --dir) records each report
-   file it read, by name and a hash of its bytes, in TRIAGED_FILE there; --new then leaves out a file whose name and
+   file it read, by name and a hash of its text, in TRIAGED_FILE there; --new then leaves out a file whose name and
    bytes an earlier triage of that folder recorded. A `pull --all` refetch of the same bytes stays not new; a report its
    install sent again with new text (the same file name) is new. Only a --new triage records (the CLIs say so on
    stderr), so a plain triage stays a pure read and a look at everything never uses up what the next --new shows; the
@@ -603,7 +603,11 @@ function markTriaged(got) {
     for (const r of read) seen[r.file] = r.sum;
     const sorted = {};
     for (const k of Object.keys(seen).sort()) sorted[k] = seen[k];
-    store.saveFlushed(file, JSON.stringify({ seen: sorted }, null, 1) + '\n');   // #5434: flushed, then renamed into place
+    /* #5434: flushed, then renamed into place. ownTempsOnly: --dir can name a folder of the person's, where only this
+       file's own dead temps may be cleared, never the folder's. */
+    let mode = null;
+    try { mode = fs.statSync(file).mode & 0o777; } catch { mode = null; }
+    require('./securewrite').writeSecret(file, JSON.stringify({ seen: sorted }, null, 1) + '\n', mode, { atomicOnly: true, umaskDefault: true, ownTempsOnly: true });
     return { ok: true, note: 'triage recorded ' + read.length + ' report(s) as read in ' + file + ' (--new leaves them out next time' + (replaced ? '; the earlier record could not be read and was replaced' : '') + ')' };
   } catch { return { ok: false, note: 'triage could not record which reports it read (' + file + '), so the next --new may show them again' }; }
 }
