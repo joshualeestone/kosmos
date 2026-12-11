@@ -93,13 +93,25 @@ function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || r
    copy update the person's install; this file, passed last on the command line, kept it off. Rewritten at every held
    start, inside the held folder that a token-only agent may not write. Returns its path, or null if it cannot be made. */
 const NO_UPDATE = 'no-update-settings.json';
-function noUpdateSettings(r) {
+/* Splinter 09:43: a start already passes ONE --settings of its own (the permission hook and the chat plugin,
+   engine/agentchat.js), and nothing says a second one is merged rather than replacing it. So when there is one, the
+   held start gets ONE file instead: that file's settings with the updater turned off, written for this agent
+   (settings/<agent>.json). Unreadable or not a JSON object: null, and the held copy is not started. */
+function noUpdateSettings(r, name, other) {
   try {
-    const f = path.join(r || root(), NO_UPDATE);
+    let body = { env: { DISABLE_AUTOUPDATER: '1' } };
+    let f = path.join(r || root(), NO_UPDATE);
+    if (other) {
+      if (!NAME.test(String(name)) || !path.isAbsolute(other)) return null;
+      const base = JSON.parse(fs.readFileSync(other, 'utf8'));
+      if (!base || typeof base !== 'object' || Array.isArray(base)) return null;
+      const env = base.env && typeof base.env === 'object' && !Array.isArray(base.env) ? base.env : {};
+      body = { ...base, env: { ...env, DISABLE_AUTOUPDATER: '1' } };
+      f = path.join(r || root(), 'settings', name + '.json');
+    }
     fs.mkdirSync(path.dirname(f), { recursive: true });
     const tmp = f + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1' } }) + '\n');
-    fs.renameSync(tmp, f);
+    try { fs.writeFileSync(tmp, JSON.stringify(body) + '\n'); fs.renameSync(tmp, f); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* none */ } throw e; }
     return f;
   } catch { return null; }
 }
@@ -108,6 +120,7 @@ function noUpdateSettings(r) {
 function forget(name, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
+  try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }
 }
 function record(name, got, opts = {}) {
@@ -173,21 +186,21 @@ function shown(name, opts = {}) {
 
 module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, pick, record, read, forget, shown, summary, summaryLine };
 
-/* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder>
+/* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
    AGENT_WORKFORCE_DATA, so resolving it here could read another board's folder. Prints `BIN <path>` for the program
    (and, for a held copy, `SETTINGS <path>` on the next line: the settings file that keeps its updater off)
    to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
    the supervisor then starts the person's own copy as before. */
 if (require.main === module && process.argv[2] === 'pick') {
-  const [, , , name, own, given] = process.argv;
+  const [, , , name, own, given, other] = process.argv;
   if (!own) process.exit(0);
   const opts = given && path.isAbsolute(given) ? { root: given } : {};
   let got;
   // Review 3: the person's own program is still named, so the supervisor keeps this record rather than clearing it.
   try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.stdout.write('BIN ' + own + '\n'); process.exit(0); }
   // A held start without its settings file would let the person's own settings turn the updater on: own copy instead.
-  const settings = got.copy === 'held' ? noUpdateSettings(opts.root) : null;
+  const settings = got.copy === 'held' ? noUpdateSettings(opts.root, name, other || null) : null;
   if (got.copy === 'held' && !settings) got = { bin: own, copy: 'own', version: got.version, why: WHY.NO_SETTINGS };
   if (got.why === WHY.OFF) forget(name, opts); else record(name, got, opts);
   process.stdout.write('BIN ' + got.bin + '\n' + (settings ? 'SETTINGS ' + settings + '\n' : ''));
