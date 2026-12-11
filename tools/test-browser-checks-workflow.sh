@@ -156,6 +156,14 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless gs[gti]["run"].to_s.include?("install-deps chromium webkit")
     abort "the install-deps step must use the provisioned Playwright, not a second pinned version (provision-pw.sh is the one pin)" if gs[gti]["run"].to_s =~ /playwright@/
     abort "the install-deps step must come AFTER provision-pw.sh (it runs the binary that installed)" unless (pvi = gs.index { |st| st["run"].to_s.include?("tools/provision-pw.sh") }) && pvi < gti
+    # kosmos#10732: the packages are kept between runs, restored before the install and saved after it (before the checks,
+    # so a red page still leaves them), and apt is pointed at the kept folder. A slow mirror ran a 10-minute limit out.
+    kri = gs.index { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
+    ksi = gs.index { |st| st["uses"].to_s.start_with?("actions/cache/save@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
+    abort "the kept Ubuntu packages must be restored before the install step (#10732)" unless kri && kri < gti
+    abort "the kept Ubuntu packages must be saved after the install step and before the checks (#10732)" unless ksi && gti < ksi && ksi < gi
+    abort "the install step must point apt at the kept folder (#10732)" unless gs[gti]["run"].to_s.include?(%q{Dir::Cache::Archives "%s/"}) && gs[gti]["run"].to_s.include?(%q{"$HOME/apt-keep"})
+    abort "the install step limit must leave a cold run on a slow mirror room, at least 20 minutes (#10732), got #{gs[gti]["timeout-minutes"].inspect}" unless gs[gti]["timeout-minutes"].to_i >= 20
     # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
     abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
     abort "browser-checks first step must fail unless needs.select.result is success" unless (gs[0]["env"] || {})["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && gs[0]["run"].to_s =~ /"\$SELECT_RESULT" != success.*exit 1/m
