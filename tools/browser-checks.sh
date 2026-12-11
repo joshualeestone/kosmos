@@ -1129,6 +1129,10 @@ run_one "render-file-preview-4930" env ENGINES=chromium,webkit node docs/browser
 # and WebKit inside the check itself.
 run_one "render-files-preview-4997" node docs/browser-checks/render-files-preview-4997.js
 
+# --- #10049: nothing the board page loads reaches another port on this computer over plain http ---
+# Boots its OWN sandboxed board and a second listener on another port; Chromium and WebKit inside the check itself.
+run_one "render-pageports-10049" node docs/browser-checks/render-pageports-10049.js
+
 # --- #9470: the preview's click-to-zoom (no board: the page with its API stubbed) ---
 run_one "render-preview-zoom-9470" env ENGINES=chromium,webkit node docs/browser-checks/render-preview-zoom-9470.js
 # --- #9855: the viewer's X and page arrows are drawn icons centred in their circles (no board: the page with its API stubbed) ---

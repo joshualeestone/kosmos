@@ -6683,12 +6683,23 @@ function cameThroughForwarder(headers) {
    The lift is kept to a no-store reply because the forwarding headers are not ones a browser forbids: page script
    can send them itself, and a page fetched that way must not be kept in the HTTP cache without its policy.
    A reverse proxy that adds no forwarding header gets the policy on the page too: harmless over
-   http, but over https it blocks the other-computers read there (a stated limit). The Mac app and a plain browser are tracked as kosmos#10049.
+   http, but over https it blocks the other-computers read there (a stated limit). The Mac app's window
+   (#10113) and the other load types in any browser (below) are kosmos#10049.
    Review 2: on EVERY response made on this computer, not only GET /. Any same-origin response (the manifest, a JSON
    route, a 404) can be opened in a frame or a popup, and script from the page reaches into it and connects from there
    under that document's policy; a response with none would reopen the route. A route that sends its own policy (the
    file previews' "default-src 'none'; sandbox", stricter) keeps it: writeHead's headers win over setHeader's. */
-const BOARD_CONNECT_POLICY = "connect-src 'self'";
+/* kosmos#10049: and in a plain browser (or any window without the Windows request filter), nothing the page LOADS may
+   come from another port on this computer over plain http either: an image, media, a font, a frame, an object, a
+   script, a style or a form post to 127.0.0.1:<other port> would carry the board's cookie (per host, not per port).
+   Each load type is limited to the board itself, embedded data or blob, or https (the Kosmos+ address and the
+   other-computers read), and default-src holds a prefetch and the manifest.
+   Inline script and style stay allowed: the page is one file of both, and this is about where
+   loads go. Not covered, by nature: a top-level navigation (a clicked link is the person's own choice; navigate-to
+   never shipped, so script already running in the page, or an injected meta refresh, can still navigate there,
+   with the cookie), https to another local port, and another NAME for this computer (the cookie is tied to its host).
+   web/sw.js carries the same string (server.board-page-connect-8909.test.js holds them equal). */
+const BOARD_CONNECT_POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 function setBoardConnectPolicy(req, res) {
   res.setHeader('content-security-policy', BOARD_CONNECT_POLICY);
 }

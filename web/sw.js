@@ -57,14 +57,16 @@ async function isBoardShell(res) {
     return seen.slice(0, SHELL_SCAN_CHARS).includes(SHELL_MARK);
   } catch (_e) { return false; }
 }
-/* kosmos#8909: the board sends `connect-src 'self'` on every response made on this computer, so neither the page nor a
+/* kosmos#8909: the board sends its page policy (connect-src 'self', and since kosmos#10049 every other load type) on
+   every response made on this computer, so neither the page nor a
    frame or popup of it can open a WebSocket to another port here (the handshake would carry the board's cookie). A
    copy served from this worker's cache is not the board's response: it is whatever is in Cache Storage, which page
    script can write, so a page put there by script could be served (while the board is down) with no policy. So
    anything served from the cache on an http page, which is the board on this computer, gets the policy put back. Not
    on https: that is the Kosmos+ address, where the board, reached through the tunnel, sends no policy on the page itself
    (its other replies keep one), and where the page's other-computers read reaches the account's other computers. */
-const CONNECT_POLICY = "connect-src 'self'";
+// kosmos#10049: the whole of the board's page policy, the same string server.js sends (a test holds them equal).
+const CONNECT_POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 function withConnectPolicy(res) {
   if (!res || self.location.protocol !== 'http:') return res;
   /* Review 5: an opaque copy (status 0; only page script could have put one there) cannot be rebuilt with a header, and
