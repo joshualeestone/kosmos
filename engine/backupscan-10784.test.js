@@ -227,3 +227,12 @@ test('#10784 review 10: plain text counts against the same text budget as inflat
   refused(png([near, tEXt('Comment', 'one more line of ordinary words, enough to pass the floor')]));
   taken(png([near, tEXt('Comment', 'short')]));
 });
+
+test('#10784 final review: a key in a text chunk keyword or an iTXt translated keyword is refused (CONTROL: ordinary keywords are taken)', () => {
+  const RANDOM = 'Zq8Rv2Lm7Xp4Kt9Wb3Nc6Hd1Fs5Gj0Ty';
+  const trans = (t) => chunk('iTXt', Buffer.concat([kw('Title'), Buffer.from([0, 0]), Buffer.from('en\0' + t + '\0', 'utf8'), Buffer.from('a quiet picture')]));
+  for (const make of [(k) => tEXt(k, 'a quiet picture'), (k) => zTXt(k, 'a quiet picture'), (k) => iTXt(k, 'a quiet picture', false), trans]) {
+    refused(png([make('token ' + RANDOM)]));
+    taken(png([make('Comment')]));
+  }
+});
