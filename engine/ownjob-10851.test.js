@@ -25,5 +25,5 @@ test('#10851: the cases cover CRLF, a heading at the start, and no heading', () 
 test('#10851: the iPhone suite reads the same file and count', () => {
   const swift = fs.readFileSync(path.join(__dirname, '..', 'ios', 'LogicTests', 'room', 'main.swift'), 'utf8');
   assert.ok(swift.includes('test-support/ownjob-10851-cases.json'), 'the phone suite no longer reads the cases');
-  assert.ok(swift.includes('cases.count == ' + cases.length + ' '), 'the phone suite expects a different number of cases');
+  assert.ok(swift.includes('cases.count == ' + cases.length + ' {'), 'the phone suite expects a different number of cases');
 });

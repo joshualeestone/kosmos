@@ -1251,6 +1251,9 @@ struct NewAgentView: View {
         loadFailed = false
         let got = await client.throughMac { NewAgent.rolesRequest(mac: $0) }
         loading = false
+        // kosmos#10851 review 2: a catalogue already read is kept, so the short job box (own.job) cannot flip mid-flow
+        // and hide words typed in one editor behind the other. Today this only runs again after a failed load.
+        if catalogue != nil { return }
         if let got, (200...299).contains(got.1.statusCode), let c = NewAgent.parseCatalogue(got.0, swarms: client.swarmsOn) {
             catalogue = c
             if draft.kind == .single, draft.roleKey == nil { draft.roleKey = c.recommended?.key }

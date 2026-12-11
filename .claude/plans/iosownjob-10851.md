@@ -31,6 +31,15 @@ drop.
 - Taken: `own.job` must be JSON true exactly; a number 1 no longer counts.
 - Kept: a box holding only a byte-order mark is sent and the engine refuses it with its own sentence (Swift and JS trim different characters); no person types one.
 
+## Review 2 (Sonnet): no BLOCKER, converged
+- Taken: a catalogue already read is kept (loadCatalogue returns), so `own.job` cannot flip mid-flow and hide words typed in
+  one editor behind the other. Today the catalogue is read once per sheet and again only after a failed load.
+- Taken: the Swift-suite tie matches `cases.count == N {` exactly.
+- Kept: the full editor's text is not neutralised on the phone, as on the desktop (ownWithJob) and the existing own path;
+  the board neutralises `job` itself. A swarm with own gets the short box when the board serves own for it; create
+  takes `job` for own only, whatever the kind.
+- Confirmed by the reviewer: withJob matches the engine on all seven cases and four more by hand; only JSON true counts.
+
 ## Weakest part
 
 The full-instructions copy is a third copy of withJob (engine, desktop, phone). The shared cases pin the phone to the
