@@ -1,6 +1,6 @@
 # backupline-7586: the member's board says when it misses the company's backup requirement
 
-Card: kosmos#7586 (Enterprise pilot 6/6), B2 of the plan (comment 6988600186), the board half of "backup required". The console half and the status-answer fields are kosmos-relay branch backupreq-7586. Deadline: working in production before 12-01 for the McKinney pilot.
+Card: kosmos#7586 (Enterprise pilot 6/6), B2 of the plan (comment 6988600186), the board half of "backup required". The console half and the status-answer fields are kosmos-relay branch backupreq-7586. Deadline: working in production before 12-01 for the pilot customer's pilot.
 
 ## Finished looks like
 On a board enrolled in a company whose policy requires backup (backup.required exactly true), when the coordinator's record of this member's last backup does not meet it, the joined view ends with "Your company requires this computer to be backed up, and its console shows it has not backed up yet." (no backup on record) or "... its last backup is older than your company allows." (older than max_age_hours). A family reads "Your family ...". Nothing when backup is not required, when company backup is off at the coordinator, when it is met, or when the coordinator is older and sends no backupOn.
