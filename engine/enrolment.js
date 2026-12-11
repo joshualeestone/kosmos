@@ -22,9 +22,9 @@ const CERT_FILES = ['tls.crt', 'tls.key'];
 const HELD_FILE = 'held';
 const HOSTED_FILE = 'hosted';   // kosmos#10710: engine/cloudmachine.js LATCH, install/setup.sh _kosmos_cloud_join
 
-/** The enrolment files missing, given `exists(name)`: the certificate files are not missing while `held` or `hosted` is there. */
-/* kosmos#10710: `hosted` is the caller's answer from engine/cloudmachine.js latchCoversIdentity (a real latch, on Linux,
-   no older than the identity), never a bare existence check, so this module stays pure. */
+/** The enrolment files missing, given `exists(name)`: the certificate files are not missing while `held` is there, or
+    while `hosted` is true. kosmos#10710: `hosted` is the caller's answer from engine/cloudmachine.js latchCoversIdentity
+    (a real latch, on Linux, no older than the identity), never a bare existence check, so this module stays pure. */
 function missingFor(exists, { hosted = false } = {}) {
   const held = exists(HELD_FILE) || hosted === true;
   return ENROL_FILES.filter((f) => !exists(f) && !(held && CERT_FILES.includes(f)));
