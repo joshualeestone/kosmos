@@ -1104,6 +1104,8 @@ function withoutFilePaths(t) {
   delete rest.builtFilePath;
   // kosmos#9105: and each delivered file's own path.
   if (Array.isArray(rest.builtFiles)) rest.builtFiles = rest.builtFiles.map((e) => { if (!e || typeof e !== 'object') return e; const { path: _p, ...f } = e; return f; });   // eslint-disable-line no-unused-vars
+  // kosmos#10880: and each file a closed task keeps.
+  if (Array.isArray(rest.deliveredFiles)) rest.deliveredFiles = rest.deliveredFiles.map((e) => { if (!e || typeof e !== 'object') return e; const { path: _p, ...f } = e; return f; });   // eslint-disable-line no-unused-vars
   if (rest.builtReplaces && typeof rest.builtReplaces === 'object' && 'filePath' in rest.builtReplaces) {
     const { filePath, ...replaces } = rest.builtReplaces;   // eslint-disable-line no-unused-vars
     rest.builtReplaces = replaces;
@@ -1159,6 +1161,27 @@ function withoutBuilt(t) {
   const rest = { ...t };
   for (const k of BUILT_FIELDS) delete rest[k];
   return rest;
+}
+/* kosmos#10880: the files a task delivered outlive its close. A close drops the built mark (#3951), and builtFiles with
+   it, so the files are first kept here, on deliveredFiles: one entry per file mark, { name, fingerprint, path?, by?, at }
+   (`at` when it was marked, null if unknown), oldest first. Not one of BUILT_FIELDS, so a reopen keeps it. A withdrawn
+   file (no fingerprint) is not kept. An entry already there (same name, fingerprint and time) is not added twice, and
+   at most DELIVERED_KEEP are kept, the oldest dropped first. Returns the list, or null when there is nothing to keep. */
+const DELIVERED_KEEP = 20;
+function deliveredEntry(e, at) {
+  if (!e || typeof e !== 'object' || typeof e.name !== 'string' || !e.name) return null;
+  if (typeof e.fingerprint !== 'string' || !FINGERPRINT_RE.test(e.fingerprint)) return null;
+  return { name: e.name, fingerprint: e.fingerprint, ...(typeof e.path === 'string' && e.path ? { path: e.path } : {}),
+    ...(typeof e.by === 'string' && e.by ? { by: e.by } : {}), at: typeof at === 'string' && at ? at : null };
+}
+function keptDelivered(had, files, at) {
+  const out = (Array.isArray(had) ? had : []).map((e) => deliveredEntry(e, e && e.at)).filter(Boolean);
+  // A file's own time (when its fingerprint was taken) where it has one, else the mark's.
+  for (const e of (Array.isArray(files) ? files : []).map((x) => deliveredEntry(x, x && typeof x.at === 'string' && x.at ? x.at : at)).filter(Boolean)) {
+    if (!out.some((o) => o.name === e.name && o.fingerprint === e.fingerprint && o.at === e.at)) out.push(e);
+  }
+  while (out.length > DELIVERED_KEEP) out.shift();
+  return out.length ? out : null;
 }
 
 /**
@@ -1814,7 +1837,9 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     if (!after || closedAt === null) delete changed.closedUnrun;   // a reopen clears it, also when the parts still read closed
     if (!before && after) setClosedHow(changed, t, p);   // kosmos#8552: read before the built mark goes (below)
     if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
-    /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it. */
+    /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it.
+       kosmos#10880: its delivered files are kept first, as deliveredFiles, so a file check still sees them. */
+    if (after) { const kept = keptDelivered(t.deliveredFiles, t.builtFiles, t.builtFilesAt); if (kept) changed.deliveredFiles = kept; }
     if (after) changed = withoutBuilt(changed);
     if (before && !after) changed = withoutResults(withoutLanded(changed));   // #7508: a reopen is new work, so the old commit goes (#8464: and the check reports)
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.
