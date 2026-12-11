@@ -724,6 +724,22 @@ test('#10780 review 10 (Renet): a saved change that writes a font, its map or a 
     '6 0 obj\n<< /Font << /F1 5 0 R /F2 5 0 R >> >>\nendobj\n',
   ];
   for (const a of again) refused(scan(Buffer.from(head + a + tail, 'latin1')), bp.WHY.fontText);
+  // (Renet) a descendant-font array and a /Differences array, each its own object, written again
+  const cid = '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+    + '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 10 0 R >> >> /Contents 4 0 R >>\nendobj\n'
+    + st(4, 'BT /F1 12 Tf 72 700 Td <0001> Tj /F2 12 Tf (A) Tj ET')
+    + '5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts 6 0 R /ToUnicode 7 0 R >>\nendobj\n'
+    + '6 0 obj\n[8 0 R]\nendobj\n'
+    + st(7, 'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <0048> endbfchar endcmap')
+    + '8 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>\nendobj\n'
+    + '9 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Y /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>\nendobj\n'
+    + '10 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding 11 0 R >>\nendobj\n'
+    + '11 0 obj\n<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences 12 0 R >>\nendobj\n12 0 obj\n[65 /B]\nendobj\n'
+    + 'trailer\n<< /Root 1 0 R /Size 13 >>\n%%EOF\n';
+  const cidTail = 'trailer\n<< /Root 1 0 R /Size 13 /Prev 9 >>\n%%EOF\n';
+  for (const a of ['6 0 obj\n[9 0 R]\nendobj\n', '12 0 obj\n[65 /C]\nendobj\n']) refused(scan(Buffer.from(cid + a + cidTail, 'latin1')), bp.WHY.fontText);
+  const cidSame = Buffer.from(cid + '6 0 obj\n[8 0 R]\nendobj\n' + cidTail, 'latin1');
+  taken(scan(cidSame), cidSame);
   // the page's font dictionary as its own object, written again
   const head2 = head.replace('/Resources 6 0 R', '/Resources << /Font 6 0 R >>').replace('6 0 obj\n<< /Font << /F1 5 0 R >> >>', '6 0 obj\n<< /F1 5 0 R >>');
   assert.notEqual(head2, head);
