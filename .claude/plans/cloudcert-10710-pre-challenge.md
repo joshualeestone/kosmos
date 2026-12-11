@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: cloudcert-10710
-diff_hash: f4cf0fb140b42f48dc794c1b63b42411494a8ca50a9b03123f2789a2d534d71c
+diff_hash: f159b4c8fab3935940630ced21f1cbd8242b8fc58c543e9a120e2f2331ed7391
 validation: local only (enrolment 6/6, cloudmachine-4903 6/6, remote 253/253, remote-report 18/18, enrolment-macid-5871, remote-macid-5871, remote-cloudkeepson-7285, mac-standing, fedseats, seadmin-7116, updating-988, phonenotify-7448, phonenotify-718, web.plus-tab: all green)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-11T01:33:31Z
+timestamp: 2026-12-11T02:21:05Z
 iterations: 4
 converged: true
 ---
@@ -42,3 +42,8 @@ kosmos#10710 part 1: a Kosmos Cloud box whose first certificate request failed a
 
 ### Weakest premise (from the plan)
 A box's tunnel started with no certificate and no held mark reaches its ticket and the renew step. Read from source, not measured on a box; the kosmos#9733 rerun after release measures it.
+
+### After the PR's first CI run
+engine.reachable.test.js flagged enrolment.js's HOSTED_FILE (round 4's duplicate NIT): exported, read by no engine code.
+Removed with the test that only pinned it to cloudmachine.LATCH. enrolment, cloudmachine-4903, remote-report and
+engine.reachable tests green locally.
