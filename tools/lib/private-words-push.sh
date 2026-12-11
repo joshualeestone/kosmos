@@ -36,6 +36,11 @@ kosmos_private_words_push() {
     echo "$p: could not make a scratch folder: this push was NOT checked for private words." >&2
     return 0
   }
+  # The scratch folder holds the texts the matcher reads. The hook runs this in a subshell, so these traps end with it
+  # and remove the folder on every way out, an interrupt included.
+  _kpwp_d=$d   # a global: the EXIT trap runs after this function's locals are gone
+  trap 'rm -rf "${_kpwp_d:-}"' EXIT
+  trap 'exit 130' INT TERM
   : > "$d/commits"; : > "$d/names"; : > "$d/tags"
   local zero=0000000000000000000000000000000000000000 lref lsha rref rsha c n t gitfail=0
   # The commits this push sends for the first time: those not on the remote's tracking refs. A remote with none (a
@@ -81,7 +86,7 @@ kosmos_private_words_push() {
     git cat-file tag "$t" 2>/dev/null | sed '1,/^$/d' >> "$d/tagmsg"
     git cat-file tag "$t" 2>/dev/null | sed -n 's/^tagger //p' >> "$d/who"
   done < "$d/tags"
-  local st fname old base hc nf
+  local st fname old base hc nf merges=0
   if [ -s "$d/commits" ]; then
     git log --no-walk=unsorted --stdin --format='@@commit %h%n%B' < "$d/commits" > "$d/msgs" 2>/dev/null || gitfail=1
     git log --no-walk=unsorted --stdin --format='%an <%ae>%n%cn <%ce>' < "$d/commits" >> "$d/who" 2>/dev/null || gitfail=1
@@ -113,6 +118,7 @@ kosmos_private_words_push() {
       case "$hc" in ''|*[!0-9]*) gitfail=1 ;; esac
       # If the two listings disagree, the commit's lines are still read, but their file is never named.
       [ "$hc" = "$nf" ] || printf '%s\n' "${c:0:10}" >> "$d/unplaced"
+      [ -n "$(git rev-parse -q --verify "$c^2" 2>/dev/null)" ] && merges=$((merges + 1))
     done < "$d/commits"
   fi
 
@@ -120,6 +126,7 @@ kosmos_private_words_push() {
     echo "$p: git could not read what this push sends: this push was NOT checked for private words." >&2
     rm -rf "$d"; return 0
   fi
+  [ "$merges" = 0 ] || echo "$p: $merges merge commit(s) in this push: the lines a merge itself writes (its conflict resolution) are not checked." >&2
   local out rc
   out=$(bash "$tool" scan added "$d/added" message "$d/msgs" identity "$d/who" tagmessage "$d/tagmsg" path "$d/paths" name "$d/names" 2>"$d/err"); rc=$?
   case "$rc" in
