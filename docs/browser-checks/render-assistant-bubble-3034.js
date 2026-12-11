@@ -1,4 +1,4 @@
-// Browser-check-surface: asblayer asb asb-nudge asb-dot asp asp-ask asp-in asp-say asp-x asp-fold asb-row asb-toggle asb-row-who asb-row-pic asb-row-msg asb-row-models asb-row-state asb-row-setup setup-guide asp-busy asb-act asp-open asp-hide asp-hide-yes asp-hide-no asb-close asb-close-msg
+// Browser-check-surface: asblayer asb asb-nudge asb-dot asp asp-ask asp-in asp-say asp-x asp-fold asb-row asb-toggle asb-row-who asb-row-pic asb-row-msg asb-row-models asb-row-state asb-row-setup setup-guide asp-busy asb-act asp-open asp-hide asp-hide-yes asp-hide-no asb-close asb-close-msg d-dmoff dmoff asbLift
 // Browser-check-functions: asbAvatar
 'use strict';
 
@@ -353,6 +353,30 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       chk(lx.on && parseFloat(lx.lifted) > 16 && Math.abs(lx.cx - (lx.bRight - 4)) <= 1 && Math.abs(lx.cy - (lx.bTop + 4)) <= 1,
         'B15x on a lifted bubble the X sits on its corner', JSON.stringify(lx));
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
+    }
+    /* B15n (kosmos#10837): the line above the message box that says why it cannot send is words, not a control, and
+       the bubble and its "Need help?" sat over its right end. Shown here with the engine's own long reason and the
+       nudge up; neither may cover any of the line, and the line must run under the bubble's column (so clearing it
+       is the lift's doing, not the line being short). */
+    {
+      await page.evaluate(() => {
+        const off = document.getElementById('d-dmoff');
+        off.textContent = 'Beatrix cannot be handed a message: there is no Claude running in its window right now, so anything we typed would be run as a command instead of read.';
+        off.hidden = false;
+        ASB.nudgeGone = false; ASB.wroteOnce = false; ASB.readOnce = true;
+        asbPaint();
+      });
+      await page.waitForTimeout(300);
+      const n = await page.evaluate(() => {
+        const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+        const line = box('d-dmoff'), bub = box('asb'), nudge = box('asb-nudge');
+        const hits = (a, b) => !!a && !!b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+        return { line, bub, nudge, bubOver: hits(bub, line), nudgeOver: hits(nudge, line), underColumn: !!line && !!bub && line.r > bub.l };
+      });
+      chk(!!n.line && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show', JSON.stringify(n));
+      chk(n.underColumn, 'B15n precondition: the line runs under the bubble\'s column', JSON.stringify(n));
+      chk(!n.bubOver && !n.nudgeOver, 'B15n neither the bubble nor "Need help?" covers the line above the message box', JSON.stringify(n));
+      await page.evaluate(() => { const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = ''; asbPaint(); });
     }
     await page.click('#asb');
     await page.waitForTimeout(300);
