@@ -8338,7 +8338,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 /* Design review of #10723: on a phone the three buttons are 44 tall, as the agent chat's Post is; on a short screen the
    picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
 @media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
-@media (max-height: 700px) { .gif-preview-pic { max-height: 120px; } }
+@media (max-height: 700px) { .gif-preview-pic { max-height: 96px; } }
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
@@ -49673,6 +49673,19 @@ const GIF_MAX_OFFSET = 49;   // engine/gifs.js MAX_OFFSET: Shuffle starts again 
 /* Open (or replace) the preview for `key` above `input`'s composer and search. `scope`/`owner` name where Send copies
    the GIF; `send(attachmentId, text)` posts it the composer's own way. `blocked()` names a send already in flight (the
    preview then stays, to send again); `current()` is the composer's key now, so Send never posts under another. */
+/* Design review of #10723: the agent chat's box is pinned to the bottom of its scrolling list (.dmbar, sticky), and the
+   preview opens just above it, so it can open half under the box or with its top under the list's upper edge. Once its
+   picture is in, the list scrolls so the preview's bottom clears the box, then so its top is in view: the top ("Only you
+   can see this") wins when it cannot all fit. Only the list the preview sits in is scrolled, never the page. */
+function gifPreviewInView(el, box) {
+  let sc = el.parentElement;
+  while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
+  if (!sc || sc === document.body || !el.isConnected) return;
+  const under = el.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+  if (under > 0) sc.scrollTop += under;
+  const above = Math.max(sc.getBoundingClientRect().top, 0) - el.getBoundingClientRect().top;
+  if (above > 0) sc.scrollTop -= above;
+}
 function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current) {
   const openFocus = document.activeElement;   // the composer's own Post, or its box, when the command was sent
   gifPreviewsKeep(key);
@@ -49699,6 +49712,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   pic.addEventListener('load', () => {
     if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
     st.loaded = true; settle();
+    gifPreviewInView(el, box);
     // The first GIF seen takes the keyboard to Send (now pressable), so Enter sends it and Tab reaches Shuffle and Cancel;
     // but only while the box is still empty and the keys are where the command left them, so a person typing keeps theirs.
     if (!st.focused) {
