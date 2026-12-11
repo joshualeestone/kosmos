@@ -41,6 +41,8 @@ tb_init() {
 # and restarted forever (seen at 6,031 starts each, exit 127, once the folder was gone). Everything below acts on
 # exact labels of that one shape only: never a bare com.kosmos.agent.<name>, a named world's +<world>, or
 # com.kosmos.board, which are a real board's.
+# Test seams, read from the environment (tools/test-throwaway-board-launchd-10839.sh): TB_LAUNCHCTL (a fake
+# launchctl), TB_TEST_UNAME (the platform), TB_SWEEP_MATCH (one exact label). Gates leave them unset.
 TB_LAUNCHCTL="${TB_LAUNCHCTL:-/bin/launchctl}"
 tb_darwin() { [ "${TB_TEST_UNAME:-$(uname -s)}" = Darwin ]; }
 tb_is_scoped_label() { [[ "$1" =~ ^com\.kosmos\.agent\.[^/[:space:]+]+\+launch-[0-9a-f]{8}$ ]]; }
@@ -62,11 +64,16 @@ tb_owner_alive() {
 }
 
 # Stop every process whose command line names one of the given folders (one per line): unique mktemp work folders.
+# TERM, up to 5 s, then KILL, as tb_stop does; anything still there is named.
 tb_kill_under_each() {
-  local d p
+  local d p left
   while read -r d; do
     [ -n "$d" ] || continue
     for p in $(tb_pids_under "$d"); do kill "$p" 2>/dev/null; done
+    for _ in 1 2 3 4 5; do [ -z "$(tb_pids_under "$d")" ] && break; sleep 1; done
+    for p in $(tb_pids_under "$d"); do kill -9 "$p" 2>/dev/null; done
+    left="$(tb_pids_under "$d" | tr '\n' ' ')"
+    [ -z "$left" ] || say "WARNING: processes from $d are still running: $left"
   done <<<"$1"
 }
 

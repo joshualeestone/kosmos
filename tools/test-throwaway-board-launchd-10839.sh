@@ -163,7 +163,8 @@ run_lib "$SANDBOX/a7.log" 'for l in com.kosmos.agent.a+launch-0123abcd com.kosmo
 check "only com.kosmos.agent.<name>+launch-<8 lower hex> is a throwaway label" '[ "$(grep -c "^YES" "$SANDBOX/a7.log")" = 1 ] && grep -qx "YES com.kosmos.agent.a+launch-0123abcd" "$SANDBOX/a7.log"'
 
 # --- 8. the header no longer promises the board cannot arm launchd ------------------------------------------------
-check "neither the lib nor the gate that boots it says the board cannot arm launchd" '! grep -q "or arm launchd" "$LIB" "$ROOT/tools/plus-signin-auto.sh" "$ROOT/tools/board-render-auto.sh"'
+# Every file under tools/ (this test excluded, since it names the phrase), not a list, so a copy elsewhere is caught.
+check "nothing under tools/ still says the board cannot arm launchd" '[ -z "$(grep -rl --include=*.sh --include=*.js "arm launchd" "$ROOT/tools" | grep -v "test-throwaway-board-launchd-10839.sh")" ]'
 
 # --- 9. opt-in: the real launchd, one exact test label, owner killed -----------------------------------------------
 if [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ]; then
