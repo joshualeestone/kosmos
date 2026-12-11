@@ -3,16 +3,16 @@
   "highlights": [
     {
       "icon": "chat",
-      "title": "Long file names keep their Allow and Deny",
-      "line": "A permission prompt for a long file name shows Allow and Deny again. On an older Claude Code, a narrow window shows a question's choices.",
+      "title": "A room post waits for an open question",
+      "line": "A post in a room to an agent with a question open no longer answers it. The room says the post waits, and the agent gets it when it can.",
       "platforms": [
         "mac"
       ]
     },
     {
       "icon": "chat",
-      "title": "A room post waits for an open question",
-      "line": "A post in a room to an agent with a question open no longer answers it. The room says the post waits, and the agent gets it when it can.",
+      "title": "Long file names keep their Allow and Deny",
+      "line": "A permission prompt for a long file name shows Allow and Deny again. On an older Claude Code, a narrow window shows a question's choices.",
       "platforms": [
         "mac"
       ]

@@ -5168,7 +5168,7 @@
       "platforms": [
         "mac"
       ],
-      "rank": 1,
+      "rank": 2,
       "since": "0.8.58",
       "status": "pending"
     },
@@ -5179,7 +5179,7 @@
       "platforms": [
         "mac"
       ],
-      "rank": 2,
+      "rank": 1,
       "since": "0.8.58",
       "status": "pending"
     },
