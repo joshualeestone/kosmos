@@ -2177,8 +2177,12 @@ do {
           "a numbered marked copy is known too")
     check(Board.markedCaption(original: "IMG_2.jpg") == "Marked to show the part the question is about; the unmarked photo is IMG_2.jpg.",
           "the caption names the unmarked photo")
-    check(Board.markedCaption(original: String(repeating: "n", count: 400)).unicodeScalars.count == Board.captionMax,
-          "a long original name is cut at the Mac's caption limit")
+    let longName = String(repeating: "n", count: 150) + "-end.jpg"
+    check(Board.markedCaption(original: longName).unicodeScalars.count <= Board.captionMax
+          && Board.markedCaption(original: longName).hasSuffix("n-end.jpg.")
+          && Board.markedCaption(original: longName).contains("nnn...nnn"),
+          "a long original name is shortened in its middle, so its end and extension are still named")
+    check(!Board.isMarkedName("x marked +2.jpg") && !Board.isMarkedName("x marked -1.jpg"), "only a plain number numbers a marked copy")
     let captionFlags = String(repeating: "\u{1F1EB}\u{1F1F7}", count: Board.captionMax)   // each flag is one letter to a person, two to the Mac
     check(Board.captionClean(captionFlags).unicodeScalars.count == Board.captionMax && Board.captionCut("short") == "short", "the limit is counted as the Mac counts it")
     let captionSent = Board.sendRequest(mac: mac, session: "dana", text: "which one?", attachments: [id, captionOther], captions: Board.captions(of: [captionHinge, captionBare]))?
@@ -3718,6 +3722,13 @@ section("native board loop: connecting")
         check(c.attachedPreviews[attached()[1].id] == nil, "kosmos#7944: bytes that are not a readable picture keep no copy (a plain chip)")
         c.unattach(attached()[1].id, for: "dana")
         check(attached().map(\.name) == ["deck.pdf"], "the x takes one off the composer")
+        // kosmos#10471: a caption given with a pick is on the file as it lands; a file given none has none.
+        await c.attach(.photo(load: { ("IMG_2 marked.jpg", Data([0xFF, 0xD8, 0xFF, 0xE0])) }), epoch: c.chatEpoch, to: dana,
+                       caption: "  Marked to show\nthe part ")
+        check(attached().count == 2 && attached().last?.caption == "Marked to show the part" && attached().first?.caption == "",
+              "kosmos#10471: a caption given with a pick lands with the file, cleaned; a file given none has none")
+        if let id = attached().last?.id { c.unattach(id, for: "dana") }
+        check(attached().map(\.name) == ["deck.pdf"], "kosmos#10471: the captioned file comes off as any does")
 
         // kosmos#7944: a real photo keeps a small copy for the composer while it waits, and only while it waits.
         func realJPEG() -> Data {

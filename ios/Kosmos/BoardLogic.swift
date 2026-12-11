@@ -2797,12 +2797,17 @@ enum Board {
         guard name.hasSuffix(".jpg") else { return false }
         let words = name.dropLast(4).split(separator: " ")
         if words.last == "marked" { return words.count > 1 }
-        return words.count > 2 && words[words.count - 2] == "marked" && Int(words[words.count - 1]) != nil
+        let n = words[words.count - 1]
+        return words.count > 2 && words[words.count - 2] == "marked" && !n.isEmpty && n.allSatisfy { $0.isASCII && $0.isNumber }
     }
     // kosmos#10471: the caption a marked copy carries, which reaches the agent with the file (kosmos#10470): what it is,
     // and which file is the unmarked one. Kept within the Mac's limit as any caption is.
     static func markedCaption(original: String) -> String {
-        captionClean("Marked to show the part the question is about; the unmarked photo is \(original).")
+        // A long name is shortened in its middle, so both its start and its extension still name the file.
+        let scalars = Array(original.unicodeScalars)
+        let named = scalars.count <= 100 ? original
+            : String(String.UnicodeScalarView(scalars.prefix(60))) + "..." + String(String.UnicodeScalarView(scalars.suffix(36)))
+        return captionClean("Marked to show the part the question is about; the unmarked photo is \(named).")
     }
     // The captions of the files a message carries, by id; a file with none is left out.
     static func captions(of files: [Attached]) -> [String: String] {

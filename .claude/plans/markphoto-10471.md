@@ -46,6 +46,17 @@ device check (needs-device once merged).
 - Hidden with VoiceOver on, decided: the pen needs a drawn stroke, and the caption field is the way to say the
   same in words. Switch Control still sees it (not measured whether it can draw a stroke; Cancel always works).
 
+## Review 3 (opus)
+- The action is an icon beside the picture's name, not a row of its own, so the picture keeps its room at large
+  text sizes.
+- The add is taken when the pen opens, so reaching the file limit while drawing is said on the composer (the
+  attach's own refusal line), not lost without a word.
+- Names handed out on the screen count for numbering, so a second copy is numbered while the first uploads.
+- The failure line sits above the bottom bar, where it can wrap.
+- A long original name is shortened in its middle in the caption, keeping its start and extension.
+- Tested: the caption given with a pick lands with the file (mutation: dropping that line reds this check alone).
+- Not done: a UI test that draws and attaches (no simulator on this Mac); the device check covers it.
+
 ## Tests
 - LogicTests (run.sh): markedName and markedCaption (stem kept, extension replaced by .jpg, a name with no extension,
   the caption kept under the Mac's limit with a long original name).

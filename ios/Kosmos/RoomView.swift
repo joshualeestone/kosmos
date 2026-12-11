@@ -2197,12 +2197,16 @@ struct RoomView: View {
         }
     }
 
+    // kosmos#10471: the marked copies' names given out on this screen, so a second is numbered while the first uploads.
+    @State private var markedNames: [String] = []
     // kosmos#10471: a waiting picture's marked copy goes up as a photo does, beside the original, with a caption naming
     // the original (which reaches the agent with the file, kosmos#10470).
     private func addMarked(_ data: Data, original: String) async {
         let epoch = client.chatEpoch
         client.attachLine[attachKey] = nil
-        let name = Board.markedName(of: original, taken: (client.attached[attachKey] ?? []).map(\.name))
+        // Names handed out here count too: a marked copy still on its way is not on the composer yet.
+        let name = Board.markedName(of: original, taken: (client.attached[attachKey] ?? []).map(\.name) + markedNames)
+        markedNames.append(name)
         _ = await store.attach(.photo(load: { (name, data) }), epoch: epoch, to: project.id,
                                caption: Board.markedCaption(original: original))
     }

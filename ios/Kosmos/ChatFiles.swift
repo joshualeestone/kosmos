@@ -220,6 +220,9 @@ struct AttachedPreview: View {
     @State private var decoded: UIImage?
     @State private var marking = false
     @State private var marked = false
+    // The add as it was when the pen opened: the composer can reach its file limit while the person draws, and the
+    // add then says so on the composer rather than the drawing being lost without a word.
+    @State private var markWith: ((Data) -> Void)?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var words = ""
     @State private var wordsRead = false
@@ -229,9 +232,24 @@ struct AttachedPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(name).font(.headline).foregroundColor(Palette.primary)
-                .lineLimit(2).truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: 8) {
+                Text(name).font(.headline).foregroundColor(Palette.primary)
+                    .lineLimit(2).truncationMode(.middle)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                // kosmos#10471: beside the name, not a row of its own, so the picture keeps its room at large text
+                // sizes. Not with VoiceOver: the pen needs a drawn stroke, and the caption field says it in words.
+                if mark != nil, decoded != nil, !voiceOver {
+                    Button { markWith = mark; marking = true } label: {
+                        Image(systemName: "pencil.tip.crop.circle").font(.title2).foregroundColor(Palette.primary)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Mark the part you mean")
+                    .accessibilityHint("Draws on a copy of this picture and adds the copy beside it")
+                    .accessibilityIdentifier("attached-preview-mark")
+                }
+            }
             if let image = decoded ?? UIImage(data: preview) {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -254,20 +272,6 @@ struct AttachedPreview: View {
                     .accessibilityIdentifier("attached-preview-caption")
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
-            }
-            // Not with VoiceOver: the pen needs a drawn stroke, and the caption above says the same in words.
-            if mark != nil, decoded != nil, !voiceOver {
-                Button { marking = true } label: {
-                    Label("Mark the part you mean", systemImage: "pencil.tip")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .foregroundColor(Palette.primary)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.card))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.separator, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Draws on a copy of this picture and adds the copy beside it")
-                .accessibilityIdentifier("attached-preview-mark")
             }
             Button {
                 remove()
@@ -296,7 +300,7 @@ struct AttachedPreview: View {
             Group {
                 if let image = decoded {
                     MarkPhotoView(image: image) { data in
-                        mark?(data)
+                        markWith?(data)
                         marked = true
                         marking = false
                     }
@@ -343,6 +347,13 @@ struct MarkPhotoView: View {
                 }
             }
             .padding(16)
+            .safeAreaInset(edge: .bottom) {
+                if failed {
+                    Text("The marked copy could not be made.")
+                        .font(.footnote).foregroundColor(Palette.secondary)
+                        .frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.bottom, 8)
+                }
+            }
             .background(Palette.ground.ignoresSafeArea())
             .navigationTitle("Mark the part you mean")
             .navigationBarTitleDisplayMode(.inline)
@@ -358,14 +369,8 @@ struct MarkPhotoView: View {
                     .accessibilityIdentifier("mark-photo-attach")
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    HStack {
-                        Button("Clear") { drawing = PKDrawing(); failed = false }
-                            .disabled(drawing.strokes.isEmpty)
-                        if failed {
-                            Text("The marked copy could not be made. Try again.")
-                                .font(.footnote).foregroundColor(Palette.secondary)
-                        }
-                    }
+                    Button("Clear") { drawing = PKDrawing(); failed = false }
+                        .disabled(drawing.strokes.isEmpty)
                 }
             }
         }
@@ -386,6 +391,7 @@ struct MarkPhotoView: View {
         let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        format.opaque = true   // a JPEG has no transparency; said, not left to the encoder
         var out: Data?
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
             let marks = drawing.image(from: CGRect(origin: .zero, size: canvas), scale: size.width / canvas.width)
