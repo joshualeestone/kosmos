@@ -564,16 +564,6 @@ function spawnFailure(err) {
 
 /* ── what may be sent ────────────────────────────────────────────────────── */
 
-/**
- * The text we will actually type, from whatever was typed at us.
- *
- * ⚠️ ONE cleaner, EXPORTED, and validated in the same place it is applied.
- * `create.js` has the identical note above `cleanName` because the two-function
- * version there agreed with itself only by coincidence, and the caller that
- * validated a raw value then used it unchanged carried a leading space into a
- * directory name. Here the equivalent slip types something other than what was
- * checked into somebody's agent.
- */
 /* kosmos#10699: answer buttons an agent offers on its reply (`kosmos reply --option "Yes" --option "No"`). At most
    OPTIONS_MAX, each one line of at most OPTION_MAX_CHARS once its whitespace is folded (as cleanMessage folds a message),
    none empty, none twice. Returns the cleaned list, or a sentence saying why it is refused. A tap sends the option's
@@ -588,13 +578,24 @@ function replyOptionsProblem(raw) {
     if (typeof o !== 'string') return 'each answer is words';
     const c = cleanMessage(o);
     if (!c) return 'an answer is empty';
-    if (c.length > OPTION_MAX_CHARS) return 'an answer is at most ' + OPTION_MAX_CHARS + ' characters: ' + c.slice(0, 30) + '...';
-    if (out.some((x) => x.toLowerCase() === c.toLowerCase())) return 'the answer "' + c + '" is offered twice';
+    // Neither refusal quotes the answer: the Mac command reads the refusal up to its first quote mark.
+    if (c.length > OPTION_MAX_CHARS) return 'answer ' + (out.length + 1) + ' is longer than ' + OPTION_MAX_CHARS + ' characters';
+    if (out.some((x) => x.toLowerCase() === c.toLowerCase())) return 'answer ' + (out.length + 1) + ' repeats an earlier one';
     out.push(c);
   }
   return out;
 }
 
+/**
+ * The text we will actually type, from whatever was typed at us.
+ *
+ * ⚠️ ONE cleaner, EXPORTED, and validated in the same place it is applied.
+ * `create.js` has the identical note above `cleanName` because the two-function
+ * version there agreed with itself only by coincidence, and the caller that
+ * validated a raw value then used it unchanged carried a leading space into a
+ * directory name. Here the equivalent slip types something other than what was
+ * checked into somebody's agent.
+ */
 function cleanMessage(raw) {
   // Any run of whitespace — newlines, tabs, the lot — becomes one space. See
   // MAX_TEXT for why a newline cannot survive to the pane.

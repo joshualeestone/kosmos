@@ -370,3 +370,12 @@ test('kosmos#10699: --option with no words is refused before the network; past -
   assert.ok(m, 'install/kosmos no longer prints the --option usage line this pins');
   assert.equal(m[1].replace(/\\"/g, '"'), cli.USAGE_REPLY_OPTION);
 });
+
+test('kosmos#10699: more than 6 --option is refused before the network (Windows, as the Mac)', async () => {
+  const args = ['reply'];
+  for (let i = 1; i <= 7; i++) args.push('--option', 'a' + i);
+  const r = await run(args.concat('Q?'), kept);
+  assert.equal(r.code, 2);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.err, /More than 6 answers, so nothing was sent/);
+});

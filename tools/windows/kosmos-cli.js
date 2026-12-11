@@ -1041,6 +1041,7 @@ async function verbReply(ctx, args) {
       const o = a === '--option' ? (i + 1 < args.length ? args[++i] : '') : a.slice('--option='.length);
       if (o === '' || o === '--' || /^--[A-Za-z]/.test(o)) { ctx.err(REPLY_OPTION_NEEDS_WORDS); return 2; }
       options.push(o);
+      if (options.length > 6) { ctx.err('More than 6 answers, so nothing was sent. A reply offers up to 6.'); return 2; }   // kosmos#10699, as install/kosmos
     }
     args = rest;
   }
@@ -1081,6 +1082,8 @@ async function verbReply(ctx, args) {
   if (ctx.wrongWorld(r)) {
     /* #6726: a reply with a file is not kept for later: the file is read when it is sent, and it may change before then. */
     if (file) { ctx.err('Not sent: your Kosmos is not the one open right now, and a reply with a file is not kept for later. Send it again once your Kosmos is open.'); keepPiped(); return 1; }
+    // kosmos#10699, as install/kosmos: the answers are checked when the kept reply goes.
+    if (options.length) ctx.out('Your answers go with it. If Kosmos refuses them when it goes (each up to 80 characters, none twice), the question goes without buttons.');
     let kept = 1;
     try { kept = ctx.keepForLater('reply', body); } catch (e) { ctx.err('This Kosmos could not keep that for later (' + String((e && e.message) || e) + ').'); }
     if (kept !== 0) keepPiped();

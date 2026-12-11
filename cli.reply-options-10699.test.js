@@ -111,3 +111,13 @@ test('kosmos#10699 CONTROL: a reply without --option sends no options and reads 
     const usage = await runCli(['reply'], envFor(port));
     assert.match(usage.stdout, /kosmos reply --option <answer>/);
   }));
+
+test('kosmos#10699: more than 6 --option is refused before the network', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"kept":true}', async (port, seen) => {
+    const args = ['reply'];
+    for (let i = 1; i <= 7; i++) args.push('--option', 'a' + i);
+    const r = await runCli(args.concat('Q?'), envFor(port));
+    assert.equal(r.code, 2, r.stdout);
+    assert.match(r.stdout, /More than 6 answers, so nothing was sent/);
+    assert.equal(seen.length, 0);
+  }));

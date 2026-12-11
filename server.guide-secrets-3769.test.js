@@ -127,6 +127,20 @@ test('#3769 the guide\'s reply is stored masked; the same words from another age
   assert.equal(o[o.length - 1].text, `Your key is ${KEY}, keep it safe.`, 'CONTROL: another agent\'s words were changed');
 });
 
+test('kosmos#10699: the guide\'s answer buttons are stored and served masked, as its words are; another agent\'s are not', async () => {
+  keepAgentReply(GUIDE, 'Which key?', undefined, { options: [`use ${KEY}`, 'none'] });
+  keepAgentReply(OTHER, 'Which key?', undefined, { options: [`use ${KEY}`, 'none'] });
+  const g = chat.readThread(chat.DIRECT, GUIDE).messages.filter((m) => m.text === 'Which key?').at(-1);
+  assert.deepEqual(g.options, [`use ${MASK}`, 'none'], 'the guide\'s answer was stored with the key');
+  assert.deepEqual(chat.readThread(chat.DIRECT, OTHER).messages.filter((m) => m.text === 'Which key?').at(-1).options, [`use ${KEY}`, 'none'], 'CONTROL');
+  // a row stored before the mask: the thread route masks its answers on the way out
+  chat.appendMessage(chat.DIRECT, GUIDE, { text: 'old question', at: new Date().toISOString(), from: GUIDE, options: [`old ${KEY}`] });
+  const served = await (await fetch(`${base}/api/agent/${GUIDE}/thread`)).json();
+  const row = served.messages.find((m) => m.text === 'old question');
+  assert.ok(row, 'CONTROL: the row was served');
+  assert.deepEqual(row.options, [`old ${MASK}`]);
+});
+
 test('#3769 a guide row stored before the mask is served masked by the thread route; another agent\'s is not', async () => {
   chat.appendMessage(chat.DIRECT, GUIDE, { text: `old row ${KEY}`, at: new Date().toISOString(), from: GUIDE });
   chat.appendMessage(chat.DIRECT, OTHER, { text: `old row ${KEY}`, at: new Date().toISOString(), from: OTHER });
