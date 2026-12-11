@@ -259,6 +259,8 @@ const HOST_BRANCH_EXCLUDED = {
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
 // that runs and skips all of its tests is a red: this job is the only place those arms run.
 const ALL_SKIP_OK = {
+  // kosmos#7348: all 4 tests skip on the Windows runner (windows shard 4 on PR #10684).
+  'ios.export-design-shots-7348.test.js': 'it runs ios/tools/export-design-shots.sh, a Mac build script that reads an Xcode result bundle with xcrun; Windows builds no iPhone app',
   // kosmos#10228: a home and keychain of its own is built for the Mac only; every test skips on Windows (read from the source for PR #10509: each test carries a skip that is true on win32).
   'supervisor.ownkeychain-10228.test.js': 'a home and keychain of its own is built for the Mac only, and every test skips: it runs the Mac and Linux supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path; ownHomeFor is called only by the Mac and Linux supervisor (bin/agent-supervisor.sh), which Windows never runs; these arms fake the Mac with POSIX paths, which path.join writes with backslashes there; and the helper is for the Mac',
   // kosmos#10086: step 1h of the cut (tools/release.sh, bash on a Mac); all 45 tests skip on Windows (run 47989549048, PR #10446).
