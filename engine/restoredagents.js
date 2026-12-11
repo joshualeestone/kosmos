@@ -76,6 +76,52 @@ function isGuide(a) {
   try { return fs.lstatSync(path.join(a.dir, require('./setup-assistant').GUIDE_MARKER)).isFile(); } catch { return false; }
 }
 
+/* What the listing found, in words for the person. Two of its lines are not for them as they stand:
+   - "CLAUDE.md imports" is said of any @word in the instructions, and the ones Kosmos writes itself say "@-name them" and
+     "@all", so every agent would carry a warning that means nothing. An @word loads a file only when that file is there,
+     so it is looked up: with none there the line goes, otherwise it names the files.
+   - a bare folder or file name says nothing of what it does. */
+const MEANS = Object.freeze({ '.claude': 'its Claude settings, which can hold commands that run by themselves', '.mcp.json': 'tools it connects to when it starts',
+  '.codex': 'its Codex settings, which can hold commands that run by themselves', '.gemini': 'its Gemini settings, which can hold commands that run by themselves',
+  '.grok': 'its Grok settings, which can hold commands that run by themselves' });
+const IMPORTS = / imports$/;
+const FILES_SHOWN = 5;
+function loaded(dir, brief) {   // the files its @words name that are there; null when that could not be told
+  let text;
+  try { text = fs.readFileSync(path.join(dir, brief), 'utf8'); } catch { return null; }
+  if (text.length > 1024 * 1024) return null;
+  const found = new Set();
+  for (const m of text.matchAll(/@([^\s@]+)/gu)) {
+    let word = m[1];
+    if (word.includes('\\')) return null;   // an escaped space: the name goes on past this word
+    /* The word as written, then without what may only be the sentence's: "@notes.md," or "(@notes.md)". */
+    for (let n = 0; word && n < 40; n++) {
+      const at = word.startsWith('~/') ? path.join(require('node:os').homedir(), word.slice(2)) : path.resolve(dir, word);
+      let there = false;
+      try { fs.lstatSync(at); there = true; } catch (e) { there = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'ENAMETOOLONG')); }
+      if (there) { found.add(word); break; }
+      const shorter = word.replace(/[^\p{L}\p{N}]$/u, '');
+      if (shorter === word) break;
+      word = shorter;
+    }
+    if (found.size > FILES_SHOWN) break;
+  }
+  return [...found];
+}
+function wordsFor(runs, dir) {
+  const clean = (t) => Array.from(t.replace(/[\p{C}\p{Z}]+/gu, ' ')).slice(0, 80).join('');
+  const out = [];
+  for (const line of runs || []) {
+    if (IMPORTS.test(line)) {
+      const brief = line.replace(IMPORTS, '');
+      const files = dir ? loaded(dir, brief) : null;
+      if (files && !files.length) continue;
+      out.push(files ? `its instructions (${brief}) load ${files.slice(0, FILES_SHOWN).map(clean).join(', ')}${files.length > FILES_SHOWN ? ' and more' : ''}` : `its instructions (${brief}) may load other files`);
+    } else out.push(Object.hasOwn(MEANS, line) ? `${line}: ${MEANS[line]}` : line);
+  }
+  return out;
+}
+
 async function read(deps) {
   const w = here(deps);
   const rw = require('./restoreworld');
@@ -90,15 +136,15 @@ async function list(deps = {}) {
   const got = await read(deps);
   if (got.because) return { restored: true, agents: [], shared: [], more: true, because: got.because };
   const isKnown = deps.known || known;
-  const shared = got.shared.map((s) => ({ label: s.label, runs: [...(s.runs || [])] }));
+  const shared = got.shared.map((s) => ({ label: s.label, runs: wordsFor(s.runs) }));
   const agents = [];
   for (const a of got.agents) {
     if (a.name && isKnown(a.name)) continue;
     if (isGuide(a)) continue;
     const providers = a.because ? [] : providersFor(a.brief, deps);
     const because = a.because || (got.more ? MORE : null) || (providers.length ? null : 'no provider on this computer can run it');
-    agents.push({ key: because ? null : a.name, label: a.label, runs: [...(a.runs || [])], because, providers: because ? [] : providers,
-      ...(because ? {} : { sign: sign(a, shared) }) });
+    const mine = { key: because ? null : a.name, label: a.label, runs: wordsFor(a.runs, a.dir), because, providers: because ? [] : providers };
+    agents.push(because ? mine : { ...mine, sign: sign(mine, shared) });
   }
   return { restored: true, agents, shared, more: got.more === true, because: got.more ? MORE : null };
 }
