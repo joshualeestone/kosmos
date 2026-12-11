@@ -53,6 +53,10 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
   zip tools write (versions, attributes), and a local header must repeat its record's version, time and date. Scanning
   those bytes as one binary was tried and refused a real file (times read as a token), so it is validation instead.
   Residual: a DOS time and date (4 bytes a part) is free; only a crafted file could carry text there.
+- Review 6: a part is read as text by its bytes (UTF-8, no NUL), not only by its name, and such parts count against
+  the 4 MB text budget. Text parts get a third view, as written with character references decoded, so an attribute's
+  value is read decoded. This replaces the review 4 note that .html and .js parts were checked as binary. A key split
+  by a non-inline element between two halves is joined only for the inline names listed (crafted files only).
 
 ## 2. Everything still left out is named, with its reason in plain words
 - Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown
