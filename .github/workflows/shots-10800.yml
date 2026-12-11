@@ -20,7 +20,7 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing -project Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
-            -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+            -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|warning: unre" "$RUNNER_TEMP/build.log" | head -40; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           echo built
       - name: simulator (the smallest current iPhone, as ui-sample.sh picks)
         run: |
