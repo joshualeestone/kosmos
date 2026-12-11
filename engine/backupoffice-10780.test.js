@@ -196,17 +196,17 @@ test('#10780 labels the app generates (a bookmark id, the app name and build, na
   refused(bs.scanFile('a/report.docx', docx(body('ref ' + id))), bo.WHY.secret);
 });
 
-test('#10780 the page shows every office reason as written: its list is exactly backupoffice.WHY', () => {
+test('#10780 the page shows every office and PDF reason as written: its list is exactly backupoffice.WHY and backuppdf.WHY', () => {
   const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
   const m = page.match(/const PB_WHY_PLAIN = \[\n([\s\S]*?)\n\];/);
   assert.ok(m, 'PB_WHY_PLAIN is in the page');
   const listed = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
-  assert.deepEqual(listed.sort(), Object.values(bo.WHY).sort());
+  assert.deepEqual(listed.sort(), [...new Set([...Object.values(bo.WHY), ...Object.values(require('./backuppdf').WHY)])].sort());
 });
 
-test('#10780 a PDF is left out under its own reason, so the backup and the restore can name it as a PDF (CONTROL: a gzip keeps the generic one)', () => {
+test('#10780 a PDF is read by the PDF reader and left out only under one of its reasons (CONTROL: a gzip keeps the generic one)', () => {
   const pdf = Buffer.from('%PDF-1.7\n1 0 obj << /Filter /FlateDecode /Length 3 >> stream\nabc\nendstream endobj\n');
-  assert.deepEqual(bs.scanFile('Files/report.pdf', pdf), { action: 'skip', why: bs.PDF_WHY });
+  assert.deepEqual(bs.scanFile('Files/report.pdf', pdf), { action: 'skip', why: require('./backuppdf').WHY.damaged });
   assert.equal(bs.scanFile('Files/data.bin', Buffer.from('1f8b0800000000000003', 'hex')).why, 'compressed content (cannot be scanned)');
 });
 
@@ -287,7 +287,7 @@ test('#10780 review 3: a password-protected Office file (an OLE container) and a
 
 test('#10780 review 3: the page names a PDF in its own words from the scanner\'s exact reason', () => {
   const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.ok(page.includes("if (s === " + JSON.stringify(bs.PDF_WHY).replace(/"/g, "'") + ") return 'a PDF: Kosmos does not back up PDFs yet';"));
+  assert.ok(page.includes("if (s === " + JSON.stringify(bs.PDF_WHY).replace(/"/g, "'") + ") return 'a PDF: Kosmos did not back up PDFs when this backup was made';"));
 });
 
 test('#10780 review 4: a key split by deleted text, a field code, a hyperlink, a content control or a link is joined and refuses the file (CONTROL: the same words in two paragraphs are not joined)', () => {

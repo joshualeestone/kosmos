@@ -38,8 +38,8 @@ const path = require('path');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 const { officeScan, OFFICE_EXTS } = require('./backupoffice');
 const OFFICE_ENDING = new RegExp(`\\.(${OFFICE_EXTS.join('|')})$`, 'i');
-/* kosmos#10780: a PDF with compressed streams (nearly every PDF) is left out under its own reason, so the backup and the
-   restore can name it as a PDF. Reading inside PDFs is the next slice of #10780. */
+/* kosmos#10780: what the first slice wrote for every PDF with compressed streams. Every PDF is now read by backuppdf;
+   the words stay so the page can still name a PDF an earlier backup left out. */
 const PDF_WHY = 'a PDF (Kosmos does not check inside PDFs yet)';
 
 const CONFIGISH = '(json|ya?ml|toml|ini|txt|conf|cfg|xml|properties|csv)';
@@ -360,10 +360,12 @@ function mediaKind(b) {
   return null;
 }
 const IGNORED_KINDS = { image: new Set(['long_token']), audio: new Set(['long_token']), code: new Set(['long_token']), font: new Set(['long_token', 'url_credential']) };
-function binaryClean(bytes) {
+/* kind: a caller that knows the bytes are media samples with no magic of their own (a PDF's decoded image pixels or
+   colour profile, kosmos#10780) names the kind, and they are read as that media is. */
+function binaryClean(bytes, kind) {
   // Content holding the masking placeholder could hide a password behind it (secretmask trusts it): fail closed.
   if (bytes.includes(PLACEHOLDER_BYTES)) return false;
-  const media = mediaKind(bytes);
+  const media = kind && IGNORED_KINDS[kind] ? kind : mediaKind(bytes);
   const runsOf = (s) => (s.match(/[\x20-\x7e\t]{8,}/g) || []).join('\n');
   // Adobe XMP in media writes xmpDM:key="..." attributes, which fire assigned_secret (8 of 42 system .mov files).
   // Only that attribute's NAME is removed, for media kinds: its value and the rest of the packet are still scanned,
@@ -411,7 +413,9 @@ function scanFile(rel, buf) {
     if (!Buffer.isBuffer(buf)) return { action: 'skip', why: 'unreadable' };
     const office = OFFICE_ENDING.exec(rel.split(path.sep).join('/'));
     if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean, compressed, pathDecision);
-    if (compressed(buf)) return { action: 'skip', why: buf.subarray(0, 5).toString('latin1') === '%PDF-' ? PDF_WHY : 'compressed content (cannot be scanned)' };
+    // kosmos#10780: a PDF is read inside (backuppdf) and taken byte for byte or refused, never redacted.
+    if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return require('./backuppdf').pdfScan(buf, binaryClean);
+    if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     const u16 = utf16(buf);
     if (u16) {
