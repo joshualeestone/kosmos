@@ -398,3 +398,39 @@ test('#10780 review 2: a PDF whose text is past the bound a text file gets is re
   const ok = page(words('lorem ipsum '.repeat(1000)));
   taken(scan(ok), ok);
 });
+
+test('#10780 review 3: content no page draws is read when its first shown string is far from its BT (CONTROL: clean words are taken)', () => {
+  const pad = '1 0 0 1 72 700 Tm '.repeat(300);   // about 5,400 characters before the show
+  const orphan = (t) => ({ data: `BT /F2 12 Tf ${pad}${hex4(t)} Tj ET`, flate: true });
+  refused(scan(t0page(words('cover'), [orphan('token ' + GH)])), bp.WHY.secret);
+  const ok = t0page(words('cover'), [orphan('Quarterly figures')]);
+  taken(scan(ok), ok);
+});
+
+/* A file of about 200 KB: the decode budget is 100 times the file, so the content below is decoded and reaches the
+   check, rather than being refused as too big first (as it would be in a small file). */
+const PAD200K = { dict: '/Type /XObject /Subtype /Image /Width 500 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8', data: Buffer.alloc(200000), flate: false };
+
+test('#10780 review 3: deciding whether unreached content shows text takes linear time (3,000,000 BT tokens; the windowed test took 15 s)', () => {
+  const t0 = Date.now();
+  const r = scan(t0page(words('cover'), [PAD200K, { data: 'BT '.repeat(3000000) + '(x) Tj', flate: true }]));
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+  refused(r, bp.WHY.fontText);   // a show with no font set: it reached the check, and cannot be read back
+});
+
+test('#10780 review 3: ASCII85 stops at the stream limit while it decodes, not after (CONTROL: the limit itself decodes; a file chaining it under deflate is too big)', () => {
+  const zs = (n) => Buffer.from('z'.repeat(n) + '~>', 'latin1');
+  assert.throws(() => bp.ascii85(zs(bp.MAX_STREAM / 4 + 1)), (e) => e.why === bp.WHY.tooBig);
+  assert.equal(bp.ascii85(zs(bp.MAX_STREAM / 4)).length, bp.MAX_STREAM, 'CONTROL: exactly the limit');
+  const chain = (n) => page(words('cover'), { more: [PAD200K, { dict: '/Type /XObject /Subtype /Form /BBox [0 0 1 1]', data: zlib.deflateSync(zs(n)), filter: '/Filter [/FlateDecode /ASCII85Decode]' }] });
+  refused(scan(chain(17 * 1024 * 1024)), bp.WHY.tooBig);
+  const ok = chain(64);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 3: an inline image is image data, not text: ASCII85 noise is taken (CONTROL: a key among its bytes is still refused)', () => {
+  const noise = a85(NOISE.subarray(0, 400));
+  const ok = page(`q BI /W 20 /H 20 /CS /G /BPC 8 /F /A85 ID ${noise}~> EI Q ` + words('cover'));
+  taken(scan(ok), ok);
+  refused(scan(page(`q BI /W 20 /H 20 /CS /G /BPC 8 /F /A85 ID ${noise}${GH}~> EI Q ` + words('cover'))), bp.WHY.secret);
+});

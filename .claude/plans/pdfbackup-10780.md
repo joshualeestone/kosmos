@@ -67,3 +67,11 @@ by every rule except the random-run one; a hand-built PDF is the only way to put
 - An indirect /Length is read from the last definition of that object, found by one pass over the object headers instead of one whole-file search per stream.
 - The PDF reader masks at most 4 MB of text, the bound a text file gets in backupsnapshot: the backup scans on the board's thread, where masking 14 MB took 2.5 s and 1.5 GB. Office files already had this bound.
 - Real files: 610 PDFs, 481 taken, 108 key-like, 7 too big (one more, over 4 MB of text), the rest as before. Office files read exactly as before.
+
+## Review round 3
+
+- Content no page draws was skipped as "shows no text" when its first shown string came more than 4,000 characters after its BT, so a key drawn through a font's encoding was never read. Whether such content shows text is now two token tests with no window (a BT token, and a show operator token), each one linear pass.
+- That window also cost about 15 s on 3,000,000 BT tokens in a 109 KB file, on the board's thread. The token tests take about 20 ms.
+- ASCII85 wrote into a plain array and checked the stream limit only at the end, so a deflate stage over runs of z reached 1 GB and could exhaust the heap. It now writes into a Buffer and refuses as too big the moment it passes the limit.
+- Inline image data goes through the image check, as an image stream does, instead of being read as text.
+- 610 PDFs: unchanged from round 2 (481 taken, 108 key-like, 7 unreadable text, 7 too big, 4 damaged, 2 holding a file, 1 password), none over 3 s.
