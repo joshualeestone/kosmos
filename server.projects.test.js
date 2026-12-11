@@ -1791,6 +1791,17 @@ test('a send we could not confirm is NOT reported as a failure, or the person se
     });
 });
 
+test('#10792 a person\'s line to a member in its place in a project may answer the question that member has open', async () => {
+  reset();
+  await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
+    const real = chat.deliverAsync;
+    let opts = null;
+    chat.deliverAsync = (...a) => { opts = a[5]; return real(...a); };
+    try { await post(`/api/project/${project.id}/thread/zeta`, { text: '2' }); } finally { chat.deliverAsync = real; }
+    assert.equal(opts && opts.mayAnswer, true);
+  });
+});
+
 test('a send that never reached tmux IS a failure, because re-sending is the right thing to do', async () => {
   reset();
   // The other side of the line: nothing was typed, so the person should send

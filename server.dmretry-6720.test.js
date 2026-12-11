@@ -100,6 +100,12 @@ test('#10792 review 3: a number sent again never goes as the answer to the quest
   const again = await post({ text: '2', retry_of: at });
   assert.deepEqual(again.calls, ['2'], JSON.stringify(again.out));
   assert.equal(lastMayAnswer, false, 'the question may be another one now');
+  // Review of the whole: nor does a reply to an older message of the agent; the quote would be lost and the number count.
+  const older = new Date(Date.now() - 60000).toISOString();
+  chat.appendMessage(chat.DIRECT, NAME, { from: NAME, text: 'Plan 1 or plan 2?', wire: null, at: older });
+  const reply = await post({ text: '2', reply_to: older });
+  assert.deepEqual(reply.calls, ['2'], JSON.stringify(reply.out));
+  assert.equal(lastMayAnswer, false, 'it answers the older message');
   // CONTROL: the same number sent new is the person answering what they see.
   await post({ text: '2' });
   assert.equal(lastMayAnswer, true);
