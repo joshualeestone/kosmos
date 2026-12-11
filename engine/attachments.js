@@ -387,6 +387,8 @@ function withPresence(field, projectId) {
   try {
     if (!field || typeof field !== 'object' || !/^[0-9a-f]{24}$/.test(String(field.id || ''))) return field;
     const dir = path.join(ownerDir('project', projectId), field.id);
+    // The common case, the file is there: one stat. The record is read only for a file that is missing.
+    if (typeof field.name === 'string' && field.name && fs.existsSync(path.join(dir, safeName(field.name)))) return field;
     let rec;
     try { rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8')); } catch { rec = null; }
     const name = rec && typeof rec.name === 'string' ? rec.name : String(field.name || '');
