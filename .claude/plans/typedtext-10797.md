@@ -20,7 +20,8 @@ question opens in the middle of a long text, the part already typed stays in the
 message. A text the program draws as a pasted mark is not followed: its words cannot be seen (pieces this small were
 never drawn so). A room post held back by a question can be told twice: it only points to the post, and never being told
 is worse. The look between pieces stops the board for about 4 ms each, 33 times for 8,300 characters. Antigravity gets
-that look too, from its own report; Claude Code does not.
+that look too, from its own report; Claude Code does not. A kept line that no Enter could reach for a whole day is
+forgotten; the next message then goes behind it in one piece, as before.
 
 Checked on the real programs, shut off from the internet: plain and long messages, at rest and at work, and a question
 opening between the text and its Enter (Gemini, Grok).
