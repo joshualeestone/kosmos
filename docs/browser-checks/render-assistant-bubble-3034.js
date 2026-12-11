@@ -356,9 +356,12 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     }
     /* B15n (kosmos#10837): the line above the message box that says why it cannot send is words, not a control, and
        the bubble and its "Need help?" sat over its right end. Shown here with the engine's own long reason and the
-       nudge up; neither may cover any of the line, and the line must run under the bubble's column (so clearing it
-       is the lift's doing, not the line being short). */
+       nudge up; neither may cover any of its words, and the words must run under the bubble's column (so clearing
+       them is the lift's doing, not the sentence being short). Controls: an EMPTY message slot does not lift the
+       bubble (an empty .fmsg keeps a height), and once the line goes the bubble comes back down. */
     {
+      const saved = await page.evaluate(() => ({ g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce }));
+      const before = await page.evaluate(() => document.getElementById('asb').style.bottom);
       await page.evaluate(() => {
         const off = document.getElementById('d-dmoff');
         off.textContent = 'Beatrix cannot be handed a message: there is no Claude running in its window right now, so anything we typed would be run as a command instead of read.';
@@ -366,17 +369,32 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         ASB.nudgeGone = false; ASB.wroteOnce = false; ASB.readOnce = true;
         asbPaint();
       });
-      await page.waitForTimeout(300);
+      await waitFor(page, () => !document.getElementById('d-dmoff').hidden, 2000);
       const n = await page.evaluate(() => {
         const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
-        const line = box('d-dmoff'), bub = box('asb'), nudge = box('asb-nudge');
+        const off = document.getElementById('d-dmoff');
+        const rg = document.createRange(); rg.selectNodeContents(off);
+        const words = Array.from(rg.getClientRects()).filter((x) => x.width >= 1).map((r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom }));
+        const bub = box('asb'), nudge = box('asb-nudge');
         const hits = (a, b) => !!a && !!b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-        return { line, bub, nudge, bubOver: hits(bub, line), nudgeOver: hits(nudge, line), underColumn: !!line && !!bub && line.r > bub.l };
+        return { words: words.length, bub, nudge, bubOver: words.some((w) => hits(bub, w)), nudgeOver: words.some((w) => hits(nudge, w)),
+          underColumn: !!bub && words.some((w) => w.r > bub.l) };
       });
-      chk(!!n.line && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show', JSON.stringify(n));
-      chk(n.underColumn, 'B15n precondition: the line runs under the bubble\'s column', JSON.stringify(n));
-      chk(!n.bubOver && !n.nudgeOver, 'B15n neither the bubble nor "Need help?" covers the line above the message box', JSON.stringify(n));
-      await page.evaluate(() => { const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = ''; asbPaint(); });
+      chk(n.words > 0 && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show', JSON.stringify(n));
+      chk(n.underColumn, 'B15n precondition: the line\'s words run under the bubble\'s column', JSON.stringify(n));
+      chk(!n.bubOver && !n.nudgeOver, 'B15n neither the bubble nor "Need help?" covers the words above the message box', JSON.stringify(n));
+      const down = await page.evaluate(() => { const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = ''; asbPaint(); return document.getElementById('asb').style.bottom; });
+      chk(down === before, 'B15n with the line gone, the bubble goes back to where it sat over Send', JSON.stringify({ before, down }));
+      /* An empty message slot (an .fmsg keeps 1em of height when empty) under the bubble does not move it. */
+      const empty = await page.evaluate(() => {
+        const p = document.createElement('p'); p.className = 'fmsg'; p.dataset.check = 'b15n';
+        p.style.cssText = 'position:fixed;right:0;bottom:' + (parseFloat(document.getElementById('asb').style.bottom) || 16) + 'px;width:300px;margin:0';
+        document.body.appendChild(p); const h = p.getBoundingClientRect().height; asbPaint();
+        const after = document.getElementById('asb').style.bottom; p.remove(); asbPaint();
+        return { h, after };
+      });
+      chk(empty.h > 0 && empty.after === before, 'B15n an empty message line under the bubble does not lift it', JSON.stringify({ before, ...empty }));
+      await page.evaluate((v) => { ASB.nudgeGone = v.g; ASB.wroteOnce = v.w; ASB.readOnce = v.r; asbPaint(); }, saved);
     }
     await page.click('#asb');
     await page.waitForTimeout(300);
