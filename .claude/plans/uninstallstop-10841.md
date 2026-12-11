@@ -41,8 +41,9 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
 4. Nothing is stopped on Linux yet: each agent's systemd unit (Restart=always) is not removed by the uninstall and
    would start a stopped agent again in 10 seconds. Filed as kosmos#10846; the uninstall says so.
    Nothing is stopped unless KOSMOS_HOME is the default folder of the account's REAL home (from the user database,
-   `dscl`, with `$HOME` equal to it) or a private socket is named. A run sandboxed by HOME alone still reaches the real
-   tmux server, which is keyed on the user id. No answer from the user database means no stop. The mark is only the agent's name and every install on the account shares one tmux server, so it cannot
+   `dscl`, normalised as KOSMOS_HOME is) or a private socket is named. A run sandboxed by HOME alone still reaches
+   the real tmux server, which is keyed on the user id, and its KOSMOS_HOME sits under the sandbox HOME, so it fails
+   this comparison. No answer from the user database means no stop, and each refusal says its own reason. The mark is only the agent's name and every install on the account shares one tmux server, so it cannot
    tell this install's agent from another's of the same name, or from a real agent when a walk sandboxes KOSMOS_HOME
    alone. A job's supervisor path proves the job is this install's, not the session. Outside the default folder the
    uninstall says its agents were not stopped.
@@ -90,6 +91,7 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
 - A SECOND INSTALL (source pin): `_kt_kill=yes` is set in exactly two places, the private-socket arm and the
   default-folder arm. Not run end to end, because a run with no sandbox variable acts on the real launchd domain.
 - TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE removed: found by ancestry, stopped last.
+- A failed stop of an owned session that is gone anyway counts as stopped; only one still there is named as left.
 - A PANE ID FROM ANOTHER SERVER: TMUX_PANE naming a pane the agents' server also has does not make that session
   "this run"; it is stopped by the job loop like any other.
 - A NAME WITH A SPACE: a left session is named whole, once (the list is newline separated).
