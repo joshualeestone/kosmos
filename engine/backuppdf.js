@@ -1,0 +1,642 @@
+'use strict';
+/**
+ * kosmos#10780, second slice: a PDF in a backup. backupscan.compressed() skipped every PDF with deflated streams
+ * (nearly all of them), because its secret scan cannot read compressed bytes. This reads one IN MEMORY, scans what is
+ * inside with the backup's own rules, and answers TAKE (the file byte for byte) or REFUSE (with a reason a person can
+ * read). Nothing inside is ever rewritten.
+ *
+ * FAIL CLOSED, the backup's rule: anything this reader does not fully understand refuses the file. In particular:
+ *  - The file is walked object by object from its header to its end; every byte outside a stream body is read as
+ *    text, and every stream body is read after decoding. A byte this walk does not account for refuses the file.
+ *  - Streams are decoded (Flate with its predictors, ASCII85, ASCIIHex, RunLength); images in JPEG or JPEG 2000 get the
+ *    backup's binary check. Any other filter refuses the file, and so does encryption or an embedded file.
+ *  - Strings (metadata, link targets, form values) are decoded and read as text.
+ *  - Page text is read through each font (its ToUnicode map, or a simple font's encoding). Text drawn in a font this
+ *    reader cannot turn back into characters refuses the file under its own reason.
+ *  - Hard limits on the file, the object count, each decoded stream, all decoded bytes, and the text read.
+ */
+const zlib = require('node:zlib');
+const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
+
+const MAX_FILE = 100 * 1024 * 1024;
+const MAX_OBJECTS = 200000;
+const MAX_STREAM = 64 * 1024 * 1024;       // one stream, decoded
+const MAX_DECODED = 64 * 1024 * 1024;      // every stream together, decoded: the backup's own cap on one file
+const MAX_DECODED_RATIO = 100;             // ... and at most this many times the file (1 MB floor)
+const RATIO_FLOOR = 1024 * 1024;
+const MAX_TEXT = 16 * 1024 * 1024;         // text read by secretmask, all views together
+const MAX_DEPTH = 64;                      // nesting of arrays and dictionaries, and of forms drawn inside forms
+
+/* Plain words, for the person: what the backup list and the restore say about a PDF left out. */
+const WHY = {
+  notPdf: 'it is named like a PDF but is not one Kosmos can read',
+  damaged: 'it is damaged or uses a PDF feature Kosmos does not check (so it cannot be checked for passwords and keys)',
+  tooBig: 'it is larger than Kosmos checks inside (100 MB, or content that unpacks to more than Kosmos reads)',
+  encrypted: 'it is password protected, so Kosmos cannot check inside it',
+  embedded: 'it holds another file inside it, which Kosmos does not open',
+  fontText: 'its text is drawn in a way Kosmos cannot read back, so it cannot be checked for passwords and keys',
+  secret: 'something inside it looks like a password or key',
+  unchecked: 'part of it could not be fully checked for passwords and keys',
+};
+class Refuse extends Error { constructor(why) { super(why); this.why = why; } }
+const no = (why) => { throw new Refuse(why); };
+
+/* ---------- lexing (on the file as latin1, so a string offset is a byte offset) ---------- */
+const isWs = (c) => c === 0 || c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
+const isDelim = (c) => c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
+const isRegular = (c) => !isWs(c) && !isDelim(c);
+function skipWs(s, i) {
+  for (;;) {
+    while (i < s.length && isWs(s.charCodeAt(i))) i++;
+    if (s.charCodeAt(i) !== 37) return i;                                   // %: a comment to the end of the line
+    while (i < s.length && s[i] !== '\n' && s[i] !== '\r') i++;
+  }
+}
+function regularRun(s, i) { let j = i; while (j < s.length && isRegular(s.charCodeAt(j))) j++; return j; }
+const NUM = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+
+function literalString(s, i) {                                               // s[i] === '('
+  let depth = 1, out = '';
+  i++;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '\\') {
+      const n = s[i + 1];
+      if (n === undefined) break;
+      const esc = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '(': '(', ')': ')', '\\': '\\' }[n];
+      if (esc !== undefined) { out += esc; i += 2; continue; }
+      if (n >= '0' && n <= '7') { let k = i + 1, d = ''; while (k < s.length && d.length < 3 && s[k] >= '0' && s[k] <= '7') d += s[k++]; out += String.fromCharCode(parseInt(d, 8) & 0xff); i = k; continue; }
+      if (n === '\r') { i += s[i + 2] === '\n' ? 3 : 2; continue; }      // a line continuation
+      if (n === '\n') { i += 2; continue; }
+      out += n; i += 2; continue;                                           // an unknown escape: the character itself
+    }
+    if (ch === '(') depth++;
+    else if (ch === ')' && --depth === 0) return { v: { str: out }, i: i + 1 };
+    out += ch; i++;
+  }
+  return no(WHY.damaged);
+}
+function hexString(s, i) {                                                   // s[i] === '<', not '<<'
+  const end = s.indexOf('>', i);
+  if (end < 0) no(WHY.damaged);
+  const hex = s.slice(i + 1, end).replace(/[\0\t\n\f\r ]/g, '');
+  if (!/^[0-9A-Fa-f]*$/.test(hex)) no(WHY.damaged);
+  const h = hex.length % 2 ? hex + '0' : hex;
+  return { v: { str: Buffer.from(h, 'hex').toString('latin1'), hex: true }, i: end + 1 };
+}
+function nameAt(s, i) {                                                      // s[i] === '/'
+  const j = regularRun(s, i + 1);
+  const raw = s.slice(i + 1, j);
+  return { v: { name: raw.replace(/#([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))) }, i: j };
+}
+
+/* One value at i. Strings are also handed to `seen` (decoded), so every string in the file is read as text. */
+function parseValue(s, i, ctx, depth) {
+  if (depth > MAX_DEPTH) no(WHY.damaged);
+  i = skipWs(s, i);
+  const c = s[i];
+  if (c === undefined) no(WHY.damaged);
+  if (c === '(') { const r = literalString(s, i); ctx.str(r.v.str); return r; }
+  if (c === '<' && s[i + 1] === '<') {
+    const d = Object.create(null);
+    i += 2;
+    for (;;) {
+      i = skipWs(s, i);
+      if (s[i] === '>' && s[i + 1] === '>') return { v: { dict: d }, i: i + 2 };
+      if (s[i] !== '/') no(WHY.damaged);
+      const k = nameAt(s, i);
+      const val = parseValue(s, k.i, ctx, depth + 1);
+      d[k.v.name] = val.v; i = val.i;
+    }
+  }
+  if (c === '<') { const r = hexString(s, i); ctx.str(r.v.str); return r; }
+  if (c === '[') {
+    const a = [];
+    i++;
+    for (;;) {
+      i = skipWs(s, i);
+      if (s[i] === ']') return { v: a, i: i + 1 };
+      const val = parseValue(s, i, ctx, depth + 1);
+      a.push(val.v); i = val.i;
+    }
+  }
+  if (c === '/') return nameAt(s, i);
+  const j = regularRun(s, i);
+  if (j === i) no(WHY.damaged);
+  const word = s.slice(i, j);
+  if (NUM.test(word)) {
+    // n g R: an indirect reference
+    if (/^\d+$/.test(word)) {
+      const a = skipWs(s, j), b = regularRun(s, a);
+      if (/^\d+$/.test(s.slice(a, b))) {
+        const r = skipWs(s, b);
+        if (s[r] === 'R' && (r + 1 >= s.length || !isRegular(s.charCodeAt(r + 1)))) return { v: { ref: Number(word) + ' ' + Number(s.slice(a, b)) }, i: r + 1 };
+      }
+    }
+    return { v: Number(word), i: j };
+  }
+  if (word === 'true') return { v: true, i: j };
+  if (word === 'false') return { v: false, i: j };
+  if (word === 'null') return { v: null, i: j };
+  return no(WHY.damaged);
+}
+
+/* ---------- decoding ---------- */
+function ascii85(b) {
+  const s = b.toString('latin1').replace(/[\0\t\n\f\r ]/g, '');
+  const end = s.indexOf('~>');
+  const body = (end >= 0 ? s.slice(0, end) : s).replace(/^<~/, '');
+  if (end >= 0 && s.slice(end + 2) !== '') no(WHY.damaged);
+  const out = [];
+  let group = [];
+  for (const ch of body) {
+    if (ch === 'z' && group.length === 0) { out.push(0, 0, 0, 0); continue; }
+    const v = ch.charCodeAt(0) - 33;
+    if (v < 0 || v > 84) no(WHY.damaged);
+    group.push(v);
+    if (group.length === 5) {
+      let n = 0; for (const g of group) n = n * 85 + g;
+      if (n > 0xffffffff) no(WHY.damaged);
+      out.push((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255); group = [];
+    }
+  }
+  if (group.length === 1) no(WHY.damaged);
+  if (group.length) {
+    const k = group.length;
+    while (group.length < 5) group.push(84);
+    let n = 0; for (const g of group) n = n * 85 + g;
+    const bytes = [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    out.push(...bytes.slice(0, k - 1));
+  }
+  return Buffer.from(out);
+}
+function asciiHex(b) {
+  const s = b.toString('latin1').replace(/[\0\t\n\f\r ]/g, '');
+  const end = s.indexOf('>');
+  const hex = end >= 0 ? s.slice(0, end) : s;
+  if ((end >= 0 && s.slice(end + 1) !== '') || !/^[0-9A-Fa-f]*$/.test(hex)) no(WHY.damaged);
+  return Buffer.from(hex.length % 2 ? hex + '0' : hex, 'hex');
+}
+function runLength(b) {
+  const out = [];
+  let i = 0;
+  while (i < b.length) {
+    const n = b[i];
+    if (n === 128) { i++; if (i !== b.length) no(WHY.damaged); break; }
+    if (n < 128) { if (i + 1 + n + 1 > b.length) no(WHY.damaged); for (let k = 0; k <= n; k++) out.push(b[i + 1 + k]); i += n + 2; }
+    else { if (i + 1 >= b.length) no(WHY.damaged); for (let k = 0; k < 257 - n; k++) out.push(b[i + 1]); i += 2; }
+    if (out.length > MAX_STREAM) no(WHY.tooBig);
+  }
+  return Buffer.from(out);
+}
+/* Flate: every byte of the body must be the deflate stream, its checksum, or end-of-line padding; leftovers are
+   returned so they are checked too. */
+function flate(b, budget) {
+  let r;
+  try { r = zlib.inflateSync(b, { info: true, maxOutputLength: budget }); }
+  catch (e) {
+    if (e && e.code === 'ERR_BUFFER_TOO_LARGE') no(WHY.tooBig);
+    try { r = zlib.inflateSync(b, { info: true, maxOutputLength: budget, finishFlush: zlib.constants.Z_SYNC_FLUSH }); }
+    catch { return no(WHY.damaged); }
+  }
+  const used = r.engine.bytesWritten;
+  return { out: r.buffer, rest: b.subarray(used) };
+}
+function unpredict(b, parms) {
+  const p = parms && parms.dict ? parms.dict : null;
+  const pred = p && typeof p.Predictor === 'number' ? p.Predictor : 1;
+  if (pred === 1) return b;
+  const colors = p && typeof p.Colors === 'number' ? p.Colors : 1;
+  const bpc = p && typeof p.BitsPerComponent === 'number' ? p.BitsPerComponent : 8;
+  const cols = p && typeof p.Columns === 'number' ? p.Columns : 1;
+  if (![1, 2, 4, 8, 16].includes(bpc) || colors < 1 || colors > 32 || cols < 1 || cols > 1e6) no(WHY.damaged);
+  const bpp = Math.max(1, (colors * bpc) >> 3);
+  const row = Math.ceil((colors * bpc * cols) / 8);
+  if (pred === 2) {
+    if (bpc !== 8) no(WHY.damaged);
+    const out = Buffer.from(b);
+    for (let r = 0; r + row <= out.length; r += row) for (let k = bpp; k < row; k++) out[r + k] = (out[r + k] + out[r + k - bpp]) & 255;
+    return out;
+  }
+  if (pred < 10 || pred > 15) no(WHY.damaged);
+  const rows = Math.floor(b.length / (row + 1));
+  if (rows * (row + 1) !== b.length) no(WHY.damaged);
+  const out = Buffer.alloc(rows * row);
+  for (let r = 0; r < rows; r++) {
+    const f = b[r * (row + 1)], src = r * (row + 1) + 1, dst = r * row;
+    for (let k = 0; k < row; k++) {
+      const x = b[src + k], a = k >= bpp ? out[dst + k - bpp] : 0, up = r ? out[dst - row + k] : 0, c = r && k >= bpp ? out[dst - row + k - bpp] : 0;
+      let v;
+      if (f === 0) v = x;
+      else if (f === 1) v = x + a;
+      else if (f === 2) v = x + up;
+      else if (f === 3) v = x + ((a + up) >> 1);
+      else if (f === 4) { const pp = a + up - c, pa = Math.abs(pp - a), pb = Math.abs(pp - up), pc = Math.abs(pp - c); v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? up : c); }
+      else return no(WHY.damaged);
+      out[dst + k] = v & 255;
+    }
+  }
+  return out;
+}
+
+/* ---------- fonts: how a shown string turns back into characters ---------- */
+const WIN_ANSI_HIGH = { 128: 0x20ac, 130: 0x201a, 131: 0x192, 132: 0x201e, 133: 0x2026, 134: 0x2020, 135: 0x2021, 136: 0x2c6, 137: 0x2030, 138: 0x160, 139: 0x2039, 140: 0x152, 142: 0x17d,
+  145: 0x2018, 146: 0x2019, 147: 0x201c, 148: 0x201d, 149: 0x2022, 150: 0x2013, 151: 0x2014, 152: 0x2dc, 153: 0x2122, 154: 0x161, 155: 0x203a, 156: 0x153, 158: 0x17e, 159: 0x178 };
+const winAnsi = (c) => String.fromCharCode(WIN_ANSI_HIGH[c] || c);
+/* Glyph names a font's Differences can give, for the characters a password or key is written in. */
+const GLYPH = (() => {
+  const g = Object.create(null);
+  for (let c = 33; c < 127; c++) { const ch = String.fromCharCode(c); if (/[A-Za-z]/.test(ch)) g[ch] = ch; }
+  ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'].forEach((n, k) => { g[n] = String(k); });
+  Object.assign(g, { space: ' ', exclam: '!', quotedbl: '"', numbersign: '#', dollar: '$', percent: '%', ampersand: '&', quotesingle: "'", quoteright: '’',
+    parenleft: '(', parenright: ')', asterisk: '*', plus: '+', comma: ',', hyphen: '-', minus: '-', period: '.', slash: '/', colon: ':', semicolon: ';', less: '<',
+    equal: '=', greater: '>', question: '?', at: '@', bracketleft: '[', backslash: '\\', bracketright: ']', asciicircum: '^', underscore: '_', grave: '`',
+    quoteleft: '‘', braceleft: '{', bar: '|', braceright: '}', asciitilde: '~', bullet: '•', endash: '–', emdash: '—', nbspace: ' ', uni00A0: ' ',
+    quotedblleft: '“', quotedblright: '”', ellipsis: '…', fi: 'fi', fl: 'fl', ff: 'ff', ffi: 'ffi', ffl: 'ffl' });
+  return g;
+})();
+function glyphChar(name) {
+  if (GLYPH[name] !== undefined) return GLYPH[name];
+  let m = /^uni([0-9A-F]{4})$/.exec(name) || /^u([0-9A-F]{4,6})$/.exec(name);
+  if (m) { const n = parseInt(m[1], 16); return n <= 0x10ffff ? String.fromCodePoint(n) : null; }
+  m = /^([A-Za-z]|zero|one|two|three|four|five|six|seven|eight|nine)\.[a-z0-9_]+$/.exec(name);   // a.sc, one.oldstyle
+  return m ? glyphChar(m[1]) : null;
+}
+
+function parseCMap(text) {
+  const spaces = [], single = new Map(), ranges = [];
+  const hexes = (t) => (t.match(/<[0-9A-Fa-f\s]*>/g) || []).map((h) => h.slice(1, -1).replace(/\s/g, ''));
+  const utf16 = (h) => { const b = Buffer.from(h.length % 2 ? h + '0' : h, 'hex'); if (b.length % 2) return null; const c = Buffer.from(b); c.swap16(); return c.toString('utf16le'); };
+  for (const blk of text.match(/begincodespacerange([\s\S]*?)endcodespacerange/g) || []) {
+    const h = hexes(blk);
+    for (let k = 0; k + 1 < h.length; k += 2) spaces.push({ len: h[k].length / 2, lo: parseInt(h[k], 16), hi: parseInt(h[k + 1], 16) });
+  }
+  for (const blk of text.match(/beginbfchar([\s\S]*?)endbfchar/g) || []) {
+    const h = hexes(blk);
+    for (let k = 0; k + 1 < h.length; k += 2) { const u = utf16(h[k + 1]); if (u !== null) single.set(h[k].length / 2 + ':' + parseInt(h[k], 16), u); }
+  }
+  for (const blk of text.match(/beginbfrange([\s\S]*?)endbfrange/g) || []) {
+    const body = blk.replace(/^beginbfrange|endbfrange$/g, '');
+    const re = /<([0-9A-Fa-f\s]*)>\s*<([0-9A-Fa-f\s]*)>\s*(<[0-9A-Fa-f\s]*>|\[[^\]]*\])/g;
+    let m;
+    while ((m = re.exec(body))) {
+      const lo = m[1].replace(/\s/g, ''), hi = m[2].replace(/\s/g, '');
+      const dst = m[3][0] === '[' ? hexes(m[3]).map(utf16) : m[3].slice(1, -1).replace(/\s/g, '');
+      ranges.push({ len: lo.length / 2, lo: parseInt(lo, 16), hi: parseInt(hi, 16), dst });
+    }
+  }
+  return { spaces, single, ranges };
+}
+function cmapLookup(cm, len, code) {
+  const s = cm.single.get(len + ':' + code);
+  if (s !== undefined) return s;
+  for (const r of cm.ranges) {
+    if (r.len !== len || code < r.lo || code > r.hi) continue;
+    if (Array.isArray(r.dst)) { const u = r.dst[code - r.lo]; return typeof u === 'string' ? u : null; }
+    const b = Buffer.from(r.dst.length % 2 ? r.dst + '0' : r.dst, 'hex');
+    if (b.length < 2 || b.length % 2) return null;
+    b.writeUInt16BE((b.readUInt16BE(b.length - 2) + (code - r.lo)) & 0xffff, b.length - 2);
+    const c = Buffer.from(b); c.swap16(); return c.toString('utf16le');
+  }
+  return null;
+}
+
+/* ---------- the scan ---------- */
+function pdfScan(buf, binaryClean) {
+  try { return scan(buf, binaryClean); }
+  catch (e) {
+    if (e instanceof Refuse) return { action: 'skip', why: e.why };
+    return { action: 'skip', why: WHY.unchecked };                        // never throw: a bug refuses, it never takes
+  }
+}
+
+function scan(buf, binaryClean) {
+  if (buf.length > MAX_FILE) no(WHY.tooBig);
+  const s = buf.toString('latin1');
+  if (!s.startsWith('%PDF-')) no(WHY.notPdf);
+  let textRead = 0, decoded = 0;
+  const decodedCap = Math.min(MAX_DECODED, Math.max(RATIO_FLOOR, buf.length * MAX_DECODED_RATIO));
+  const strings = [];
+  let stringBytes = 0;
+  const ctx = { str: (t) => { strings.push(t); stringBytes += t.length; if (stringBytes > MAX_TEXT) no(WHY.tooBig); } };
+  const readText = (t) => {
+    textRead += t.length;
+    if (textRead > MAX_TEXT) no(WHY.tooBig);
+    if (t.includes('••••')) no(WHY.unchecked);       // secretmask trusts its own placeholder
+    const m = mask(t);
+    if (m.text === WITHHELD || m.text === UNCHECKED) no(WHY.unchecked);
+    if (m.fired.length || /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/.test(t)) no(WHY.secret);
+  };
+  const readBytes = (b) => {
+    if (!b.length) return;
+    const t = b.includes(0) ? null : b.toString('utf8');
+    if (t !== null && Buffer.from(t, 'utf8').equals(b)) { readText(t); return; }
+    if (!binaryClean(b)) no(WHY.secret);
+  };
+
+  /* 1. Walk the file: objects, xref tables, trailers, startxref, comments. Everything outside a stream body is kept
+        as `skeleton` text; each stream body is kept for decoding. */
+  const objects = new Map();          // "n g" -> { v, stream: Buffer|null }
+  const streamsInOrder = [];
+  const trailers = [];
+  const skeleton = [];
+  let i = 0;
+  const findLength = (d) => {
+    const L = d.Length;
+    if (typeof L === 'number') return L;
+    if (L && L.ref) {
+      const m = new RegExp('(?:^|[\\0\\t\\n\\f\\r ])' + L.ref.replace(' ', '\\s+') + '\\s+obj\\s*(\\d+)\\s*endobj').exec(s);
+      if (m) return Number(m[1]);
+    }
+    return no(WHY.damaged);
+  };
+  let count = 0;
+  while (i < s.length) {
+    const at = skipWs(s, i);
+    skeleton.push(s.slice(i, at));                                           // whitespace and comments, header included
+    i = at;
+    if (i >= s.length) break;
+    const head = /^(\d+)[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/.exec(s.slice(i, i + 40));
+    if (head) {
+      if (++count > MAX_OBJECTS) no(WHY.tooBig);
+      const key = Number(head[1]) + ' ' + Number(head[2]);
+      const body = parseValue(s, i + head[0].length, ctx, 0);
+      let j = skipWs(s, body.i);
+      let stream = null;
+      if (s.startsWith('stream', j) && body.v && body.v.dict) {
+        j += 6;
+        if (s[j] === '\r' && s[j + 1] === '\n') j += 2; else if (s[j] === '\n' || s[j] === '\r') j += 1; else no(WHY.damaged);
+        const len = findLength(body.v.dict);
+        if (!Number.isSafeInteger(len) || len < 0 || j + len > s.length) no(WHY.damaged);
+        stream = buf.subarray(j, j + len);
+        skeleton.push(s.slice(i, j));
+        let k = j + len;
+        const e = skipWs(s, k);
+        if (!s.startsWith('endstream', e)) no(WHY.damaged);
+        skeleton.push(s.slice(k, e + 9));
+        k = skipWs(s, e + 9);
+        skeleton.push(s.slice(e + 9, k));
+        j = k;
+        streamsInOrder.push({ key, dict: body.v.dict, data: stream });
+      } else {
+        skeleton.push(s.slice(i, j));
+      }
+      if (!s.startsWith('endobj', j)) no(WHY.damaged);
+      skeleton.push('endobj');
+      i = j + 6;
+      objects.set(key, { v: body.v, stream });
+      continue;
+    }
+    if (s.startsWith('xref', i)) {
+      const t = s.indexOf('trailer', i);
+      const x = s.slice(i, t < 0 ? s.length : t);
+      if (!/^xref[\0\t\n\f\r ]+(\d+[ \t]+\d+[\0\t\n\f\r ]+(\d{10}[ \t]\d{5}[ \t][nf][\0\t\n\f\r ]*)*)*$/.test(x)) no(WHY.damaged);
+      skeleton.push(x);
+      i += x.length;
+      continue;
+    }
+    if (s.startsWith('trailer', i)) {
+      const tr = parseValue(s, i + 7, ctx, 0);
+      if (!tr.v || !tr.v.dict) no(WHY.damaged);
+      trailers.push(tr.v.dict);
+      skeleton.push(s.slice(i, tr.i));
+      i = tr.i;
+      continue;
+    }
+    const sx = /^startxref[\0\t\n\f\r ]+\d+/.exec(s.slice(i, i + 40));
+    if (sx) { skeleton.push(sx[0]); i += sx[0].length; continue; }
+    return no(WHY.damaged);
+  }
+  if (!objects.size) no(WHY.notPdf);
+
+  /* 2. Encryption and embedded files refuse before anything is decoded. */
+  for (const t of trailers) if (t.Encrypt !== undefined) no(WHY.encrypted);
+  for (const st of streamsInOrder) {
+    const ty = st.dict.Type && st.dict.Type.name;
+    if (ty === 'XRef' && st.dict.Encrypt !== undefined) no(WHY.encrypted);
+    if (ty === 'EmbeddedFile') no(WHY.embedded);
+  }
+
+  /* 3. Decode every stream. */
+  const resolve = (v, seen = 0) => (v && v.ref ? (seen > 32 ? no(WHY.damaged) : resolve((objects.get(v.ref) || { v: null }).v, seen + 1)) : v);
+  const decodedOf = new Map();
+  const decodeStream = (dict, data) => {
+    let filters = resolve(dict.Filter);
+    let parms = resolve(dict.DecodeParms);
+    if (filters === undefined || filters === null) filters = [];
+    if (!Array.isArray(filters)) { filters = [filters]; parms = [parms]; }
+    if (!Array.isArray(parms)) parms = filters.map(() => null);
+    let b = data;
+    for (let k = 0; k < filters.length; k++) {
+      const f = resolve(filters[k]);
+      const name = f && f.name;
+      const p = resolve(parms[k]);
+      if (name === 'FlateDecode' || name === 'Fl') {
+        const r = flate(b, Math.min(MAX_STREAM, decodedCap - decoded) + 1);
+        if (r.rest.length && !/^[\0\t\n\f\r ]*$/.test(r.rest.toString('latin1'))) readBytes(r.rest);
+        b = unpredict(r.out, p);
+      } else if (name === 'ASCII85Decode' || name === 'A85') b = ascii85(b);
+      else if (name === 'ASCIIHexDecode' || name === 'AHx') b = asciiHex(b);
+      else if (name === 'RunLengthDecode' || name === 'RL') b = runLength(b);
+      else if ((name === 'DCTDecode' || name === 'DCT' || name === 'JPXDecode') && k === filters.length - 1) return { image: b };
+      else return no(WHY.damaged);
+      if (b.length > MAX_STREAM) no(WHY.tooBig);
+    }
+    decoded += b.length;
+    if (decoded > decodedCap) no(WHY.tooBig);
+    return { bytes: b };
+  };
+  for (const st of streamsInOrder) {
+    const d = decodeStream(st.dict, st.data);
+    decodedOf.set(st.key, d);
+    // Object streams hold more objects: parsed into the table (an object defined directly in the file wins).
+    if (st.dict.Type && st.dict.Type.name === 'ObjStm' && d.bytes) {
+      const os = d.bytes.toString('latin1');
+      const n = resolve(st.dict.N), first = resolve(st.dict.First);
+      if (!Number.isSafeInteger(n) || !Number.isSafeInteger(first) || n < 0 || first > os.length) no(WHY.damaged);
+      const nums = os.slice(0, first).trim().split(/[\0\t\n\f\r ]+/).filter(Boolean).map(Number);
+      if (nums.length !== 2 * n || nums.some((x) => !Number.isSafeInteger(x) || x < 0)) no(WHY.damaged);
+      if ((count += n) > MAX_OBJECTS) no(WHY.tooBig);
+      for (let k = 0; k < n; k++) {
+        const v = parseValue(os, first + nums[2 * k + 1], ctx, 0).v;
+        const key = nums[2 * k] + ' 0';
+        if (!objects.has(key)) objects.set(key, { v, stream: null });
+      }
+    }
+  }
+  for (const st of streamsInOrder) {
+    const ty = st.dict.Type && st.dict.Type.name;
+    if (ty === 'EmbeddedFile') no(WHY.embedded);
+  }
+  for (const [, o] of objects) if (o.v && o.v.dict && o.v.dict.Type && o.v.dict.Type.name === 'Filespec' && o.v.dict.EF !== undefined) no(WHY.embedded);
+
+  /* 4. Page text, read through each font, for every page and every form it draws. */
+  const fontCache = new Map();
+  const fontOf = (ref, v) => {
+    const k = ref || null;
+    if (k && fontCache.has(k)) return fontCache.get(k);
+    const f = resolve(v);
+    const d = f && f.dict;
+    let out = { unreadable: true };
+    if (d) {
+      const sub = d.Subtype && d.Subtype.name;
+      const tu = d.ToUnicode && d.ToUnicode.ref ? decodedOf.get(d.ToUnicode.ref) : null;
+      const cmap = tu && tu.bytes ? parseCMap(tu.bytes.toString('latin1')) : null;
+      if (sub === 'Type0') out = { two: true, cmap };
+      else {
+        let base = null, diffs = Object.create(null);
+        const enc = resolve(d.Encoding);
+        const encName = enc && enc.name ? enc.name : enc && enc.dict && resolve(enc.dict.BaseEncoding) ? resolve(enc.dict.BaseEncoding).name : null;
+        if (encName === 'WinAnsiEncoding' || encName === 'StandardEncoding' || encName === 'MacRomanEncoding' || encName === 'PDFDocEncoding') base = encName;
+        if (enc && enc.dict && Array.isArray(resolve(enc.dict.Differences))) {
+          let code = 0;
+          for (const x of resolve(enc.dict.Differences)) { if (typeof x === 'number') code = x; else if (x && x.name !== undefined) diffs[code++] = x.name; }
+        }
+        const desc = resolve(d.FontDescriptor);
+        const flags = desc && desc.dict && typeof resolve(desc.dict.Flags) === 'number' ? resolve(desc.dict.Flags) : 0;
+        const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
+        // No encoding said: a standard font, or a non-symbolic one, reads as the standard encoding.
+        if (!base && !Object.keys(diffs).length && sub !== 'Type3' && !symbolic) base = 'StandardEncoding';
+        out = { two: false, cmap, base, diffs, type3: sub === 'Type3' };
+      }
+    }
+    if (k) fontCache.set(k, out);
+    return out;
+  };
+  const showString = (font, raw) => {
+    if (!font || font.unreadable) return null;
+    let t = '';
+    if (font.two || (font.cmap && font.cmap.spaces.length)) {
+      const lens = font.cmap && font.cmap.spaces.length ? [...new Set(font.cmap.spaces.map((x) => x.len))].sort() : [font.two ? 2 : 1];
+      for (let k = 0; k < raw.length;) {
+        let hit = false;
+        for (const len of lens) {
+          if (k + len > raw.length) continue;
+          let code = 0; for (let q = 0; q < len; q++) code = code * 256 + raw.charCodeAt(k + q);
+          const inSpace = !font.cmap || !font.cmap.spaces.length || font.cmap.spaces.some((x) => x.len === len && code >= x.lo && code <= x.hi);
+          if (!inSpace) continue;
+          const u = font.cmap ? cmapLookup(font.cmap, len, code) : null;
+          if (u === null) return null;
+          t += u; k += len; hit = true; break;
+        }
+        if (!hit) return null;
+      }
+      return t;
+    }
+    for (let k = 0; k < raw.length; k++) {
+      const code = raw.charCodeAt(k);
+      let u = font.cmap ? cmapLookup(font.cmap, 1, code) : null;
+      if (u === null && font.diffs[code] !== undefined) u = glyphChar(font.diffs[code]);
+      if (u === null && font.diffs[code] === undefined && font.base) u = font.base === 'WinAnsiEncoding' ? winAnsi(code) : String.fromCharCode(code);
+      if (u === null) return null;
+      t += u;
+    }
+    return t;
+  };
+  const pageText = [];
+  const drawn = new Set();
+  const runContent = (bytes, resources, depth) => {
+    if (depth > MAX_DEPTH) no(WHY.damaged);
+    const res = resolve(resources);
+    const fonts = res && res.dict ? resolve(res.dict.Font) : null;
+    const xobjs = res && res.dict ? resolve(res.dict.XObject) : null;
+    const cs = bytes.toString('latin1');
+    const operands = [];
+    let font = null, line = '';
+    const flush = () => { if (line) { pageText.push(line); line = ''; } };
+    const show = (str) => {
+      const t = showString(font, str);
+      if (t === null) no(WHY.fontText);
+      line += t;
+    };
+    const sink = { str: () => {} };
+    let i2 = 0;
+    for (;;) {
+      i2 = skipWs(cs, i2);
+      if (i2 >= cs.length) break;
+      const c = cs.charCodeAt(i2);
+      if (isRegular(c) && !NUM.test(cs.slice(i2, regularRun(cs, i2))) && !/^(true|false|null)$/.test(cs.slice(i2, regularRun(cs, i2)))) {
+        const j = regularRun(cs, i2);
+        const op = cs.slice(i2, j);
+        i2 = j;
+        if (op === 'BI') {                                                   // an inline image: its bytes get the binary check
+          const id = /[\0\t\n\f\r ]ID[\0\t\n\f\r ]/g; id.lastIndex = i2;
+          const m = id.exec(cs); if (!m) no(WHY.damaged);
+          const ei = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g; ei.lastIndex = m.index + m[0].length;
+          const e = ei.exec(cs); if (!e) no(WHY.damaged);
+          readBytes(bytes.subarray(m.index + m[0].length, e.index));
+          i2 = e.index + 3; operands.length = 0; continue;
+        }
+        if (op === 'Tf') { const nm = operands[0]; const ref = fonts && fonts.dict && nm && nm.name !== undefined ? fonts.dict[nm.name] : null; font = ref === undefined || ref === null ? null : fontOf(ref.ref, ref); }
+        else if (op === 'Tj') { if (operands[0] && operands[0].str !== undefined) show(operands[0].str); }
+        else if (op === "'" || op === '"') { flush(); const x = operands[operands.length - 1]; if (x && x.str !== undefined) show(x.str); }
+        else if (op === 'TJ') { for (const x of Array.isArray(operands[0]) ? operands[0] : []) { if (x && x.str !== undefined) show(x.str); else if (typeof x === 'number' && x < -250) line += ' '; } }
+        else if (op === 'T*' || op === 'ET' || op === 'Tm' || ((op === 'Td' || op === 'TD') && operands[1] !== 0)) flush();
+        else if (op === 'Do' && xobjs && xobjs.dict && operands[0] && operands[0].name !== undefined) {
+          const ref = xobjs.dict[operands[0].name];
+          if (ref && ref.ref && !drawn.has(ref.ref)) {
+            const o = objects.get(ref.ref);
+            const sd = o && o.v && o.v.dict;
+            if (sd && sd.Subtype && sd.Subtype.name === 'Form') {
+              drawn.add(ref.ref);
+              const dec = decodedOf.get(ref.ref);
+              if (dec && dec.bytes) runContent(dec.bytes, sd.Resources !== undefined ? sd.Resources : resources, depth + 1);
+            }
+          }
+        }
+        operands.length = 0;
+        continue;
+      }
+      const v = parseValue(cs, i2, sink, 0);
+      operands.push(v.v); i2 = v.i;
+    }
+    flush();
+  };
+  // The page tree, with inherited resources; annotation appearances and Type3 glyphs are forms too.
+  const pageSeen = new Set();
+  const walk = (ref, inherited, depth) => {
+    if (depth > MAX_DEPTH || !ref || !ref.ref || pageSeen.has(ref.ref)) return;
+    pageSeen.add(ref.ref);
+    const node = resolve(ref);
+    const d = node && node.dict;
+    if (!d) return;
+    const res = d.Resources !== undefined ? d.Resources : inherited;
+    const kids = resolve(d.Kids);
+    if (Array.isArray(kids)) { for (const k of kids) walk(k, res, depth + 1); return; }
+    const contents = resolve(d.Contents);
+    const parts = Array.isArray(contents) ? contents : d.Contents ? [d.Contents] : [];
+    // A page's content streams are one stream cut into pieces: read joined, so text split across them is whole.
+    const joined = Buffer.concat(parts.map((p) => { const dec = p && p.ref ? decodedOf.get(p.ref) : null; return dec && dec.bytes ? Buffer.concat([dec.bytes, Buffer.from('\n')]) : Buffer.alloc(0); }));
+    runContent(joined, res, 0);
+    const annots = resolve(d.Annots);
+    for (const a of Array.isArray(annots) ? annots : []) {
+      const ad = resolve(a); const ap = ad && ad.dict ? resolve(ad.dict.AP) : null;
+      const nrm = ap && ap.dict ? ap.dict.N : null;
+      const forms = nrm && nrm.ref ? [nrm] : nrm && resolve(nrm) && resolve(nrm).dict ? Object.values(resolve(nrm).dict) : [];
+      for (const f of forms) {
+        if (!f || !f.ref || drawn.has(f.ref)) continue;
+        drawn.add(f.ref);
+        const o = objects.get(f.ref); const dec = decodedOf.get(f.ref);
+        if (o && o.v && o.v.dict && dec && dec.bytes) runContent(dec.bytes, o.v.dict.Resources !== undefined ? o.v.dict.Resources : res, 1);
+      }
+    }
+  };
+  const rootRef = [...trailers.map((t) => t.Root), ...streamsInOrder.filter((st) => st.dict.Type && st.dict.Type.name === 'XRef').map((st) => st.dict.Root)].filter((r) => r && r.ref).pop();
+  const root = rootRef ? resolve(rootRef) : null;
+  if (!root || !root.dict) no(WHY.damaged);
+  walk(root.dict.Pages, null, 0);
+
+  /* 5. Read it all: the skeleton (everything outside stream bodies), every decoded string, the page text, and every
+        decoded stream (text by its bytes, else the binary check; images get the binary check as stored). */
+  readText(skeleton.join(''));
+  readText(strings.join('\n'));
+  readText(pageText.join('\n'));
+  for (const st of streamsInOrder) {
+    const d = decodedOf.get(st.key);
+    if (d.image) { if (!binaryClean(d.image)) no(WHY.secret); continue; }
+    readBytes(d.bytes);
+  }
+  return { action: 'store', data: buf, redacted: [] };
+}
+
+module.exports = { pdfScan, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT };
