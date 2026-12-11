@@ -63,22 +63,23 @@ const TEXT_PART = /(\.(xml|rels|txt|csv|json|rdf|svg|vml)|^mimetype)$/i;
 const EMBEDDED = /(^|\/)(embeddings|activeX|Object [^/]*|ObjectReplacements|Basic|Scripts)\/|vbaProject|vbaData|oleObject|\.(bin|ole|docx|xlsx|pptx|docm|xlsm|pptm|odt|ods|odp|zip|jar|exe|dll)$/i;
 // printerSettings*.bin (Excel on Windows writes one per sheet) is a plain DEVMODE record, not an object: binary-checked.
 const PRINTER = /(^|\/)printerSettings\/printerSettings\d*\.bin$/i;
-// A namespace declaration and its value, one linear pattern: the value is a schema name, never content.
-const XMLNS = /\sxmlns(:[A-Za-z_][\w.-]{0,60})?="[^"<>]{0,400}"/g;
-/* Labels the writing app generates, never typed by a person, that read as random runs (measured on 1,289 real files):
-   a bookmark's anchor name (Word's _Ref and _Toc ids, Google Docs' heading ids) and the app's own name and build
-   (LibreOffice writes its build hash). Their values are blanked in both views; the rest of the part is scanned. */
-/* Each label is blanked only in the parts it belongs to: bookmark names in Word's parts, the application name in
-   docProps/app.xml, the generator in meta.xml. Anywhere else the same element is scanned like any text. */
-const BOOKMARK = /(<w:bookmarkStart\b[^<>]{0,400}?\sw:name=")[^"<>]{0,400}"/g;
-const LABEL = { 'docProps/app.xml': /(<Application>)[^<>]{0,400}(?=<\/)/g, 'meta.xml': /(<meta:generator>)[^<>]{0,400}(?=<\/)/g };
+/* Only the exact values apps write that read as random runs are blanked (measured on 1,289 real files, kosmos#10780,
+   Splinter 05:27): Word's X + 39 hex bookmark names, LibreOffice's build hash after LibreOffice_project/, and namespace
+   addresses on the standard schema hosts. Anything else in those places is ordinary text and goes through every rule. */
+const XMLNS = /\sxmlns(?::[A-Za-z_][\w.-]{0,60})?="(?:https?:\/\/(?:schemas\.microsoft\.com|schemas\.openxmlformats\.org|purl\.org|www\.w3\.org|schemas\.apple\.com)(?:\/[A-Za-z0-9.-]{1,24}){1,8}\/?|urn:(?:schemas-microsoft-com|oasis:names:tc:opendocument)(?::[A-Za-z0-9.-]{1,24}){1,8})"/g;
+/* Each label is blanked only in the parts it belongs to: bookmark names in Word's parts, the build hash in
+   docProps/app.xml and meta.xml. Anywhere else the same text is scanned like any text. */
+const BOOKMARK_RUN = /(?:<w:bookmarkStart\b[^<>]{0,800}>)+/g;
+const BOOKMARK = /(<w:bookmarkStart\b[^<>]{0,400}?\sw:name=")X[0-9a-f]{39}(?=")/g;
+const BUILD = /(<(?:Application|meta:generator)>[^<>]{0,200}?LibreOffice_project\/)[0-9a-f]{40}(?=[^<>]{0,200}<\/)/g;
+const LABEL = { 'docProps/app.xml': BUILD, 'meta.xml': BUILD };
 function blankGenerated(s, name) {
-  let out = name.startsWith('word/') ? s.replace(BOOKMARK, '$1"') : s;
+  let out = name.startsWith('word/') ? s.replace(BOOKMARK, '$1') : s;
   if (LABEL[name]) out = out.replace(LABEL[name], '$1');
   return out;
 }
 /* What blankGenerated and XMLNS take out of the views, gathered so it is still read: against every key shape except
-   long_token, the random-run rule those labels and schema addresses set off (kosmos#10780, Renet's attack 05:45). */
+   long_token, the random-run rule those values set off (kosmos#10780, Renet's attack 05:45). */
 function blankedValues(s, name) {
   const out = [];
   const take = (re) => { re.lastIndex = 0; let m; while ((m = re.exec(s))) out.push(m[0]); };
@@ -102,6 +103,8 @@ const BREAK = new Set(['br', 'tab', 'cr', 'line-break', 's']);
 function plainText(xml) {
   return xml.replace(/<(\/?)(?:[A-Za-z_][\w.-]{0,60}:)?([A-Za-z_][\w.-]{0,60})?[^<>]*>/g, (m, close, name) => {
     if (BREAK.has(name)) return '\n';
+    // A bookmark's name is read where it sits, joined to what follows, so a key split between a name and its text is whole.
+    if (name === 'bookmarkStart') { const n = /\sw:name="([^"<>]{0,400})"/.exec(m); return n ? n[1] : ''; }
     return close && !INLINE.has(name) ? '\n' : '';
   })
     .replace(ENTITY, entityChar);
@@ -310,7 +313,9 @@ function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
         // references decoded (an attribute's value); and as plain text.
         const kept = blankGenerated(text, e.name);
         const written = kept.replace(XMLNS, '');
-        for (const view of [written, written.replace(ENTITY, entityChar), plainText(kept)]) {
+        // A run of bookmark names is also read on its own, closed by a line break, so a key split over two names is whole.
+        const runs = kept.includes('bookmarkStart') ? [plainText(kept.replace(BOOKMARK_RUN, '$&<w:br/>'))] : [];
+        for (const view of [written, written.replace(ENTITY, entityChar), plainText(kept), ...runs]) {
           const m = mask(view);
           if (withheld(m.text)) return refuse(WHY.unchecked);
           if (m.fired.length || KEY_OPEN.test(view)) return refuse(WHY.secret);
