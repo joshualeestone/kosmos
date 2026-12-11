@@ -6568,7 +6568,10 @@ function drainOutboxNow(pass) {
       // #718: no phone notification here, on purpose. This is a reply kept while
       // its Kosmos was closed, delivered now because the person opened that
       // Kosmos; they are looking at it, so a buzz would add nothing.
-      const kept = keepAgentReply(entry.from, entry.body.text, entry.at);
+      /* kosmos#10699: answer buttons kept with the reply go with it; a list that no longer passes is dropped, and the
+         question still goes (they can answer by typing). */
+      const opts = entry.body.options == null ? null : chat.replyOptionsProblem(entry.body.options);
+      const kept = keepAgentReply(entry.from, entry.body.text, entry.at, Array.isArray(opts) ? { options: opts } : undefined);
       return kept.recorded === true ? { outcome: 'delivered' } : { outcome: 'retry', because: kept.because };
     },
     deliverMsg: (entry) => {

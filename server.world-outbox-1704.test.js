@@ -170,6 +170,16 @@ test('drain: a kept reply lands in the agent\'s thread with its ORIGINAL time, a
   assert.deepEqual(outbox.list(), []);
 }));
 
+test('kosmos#10699: a kept reply\'s answer buttons go with it; a list that no longer passes is dropped and the words still go', () => withFleet(() => {
+  clearOutbox();
+  outbox.keep({ verb: 'reply', body: { text: 'kept question', from_pane: '', options: ['Yes', ' No '] }, from: 'ava' });
+  outbox.keep({ verb: 'reply', body: { text: 'kept bad list', from_pane: '', options: ['Yes', 'yes'] }, from: 'ava' });
+  assert.equal(drainOutboxNow().delivered, 2);
+  const rows = chat.readThread(chat.DIRECT, 'ava').messages;
+  assert.deepEqual(rows.find((m) => m.text === 'kept question').options, ['Yes', 'No']);
+  assert.equal('options' in rows.find((m) => m.text === 'kept bad list'), false);
+}));
+
 test('drain: an agent with a profile here counts even when it is not running', () => withFleet(() => {
   clearOutbox();
   store.writeProfile('cy', { displayName: 'Cy' });
