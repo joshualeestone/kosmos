@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: openaiwords-10831
-diff_hash: 29209d13626494b2af690b0b6c0fbccb6eeee5fd8133f6a31a56678e6d8561f5
+diff_hash: fb79836fd9c7ab255640e3d998c751be2cb3fb61a0c2fa2d9ed02b9a0893cd1b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T18:22:02Z
-iterations: 4
+timestamp: 2026-12-11T23:33:34Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 7 (4 before the rebase, 3 on the fixes the full suite needed)
 **Converged:** Yes
 **Total findings:** 9 actionable (0 BLOCKERs, 8 WARNINGs, 0 CONVENTIONs) plus 15 NITs; 1 synthetic validation finding
 **Fixed:** 7 | **Deferred:** 1 | **Asked (awaiting user):** 0 | duplicates confirmed resolved: 2
@@ -94,3 +94,25 @@ Validation at the final head 7a77a287ad: pre-pr 5864 tests, 5798 pass, 0 fail (6
 ### Rebase after the 0.8.59 cut
 
 Rebased onto origin/main 2ecbce4001 (v0859). `git range-diff` shows all five patches identical (`=`), so the reviewed code is unchanged; only the diff's context and index ids moved, and `diff_hash` was recomputed for the new base. Validation re-run at the rebased head (see the PR).
+
+### Iterations 5 to 7 (after the full suite at 3ae422a45d)
+
+The full local `run-tests.sh` at 3ae422a45d had 2 reds that pre-pr and Linux CI do not run (engine/orgpolicy-names-6233, and the ios.board-parity-7084 room suite pinning the phone picker to the desktop). Fixed in aba98cefcb (orgpolicy PROVIDER_NAMES openai "OpenAI (ChatGPT)"; NewAgentPicker.swift label and not-an-api-key note; the iOS part with Liu Kang's OK, m9764).
+
+#### Iteration 5
+**Reviewer model:** sonnet (blind, the fix commit)
+- [WARNING] ios/Kosmos/AgentInfoLogic.swift:367 switch-provider label still "OpenAI / Codex" while its comment says it mirrors d-provider. Deferred by PM ruling (m9764: leave it unless a suite pins it; named in the PR as a follow-up). No suite pins it.
+- [NIT] ModelsLogic.swift:90, LogicTests/models/fixture.json, ModelsUITests.swift:33 carry the server providerName sample "OpenAI / Codex"; the Models screen labels by the server's providerName, not the picker (ModelsLogic.swift:74/82). Left.
+- [NIT] policy refusals now say "OpenAI (ChatGPT)" for key accounts too; matches the menus, which is what #6233 pins. Accepted.
+
+#### Iteration 6
+**Reviewer model:** opus (blind, whole branch)
+- [BLOCKER] five assertions in engine/create.test.js:7387/7393, discover.adopt.test.js:812, register.test.js:533, worldstarts.test.js:862 still pinned "does not allow OpenAI for new agents". Confirmed by the full suite at aba98cefcb (4 tests red, nothing else; room suite green). Fixed in 698502060b; the four files' policy tests pass (140 + 4).
+- [NIT] "Connect OpenAI" aria-label: duplicate of the iteration 3 decision (kept).
+- [NIT] render-firstrun-keyed-connect-3658.js:170/244 comments say "in GPT's words". Left (comment only).
+
+#### Iteration 7
+**Reviewer model:** sonnet (blind, whole branch)
+- 0 BLOCKER, 0 WARNING, 0 CONVENTION. NITs: frPaintOpenai cold read takes the first OpenAI row when a key and a ChatGPT account both exist (title only; the told-directly paths pass authMode); subjectless step labels (as the card asked); the 10 MB drift tolerance; a long header comment line. All left.
+
+**Converged:** yes, at iteration 7 (cap 8 not reached). Validation: the full `run-tests.sh` at the final head, quoted on the PR.
