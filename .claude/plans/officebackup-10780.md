@@ -90,3 +90,10 @@ case and never a dead button.
 
 ## Weakest premise
 That 98% on one Mac's files is representative; the files here lean to xlsx from one source.
+
+## After the review: Renet's attack (a492ac9fbf, kosmos#10780 issuecomment-7618783202)
+Four ways in, each a crafted file: a key in docProps/app.xml <Application>, in a Word bookmark name, in an
+OpenDocument meta:generator, or as a namespace value. All four were blanked before the scan. Fix (Renet's, Splinter
+05:22): keep the blanking, and read what was blanked, as written and decoded, against every key shape except
+long_token (the random-run rule those values set off). One test per way in, each red on the old code; the 1,289 real
+files read as before. The fifth (a key in a PNG's compressed text) is older than this branch: kosmos#10784.

@@ -377,3 +377,38 @@ test('#10780 review 7: only the flag bits zip tools write are allowed (CONTROL: 
   const ok = withFlags(0x0800);
   taken(scan('docx', ok), ok);
 });
+
+/* Renet's attack on a492ac9fbf (kosmos#10780 issuecomment-7618783202): four places the views blanked before the scan.
+   What is blanked is now read for every key shape but long_token. One test per way in; each control is the value an
+   app really writes there (a build hash, a _Ref id, a schema address), which must still be taken. */
+const AKIA = 'AKIA' + 'Q3VZ7XK2M4PL9RTW';
+const odtWith = (more) => zip([{ name: 'mimetype', data: 'application/vnd.oasis.opendocument.text', method: 0 },
+  { name: 'content.xml', data: '<office:document-content><office:body><office:text><text:p>cover</text:p></office:text></office:body></office:document-content>' },
+  { name: 'META-INF/manifest.xml', data: '<manifest:manifest/>' }, ...more]);
+
+test('#10780 attack 1: a key in docProps/app.xml <Application> is refused (CONTROL: an app name and build is taken)', () => {
+  for (const k of [GH, AKIA]) refused(scan('docx', docx(docXml('cover'), [{ name: 'docProps/app.xml', data: `<Properties><Application>${k}</Application></Properties>` }])), bo.WHY.secret);
+  const ok = docx(docXml('cover'), [{ name: 'docProps/app.xml', data: '<Properties><Application>Microsoft Office Word</Application><AppVersion>16.0000</AppVersion></Properties>' }]);
+  taken(scan('docx', ok), ok);
+});
+
+test('#10780 attack 2: a key as a Word bookmark name is refused (CONTROL: Word and Google Docs bookmark ids are taken)', () => {
+  const bm = (n) => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>'
+    + `<w:bookmarkStart w:id="0" w:name="${n}"/><w:r><w:t>cover</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p></w:body></w:document>`;
+  for (const k of [GH, AKIA]) refused(scan('docx', docx(bm(k))), bo.WHY.secret);
+  for (const n of ['_Ref184722391', '_Toc97341568', 'h.3znysh7kq2v9', '_GoBack']) { const ok = docx(bm(n)); taken(scan('docx', ok), ok); }
+});
+
+test('#10780 attack 3: a key in an OpenDocument meta:generator is refused (CONTROL: a LibreOffice build string is taken)', () => {
+  const meta = (g) => ({ name: 'meta.xml', data: `<office:document-meta><office:meta><meta:generator>${g}</meta:generator></office:meta></office:document-meta>` });
+  for (const k of [GH, AKIA]) refused(scan('odt', odtWith([meta(k)])), bo.WHY.secret);
+  const ok = odtWith([meta('LibreOffice/7.6.4.1$MacOSX_AARCH64 LibreOffice_project/e19e193f88cd6c0525a17fb7a176ed8e6a3e2aa1')]);
+  taken(scan('odt', ok), ok);
+});
+
+test('#10780 attack 4: a key as a namespace value is refused, written or as character references (CONTROL: schema addresses are taken)', () => {
+  const ns = (v) => `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:k="${v}"><w:body><w:p><w:r><w:t>cover</w:t></w:r></w:p></w:body></w:document>`;
+  for (const k of [GH, AKIA, 'ghp&#95;' + GH.slice(4)]) refused(scan('docx', docx(ns(k))), bo.WHY.secret);
+  const ok = docx(ns('urn:schemas-microsoft-com:office:office'));
+  taken(scan('docx', ok), ok);
+});
