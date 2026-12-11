@@ -32,6 +32,15 @@ That a built repeating task should stay in the "built" list group (waiting for t
 The person sees it under Built until they close it, and its due and missed lines still show on its page. If that
 reads wrong in use, the fix is to list it as open with a "build waits for you" note: a page change only.
 
+## Review 1 calls
+- A repeating subtask never closes with its parent, whoever set its rule (closesWithParent): a parent's close must not end
+  runs nobody chose to end.
+- Failover (stallable) and the tree lock (busyHold) count a due run, as hasOpenWork does.
+- The agent's own task list says "its one-off part waits for the person; its runs go on", not "done and waiting".
+- The review hint (#9515) now covers a built repeating task waiting on a review.
+
 ## Out of scope
+- kosmos#10704: the person accepting the build without ending the runs. Today Close ends both, and taking the mark off
+  says "not done". Until then a built repeating task stays under Built until the person closes it.
 - Renet's #10697 (builtNotes) also edits markBuilt; it does not touch the lines changed here. Whoever merges second
   rebases.
