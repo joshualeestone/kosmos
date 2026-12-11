@@ -46635,7 +46635,7 @@ function raAsk(key) {
 }
 function raBack(key) {   // back to its button, or with that gone to the next one, or to the page's tab
   const all = [...document.querySelectorAll('[data-ra-start]')].filter((b) => b.getClientRects().length);
-  const to = all.find((b) => b.dataset.raStart === key) || all[0] || [...document.querySelectorAll('#tabs [data-tab="agents"]')].find((b) => b.getClientRects().length);
+  const to = all.find((b) => b.dataset.raStart === key) || all[0] || [...document.querySelectorAll('[data-tab="agents"]')].find((b) => b.getClientRects().length);
   if (to) to.focus({ preventScroll: true });
 }
 function raClose() {
