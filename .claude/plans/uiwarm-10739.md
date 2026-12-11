@@ -30,7 +30,8 @@ the run, but only for a launch timeout, so two of these three shapes pass it by.
   build would read as a cold simulator.
 - **A 10 minute limit on replacing.** 5 minutes of the job before the script, 10, 2 for a simulator and two tries of 4 is 25 of
   75, which leaves 50 for a half.
-- **The lazy list keeps its opener** for now. It may be redundant once the warm-up has been seen to work.
+- **Only the UIKit list.** The lazy halves already open with a one-test class, so a warm-up there pays for the same launch
+  twice, and those jobs run closer to the limit. All three sightings are on the UIKit list.
 - **90 s, not 30, for the app's own report** in A11yActionsUITests: the third sighting was an app that opened late.
 
 ## Weakest premise
@@ -40,7 +41,7 @@ to three failed launches, which fits but was not measured on its own. The first 
 
 ## Not checked here
 
-#9811's and #10478's time limits count from the script's start, so a slow warm-up leaves them less time. Left as it is: they are
-there to keep the job inside its 75 minutes.
+#9811's second try leaves the warm-up's time out of its 10 minutes, so a slow warm-up does not take it away. #10478's
+45 minutes count it: that limit is there to keep the job inside its 75.
 
 No simulator runs on this Mac by standing rule. The shell is tested with a scripted xcodebuild; the real thing is seen on CI.

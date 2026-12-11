@@ -39,8 +39,8 @@
 # <path minus .xcresult>-try1.xcresult
 # (CI uploads it only from a job that ends red).
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
-# kosmos#10739: on a shared build (--products) the app is opened once before the checks, and a simulator it does not open
-# on is replaced, once. What that finds is printed and never counted.
+# kosmos#10739: on --uikit with a shared build (--products) the app is opened once before the checks, and a simulator it
+# does not open on is replaced, once. What that finds is printed and never counted.
 # UI_SAMPLE_WARM_BEFORE=<seconds>: it is not replaced once the script has run this long (600).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -453,20 +453,21 @@ run_xcodebuild() {
 # that test says nothing about the simulator (the lazy run has the same test as a check), so only a launch failure, a try
 # stopped at its time limit, or a run that died makes the simulator "cold". Then: a new simulator, once, and one more
 # warm-up on it. Still cold, or no new simulator to be had: the checks run all the same.
+# Only on --uikit: the lazy halves have their opener, and their jobs run closer to the limit.
 # Only on a shared build (--products, as CI runs it): without one the warm-up would build the app too, and a build that
 # failed would read as a cold simulator.
 # The time: a new simulator only if the first warm-up ended within UI_SAMPLE_WARM_BEFORE seconds of the script's start (10
 # minutes). 5 minutes of the job before this script, 10 here, 2 for the simulator and two tries of 4 is 25 of the job's 75,
-# which leaves 50 for a half. #9811's and #10478's limits below count from the script's start too, so a slow warm-up
-# leaves them less time.
+# which leaves 50 for a half. #9811's limit below leaves out the time spent here (warm_spent), so a slow warm-up does not
+# take its second try away; #10478's counts it, as that limit keeps the job inside its 75 minutes.
 warm_before="${UI_SAMPLE_WARM_BEFORE:-600}"
 case "$warm_before" in ''|*[!0-9]*) warm_before=0 ;; esac
 # "cold" or "not cold", by the last try in the log. A log with no try in it is cold.
 warm_state() {
-  awk '/^Test Case .* started/ { s = "cold" }
-       /error: -\[KosmosUITests\./ { s = ($0 ~ /Timed out while launching application|Failed to get background assertion for target app/) ? "cold" : "not cold" }
+  awk '/^Test Case .* started/ { s = "cold"; over = 0 }
+       /error: -\[KosmosUITests\./ { s = (over || $0 ~ /Timed out while launching application|Failed to get background assertion for target app/) ? "cold" : "not cold" }
        /^Test Case .* passed/ { s = "not cold" }
-       /^Test Case .* exceeded execution time allowance/ { s = "cold" }
+       /^Test Case .* exceeded execution time allowance/ { s = "cold"; over = 1 }
        END { print (s == "" ? "cold" : s) }' "$1" 2>/dev/null
 }
 warm_up() {   # run_xcodebuild reads these four; they are this function's own, so the checks' run is as it was
@@ -475,27 +476,33 @@ warm_up() {   # run_xcodebuild reads these four; they are this function's own, s
   echo "ui-sample: warm-up$1: opening the app once before the checks (kosmos#10739)"   # before it, so a hang here is named (#9346)
   run_xcodebuild
   rm -rf "${work:?}/result.xcresult"   # xcodebuild refuses a result that is already there
-  warm="$(warm_state "$log")"; warm="${warm:-cold}"
+  warm="$(warm_state "$log")"   # the script's own: read below
   echo "ui-sample: warm-up$1: the simulator is $warm, after $((SECONDS - at)) s"
   grep -h 'error: -\[KosmosUITests\.' "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
 }
-if [ -n "$run_file" ]; then
+warm_spent=0
+if [ "$uikit" = 1 ] && [ -n "$run_file" ]; then
+  warm_at=$SECONDS
   warm_up ""
-  if [ "$warm" = cold ] && [ "$SECONDS" -lt "$warm_before" ]; then
+  if [ "$warm" = cold ] && [ "$SECONDS" -ge "$warm_before" ]; then
+    echo "ui-sample: $((SECONDS / 60)) minutes in: too late for a new simulator, so the checks run on this one"
+  elif [ "$warm" = cold ]; then
     # Stopped, not deleted, until the new one is up: if none can be made, the checks still have this one.
     xcrun simctl shutdown "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
-    if new_simulator "-warm" 2>/dev/null; then
+    if new_simulator "-warm" 2>"$work/newsim.txt"; then
       echo "ui-sample: the checks run on a new simulator"
       [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::the app did not open on the first simulator (kosmos#10739); the checks run on a new one"
       xcrun simctl delete "$old_udid" >/dev/null 2>&1
       warm_up "-again"
     else
-      echo "ui-sample: no new simulator could be made, so the checks run on the first one"
+      echo "ui-sample: no new simulator could be made, so the checks run on the first one:"
+      sed -e 's/^FAIL  ui-sample: //' -e 's/^/ui-sample:   /' "$work/newsim.txt" 2>/dev/null   # not as a FAIL: the job has not failed
       [ -n "$udid" ] && xcrun simctl delete "$udid" >/dev/null 2>&1
       udid="$old_udid"; old_udid=""
       xcrun simctl boot "$udid" >/dev/null 2>&1; xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1
     fi
   fi
+  warm_spent=$((SECONDS - warm_at))
 fi
 # kosmos#10739 END
 run_xcodebuild
@@ -514,7 +521,7 @@ rc=$?
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
-# script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
+# script, 10 here (not counting kosmos#10739's warm-up, which on --uikit can add up to about 20 if every try of it is stopped at its limit), then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
 # 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
 # Not limited: the simulator calls themselves. A delete or a boot that hangs holds the job to its limit, as the first
 # boot above already can.
@@ -527,7 +534,7 @@ no_test_started() {   # $1 the log, $2 xcodebuild's exit code
 if no_test_started "$log" "$rc"; then
   retry_before="${UI_SAMPLE_RETRY_BEFORE:-600}"
   case "$retry_before" in ''|*[!0-9]*) retry_before=0 ;; esac   # not a number: no second try, never an endless window
-  if [ "$SECONDS" -ge "$retry_before" ]; then
+  if [ "$((SECONDS - ${warm_spent:-0}))" -ge "$retry_before" ]; then   # kosmos#10739: the warm-up's time is not counted
     echo "ui-sample: xcodebuild exited $rc before any test started, $((SECONDS / 60)) minutes in: too late for a second try in this job (kosmos#9811)"
   else
     echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"

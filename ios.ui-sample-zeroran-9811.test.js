@@ -160,6 +160,9 @@ test('#9811: too late in the job there is no second try, and the output says so'
   assert.equal(late.last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', late.out.join('\n'));
   assert.ok(late.out.some((l) => /10 minutes in: too late for a second try/.test(l)) && late.sim.length === 0, late.out.join('\n'));
   // Control: well inside the window it tries again (600 itself is the first second that is too late).
+  // kosmos#10739: the time the warm-up took is left out, so it cannot take the second try away.
+  assert.equal(run([[NOISE, 70], again], { before: 'SECONDS=900; warm_spent=400' }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', 'the warm-up\'s time was counted');
+  assert.equal(run([[NOISE, 70], again], { before: 'SECONDS=1000; warm_spent=400' }).last, 'RUNS=1 MADE=0 RC=70 UDID=FIRST', 'control: past the limit without it');
   const early = run([[NOISE, 70], again], { before: 'SECONDS=300' });
   assert.equal(early.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', early.out.join('\n'));
 });
