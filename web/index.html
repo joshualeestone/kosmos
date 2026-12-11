@@ -91234,14 +91234,15 @@ function pjHeldSayNext(track, rows, p) {
   const got = track.held.filter((n) => !still.includes(n) && list('given').includes(n));
   const lost = track.held.filter((n) => !still.includes(n) && !got.includes(n) && list('missed').includes(n));
   /* The rest of the post's own receipt stays (who could not be reached, an ambiguous @-word), recomputed without the
-     agents this read settled: the news about them leads, so a mixed post keeps its failure clauses. */
+     agents this read settled, so a mixed post keeps its failure clauses. */
   const outcomes = Object.fromEntries(Object.entries(track.outcomes || {}).filter(([n]) => !track.held.includes(n) || still.includes(n)));
   const whole = Object.values(outcomes).every((v) => v === 'placed' || v === 'held');
   const rest = pjReceiptSentence(outcomes, p);
   const bits = [];
+  if (rest && !whole) bits.push('Posted, not to everyone.');   // the headline leads, as it did in the receipt
   if (got.length) bits.push(names(got) + (got.length === 1 ? ' has it now.' : ' have it now.'));
   if (lost.length) bits.push('This did not reach ' + names(lost) + ' within a day.');
-  if (rest) bits.push((whole ? '' : 'Posted, not to everyone. ') + rest);
+  if (rest) bits.push(rest);
   if (track.note) bits.push(track.note);
   const text = bits.join(' ');
   return { text, track: still.length ? { ...track, held: still, said: text } : null };

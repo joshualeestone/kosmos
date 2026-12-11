@@ -11,7 +11,7 @@ Addresses #10827.
 The receipt sentence for a room post goes to `#pj-room-say`, the room's status live region, once, when the server answers the post. With kosmos#10782, an agent with a question open is held; the sentence then says "<agent> has not got it yet; Kosmos passes it on as soon as it can." Nothing ever rewrites it, so after the hold is released and the post delivered, the line still says it has not arrived (measured on 0.8.58 by Splinter).
 
 ## Design
-- `pjPostSend` remembers `{ project, id, held, said }` (`pjHeldSayFrom`) when any outcome is `held` and the delivery carries the post id.
+- `pjPostSend` remembers `{ project, id, held, outcomes, note, said }` (`pjHeldSayFrom`) when any outcome is `held` and the delivery carries the post id; `outcomes` and `note` (the @-word note shown under the box) let an updated line keep the rest of a mixed post's receipt, headline first.
 - `loadRoom` (polled every 5 s while the room is open) calls `pjHeldSayCheck(body.rows)` right after a successful read, in both the search and the window branch, before the early returns that paint nothing.
 - The /room route adds a `given` list to the person's post rows beside `waiting` and `missed` (`personhold.roomStates`, one file read per agent). A post taken off the record altogether (drop, forgetProject, unreadable file) is in none of the three, so "given" is a fact, never inferred from a name leaving `waiting`.
 - `pjHeldSayNext` (pure) reads those lists: `given` says "<agent> has it now."; `missed` says "This did not reach <agent> within a day." (the post's own wording); off the record says nothing about that agent and drops its clause (the line is cleared quietly when nothing true is left); agents still `waiting` keep the held clause from `pjReceiptSentence`.
@@ -24,6 +24,7 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 
 ## Known limits
 - An agent can settle a held post by answering it by id before it is told (personhold's `tellOnce` then drops the entry instead of marking it told). Between two room reads that leaves the agent in none of the three lists, so the line is cleared quietly rather than saying "has it now". True, and rare; marking that path as told would change kosmos#10782's engine and is left out here.
+- A post that scrolls out of the newest page of a busy room is not in the room's reads, so the line is not updated until the reader scrolls back to it or something else is said.
 - Switching to another room leaves the status line as the last room wrote it (unchanged behaviour); the tracking waits for the person to come back and resumes, and ends at once if anything else was said meanwhile.
 
 ## Not in scope
@@ -32,4 +33,4 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 ## Tests
 - `web.post-receipt.test.js`: pure transitions (given, partly given, missed, off the record, not in read, nothing held), wiring tests that drive `loadRoom` through both the window and the search read, and a throw test. Negative controls: removing either hook turns its wiring test red.
 - `server.personhold-10782.test.js`: `given` is absent before telling, present after the turn-end telling and after a room read, and absent with the other two lists after a drop. Negative control: not pushing `given` turns it red.
-- `docs/browser-checks/render-kept-post-10782.js`: in Chromium and WebKit, the status line says Ada has it now within one natural room read of the route listing her as given.
+- `docs/browser-checks/render-kept-post-10782.js`: in Chromium and WebKit, the person posts through the room's own box (the POST answered as held for Ada), the line says Ada has not got it yet, and it says Ada has it now within one natural room read of the route listing her as given. This drives `pjPostSend`'s own tracking line; the node stub cannot type into the box.

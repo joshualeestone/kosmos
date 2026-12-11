@@ -55,6 +55,11 @@ function chk(ok, label, extra) {
           /* The room as the board answers it, with the two fields this change adds. */
           let kept = { waiting: ['ada', 'bea'], missed: ['bea'] };
           await page.route((u) => /\/api\/project\/[^/]+\/room$/.test(u.pathname), async (route) => {
+            /* kosmos#10827: the person's post, answered as the board answers one kept for an agent with a question open,
+               so the page's own send path (pjPostSend) is what starts watching the line. */
+            if (route.request().method() === 'POST') {
+              return route.fulfill({ json: { delivery: { state: 'placed', id: 'm1', at: new Date().toISOString(), outcomes: { ada: 'held' }, noteIsHeld: true } } });
+            }
             if (route.request().method() !== 'GET') return route.continue();
             try {
               const res = await route.fetch();
@@ -87,14 +92,11 @@ function chk(ok, label, extra) {
           if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, `${engineName}-${theme}-${width}.png`) });
           /* kosmos#10827: the line the post's answer left in the room's status region ("Ada has not got it yet") is taken
              back by the room's own 5-second read once the post is given, with no read forced here. */
-          const said = await page.evaluate((pid) => {
-            const d = { id: 'm1', outcomes: { ada: 'held' } };
-            const line = 'Posted. ' + pjReceiptSentence(d.outcomes, pjById(pid));
-            pjRoomAnnounce(line);
-            PJ_HELD_SAY = pjHeldSayFrom(pid, d, line);
-            return line;
-          }, p.id);
-          chk(/Ada <b> has not got it yet/.test(said), tag + 'setup: the line starts as the post\'s answer wrote it', said);
+          await page.fill('#pj-post', 'The flour is late.');
+          await page.click('#pj-post-go');
+          const said = await page.waitForFunction(() => /has not got it yet/.test(document.getElementById('pj-room-say').textContent), null, { timeout: 8000 })
+            .then(() => page.evaluate(() => document.getElementById('pj-room-say').textContent), () => '');
+          chk(/Ada <b> has not got it yet/.test(said), tag + 'setup: posting through the box says Ada has not got it yet', JSON.stringify(said));
           kept = { given: ['ada'] };   // told: the /room route lists it as given (kosmos#10827)
           const t0 = Date.now();
           const now = await page.waitForFunction(() => document.getElementById('pj-room-say').textContent === 'Ada <b> has it now.', null, { timeout: 8000 })
