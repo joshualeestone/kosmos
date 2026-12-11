@@ -288,6 +288,24 @@ test('A FAILED STOP IS NOT TRIED TWICE: an agent the job loop left is not stoppe
   assert.deepEqual(sb.sessions(), ['bystander', 'flaky'], out);
 });
 
+test('ANOTHER INSTALL\'S JOB: its session is left to that install, not stopped by the sweep as job-less', { skip: SKIP }, (t) => {
+  /* launchd keeps another install's job alive, so stopping its session would only be undone at once, and count. */
+  const sb = sandbox(t, ['sam'], 'guard');
+  fs.writeFileSync(path.join(sb.env.AGENT_WORKFORCE_LAUNCH, 'com.kosmos.agent.other.plist'),
+    '<plist><dict><key>ProgramArguments</key><array><string>/elsewhere/AgentWorkforce/bin/agent-supervisor.sh</string></array></dict></plist>\n');
+  sb.start('sam', 'sam');
+  sb.start('other', 'other');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /leaving the background job for other/, `control: the other install's job was not recognised: ${out}`);
+  assert.doesNotMatch(out, /stopping other/, `another install's agent was stopped: ${out}`);
+  assert.match(out, /stopped 1 running agent\n/, out);
+  assert.deepEqual(sb.sessions(), ['other'], out);
+});
+
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
   const sb = sandbox(t, ['zed'], 'refuse');
   sb.start('zed', 'zed');

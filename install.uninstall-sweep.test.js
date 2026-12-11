@@ -22,7 +22,7 @@ function helpers(sb) {
   const to = SH.indexOf('\nuninstall() {', from);
   assert.ok(from > -1 && to > from, 'the _kt helpers moved; re-anchor this test');
   return SH.slice(from, to) + '\n_kt_bin=' + JSON.stringify(path.join(sb, 'tmux', 'bin', 'tmux'))
-    + '\n_kt_kill=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
+    + '\n_kt_kill=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\n_kt_other=""\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
 }
 
 test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop', () => {
