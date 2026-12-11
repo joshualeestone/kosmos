@@ -36,19 +36,19 @@ const failed = (e) => e + '\n' + T + 'failed (75.3 seconds).';
 const STOPPED = T + 'exceeded execution time allowance of 4 minutes.';
 
 // Each entry is what one warm-up run writes to its log, and xcodebuild's exit code. The checks' own run is the last line.
-function run(runs, { env = {}, seconds = 0, runFile = '/x/Kosmos.xctestrun', newSim = 0 } = {}) {
+function run(runs, { env = {}, seconds = 0, runFile = '/x/Kosmos.xctestrun', newSim = 0, uikit = 1 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uiwarm-'));
   runs.forEach(([text, rc], i) => { fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text); fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.rc'), String(rc)); });
   const sh = [
-    'set -u', 'work=' + JSON.stringify(dir), 'log="$work/xcodebuild.log"', 'udid=FIRST', 'old_udid=', 'n=0', 'run_file=' + runFile,
+    'set -u', 'work=' + JSON.stringify(dir), 'log="$work/xcodebuild.log"', 'udid=FIRST', 'old_udid=', 'n=0', 'run_file=' + runFile, 'uikit=' + uikit,
     'only=" -only-testing:KosmosUITests/AllOfThem"', 'skip=" -skip-testing:KosmosUITests/One"', 'allow="ITS-OWN"', 'SECONDS=' + seconds,
-    'run_xcodebuild() { n=$((n + 1)); echo "RUN-$n ON=$udid LOG=${log##*/} ONLY=$only SKIP=$skip ALLOW=$allow"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; mkdir -p "$work/result.xcresult"; [ -f "$work/run$n.txt" ] || return 0; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
+    'run_xcodebuild() { n=$((n + 1)); [ "${log##*/}" = xcodebuild.log ] || SECONDS=$((SECONDS + 100)); echo "RUN-$n ON=$udid LOG=${log##*/} ONLY=$only SKIP=$skip ALLOW=$allow"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; mkdir -p "$work/result.xcresult"; [ -f "$work/run$n.txt" ] || return 0; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
     // newSim: 0 made; 1 not even created (no id); 2 created, but it did not boot.
-    'new_simulator() { echo "SIM new $1" >> "$work/sim.txt"; [ ' + newSim + ' = 1 ] && { udid=""; return 1; }; udid="NEW$1"; [ ' + newSim + ' = 0 ]; }',
+    'new_simulator() { echo "SIM new $1" >> "$work/sim.txt"; [ ' + newSim + ' = 1 ] && { udid=""; echo "FAIL  ui-sample: no simulator could be made" >&2; return 1; }; udid="NEW$1"; [ ' + newSim + ' = 0 ] || { echo "FAIL  ui-sample: the simulator did not boot" >&2; return 1; }; }',
     'make_simulator() { echo "NEVER-THE-ONE-THAT-EXITS"; exit 1; }',
     'xcrun() { echo "SIM $*" >> "$work/sim.txt"; }',
     block(),
-    'run_xcodebuild; echo "CHECKS-RC=$? UDID=$udid OLD=$old_udid"', 'cat "$work/sim.txt" 2>/dev/null; :',
+    'echo "SPENT=$warm_spent"', 'run_xcodebuild; echo "CHECKS-RC=$? UDID=$udid OLD=$old_udid"', 'cat "$work/sim.txt" 2>/dev/null; :',
   ].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, env) });
   return { out: r.stdout.split('\n').filter(Boolean), err: r.stderr, checksLog: fs.existsSync(path.join(dir, 'xcodebuild.log')) };
@@ -58,8 +58,9 @@ const WARM = 'ONLY= -only-testing:KosmosUITests/AIPoliciesUITests SKIP= ALLOW=-t
 const CHECKS = 'LOG=xcodebuild.log ONLY= -only-testing:KosmosUITests/AllOfThem SKIP= -skip-testing:KosmosUITests/One ALLOW=ITS-OWN';
 
 test('#10739: the app opened: one warm-up, then the checks, on the same simulator with their own arguments and log', MAC_ONLY, () => {
-  const r = run([[tries(PASSED), 0]]);
+  const r = run([[tries(PASSED), 0]], { seconds: 50 });
   assert.equal(r.err, '');
+  assert.ok(r.out.some((l) => /^SPENT=10[0-9]$/.test(l)), 'the warm-up\'s own time, not the script\'s: ' + r.out.join('\n'));
   assert.deepEqual(runsOf(r), ['RUN-1 ON=FIRST LOG=warm.log ' + WARM, 'RUN-2 ON=FIRST ' + CHECKS]);
   assert.ok(r.out.some((l) => /^ui-sample: warm-up: the simulator is not cold, after \d+ s$/.test(l)), r.out.join('\n'));
   assert.ok(!r.out.some((l) => l.startsWith('SIM')), r.out.join('\n'));
@@ -76,6 +77,7 @@ test('#10739: whether the simulator is cold is read from the last try, not from 
     ['a failed check of its own', tries(failed(CHECK), failed(CHECK)), 65],
     ['a launch timeout, then it passed', tries(failed(LAUNCH), PASSED), 0],
     ['a launch timeout, then a failed check', tries(failed(LAUNCH), failed(CHECK)), 65],
+    ['a try stopped at its time limit, then a failed check', tries(STOPPED, failed(CHECK)), 65],
     ['the app crashed at launch: the app\'s own fault, for the checks to say', tries(failed(CRASHED)), 65],
   ]) {
     const r = run([[text, rc]]);
@@ -89,6 +91,7 @@ test('#10739: the app did not open: a new simulator, warmed in its turn, before 
     ['a launch timeout, then no background assertion (12-09)', tries(failed(LAUNCH), failed(ASSERTION)), 65],
     ['only background assertions (12-10)', tries(failed(ASSERTION), failed(ASSERTION)), 65],
     ['a try stopped at its time limit', tries(failed(LAUNCH), STOPPED), 65],
+    ['a try stopped at its time limit, its own failure printed after', tries(failed(LAUNCH), STOPPED + '\n' + CHECK), 65],
     ['a try with no end', tries(failed(LAUNCH), ''), 65],
     ['no test started', 'Testing started\n', 70],
     ['an empty log', '', 65],
@@ -111,27 +114,32 @@ test('#10739: one new simulator at most, none past the time limit, and the check
     const late = run([cold], opts);
     assert.deepEqual(runsOf(late).map((l) => l.split(' ')[1]), ['ON=FIRST', 'ON=FIRST'], name + ': ' + late.out.join('\n'));
     assert.ok(runsOf(late)[1].endsWith(CHECKS), name + ': ' + late.out.join('\n'));
+    assert.ok(late.out.some((l) => l.includes('too late for a new simulator, so the checks run on this one')), name + ': ' + late.out.join('\n'));
   }
-  assert.equal(runsOf(run([cold, [tries(PASSED), 0]], { seconds: 590 })).length, 3, 'control: inside the limit it is replaced');
+  assert.equal(runsOf(run([cold, [tries(PASSED), 0]], { seconds: 490 })).length, 3, 'control: inside the limit it is replaced');
 });
 
 test('#10739: no new simulator to be had: the checks run on the first one, started again', MAC_ONLY, () => {
   const cold = [tries(failed(LAUNCH), failed(ASSERTION)), 65];
-  for (const [newSim, gone] of [[1, []], [2, ['SIM simctl delete NEW-warm']]]) {
+  for (const [newSim, gone, why] of [[1, [], 'no simulator could be made'], [2, ['SIM simctl delete NEW-warm'], 'the simulator did not boot']]) {
     const r = run([cold], { newSim });
     assert.equal(r.err, '');
     assert.deepEqual(runsOf(r).map((l) => l.split(' ')[1]), ['ON=FIRST', 'ON=FIRST'], r.out.join('\n'));
     assert.ok(runsOf(r)[1].endsWith(CHECKS), r.out.join('\n'));
+    assert.ok(r.out.includes('ui-sample:   ' + why) && !r.out.some((l) => l.startsWith('FAIL')), r.out.join('\n'));
     assert.deepEqual(r.out.filter((l) => l.startsWith('SIM')), ['SIM simctl shutdown FIRST', 'SIM new -warm', ...gone, 'SIM simctl boot FIRST', 'SIM simctl bootstatus FIRST -b']);
     assert.ok(r.out.includes('CHECKS-RC=0 UDID=FIRST OLD='), r.out.join('\n'));
   }
 });
 
-test('#10739: no shared build: no warm-up, as it would build the app and a failed build would read as cold', MAC_ONLY, () => {
-  const r = run([], { runFile: '' });
-  assert.deepEqual(runsOf(r), ['RUN-1 ON=FIRST ' + CHECKS], r.out.join('\n'));
-  assert.ok(!r.out.some((l) => l.includes('warm-up')), r.out.join('\n'));
+test('#10739: no warm-up without a shared build (a failed build would read as cold), nor on the lazy list (it has its opener)', MAC_ONLY, () => {
+  for (const opts of [{ runFile: '' }, { uikit: 0 }]) {
+    const r = run([], opts);
+    assert.deepEqual(runsOf(r), ['RUN-1 ON=FIRST ' + CHECKS], r.out.join('\n'));
+    assert.ok(!r.out.some((l) => l.includes('warm-up')) && r.out.includes('SPENT=0'), r.out.join('\n'));
+  }
 });
+
 
 test('#10739: what a cold try said is in the output, as its log goes with the run', MAC_ONLY, () => {
   const r = run([[tries(failed(LAUNCH), failed(ASSERTION)), 65], [tries(PASSED), 0]]);
