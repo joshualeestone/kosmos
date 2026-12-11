@@ -11207,6 +11207,22 @@ const server = http.createServer(async (req, res) => {
        each paint). 204, no body: the page keys on status 200 for "there is
        a picture", so nothing draws an image that is not there. */
     if (!file) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+    /* kosmos#10842: the person's picture blinked in a direct message, because every redraw builds a new <img> and a
+       no-store answer is downloaded again each time (937 KB, slow through Kosmos+). Now like an agent's picture: the
+       version is the file's change time and size, given on every answer (x-picture-version, so the page's HEAD learns
+       it), and a GET whose ?v= matches it may be kept for good. Any other ?v= (an old one, or the page's 0 before it
+       has asked) stays no-store, so a picture changed on another computer is never shown stale. */
+    let picV = '';
+    try { const st = fs.statSync(file); if (st.size > 0) picV = Math.floor(st.mtimeMs).toString(36) + '-' + st.size.toString(36); } catch { picV = ''; }   // empty: an interrupted save, no picture
+    let askedV = null;
+    try { askedV = new URL(req.url, ROUTING_BASE).searchParams.get('v'); } catch { askedV = null; }
+    const keep = picV !== '' && askedV === picV;
+    if (req.method === 'HEAD') {
+      if (!picV) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }
+      res.writeHead(200, { 'cache-control': 'no-store', 'x-picture-version': picV });
+      res.end();
+      return;
+    }
     fs.readFile(file, (err, buf) => {
       /* Size as well as existence: the write is not atomic, so an interrupted
          save leaves a zero-byte file that is a perfectly good file and a
@@ -11215,7 +11231,8 @@ const server = http.createServer(async (req, res) => {
       const ext = path.extname(file);
       const type = Object.keys(you.PIC_TYPES).find((k) => you.PIC_TYPES[k] === ext) || 'application/octet-stream';
       if (res.destroyed || res.writableEnded) return;
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': type, 'x-picture-version': picV,
+        'cache-control': keep ? 'private, max-age=31536000, immutable' : 'no-store' });
       res.end(buf);
     });
     return;

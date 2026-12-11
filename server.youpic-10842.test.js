@@ -1,0 +1,102 @@
+'use strict';
+require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
+/* kosmos#10842: the person's own picture blinked in a direct message, because every redraw builds a new <img> and
+ * /api/you/avatar answered no-store, so each one downloaded the picture again (slow through Kosmos+). Now it is kept
+ * like an agent's picture: the board gives a version (x-picture-version), a GET asking for that version may be kept,
+ * any other stays no-store, and a change is a new version. Against the real server, sandboxed.
+ *   node --test server.youpic-10842.test.js */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-youpic-route-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SANDBOX, 'claude-projects');
+fs.mkdirSync(process.env.AGENT_WORKFORCE_WORKERS, { recursive: true });
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fleet = require('./test-support/fleet');
+const { start, server } = require('./server');
+
+// A 1x1 PNG, and a second picture that differs in size (the version is the file's change time and size).
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const PNG2 = Buffer.concat([PNG, Buffer.alloc(16)]);
+
+let base;
+test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
+test.after(() => {
+  fleet.restore();
+  server.closeAllConnections(); server.close();
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+const head = () => fetch(base + '/api/you/avatar', { method: 'HEAD' });
+const get = async (v) => {
+  const r = await fetch(base + '/api/you/avatar' + (v === undefined ? '' : '?v=' + encodeURIComponent(v)));
+  return { status: r.status, cache: r.headers.get('cache-control'), version: r.headers.get('x-picture-version'), body: Buffer.from(await r.arrayBuffer()) };
+};
+const putPic = (buf) => fetch(base + '/api/you/avatar', { method: 'PUT', headers: { 'content-type': 'image/png' }, body: buf });
+
+test('kosmos#10842: the picture at its own version may be kept; any other version, or none, is never kept', async () => {
+  const none = await head();
+  assert.equal(none.status, 204, 'no picture yet is 204 (#617)');
+  assert.equal(none.headers.get('x-picture-version'), null, 'no picture has no version');
+
+  assert.equal((await putPic(PNG)).status, 200);
+  const h = await head();
+  assert.equal(h.status, 200);
+  const v = h.headers.get('x-picture-version');
+  assert.match(String(v), /^[0-9a-z]+-[0-9a-z]+$/, 'the HEAD gives the version the page asks for');
+  assert.equal(h.headers.get('cache-control'), 'no-store', 'the HEAD itself is never kept');
+
+  const kept = await get(v);
+  assert.equal(kept.status, 200);
+  assert.ok(kept.body.equals(PNG), 'the picture itself');
+  assert.match(String(kept.cache), /max-age=31536000/, 'the picture at its version was not keepable, so each redraw downloads it again (the blink)');
+  assert.match(String(kept.cache), /private/, 'kept by this browser only');
+  for (const other of ['0', undefined, v + 'x']) {
+    assert.equal((await get(other)).cache, 'no-store', `?v=${other} was keepable: the page's first ask, or an old one, could show a stale picture`);
+  }
+});
+
+test('kosmos#10842: a changed picture is a new version, the old version is no longer kept, and removing it says so', async () => {
+  assert.equal((await putPic(PNG)).status, 200);
+  const v1 = (await head()).headers.get('x-picture-version');
+  assert.equal((await putPic(PNG2)).status, 200);
+  const v2 = (await head()).headers.get('x-picture-version');
+  assert.notEqual(v2, v1, 'a new picture kept the old version: a window that kept it would never show the change');
+  const old = await get(v1);
+  assert.equal(old.cache, 'no-store', 'the old version is still keepable');
+  assert.ok(old.body.equals(PNG2), 'and the answer is the new picture');
+  assert.match(String((await get(v2)).cache), /max-age/);
+
+  assert.equal((await fetch(base + '/api/you/avatar', { method: 'DELETE' })).status, 200);
+  const gone = await head();
+  assert.equal(gone.status, 204);
+  assert.equal(gone.headers.get('x-picture-version'), null);
+});
+
+test('kosmos#10842: the page asks for the version the board gives, learns a change by itself, and never invents one', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const fn = (name) => { const i = html.indexOf('async function ' + name + '('); assert.ok(i >= 0, name + ' is gone'); return html.slice(i, html.indexOf('\n}\n', i)); };
+  const ry = fn('refreshYou');
+  assert.match(ry, /r\.headers\.get\('x-picture-version'\)/, 'refreshYou does not read the version from the HEAD');
+  assert.match(html, /function youPicUrl\(\) \{ return '\/api\/you\/avatar\?v=' \+ encodeURIComponent\(YOU_PIC_V\); \}/, 'the picture address does not carry the board version');
+  assert.ok(!/YOU_PIC_V \+= 1/.test(html), 'the page still counts its own version (0, 1, 2 on every page load), which a kept answer would serve stale on another window');
+  assert.match(html, /setInterval\(\(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}, 60000\)/, 'another window does not learn a changed picture');
+  assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
+  assert.match(ry, /if \(onlyIfChanged && had === YOU_PIC \+ '\/' \+ YOU_PIC_V\) return;/, 'a check with no change redraws anyway');
+});
