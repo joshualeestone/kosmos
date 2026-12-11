@@ -215,10 +215,6 @@ function contentOf(buf, e) {
   return out;
 }
 
-/**
- * Decide one office file. ext is its ending without the dot, lower case; binaryClean is backupscan's check for a
- * non-text part. Returns { action: 'store', data: buf, redacted: [] } or { action: 'skip', why }. Never throws.
- */
 /* The text of a part, or null: UTF-16 by its byte-order mark or (for ASCII-range text) its zero high bytes, then
    UTF-8 with no NUL. Decoded only when it re-encodes to exactly the bytes, so nothing is lost on the way. */
 function utf16Of(b) {
@@ -247,6 +243,10 @@ function textOf(b) {
   return Buffer.from(t, 'utf8').equals(b) ? t : null;
 }
 
+/**
+ * Decide one office file. ext is its ending without the dot, lower case; binaryClean is backupscan's check for a
+ * non-text part. Returns { action: 'store', data: buf, redacted: [] } or { action: 'skip', why }. Never throws.
+ */
 function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
   try {
     if (!OFFICE_EXTS.includes(ext)) return refuse(WHY.notOffice);
