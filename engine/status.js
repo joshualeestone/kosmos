@@ -2549,9 +2549,10 @@ function codexHookPageOpen(paneText) {
   const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+/g, '')).filter(Boolean);
   if (!rows.length) return false;
   const last = rows[rows.length - 1];
-  const joined = rows.slice(-3).join('');
+  // Whole rows only (it may wrap over three): a sentence ending in "... desc back" is not the footer "esc back".
+  const ends = [1, 2, 3].map((n) => rows.slice(-n).join(''));
   /* Cut at the window's edge: what is left is still the start of a footer. */
-  if (!CODEX_HOOK_PAGE_FOOTERS.some((f) => joined.endsWith(f) || (last.length >= 8 && f.startsWith(last)))) return false;
+  if (!CODEX_HOOK_PAGE_FOOTERS.some((f) => ends.includes(f) || (last.length >= 8 && f.startsWith(last)))) return false;
   return CODEX_HOOK_PAGE_LINE.test(rows.slice(0, -1).join(''));
 }
 /* #4607 (review round 1): the menu key is the number Codex prints beside the exact option, never its position (a

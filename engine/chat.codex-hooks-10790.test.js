@@ -107,6 +107,9 @@ for (const [name, screen, kind] of ALL) {
       const v = chat.deliver('sam', 'Hello Sam, please summarise the brief', board.agents);
       assert.equal(v.state, chat.DELIVERY.COULD_NOT);
       assert.equal(v.because, kind === 'trusted' ? status.CODEX_HOOK_LIST_SENTENCE : status.CODEX_HOOK_DIALOG_SENTENCE);
+      assert.equal(v.menuOpen, true, 'so a person\'s room post is kept');
+      const held = chat.deliverAutomatic('sam', 'A timer line', board.agents);
+      assert.equal(held.heldBy, 'menu', JSON.stringify(held));
       assert.deepEqual(t.typed(), [], 'nothing reached the pane');
     });
   });
@@ -249,6 +252,23 @@ test('#10790 answer: a second try still being saved is not reported as done', as
     assert.equal(r.ok, false, JSON.stringify(r));
     assert.match(r.because, /may still take effect/);
     assert.deepEqual(t.keys(), ['2', 'Enter']);
+  });
+});
+
+test('#10790 a footer word at the end of an agent\'s own sentence is not a hook page', () => {
+  const page = (end) => '  Stop hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n' + end;
+  assert.equal(status.codexHookPageOpen(page('  esc back')), true);
+  assert.equal(status.codexHookPageOpen(page('  space/enter toggle ·\n  esc back')), true, 'wrapped');
+  assert.equal(status.codexHookPageOpen(page('  sorted by date, desc back')), false);
+});
+
+test('#10790 a screen still starting is refused, but nothing is said to be open on it', async () => {
+  await withCodex(IDLE, (board) => {
+    arm(['\n\n']);
+    const v = chat.deliver('sam', 'Hello', board.agents);
+    assert.equal(v.state, chat.DELIVERY.COULD_NOT);
+    assert.equal(v.menuOpen, undefined);
+    assert.equal(chat.menuHeld('sam', board.agents), false);
   });
 });
 

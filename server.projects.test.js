@@ -1160,6 +1160,17 @@ test('with Engineering mode off the served window is the truth in words, and the
   } finally { restoreEng(); }
 });
 
+test('kosmos#10790 a Codex member with a hook page open says which screen it is, not that no question was found', async () => {
+  const page = '  SubagentStop hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n\u203a [x]  1  Unnamed hook\n\n  space/enter toggle \u00b7 esc back';
+  reset();
+  await withThread(fleet.agent('zeta', { state: 'needs_you', runner: 'codex', command: 'codex', screen: page }), [said(page)],
+    async ({ project }) => {
+      const body = json(await req(`/api/project/${project.id}/thread/zeta`));
+      assert.equal(body.question, null);
+      assert.equal(body.questionBecause, 'one of Codex\u2019s hook pages is open there; press Escape in its Terminal until it closes');
+    });
+});
+
 test('a card that says "Needs you" over a screen we cannot read SAYS so, rather than showing nothing', async () => {
   const restoreEng = withEngMode(true);
   reset();
