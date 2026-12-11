@@ -236,8 +236,8 @@ if [ "$uikit" = 1 ]; then
   classes="$classes UnsentDraftUITests:3"
   # kosmos#9089, moved here by kosmos#9919: ChatTallOpenUITests (3), a short chat of tall replies (20 messages) opens on
   #   its newest, first time and on coming back, with the one-liner chat as its control; and kosmos#9212's check that
-  #   re-opens that chat 20 times in one launch. Each launch asserts the UIKit list drew it (UIKitListArm.assertDrawn).
-  #   About 6 minutes at the lazy arm's measured times. On its own line, as above.
+  #   re-opens that chat 8 times in one launch. Each launch asserts the UIKit list drew it (UIKitListArm.assertDrawn).
+  #   On its own line, as above.
   classes="$classes ChatTallOpenUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
   classes="$classes TableBubbleUITests:2"
@@ -264,7 +264,7 @@ fi
 # kosmos#10692: over the 23 runs before 12-10 evening 1/2 jobs took 17 to 36 minutes (median 28) and passing 2/2 jobs 45
 # to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
 # the largest class in 2/2.
-# kosmos#9919: ChatTallOpenUITests (about 6 minutes) is in 1/2 too: 2/2 is the half whose runs came nearest the 75-minute limit.
+# kosmos#9919: ChatTallOpenUITests is in 1/2 too, about 4 minutes (its 12-07 run, with 8 re-opens in place of 20).
 earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests ChatTallOpenUITests "
 # kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
