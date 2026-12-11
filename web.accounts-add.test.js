@@ -145,7 +145,7 @@ test('#727/#770: one provider at a time, a key field the row sizes, an exit at b
   // so people can see what is coming.
   assert.match(modal, /id="acct-provider-pick"/);
   assert.match(modal, /<option value="claude">Anthropic Claude<\/option>/);
-  assert.match(modal, /<option value="openai">OpenAI<\/option>/);
+  assert.match(modal, /<option value="openai">OpenAI \(ChatGPT\)<\/option>/);
   /* 🛑 THIS USED TO PIN THE EM DASH: /<option disabled>[^<]+ — coming<\/option>/.
      Josh's one standing style rule is that an em dash never appears in anything
      he reads, and this line made the violation load-bearing: correcting the

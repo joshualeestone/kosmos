@@ -7861,7 +7861,8 @@ function createAgentInner(opts) {
      script launchd runs, which this platform has no launchd to run. Its win32
      counterpart is the anchor (engine/win32anchor.js), and that is written by the
      job registration below, where it can be reported honestly. A step that says
-     ok when nothing was put anywhere is the kind of true-looking line this file spends most of its comments avoiding. */
+     ok when nothing was put anywhere is the kind of true-looking line this file
+     spends most of its comments avoiding. */
   const installedSupervisor = jobPlatform === 'win32' ? true : step('got it ready to start', () => {
     if (DRY_RUN) return true;
     const done = installSupervisor();
