@@ -3951,6 +3951,9 @@ function permissionCard(text) {
   /* Review 4: a tip wraps on a narrow pane and its next line is not marked; with a tip on screen the description is
      known only when exactly one line is left, so anything else is ambiguous and stays under Show details. */
   const sub = rest.join(' ');
+  // kosmos#10772: a file's name over more than one row, without a space where the window only ran out (kosmos#10763's layout).
+  const ruler = lines.find((l) => PERMISSION_DASHED.test(l));
+  const name = tipSeen ? sub : status.claudeJoinRows(segs[0].filter((l) => clean(l)).slice(1), ruler ? ruler.trim().length : 0);
   const subSure = !tipSeen || rest.length === 1;
   const drawn = segs.length >= 3 ? segs.slice(1, -1).flat() : [];
   // Off the body only when every row has it, so a "│" that is the command's or the file's own is kept.
@@ -3990,7 +3993,7 @@ function permissionCard(text) {
     && gutterLines.every((l, k) => { const m = l.match(/^\s*(\d+)(\s|$)/); return Boolean(m) && Number(m[1]) === k + 1; }))
     : (isFile && Boolean(detail) && gutterLines.every((l) => !l.trim() || /^\s*\d+\s/.test(l)));
   const fileText = gutter ? detail.split('\n').map((l) => l.replace(/^\s*\d+\s?/, '')).join('\n') : detail;
-  return { kind, title, says: isCommand && subSure ? sub : '', target: isFile && subSure ? sub : '',
+  return { kind, title, says: isCommand && subSure ? sub : '', target: isFile && subSure ? name : '',
     detail: [extra, fileText].filter(Boolean).join('\n'), reason, allow: allow.n, deny: deny.n };
 }
 /* kosmos#7017 part 2: one permission request's fingerprint, from its card (permissionCard): sha256 hex of what the card

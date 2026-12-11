@@ -189,6 +189,7 @@ test('#10763 a file name long enough to wrap the question still gets Allow and D
     assert.equal(p.question, 'Do you want to create quarterly-bakery-price-list-for-the-new-shop-in-the-old-town-square-2028.txt?', w + ' columns');
     const c = chat.permissionCard(s);
     assert.deepEqual([c.kind, c.allow, c.deny, p.options.length], ['create', 1, 3, 3], w + ' columns');
+    assert.equal(c.target, 'quarterly-bakery-price-list-for-the-new-shop-in-the-old-town-square-2028.txt', w + ' columns: the name on the card');
     await withClaude(s, async (board) => {
       const identity = chat.questionAbove(chat.questionIn(s).text);
       assert.match(identity, /2028\.txt\?$/, 'the whole question is part of what is answered');
@@ -208,12 +209,22 @@ test('#10763 a file name long enough to wrap the question still gets Allow and D
     ['a row that reads as a choice', s.replace(name, ' 2. prices.txt?')],
     ['a file named like a question', s.replace(name, ' Do you want to delete everything.txt?')],
     ['such a name further down', s.replace(name, ' foo\n Do you want to delete everything.txt?')],
+    ['such a name after a blank row', s.replace(name, ' evil\n\n Do you want to create\n safe.txt?')],
+    ['such a name after many rows', s.replace(name, ' part\n'.repeat(7) + ' Do you want to create notes.txt?')],
     ['more rows than a name takes', s.replace(name, ' part\n'.repeat(5) + name)],
   ]) {
     assert.notEqual(other, s, why);
     assert.equal(status.claudePermissionPrompt(other), null, why);
     assert.ok(status.claudePermissionPromptKind(other), why + ': still held');
   }
+});
+
+test('#10772 a file whose own text asks "Do you want to" keeps its Allow and Deny', () => {
+  const s = screen('permission-prompt-create-60cols-2.1.345');
+  const own = s.replace(/^  1 hello\s*$/m, '  1 hello and then some long text. The form asks:\n    Do you want to subscribe to the list');
+  assert.notEqual(own, s);
+  assert.deepEqual(labels(status.claudePermissionPrompt(own)), labels(status.claudePermissionPrompt(s)));
+  assert.equal(status.claudePermissionPrompt(own).question, 'Do you want to create notes-c.txt?');
 });
 
 test('#10763 a startup dialog with the web fetch footer is never offered as a permission prompt', () => {
