@@ -1172,7 +1172,8 @@ function deliveredEntry(e, at) {
   if (!e || typeof e !== 'object' || typeof e.name !== 'string' || !e.name) return null;
   if (typeof e.fingerprint !== 'string' || !FINGERPRINT_RE.test(e.fingerprint)) return null;
   return { name: e.name, fingerprint: e.fingerprint, ...(typeof e.path === 'string' && e.path ? { path: e.path } : {}),
-    ...(typeof e.by === 'string' && e.by ? { by: e.by } : {}), at: typeof at === 'string' && at ? at : null };
+    ...(typeof e.by === 'string' && e.by ? { by: e.by } : {}), ...(typeof e.note === 'string' && e.note ? { note: e.note } : {}),
+    at: typeof at === 'string' && at ? at : null };
 }
 function keptDelivered(had, files, at) {
   const out = (Array.isArray(had) ? had : []).map((e) => deliveredEntry(e, e && e.at)).filter(Boolean);
@@ -1266,6 +1267,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let unmetSaid = false;   // #8464: every check reported, some not met
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
   let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
+  let closedFilesNow = null;   // kosmos#10880: { sent, recorded } names, for a file mark on a closed task
   let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
   let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
@@ -1279,7 +1281,22 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
     projects.mutate(projectId, (p) => {
       const t = byNumber(p, n);
       if (!t) throw new Error('there is no task by that number on this project');
-      if (progressOf(t).closed) { closed = true; throw NO_WRITE; }
+      if (progressOf(t).closed) {
+        /* kosmos#10880: a delivered file keeps changing after its task closes. An agent's mark that sends files records
+           them on deliveredFiles, kept as history (the earlier mark of each file stays), and leaves the task closed and
+           its built mark off. A file whose latest kept mark has the same fingerprint is not recorded again. Any other
+           mark on a closed task (no files, a check, the person's) is still refused below. */
+        if (Array.isArray(sentFiles) && !checkNames && !isPerson && who !== null) {
+          const latest = (name) => (Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && e.name === name).pop();
+          const fresh = sentFiles.filter((f) => { const l = latest(f.name); return !l || l.fingerprint !== f.fingerprint; });
+          closedFilesNow = { sent: sentFiles.map((f) => f.name), recorded: fresh.map((f) => f.name) };
+          if (!fresh.length) { changed = t; throw NO_WRITE; }
+          const kept = keptDelivered(t.deliveredFiles, fresh.map((f) => ({ ...f, by: who, ...(saidSomething ? { note: said } : {}) })), new Date().toISOString());
+          changed = { ...t, deliveredFiles: kept };
+          return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
+        }
+        closed = true; throw NO_WRITE;
+      }
       /* kosmos#10696 part 3: a repeating task can be marked built (its one-off part waits for the person) and its runs go
          on: the mark used to be refused here (kosmos#4787 review 3), which split a build-then-upkeep job into two tasks. */
       if (refusePersonMark && t.builtAt && t.builtByPerson === true) { personMark = true; throw NO_WRITE; }
@@ -1582,6 +1599,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   } catch (err) {
     if (err !== NO_WRITE) return { ok: false, because: String((err && err.message) || err), code: err && err.code };
   }
+  if (closedFilesNow) return { ok: true, task: changed, changed: closedFilesNow.recorded.length > 0, closedFiles: closedFilesNow };   // kosmos#10880
   if (closed) return { ok: false, closed: true, because: 'that task is closed already, so it is not waiting on anything' };
   /* Review 2: reporting the checks before this mark cannot help (the new file is not stored yet, so the mark would
      stamp the fresh reports again), so this mark is asked for a note, and the checks for after it. */

@@ -9377,6 +9377,9 @@ KOSMOS_PIECES
             # double quote (taskMessageSummary strips them; the refusal and fixed sentences hold none), so this sed cannot stop
             # early inside it; and it is the answer's last key, which is what the greedy match relies on.
             local told; told=$(printf '%s' "$body" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')
+            # kosmos#10880: a file mark on a closed task records the files as delivered and leaves the task closed: the
+            # board's summary says which, and nothing below (the built mark's words and checks) applies.
+            case "$body" in *'"filesOnClosed":true'*) say "${told:-Task $num is closed, so it stays closed.}"; return 0 ;; esac
             # kosmos#8137: marking covers only the marker, so say who else still has their part open (none from an older board).
             local _left; _left=$(printf '%s' "$body" | sed -n 's/.*"stillToFinish":"\([^"]*\)".*/\1/p')
             # kosmos#8934: what it waits on, when the board recorded it (an older board drops a field it does not know).
