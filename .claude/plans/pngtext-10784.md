@@ -104,3 +104,15 @@ Every line added in each round has a mutant that a test kills: 8 at first, then 
 - BLOCKER, in round 7's own code: the regex that read a "Raw profile type" body backtracked quadratically on a body of spaces (400,000 spaces took 65 s), so one small file could stall the scan. The body is now split by hand, every step linear, and the same file is taken in well under a second. Checks on the length line and on the hex digits were dropped: they only narrowed what gets decoded, and decoding stops at the first byte that is not hex anyway.
 - The plan's refusal list now says any chunk, IDAT included; the doc comment names the hex decoding.
 - The 493 profile-bearing PNGs are all taken.
+
+## Review round 9 (the last: past round 8 only an open BLOCKER continues, and this round found none)
+
+- A PNG inside inflated text, an inflated profile or a hex-decoded raw profile was not caught by the embedded-PNG check, which looked only at raw chunk bytes. That decoded output is now checked too.
+- The masking-placeholder check now also covers the profile, as it does the raw bytes and the text.
+- Each chunk's text is converted to a string once.
+- Known limits, recorded and not changed:
+  - A raw profile is decoded only in the layout ImageMagick and exiftool write (a name line, a length line, then hex). Other layouts are read as plain text, as on main.
+  - A PNG embedded at an offset inside another binary file (an .icns, for example) is read by the generic binary rules, not this reader.
+  - A raw-deflate stream whose first two bytes happen to pass the zlib header test is read as zlib, fails, and refuses the file. That is a possible false refusal, in the safe direction.
+  - The three timed tests allow 1.5 to 3 s for work that takes well under that here.
+- These fixes came after the last blind review. Each has a test that fails on the old code, and its mutants are killed (3 of 3).
