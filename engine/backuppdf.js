@@ -400,6 +400,21 @@ function cmapLookup(cm, len, code) {
   return null;
 }
 
+/* ---------- the header ---------- */
+/* kosmos#10795: where a PDF's header starts, or -1. PDF readers accept a header up to 1,024 bytes in (after a MacBinary
+   or mail wrapper, a byte-order mark, saved web headers), so a file shaped that way is a working PDF and must reach this
+   reader rather than pass as other bytes. At byte 0 any '%PDF-' counts, as before; further in, only a versioned header
+   (%PDF-1.x or %PDF-2.x) does, so text that merely mentions one is not taken for a PDF. The one test for every site
+   (backupscan's compressed test and PDF route, dataexport's off-thread choice, and the reader itself). */
+const HEADER_WITHIN = 1024;
+const LATER_HEADER = /%PDF-[12]\.\d/;
+function pdfHeaderAt(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 5) return -1;
+  if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return 0;
+  const m = LATER_HEADER.exec(buf.subarray(0, HEADER_WITHIN + 8).toString('latin1'));
+  return m && m.index < HEADER_WITHIN ? m.index : -1;
+}
+
 /* ---------- the scan ---------- */
 function pdfScan(buf, binaryClean, isCompressed = () => false) {
   try { return scan(buf, binaryClean, isCompressed); }
@@ -412,7 +427,8 @@ function pdfScan(buf, binaryClean, isCompressed = () => false) {
 function scan(buf, binaryClean, isCompressed) {
   if (buf.length > MAX_FILE) no(WHY.tooBig);
   const s = buf.toString('latin1');
-  if (!s.startsWith('%PDF-')) no(WHY.notPdf);
+  const headerAt = pdfHeaderAt(buf);
+  if (headerAt < 0) no(WHY.notPdf);
   let textRead = 0, decoded = 0;
   const decodedCap = Math.min(MAX_DECODED, Math.max(RATIO_FLOOR, buf.length * MAX_DECODED_RATIO));
   const strings = [];
@@ -483,7 +499,7 @@ function scan(buf, binaryClean, isCompressed) {
   };
   const trailers = [];
   const skeleton = [];
-  let i = 0;
+  let i = headerAt;
   /* An indirect /Length is read from the last definition of that object in the file: every object header is found once
      (one pass, on first need), not searched for once per stream (review 2). */
   let heads = null;
@@ -500,6 +516,8 @@ function scan(buf, binaryClean, isCompressed) {
     }
     return no(WHY.damaged);
   };
+  /* kosmos#10795: bytes before a header further in are read as any other bytes are, under every rule. */
+  if (headerAt > 0) readBytes(buf.subarray(0, headerAt));
   let count = 0;
   while (i < s.length) {
     const at = skipWs(s, i);
@@ -1009,4 +1027,4 @@ function scan(buf, binaryClean, isCompressed) {
   return { action: 'store', data: buf, redacted: [] };
 }
 
-module.exports = { pdfScan, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85, runLength };   // the two decoders for their bounds' tests
+module.exports = { pdfScan, pdfHeaderAt, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85, runLength };   // the two decoders for their bounds' tests
