@@ -1795,7 +1795,16 @@ function capturePane(target, lines = CAPTURE_LINES) {
      a pane is split or a prompt is longer than its pane. */
   return sh(tmuxBin(), captureArgs(target, lines));
 }
-function captureArgs(target, lines) { return ['capture-pane', '-p', '-J', '-t', target, '-S', `-${lines}`]; }
+/* kosmos#10819: a pane's target exactly as tmux must read it. A row's target is `<session>:<window>.<pane>`, and that
+   spelling falls back to a PREFIX match when no session has exactly that name (measured on tmux 3.5a and 3.7c): with
+   "sam" just closed, `capture-pane -t sam:0.0` reads "samantha"'s screen, or a window called sam in another session.
+   `=` in front makes it exact ("can't find session"), the form engine/chat.js has always sent. A target that is already
+   exact (`=...`) or an id (`%pane`, `@window`, `$session`) is left as it is. */
+function exactPane(target) {
+  const t = String(target);
+  return /^[=%@$]/.test(t) ? t : '=' + t;
+}
+function captureArgs(target, lines) { return ['capture-pane', '-p', '-J', '-t', exactPane(target), '-S', `-${lines}`]; }
 
 /* ── #6249: text left in a Claude Code agent's input box ─────────────────── */
 /* kosmos#7693: one blocking capture per agent held the board's only thread for seconds on a busy computer, long enough that
@@ -1987,14 +1996,14 @@ let ansiCapture = null;
 function setAnsiCapture(fn) { ansiCapture = typeof fn === 'function' ? fn : null; }
 function captureAnsi(target) {
   if (ansiCapture) return ansiCapture(target);
-  return sh(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
+  return sh(tmuxBin(), ['capture-pane', '-e', '-p', '-t', exactPane(target), '-S', '-200']);
 }
 /* kosmos#9948: the pid of the process a pane runs, '' when it cannot be read. A restart puts a new one there, so a screen
    read under a different pid is the new session's, never the old one's last frame. Same seam as the capture. */
 let panePidRead = null;
 function setPanePidRead(fn) { panePidRead = typeof fn === 'function' ? fn : null; }
 function panePid(target) {
-  const got = panePidRead ? panePidRead(target) : sh(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const got = panePidRead ? panePidRead(target) : sh(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   const pid = String(got == null ? '' : got).trim();
   return /^\d+$/.test(pid) ? pid : '';
 }
@@ -2002,13 +2011,13 @@ function panePid(target) {
    for the several-agents account move, which watches one new session after another. Same seams as the reads above. */
 async function captureAnsiAsync(target) {
   if (ansiCapture) return ansiCapture(target);
-  const got = await shDetailAsync(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
+  const got = await shDetailAsync(tmuxBin(), ['capture-pane', '-e', '-p', '-t', exactPane(target), '-S', '-200']);
   return got && got.ran && got.status === 0 ? got.out : null;
 }
 async function panePidAsync(target) {
   let got;
   if (panePidRead) got = panePidRead(target);
-  else { const r = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']); got = r && r.ran && r.status === 0 ? r.out : ''; }
+  else { const r = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']); got = r && r.ran && r.status === 0 ? r.out : ''; }
   const pid = String(got == null ? '' : got).trim();
   return /^\d+$/.test(pid) ? pid : '';
 }
@@ -7735,7 +7744,7 @@ function rootFromPsEnv(text) {
    this pane (its `tmux` ends in the pane's id), and was written within two minutes of the process's start. */
 async function paneSessionReadAsync(target) {
   try {
-    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', String(target), '#{pane_pid} #{pane_id}']);
+    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid} #{pane_id}']);
     if (!d.ran || d.status !== 0) return null;
     const [pid, paneId] = String(d.out).trim().split(/\s+/);
     if (!/^\d+$/.test(pid || '') || !/^%\d+$/.test(paneId || '')) return null;
@@ -10501,7 +10510,7 @@ function paneLogin(pane, now) {
 }
 async function readPaneLogin(target) {
   if (paneSource || process.platform === 'win32') return null;   // an injected roster has no real pane behind it
-  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   const pid = d.ran && d.status === 0 ? String(d.out).trim() : '';
   if (!/^\d+$/.test(pid)) return null;
   const args = await shDetailAsync('ps', ['ww', '-o', 'command=', '-p', pid]);
@@ -10517,7 +10526,7 @@ async function readPaneLogin(target) {
 async function paneAccountRead(target) {
   if (paneSource || process.platform === 'win32') return { none: true };   // no real pane behind it
   const ok = (d) => d.ran && d.status === 0;
-  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   const panePid = ok(d) ? String(d.out).trim() : '';
   if (!/^\d+$/.test(panePid)) return null;
   const table = await shDetailAsync('ps', ['-eo', 'pid=,ppid=,command=']);   // runningas.js's own read
@@ -10553,7 +10562,7 @@ async function paneAccountRead(target) {
  * default account even when CCD is set: the #2129 class). kosmos#7194: pid says which process was read, for the
  * board log; the program's name is read from that pid only when a line is written (paneProgOf). */
 function paneCcdRead(target) {
-  const d = shDetail(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = shDetail(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   if (!d.ran || d.status !== 0) return { ccd: undefined, pid: null };
   const pid = String(d.out).trim();
   if (!/^\d+$/.test(pid)) return { ccd: undefined, pid: null };
@@ -10567,7 +10576,7 @@ function paneCcdRead(target) {
 /* kosmos#9486 slice 3: the same read without holding the board, for GET /api/status's snapshot (12-01: a login-expiry
    display-message held it 1.3 s inside that snapshot). Same answers as paneCcdRead. */
 async function paneCcdReadAsync(target) {
-  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   if (!d.ran || d.status !== 0) return { ccd: undefined, pid: null };
   const pid = String(d.out).trim();
   if (!/^\d+$/.test(pid)) return { ccd: undefined, pid: null };

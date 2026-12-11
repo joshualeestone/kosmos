@@ -115,7 +115,8 @@ test('a live agent: opens Terminal attached to its session, command is shell-quo
      and every value that reaches the shell is single-quoted -- so a session
      name could not break out of the command. */
   assert.match(script, /do script/);
-  assert.ok(script.includes(`attach -t '${name}-discord'`),
+  // kosmos#10819: '=' pins the exact session; a bare name attaches to a longer-named one when this one has just gone.
+  assert.ok(script.includes(`attach -t '=${name}-discord'`),
     'the attach command is not present or not single-quoted: ' + script);
   assert.ok(script.includes(`exec '${TMUX_BIN}'`),
     'the tmux binary is not present or not single-quoted: ' + script);
