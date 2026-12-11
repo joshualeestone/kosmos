@@ -163,7 +163,7 @@ function stateLines(a) {
   /* kosmos#10781: the data first; the words for a person come in a later slice. */
   if (a.claudeCopy === 'held') lines.push('  it runs Kosmos\'s held Claude Code' + (typeof a.claudeCopyVersion === 'string' ? ' ' + oneLine(a.claudeCopyVersion) : ''));
   else if (a.claudeCopy === 'own') lines.push('  it runs its own Claude Code, not Kosmos\'s held copy (' + oneLine(String(a.claudeCopyWhy || 'reason not known')) + ')');
-  else if (a.claudeCopy === 'unknown') lines.push('  which Claude Code it runs is not recorded (' + oneLine(String(a.claudeCopyWhy || 'reason not known')) + ')');
+  else if (a.claudeCopy === 'unknown') lines.push('  which Claude Code it runs is not recorded' + (a.claudeCopyWhy && a.claudeCopyWhy !== 'not-recorded' ? ' (' + oneLine(String(a.claudeCopyWhy)) + ')' : ''));
   if (typeof a.clientRunning === 'string' && typeof a.clientInstalled === 'string') {   // kosmos#9977 slice 3
     lines.push('  it runs Claude Code ' + oneLine(a.clientRunning) + '; ' + oneLine(a.clientInstalled) + ' is installed and takes over when the agent restarts');
   }

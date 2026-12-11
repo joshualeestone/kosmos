@@ -21,7 +21,7 @@
    on. A removed agent's record goes with it (engine/remove.js forget).
 
    🛑 The whole folder decides what the next start of every Claude agent runs, so a token-only agent's write guard
-   denies it (the supervisor names it in KOSMOS_GUARD_CONFIG_DIRS). Not offered on Windows in this slice: its agents
+   denies it (launchPathDirs works it out, and the supervisor also names its own spelling in KOSMOS_GUARD_CONFIG_DIRS). Not offered on Windows in this slice: its agents
    start through engine/win32supervisor.js, which never picks a held copy. */
 
 const fs = require('node:fs');
@@ -47,7 +47,8 @@ function root(env = process.env, platform = process.platform) {
   return path.join(require('./store').resolveDataRoot(platform, home, env), DIR);
 }
 
-function isOn(r) {
+function isOn(r, platform = process.platform) {
+  if (platform === 'win32') return false;   // not offered on Windows in this slice: its agents never pick a held copy
   try {
     const j = JSON.parse(fs.readFileSync(path.join(r, 'settings.json'), 'utf8'));
     return Boolean(j && j.on === true);
