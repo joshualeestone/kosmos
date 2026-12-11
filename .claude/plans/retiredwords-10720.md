@@ -35,3 +35,11 @@ sends the old retire sentence, which the app shows as it comes.
   uninstaller line turns it red.
 - Still promised after this branch: engine/win32uninstall.js:1007 (Windows, Homer's). So the PR says "Addresses
   #10720", never closes it; the card stays open for that line.
+
+## Review 2
+- AccountLogic's comment claimed the row matches the web page word for word; that holds only once kosmos-relay#918 is
+  deployed, and nothing in this repo can check it. The comment now says so. Until then the iPhone says "Retired." and
+  the web page the old sentence.
+- Left as is: the retire sample in AccountView stands in for the coordinator's 409 message in the screenshot run
+  only (a real run shows what the coordinator sends). It copies kosmos-relay#918's words; no test here can read the
+  relay, so the two can drift.
