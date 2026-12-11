@@ -5102,6 +5102,15 @@
       "rank": 205,
       "since": "0.8.55",
       "status": "pending"
+    },
+    {
+      "title": "Now available on iPhone",
+      "line": "Kosmos is in the App Store. Read and answer your agents, and get their notifications, wherever you are.",
+      "icon": "phone",
+      "badge": "app-store",
+      "rank": 1,
+      "since": "0.8.57",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.55",

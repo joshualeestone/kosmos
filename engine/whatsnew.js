@@ -8,7 +8,8 @@
  * never writes it: it is ruled, user-facing wording. Its shape:
  *
  *   {"version":"0.6.98","highlights":[{"icon":"spark","title":"...","line":"..."}]}
- *   (a highlight about one platform adds "platforms":["mac"] or ["windows"], #5224 below)
+ *   (a highlight about one platform adds "platforms":["mac"] or ["windows"], #5224 below;
+ *   one with Apple's App Store badge adds "badge":"app-store", kosmos#10681)
  *
  * #4928: a platform cut on another number from the same work (Windows on 0.7.13 while the Mac is on
  * 0.7.16) is named in an optional "also": ["0.7.13"], so the same highlights show on both. Without it
@@ -33,6 +34,9 @@ let fileForTests = null;   // a test points the board at its own file; never the
 /* The icons the app draws (Mona Lisa's set, #3955), so a release never needs new artwork. */
 const ICONS = Object.freeze(['swarm', 'tasks', 'phone', 'list', 'chat', 'shield', 'spark']);
 const MAX_HIGHLIGHTS = 5;
+/* kosmos#10681: a highlight may carry a badge the page draws beside it, by name; the page owns where it links, so the
+   file can never send a reader anywhere. 'app-store': Apple's "Download on the App Store" badge to the iPhone app. */
+const BADGES = Object.freeze(['app-store']);
 const MAX_TITLE = 48;    // "about 40", with room for a word
 const MAX_LINE = 140;    // one sentence of about 90 to 120
 /* An em dash in any of its spellings (the house rule): the character, and the escapes a hand
@@ -88,6 +92,7 @@ function problems(obj, version) {
       if (v.length > max) out.push(n + '\'s ' + key + ' is ' + v.length + ' characters (at most ' + max + ')');
       if (EM_DASH.test(v)) out.push(n + '\'s ' + key + ' has an em dash');
     }
+    if (x.badge !== undefined && !BADGES.includes(x.badge)) out.push(n + '\'s badge "' + x.badge + '" is not one the page draws (' + BADGES.join(', ') + ')');
     const tag = x.platforms;
     if (tag !== undefined && (!Array.isArray(tag) || tag.length < 1 || tag.some((p) => !PLATFORMS.includes(p))
         || new Set(tag).size !== tag.length)) {
@@ -202,4 +207,4 @@ function seenAfterRollback(rec, to, newer) {
   return highlightsFor ? { version: to, highlightsFor } : { version: to };
 }
 
-module.exports = { seenAfterRollback, FILE, ICONS, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };
+module.exports = { seenAfterRollback, FILE, ICONS, BADGES, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };

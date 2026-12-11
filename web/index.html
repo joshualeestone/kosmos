@@ -1586,7 +1586,7 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .wn-x:focus-visible, .wn-more:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
 .wn-more { color: var(--label-2); font-size: .84rem; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 560px) { .wn-tiles { grid-template-columns: 1fr; } .wn-box { padding: 24px 18px 20px; } }
-/* kosmos#10681 (mockup): an item carrying Apple's App Store badge leads, across both columns. The badge is Apple's own
+/* kosmos#10681: an item carrying Apple's App Store badge leads, across both columns. The badge is Apple's own
    artwork at its 40px minimum height: black on the light window, white on the dark one (Apple's badge guidelines). */
 .wn-tiles > .wn-tile.wide { grid-column: 1 / -1; align-items: center; }
 /* After a wide first item the rest pair up from the second, so the odd-last rule above flips: an even last one spans. */
@@ -53438,8 +53438,9 @@ function wnIcon(key) {
 }
 let WN_OPENER = null;
 const WN_VERSIONS_PAGE = 'https://installkosmos.com/versions';
-const WN_MAX_TILES = 5;
-/* kosmos#10681 (mockup): where an item with badge 'app-store' links. Never taken from the highlights file. */
+const WN_MAX_TILES = 5;           // engine/whatsnew.js MAX_HIGHLIGHTS: the board never serves more
+/* kosmos#10681: where an item with badge 'app-store' (engine/whatsnew.js BADGES) links. Never taken from the highlights
+   file, so the file can name a badge but never send a reader anywhere. */
 const WN_APP_STORE = 'https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543';
 function wnBadge(h) {
   if (!h || h.badge !== 'app-store') return '';
@@ -53447,7 +53448,7 @@ function wnBadge(h) {
     + '<img class="on-light" src="/icons/app-store-black.svg" alt="Download on the App Store" height="40">'
     + '<img class="on-dark" src="/icons/app-store-white.svg" alt="Download on the App Store" height="40">'
     + '<span class="vh"> (opens in your browser)</span></a>';
-}           // engine/whatsnew.js MAX_HIGHLIGHTS: the board never serves more
+}
 
 /* Made when it is shown and removed when it closes, like the update overlay (.upd-back): the body's
    direct children are the consolidated grid's rows (web.consolidated-980), and a window seen once per

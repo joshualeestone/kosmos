@@ -1,6 +1,12 @@
 {
-  "version": "0.8.56",
+  "version": "0.8.57",
   "highlights": [
+    {
+      "icon": "phone",
+      "title": "Now available on iPhone",
+      "line": "Kosmos is in the App Store. Read and answer your agents, and get their notifications, wherever you are.",
+      "badge": "app-store"
+    },
     {
       "icon": "shield",
       "title": "Two agents no longer answer each other non-stop",
