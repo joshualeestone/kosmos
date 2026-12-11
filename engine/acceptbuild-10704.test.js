@@ -151,3 +151,30 @@ test('#10704: a report with no time counts as the accepted build\'s', () => {
   assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'ran it', { by: 'ada' }).changed, true, 'the same words again are written');
   assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 1, met: 1 });
 });
+
+/* A repeating task with one done-when check whose stored report and accept time are set as given. */
+function acceptedWith(report, buildAcceptedAt) {
+  const p = projects.create({ name: 'Acc stamp ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Sync the stock daily' }).number;
+  tasks.setRepeat(p.id, n, { every: 'day', at: '08:00' });
+  tasks.setDoneWhen(p.id, n, ['the stock syncs']);
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, doneWhenResults: [report], buildAcceptedAt } : t)) }));
+  return { id: p.id, n };
+}
+
+test('#10704: a report made before the accept and set aside by a replaced file gets the accept refusal, not the replaced-file one', () => {
+  const { id, n } = acceptedWith({ met: true, how: 'ran it', by: 'ada', at: '2026-12-10T11:00:00.000Z', replaced: { name: 'old.csv', at: '2026-12-10T11:30:00.000Z' } }, '2026-12-10T12:00:00.000Z');
+  const bare = tasks.setBuilt(id, n, { by: 'ada' });
+  assert.equal(bare.ok, false, JSON.stringify(bare));
+  assert.match(bare.because, /the reports on it were about the build the person accepted/);
+  assert.doesNotMatch(bare.because, /old\.csv/, 'it names no file the next build never had');
+  const ctl = acceptedWith({ met: true, how: 'ran it', by: 'ada', at: '2026-12-10T11:00:00.000Z', replaced: { name: 'old.csv', at: '2026-12-10T11:30:00.000Z' } }, undefined);
+  assert.match(tasks.setBuilt(ctl.id, ctl.n, { by: 'ada' }).because, /old\.csv/, 'CONTROL: with no accept, the replaced-file refusal names the file');
+});
+
+test('#10704: times are compared as times: a stamp without milliseconds half a second before the accept is before it', () => {
+  const { id, n } = acceptedWith({ met: true, how: 'ran it', by: 'ada', at: '2026-12-10T12:00:00Z' }, '2026-12-10T12:00:00.500Z');
+  assert.deepEqual(tasks.checkCounts(stored(id, n)), { total: 1, reported: 0, met: 0 });
+  const after = acceptedWith({ met: true, how: 'ran it', by: 'ada', at: '2026-12-10T12:00:01Z' }, '2026-12-10T12:00:00.500Z');
+  assert.deepEqual(tasks.checkCounts(stored(after.id, after.n)), { total: 1, reported: 1, met: 1 }, 'CONTROL: one after it counts');
+});

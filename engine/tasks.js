@@ -166,15 +166,25 @@ function ranOnRecord(t) {
   return { met, ran, built, any: met > 0 || ran || built };
 }
 
-/** { total, reported, met } over a task's checks, or null when it has none. */
-function checkCounts(t) {
+/* kosmos#10704: whether a check report was made by the time the person accepted the task's last build (buildAcceptedAt),
+   so it was about that build. A report with no readable time counts as the earlier build's. Times are compared as times,
+   not as text, so a stamp without milliseconds sorts where it should. False when no build was accepted. */
+function beforeAcceptOf(t, r) {
+  const acc = t && typeof t.buildAcceptedAt === 'string' ? Date.parse(t.buildAcceptedAt) : NaN;
+  if (!Number.isFinite(acc) || !r) return false;
+  const at = typeof r.at === 'string' ? Date.parse(r.at) : NaN;
+  return !(Number.isFinite(at) && at > acc);
+}
+/* The results as this build's mark reads them: a report made by the time of an accept is null (not reported). */
+function currentResultsOf(t) {
   const all = checkResultsOf(t);
-  if (!all) return null;
-  /* kosmos#10704: a report made at or before the person accepted the last build (buildAcceptedAt) was about that build.
-     It stays on the task as its record, and counts here as not reported, so the next build's mark needs fresh reports
-     or a note. A report with no time is counted as the earlier build's. */
-  const acc = t && typeof t.buildAcceptedAt === 'string' ? t.buildAcceptedAt : '';
-  const r = acc ? all.map((x) => (x && typeof x.at === 'string' && x.at > acc ? x : null)) : all;
+  return all ? all.map((x) => (beforeAcceptOf(t, x) ? null : x)) : null;
+}
+/** { total, reported, met } over a task's checks, or null when it has none. A report made by the time the person accepted
+ * the last build counts as not reported (kosmos#10704): the next build's mark needs fresh reports or a note. */
+function checkCounts(t) {
+  const r = currentResultsOf(t);
+  if (!r) return null;
   // kosmos#9803: a check met before a delivered file was replaced is not counted met: its evidence changed.
   return { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced).length };
 }
@@ -1286,13 +1296,12 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const counts = checkCounts(t);
       if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
         unsaid = counts.total;
-        acceptedSaid = typeof t.buildAcceptedAt === 'string' && t.buildAcceptedAt !== ''
-          && (checkResultsOf(t) || []).some((r) => r && !(typeof r.at === 'string' && r.at > t.buildAcceptedAt));
+        acceptedSaid = (checkResultsOf(t) || []).some((r) => beforeAcceptOf(t, r));
         // Review 8: a withdrawn file counts too; a different file sent after it is a replacement (setBuilt's `withdrawn`).
         heldFile = filesOf(t).some((e) => e && e.fingerprint) || !!(t.builtReplaces && typeof t.builtReplaces === 'object' && FINGERPRINT_RE.test(t.builtReplaces.fingerprint || ''));
         // kosmos#9803 review 1: a report made before a file was replaced was not said "not met"; it needs reporting again.
         // Review 2: a check reported not met keeps its own wording (it asks for what is left), whatever else was replaced.
-        const rs = checkResultsOf(t) || [];
+        const rs = currentResultsOf(t) || [];   // kosmos#10704: not a report the accepted build had
         const was = rs.find((r) => r && r.replaced);
         if (was && !rs.some((r) => r && r.met === false && !r.replaced)) replacedSaid = was.replaced.name ? plainName(was.replaced.name) : 'the file';   // review 3: as the sibling refusals name a file
         else unmetSaid = counts.reported === counts.total;
@@ -2390,7 +2399,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
     // kosmos#10697: a report with a file is always written: the file is new (each one sent is stored apart).
     // kosmos#10704: so is one made by the time the person accepted the last build (checkCounts no longer counts it).
-    const beforeAccept = typeof t.buildAcceptedAt === 'string' && t.buildAcceptedAt !== '' && !(typeof was?.at === 'string' && was.at > t.buildAcceptedAt);
+    const beforeAccept = beforeAcceptOf(t, was);
     if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
     changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}) } : r)) };
