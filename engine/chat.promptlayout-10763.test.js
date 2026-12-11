@@ -198,6 +198,8 @@ test('#10763 a file name long enough to wrap the question still gets Allow and D
       assert.deepEqual([r.ok, t.keys()], [true, ['3']], w + ' columns: ' + JSON.stringify(r));
     });
   }
+  const five = screen('permission-prompt-create-longname-80cols-2.1.345').replace('to create\n', 'to create\n a\n b\n c\n d\n');
+  assert.deepEqual(labels(status.claudePermissionPrompt(five)).slice(0, 1), ['1 Yes'], 'five rows are still a name');
   const s = screen('permission-prompt-create-longname-80cols-2.1.345');
   const name = ' quarterly-bakery-price-list-for-the-new-shop-in-the-old-town-square-2028.txt?';
   assert.ok(s.includes('Do you want to create\n' + name));
@@ -234,6 +236,8 @@ test('#10772 the name on the card: no control character, and a break at a space 
   assert.notEqual(bell, s);
   assert.equal(chat.permissionCard(bell).target, 'notes-b.txt');
   const long = screen('permission-prompt-create-longname-44cols-2.1.345');
+  const near = long.replace('│ quarterly-bakery-price-list-for-the-new-', '│ quarterly price list for the new shops');
+  assert.equal(chat.permissionCard(near).target, 'quarterly price list for the new shops shop-in-the-old-town-square-2028.txt', 'two columns short of full');
   const spaced = long.replace('│ quarterly-bakery-price-list-for-the-new-', '│ quarterly price list for the');
   assert.notEqual(spaced, long);
   assert.equal(chat.permissionCard(spaced).target, 'quarterly price list for the shop-in-the-old-town-square-2028.txt');
@@ -244,6 +248,7 @@ test('#10772 words in the transcript above a box without its rules never take it
   const want = labels(status.claudePermissionPrompt(s));
   assert.ok(want);
   assert.deepEqual(labels(status.claudePermissionPrompt('  Would you like to continue?\n' + s)), want);
+  assert.deepEqual(labels(status.claudePermissionPrompt('⏺ All done.\n  Would you like to continue?\n' + s)), want, 'under a reply');
 });
 
 test('#10763 a startup dialog with the web fetch footer is never offered as a permission prompt', () => {
@@ -400,6 +405,35 @@ test('#10770 the older question menu keeps its choices in a narrow window, where
   }
 });
 
+/* Claude Code's own word wrap, at every width, with short and long editor names: the captures are only some of the widths. */
+test('#10770 at no width does a wrapped footer hide an older question', () => {
+  const wrap = (words, w) => words.split(' ').reduce((rows, word) => {
+    const last = rows[rows.length - 1];
+    if (last && (last + ' ' + word).length <= w) rows[rows.length - 1] = last + ' ' + word; else rows.push(word);
+    return rows;
+  }, []);
+  const top = (f) => screen(f).trimEnd().split('\n').filter((l) => !/Enter to select|Esc to cancel/.test(l)).join('\n');
+  let seen = 0;
+  for (const [f, keys] of [['question-menu-2.1.337', '↑/↓ to navigate'], ['question-menu-free-row-highlighted-2.1.337', '↑/↓ to navigate · ctrl+g to edit in ED'], ['question-menu-multiquestion-2.1.29x', 'Tab/Arrow keys to navigate · ctrl+g to edit in ED']]) {
+    for (const ed of ['Vim', 'nano', 'Cursor', 'VS Code', 'Visual Studio Code']) {
+      for (let w = 26; w <= 100; w += 1) {
+        const foot = wrap(`Enter to select · ${keys.replace('ED', ed)} · Esc to cancel`, w);
+        assert.equal(status.claudeQuestionMenuUp(top(f) + '\n\n' + foot.join('\n')), true, `${f}, ${ed}, ${w} columns:\n${foot.join('\n')}`);
+        if (foot.length > 1) seen += 1;
+      }
+    }
+  }
+  assert.ok(seen > 300, 'wrapped footers tried: ' + seen);
+});
+
+test('#10772 a reason or an argument that asks something never takes the buttons from "Do you want to proceed?"', () => {
+  const s = screen('permission-prompt-bash-2.1.345');
+  const want = labels(status.claudePermissionPrompt(s));
+  const hook = s.replace(/^( *Do you want to proceed\?)/m, ' Hook PreToolUse:Bash requires confirmation for this command:\n Do you want to run this here?\n\n$1');
+  assert.notEqual(hook, s);
+  assert.deepEqual(labels(status.claudePermissionPrompt(hook)), want);
+});
+
 test('#10770 an older form nobody can answer by key is still known when its footer wraps: no buttons, nothing typed', async () => {
   for (const f of ['multiquestion-58cols', 'multiquestion-26cols', 'free-row-highlighted', 'free-row-typed-70cols', 'free-row-typed-42cols', 'free-row-typed-26cols']) {
     const s = screen(`question-menu-${f}-2.1.337`);
@@ -414,6 +448,49 @@ test('#10770 an older form nobody can answer by key is still known when its foot
   }
   const noHint = screen('question-menu-free-row-highlighted-2.1.337').replace(' · ctrl+g to edit in Vim', '');
   assert.equal(status.claudeQuestionMenu(noHint), null, 'a version whose footer does not say so');
+  const field = screen('question-menu-2.1.337').replace(' · Esc to cancel', ' · ctrl+e to edit in Vim · Esc to cancel');
+  assert.notEqual(field, screen('question-menu-2.1.337'));
+  assert.equal(status.claudeQuestionMenu(field), null, 'the footer says a text field has the keys, whichever key edits it');
+  const typed = screen('question-menu-free-row-typed-70cols-2.1.337').replace(/ · ctrl\+g to edit in Vim/, '');
+  assert.match(typed, /❯ 4\. maybe purple/);
+  assert.equal(status.claudeQuestionMenu(typed), null, 'no editor found, so nothing in the footer');
+  assert.deepEqual(labels(status.claudeQuestionMenu(typed.replace('❯ 4.', '  4.').replace('  1. Red', '❯ 1. Red'))).slice(0, 3), ['1 Red', '2 Blue', '3 Green'], 'the highlight moved back: answerable');
+});
+
+/* A room post and a direct message go through deliverAsync, the board's own lines through deliverAutomatic(Async). */
+test('#10770 while any question or prompt is open, no message of any kind is typed at it, narrow window or not', async () => {
+  const forms = fs.readdirSync(path.join(__dirname, '..', 'test-support', 'claude-screens'))
+    .filter((f) => /^(question-menu|permission-prompt|plan-approval)-.*2\.1\.(337|341|345)\.txt$/.test(f)).map((f) => f.slice(0, -4));
+  assert.ok(forms.length > 40, String(forms.length));
+  for (const want of ['question-menu-26cols-2.1.337', 'question-menu-multiquestion-58cols-2.1.337', 'question-menu-44cols-2.1.345']) assert.ok(forms.includes(want), want);
+  const doors = { deliver: chat.deliver, deliverAsync: chat.deliverAsync, deliverAutomatic: chat.deliverAutomatic, deliverAutomaticAsync: chat.deliverAutomaticAsync };
+  // The card is the board's last look, so it can still say working, or that it could not tell, with the question up.
+  for (const state of [status.STATE.NEEDS_YOU, status.STATE.WORKING, status.STATE.UNKNOWN]) {
+    assert.ok(state);
+    for (const f of forms) {
+      const s = screen(f);
+      const board = fleet.install([fleet.agent('casey', { state: 'needs_you', runner: 'claude', command: 'claude', screen: s })]);
+      const roster = board.agents.map((a) => ({ ...a, state }));
+      try {
+        for (const [name, send] of Object.entries(doors)) {
+          chat.resetForTests();
+          const t = arm([s]);
+          const d = await send('casey', 'hello', roster);
+          assert.deepEqual([t.typed(), d.state === chat.DELIVERY.PLACED], [0, false], `${name}, ${state}, ${f}: ${JSON.stringify(d)}`);
+        }
+      } finally { board.restore(); }
+    }
+  }
+  // The same doors do type when no question is open, so the check above can fail.
+  const board = fleet.install([fleet.agent('casey', { state: 'unknown', runner: 'claude', command: 'claude', screen: IDLE })]);
+  try {
+    for (const [name, send] of Object.entries(doors)) {
+      chat.resetForTests();
+      const t = arm([IDLE]);
+      await send('casey', 'hello', board.agents);
+      assert.ok(t.typed() > 0, name + ' types at an agent with nothing open');
+    }
+  } finally { board.restore(); }
 });
 
 test('#10763 the older layouts read as they did', () => {
