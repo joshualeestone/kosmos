@@ -750,12 +750,18 @@ function chk(ok, label, extra) {
         const messagesEngine = require('../../engine/messages');
         const nine = new Date(); nine.setHours(9, 0, 0, 0); if (nine.getTime() > Date.now()) nine.setDate(nine.getDate() - 1);
         const roomPost = { kind: 'post', id: 'm10696', from: 'rex', project: news.id, to: [], text: 'bounced addresses cleaned', outcomes: {}, at: new Date(nine.getTime() + 5 * 60000).toISOString() };
+        /* engine/messages.js record() gives no reader a post stamped before its project was made (#7185), and this
+           project was made when the check started, after the post's time: so it is dated back with the repeat rule
+           for this step, as a real project is older than its runs, and put back below. */
+        const madeAt = news.createdAt;
+        projects.mutate(news.id, (p) => ({ ...p, createdAt: back }));
         fs.appendFileSync(messagesEngine.LOG_FILE, JSON.stringify(roomPost) + '\n');
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
         const asked = await red();
         const logNow = fs.readFileSync(messagesEngine.LOG_FILE, 'utf8').split('\n').filter((l) => l && !l.includes('"id":"m10696"'));
         fs.writeFileSync(messagesEngine.LOG_FILE, logNow.length ? logNow.join('\n') + '\n' : '');
+        projects.mutate(news.id, (p) => ({ ...p, createdAt: madeAt }));
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
         chk(asked.missed && /^No run is recorded for (the one due|\d+ runs, the latest due) .+ at 9am; Rex posted m10696 in the room .+\. Was that the run\? Repeats every day at 9am\. Next (today|tomorrow) at 9am\.$/.test(asked.line || '')
