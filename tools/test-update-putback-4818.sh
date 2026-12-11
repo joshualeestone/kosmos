@@ -58,7 +58,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'; }
+# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so no other test is given it.
+free_port() { python3 -c 'import random,socket
+for _ in range(50):
+    p=random.randrange(20200,32000)
+    s=socket.socket()
+    try: s.bind(("127.0.0.1",p))
+    except OSError: continue
+    finally: s.close()
+    print(p); break'; }
 
 # home <name> -> a KOSMOS_HOME with a fake kosmos and a 0.7.11 app.
 home() {

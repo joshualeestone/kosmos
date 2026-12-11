@@ -107,7 +107,8 @@ sleep() { echo "WAITED $*"; }
 echo "PASSED THE PAUSE"
 EOF
 
-free_port() { "$NODE" -e "const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"; }
+# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so no other test is given it.
+free_port() { "$NODE" -e 'require(process.argv[1]).closedPort().then((p) => console.log(p))' "$HERE/test-support/closed-port.js"; }
 # mode http: answers like a board. mode silent: accepts and never answers. mode v6: answers, on ::1 only.
 # mode banner: speaks first and not HTTP, as ssh does (curl exits 1 on it, measured).
 start_listener() {
