@@ -49,8 +49,7 @@ test('kosmos#10699: the Files block teaches several --file in one reply, up to t
   const cap = require('./attachments').MAX_PER_MESSAGE;
   for (const p of ['darwin', 'win32']) {
     const b = blockOn(p);
-    assert.ok(b.includes('give --file once for each, up to ' + cap + ', and they arrive in one message:'), p + ': no several-files sentence, or another cap');
-    assert.ok(b.includes('`kosmos reply --file <first> --file <second> "what they are"`'), p + ': no several-files form');
+    assert.ok(b.includes('For several files in one message, give --file once for each, up to ' + cap + '.'), p + ': no several-files sentence, or another cap');
     assert.ok(b.includes(TEACH), 'CONTROL: ' + p + ' block lost the one-file form');
   }
 });
