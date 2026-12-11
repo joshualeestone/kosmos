@@ -50,6 +50,8 @@ Card: kosmos#10697 (Splinter 2026-12-10 17:11, claimed for Renet Tilley). Builds
   where the person opens it).
 - The task page lists the current note among the earlier ones on a closed task, because a closed task's row no longer
   shows the built note; `kosmos task show` prints the built note on a closed task too, so it never lists it twice.
+- A text file on a check shows its name and size, not its opening lines as a message card does (that comes from the
+  server's rowField, which check results do not go through).
 - No removal of a stored check file when a later report replaces it (the attachment store keeps it, as a replaced
   message file is kept).
 
