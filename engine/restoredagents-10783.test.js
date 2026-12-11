@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope');
 /* kosmos#10783: a restored Kosmos lists its agents as stopped and starts one only on the person's press, after what came
    with the backup and runs then was shown. The listing itself is restoreworld's (restoreworld-5536.test.js). */
 const test = require('node:test');
