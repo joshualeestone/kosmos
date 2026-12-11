@@ -536,3 +536,22 @@ test('the LaunchAgent: hourly, a stable node path, escaped; installs from the ma
   assert.match(refused.stderr, /refusing to install from a linked worktree/);
   assert.equal(fs.existsSync(launch2), false, 'the refused install wrote a plist');
 });
+
+test('kosmos#10779: each run asks whether the watch for new Claude Code screens lives, only where that job is installed', { skip: SKIP_SHEBANG_POSTS }, () => {
+  const s = stubs();
+  const dir = path.dirname(s.state);
+  const asked = path.join(dir, 'asked');
+  const watch = path.join(dir, 'watch.js');
+  fs.writeFileSync(watch, `require('fs').appendFileSync(${JSON.stringify(asked)}, process.argv.slice(2).join(' ') + ';'); console.log('the watch stopped'); process.exitCode = 1;`);
+  const { dir: repo, shas } = repoWith([['a', NOW - 2 * H]]);
+  const go = (args) => run(args, { KOSMOS_REPO_DIR: repo, GAP_ALARM_POINTERS: ptrs(shas.a, shas.a, NOW - H), GAP_ALARM_STATE: s.state, GAP_ALARM_MSG_CMD: s.msg.bin, GAP_ALARM_GH_CMD: s.gh.bin, GAP_ALARM_REDRAW: watch, AGENT_WORKFORCE_LAUNCH: dir });
+  const none = go([]);
+  assert.equal(fs.existsSync(asked), false, 'asked about a job nobody installed');
+  fs.writeFileSync(path.join(dir, 'com.kosmos.claude-redraw.plist'), '');
+  const r = go([]);
+  assert.equal(fs.readFileSync(asked, 'utf8'), '--check-alive;');
+  assert.match(r.err, /screen watch: the watch stopped/);
+  assert.equal(r.code, none.code, 'its answer changed the gap alarm');
+  go(['--check']);
+  assert.equal(fs.readFileSync(asked, 'utf8'), '--check-alive;', '--check only prints');
+});

@@ -37,6 +37,8 @@
  *                                     checkout: a linked worktree is refused, since it is removed
  *                                     after merge and the job would point at nothing.
  *
+ * A run without arguments also asks whether the watch for new Claude Code screens still lives (askRedrawWatch).
+ *
  * Exit: 0 no alarm, 1 alarm, 2 could not tell. EXIT 2 IS NOT A PASS.
  *
  * SEAMS (tests): GAP_ALARM_POINTERS (JSON {prod:{version,sha},staging:{version,sha}}, skips the
@@ -360,9 +362,22 @@ function install() {
   return file;
 }
 
+/* kosmos#10779: the watch for new Claude Code screens is a job of its own, and a job that died says nothing. This one runs
+   every hour, so it asks: claude-redraw.js --check-alive says what is wrong itself, to its own readers. Only where that job
+   was installed; whatever it answers, the gap alarm goes on. */
+function askRedrawWatch() {
+  const script = env.GAP_ALARM_REDRAW || (env.NODE_TEST_CONTEXT ? null : path.join(__dirname, 'claude-redraw.js'));
+  const job = path.join(env.AGENT_WORKFORCE_LAUNCH || path.join(os.homedir(), 'Library', 'LaunchAgents'), 'com.kosmos.claude-redraw.plist');
+  if (!script || !fs.existsSync(job)) return;
+  try { execFileSync(process.execPath, [script, '--check-alive'], { encoding: 'utf8', timeout: 4 * 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
+    process.stderr.write(new Date().toISOString() + ' the Claude Code screen watch: ' + (String(e.stdout || '').trim() || String(e.message).split('\n')[0]) + '\n');
+  }
+}
+
 async function main(argv) {
   if (argv.includes('--plist')) { process.stdout.write(plist()); return 0; }
   if (argv.includes('--install')) { process.stdout.write('installed ' + install() + '\n'); return 0; }
+  if (!argv.includes('--check')) askRedrawWatch();
   const v = await gather();
   const code = v.unknown ? 2 : v.alarm ? 1 : 0;
   if (argv.includes('--check')) { process.stdout.write(JSON.stringify(v) + '\n'); return code; }

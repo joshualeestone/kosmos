@@ -16,7 +16,8 @@
  *   node tools/claude-redraw.js --run <v>    run one version now with THIS checkout's readers and print the result; sends
  *                                               nothing and remembers nothing, so an unmerged fix never counts as a pass
  *   node tools/claude-redraw.js --check-alive   for another job: says so when no turn has ended for over 3 hours, none could look for over
- *                                               a day, or a message has waited over 3 hours
+ *                                               a day, or a message has waited over 3 hours. gap-alarm.js calls it every hour
+ *   node tools/claude-redraw.js --seen          whoever got a message says so; unsaid for an hour, it goes to the second reader
  *   node tools/claude-redraw.js --plist      print the LaunchAgent plist (every 15 minutes) for this checkout
  *   node tools/claude-redraw.js --install    write and load it; from the main checkout only
  *
@@ -29,7 +30,7 @@
  * WHAT IT CANNOT SEE: a screen Claude Code's server switches on for an account with no new version.
  *
  * The job judges with the readers of today's main (mainReaders), a run by hand with its own checkout's. SEAMS (tests): CLAUDE_REDRAW_STATE, CLAUDE_REDRAW_MSG_CMD,
- * CLAUDE_REDRAW_TO, and the arguments of the functions exported below. Under the test runner nothing is sent. */
+ * CLAUDE_REDRAW_TO and CLAUDE_REDRAW_BACKUP (the two readers; an empty backup is none), and the arguments of the functions exported below. Under the test runner nothing is sent. */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -51,6 +52,7 @@ const UNSERVED = 6 * HOUR;        // announced and not there to download is norm
 const MANY = 8;                   // after this many tries it is a version that does not work, not a moment: 12 hours apart, said daily
 const BLIND = 24 * HOUR;          // "could not look" is an alarm of its own after this long
 const STALE = 3 * HOUR;           // --check-alive; also longer than any run, so an older folder or lock is a dead one's
+const ANSWER = 55 * 60000;         // an hour, less the minutes the job that asks may come early
 const PENDING = 72 * HOUR;        // a version nobody could judge is tried this long, also once a newer one is out
 const SIGNER = 'Q6L2SF6YDW';      // Anthropic's signing team, read from the installed 2.1.345
 const TMP = '/private/tmp';       // short, and no user name in a capture
@@ -401,14 +403,22 @@ function messageFor(run, where) {
 
 // What claude-msg answers when it pasted nothing: wrong call, no such pane, busy lock, the window is asking something, a wrong sender.
 const UNPASTED = [1, 2, 3, 5, 6, 9];
+/* Who is told. Both stand in the job's plist, so --install never loses them. The second gets a message only when the first
+   has not answered it with --seen within the hour, or could not be reached for that long. */
+const reader = () => process.env.CLAUDE_REDRAW_TO || 'pigeonpete:0.0';
+const backup = () => (process.env.CLAUDE_REDRAW_BACKUP === undefined ? 'claudebot-discord:0.0' : process.env.CLAUDE_REDRAW_BACKUP);
+const seenFile = () => path.join(stateDir(), 'seen.json');
+const seenAt = () => { try { return Number(JSON.parse(fs.readFileSync(seenFile(), 'utf8')).at) || 0; } catch { return 0; } };
+const asking = (text) => (backup() ? `${text}\n\nRead it? Say so, or it goes to ${backup()} in an hour: node ${path.resolve(__filename)} --seen` : text);
+const passedOn = (text) => `${reader()} has not answered this for an hour, so it comes to you. ${text}`;
 /** Send one message. True when it is known to be in the reader's window, null when nothing was pasted, false when part may have been. */
-function say(text) {
+function say(text, to = reader()) {
   const cmd = process.env.CLAUDE_REDRAW_MSG_CMD;
   if (process.env.NODE_TEST_CONTEXT && !cmd) return false;
   // claude-msg refuses without $TMUX, which a launchd job never has: the default server's socket, as gap-alarm.js does.
   const tmux = process.env.TMUX || `${process.env.TMUX_TMPDIR || '/tmp'}/tmux-${process.getuid ? process.getuid() : 0}/default,0,0`;
   try {
-    execFileSync(cmd || path.join(os.homedir(), '.claude', 'scripts', 'claude-msg'), [process.env.CLAUDE_REDRAW_TO || 'claudebot-discord:0.0', '-'],
+    execFileSync(cmd || path.join(os.homedir(), '.claude', 'scripts', 'claude-msg'), [to, '-'],
       { input: 'claude-redraw (automated, kosmos#10779): ' + text + '\n', timeout: 120000, stdio: ['pipe', 'ignore', 'inherit'], env: { ...process.env, TMUX: tmux } });
     return true;
   } catch (e) {
@@ -445,13 +455,25 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   const send = () => {
     for (const m of [...(state.unsaid || [])]) {
       if (now < (m.after || 0)) continue;
-      const went = sayFn(m.text);
-      if (went) state.unsaid = state.unsaid.filter((x) => x !== m); else if (went === false) {
+      const went = sayFn(asking(m.text));
+      if (went) {
+        state.unsaid = state.unsaid.filter((x) => x !== m);
+        if (backup() && !m.passed) (state.open = state.open || []).push({ at: now + (Date.now() - began), text: m.text });
+      } else if (went === false) {
         m.fails = (m.fails || 0) + 1;
         m.after = now + (m.fails < 3 ? 1 : 12) * HOUR;
       }
       writeState(state);
       if (went === null) break;      // the window takes nothing now, so not the others either
+    }
+    // Not answered, or not delivered, for an hour: the second reader gets it, once.
+    const seen = seenAt();
+    state.open = (state.open || []).filter((m) => m.at > seen);
+    for (const m of backup() ? [...(state.unsaid || []).filter((x) => !x.passed), ...state.open] : []) {
+      if (now - m.at < ANSWER || now < (m.next || 0)) continue;
+      const went = sayFn(passedOn(m.text), backup());
+      if (went) { m.passed = true; state.open = state.open.filter((x) => x !== m); } else if (went === false) m.next = now + HOUR;
+      writeState(state);
     }
     return !(state.unsaid || []).length;
   };
@@ -478,7 +500,9 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     state.odd = out.odd;
     for (const v of Object.values(out).filter(isVersion)) state.versions[v] = { first: now, ...state.versions[v], seen: now };
   }
-  for (const v of out ? toRun(out, state, now) : []) {
+  const due = out ? toRun(out, state, now) : [];
+  if (out && !due.length) log(`nothing new: the installer serves ${out.installer}, npm has ${out.latest} and ${out.next}`);
+  for (const v of due) {
     const rec = state.versions[v];
     const where = out.installer === v ? 'the installer already serves it' : 'the installer serves ' + out.installer;
     // Said after the third try that came to nothing, whatever the reason, and again while it lasts.
@@ -542,10 +566,12 @@ function checkAlive({ now = Date.now(), sayFn = say, noticeFn = notice } = {}) {
   const what = problem.replace(/\d+/g, '#');
   let last = null;
   try { last = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* nothing said yet */ }
-  if (last && last.what === what && now - last.at >= 0 && now - last.at < ALIVE_QUIET) return problem;
-  if (sayFn(problem) || noticeFn(problem)) {
-    try { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ what, at: now })); } catch (e) { log('could not remember what was said: ' + e.message); }
+  const remember = (x) => { try { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(file, JSON.stringify(x)); } catch (e) { log('could not remember what was said: ' + e.message); } };
+  if (last && last.what === what && now - last.at >= 0 && now - last.at < ALIVE_QUIET) {
+    if (backup() && !last.passed && now - last.at >= ANSWER && seenAt() <= last.at && sayFn(passedOn(problem), backup())) remember({ ...last, passed: true });
+    return problem;
   }
+  if (sayFn(asking(problem)) || noticeFn(problem)) remember({ what, at: now });
   return problem;
 }
 
@@ -565,7 +591,8 @@ function plist({ node = fs.existsSync('/opt/homebrew/bin/node') ? '/opt/homebrew
     '<plist version="1.0">', '<dict>',
     '  <key>Label</key>' + s(LABEL),
     '  <key>ProgramArguments</key><array>' + s(node) + s(script) + '</array>',
-    '  <key>EnvironmentVariables</key><dict><key>PATH</key>' + s('/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin') + '</dict>',
+    '  <key>EnvironmentVariables</key><dict><key>PATH</key>' + s('/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin')
+      + '<key>CLAUDE_REDRAW_TO</key>' + s(reader()) + '<key>CLAUDE_REDRAW_BACKUP</key>' + s(backup()) + '</dict>',
     '  <key>StartInterval</key><integer>900</integer>',
     '  <key>RunAtLoad</key><true/>',
     '  <key>StandardOutPath</key>' + s(out),
@@ -593,7 +620,8 @@ async function main(argv) {
   if (argv[0] === '--plist') { process.stdout.write(plist()); return 0; }
   if (argv[0] === '--install') { console.log(install()); return 0; }
   if (argv[0] === '--check-alive') { const p = checkAlive(); if (p) console.log(p); return p ? 1 : 0; }
-  if (argv.length && argv[0] !== '--run') { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --plist | --install]'); return 2; }
+  if (argv[0] === '--seen') { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(seenFile(), JSON.stringify({ at: Date.now() })); console.log('noted: everything said so far is answered'); return 0; }
+  if (argv.length && argv[0] !== '--run') { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --seen | --plist | --install]'); return 2; }
   const free = lock();
   if (!free) { console.log('another run is going on; this one did nothing'); return argv.length ? 2 : 0; }
   const stop = () => { if (live) { try { clear(live); } catch { /* the next run sweeps it */ } } free(); process.exit(2); };
