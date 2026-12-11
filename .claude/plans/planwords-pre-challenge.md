@@ -19,3 +19,14 @@ converged: true
 - every changed line keeps its meaning; the new words are neutral; nothing else changed; git diff --check clean; no em dash
 - [NIT] one line repeated a word --> FIXED, it reads more simply
 - [NIT] whether one replacement's "earlier" fits the timeline --> KEPT, it does
+
+What the round checked, line by line:
+- each of the eight changed lines against the line it replaces: the same card numbers, branches, dates and
+  engineering facts remain; only the naming of an outside organisation changed
+- the seven changed files, searched case-insensitively, hold none of the removed names
+- the diff is eight insertions and eight deletions in those files, plus this branch's plan
+- no trailing whitespace and no damage at any file's end (git diff --check)
+- no em dash in any added line
+
+Left alone on purpose: three other plan files still name a city, but there it is a timezone example or the
+company's own registered city in its code-signing certificate subject, not an outside organisation.
