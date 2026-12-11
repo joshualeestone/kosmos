@@ -17,4 +17,4 @@ Addresses #10730 and #10738. Second half; the first was PR #10740, which added `
 
 **Review, round 1 (Opus, 2026-12-11).** No blocker, three warnings, three nits, all fixed: two places in `engine/backupupload.test.js`, two more shell tests, and the port held on every address.
 
-**Merge after the 0.8.57 cut** (2026-12-11 08:30 CST).
+**Merge after 0.8.58 is out** (Splinter's line for the pool).
