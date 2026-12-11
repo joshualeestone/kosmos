@@ -5,7 +5,7 @@
 - 21:27:55 start, 21:37:48 timed out at package 131: about 300 KB/s overall. No check had run.
 
 ## Decision
-1. Keep the downloaded packages in a cache saved on MAIN by a small seed workflow (.github/workflows/apt-keep-seed.yml: on a push to main that changes what the set depends on, every Monday, and by hand). A pull request restores it before the install and never saves its own: a cache saved by a pull request is visible to that pull request alone, so the first run of every pull request (the case that failed) would stay cold, and about 170 MB per pull request would fill the repo cache in about 60 pull requests (review round 1).
+1. Keep the downloaded packages in a cache saved on MAIN by a small seed workflow (.github/workflows/apt-keep-seed.yml: on a push to main that changes what the set depends on, every day, and by hand). A pull request restores it before the install and never saves its own: a cache saved by a pull request is visible to that pull request alone, so the first run of every pull request (the case that failed) would stay cold, and about 170 MB per pull request would fill the repo cache in about 60 pull requests (review round 1).
 2. The install moves into tools/ci-browser-deps.sh, run by both workflows, so the seed and the check install the same set. It points apt at ~/apt-keep (Dir::Cache::Archives), prunes it with autoclean and gives it to the runner for the save.
 3. Raise the step limit from 10 to 20 minutes, so a cold run on a slow mirror is slower, not red (at the measured rate 177 MB takes about 10 to 11 minutes).
 4. tools/test-browser-checks-workflow.sh asserts the restore, no pull-request save, the prefix restore, the script contents, the limit and the seed (main and schedule only, install then save); each has a mutant that fails it.
@@ -21,7 +21,8 @@
 - Until the first seed run after merge (the merge itself changes the seed workflow, so it runs), pull requests are cold and rely on the 20-minute limit.
 
 - Visible in every pull request run: the install step prints which kept set was restored and how many packages were kept before and after (review round 4).
-- Deferred (review round 4): nothing alerts when a seed run fails; the browser checks then stay cold, held by the 20-minute limit. The card is not closed until a seed run on main is seen saving and a later pull request run is seen restoring it.
+- Deferred (review round 4): nothing alerts when a seed run fails; the browser checks then stay cold, held by the 20-minute limit. The card is not closed until a seed run on main is seen saving and a later pull request run is seen restoring it, with the install step time noted: the package indexes still come from the mirror, so a smaller "Need to get" alone does not show the step is no longer at the mirror mercy (review round 5).
+- Deferred (review round 5): the kept set (about 170 MB) shares the repo 10 GB cache, least recently used first out; another large cache could push it out, and nothing checks for that. The seed runs daily, so an evicted or missing set is back within a day.
 
 ## Weakest premise
 That apt uses the kept folder through Dir::Cache::Archives when `playwright install-deps` runs apt-get itself. Measured only after merge: the seed run on main must save about 170 MB, and the next pull request run must show "Need to get" far below 177 MB. This PR own run shows only that the script installs (a cold run within 20 minutes). If the warm run does not drop, the limit change stands and the cache comes out.

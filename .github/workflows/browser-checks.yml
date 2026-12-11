@@ -371,7 +371,7 @@ jobs:
       # the real status.snapshot(), which throws without tmux. #9889: on ubuntu it comes from apt, and the
       # Playwright provision-pw.sh just installed adds the system libraries its chromium and webkit need (its
       # own binary, so the version stays pinned in provision-pw.sh alone).
-      # kosmos#10732: those packages (177 MB, about 190 of them) come one at a time from one Ubuntu mirror, and a slow
+      # kosmos#10732: those packages (177 MB: 186 new and 21 upgraded) come one at a time from one Ubuntu mirror, and a slow
       # mirror ran this step past its limit twice before any check ran. A pull request restores the set the apt-keep
       # seed workflow keeps on main (a pull request's own cache is visible to that pull request alone, so it never
       # saves one). Its key never matches by design; restore-keys takes the newest set for this image family. The script
