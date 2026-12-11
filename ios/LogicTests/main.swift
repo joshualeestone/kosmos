@@ -2183,6 +2183,8 @@ do {
           && Board.markedCaption(original: longName).contains("nnn...nnn"),
           "a long original name is shortened in its middle, so its end and extension are still named")
     check(!Board.isMarkedName("x marked +2.jpg") && !Board.isMarkedName("x marked -1.jpg"), "only a plain number numbers a marked copy")
+    check(!Board.isMarkedName(".jpg") && !Board.isMarkedName(" .jpg") && !Board.isMarkedName("") && !Board.isMarkedName("2.jpg"),
+          "a name with no words before .jpg is not a marked copy (and does not stop the app)")
     let captionFlags = String(repeating: "\u{1F1EB}\u{1F1F7}", count: Board.captionMax)   // each flag is one letter to a person, two to the Mac
     check(Board.captionClean(captionFlags).unicodeScalars.count == Board.captionMax && Board.captionCut("short") == "short", "the limit is counted as the Mac counts it")
     let captionSent = Board.sendRequest(mac: mac, session: "dana", text: "which one?", attachments: [id, captionOther], captions: Board.captions(of: [captionHinge, captionBare]))?

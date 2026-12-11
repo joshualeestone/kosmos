@@ -2792,13 +2792,15 @@ enum Board {
         while used.contains("\(base) \(n).jpg") { n += 1 }
         return "\(base) \(n).jpg"
     }
-    // kosmos#10471: a marked copy is not offered for marking again (its caption would call it the unmarked photo).
+    // kosmos#10471: a marked copy is not offered for marking again (its caption would call it the unmarked photo). Known
+    // by its name only, by design: a person's own "kitchen marked.jpg" is not offered either, which loses the pen on that
+    // file and nothing else.
     static func isMarkedName(_ name: String) -> Bool {
         guard name.hasSuffix(".jpg") else { return false }
         let words = name.dropLast(4).split(separator: " ")
-        if words.last == "marked" { return words.count > 1 }
-        let n = words[words.count - 1]
-        return words.count > 2 && words[words.count - 2] == "marked" && !n.isEmpty && n.allSatisfy { $0.isASCII && $0.isNumber }
+        guard let last = words.last else { return false }
+        if last == "marked" { return words.count > 1 }
+        return words.count > 2 && words[words.count - 2] == "marked" && last.allSatisfy { $0.isASCII && $0.isNumber }
     }
     // kosmos#10471: the caption a marked copy carries, which reaches the agent with the file (kosmos#10470): what it is,
     // and which file is the unmarked one. Kept within the Mac's limit as any caption is.

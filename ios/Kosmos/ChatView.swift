@@ -2898,7 +2898,8 @@ struct ChatView: View {
         }, epoch: epoch, to: agent)
     }
 
-    // kosmos#10471: the marked copies' names given out on this screen, so a second is numbered while the first uploads.
+    // kosmos#10471: the marked copies' names on their way up from this screen (a second is numbered while the first
+    // uploads); each leaves the list when its add ends, landed (then it is on the composer) or not.
     @State private var markedNames: [String] = []
     // kosmos#10471: a waiting picture's marked copy goes up as a photo does, beside the original, with a caption naming
     // the original (which reaches the agent with the file, kosmos#10470).
@@ -2910,6 +2911,7 @@ struct ChatView: View {
         markedNames.append(name)
         await client.attach(.photo(load: { (name, data) }), epoch: epoch, to: agent,
                             caption: Board.markedCaption(original: original))
+        markedNames.removeAll { $0 == name }
     }
 
     // Encoded inside the load, off the main thread, as a picked photo is read.

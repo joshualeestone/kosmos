@@ -57,6 +57,13 @@ device check (needs-device once merged).
 - Tested: the caption given with a pick lands with the file (mutation: dropping that line reds this check alone).
 - Not done: a UI test that draws and attaches (no simulator on this Mac); the device check covers it.
 
+## Review 4 (sonnet)
+- isMarkedName no longer indexes an empty word list (a file named ".jpg" stopped the app when its preview opened);
+  tested with ".jpg", " .jpg", "" and "2.jpg". A person's own "x marked.jpg" is not offered the pen, by design.
+- The names on their way up leave the list when their add ends, so removing a marked copy and marking again does
+  not number the next one.
+- The marked copy is never over 1600 px on its longest side, whatever picture it is given.
+
 ## Tests
 - LogicTests (run.sh): markedName and markedCaption (stem kept, extension replaced by .jpg, a name with no extension,
   the caption kept under the Mac's limit with a long original name).

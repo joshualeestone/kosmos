@@ -295,8 +295,10 @@ struct AttachedPreview: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .background(Palette.ground.ignoresSafeArea())
-        // The cover goes first and this sheet after it (onDismiss), never both in one update.
-        .fullScreenCover(isPresented: $marking, onDismiss: { if marked { dismiss() } }) {
+        .fullScreenCover(isPresented: $marking, onDismiss: {
+            // The cover goes first and this sheet after it, never both in one update.
+            if marked { dismiss() }
+        }) {
             Group {
                 if let image = decoded {
                     MarkPhotoView(image: image) { data in
@@ -311,8 +313,8 @@ struct AttachedPreview: View {
 }
 
 // kosmos#10471 (kosmos#10452 slice 3: the agent had to guess which part of a photo the question was about): a waiting
-// picture with a red pen over it. Attach hands back a JPEG of the picture with the marks drawn in, at the picture's own
-// pixel size; the original is not touched.
+// picture with a red pen over it. Attach hands back a JPEG of the picture it is given (the composer's preview copy) with
+// the marks drawn in, at that copy's pixel size and never over 1600 px on its longest side; the original is not touched.
 struct MarkPhotoView: View {
     let image: UIImage
     let attach: (Data) -> Void
@@ -363,6 +365,7 @@ struct MarkPhotoView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Attach") {
+                        failed = false
                         if let data = Self.markedJPEG(image, drawing: drawing, canvas: canvas) { attach(data) } else { failed = true }
                     }
                     .disabled(drawing.strokes.isEmpty)
@@ -388,7 +391,10 @@ struct MarkPhotoView: View {
     // light appearance, so the ink is the red that was shown, not a dark-mode variant of it.
     static func markedJPEG(_ image: UIImage, drawing: PKDrawing, canvas: CGSize) -> Data? {
         guard canvas.width > 0, canvas.height > 0 else { return nil }
-        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        guard pixels.width > 0, pixels.height > 0 else { return nil }
+        let shrink = min(1, CGFloat(Board.attachPreviewMaxPixels) / max(pixels.width, pixels.height))
+        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true   // a JPEG has no transparency; said, not left to the encoder
