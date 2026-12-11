@@ -570,5 +570,7 @@ test('kosmos#10769: the several-question judge passes the open tab\'s own button
   const fake = (m) => ({ ...readers, status: { ...readers.status, claudeAnswerableMenu: () => m } });
   assert.match(s.several.judge(fake({ ...real, many: false }), t).join(), /as if the form held one question/);
   assert.match(s.several.judge(fake({ ...real, options: [{ n: 1, label: 'Friday' }, { n: 2, label: 'Saturday' }] }), t).join(), /choices read as/);
-  assert.match(s.several.judge(fake({ ...real, question: 'Which colour would you like for the sign?' }), t).join(), /does not name its tab/);
+  assert.match(s.several.judge(fake({ ...real, question: 'Which colour would you like for the sign?' }), t).join(), /no tab header/);
+  assert.match(s.several.judge(fake({ ...real, question: 'Which day would you like to open? [Ask Sign colour Opening day Submit]' }), t).join(), /open tab's question reads as/);
+  assert.notDeepEqual(s.several.judge(readers, kept('question-menu-multiquestion-review-2.1.345.txt')), [], 'the Submit step is refused');
 });
