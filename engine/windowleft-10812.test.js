@@ -46,7 +46,7 @@ function ownTmux() {
   fs.writeFileSync(bin, `#!/bin/sh\nunset TMUX TMUX_PANE\nexec '${REAL}' -L '${sock}' -f /dev/null "$@"\n`, { mode: 0o755 });
   const tmux = (...args) => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const close = () => {
-    try { tmux('kill-server'); } catch { /* none */ }
+    try { execFileSync(REAL, ['-L', sock, 'kill-server'], { stdio: 'ignore' }); } catch { /* none */ }   // the socket named here too (kosmos#6857)
     try { fs.rmSync(path.join(process.env.TMUX_TMPDIR || '/tmp', 'tmux-' + process.getuid(), sock), { force: true }); } catch { /* none */ }
   };
   return { dir, bin, tmux, close };
