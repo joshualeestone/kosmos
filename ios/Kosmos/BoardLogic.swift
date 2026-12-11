@@ -3532,7 +3532,7 @@ enum Board {
             let isPermission = kind == "question" && (row["permission"] is [String: Any] || denyOnly != nil)
             let way: ChatRow.WayThrough? = (row["draft"] as? Bool) == true ? .draft : isPermission ? .permission
                 : kind == "question" ? .question
-                : (row["attachment"] != nil || (row["attachments"] as? [Any])?.isEmpty == false) ? .attachment : nil
+                : ((row["attachment"] != nil && !(row["attachment"] is NSNull)) || (row["attachments"] as? [Any])?.isEmpty == false) ? .attachment : nil
             return ChatRow(id: idPrefix + base + "#\(n)", atRaw: at, at: isoDate(at), text: text, who: who, notSent: notSent, wayThrough: way,
                            because: because, resendable: resendable, retryable: retryable, retrying: retrying,
                            permission: permission, denyOnly: denyOnly, reported: isTrue(row["reported"]), attachments: parseAttachments(row),

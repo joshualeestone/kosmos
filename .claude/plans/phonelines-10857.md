@@ -31,6 +31,10 @@ main with #10857 only (12-11 17:30), so the two PRs touch different code.
 - Left, stated: chat search matches the stored text ("hello"), not the drawn line; a stored wake row no longer settles
   a pending "hello" the person typed (intended: the wake is not their send).
 
+## Review 3 changes
+- A null attachment is no file for the row's file line too (it drew a file line over the wake). Tested on what draws.
+- Decided: a wake after an agent's question no longer counts as the person's answer to it (the wake is not an answer).
+
 ## Known limits
 - Shared with the board: a script forwarding the person's outside chats (#8864) that forwards exactly "hello" is drawn
   as the wake.
