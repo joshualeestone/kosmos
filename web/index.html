@@ -56958,8 +56958,11 @@ async function refreshYouName() {
   }
 }
 let YOU_PIC = false;
-let YOU_PIC_V = 0;      // busted on save, so the browser cannot serve the old one
-function youPicUrl() { return '/api/you/avatar?v=' + YOU_PIC_V; }
+/* kosmos#10842: the picture's version as the board gives it (x-picture-version on the HEAD), so the browser keeps the
+   picture between redraws and a change, here or on another computer, is a new address. '0' until the board has said:
+   the board answers that one no-store, so it is never kept. */
+let YOU_PIC_V = '0';
+function youPicUrl() { return '/api/you/avatar?v=' + encodeURIComponent(YOU_PIC_V); }
 /* #520, piece three: the person's row in the agents rail reads the same
    two facts as the header and Settings (YOU_NAME, YOU_PIC) and is painted
    whenever either is. */
@@ -57063,13 +57066,20 @@ function paintYou() {
   ORG_HTML = null;
   paintOrg();
 }
-async function refreshYou() {
+async function refreshYou(onlyIfChanged) {
+  const had = YOU_PIC + '/' + YOU_PIC_V;
   try {
     const r = await fetch('/api/you/avatar', { method: 'HEAD', cache: 'no-store' });
     YOU_PIC = r.status === 200;   // 204 means no picture yet (#617); ok would be true for both
+    YOU_PIC_V = (YOU_PIC && r.headers.get('x-picture-version')) || '0';
   } catch { /* keep the last honest answer */ }
+  if (onlyIfChanged && had === YOU_PIC + '/' + YOU_PIC_V) return;
   paintYou();
 }
+/* kosmos#10842: a picture changed in another window or on another computer shows here within a minute, and at once
+   when this window comes back to the front. Nothing is redrawn when it did not change. */
+setInterval(() => { if (!document.hidden) refreshYou(true); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshYou(true); });
 document.getElementById('you-file').addEventListener('change', async (e) => {
   const chosen = e.target.files && e.target.files[0];
   const msg = document.getElementById('you-msg');
@@ -57083,10 +57093,8 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
     });
     const out = await res.json().catch(() => null);
     if (!res.ok) { msg.textContent = (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'we could not save that picture'); return; }
-    YOU_PIC = true;
-    YOU_PIC_V += 1;
     msg.textContent = 'Saved.';
-    paintYou();
+    await refreshYou();   // kosmos#10842: the new version comes from the board
   } catch {
     msg.textContent = 'we could not save that picture';
   } finally {
@@ -57101,10 +57109,8 @@ document.getElementById('you-remove').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/you/avatar', { method: 'DELETE' });
     if (!res.ok) { msg.textContent = 'we could not remove it'; return; }
-    YOU_PIC = false;
-    YOU_PIC_V += 1;
     msg.textContent = '';
-    paintYou();
+    await refreshYou();
   } catch { msg.textContent = 'we could not remove it'; }
 });
 
