@@ -121,11 +121,11 @@ test('a message that did not go is kept and sent on the next turn', async () => 
   assert.deepEqual(next.state.unsaid, []);
 });
 
-test('what is out: anything that is not three versions is "could not look", not "nothing new"', async () => {
+test('what is out: no answer, or no version from the installer, is "could not look", not "nothing new"', async () => {
   const get = (tags, served, ok = true) => async (url) => ({ ok, status: ok ? 200 : 503, text: async () => (/npmjs/.test(url) ? tags : served) });
-  assert.deepEqual(await w.look(get('{"next":"2.1.350","latest":"2.1.341","stable":"2.1.332"}', '2.1.345\n')), OUT);
-  await assert.rejects(w.look(get('{"latest":"2.1.341"}', '2.1.345')), /next is not a version/);
-  await assert.rejects(w.look(get('{"next":"2.1.350","latest":"2.1.341"}', '<html>')), /installer is not a version/);
+  assert.deepEqual(await w.look(get('{"next":"2.1.350","latest":"2.1.341","stable":"2.1.332"}', '2.1.345\n')), { ...OUT, odd: '' });
+  assert.match((await w.look(get('{"latest":"2.1.341"}', '2.1.345'))).odd, /^next is "undefined"$/, 'a tag that went away is said');
+  await assert.rejects(w.look(get('{"next":"2.1.350","latest":"2.1.341"}', '<html>')), /not a version: installer/);
   await assert.rejects(w.look(get('{}', '', false)), /answered 503/);
 });
 
@@ -351,4 +351,48 @@ test('the drawing to put beside a new one is the newest that read, whatever was 
   const state = { versions: {} };
   for (const v of ['2.1.345', '2.1.337']) w.keep(good(v), state);
   assert.equal(state.reads['question-80'], '2.1.345');
+});
+
+test('a tag of another form hides nothing: the others are run, and it is said once', async () => {
+  const get = (next, served = '2.1.345') => async (url) => ({ ok: true, text: async () => (String(url).endsWith('/latest') ? served : JSON.stringify({ next, latest: '2.1.341' })) });
+  const out = await w.look(get('2.2.0-beta.1'));
+  assert.match(out.odd, /next is "2\.2\.0-beta\.1"/);
+  assert.deepEqual(w.toRun(out, {}, T0), ['2.1.341', '2.1.345']);
+  assert.equal((await w.look(get('2.1.350'))).odd, '');
+  await assert.rejects(w.look(get('2.1.350', '<html>')), /not a version: installer/);
+  fresh();
+  const first = await turn({ lookFn: async () => out });
+  assert.equal(first.said.length, 1);
+  assert.match(first.said[0], /2\.2\.0-beta\.1.*nobody checks that one/);
+  assert.equal(first.state.versions['2.1.341'].result, 'read');
+  assert.deepEqual((await turn({ lookFn: async () => out, now: T0 + HOUR })).said, []);
+});
+
+test('a version that never works is neither downloaded all day nor said all day', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  let runs = 0;
+  let said = 0;
+  for (let at = T0; at < T0 + 7 * 24 * HOUR; at += 900000) said += (await turn({ now: at, runFn: async () => { runs += 1; throw new Error('no screen'); } })).said.length;
+  assert.ok(runs >= 14 && runs <= 24, `${runs} runs in a week`);
+  assert.ok(said >= 6 && said <= 12, `${said} messages in a week`);
+});
+
+test('a reader that falls over a drawing is a screen that does not read, and a try that came to nothing takes no drawing away', () => {
+  const [one] = w.judge([{ id: 'question', width: 80, text: 'x', came: true, pressed: null }], { status: {}, chat: {} });
+  assert.match(one.bad[0], /the reader fell over it/);
+  fresh();
+  const state = { versions: {} };
+  w.keep(good('2.1.345'), state);
+  w.keep({ ...good('2.1.350'), result: 'incomplete' }, state);
+  assert.equal(state.reads['question-80'], '2.1.345');
+});
+
+test('asking whether the watch lives changes nothing it remembers', () => {
+  fresh();
+  w.writeState(KNOWN);
+  const file = path.join(process.env.CLAUDE_REDRAW_STATE, 'state.json');
+  fs.writeFileSync(file, '{"versions":');
+  assert.match(w.alive(T0), /damaged memory/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"versions":');
 });
