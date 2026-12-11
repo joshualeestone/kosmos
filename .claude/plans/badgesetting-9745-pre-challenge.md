@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: badgesetting-9745
-diff_hash: 8c51006526bcb7bb482879f193f208b8a59118d30654a16eab779a8405bc9ab3
+diff_hash: 58004775c1b710f19e2319d531609c3ba608f149e713153bbe0e3a4f64c537f4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T13:37:50Z
+timestamp: 2026-12-11T03:22:03Z
 iterations: 2
 converged: true
 ---
@@ -34,3 +34,9 @@ and the iPhone's Settings says when iOS has Badges off for Kosmos. Two blind rou
 - Control: the old sum back in waitingTotal fails 3 tests.
 
 #### After CI (12-05): the #6512 guard (Kosmos.exe no older than KosmosLauncher.cs) went red on Windows shard 1 because review 1 corrected a comment in KosmosLauncher.cs. Reverted that file to main; the comment's stale sentence waits for the next exe rebuild, and tools/windows/README.md states the new count.
+
+### Rebased 2026-12-10 onto current main
+Two conflicts, both resolved by keeping both sides:
+- engine/status.js waitingTotal: main added kosmos#10146's missedForYou; this branch drops projectsUnread. Now needsYou + messages + heldForYou + missedForYou.
+- ios/Kosmos/BoardClient.swift sample: main's Board.sampleHeld line, this branch's waiting 6 (the two sample lines differed only in that count, checked).
+engine/missedtell-10146.test.js updated for the combined count (7 -> 5, control 4 -> 2). On the new base: the 18 test files naming the icon count green, iOS LogicTests 3151/3151, settings 87/87.
