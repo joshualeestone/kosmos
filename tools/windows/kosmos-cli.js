@@ -1028,15 +1028,6 @@ async function verbReply(ctx, args) {
      attachment a person's upload is. Taken out of the args before `--`, wherever it sits, so the rest parse as
      before; past `--` it is words. The board decides which files may go (engine/replyfile.js); this only makes a
      relative path absolute and refuses one it cannot send as written. */
-  let file = '';
-  let files = [];
-  {
-    const took = takeFileArg(ctx, args, REPLY_FILE_WORDS);
-    if (took.code !== undefined) return took.code;
-    file = took.file;
-    files = took.files;
-    args = took.rest;
-  }
   /* kosmos#10699, as install/kosmos: --option <answer> (or --option=<answer>), repeatable: answer buttons under the
      reply. Taken out before `--` like --file; the board checks the list (engine/chat.js replyOptionsProblem). */
   const options = [];
@@ -1052,6 +1043,15 @@ async function verbReply(ctx, args) {
       options.push(o);
     }
     args = rest;
+  }
+  let file = '';
+  let files = [];
+  {
+    const took = takeFileArg(ctx, args, REPLY_FILE_WORDS);
+    if (took.code !== undefined) return took.code;
+    file = took.file;
+    files = took.files;
+    args = took.rest;
   }
   const fromStdin = args[0] === '--stdin';
   if (fromStdin) args.shift();

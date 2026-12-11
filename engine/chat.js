@@ -5410,8 +5410,10 @@ function appendLocked(projectId, agent, entry, bornAt) {
       ...(entry && entry.kosmos === true ? { kosmos: true } : {}),
       /* kosmos#10699: answer buttons, only on an agent's row (one with a sender), and only a list that passes
          replyOptionsProblem: what is CHECKED is what is KEPT. */
-      ...(entry && typeof entry.from === 'string' && entry.from.trim() && Array.isArray(entry.options)
-        && Array.isArray(replyOptionsProblem(entry.options)) ? { options: replyOptionsProblem(entry.options) } : {}),
+      ...((() => {
+        const opts = entry && typeof entry.from === 'string' && entry.from.trim() && Array.isArray(entry.options) ? replyOptionsProblem(entry.options) : null;
+        return Array.isArray(opts) ? { options: opts } : {};
+      })()),
       /* kosmos#8864: a row sent FOR the person without their typing it (POST /thread {automatic: true}: the board's wake
          'hello', or a script on this computer). Still the person's side of the thread (no `from`), so the page shows it where it showed
          before, but engine/feedbackday.js does not count it as their words. Kept only as `true`, and only when set. */

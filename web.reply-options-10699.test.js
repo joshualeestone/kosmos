@@ -69,13 +69,25 @@ test('kosmos#10699: a tap sends the answer\'s words with no files; a disabled bu
   assert.equal(sent.length, 1);
   assert.equal(sent[0][0], 'Not yet');
   assert.equal(sent[0][1], undefined, 'a tapped answer named a file');
-  assert.equal(sent[0][2].noFiles, true);
+  assert.equal(sent[0][2].answer, true);
   c.dmReplyOptionPress(btn('Yes', true));
   assert.equal(sent.length, 1);
 });
 
-test('kosmos#10699: sendTalk leaves the waiting files behind for a tapped answer', () => {
+test('kosmos#10699: a tapped answer in sendTalk carries no files and no reply-to, and never takes or clears the box', () => {
   const src = page.lift(SCRIPT, 'sendTalk');
-  assert.match(src, /const pendingIds = attachment \? \[attachment\] : \(opts && opts\.noFiles\) \? \[\] : attachList\(ATTACH_AGENT\)/);
+  assert.match(src, /const answer = Boolean\(opts && opts\.answer\)/);
+  assert.match(src, /const pendingIds = attachment \? \[attachment\] : answer \? \[\] : attachList\(ATTACH_AGENT\)/);
+  assert.match(src, /const replying = answer \? null : \(DM_REPLY\[sentName\] \|\| null\)/);
+  assert.match(src, /tookBox = !answer && drawn/);
+  assert.match(src, /if \(!answer && !tookBox && !flightMoved\(\) && say\.value\.trim\(\) === text\) \{ say\.value = ''/);
+  assert.match(src, /if \(!answer && !tookBox && \(TALK_DRAFTS/);
+  /* every other place sendTalk touches the box is gated on tookBox, which an answer never sets */
+  assert.equal((src.match(/say\.value = ''/g) || []).length, 2, 'a new place empties the box: gate it on answer');
   assert.match(src, /if \(pendingIds\.length\) attachClear\(ATTACH_AGENT, sentName\)/, 'the box\'s files are cleared after a send that carried none');
+});
+
+test('kosmos#10699: the open row is read from the whole thread, and none while searching', () => {
+  const html = HTML;
+  assert.ok(html.includes('DM_OPTIONS_AT = filtering ? null : dmOpenOptionsAt(allRows);'), 'the open row is not read from allRows, or is drawn while searching');
 });
