@@ -1235,6 +1235,7 @@ function recordRemoval(clean, job, stopped, shownAs, leftRunningByChoice) {
   /* #4006: and its disruption record, so a failed restart does not outlive the agent onto a new one of that name. */
   try { disruption.clear(clean); } catch { /* best-effort, like the revoke */ }
   try { require('./crashloop').forget(clean); } catch { /* #5154 review 1: a removed agent's runs go with it */ }
+  try { require('./heldclaude').forget(clean); } catch { /* kosmos#10781: and which Claude Code it last started on */ }
   try { require('./observed').forgetAgent(clean); } catch { /* #5959 slice 2: nor the old name's last-seen time */ }
   try { require('./stuckterminal').forget(clean); } catch { /* #5154 slice C: and its stuck-terminal anchor, so a recreate never inherits the old clock */ }
   try { require('./toolloop').forget(clean); } catch { /* #6071: nor a run of repeated tool failures */ }
