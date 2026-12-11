@@ -276,6 +276,25 @@ test('review 6: a TERM to the cut during the read stops the reader and removes i
   assert.deepStrictEqual(fs.readdirSync(tmp).filter((n) => n.startsWith('cut-signin.')), [], 'the temp file stayed');
 });
 
+for (const [sig, code] of [['TERM', 143], ['INT', 130]]) {
+  test(`a ${sig} whose first kill already ended the reader still exits ${code} and removes the temp file`, { skip: SKIP || (NO_PERL && 'no perl: there is only one kill') }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-tmp-'));
+    const pidFile = path.join(dir, 'reader.pid');
+    const reader = stubReader(dir, `echo $$ > "${pidFile}"; exec sleep 300`);
+    // The stand-in kill waits after the group kill until the reader is gone, so the second kill always finds nothing.
+    const script = `set -euo pipefail; . "${LIB}"
+kill() { builtin kill "$@" || return $?; case "$*" in "-TERM -- -"*) for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do builtin kill -0 "$pid" 2>/dev/null || { echo GONE; return 0; }; sleep 0.2; done;; esac; }
+set -m; ( cut_signin_dates 60 "${reader}" ) & p=$!; set +m
+for i in $(seq 1 50); do [ -s "${pidFile}" ] && break; sleep 0.2; done; sleep 0.5
+builtin kill -${sig} "$p"; wait "$p" && echo "SUB rc=0" || echo "SUB rc=$?"`;
+    const r = spawnSync(BASH, ['-c', script], { encoding: 'utf8', env: realEnv({ TMPDIR: tmp }), timeout: 60000 });
+    assert.match(r.stdout, /^GONE$/m, 'premise: the reader was gone before the second kill\n' + r.stdout + r.stderr);
+    assert.match(r.stdout, new RegExp(`SUB rc=${code}\\n$`), r.stdout + r.stderr);
+    assert.deepStrictEqual(fs.readdirSync(tmp).filter((n) => n.startsWith('cut-signin.')), [], 'the temp file stayed');
+  });
+}
+
 test('review 7: called outside a subshell, the step puts back the caller\'s own INT and TERM traps', { skip: SKIP }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csd-'));
   const reader = stubReader(dir, 'exit 0');

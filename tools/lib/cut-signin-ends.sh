@@ -85,10 +85,12 @@ cut_signin_dates() {
   # reach it. This stops it and removes the temp file. In release.sh this runs in a subshell, whose INT and TERM are
   # reset to the default, so the trap is set here; release.sh's own traps then end the cut as before. The caller's own
   # INT and TERM traps are saved and put back afterwards, so a caller outside a subshell keeps them (review 7).
+  # Each kill may find its process already gone, and the cut runs under `set -e`: without `|| true` that ended the
+  # trap there, with exit 1 and the temp file left behind (red at random on main, twice in one day).
   local old_int old_term
   old_int="$(trap -p INT)"; old_term="$(trap -p TERM)"
-  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid"; kill -TERM "$pid"; rm -f "$out"; } 2>/dev/null; exit 130' INT
-  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid"; kill -TERM "$pid"; rm -f "$out"; } 2>/dev/null; exit 143' TERM
+  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid" || true; kill -TERM "$pid" || true; rm -f "$out" || true; } 2>/dev/null; exit 130' INT
+  trap '{ [ "$grp" = 1 ] && kill -TERM -- "-$pid" || true; kill -TERM "$pid" || true; rm -f "$out" || true; } 2>/dev/null; exit 143' TERM
   start=$SECONDS
   while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt "$bound" ]; do sleep 0.2; done
   if kill -0 "$pid" 2>/dev/null; then

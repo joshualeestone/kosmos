@@ -10,12 +10,12 @@
 require('./test-support/tmpscope');   // #4273: first, so every temp dir this file makes is contained and removed
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos through /bin/bash by an absolute POSIX path, which Windows cannot run');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 
@@ -26,13 +26,6 @@ function bash(script, env, timeout = 40000) {
       resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
     });
   });
-}
-async function closedPort() {
-  const s = net.createServer();
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  const p = s.address().port;
-  await new Promise((r) => s.close(r));
-  return p;
 }
 
 /* Runs board-run once in a fresh home, with `mark` (or nothing) in board.person-start, and returns what the stub board
