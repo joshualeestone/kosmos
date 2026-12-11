@@ -21,3 +21,6 @@ TSK_GROUPS, the group's other words, or "missed a run": 125 tests, 113 pass, 0 f
 ## Weakest premise
 That those are the only two ways a missed repeating run reaches the decision group. If a third exists, the sentence
 is narrow again, but no wider than before this change.
+
+Checked: engine/missedtell.js missedForPersonCount counts exactly `personReviewMissed(t) || unreviewedMissedDown(t)`,
+and server.js reads the same pair (`missedDown || personReviewMissed`), so the two cases above are the whole set today.
