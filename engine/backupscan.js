@@ -361,18 +361,23 @@ const IGNORED_KINDS = { image: new Set(['long_token']), audio: new Set(['long_to
    inflated text, one chunk per line. Plain tEXt and uncompressed iTXt are already in the byte runs. */
 const PNG_SIG = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_TEXT_MAX = 4 * 1024 * 1024;
+const PNG_TEXT_FLOOR = 1024 * 1024;
+const isPng = (b) => b.length >= 8 && b.subarray(0, 8).equals(PNG_SIG);
 function pngTexts(bytes) {
-  if (bytes.length < 8 || !bytes.subarray(0, 8).equals(PNG_SIG)) return null;
+  if (!isPng(bytes)) return null;
+  // The text budget scales with the file (100 times its size, at least 1 MB, at most 4 MB), so a small file cannot
+  // make the scan do far more work than its size (review 5), as the PDF reader's decode budget does.
+  const cap = Math.min(PNG_TEXT_MAX, Math.max(PNG_TEXT_FLOOR, 100 * bytes.length));
   const out = [];
   let total = 0;
   const inflate = (data) => {
     let r;
-    try { r = zlib.inflateSync(data, { info: true, maxOutputLength: PNG_TEXT_MAX - total + 1 }); } catch { return false; }
+    try { r = zlib.inflateSync(data, { info: true, maxOutputLength: cap - total + 1 }); } catch { return false; }
     if (r.engine.bytesWritten < data.length) return false;   // a second stream after the first is never read (review 1)
     const t = r.buffer;
     total += t.length;
-    if (total > PNG_TEXT_MAX) return false;
-    out.push(t.toString('latin1'));
+    if (total > cap) return false;
+    if (t.length) out.push(t.toString('latin1'));
     return true;
   };
   let at = 8;
@@ -424,7 +429,7 @@ function binaryClean(bytes) {
   if (pngText) {
     // kosmos#10784: the PNG's deflated text, as it is and with every non-printable byte deleted (review 1: a UTF-16
     // key, or one split by a NUL or control byte). Deleting is safe here: it is text, not image noise.
-    if (pngText.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;
+    if (pngText.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // the UTF-8 placeholder, as on the raw bytes
     const t = dropXmp(pngText);
     views.push(t, t.replace(/[^\x20-\x7e\t\n]/g, ''));
   }
@@ -465,7 +470,7 @@ function scanFile(rel, buf) {
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     // A PNG is read as one, even when its chunks would pass for UTF-16 text: its deflated text is only read there (#10784)
-    if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIG)) {   // the signature only: binaryClean inflates it
+    if (isPng(buf)) {   // the signature only: binaryClean inflates it
       if (!binaryClean(buf)) return { action: 'skip', why: 'binary file holding something shaped like a credential, or that could not be checked' };
       return { action: 'store', data: buf, redacted: [] };
     }
