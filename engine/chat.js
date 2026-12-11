@@ -2760,30 +2760,37 @@ function boardCanAnswerImports(sessionName) {
    Gemini: its screen decides, read fresh, because its report does not end when the question is closed with Escape.
    Antigravity (read in its hook's contract, not seen on a screen): its own automatic report that a question is open, and
    only while its prompt ("? for shortcuts") is not back, so it lets go when either ends.
-   `line`: what is about to be typed, framing and all. A number and nothing else is the person's answer (nothing Kosmos
-   writes is one) and goes; for Gemini only one that names one option. Returns the sentence, or null. */
-function providerAskRefusal(card, sessionName, roster, line) {
+   Returns the open question as { answers }, the highest number that is one whole answer (0: none is), or null. A screen
+   that cannot be read is null, decided, as for Claude's menu. */
+function providerAskOpen(card, sessionName, roster) {
   if ((DRY_RUN && !runner) || !card || card.reachedByChannel === true) return null;
-  const gemini = card.runner === 'gemini';
-  const agy = card.runner === 'antigravity' && card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto';
-  if (!gemini && !agy) return null;
+  const reported = card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto';
+  const agy = card.runner === 'antigravity' && reported;
+  if (card.runner !== 'gemini' && !agy) return null;
   const view = viewport(sessionName, roster);
-  if (!view || typeof view.text !== 'string') return null;   // decided, as for Claude's menu: a read that fails is not a refusal
-  const number = /^\s*([1-9]\d?)\s*$/.exec(String(line == null ? '' : line));
-  if (agy) return number || /\? for shortcuts/.test(view.text.split('\n').slice(-25).join('\n')) ? null : PROVIDER_ASK_SENTENCE + IN_ITS_TERMINAL;
-  const ask = status.geminiAskReading(view.text, card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto');
-  if (!ask || (number && Number(number[1]) <= ask.answers)) return null;
-  return PROVIDER_ASK_SENTENCE + IN_ITS_TERMINAL + (ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
+  if (!view || typeof view.text !== 'string') return null;
+  if (agy) return /\? for shortcuts/.test(view.text.split('\n').slice(-25).join('\n')) ? null : { answers: 99 };
+  return status.geminiAskReading(view.text, reported);
 }
-/* A number the person sends in their own conversation while such a question is open goes as that number alone: with
-   Kosmos's usual words in front of it, the answer recorded was not the person's. `trailer`: anything
+const PROVIDER_ASK_SENTENCE = 'it is asking a question on its screen, and a message typed now would be taken as the answer, so we did not type anything; answer it first, in This agent\u2019s Terminal under AI Settings on its page in Kosmos';
+/* The sentence refusing what is about to be typed, or null. `answer` 'key': the person's answer by its number, on its way
+   as that one key (answersProviderAsk). Only that goes into an open question; and only into one, or it would be left
+   standing in the prompt. A number from anybody else is words like any other. */
+function providerAskRefusal(card, sessionName, roster, raw, answer) {
+  const ask = providerAskOpen(card, sessionName, roster);
+  if (answer === 'key') return ask && Number(raw) <= ask.answers ? null : 'its question closed or changed before your answer went, so nothing was sent; look at this page again';
+  if (!ask) return null;
+  return PROVIDER_ASK_SENTENCE + (ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
+}
+/* A number the person sends in a conversation of their own with an agent whose question is open goes as that number alone:
+   with Kosmos's usual words in front of it, the answer recorded was not the person's. `trailer`: anything
    riding along (an attached file) makes it a message, not an answer. */
 function answersProviderAsk(card, sessionName, roster, raw, trailer) {
-  if (!/^\s*[1-9]\d?\s*$/.test(String(raw == null ? '' : raw)) || (typeof trailer === 'string' && trailer.trim())) return false;
-  try { return providerAskRefusal(card, sessionName, roster) !== null && providerAskRefusal(card, sessionName, roster, raw) === null; } catch { return false; }
+  const number = /^\s*([1-9]\d?)\s*$/.exec(String(raw == null ? '' : raw));
+  if (!number || (typeof trailer === 'string' && trailer.trim())) return false;
+  const ask = providerAskOpen(card, sessionName, roster);
+  return !!ask && Number(number[1]) <= ask.answers;
 }
-const PROVIDER_ASK_SENTENCE = 'it is asking a question on its screen, and a message typed now would be taken as the answer, so we did not type anything; answer it first';
-const IN_ITS_TERMINAL = ', in This agent\u2019s Terminal under AI Settings on its page in Kosmos';
 function claudeMenuRefusal(card, sessionName, roster) {
   if ((DRY_RUN && !runner) || !card || String(card.runner || 'claude') !== 'claude' || card.reachedByChannel === true) return null;
   /* kosmos#8039 review 2 (W4): the imports question draws at startup, before the snapshot sees it, so a just-launched
@@ -2835,7 +2842,7 @@ function claudeMenuRefusal(card, sessionName, roster) {
    question being answered, the trust dialog, a paused swarm, quiet hours and the usage cap, the Codex hooks dialog, and
    Claude Code's own menus and prompts (a fresh read). Answers a verdict (nothing typed) or { ok: true, allowed }; a
    verdict never carries `ok`. deliverWithGap and pressRememberedNow both pass here, so they cannot drift apart. */
-function typingGate(sessionName, raw, roster, envelope, trailer, at) {
+function typingGate(sessionName, raw, roster, envelope, trailer, at, answer) {
   const allowed = addressable(sessionName, roster);
   if (!allowed.ok) {
     return { state: DELIVERY.COULD_NOT, because: allowed.because, at, paneState: null, paneNote: null, ...(allowed.scrolled === true ? { scrolled: true } : {}) };
@@ -2927,7 +2934,7 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
   {
     let menu = null;
     try { menu = claudeMenuRefusal(allowed.card, sessionName, roster) 
-      || providerAskRefusal(allowed.card, sessionName, roster, [envelope, raw, trailer].filter((s) => typeof s === 'string' && s.trim()).join(' ')); } catch { menu = null; }   // deliver never throws
+      || providerAskRefusal(allowed.card, sessionName, roster, raw, answer); } catch { menu = null; }   // deliver never throws
     if (menu) return { state: DELIVERY.COULD_NOT, because: menu, menuOpen: true, at, paneState: null, paneNote: null };   // kosmos#10782: menuOpen, so a person's room post can be kept
   }
   return { ok: true, allowed };
@@ -2941,14 +2948,14 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
  * for the one fact that separates them: whether anything of the person's text
  * could have reached the pane. None of them says the agent knows anything.
  */
-function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronousGap, oneKey) {
+function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronousGap, answer) {
   const at = new Date().toISOString();
   const problem = messageProblem(raw);
   // #7212 slice 2: contentRefused, so a refusal of the message itself never counts toward the agent's delivery stall.
   if (problem) return { state: DELIVERY.COULD_NOT, because: problem, at, paneState: null, paneNote: null, contentRefused: true };
 
   /* kosmos#6436: every gate before the first keystroke, shared with the retry that presses a line left unsent. */
-  const gate = typingGate(sessionName, raw, roster, envelope, trailer, at);
+  const gate = typingGate(sessionName, raw, roster, envelope, trailer, at, answer);
   if (!gate.ok) return gate;
   const allowed = gate.allowed;
 
@@ -3311,7 +3318,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       return { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'not-pressed', because: sawOurs ? UNSENT_NOT_PRESSED_BECAUSE + KEPT_LATER : UNSENT_NOT_PRESSED_BECAUSE, ...(sawOurs ? { unsentSeq: seq, keptMixed: true } : {}), at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED) };   // kosmos#8021: Enter never pressed
     }
   }
-  if (oneKey === true) return { state: DELIVERY.PLACED, queued: false, because: null, at, paneState, paneNote: noteFor(DELIVERY.PLACED) };   // kosmos#10792
+  if (answer === 'key' && allowed.card.runner !== 'antigravity') return { state: DELIVERY.PLACED, queued: false, because: null, at, paneState, paneNote: noteFor(DELIVERY.PLACED) };   // kosmos#10792
   const entered = tmux(['send-keys', '-t', target, 'Enter']);
   if (!entered.ran || entered.status !== 0) {
     /**
@@ -3750,7 +3757,7 @@ async function deliverAsync(sessionName, raw, roster, envelope, trailer, opts) {
     if (opts && opts.mayAnswer === true && answersProviderAsk(card, sessionName, roster, raw, trailer)) {   // kosmos#10792
       /* One key: Gemini takes the number by itself, and an Enter after it would answer whatever it asks next.
          Antigravity's is not seen, so its Enter stays. */
-      return deliverWithGap(sessionName, String(raw).trim(), roster, undefined, undefined, true, card.runner !== 'antigravity');
+      return deliverWithGap(sessionName, String(raw).trim(), roster, undefined, undefined, true, 'key');
     }
     const m = movedNoteFor(sessionName, raw, opts, card);
     return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true));
