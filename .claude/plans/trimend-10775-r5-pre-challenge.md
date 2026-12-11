@@ -15,11 +15,16 @@ converged: true
 **Iterations:** 5 blind rounds (Sonnet, Opus, alternating), 12-11 03:53 to 04:27.
 **Converged:** round 5 found no blocker and no should-fix.
 
-- Round 1: four more patterns read a long blank run in quadratic time. Fixed.
-- Round 2: the wait row must stop at the first agent phrase; codex and gemini readers untested. Fixed and tested.
-- Round 3: the wait row was not exact; a test now compares it to the old form.
-- Round 4: some rewrites had no guard that fails without them. Added.
-- Round 5: no blocker or should-fix; the bash permission prompt reading as waiting was made explicit in a test.
+### Iteration 1
+- [BLOCKER] four more patterns read a long blank run in quadratic time. Fixed.
+### Iteration 2
+- [WARNING] the wait row must stop at the first agent phrase; codex and gemini readers untested. Fixed and tested.
+### Iteration 3
+- [WARNING] the wait row was not exact; a test now compares it to the old form.
+### Iteration 4
+- [WARNING] some rewrites had no guard that fails without them. Added.
+### Iteration 5
+- No issues found (no blocker, no should-fix). [NIT] the bash permission prompt reading as waiting was made explicit in a test.
 
 ### Validation
 - After the rebase onto #10771's head 3acca27a40: engine/status.longblank-10775.test.js and engine/status.test.js 257 pass, 0 fail. Earlier full related run (status + chat): 1289 pass, 0 fail; the controls fail on the old code.
