@@ -90,6 +90,9 @@ fi
 # #4911: a run started from inside another's side turn must not inherit it as its own (review 3), and must not wait
 # for it either: it would wait on its own parent until the cap stopped both (review 4). Kept to refuse below.
 QH_INHERITED_SIDE="${KOSMOS_LIGHT_SIDE_COOKIE:-}"
+# kosmos#9978: the board label of this run's claim (cut-guard's _kosmos_claim_board) is set only by this run's own
+# announcement, unexported, never taken from the caller's environment (where it would label every claim this run takes).
+unset KOSMOS_CLAIM_BOARD_LABEL _KOSMOS_CLAIM_BOARD_WORDS 2>/dev/null   # review 5: and the helper's own note of them
 QH_INHERITED_MAIN="${KOSMOS_MACHINE_CLAIM_COOKIE:-}"   # review 12: see below, after the lib is loaded
 unset KOSMOS_LIGHT_SIDE_COOKIE KOSMOS_SIDE_CAPABLE KOSMOS_WAIT_LANE KOSMOS_SIDE_HOLDER_COOKIE   # round 17: the holder is this run's own
 # Every waiter of this script knows about side turns (marker line 6 "aware", or "side" for one that takes them), so a
@@ -1493,7 +1496,21 @@ if [ "$LANE" != side ] && { [ "${KOSMOS_QUEUE_CLASS:-heavy}" != light ] || [ "$Q
   elif [ -z "${KOSMOS_AGENT_TOKEN:-}" ] && [ -z "${TMUX_PANE:-}" ]; then
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') the board was not told about this run: nothing here names the agent (no agent token or tmux pane)"
   elif command -v kosmos >/dev/null 2>&1; then
-    ( KOSMOS_BUSY_WAIT=2 kosmos heavy start "$qh_label" --pid "$$" </dev/null >/dev/null 2>&1 & )
+    # kosmos#9978: with a lib that has it, the label says until when the machine is held at least (the claim's expiry),
+    # and every renewal of the claim (the renewer below, a subshell, sees this unexported variable) says it again with
+    # the new time. A beside run holds no claim of this run's, so it is shown as before, with no time.
+    qh_exp=""
+    if type _kosmos_claim_board >/dev/null 2>&1; then
+      qh_cur="$(_kosmos_machine_claim_active 2>/dev/null || true)"
+      [ -n "$qh_cur" ] && [ "$(printf '%s' "$qh_cur" | awk '{print $1}')" = "${KOSMOS_MACHINE_CLAIM_COOKIE:-}" ] \
+        && qh_exp="$(printf '%s' "$qh_cur" | awk '{print $3}')"
+    fi
+    if [ -n "$qh_exp" ]; then
+      KOSMOS_CLAIM_BOARD_LABEL="$qh_label"; export -n KOSMOS_CLAIM_BOARD_LABEL 2>/dev/null
+      _kosmos_claim_board "$$" "$qh_exp"
+    else
+      ( KOSMOS_BUSY_WAIT=2 kosmos heavy start "$qh_label" --pid "$$" </dev/null >/dev/null 2>&1 & )
+    fi
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') asked the board to show this run as a heavy job (kosmos heavy start, kosmos#9217; best-effort: it can still refuse, and nothing here waits to hear)"
   else
     echo "QUEUED-HEAVY $(date '+%H:%M:%S') the board was not told about this run: no kosmos command on this PATH"
@@ -1515,6 +1532,36 @@ if [ "$LANE" != side ] && [ -z "$QH_BESIDE" ]; then
     n=$((n + 1))
   done
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') STOPPED RENEWING after $n renewals (the claim lapses in ${CLAIM_MIN} min; the command is still running): $WHAT"
+  # kosmos#9978 (review 1): the board's last "held at least until" would outlive the claim, so say it once more with
+  # no time: the run is still shown (it still runs), but nothing says the machine is held. Review 4: not while a claim
+  # under this run's cookie is still live (the machine IS held, as the label says): the claim this renewal wrote, or one
+  # the command keeps renewing under the same cookie (review 5: a cut run through this turn renews it at every step,
+  # past this renewer's cap). So it looks again every 30 s at most, and also for the wrapper (gone, nothing is said).
+  # Normally the last timed call went out a claim length earlier; when the claim is gone sooner (released, or another
+  # cookie took the box just after the last renewal), a 3 s pause first lets that detached call land before this one
+  # (review 6: it takes about 2 s, KOSMOS_BUSY_WAIT plus node starting).
+  # Review 7: and while it waits, a claim the command has pushed further on is said again with its new time, so the board
+  # stays current past this renewer's cap (the command's own renewals tell the board nothing: it has no words).
+  if [ -n "${_KOSMOS_CLAIM_BOARD_WORDS:-}" ] && command -v kosmos >/dev/null 2>&1; then
+    _qh_said=""
+    while :; do
+      _qh_cl="$(_kosmos_machine_claim_active 2>/dev/null || true)"
+      [ -n "$_qh_cl" ] && [ "$(printf '%s' "$_qh_cl" | awk '{print $1}')" = "${KOSMOS_MACHINE_CLAIM_COOKIE:-}" ] || break
+      _qh_ce="$(printf '%s' "$_qh_cl" | awk '{print $3}')"
+      if [ -z "$_qh_said" ]; then _qh_said="$_qh_ce"
+      elif [ "$_qh_ce" -gt "$_qh_said" ] 2>/dev/null; then _kosmos_claim_board "$$" "$_qh_ce"; _qh_said="$_qh_ce"; fi
+      _qh_left=$(( _qh_ce - $(date +%s) ))
+      [ "$_qh_left" -ge 1 ] || _qh_left=1
+      [ "$_qh_left" -le 30 ] || _qh_left=30
+      sleep "$_qh_left" & sp=$!
+      wait "$sp"; sp=""
+      _qh_wrapper_gone "$$" && exit 0
+    done
+    sleep 3 & sp=$!
+    wait "$sp"; sp=""
+    _qh_wrapper_gone "$$" && exit 0
+    ( KOSMOS_BUSY_WAIT=2 kosmos heavy start "$_KOSMOS_CLAIM_BOARD_WORDS" --pid "$$" </dev/null >/dev/null 2>&1 & )
+  fi
 ) &
 RENEWER=$!   # the renewer's own pid (review 2: `[ ] || ( ) &` gave the pid of the list around it, and killing that left the
              # renewer running, so a renewal could re-create the claim after the release)
