@@ -77,7 +77,7 @@ enum Account {
 
     // The page's macWhen, word for word, so the iPhone and the web page never describe one computer two ways.
     static func words(_ c: Computer, now: Double, canAllow: Int) -> String {
-        if c.retired { return "Retired. Its address is free again." }
+        if c.retired { return "Retired." }
         let heard = c.lastSeen.map { " Last heard from " + ago(max(0, now - $0)) + "." } ?? " It has not answered yet."
         if c.refused { return "Not allowed on your account. Retire it, and set it up again if it is yours." + heard }
         if c.held {

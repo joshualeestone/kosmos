@@ -64256,7 +64256,7 @@ document.addEventListener('keydown', (e) => {
    sentence saying the address may still show there. That sentence is shown as it is: never "done" for a
    disconnect the account did not hear about. */
 const PLUS_FORGET_WORDS = {
-  done: 'This computer is removed from Kosmos+. Its address is free, and your devices can no longer reach it. Sign in to connect it again.',
+  done: 'This computer is removed from Kosmos+, and your devices can no longer reach it. Sign in to connect it again.',
   /* Not "still connected": a rare engine failure can come after the key is gone. Say only that it did not finish. */
   failed: (why) => 'Removing it did not finish: ' + why + '. Try again in a moment.',
   /* kosmos#6389: nothing was removed and the key is kept. The engine's own sentence (already a sentence) names the reason. */

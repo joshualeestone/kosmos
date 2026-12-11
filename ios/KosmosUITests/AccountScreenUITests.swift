@@ -38,7 +38,7 @@ final class AccountScreenUITests: XCTestCase {
 
         XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the native account screen did not open")
         XCTAssertTrue(app.staticTexts["Answering now"].waitForExistence(timeout: 5), "the answering computer's words are missing")
-        XCTAssertTrue(app.staticTexts["Retired. Its address is free again."].exists, "the retired computer is not listed")
+        XCTAssertTrue(app.staticTexts["Retired."].exists, "the retired computer is not listed")
         XCTAssertTrue(app.staticTexts["Has not answered in 20 days. It may be off, or gone."].exists, "the silent computer's words are missing")
         // The retired one has no Retire; the three others each have their own. Two rows are named old-mini (one retired,
         // one silent), so exactly one "Retire old-mini" shows the retired row has none.
@@ -50,7 +50,7 @@ final class AccountScreenUITests: XCTestCase {
         shot(app, "account-screen")
 
         app.buttons["Retire studio"].tap()
-        XCTAssertTrue(app.staticTexts["Type K7QX to retire studio; it will stop answering and its name is free again after a day."].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Type K7QX to retire studio; it will stop answering."].waitForExistence(timeout: 5),
                       "the Retire sheet does not show Kosmos+'s sentence")
         XCTAssertTrue(app.textFields["account-retire-code"].exists, "no field for the code")
         shot(app, "account-retire")

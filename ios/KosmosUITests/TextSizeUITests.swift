@@ -186,7 +186,7 @@ final class TextSizeUITests: XCTestCase {
         XCTAssertTrue(retire.waitForExistence(timeout: 10), "no Retire on the account screen")
         for _ in 0..<6 where !retire.isHittable { app.swipeUp() }
         retire.tap()
-        let words = app.staticTexts["Type K7QX to retire studio; it will stop answering and its name is free again after a day."]
+        let words = app.staticTexts["Type K7QX to retire studio; it will stop answering."]
         XCTAssertTrue(words.waitForExistence(timeout: 5), "the Retire sheet did not open")
         return (words.frame.height, value)
     }
