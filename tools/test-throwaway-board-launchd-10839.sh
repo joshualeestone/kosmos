@@ -101,6 +101,7 @@ check "tb_stop leaves a bare-labelled job file alone (could be a real agent), an
 check "tb_stop leaves a job file whose hash is another folder's, and says so" 'loaded com.kosmos.agent.other+launch-0123abcd && ! booted com.kosmos.agent.other+launch-0123abcd && grep -q "its label is not this folder.s" "$SANDBOX/a1.log"'
 check "tb_stop boots out nothing but its two labels" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 2 ]'
 check "tb_stop boots out before its process sweep (launchd cannot restart what the sweep stops)" 'grep -q "^killed own" "$FAKE/calls" && ! grep -q "bootout after a kill" "$FAKE/calls"'
+check "tb_stop marks its folder swept, so a kept folder is never taken for a killed run's" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); [ -e "$W/tb.swept" ]'
 check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); grep -q "^pid=[0-9]" "$W/tb.owner" && grep -q "^start=." "$W/tb.owner" && grep -q "^sock=tbtest-" "$W/tb.owner"'
 
 # --- 2. a job that will not unload is reported, not hidden ---------------------------------------------------------
@@ -124,6 +125,9 @@ load com.kosmos.board "$SANDBOX/home/Library/LaunchAgents/com.kosmos.board.plist
 load com.kosmos.agent.ann+myworld "$SANDBOX/worlds/launch/com.kosmos.agent.ann+myworld.plist"
 load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/tmp/tbold.Ab12Cd/launch/com.kosmos.agent.gone+launch-aaaaaaaa.plist"
 mkdir -p "$SANDBOX/tmp/tblive.Ab12Ce/launch"; owner tmp/tblive.Ab12Ce $$ "$MYSTART"
+mkdir -p "$SANDBOX/tmp/tbkept.Ab12Ch/bin"; owner tmp/tbkept.Ab12Ch "$DEADPID" "$MYSTART"; : > "$SANDBOX/tmp/tbkept.Ab12Ch/tb.swept"
+sup "$SANDBOX/tmp/tbkept.Ab12Ch/bin/loop.sh" kept; sh "$SANDBOX/tmp/tbkept.Ab12Ch/bin/loop.sh" & SUP5=$!; BG="$BG $SUP5"
+mk_w tmp/tbnostart.Ab12Ci com.kosmos.agent.nostart+launch-afafafaf; owner tmp/tbnostart.Ab12Ci $$ ""
 mkdir -p "$SANDBOX/tmp/tbnojob.Ab12Cg/bin"; owner tmp/tbnojob.Ab12Cg "$DEADPID" "$MYSTART"
 sup "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" nojob; sh "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" & SUP4=$!; BG="$BG $SUP4"
 mkdir -p "$SANDBOX/tmp/tbdead.Ab12Cf/launch" "$SANDBOX/tmp/tbdead.Ab12Cf/bin"; owner tmp/tbdead.Ab12Cf "$DEADPID" "$MYSTART"
@@ -149,6 +153,8 @@ check "a gone job file outside TMPDIR (another harness's folder) is left, and na
 check "a job file gone from a LIVE run's folder: the job stays (it is that run's)" 'loaded com.kosmos.agent.livegone+launch-adadadad'
 check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$$ kill-server" "$FAKE/calls"'
 check "a killed run with no job loaded still has its processes stopped and is marked swept" 'for _ in 1 2 3 4 5; do kill -0 $SUP4 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP4 2>/dev/null && [ -e "$SANDBOX/tmp/tbnojob.Ab12Cg/tb.swept" ]'
+check "a run stopped cleanly and kept (tb.swept) is not taken for a killed one: what runs on its folder stays" 'kill -0 $SUP5 2>/dev/null && ! grep -q "tbkept.Ab12Ch" "$SANDBOX/a3.log"'
+check "an owner record with no start time and a live pid reads as alive: its job stays" 'loaded com.kosmos.agent.nostart+launch-afafafaf'
 check "a gone job file not directly in a TMPDIR run folder is left" 'loaded com.kosmos.agent.deep+launch-acacacac'
 check "the decoy in the domain's endpoints block is never read as a job" '! booted com.kosmos.agent.decoy+launch-99999999'
 check "the killed run's work folder is named as left on disk" 'grep -q "left the killed run.s work folder $SANDBOX/w1 on disk" "$SANDBOX/a3.log"'
@@ -208,7 +214,7 @@ check "nothing under tools/ still says the board cannot arm launchd" '[ -z "$(gr
 # --- 9. opt-in: the real launchd, one exact test label, owner killed -----------------------------------------------
 if [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ]; then
   LW="$SANDBOX/live"; mkdir -p "$LW/launch"
-  LL="com.kosmos.agent.tbtest10839+launch-$(printf %s "$LW" | shasum -a 256 | cut -c1-8)"
+  LL="com.kosmos.agent.tbtest10839+launch-$(printf %s "$(cd "$LW/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
   cat > "$LW/launch/$LL.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -231,6 +237,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=40; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=43
+EXPECTED=43; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=46
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
