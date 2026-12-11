@@ -5,7 +5,8 @@ after Baron's hold and ships with the next release (0.8.57; 0.8.56's freeze left
 
 ## Finished looks like
 The next release's What's New window leads with "Now available on iPhone", with Apple's own "Download on the App Store"
-badge (black on light, white on dark, 40 px) linking to the App Store listing, on the computer and in a phone browser.
+badge (black on light, white on dark, 40 px) linking to the App Store listing, on Mac and Windows (What's New never
+opens on a phone, kosmos#7839; a narrow window wraps the badge under the words).
 It comes from the What's New pool like every other highlight, and the cut's own check accepts it.
 
 ## Calls

@@ -3,13 +3,13 @@
 
 /**
  * kosmos#10681: What's New's "Now available on iPhone" item with Apple's App Store badge. Opens the real window
- * (wnOpen) with what a Mac board serves from this checkout's web/whats-new.json (engine/whatsnew.js readFull, so a key
- * the board drops is dropped here too), no board: the page and the two badge files from web/icons, served on a stub
+ * (wnOpen) with what a Mac board serves (engine/whatsnew.js readFull, so a key the board drops is dropped here too) for a
+ * file led by the pool's App Store item (release/whats-new-pool.json), no board: the page and the two badge files from web/icons, served on a stub
  * http origin (WebKit does not route file:// requests), in Chromium and WebKit:
  *  - the badge link goes to the App Store listing, and its image has loaded (light: the black one);
  *  - Tab goes X, badge, "See everything", X, in WebKit too (which skips links on Tab unless the page moves focus);
  *    Shift+Tab from the X goes to "See everything";
- *  - at 393 px the badge sits under the words and the link is no wider than its artwork (the empty row is not a link);
+ *  - in a narrow window (393 px; What's New never opens on a phone, kosmos#7839) the badge sits under the words and the link is no wider than its artwork (the empty row is not a link);
  *  - dark, by the system or by a forced Dark on a light system, at 1280: the white badge shows and the black one does
  *    not (and the reverse on a light window);
  *  - no page error.
@@ -27,7 +27,20 @@ const ROOT = nodePath.join(__dirname, '..', '..');
 const PAGE = nodePath.join(ROOT, 'web', 'index.html');
 const FILE = nodePath.join(ROOT, 'web', 'whats-new.json');
 const VERSION = JSON.parse(fs.readFileSync(FILE, 'utf8')).version;
-const SERVED = require(nodePath.join(ROOT, 'engine', 'whatsnew.js')).readFull(VERSION, FILE, 'darwin');
+// The window as a Mac board serves it, led by the pool's App Store item: from the pool, so this check still has a badge to
+// draw after that item has shipped and the built file no longer carries it.
+function badgedServed(root, version, file) {
+  // The pool's App Store item (shipped or not), ahead of the built file's other items, through engine/whatsnew.js readFull.
+  const pool = JSON.parse(fs.readFileSync(nodePath.join(root, 'release', 'whats-new-pool.json'), 'utf8'));
+  const item = pool.items.find((i) => i.badge === 'app-store');
+  if (!item) return null;
+  const built = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const others = (built.highlights || []).filter((h) => h.badge === undefined && h.title !== item.title);
+  const tmp = nodePath.join(fs.mkdtempSync(nodePath.join(require('node:os').tmpdir(), 'wnbadge-')), 'whats-new.json');
+  fs.writeFileSync(tmp, JSON.stringify({ version, highlights: [{ icon: item.icon, title: item.title, line: item.line, badge: item.badge }, ...others].slice(0, 5) }));
+  return require(nodePath.join(root, 'engine', 'whatsnew.js')).readFull(version, tmp, 'darwin');
+}
+const SERVED = badgedServed(ROOT, VERSION, FILE);
 const ORIGIN = 'http://kosmos-badge.test';
 const STORE = 'https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543';
 const fails = [];
@@ -35,7 +48,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
 
 (async () => {
   if (!SERVED || !SERVED.highlights.some((h) => h.badge === 'app-store')) {
-    say(false, 'the served What\'s New has no item with the App Store badge', JSON.stringify(SERVED));
+    say(false, 'the pool has no App Store item, or the window would not show it', JSON.stringify(SERVED));
     process.exit(1);
   }
   for (const engine of ['chromium', 'webkit']) {
@@ -70,8 +83,8 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       say(r.href === STORE, tag + ' the badge links to the App Store listing', r.href);
       say(r.loaded && r.ih === 40, tag + ' the badge image loaded, 40 px high', JSON.stringify(r));
       say(r.aw <= r.iw + 2, tag + ' the link is no wider than its artwork', JSON.stringify(r));
-      if (w === 393) say(r.below, tag + ' on a phone the badge sits under the words', JSON.stringify(r));
-      else say(r.beside, tag + ' on a computer the badge sits beside the words', JSON.stringify(r));
+      if (w === 393) say(r.below, tag + ' in a narrow window the badge sits under the words', JSON.stringify(r));
+      else say(r.beside, tag + ' in a wide window the badge sits beside the words', JSON.stringify(r));
       // Keyboard: the window's own Tab handling.
       await page.focus('#wn-x');
       const order = [];
