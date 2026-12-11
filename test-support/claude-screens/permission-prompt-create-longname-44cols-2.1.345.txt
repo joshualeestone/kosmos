@@ -1,0 +1,22 @@
+⏺ Write(…op-in-the-old-town-square-2028.txt)
+
+────────────────────────────────────────────
+ Create file
+ │ quarterly-bakery-price-list-for-the-new-
+ │ shop-in-the-old-town-square-2028.txt
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 hi
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to create
+ quarterly-bakery-price-list-for-the-new-sh
+ op-in-the-old-town-square-2028.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits
+      (auto-approve file edits and common
+      file commands) for this session
+      (shift+tab)
+   3. No
+
+ tab to amend · esc to cancel

@@ -3940,7 +3940,6 @@ function permissionCard(text) {
     if (PERMISSION_DASHED.test(l)) { segs.push([]); continue; }
     segs[segs.length - 1].push(l);
   }
-  // eslint-disable-next-line no-control-regex
   // kosmos#10763: Claude Code draws a wrapped row behind "│"; that frame is not part of the words.
   // eslint-disable-next-line no-control-regex
   const clean = (l) => l.replace(/[\u0000-\u001f\u007f]/g, '').replace(/^\s*│\s?/, '').trim();
@@ -4188,7 +4187,7 @@ function questionAbove(questionText) {
      the consequence is a refused press, not a wrong one -- but a half-widened
      parser is still worse than an unwidened one. */
   const OPTION_START = new RegExp(`^(?:[${status.SELECTOR_GLYPHS}]\\s*)?[1-9][.)]\\s+\\S.*$`);
-  const first = pp ? pp.at + 1 : lines.findIndex((l) => OPTION_START.test(
+  const first = pp ? pp.at + 1 + (pp.more || 0) : lines.findIndex((l) => OPTION_START.test(
     l.replace(/^\s*│\s?/, '').replace(/[\s│]+$/, '').replace(/^\s+/, '')));
   /**
    * ⚠️ EVERY MEANINGFUL LINE ABOVE THE RUN, and this rule has had three shapes.
