@@ -256,16 +256,22 @@ test('NOT ANSWERED: a tmux the agents\' server will not talk to stops nothing an
 });
 
 test('THE REAL SERVER, NAMED: a socket setting that is the account\'s default server is refused before anything is removed', { skip: SKIP }, (t) => {
-  /* The "default" server here is a private one: TMUX_TMPDIR points into the sandbox, so a broken refusal can only
-     reach the test's own server. */
+  /* The "default" server here is a private one: TMUX_TMPDIR points at the test's own folder, so a broken refusal can
+     only reach the test's own server. */
   const sb = sandbox(t, ['sam'], 'guard');
-  const tmpdir = path.join(sb.root, 't');
+  /* Its own short folder, not one under the sandbox: inside the full suite TMPDIR is nested (run root, then tmpscope's
+     kts-), and "<sandbox>/t/tmux-<uid>/default" ran past the ~104-character socket path limit, so the server could not
+     start (measured: red in the queued suite, green alone). /private/tmp keeps it short; removed after. */
+  const tmpdir = fs.realpathSync(fs.mkdtempSync('/tmp/us-'));
   const uid = String(process.getuid());
   fs.mkdirSync(path.join(tmpdir, `tmux-${uid}`), { recursive: true, mode: 0o700 });
   const def = path.join(tmpdir, `tmux-${uid}`, 'default');
-  assert.equal(spawnSync(REAL_TMUX, ['-S', def, 'new-session', '-d', '-s', 'sam'], { env: sb.env }).status, 0, 'the stand-in server did not start');
+  const up = spawnSync(REAL_TMUX, ['-S', def, '-f', '/dev/null', 'new-session', '-d', '-s', 'sam', 'exec cat'], { encoding: 'utf8', env: sb.env });
+  assert.equal(up.status, 0, `the stand-in server did not start (${def.length} characters): ${up.stderr}`);
   spawnSync(REAL_TMUX, ['-S', def, 'set-option', '-t', '=sam:', '@kosmos_agent', 'sam'], { env: sb.env });
   t.after(() => killServerAt(REAL_TMUX, def));
+  /* After the server is stopped: with its socket gone first, it could not be reached to stop. Hooks run in order. */
+  t.after(() => fs.rmSync(tmpdir, { recursive: true, force: true }));
   const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
     encoding: 'utf8', env: { ...sb.env, TMUX_TMPDIR: tmpdir, KOSMOS_UNINSTALL_TMUX_SOCKET: def.replace(/\/default$/, '/./default') },
   });
