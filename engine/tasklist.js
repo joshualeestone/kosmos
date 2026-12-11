@@ -831,16 +831,27 @@ function filesLines(body, opts = {}) {
   const tally = { matches: 0, changed: 0, missing: 0, unreadable: 0, nopath: 0, elsewhere: 0, unchecked: 0 };
   let noFile = 0;
   let withdrawnAll = 0;   // kosmos#9105: built with files, every one withdrawn since
-  for (const found of tasks) {
+  /* kosmos#10880: and the files closed tasks delivered (the board's `delivered` rows, from a board that keeps them), each
+     read as a built row whose files are the latest mark of each, its task line saying it is closed. A board from before
+     sends none, and this reads as it always did. */
+  const closedRows = Array.isArray(body.delivered) ? body.delivered.filter((r) => r && typeof r === 'object' && Array.isArray(r.files)) : [];
+  let closedChecked = 0;
+  const rows = tasks.map((found) => ({ found, closed: false }))
+    .concat(closedRows.map((r) => ({ found: r, closed: true })));
+  for (const { found, closed } of rows) {
     const x = scrub(found);
     /* kosmos#9105: every current file of the mark, each checked as one file always was (a list from an older board,
        without builtFiles, is its one file). builtAt is not asked of: this list is the board's built list already. */
-    const listed = PRINT_RE.test(x.builtFingerprint || '') || Array.isArray(found.builtFiles) || found.builtReplaces
-      ? require('./builtfiles').filesOf({ ...found, builtAt: found.builtAt || true }) : [];
+    // kosmos#10880: a closed row's files are read as the board sent them (each the latest mark of its name); filesOf
+    // reconciles a built mark's list with its single-file fields, which a closed row does not have.
+    const listed = closed ? found.files.filter((e) => e && typeof e === 'object' && typeof e.name === 'string')
+      : PRINT_RE.test(x.builtFingerprint || '') || Array.isArray(found.builtFiles) || found.builtReplaces
+        ? require('./builtfiles').filesOf({ ...found, builtAt: found.builtAt || true }) : [];
     const current = listed.filter((e) => PRINT_RE.test(e.fingerprint || ''));
     // Withdrawn only when the files read are withdrawn ones: a list an older board left behind (stale) is no file.
-    if (!current.length) { if (listed.length) withdrawnAll += 1; else noFile += 1; continue; }
-    lines.push((every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + titleOf(x));
+    if (!current.length) { if (closed) continue; if (listed.length) withdrawnAll += 1; else noFile += 1; continue; }
+    if (closed) closedChecked += 1;
+    lines.push((every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + titleOf(x) + (closed ? '  (closed)' : ''));
     for (const file of current) {
     const print = file.fingerprint;
     // The stored path is opened as sent (a scrubbed one would be another file); only the printed copy is scrubbed.
@@ -896,7 +907,7 @@ function filesLines(body, opts = {}) {
   const checked = tasks.length - noFile - withdrawnAll;
   const withdrawnWords = withdrawnAll ? ' ' + withdrawnAll + ' built with files since withdrawn.' : '';
   const where = every ? 'in any project' : 'in ' + one(opts.project);
-  if (!checked) {
+  if (!checked && !closedChecked) {
     lines.push(tasks.length ? 'No built task ' + where + ' names a delivered file' + (noFile ? ' (' + noFile + ' built without --file).' : '.') + withdrawnWords
       : 'No built tasks ' + where + '.');
   } else {
@@ -907,8 +918,12 @@ function filesLines(body, opts = {}) {
     if (tally.unchecked) bits.push(tally.unchecked + ' not opened (see each line for why)');
     // kosmos#9105: the tallies count files, so when a mark sent several the line says how many.
     const fileCount = tally.matches + tally.changed + tally.missing + tally.unreadable + tally.nopath + tally.elsewhere + tally.unchecked;
-    lines.push(checked + ' built task' + (checked === 1 ? '' : 's') + ' with a delivered file ' + (every ? 'across your projects' : where)
-      + (fileCount !== checked ? ' (' + fileCount + ' files)' : '') + ': ' + bits.join(', ') + '.'
+    // kosmos#10880: closed tasks' files are named apart, so the built count keeps its meaning.
+    const counted = checked + closedChecked;
+    const whose = closedChecked ? checked + ' built and ' + closedChecked + ' closed task' + (counted === 1 ? '' : 's')
+      : checked + ' built task' + (checked === 1 ? '' : 's');
+    lines.push(whose + ' with a delivered file ' + (every ? 'across your projects' : where)
+      + (fileCount !== counted ? ' (' + fileCount + ' files)' : '') + ': ' + bits.join(', ') + '.'
       + (noFile ? ' ' + noFile + ' more built without --file.' : '') + withdrawnWords);
     if (tally.changed || tally.missing) lines.push('A file changed or missing since the mark: send it again with kosmos task built <project-id> <task-number> --file <path>, or say why it changed.');
     lines.push('Checked on this computer: a mark made on another computer can read missing here.');

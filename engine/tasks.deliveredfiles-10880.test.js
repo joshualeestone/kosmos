@@ -128,3 +128,39 @@ test('other marks on a closed task are still refused: no file, a check, the pers
   }
   assert.equal(get(n).deliveredFiles.length, 1, 'nothing recorded');
 });
+
+const tasklist = require('./tasklist');
+
+test('deliveredRows gives each closed task with kept files, latest mark of each file; open and built tasks are left out', () => {
+  const closedOne = freshTask();
+  mark(closedOne, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
+  tasks.close(pid, closedOne, { closedBy: 'person' });
+  tasks.setBuilt(pid, closedOne, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }] });
+  const builtOne = freshTask();
+  mark(builtOne, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B, filePath: P_DATA }] });
+  const rows = tasks.deliveredRows(tasks.allTasks());
+  const mine = rows.find((r) => r.number === closedOne);
+  assert.ok(mine, 'the closed task is listed');
+  assert.deepEqual(mine.files.map((e) => [e.name, e.fingerprint, e.path]), [['report.md', C, P_REPORT]]);
+  assert.equal(rows.some((r) => r.number === builtOne), false, 'a built task is on the built list, not here');
+});
+
+test('task files checks closed tasks\' files beside built ones, says which are closed, and reads an older board as before', () => {
+  const verdicts = { '/built/a': { ok: true, match: true }, '/closed/b': { ok: true, match: false } };
+  const compare = (p) => verdicts[p];
+  const built = { projectId: 'p', number: 1, sentence: 'Report one', builtAt: 'x', builtFingerprint: A, builtFilePath: '/built/a',
+    builtFiles: [{ name: 'a', fingerprint: A, path: '/built/a' }] };
+  const closed = { projectId: 'p', number: 2, sentence: 'Report two', closedAt: 'y', files: [{ name: 'b', fingerprint: B, path: '/closed/b', at: 'z' }] };
+  const opts = { project: 'p', compare, platform: 'darwin', automounts: new Set() };
+  const out = tasklist.filesLines({ listState: 'built', tasks: [built], count: 1, delivered: [closed] }, opts);
+  assert.equal(out.rc, 0);
+  const text = out.lines.join('\n');
+  assert.match(text, /#1 {2}Report one\n {4}matches {2}\/built\/a/);
+  assert.match(text, /#2 {2}Report two {2}\(closed\)\n {4}CHANGED since it was marked {2}\/closed\/b/);
+  assert.match(text, /1 built and 1 closed tasks with a delivered file in p: 1 match, 1 changed, 0 missing\./);
+  const older = tasklist.filesLines({ listState: 'built', tasks: [built], count: 1 }, opts).lines.join('\n');
+  assert.match(older, /1 built task with a delivered file in p: 1 match, 0 changed, 0 missing\./);
+  assert.doesNotMatch(older, /closed/);
+  const onlyClosed = tasklist.filesLines({ listState: 'built', tasks: [], count: 0, delivered: [closed] }, opts).lines.join('\n');
+  assert.match(onlyClosed, /0 built and 1 closed task with a delivered file in p: 0 match, 1 changed, 0 missing\./);
+});
