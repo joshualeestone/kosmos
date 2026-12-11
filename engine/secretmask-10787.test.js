@@ -94,3 +94,30 @@ test('#10787 attack: shapes that carry a key in pieces the plain rule allows sti
   }
   assert.deepEqual(kinds(`someone/project/commit/${HEX}`, PLAIN), [], 'CONTROL: one commit id after two words is plain');
 });
+
+test('#10787 review 1: permalinks with short path names, dated paths, words with y and slugs ending in an id are plain (CONTROL: the old rule reads each as a key)', () => {
+  const H = '3f9a1c7e2b4d6f8a0c1e3b5d7f9a1c3e5b7d9f1a';
+  const links = [
+    `see https://github.com/owner/repo/blob/${H}/src/index`,
+    'see https://example.com/news/2023/11/02/quarterly-earnings-report-q3-2023',
+    'see https://example.com/blog/2024/03/15/how-we-scaled-our-postgres-cluster-to-10x',
+    'see https://example.com/store/nightly-builds/release-2024-06-01-rc2',
+    'see https://example.com/products/landscape-lighting-kit-12v-500lm-warm',
+    'see https://www.notion.so/Quarterly-Planning-Notes-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d',
+    'see https://medium.com/@me/understanding-microservices-architecture-8f3a2b1c9d0e',
+    'see https://example.com/archive/2024/03/monthly-report-on-q1-results-v2-final',
+  ];
+  for (const t of links) {
+    assert.deepEqual(kinds(t, PLAIN), [], t);
+    assert.ok(kinds(t).includes('long_token'), 'control: ' + t);
+  }
+});
+
+test('#10787 review 1: a random id is still a key where the new allowances do not reach (a Google file id, an id after too few words, a second id)', () => {
+  for (const t of [
+    'https://drive.google.com/file/d/1A2b3C4d5E6f7G8h9I0jKlMnOpQrStUvW/view',
+    'see example.com/two-words-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d/Zq8Rv2Lm7Xp4Kt9Wb3Nc6Hd1Fs5Gj0Ty',
+    'see example.com/zq8rv2lm7xp4/kt9wb3nc6hd1/fs5gj0ty2026/notes-plan-draft',
+    'see two-words-v2-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d',
+  ]) assert.ok(kinds(t, PLAIN).includes('long_token'), t);
+});

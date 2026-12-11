@@ -69,3 +69,19 @@ we know is either named by an earlier rule or does not split into vowel-bearing 
 - each limit has one string that breaks only that limit.
 
 All 18 mutants are killed (11, then 7 for the limits).
+
+## Review round 1 (Opus)
+
+No BLOCKER: 140,000 generated keys in seven shapes, none taken under plain where main refused it; named keys and
+assigned values still refused; no change for callers without { plain: true }. Three MAJORs, all ordinary links still
+refused, fixed:
+- Permalinks with a short path name (src, pkg, cmd, img, css and a few more) and words with y or four consonants in a
+  row (nightly, landscape): the short names are allowed and not counted; y counts with the vowels inside a word, and a
+  word may have four consonants in a row, not five.
+- Dated paths (/2024/03/15/ and /2024/03/): read as one date, so the first one is free of the digit limit; marks may
+  be up to 4 when words outnumber them 3 to 2 (how-we-scaled-our-postgres-cluster-to-10x).
+- A slug ending in one id (Notion, Medium): one lowercase hex id of 8 to 32 characters as the run's last piece, after at
+  least three words. A hex id is already not a random run on main, so this lets through nothing main refused for hex.
+Tests fail on the code before; 8 of 8 mutants killed; the reviewer's 140,000 keys rerun after the fix, 0 through.
+Left as a known limit: a Google Docs or Drive file id and a YouTube playlist id are random, so a file citing one is
+still refused, as a random-looking credential is.
