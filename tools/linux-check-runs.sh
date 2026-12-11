@@ -81,7 +81,7 @@ one() {
         case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
           || { why="$why (run $id, at $branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
         # kosmos#10371: the run must have run the commit this build was cut from.
-        [ -n "$CUT" ] || { why="$why (run $id, at $branch: the build's signed manifest gave no commit to compare it with)"; continue; }
+        [ -n "$CUT" ] || { why="$why (run $id, at $branch: no commit was given to compare it with: the third argument, app.commit in the build's signed Linux manifest)"; continue; }
         [ "$hsha" = "$CUT" ] || { why="$why (run $id, at $branch: it ran $hsha, but this build was cut from $CUT)"; continue; }
         # The tag's commit (tools/release.sh pushes an archive tag only with a version commit): one parent on main, and
         # one package.json line that sets "version" to this version.
