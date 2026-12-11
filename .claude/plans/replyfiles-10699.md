@@ -22,7 +22,9 @@ says plainly the others did not, so nothing is lost silently.
 - The board's /api/reply and /api/post take `files`; the cleanup on a failed keep covers every copy.
 - What agents are told says so too: the reply paragraph (engine/dmfiles.js) teaches `--file` once per file, up to 10,
   in one message, and the room's post line (engine/projects.js) says "up to 100 MB each ... up to 10 in one post".
-  Pinned on Mac and Windows text (engine/dmfiles.reply-file-6726.test.js, engine/projects.test.js); a wrong cap fails.
+  Pinned on Mac and Windows text (engine/dmfiles.reply-file-6726.test.js, engine/projects.test.js). Both commands'
+  checks, refusals and help, and the room post line, are tied to MAX_PER_MESSAGE by cli.post-files-10699.test.js.
+- A throw while copying a later file takes back the copies already made, as a refusal does.
 - Two older pins follow the branch's own text: the reply help's "up to 100 MB each" and /api/post's attachedAll.
 
 ## Rejected

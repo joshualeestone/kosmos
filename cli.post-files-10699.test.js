@@ -103,6 +103,17 @@ test('kosmos#10699 CONTROL: words in the post that spell attachedAll are not lif
     assert.match(out.stdout, /Only a\.png went with it/, 'escaped words were read as the board\'s list');
   }));
 
+/* Review 4: the escaped lookalike sits EARLIER in an answer that also ends in the board's real list, so only the
+   escaping keeps the lookalike from being lifted: the real list must be read, and the note after it intact. */
+test('kosmos#10699 review 4: an escaped lookalike before the real attachedAll is passed over', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"delivery":{"state":"placed","id":"p1","text":"x \\",\\"attachedAll\\":[\\"z\\"]","outcomes":{"Ana":"placed"},"ambiguousNote":"' + NOTE + '"},"attachedAll":["a.png","b.png"]}', async (port) => {
+    const out = await runCli(['post', 'proj', '--file', '/x/a.png', '--file', '/x/b.png', 'x'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /All 2 files went with it, in one post\./, out.stdout);
+    assert.match(out.stdout, new RegExp(NOTE), 'the answer was cut at the lookalike, so the note read from its end is lost');
+    assert.doesNotMatch(out.stdout, /older|could not confirm/);
+  }));
+
 test('kosmos#10699 review 2: an empty attachedAll (posted, files not confirmed) says so, never "older"', { skip: SKIP_POSIX_SHELL }, () =>
   withStubBoard(placed(',"attachedAll":[]'), async (port) => {
     const out = await runCli(['post', 'proj', '--file', '/x/a.png', '--file', '/x/b.png', 'x'], envFor(port));
@@ -111,3 +122,23 @@ test('kosmos#10699 review 2: an empty attachedAll (posted, files not confirmed) 
     assert.doesNotMatch(out.stdout, /older|All 2 files/);
     assert.match(out.stdout, new RegExp(NOTE));
   }));
+
+/* Review 4: the board's cap is engine/attachments.js MAX_PER_MESSAGE; both commands and the room's post line name it
+   as a number, so this ties each of them to it. A changed cap turns this red until every place follows. */
+test('kosmos#10699 review 4: both commands and the room post line use the board\'s own cap', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const cap = require('./engine/attachments').MAX_PER_MESSAGE;
+  const mac = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8');
+  const win = fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8');
+  const proj = fs.readFileSync(path.join(__dirname, 'engine', 'projects.js'), 'utf8');
+  for (const v of ['_rfiles', '_pfiles']) {
+    assert.ok(mac.includes('if [ "${#' + v + '[@]}" -gt ' + cap + ' ]; then say "More than ' + cap + ' files'), 'install/kosmos ' + v + ' check is not the cap');
+  }
+  assert.ok(mac.includes('(attach up to ' + cap + ' files, in one message,'), 'install/kosmos reply help names another cap');
+  assert.ok(mac.includes('repeat it for up to ' + cap + ' files'), 'install/kosmos post help names another cap');
+  assert.ok(win.includes('if (files.length > ' + cap + ') { ctx.err(words.tooMany);'), 'the Windows check is not the cap');
+  assert.ok(win.includes("tooMany: 'More than " + cap + ' files, so nothing was posted.') && win.includes("tooMany: 'More than " + cap + ' files, so nothing was sent.'), 'the Windows refusals name another cap');
+  assert.ok(win.includes('repeat it for up to ' + cap + ' files'), 'the Windows post help names another cap');
+  assert.ok(proj.includes('up to ' + cap + ' in one post)'), 'the room post line names another cap');
+});

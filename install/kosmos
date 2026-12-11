@@ -8137,7 +8137,7 @@ _task_check_groups() {
         [ "$_kmt" = 0 ] || { say "--moved-to is given twice for check $_kn, so nothing was sent."; exit 2; }
         _kmt=1; _kt="${_w[$((_i + 1))]}"
       else
-        # kosmos#10697: one file per check, as reply --file takes one per reply.
+        # kosmos#10697: one file per check.
         [ -z "$_kf" ] || { say "--file is given twice for check $_kn, so nothing was sent. A check carries one file."; exit 2; }
         _kf="${_w[$((_i + 1))]}"
         case "$_kf" in ''|--|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "--file needs the path of the file that shows the check is met, so nothing was sent."; exit 2 ;; esac
