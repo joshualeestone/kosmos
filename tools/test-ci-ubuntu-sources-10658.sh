@@ -21,7 +21,7 @@ go() { OUT="$(KOSMOS_CI_ROOT="$R" /bin/bash "$HERE/ci-ubuntu-sources.sh" 2>&1)";
 has() { grep -qxF "$1" "$U"; }
 
 mk empty; go
-[ "$RC" = 0 ] && has 'URIs: http://azure.archive.ubuntu.com/ubuntu/' && has 'Suites: resolute resolute-updates' && has 'Suites: resolute-security' \
+[ "$RC" = 0 ] && has 'URIs: http://azure.archive.ubuntu.com/ubuntu/' && has 'Suites: resolute resolute-updates resolute-backports' && has 'Suites: resolute-security' \
   && [ "$(grep -cxF 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' "$U")" = 2 ]; ok $? "an empty ubuntu.sources gets the standard source, checked with Ubuntu's own key"
 case "$OUT" in *'::warning '*kosmos#10658*) ok 0 "and the run says so" ;; *) ok 1 "and the run says so (got: $OUT)" ;; esac
 before="$(cat "$U")"; go; [ "$(cat "$U")" = "$before" ] && [ -z "$OUT" ]; ok $? "a second call changes nothing and says nothing"
