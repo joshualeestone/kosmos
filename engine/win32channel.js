@@ -323,8 +323,9 @@ function serve(name, opts) {
  * the supervisor holds. So both connections reach pipes the same account created. If the holder
  * closes its end between the two, the helper's own connection is dead and its write reaches nobody.
  *
- * ⚠️ WEAKEST PART: it costs a Windows PowerShell start per message (about half a second on the box),
- * while the board waits in say(). And the helper's connection is made before the check, with the
+ * ⚠️ WEAKEST PART: it costs a program start per message while the board waits in say(): the native check
+ * (#1765 item 1, about 45 ms on the box), or Windows PowerShell (about a quarter of a second) where that is
+ * missing or will not start. Which one ran is not logged: the helper's stderr is not read. And the helper's connection is made before the check, with the
  * default impersonation level, as before this change. That gives a refused holder nothing: a pipe server can
  * impersonate its client only after it has read data from it, and nothing is written to a pipe this check
  * refused. Administrators are trusted, so ANY administrator on this PC whose objects Windows owns as
@@ -362,8 +363,8 @@ function powershellReason(stderr) {
  * Constrained Language Mode, the pipe type cannot be created and every message is refused, so the reason has to
  * name that, or the outage cannot be told apart from a slow one. Pure, so a test pins each wording.
  */
-function ownerCheckFailure(stderr, code) {
-  const detail = powershellReason(stderr) || ('Windows PowerShell ended with code ' + code);
+function ownerCheckFailure(stderr, code, program) {
+  const detail = powershellReason(stderr) || ((program || 'Windows PowerShell') + ' ended with code ' + code);
   const said = String(stderr || '');
   let because = 'Windows could not say who holds it';
   if (/language mode|Only core types are supported/i.test(said)) {
@@ -382,9 +383,37 @@ function ownerCheckFailure(stderr, code) {
   return e;
 }
 
-/* Review 5: `onChild`, when given, is handed the Windows PowerShell process as soon as it starts, so a client that
+/* Review 5: `onChild`, when given, is handed the check's process (the native one or Windows PowerShell) as soon as it starts, so a client that
    already has its answer can end it rather than wait (and keep the board's say() waiting) for it to finish. */
-function serverOwnerOf(at, timeoutMs, onChild) {
+/* #1765 item 1: the native owner check (tools/windows/owner/KosmosPipeOwner.cs), about 45 ms against Windows
+   PowerShell's 240 ms measured on the Windows box, for the same answer. Shipped as <zip>\bin\kosmos-pipe-owner.exe
+   (tools/build-kosmos-windows.sh); a source checkout has it under tools\windows\owner. Missing (an older build's
+   folder, a checkout that never built it), the PowerShell check runs as before. */
+const OWNER_EXE = 'kosmos-pipe-owner.exe';
+function ownerExePath(opts) {
+  const o = opts || {};
+  const exists = typeof o.exists === 'function' ? o.exists : (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+  const here = typeof o.dir === 'string' ? o.dir : __dirname;
+  /* Review 1: only the layout this file is in decides where to look. In the shipped zip the engine is
+     <zip>\app\engine, so the check is <zip>\bin, a folder Kosmos.exe has already refused to run from if other
+     people on the PC can change it (UnsafeRunFolderReason), and no more writable than this file itself. Anywhere
+     else (a source checkout) only the copy inside the checkout counts: guessing a bin folder beside the checkout
+     could pick one another account made at the root of a drive. */
+  /* Review 2: the folder's NAME alone is not the shape (a checkout cloned to C:\app would pass it): the zip's root
+     also holds Kosmos.exe and its runtime, and is never a drive's root. Review 4, stated: a shape is all this or
+     win32board.bundleRoot can check, so a checkout at D:\src\app under a folder another account can write could
+     be given a fake shape beside it. That gives them nothing new: the same inherited rights already let them
+     change this file, which makes the decision. An installed build's folder is the one Kosmos.exe refuses to run
+     from when others can change it (UnsafeRunFolderReason). */
+  const root = path.resolve(here, '..', '..');
+  const shipped = path.basename(path.dirname(here)).toLowerCase() === 'app'
+    && path.parse(root).root.toLowerCase() !== (root.toLowerCase().endsWith(path.sep) ? root.toLowerCase() : root.toLowerCase() + path.sep)
+    && exists(path.join(root, 'Kosmos.exe')) && exists(path.join(root, 'runtime', 'node.exe'));
+  const p = shipped ? path.join(here, '..', '..', 'bin', OWNER_EXE) : path.join(here, '..', 'tools', 'windows', 'owner', OWNER_EXE);
+  return exists(p) ? p : null;
+}
+
+function serverOwnerOf(at, timeoutMs, onChild, opts) {
   return new Promise((resolve, reject) => {
     const full = String(at || '');
     if (!full.toLowerCase().startsWith(PIPE_ROOT) || full.length === PIPE_ROOT.length) {
@@ -396,14 +425,54 @@ function serverOwnerOf(at, timeoutMs, onChild) {
     /* An inherited PowerShell 7 module path is what makes 5.1 load the wrong modules
        (engine/win32update.js authenticodeOf); nothing here needs one. */
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
-    const child = cp.execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT], {
+    // Review 7: only a value names the program; a key holding undefined is the finder's choice, as no key is.
+    const named = Boolean(opts && opts.ownerExe !== undefined);
+    // Review 8: null is the one "use PowerShell" seam; any other named value must be a program path, else refused.
+    if (named && opts.ownerExe !== null && !(typeof opts.ownerExe === 'string' && opts.ownerExe)) {
+      reject(new Error('Kosmos could not find its owner check program'));
+      return;
+    }
+    const native = named ? opts.ownerExe : ownerExePath();
+    const startedAt = Date.now();
+    /* Review 4: an exe the finder saw and that is gone when started (an update swapping bin\ in between) falls
+       back to PowerShell for that one delivery, as a folder without it would. One named by a caller does not.
+       Review 8: the fallback gets only what is left of this check's time. */
+    const vanished = () => {
+      const left = timeoutMs - (Date.now() - startedAt);
+      if (left < 500) { reject(new Error('Windows did not say in time')); return; }
+      serverOwnerOf(at, left, onChild, { ownerExe: null }).then(resolve, reject);
+    };
+    const [file, args] = native ? [native, []] : [ps, ['-NoProfile', '-NonInteractive', '-Command', OWNER_SCRIPT]];
+    /* Review 1 and 3: Windows refusing to START the native check (an application control policy that blocks
+       programs under this profile, or a file that is not a program) is its own sentence. Node reports some of
+       these by throwing from execFile (UNKNOWN, EPERM) and others through the callback (EACCES), so both ways
+       come here. */
+    const refusedToStart = (code) => {
+      const e = new Error('Windows would not start Kosmos\'s owner check program on this computer');
+      e.detail = 'starting ' + OWNER_EXE + ' failed (' + code + ')';
+      return e;
+    };
+    let child;
+    try {
+      child = cp.execFile(file, args, {
       encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024, env,
     }, (err, stdout, stderr) => {
       if (err) {
         if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') { reject(new Error('Windows answered in a form Kosmos could not read')); return; }
         if (err.killed || err.signal || err.code === 'ETIMEDOUT') { reject(new Error('Windows did not say in time')); return; }
-        if (err.code === 'ENOENT') { reject(new Error('Windows PowerShell is not where Windows keeps it')); return; }
-        reject(ownerCheckFailure(stderr, err.code));
+        if (err.code === 'ENOENT') {
+          if (native && !named) { vanished(); return; }
+          reject(new Error(native ? 'Kosmos could not find its owner check program' : 'Windows PowerShell is not where Windows keeps it'));
+          return;
+        }
+        if (native && (err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) {
+          /* Review 5: a policy that allows node but not this program must not cost the person every delivery: a
+             found exe Windows will not start falls back to PowerShell, as one that is missing does. */
+          if (!named) { vanished(); return; }
+          reject(refusedToStart(err.code));
+          return;
+        }
+        reject(ownerCheckFailure(stderr, err.code, native ? OWNER_EXE : null));
         return;
       }
       let j = null;
@@ -414,6 +483,16 @@ function serverOwnerOf(at, timeoutMs, onChild) {
       }
       resolve({ owner: j.owner, me: j.me });
     });
+    } catch (e) {
+      const code = (e && e.code) || 'unknown';
+      if (native && !named) { vanished(); return; }   // missing, or Windows would not start it: PowerShell, as review 5
+      if (native) { reject(code === 'ENOENT' ? new Error('Kosmos could not find its owner check program') : refusedToStart(code)); return; }
+      if (code === 'ENOENT') { reject(new Error('Windows PowerShell is not where Windows keeps it')); return; }
+      const ps1 = new Error('Windows would not start Windows PowerShell on this computer');   // review 6: node's code to the log only
+      ps1.detail = 'starting Windows PowerShell failed (' + code + ')';
+      reject(ps1);
+      return;
+    }
     if (typeof onChild === 'function') { try { onChild(child); } catch { /* the check still runs */ } }
   });
 }
@@ -645,7 +724,7 @@ function clientMain(name, text, opts) {
      passes its own `checkServer`, or null for none. Off Windows there is no named pipe to ask about:
      the address is a unix socket, which only a test uses. */
   const checkServer = o.checkServer !== undefined ? o.checkServer
-    : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild) : null);
+    : (process.platform === 'win32' ? (where, onChild) => serverOwnerOf(where, OWNER_CHECK_TIMEOUT_MS, onChild, { ownerExe: o.ownerExe }) : null);
   /* #1765 item 4: the whole of this helper's life fits the time say() gives it (the conversation's
      bound, plus the check's own bound when there is a check), so a slow busy-pipe connect followed by
      a slow check can no longer outlast say() and be read there as "unsure". The connect and the check
@@ -718,5 +797,5 @@ if (require.main === module) {
 
 module.exports = {
   PIPE_PREFIX, MAX_REQUEST_BYTES, SAY_TIMEOUT_MS, OWNER_CHECK_TIMEOUT_MS, TRUSTED_PIPE_OWNERS,
-  pipePath, secretPath, ensureSecret, sameSecret, serve, say, clientMain, serverOwnerOf, ownerRefusal, ownerCheckFailure,
+  pipePath, secretPath, ensureSecret, sameSecret, serve, say, clientMain, serverOwnerOf, ownerExePath, OWNER_EXE, ownerRefusal, ownerCheckFailure,
 };
