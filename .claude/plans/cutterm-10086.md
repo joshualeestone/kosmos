@@ -49,3 +49,9 @@ gives 1. The order itself was forced here, not seen: 150 plain runs on this Mac 
 - Review round 1 (Opus) found that the INT test itself could go red under load, because bash 3.2 sometimes drops a
   single INT. The test now repeats the signal. A real ^C can be lost the same way during this step, today and after
   this change.
+- The first CI run (dd4f203c51) was red in two Linux jobs, both from the new tests. test-support.closed-port.test.js did
+  not start with tmpscope. And both signal tests crashed bash 5.3.9 (exit 139): they used `set -m`, with which any signal
+  to this step crashes that bash, old script or new (25 of 25 each). Without `set -m` the real step ends 143, 25 of 25.
+  The cut uses no `set -m` and runs on a Mac. TERM now runs without it everywhere; INT needs it, so it runs on a Mac only.
+- After that, on a hosted Linux runner (run 48721107336, 10 at a time): TERM passed 50 of 50, and failed 50 of 50 on the
+  old script. On this Mac, both tests passed 100 of 100, 20 at a time.
