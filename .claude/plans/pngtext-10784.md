@@ -44,3 +44,11 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - a file with no PNG signature is read as before.
 
 8 of 8 mutants are killed.
+
+## Review round 1
+
+- The inflated text was read in one form only. It is now also read with every non-printable byte deleted, so a key in UTF-16, or one split by a NUL or a control byte, is refused as it already was in plain tEXt. Deleting those bytes is safe here, because this is text, not image noise. A separate view with only NULs removed was tried and dropped: the deleted-bytes view already covers it, and a mutant showed that view was never needed.
+- A zTXt or compressed iTXt holding a second deflate stream after the first was read only up to the end of the first. Any bytes left over now refuse the file.
+- An iTXt compression flag other than 0 or 1 is refused.
+- The check for the masking placeholder in the inflated text mirrors the one on the raw bytes. A mutant shows the masker already refuses that input, so it is defence in depth.
+- A test now covers a length that runs past the end of the file but is under the 2 GB limit.
