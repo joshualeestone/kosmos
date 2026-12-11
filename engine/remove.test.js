@@ -21,6 +21,8 @@ process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
 // blind review measured the cost of leaving this out: 93 entries for temp
 // directories, in the operator's own live config, from this suite alone.
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = nodePath.join(SANDBOX, 'claude.json');
+// kosmos#10803: the bypass consent's settings file too, or create aims it at this computer's own ~/.claude/settings.json.
+process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = nodePath.join(SANDBOX, 'claude-settings.json');
 process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(SANDBOX, 'LaunchAgents');
 process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'support');
 process.on('exit', () => {

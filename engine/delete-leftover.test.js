@@ -15,6 +15,8 @@ const nodePath = require('node:path');
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'delete-leftover-'));
 process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = nodePath.join(SANDBOX, 'claude.json');
+// kosmos#10803: the bypass consent's settings file too, or create aims it at this computer's own ~/.claude/settings.json.
+process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = nodePath.join(SANDBOX, 'claude-settings.json');
 process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(SANDBOX, 'LaunchAgents');
 // #5432: on Linux the agent's job is a systemd user unit, kept in this sandbox too (a sandboxed board without it refuses
 // every systemd call, so a create ends partial on a Linux runner). macOS and Windows never read it.

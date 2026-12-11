@@ -21,6 +21,8 @@ process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+// kosmos#10803: the bypass consent's settings file too, or create aims it at this computer's own ~/.claude/settings.json.
+process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = path.join(SANDBOX, 'claude-settings.json');
 process.env.AGENT_WORKFORCE_TUNNEL_STATE = path.join(SANDBOX, 'tunnel');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 fs.mkdirSync(process.env.AGENT_WORKFORCE_TUNNEL_STATE, { recursive: true });

@@ -35,6 +35,8 @@ process.env.AGENT_WORKFORCE_SYSTEMD_DIR = require('node:path').join(process.env.
    sandbox-everything rule this repo enforces in `fixture-discipline`, which
    caught exactly this file. */
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SB, 'claude.json');
+// kosmos#10803: the bypass consent's settings file too, or create aims it at this computer's own ~/.claude/settings.json.
+process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = path.join(SB, 'claude-settings.json');
 fs.mkdirSync(process.env.HOME, { recursive: true });
 fs.mkdirSync(process.env.AGENT_WORKFORCE_WORKERS, { recursive: true });
 /* Real files, because `installJob` refuses a Claude it cannot find -- and that
