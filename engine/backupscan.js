@@ -373,7 +373,10 @@ function pngTexts(bytes) {
   const profile = [];
   const inflate = (data, into = out) => {
     let r;
-    try { r = zlib.inflateSync(data, { info: true, maxOutputLength: cap - total + 1 }); } catch { return false; }
+    const opts = { info: true, maxOutputLength: cap - total + 1 };
+    // Apple writes some profiles as raw deflate, with no zlib header (measured on system PNGs): try that form second
+    try { r = zlib.inflateSync(data, opts); }
+    catch { try { r = zlib.inflateRawSync(data, opts); } catch { return false; } }
     if (r.engine.bytesWritten < data.length) return false;   // a second stream after the first is never read (review 1)
     const t = r.buffer;
     total += t.length;
