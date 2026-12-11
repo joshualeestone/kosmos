@@ -7,7 +7,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * superseded run is still cancelled (that is the #3499 contention fix).
  *
  * A SOURCE pin on every workflow that runs on a push to main (test.yml, android.yml, ios.yml, windows.yml,
- * linux-systemd.yml):
+ * linux-systemd.yml, apt-keep-seed.yml):
  * GitHub evaluates the expression and nothing here can run it, so the test reads the text and
  * evaluates the expression for both refs. It also pins the group key, since cancel-in-progress is
  * decided by the NEW run: a group shared by main and PRs, or by two workflows, would let another
@@ -24,7 +24,7 @@ const path = require('node:path');
 
 /* Every workflow that runs on a push to main: the suite, the two app builds (#3499 keeps those
    three in lockstep) and the Windows tests (#1777). A new push-to-main workflow belongs here. */
-const PINNED_WORKFLOWS = ['test.yml', 'android.yml', 'ios.yml', 'windows.yml', 'linux-systemd.yml'];   // #4918: the live systemd check runs on main too
+const PINNED_WORKFLOWS = ['test.yml', 'android.yml', 'ios.yml', 'windows.yml', 'linux-systemd.yml', 'apt-keep-seed.yml'];   // #4918: the live systemd check runs on main too; #10732: the apt-keep seed
 const MAIN_BRANCH = 'main';
 const MAIN_REF = 'refs/heads/' + MAIN_BRANCH;
 const A_PR_REF = 'refs/pull/4021/merge';
