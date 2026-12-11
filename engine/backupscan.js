@@ -427,7 +427,7 @@ function binaryClean(bytes) {
   if (pngText) {
     // kosmos#10784: the PNG's deflated text, as it is and with every non-printable byte deleted (review 1: a UTF-16
     // key, or one split by a NUL or control byte). Deleting is safe here: it is text, not image noise.
-    if (Buffer.from(pngText, 'latin1').includes(PLACEHOLDER_BYTES)) return false;
+    if (pngText.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;
     const t = dropXmp(pngText);
     views.push(t, t.replace(/[^\x20-\x7e\t\n]/g, ''));
   }
@@ -468,7 +468,7 @@ function scanFile(rel, buf) {
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     // A PNG is read as one, even when its chunks would pass for UTF-16 text: its deflated text is only read there (#10784)
-    if (pngTexts(buf) !== null) {
+    if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIG)) {   // the signature only: binaryClean inflates it
       if (!binaryClean(buf)) return { action: 'skip', why: 'binary file holding something shaped like a credential, or that could not be checked' };
       return { action: 'store', data: buf, redacted: [] };
     }
