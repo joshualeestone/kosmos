@@ -194,7 +194,9 @@ test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highli
 /* Reviews 2 and 5: the known limit, pinned. The open tab is drawn in colour only, so any two tabs with the same words and
    the same choices, answered or not, read alike, and a press for one is accepted on the other. Nothing is final until the Submit tab, which
    lists every answer under its tab's name and is the only place an answer is sent. */
-test('#10769 known limit: two tabs with the same words and choices read alike, answered or not', () => {
+// The limit itself (two tabs of one form reading alike) is not shown here: one capture has one open tab. This pins its
+// cause, that the identity is the header row and the question, never which tab is open.
+test('#10769 the identity is the header row and the question, not which tab is open (the cause of the known limit)', () => {
   const a = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Front   Back   Submit');
   assert.match(status.claudeQuestionMenu(a).question, /\[Ask Front Back Submit\]$/, 'the identity is the header, not the open tab');
   const b = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Front ✔   Back   Submit');

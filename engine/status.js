@@ -3201,7 +3201,8 @@ function claudeAskHeaderAt(lines, foot, re) {
    of more than one row is drawn behind "│" (measured with line breaks and a numbered list in it), so a numbered row of the
    question is never mistaken for choice 1; more than one row without it is not this layout. A long label's next row
    looks like a description, so `label` is its first row, as with the older layout; two labels that read the same are
-   refused, since a person could not tell them apart. */
+   refused, since a person could not tell them apart. The several-question form's header (kosmos#10769) is handed to
+   claudeAskManyStep, which reads one step of it by these same rules. */
 function claudeAskMenu(lines, foot) {
   let at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
   if (at < 0) {
