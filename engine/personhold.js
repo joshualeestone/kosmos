@@ -4,7 +4,8 @@
  * permission prompt open. Nothing may be typed into an open question, and a colleague's post stopped there is kept
  * (engine/roomhold.js); the person's was refused and kept nowhere, so the agent was never told of it and the room said
  * nothing. Here it is kept, one small file per agent, and told once, in one line, when the agent can be typed into
- * again: at its next turn end, or at the board's next minute (a question can be closed with no turn after it).
+ * again: at its next turn end, or at the board's next minute (a question can be closed with no turn after it). Once, but
+ * for a board that dies between typing the line and writing it down: then it is told again, never lost.
  *
  * Its own file rather than another mark in roomhold's: a colleague's held post waits for turn ends, digests and quiet
  * rooms and is dropped when stale, and none of that is right for a request from the person, which is typed even mid-turn.
@@ -23,6 +24,7 @@ const store = require('./store');
 
 const KEEP = 200;   // per project; only bounds the file
 const BATCH = 5;   // told in one line; the rest go in the next one, so no post is cleared without its id being said
+const FORGET_MS = 14 * 24 * 60 * 60 * 1000;   // after this nobody is looking for the "did not reach" line
 const RECORD_MS = 10 * 60 * 1000;   // a post is recorded once every member's delivery ended; past this it never was
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;   // as messages.HELD_ASKED_MAX_MS
 
@@ -54,6 +56,7 @@ function writeAll(name, all) {
 /* Keep one post. False when it could not be written, so the caller says the agent was not reached, as before. */
 function keep(name, projectId, id, more = {}, at = Date.now()) {
   try {
+    toldHere.delete(keyOf(name, projectId, id));
     const all = readAll(name);
     const prior = (all[projectId] || []).filter((e) => e.id !== id && !(e.told && at - e.told > MAX_AGE_MS));
     all[projectId] = prior.concat({ id, named: more.named === true, at,
@@ -73,13 +76,14 @@ function waiting(name, projectId) { return (readAll(name)[projectId] || []).filt
 function statesIn(name, projectId) {
   return new Map((readAll(name)[projectId] || []).filter((e) => toldAtOf(name, projectId, e) === null).map((e) => [e.id, e.lost === true ? 'lost' : 'waiting']));
 }
+/* For a caller with many posts, the file read once: by id, { toldAt } (ms, null while untold), or null when the post was
+   never kept for it. */
+function lookup(name, projectId) {
+  const by = new Map((readAll(name)[projectId] || []).map((e) => [e.id, { toldAt: toldAtOf(name, projectId, e) }]));
+  return (id) => by.get(id) || null;
+}
 /* 'waiting', 'lost', or null when this post is not (or no longer) kept back from this agent. */
 function stateOf(name, projectId, id) { return statesIn(name, projectId).get(id) || null; }
-/* When it was told a post that had been kept for it, in ms; null when it was not, or the post was never kept. */
-function toldAt(name, projectId, id) {
-  const e = (readAll(name)[projectId] || []).find((x) => x.id === id);
-  return e ? toldAtOf(name, projectId, e) : null;
-}
 /* The agent has these now: its line was typed, or it read them in the room. */
 function reached(name, projectId, ids, at = Date.now()) {
   const now = new Set(ids);
@@ -133,6 +137,8 @@ function notesOf(entries) {
   return entries.filter((e) => e.note).map((e) => (entries.length > 1 ? ' [with ' + e.id + ':]' : '') + e.note).join('') || undefined;
 }
 
+const beingTyped = new Set();   // posts whose line is on its way now: deleted at this moment, the agent must hear of it
+function isBeingTyped(name, projectId, id) { return beingTyped.has(keyOf(name, projectId, id)); }
 const telling = new Map();   // agents being told right now (a turn end and the minute's look can meet) -> that telling
 /* Tell one agent what is kept for it. `canTell(name)` answers whether it can be typed into now (no question open,
    running, not at a limit); `deliver` is the gated typing path, whose refusal leaves everything kept; `inRoom(projectId,
@@ -146,10 +152,12 @@ function tell(name, deps) {
 }
 async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom, DELIVERY, now = Date.now() }) {
   for (const projectId of Object.keys(readAll(name))) {
+    const ancient = (readAll(name)[projectId] || []).filter((e) => !(now - e.at <= FORGET_MS));
+    if (ancient.length) drop(name, projectId, ancient.map((e) => e.id));
     let kept = waiting(name, projectId);
     if (!kept.length) continue;
     const shown = shownOf(projectId);
-    if (!shown) { forgetProject(name, projectId); continue; }   // the project is gone
+    if (!shown) continue;   // deleted, or its record could not be read just now: kept, and cleared by age below or when it is forgotten
     /* Only one it answered by its id. staleHeld's wider `answered` also holds posts it is assumed to have read before
        answering a later one, and an assumption must not lose the person's request. */
     let cited = null;
@@ -170,7 +178,11 @@ async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom
     }
     if (!kept.length || canTell(name) !== true) continue;
     const batch = kept.slice(0, BATCH);
-    const sent = await deliver(name, lineFor(projectId, shown, batch), roster, undefined, notesOf(batch));
+    const keys = batch.map((e) => keyOf(name, projectId, e.id));
+    for (const k of keys) beingTyped.add(k);
+    let sent = null;
+    try { sent = await deliver(name, lineFor(projectId, shown, batch), roster, undefined, notesOf(batch)); }
+    finally { for (const k of keys) beingTyped.delete(k); }
     const state = sent && sent.state;
     if (!state || state === DELIVERY.COULD_NOT) return [];
     reached(name, projectId, batch.map((e) => e.id), now);
@@ -179,4 +191,4 @@ async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom
   return [];
 }
 
-module.exports = { keep, any, waiting, statesIn, stateOf, toldAt, reached, drop, forget, forgetProject, lineFor, tell, fileFor, MAX_AGE_MS };
+module.exports = { keep, any, waiting, statesIn, stateOf, lookup, reached, drop, isBeingTyped, forget, forgetProject, lineFor, tell, fileFor, MAX_AGE_MS };

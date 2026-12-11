@@ -250,3 +250,16 @@ test('#10782: when the telling cannot be written down, the line is still typed o
     assert.equal(personhold.stateOf('april', PROJECT, a.id), null);
   } finally { sw.writeSecret = real; board.restore(); }
 });
+
+test('#10782: a project whose record cannot be read keeps the post; one deleted while its line is typed is withdrawn', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const a = say(board, '@april the flour is late');
+    at.screen = IDLE;
+    await tell(board, { shownOf: () => null });
+    assert.equal(personhold.stateOf('april', PROJECT, a.id), 'waiting');
+    let gone = null;
+    await tell(board, { deliver: async (...x) => { gone = messages.deletePostAsync({ projectId: PROJECT, id: a.id, roster: board.agents }); return chat.deliverAutomaticAsync(...x); } });
+    assert.ok((await gone).told.includes('april'), 'april was not told the post was withdrawn: ' + JSON.stringify(typed()));
+  } finally { board.restore(); }
+});

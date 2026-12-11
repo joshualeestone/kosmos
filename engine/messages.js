@@ -4820,6 +4820,7 @@ function unanswered(projectId, now) {
   if (rec.stampsUnknown) return {};
   const rows = rec.rows.filter((m) => m && m.project === projectId);
   const out = {};
+  const keptFor = new Map();   // kosmos#10782: each agent's file read once
   for (const p of rows) {
     if (p.kind !== 'post' || p.operator !== true || !Array.isArray(p.mentioned) || !p.mentioned.length) continue;
     const age = at - Date.parse(p.at);
@@ -4834,9 +4835,11 @@ function unanswered(projectId, now) {
       if (!typed) return false;
       /* kosmos#10782: one kept while its screen waited for an answer is no silence until it was told, and then counts
          from that moment. */
-      if (personhold.stateOf(name, projectId, p.id)) return false;
-      const toldAt = personhold.toldAt(name, projectId, p.id);
-      if (toldAt !== null && at - toldAt < UNANSWERED_AFTER_MS) return false;
+      if (p.outcomes[name] === roomhold.HELD) {
+        if (!keptFor.has(name)) keptFor.set(name, personhold.lookup(name, projectId));
+        const k = keptFor.get(name)(p.id);
+        if (k && (k.toldAt === null || at - k.toldAt < UNANSWERED_AFTER_MS)) return false;
+      }
       /* >= rather than >: an answer landing in the same millisecond as
          the ask still clears (measured in the suite, where both writes
          share a tick). m.operator !== true, because operator posts log
@@ -6050,7 +6053,8 @@ async function deletePostAsync({ projectId, id, roster } = {}) {
   const given = [];
   for (const name of Array.isArray(post.to) ? post.to : []) {
     if (typeof name !== 'string' || !name) continue;
-    const keptBack = personhold.stateOf(name, projectId, id) !== null;   // kosmos#10782: kept for it, so it never got it
+    // kosmos#10782: kept for it and not on its way, so it never got it.
+    const keptBack = personhold.stateOf(name, projectId, id) !== null && !personhold.isBeingTyped(name, projectId, id);
     const dropped = roomhold.dropShown(name, projectId, [id]) || keptBack;
     personhold.drop(name, projectId, [id]);
     /* Review 3: dropShown answers 0 both for "nothing held" and for a held file it could not write. Still held (the

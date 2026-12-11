@@ -23363,7 +23363,8 @@ const server = http.createServer(async (req, res) => {
            hook never waits on a pane. */
         if (body.state === 'idle') {
           setImmediate(async () => {
-            await tellPersonHeld(who, roster);   // kosmos#10782: the person's first
+            // kosmos#10782: the person's first; a slow pane does not hold up the colleagues' below for longer than this.
+            await Promise.race([tellPersonHeld(who, roster), new Promise((r) => { setTimeout(r, 10 * 1000).unref(); })]);
             /* #4588 PR B: an automatic line, so it goes through the Google quota gate; a held verdict is COULD_NOT, which
                puts the ids back for the next arrival or roomhold.flushReleased after the reset. */
             roomhold.flushOnIdle(who, {
