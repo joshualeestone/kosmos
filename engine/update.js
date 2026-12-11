@@ -1054,26 +1054,41 @@ function noteAutoUpdateAtBoot() {
   return line;
 }
 /* kosmos#10255: noteAutoEndedAlive removes the record a later board life holds from, so a failed attempt first keeps
-   seedAutoFailure's stamp for it (engine/update-alivebackoff-10255.test.js). */
-function keepAliveFailure(rec, code) {
+   seedAutoFailure's stamp for it (engine/update-alivebackoff-10255.test.js). The hour runs from the attempt's start;
+   kosmos#9987: atMs, when given, is when the failure was seen instead (the Windows witness), so the stamp's shape and
+   guards stay in this one place. */
+function keepAliveFailure(rec, code, atMs) {
   if (code === 0 || !rec || typeof rec !== 'object' || !notLanded(rec.to)) return;
   const stampFile = autoFailedFile();
   if (!stampFile) return;
   const now = Date.now();
-  const t = Date.parse(rec.startedAt);
+  const t = Number.isFinite(atMs) ? atMs : Date.parse(rec.startedAt);
   const at = Number.isFinite(t) && t <= now ? t : now;
   try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
 }
 /* kosmos#8421: an automatic installer that ended while this board was still alive did not restart it (a refusal before
    the installer stopped the board): say so, and remove the record, so the next boot does not report it again. */
-function noteAutoEndedAlive(code) {
-  if (updatePlatform() === 'win32') return;   // review 3: as noteAutoStart; the Windows half is specified on the card
+function noteAutoEndedAlive(code, o) {
+  /* kosmos#9987: on Windows only the helper witness calls this (with null and { windowsWitness: true }), when the helper
+     it was waiting on died before it stopped this board. The record is removed there too, or a later boot read it as an
+     attempt that "did not finish", however old. The hour's hold it carried for a later board life is kept in its own
+     stamp (install.auto.failed, which seedAutoFailure reads), from now, as autoFailedAt is: the witness sees the failure
+     at this moment. Elsewhere (#10255) keepAliveFailure keeps it from the attempt's start, as before. */
+  const windows = updatePlatform() === 'win32';
+  if (windows && !(o && o.windowsWitness === true)) return;   // review 3: as noteAutoStart
   const file = autoRecordFile();
   let rec = null;
   if (file) { try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ } }
-  keepAliveFailure(rec, code);   // kosmos#10255: before the record goes, or the next board life has nothing to hold from
+  // kosmos#10255: the stamp before the record goes, or the next board life has nothing to hold from (a crash between
+  // the two then leaves a hold, never neither). The Windows witness passes no exit code, which counts as a failure.
+  keepAliveFailure(rec, code, windows ? (autoFailedAt || Date.now()) : undefined);
   if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
-  autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
+  const to = rec && rec.to ? ' to ' + rec.to : '';
+  if (windows) {
+    autoLog(`Kosmos's automatic update${to} did not finish: the update helper stopped before it stopped the board, which stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
+  } else {
+    autoLog(`Kosmos's automatic update${to} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
+  }
 }
 
 /** What the last look established: for the screen's could-not-reach state.
@@ -1896,7 +1911,7 @@ function armWindowsHelperWitness(owner, opts) {
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
     noteAttemptEnd(owner, null, 'the update helper stopped before it could stop the board');
-    if (opts && opts.auto) autoFailedAt = Date.now();
+    if (opts && opts.auto) { autoFailedAt = Date.now(); try { noteAutoEndedAlive(null, { windowsWitness: true }); } catch { /* best effort: the in-memory hold still applies */ } }   // kosmos#9987
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
   return t;
