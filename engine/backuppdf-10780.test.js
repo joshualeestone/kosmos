@@ -355,3 +355,46 @@ test('#10780 review 1: the root named last in the file is the one walked, in a t
   const ok = doc('Quarterly figures');
   taken(scan(ok), ok);
 });
+
+/* ---------- review round 2: superseded streams, indirect lengths, the text bound ---------- */
+
+/* `base` with object `n` defined again at the end, as a Flate stream holding `data` (an incremental update). */
+const redefine = (base, n, data, dict = '') => {
+  const z = zlib.deflateSync(Buffer.from(data, 'latin1'));
+  return Buffer.concat([base, Buffer.from(`${n} 0 obj\n<< ${dict} /Filter /FlateDecode /Length ${z.length} >>\nstream\n`, 'latin1'), z, Buffer.from('\nendstream\nendobj\n', 'latin1')]);
+};
+
+test('#10780 review 2: a stream an update replaced is still read, whichever definition holds the key (CONTROL: both clean are taken)', () => {
+  const old = (t) => page(words('cover'), { more: [{ data: t, flate: true }] });
+  refused(scan(redefine(old('aws ' + AKIA), 6, 'nothing here')), bp.WHY.secret);
+  refused(scan(redefine(old('nothing here'), 6, 'aws ' + AKIA)), bp.WHY.secret);
+  // the page's own content replaced: the old content (with the key) is no page's any more, and still read
+  refused(scan(redefine(page(words('token ' + GH)), 4, words('cover'))), bp.WHY.secret);
+  // ... and drawn through a composite font, so only reading it as content finds the key
+  refused(scan(redefine(t0page(`BT /F2 12 Tf 72 720 Td ${hex4('token ' + GH)} Tj ET`, []), 4, words('cover'))), bp.WHY.secret);
+  const ok = redefine(old('nothing here'), 6, 'still nothing');
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 2: an indirect /Length is read from the last definition of that object (CONTROL: a direct length is taken)', () => {
+  const body = words('cover');
+  const doc = (lens) => pdf([
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    { dict: '', data: body, filter: '', lengthRef: true }, HELV, ...lens]);
+  const withRef = (lens) => Buffer.from(doc(lens).toString('latin1').replace(`/Length ${body.length} >>`, '/Length 6 0 R >>'), 'latin1');
+  const ok = withRef([String(body.length)]);
+  taken(scan(ok), ok);
+  const later = Buffer.concat([withRef(['3']), Buffer.from(`6 0 obj\n${body.length}\nendobj\n`, 'latin1')]);
+  taken(scan(later), later);
+  refused(scan(withRef(['3'])), bp.WHY.damaged);                       // the only definition is wrong: damaged
+  const direct = page(words('cover'), { flate: false });
+  taken(scan(direct), direct);
+});
+
+test('#10780 review 2: a PDF whose text is past the bound a text file gets is refused as too big (CONTROL: a short page is taken)', () => {
+  refused(scan(page(words('lorem ipsum '.repeat(Math.ceil(bp.MAX_TEXT / 24))))), bp.WHY.tooBig);
+  assert.ok(bp.MAX_TEXT <= require('./backupsnapshot').MAX_TEXT, 'no more text than a text file is masked on the board\'s thread');
+  const ok = page(words('lorem ipsum '.repeat(1000)));
+  taken(scan(ok), ok);
+});
