@@ -75,12 +75,14 @@ done
 D="$HERE/ci-browser-deps.sh"
 bad="$(awk '/^[[:space:]]*#/{next} /ci-ubuntu-sources\.sh/{called=1} /apt-get (update|install)/{if(!called) print FNR}' "$D" | tr '\n' ' ')"
 [ -z "$bad" ] && grep -q 'apt-get update' "$D"; ok $? "ci-browser-deps.sh calls it before apt${bad:+ (not before line(s) $bad)}"
+m=0
 for f in "$W"/*.yml; do
-  grep -vE '^[[:space:]]*#' "$f" | grep -q 'bash tools/ci-browser-deps\.sh' && n=$((n + 1))
+  grep -vE '^[[:space:]]*#' "$f" | grep -q 'bash tools/ci-browser-deps\.sh' && m=$((m + 1))
 done
+[ "$m" -ge 2 ]; ok $? "the workflows that run ci-browser-deps.sh were found ($m: the browser checks and the apt-keep seed)"
 a="$(grep -n 'run: bash tools/ci-ubuntu-sources\.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"; b="$(grep -n 'name: Execute install/setup.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"
 [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; ok $? "the Linux installer's workflow calls it before setup.sh"
-[ "$n" -ge 4 ]; ok $? "the workflows that use apt were found ($n)"
+[ "$n" -ge 3 ]; ok $? "the workflows that use apt directly were found ($n; browser-checks uses it through ci-browser-deps.sh since kosmos#10732)"
 
 [ "$fails" = 0 ] && { echo "PASS test-ci-ubuntu-sources-10658"; exit 0; }
 echo "FAIL test-ci-ubuntu-sources-10658: $fails"; exit 1
