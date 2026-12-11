@@ -47,8 +47,8 @@ const post = async (body) => {
   return { status: res.status, json: await res.json().catch(() => null) };
 };
 /* A pane that shows the menu until a digit or Escape reaches it, then an idle prompt (what Claude Code does). */
-function armPane() {
-  let screen = MENU;
+function armPane(first = MENU) {
+  let screen = first;
   const calls = [];
   chat.setRunner((args) => {
     calls.push(args);
@@ -554,4 +554,21 @@ test('#5406 slice C review 32: a screen that cannot be read right before the key
     assert.deepEqual(calls.keys(), [], 'a key was sent');
     assert.equal(calls.pasted(), '', 'something was typed');
   });
+});
+
+test('#10771: the served choice is whole, and a press with those words is accepted (the window\'s width reaches every reader)', async () => {
+  // 120 columns, and the long choice is the widest row of the question: only the rule above it says that it fits.
+  const long = 'The van goes to the second shop first, and the first shop opens half an hour later on weekdays';
+  const screen = ['─'.repeat(120), '  Ask · Bread', '  Which one?', `  ❯ 1. ${long}`, '       Faster.', '    2. Nobody', '       No bread.',
+    '    3. Type something else', '  ↑/↓ to navigate · enter to select · esc to cancel'].join('\n');
+  const board = fleet.install([fleet.agent('casey', { state: 'needs_you', runner: 'claude', command: 'claude', screen })]);
+  const calls = armPane(screen);
+  try {
+    const t = await (await fetch(`${base}/api/agent/casey/thread`)).json();
+    assert.deepEqual(t.options.map((o) => o.label), [long, 'Nobody']);
+    assert.equal(t.asked, 'Which one?', 'its buttons are not offered');
+    const r = await post({ text: '1', chose: t.options[0].label, asked: t.asked });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(calls.keys(), ['1']);
+  } finally { chat.resetForTests(); board.restore(); }
 });

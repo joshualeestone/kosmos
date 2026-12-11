@@ -1,0 +1,21 @@
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Early bread
+
+How should the early bread reach the second shop?
+
+❯ 1. The van goes to the second shop first, and the first shop opens half an
+     hour later on weekdays
+     The van delivers to the second shop before it goes anywhere else, so the
+     first shop moves its weekday opening back by half an hour.
+  2. A cyclist takes the early bread
+     Short trip.
+  3. The second shop bakes its own early bread and gets no delivery on weekdays
+     Fewer trips.
+  4. Nobody
+     The second shop sells no early bread at all from next month on, and the
+     sign on its door says so in large letters.
+  5. Type something.
+────────────────────────────────────────────────────────────────────────────────
+  6. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
