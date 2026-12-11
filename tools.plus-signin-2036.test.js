@@ -141,7 +141,7 @@ function fakeBoard(opts = {}) {
         if (opts.registerCertLimited) return send(400, { error: 'Error: Kosmos+ refused this computer: This address has had too many certificates issued for it recently, so the certificate authority is refusing another one for now. (HTTP 429 on /v1/mac/cert)' });
         if (opts.registerRefusedClean) return send(400, { error: 'finish the code steps first' });   // nothing written
         /* kosmos-relay#988 review 1: the coordinator's words for a name still registered on this account, as the board relays them. */
-        if (opts.registerNameHeld) return send(400, { error: 'Error: Kosmos+ refused this computer: The name ' + calls[calls.length - 1].body.name + ' is already in use by a computer on this account, at ' + calls[calls.length - 1].body.name + '.kosmosplus.com. If that is this computer, it is already set up. (HTTP 409 on /v1/signin/register)' });
+        if (opts.registerNameHeld) return send(400, { error: 'Error: Kosmos+ refused this computer: The name ' + calls[calls.length - 1].body.name + ' is already in use by a ' + (opts.registerNameHeld === 'Mac' ? 'Mac' : 'computer') + ' on this account, at ' + calls[calls.length - 1].body.name + '.kosmosplus.com. If that is this computer, it is already set up. (HTTP 409 on /v1/signin/register)' });
         if (opts.registerHangs) { state.enrolled = true; return; }   // it finishes on the board, but never answers
         state.enrolled = true; state.on = opts.switchOn !== false; state.up = state.on;
         return send(200, { ok: true, name: 'x' });
@@ -564,6 +564,14 @@ test('kosmos-relay#988 review 1: a seed\'s own test name still registered by an 
     assert.strictEqual(rec(e).result, 'pass', 'the earlier record was replaced');
     assert.strictEqual(runGate(e.KOSMOS_PLUS_VERIFY_DIR, ptr).status, 0, 'the earlier pass no longer reads as a pass (a progress file left behind reads as in flight)');
   } finally { b.server.close(); }
+  // The coordinator's older wording, "a Mac" (kosmos#4645), is the same answer.
+  const dir4 = tmp(); const e4 = env(dir4); const ptr4 = pointerFile(dir4);
+  const b4 = await fakeBoard({ registerNameHeld: 'Mac' });
+  try {
+    const r = await both(b4, e4, ptr4, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 2, r.out);
+    assert.match(r.out, /Retire kseed-0177ae on the seed's account/);
+  } finally { b4.server.close(); }
   // The setup answer needs THIS run's forget to pass: one whose forget fails is still a FAIL, as for the rate limit.
   const dir3 = tmp(); const e3 = env(dir3); const ptr3 = pointerFile(dir3);
   const b3 = await fakeBoard({ registerNameHeld: true, forgetKept: true });

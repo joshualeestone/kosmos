@@ -61,3 +61,22 @@ were kseed names.
   mutant that drops the forget condition goes red.
 - NITs left: --seeds-only prints status and then picks in two reads (a write between them could make them disagree;
   harmless); --seeds-only ignores run flags; throwawayName keeps an unused build argument so callers need not change.
+
+## Review round 3 (opus)
+- WARNING: the still-held match read only "a computer"; the coordinator has also said "a Mac" (kosmos#4645, and
+  engine/remote.js explainStranded reads both). Fixed: both wordings; a test arm for "a Mac"; the mutant back to
+  "computer" only goes red.
+- WARNING: the two merge conditions (after 0.8.57; seeds grown to 6 first) live only here. Fixed in how the PR is
+  opened: as a DRAFT, its body naming both conditions, so no merge-on-green takes it early. Splinter or Baron marks
+  it ready.
+- WARNING: --seeds-only cannot see a seed whose name is still registered. Stated in its usage, with what the run
+  then does (setup, naming the name to retire). Recording such a seed as unusable in the ledger was not done: there
+  is no signal for when it becomes usable again, so the ledger would guess.
+- NIT taken: the comment's count now says what was measured (13 in the 7 days to 12-11), not "the busiest week".
+- NIT taken, correcting the reasoning above: the ledger already capped each seed at 5 runs a week on this computer
+  before this change, so per-machine capacity is unchanged. The 21 runs came from seeds outside the runbook's three
+  (demoops, test-b) and other runs. The case for growing the list is that those extra seeds were used for a reason
+  (runs outside the three-seed budget), and they belong in the counted list rather than outside it.
+- NITs left: the unused build argument (the "new build, same name" test arm uses it); a comment about
+  explainStranded's rewrite (a sandboxed throwaway board never holds a half identity).
+- Both files: 50 of 50.
