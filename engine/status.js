@@ -3150,14 +3150,17 @@ function claudeRows(text) {
   }
   return lines;
 }
-/* kosmos#10772: did the row at `at` end inside a word? Claude Code breaks after a hyphen, or, when a word is wider than the
-   window, wherever the row is full (one column short of the rule above, measured at 44 columns). A word that happens to
-   end exactly there reads the same, and then its space is lost: this is only for showing a name, never for comparing. */
-function claudeBrokenMidWord(lines, at) {
-  const row = lines[at].replace(/\s+$/, '');
-  if (/\S-$/.test(row)) return true;
-  const rule = lines.slice(0, at).reverse().find((l) => CLAUDE_FULL_RULE.test(l));
-  return Boolean(rule) && [...row].length >= [...rule.trim()].length - 1;
+/* kosmos#10772: a name drawn over more than one row, as one string. Claude Code breaks after a hyphen, or, when a word is
+   wider than the window, wherever the row is full (one column short of the `width` of the rules, measured at 44 columns);
+   any other break is a space. A word that happens to end exactly there reads the same and then its space is lost, so this
+   is for showing a name, never for telling two prompts apart. */
+function claudeJoinRows(rows, width) {
+  const bare = (l) => l.replace(/^\s*│\s?/, '').trim();
+  return rows.reduce((whole, l, k) => {
+    const prev = k ? rows[k - 1].trimEnd() : '';
+    const mid = /\S-$/.test(prev) || (width > 0 && [...prev].length >= width - 1);
+    return k ? whole + (mid ? '' : ' ') + bare(l) : bare(l);
+  }, '');
 }
 /* kosmos#10763: how far up this layout's box goes from its footer at row `foot`: to its full-width rule or the transcript
    row above it, at most 60 rows. Words typed into one of its rows can make it taller than any fixed reach. */
@@ -3503,8 +3506,10 @@ function claudePermissionPrompt(text) {
   if (q < 0 || opts.length < 2 || opts.length > 9 || selected !== 1) return null;
   // Those rows are the question's own only straight under it, and only when its first row does not end it already.
   if (asked.length && (/\?\s*$/.test(lines[q]) || asked.some((l, k) => lines[q + 1 + k].trim() !== l))) return null;
-  // A file may be named "Do you want to ...": with another question start just above, this row is the name, not the question.
-  for (let i = q - 1; i >= Math.max(0, q - 5) && lines[i].trim(); i -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[i])) return null;
+  // A file may be named "Do you want to ...": with another question start above it, under the same rule, this row is the name
+  // and not the question. The file's own text is above that rule and is not looked at.
+  let rule = q - 1;
+  for (; rule >= 0 && !/^\s*[╌─]{8,}\s*$/.test(lines[rule]); rule -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[rule])) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
   /* kosmos#10763, measured on 2.1.345: after Tab the highlighted option is a text field ("Yes, and tell Claude what to do
      next", "No, and tell Claude what to do differently", then the words), and a digit is typed into it. Only a web fetch's
@@ -3523,7 +3528,7 @@ function claudePermissionPrompt(text) {
   const sensitive = claudeSensitiveFileBox(lines, q);
   const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o
     : { ...o, lasting: true, ...(sensitive && CLAUDE_SAVED_RULE_OPTION.test(o.label) ? { asksAgain: true } : {}) }));
-  return { at: q, question: asked.reduce((whole, l, k) => whole + (claudeBrokenMidWord(lines, q + k) ? '' : ' ') + l, lines[q].trim()), options, count: opts.length, permission: true,
+  return { at: q, question: claudeJoinRows(lines.slice(q, q + 1 + asked.length), rule >= 0 ? lines[rule].trim().length : 0), options, count: opts.length, permission: true,
     ...(asked.length ? { more: asked.length } : {}) };   // how many rows below `at` the question goes on for
 }
 /* #6054: a menu the agent page may answer by key: the question menu, or a permission prompt. Only for answering by a
@@ -12041,7 +12046,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   /* #2456: the placeholder `because` string, so the routes can tell a real
      reported question from the board's generic "asking" and never render the
      placeholder as if the agent had said it. */
-  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
+  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
   startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
