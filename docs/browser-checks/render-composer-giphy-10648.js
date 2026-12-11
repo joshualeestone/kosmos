@@ -144,6 +144,8 @@ function chk(ok, label, extra) {
     await p.click('#pj-post-go');
     await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
     await p.waitForFunction(() => { const i = document.querySelector('.gif-preview-pic'); return i && i.complete; }, null, { timeout: 5000 }).catch(() => { /* read below */ });
+    // kosmos#10648: the marks are data: pictures set through innerHTML; let them decode before they are read.
+    await p.evaluate(() => Promise.all([...document.querySelectorAll('.gif-preview .gif-mark')].map((m) => m.decode().catch(() => null))));
     const open = await p.evaluate(() => {
       const el = document.querySelector('.gif-preview');
       const box = document.getElementById('pj-post').closest('.composerbox') || document.getElementById('pj-post').parentElement;
@@ -165,20 +167,26 @@ function chk(ok, label, extra) {
     chk(open.marks.length === 1 && /gif-mark-light/.test(open.marks[0].cls) && open.marks[0].ok, 'kosmos#10648: exactly one GIPHY mark is drawn in light, the light-ground one, and it loaded', JSON.stringify(open.marks));
     chk(open.from === 'by dancing_cat', 'kosmos#10648: the GIF\'s creator is credited where GIPHY names one', String(open.from));
     // kosmos#10648: the mark drawn under each theme: system dark, forced light over system dark, forced dark over system light.
-    const markIn = async (scheme, forced) => {
+    const markIn = async (scheme, forced, plus) => {
       await p.emulateMedia({ colorScheme: scheme });
-      const got = await p.evaluate((f) => {
+      const got = await p.evaluate(([f, pl]) => {
         const root = document.documentElement; const was = root.getAttribute('data-theme');
+        const plusWas = document.body.classList.contains('plus-active');
         if (f) root.setAttribute('data-theme', f); else root.removeAttribute('data-theme');
+        document.body.classList.toggle('plus-active', pl);
         const shown = [...document.querySelectorAll('.gif-preview .gif-mark')].filter((m) => getComputedStyle(m).display !== 'none').map((m) => (/gif-mark-dark/.test(m.className) ? 'dark' : 'light'));
         if (was === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', was);
+        document.body.classList.toggle('plus-active', plusWas);
         return shown.join(',');
-      }, forced);
+      }, [forced, Boolean(plus)]);
       await p.emulateMedia({ colorScheme: 'light' });
       return got;
     };
-    const themes = { systemDark: await markIn('dark', null), forcedLight: await markIn('dark', 'light'), forcedDark: await markIn('light', 'dark') };
+    const themes = { systemDark: await markIn('dark', null), forcedLight: await markIn('dark', 'light'), forcedDark: await markIn('light', 'dark'),
+      // Kosmos+ draws a navy surface in both themes: the dark-ground mark every time.
+      plusLight: await markIn('light', null, true), plusForcedLight: await markIn('dark', 'light', true), plusDark: await markIn('dark', null, true) };
     chk(themes.systemDark === 'dark' && themes.forcedLight === 'light' && themes.forcedDark === 'dark', 'kosmos#10648: one mark per theme, the right one (system dark, forced light, forced dark)', JSON.stringify(themes));
+    chk(themes.plusLight === 'dark' && themes.plusForcedLight === 'dark' && themes.plusDark === 'dark', 'kosmos#10648: on Kosmos+\'s navy, the dark-ground mark in every theme', JSON.stringify(themes));
     chk(open.above, 'the preview sits right above the composer');
     chk(open.box === '', 'the composer is cleared when the preview opens');
     chk(open.draft === '', 'the command is not kept as the room\'s draft, so it never comes back to the box', JSON.stringify(open.draft));
@@ -313,8 +321,11 @@ function chk(ok, label, extra) {
     await p.fill('#pj-post', '/giphy broken');
     await p.click('#pj-post-go');
     await p.waitForFunction(() => /did not load/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
-    const broke = await p.evaluate(() => ({ hidden: document.querySelector('.gif-preview-pic').hidden, send: document.querySelector('.gif-preview [data-gif="send"]').disabled }));
+    const broke = await p.evaluate(() => ({ hidden: document.querySelector('.gif-preview-pic').hidden, send: document.querySelector('.gif-preview [data-gif="send"]').disabled,
+      from: document.querySelector('.gif-preview-from').hidden }));
     chk(broke.hidden && broke.send, 'a picture that does not load is hidden and cannot be sent', JSON.stringify(broke));
+    // kosmos#10648: b0 names a creator (offset 0), so this fails if the failed picture's credit stays on screen.
+    chk(broke.from === true, 'kosmos#10648: a picture that does not load takes its creator credit with it', JSON.stringify(broke));
     await p.click('.gif-preview [data-gif="shuffle"]');
     await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
     const broken = searches.filter((s) => s.q === 'broken').map((s) => s.offset);
