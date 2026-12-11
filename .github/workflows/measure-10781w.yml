@@ -1,0 +1,29 @@
+# kosmos#10781 slice 1b THROWAWAY: runs only on a push to measure-10781-w, never on main or a PR. No secrets used.
+name: measure-10781w
+on:
+  push:
+    branches: ['measure-10781-w']
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [off, held, heldEnv]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: arm
+        shell: bash
+        env:
+          ARM: ${{ matrix.arm }}
+          OUT: ${{ runner.temp }}/out
+          MINUTES: '6'
+        run: node tools/measure-10781/measure-win.js
+      - if: always()
+        shell: bash
+        run: for f in summary snaps install stream; do echo "##### $f"; cat "$RUNNER_TEMP/out/$f"* 2>/dev/null | head -c 6000; done
