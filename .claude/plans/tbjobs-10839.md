@@ -28,6 +28,11 @@ A board killed and never followed by another throwaway run on that Mac keeps its
 before this change (no `tb.owner`) whose folder still exists are only named, not unloaded; the ones whose folder is
 gone (the 6,031-start case) are unloaded.
 
+Bare labels are out of reach by design. The engine gives a throwaway board bare `com.kosmos.agent.<name>`
+labels when it cannot read the account record (create.js launchScopeFor, `!o.account`), or when its job folder
+already holds a bare job. A fresh `$WORK/launch` holds none, so in practice only the first case applies. Such a job
+cannot be told from a real agent's, so this change never unloads one: tb_stop names its job file and leaves it.
+
 Also left: the engine runs `launchctl enable` on each agent's label before loading it, and launchd keeps that
 enable record after the job is gone. Each run's labels are new, so the records grow by a line per agent per run.
 They are harmless (an enable for a label nothing loads) and launchctl has no command that deletes one, so this
