@@ -53,7 +53,9 @@ test('the open and blocked groups never get the built words', () => {
 test('#10696 part 3: a built repeating row says its runs go on and the next run; task show too; controls: a built one-off', () => {
   const rep = { builtAt: AT, repeat: { every: 'day', at: '09:00' }, repeatWords: 'every day at 9am', repeatNextWords: 'tomorrow at 9am' };
   const row = across(rep);
-  assert.match(row, /its one-off part is built and waits for the person; its runs go on, next run tomorrow at 9am/, row);
+  assert.match(row, new RegExp('its one-off part is built and waits on a review since ' + MIN + '; its runs go on, next run tomorrow at 9am'), row);
+  assert.match(across({ ...rep, builtWaitingOn: 'release' }), /its one-off part is built and waits on a release since /, 'review 4: the wait kind is kept');
+  assert.match(across({ builtAt: AT }), /waits on a review and close since /, 'control: a one-off still says close');
   assert.doesNotMatch(across({ builtAt: AT }), /runs go on/, 'control: a one-off row');
   const show = (x) => tasklist.showLines({ tasks: [{ number: 4, sentence: 'Fix it', projectId: 'web', ...x }] }, 4, 'web').lines.join('\n');
   assert.match(show(rep), /built \(its one-off part[^)]*\); its runs go on/);

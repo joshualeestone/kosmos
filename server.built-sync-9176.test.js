@@ -58,11 +58,11 @@ const asAgent = (t) => ({ 'x-kosmos-agent-token': t });
 const screen = () => ({ 'x-kosmos-board-token': BOARD, 'sec-fetch-site': 'same-origin' });
 
 /* mara and otto both hold a part of task 1 on p9176. The mark is recorded, not made; `changed` says whether it changed. */
-function world(t, { changed = true, built = false } = {}) {
+function world(t, { changed = true, built = false, repeat = null } = {}) {
   const members = ['mara', 'otto'];
   const board = fleet.install(members.map((m) => fleet.agent(m, { state: 'idle' })));
   const real = { readAll: projectsEngine.readAll, syncAgent: projectsEngine.syncAgent, setBuilt: tasksEngine.setBuilt, clearBuilt: tasksEngine.clearBuilt, setRepeat: tasksEngine.setRepeat };
-  const task = { number: 1, sentence: 'shared', parts: [{ id: 1, who: 'mara' }, { id: 2, who: 'otto' }], ...(built ? { builtAt: '2026-11-26T12:00:00Z', builtWho: ['mara'] } : {}) };
+  const task = { number: 1, sentence: 'shared', parts: [{ id: 1, who: 'mara' }, { id: 2, who: 'otto' }], ...(built ? { builtAt: '2026-11-26T12:00:00Z', builtWho: ['mara'] } : {}), ...(repeat ? { repeat } : {}) };
   const synced = [];
   projectsEngine.readAll = () => [{ id: 'p9176', name: 'p9176', agents: members, tasks: [task], made: { via: 'screen', by: null } }];
   projectsEngine.syncAgent = (who, roster, opts) => { synced.push([who, !!(opts && opts.byOther)]); return { state: projectsEngine.TOLD.TOLD, changed: true }; };
@@ -72,8 +72,8 @@ function world(t, { changed = true, built = false } = {}) {
   const repeatOpts = [];
   tasksEngine.setRepeat = (id, n, rule, opts = {}) => {
     repeatOpts.push(opts);
-    if (opts.out) opts.out.droppedBuilt = !!task.builtAt;   // review 2: the old report, so a route still asking for it re-syncs
-    return { ...task, repeat: { every: 'day' } };
+    const { repeat: _old, ...rest } = task;
+    return rule ? { ...rest, repeat: rule } : rest;   // the rule given, or none when cleared
   };
   tasksEngine.clearBuilt = () => ({ ok: true, changed, task });
   t.after(() => { Object.assign(projectsEngine, { readAll: real.readAll, syncAgent: real.syncAgent }); Object.assign(tasksEngine, { setBuilt: real.setBuilt, clearBuilt: real.clearBuilt, setRepeat: real.setRepeat }); board.restore(); });
@@ -111,6 +111,16 @@ test('#10696 part 3: a repeat rule set on a built task re-syncs every holder (th
   assert.equal(r.code, 200, r.code + ' ' + r.text.slice(0, 200));
   assert.deepEqual(w.synced.sort(), [['mara', false], ['otto', true]]);
   assert.equal('out' in w.repeatOpts[0], false, 'the route asks for no dropped-mark report');
+});
+
+test('#10696 part 3 review 4: clearing a rule on a built task re-syncs; the same rule again does not (controls)', async (t) => {
+  const w = world(t, { built: true, repeat: { every: 'day' } });
+  const same = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { every: 'day' } });
+  assert.equal(same.code, 200, same.text.slice(0, 200));
+  assert.deepEqual(w.synced, [], 'the same rule: nothing to re-sync');
+  const cleared = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { clear: true } });
+  assert.equal(cleared.code, 200, cleared.text.slice(0, 200));
+  assert.deepEqual(w.synced.sort(), [['mara', false], ['otto', true]], 'cleared: every holder re-synced');
 });
 
 test('#9176 review 5 CONTROL: a repeat rule on a task that was not built syncs nobody for the mark', async (t) => {
