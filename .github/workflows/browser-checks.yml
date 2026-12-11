@@ -159,6 +159,7 @@ on:
       - 'tools/browser-checks.sh'
       - 'tools/provision-pw.sh'
       - 'tools/ci-ubuntu-sources.sh'
+      - 'tools/ci-browser-deps.sh'
       # test-support/ is a HARD dependency of the checks (fleet.js builds the board
       # the checks assert against; fake-tmux.sh is the tmux the driver + ~30 checks
       # use), so a change there can break a check the same way a page change can. It
@@ -371,40 +372,22 @@ jobs:
       # Playwright provision-pw.sh just installed adds the system libraries its chromium and webkit need (its
       # own binary, so the version stays pinned in provision-pw.sh alone).
       # kosmos#10732: those packages (177 MB, about 190 of them) come one at a time from one Ubuntu mirror, and a slow
-      # mirror ran the step past its limit twice before any check ran. So they are kept between runs in ~/apt-keep: apt
-      # downloads only what is missing there or has a newer version, and it checks each kept file's size and hash against
-      # the signed package lists before using it (a wrong one is downloaded again, never installed). The key names the
-      # runner image and the Playwright pin; with no exact match the newest kept set for this image family is the start.
-      # The limit is 20 minutes, not 10, so a cold run on a slow mirror is slower, not red.
+      # mirror ran this step past its limit twice before any check ran. A pull request restores the set the apt-keep
+      # seed workflow keeps on main (a pull request's own cache is visible to that pull request alone, so it never
+      # saves one). Its key never matches by design; restore-keys takes the newest set for this image family. The script
+      # points apt at it. The limit is 20 minutes, so a cold run on a slow mirror is slower, not red.
       - name: 'name the kept Ubuntu packages (#10732)'
         id: aptkeep-name
-        run: echo "key=apt-keep-${ImageOS:-unknown}-${ImageVersion:-unknown}-${{ hashFiles('tools/provision-pw.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=apt-keep-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
       - name: 'restore the kept Ubuntu packages (#10732)'
-        id: aptkeep
         uses: actions/cache/restore@v4
         with:
           path: ~/apt-keep
-          key: ${{ steps.aptkeep-name.outputs.key }}
-          restore-keys: apt-keep-
+          key: ${{ steps.aptkeep-name.outputs.prefix }}none
+          restore-keys: ${{ steps.aptkeep-name.outputs.prefix }}
       - name: 'install tmux and the system libraries the browsers need (#3973, #4119, #9889)'
         timeout-minutes: 20
-        run: |
-          # Separate lines: under bash -e a failure before the last command of an && list does not stop the step.
-          bash tools/ci-ubuntu-sources.sh || true   # kosmos#10658: some 26.04 runners start with no Ubuntu package source
-          mkdir -p "$HOME/apt-keep/partial"   # kosmos#10732: apt keeps what it downloads here, for the next run
-          printf 'Dir::Cache::Archives "%s/";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-keep" | sudo tee /etc/apt/apt.conf.d/99kosmos-keep >/dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq tmux
-          "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
-          sudo apt-get autoclean -qq   # drops kept files no current list names, so the kept set does not grow forever
-          sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-keep"   # apt wrote as root; the save step runs as the runner
-      # Saved only when the install passed and the exact key was not restored, before any check can turn the job red.
-      - name: 'keep the Ubuntu packages for the next run (#10732)'
-        if: steps.aptkeep.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/apt-keep
-          key: ${{ steps.aptkeep-name.outputs.key }}
+        run: bash tools/ci-browser-deps.sh
       # The page gate itself, the same driver the cut runs at 3b (here on Linux, with this job's list): strict version so a
       # drifted runtime is a hard stop, not a silent lie. Its exit code gates this
       # job -- non-zero fails the PR check, which is the whole point. 126/127 means
