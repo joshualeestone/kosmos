@@ -47,12 +47,13 @@ test.after(() => { try { server.closeAllConnections(); server.close(); } catch {
 const PLACED = () => ({ state: chat.DELIVERY.PLACED, at: new Date().toISOString(), because: null, paneState: null, paneNote: null });
 const FAILED = (because) => ({ state: chat.DELIVERY.COULD_NOT, at: new Date().toISOString(), because, paneState: null, paneNote: null });
 
+let lastMayAnswer = null;   // kosmos#10792: whether the last line typed was allowed to answer an open question
 /** One POST to the thread route with deliverAsync recorded (answering `verdict()`), and the account hold as given. */
 async function post(body, { verdict = PLACED, hold = null, gate = null, agent = { state: 'idle' }, during = null, calls = [], screen = null } = {}) {
   const real = { p: chat.deliverAsync, h: chat.accountHeldVerdict, v: chat.viewport };
   const board = fleet.install([fleet.agent(NAME, agent)]);
   try {
-    chat.deliverAsync = async (...a) => { calls.push(a[1]); if (during) during(); if (gate) await gate; return verdict(); };
+    chat.deliverAsync = async (...a) => { calls.push(a[1]); lastMayAnswer = !!(a[5] && a[5].mayAnswer === true); if (during) during(); if (gate) await gate; return verdict(); };
     chat.accountHeldVerdict = () => hold;
     if (screen !== null) chat.viewport = () => ({ text: screen });   // the route's own read of the agent's screen
     const res = await fetch(`${base}/api/agent/${NAME}/thread`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -92,6 +93,16 @@ test('#6720: Try again types the same words once and rewrites that row, so the c
   const again = await post({ text: 'ship it', retry_of: at });
   assert.equal(again.status, 409, JSON.stringify(again.out));
   assert.deepEqual(again.calls, [], 'a message that went was typed again');
+});
+
+test('#10792 review 3: a number sent again never goes as the answer to the question that is open by then', async () => {
+  const at = keep({ text: '2' });
+  const again = await post({ text: '2', retry_of: at });
+  assert.deepEqual(again.calls, ['2'], JSON.stringify(again.out));
+  assert.equal(lastMayAnswer, false, 'the question may be another one now');
+  // CONTROL: the same number sent new is the person answering what they see.
+  await post({ text: '2' });
+  assert.equal(lastMayAnswer, true);
 });
 
 test('#6720: a Try again that fails again leaves the one row failed, with the new reason', async () => {
