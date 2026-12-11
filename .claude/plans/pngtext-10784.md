@@ -8,16 +8,18 @@ was taken whole (Renet's finding while attacking #10780). Plain `tEXt` and uncom
 
 ## Change
 
-- `pngTexts(bytes)`: for a file with the PNG signature, walk the chunks; inflate each `zTXt` and compressed `iTXt`
-  with an output budget across the file of 100 times its size, at least 1 MB and at most 4 MB.
+- `pngTexts(bytes)`: for a file with the PNG signature, walk the chunks; inflate each `zTXt`, compressed `iTXt` and `iCCP` colour
+  profile, with an output budget across the file of 100 times its size, at least 1 MB and at most 4 MB.
 - It returns null for a file that is not a PNG.
 - It returns false, and the file is refused, in any of these cases:
   - a chunk will not inflate;
   - a chunk names a compression method other than 0;
   - the text is past the cap;
-  - a `zTXt` or `iTXt` type appears in bytes the walk did not read: after `IEND`, or past a length that runs off the
-    end of the file.
-- `binaryClean` reads the inflated text as one more view, under the same media rules as the picture's other text: the
+  - a `zTXt`, `iTXt` or `iCCP` type appears in bytes the walk did not read: after `IEND`, or past a length that
+    runs off the end of the file;
+  - a chunk other than `IDAT` holds another PNG.
+- `binaryClean` reads the profile's printable runs (with and without NULs, since its descriptions can be UTF-16) as
+  it reads the picture's own bytes. It reads the inflated text as one more view, under the same media rules as the picture's other text: the
   random-run rule set aside, and an `xmpDM:key` attribute name dropped.
 
 ## What it does not do
@@ -26,9 +28,9 @@ Inflated text is read under the picture's media rules, so the random-run rule (`
 
 A file that has bytes after IEND, or past a length the walk cannot follow, is refused if those bytes contain the letters `zTXt` or `iTXt`, even when they are not a chunk (an appended archive, or a trailer that names them). That is deliberate: the walk did not read those bytes, so it cannot call them clean. None of the 2,413 measured PNGs was refused this way.
 
-Other formats with deflated metadata were not measured, and other deflated PNG chunks were left as they are:
-- `iCCP` holds a colour profile, which is binary;
-- `IDAT` holds the pixels.
+Other formats with deflated metadata were not measured. `IDAT`, the pixels, is not inflated: it is image data, and
+reading it as text would find noise. The 4-byte chunk checksums are not checked: a chunk with a bad checksum is still
+read, which only reads more.
 
 ## Measured
 
@@ -47,7 +49,9 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - chunks after `IEND` or past a broken length are refused, and clean trailing bytes are taken;
 - a file with no PNG signature is read as before.
 
-8 of 8 mutants are killed.
+- the iCCP profile is read, UTF-16 descriptions too, and another PNG inside a chunk is refused.
+
+Every line added in each round has a mutant that a test kills: 8 at first, then 4, 2, 1 and 6 in the review rounds.
 
 ## Review round 1
 
@@ -77,3 +81,11 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - The text budget was 4 MB per file whatever its size, so a 4 KB picture could make the scan read about 1,000 times more text than it has bytes. The budget is now 100 times the file's size, at least 1 MB and at most 4 MB, as for the PDF reader's decoding.
 - Empty text chunks add nothing to the text that is read, so 20,000 of them stay quick.
 - A shared `isPng` check replaces two copies of the signature test.
+
+## Review round 6
+
+- The iCCP colour profile is deflated too, and its descriptions are free text, so a key there was never read. It is now inflated within the same budget, and its printable runs are read, with and without NULs.
+- A chunk other than IDAT that holds another PNG (with text chunks of its own) is refused.
+- The plan's line "as it already was in plain tEXt" is backed by the round 1 test, which refuses each variant (UTF-16, NUL-split, control-split) in plain tEXt as well as in zTXt.
+- The mutant count is now given per round.
+- Not changed: the three timed tests allow 3 s for work that takes about 0.3 s here.

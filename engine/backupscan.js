@@ -356,9 +356,9 @@ function mediaKind(b) {
 }
 const IGNORED_KINDS = { image: new Set(['long_token']), audio: new Set(['long_token']), code: new Set(['long_token']), font: new Set(['long_token', 'url_credential']) };
 /* kosmos#10784: a PNG's zTXt chunks, and iTXt chunks with the compression flag set, hold deflated text that the byte
-   runs below never see. Returns null for a file that is not a PNG, false for one whose text cannot be read (a chunk
-   that will not inflate, more text than PNG_TEXT_MAX, or such a chunk type in bytes the walk did not read), else the
-   inflated text, one chunk per line. Plain tEXt and uncompressed iTXt are already in the byte runs. */
+   runs below never see, and so does its iCCP colour profile. Returns null for a file that is not a PNG; false for one
+   that cannot be fully read (see the refusals below); else { text, profile }: the inflated text, one chunk per line,
+   and the inflated profile. Plain tEXt and uncompressed iTXt are already in the byte runs. */
 const PNG_SIG = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_TEXT_MAX = 4 * 1024 * 1024;
 const PNG_TEXT_FLOOR = 1024 * 1024;
@@ -370,14 +370,15 @@ function pngTexts(bytes) {
   const cap = Math.min(PNG_TEXT_MAX, Math.max(PNG_TEXT_FLOOR, 100 * bytes.length));
   const out = [];
   let total = 0;
-  const inflate = (data) => {
+  const profile = [];
+  const inflate = (data, into = out) => {
     let r;
     try { r = zlib.inflateSync(data, { info: true, maxOutputLength: cap - total + 1 }); } catch { return false; }
     if (r.engine.bytesWritten < data.length) return false;   // a second stream after the first is never read (review 1)
     const t = r.buffer;
     total += t.length;
     if (total > cap) return false;
-    if (t.length) out.push(t.toString('latin1'));
+    if (t.length) into.push(t.toString('latin1'));
     return true;
   };
   let at = 8;
@@ -387,7 +388,13 @@ function pngTexts(bytes) {
     const end = at + 12 + len;
     if (len > 0x7fffffff || end > bytes.length) break;
     const data = bytes.subarray(at + 8, at + 8 + len);
-    if (type === 'zTXt') {
+    // another PNG inside a chunk would carry text chunks this walk never reaches (review 6); the pixels are exempt
+    if (type !== 'IDAT' && data.includes(PNG_SIG)) return false;
+    if (type === 'iCCP') {
+      // the colour profile is deflated too, and its descriptions are free text (review 6): read as the image's bytes are
+      const k = data.indexOf(0);
+      if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2), profile)) return false;
+    } else if (type === 'zTXt') {
       const k = data.indexOf(0);
       if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2))) return false;
     } else if (type === 'iTXt') {
@@ -402,11 +409,11 @@ function pngTexts(bytes) {
     at = end;
     if (type === 'IEND') break;
   }
-  // Bytes the walk did not read (after IEND, or past where it broke off) refuse the file only when a compressed text
-  // chunk type is among them.
+  // Bytes the walk did not read (after IEND, or past where it broke off) refuse the file only when a compressed chunk
+  // type is among them.
   const rest = bytes.subarray(at);
-  if (rest.includes('zTXt', 0, 'latin1') || rest.includes('iTXt', 0, 'latin1')) return false;
-  return out.join('\n');
+  if (['zTXt', 'iTXt', 'iCCP'].some((t) => rest.includes(t, 0, 'latin1'))) return false;
+  return { text: out.join('\n'), profile: profile.join('\n') };
 }
 
 function binaryClean(bytes) {
@@ -426,11 +433,12 @@ function binaryClean(bytes) {
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
   // the bytes with every non-printable byte deleted. Not for media: deleting them stitches image noise together.
   if (!media) views.push(latin.replace(/[^\x20-\x7e\t\n]/g, ''));
-  if (pngText) {
+  if (pngText && pngText.profile) views.push(runsOf(dropXmp(pngText.profile)), runsOf(dropXmp(pngText.profile).replace(/\0/g, '')));
+  if (pngText && pngText.text) {
     // kosmos#10784: the PNG's deflated text, as it is and with every non-printable byte deleted (review 1: a UTF-16
     // key, or one split by a NUL or control byte). Deleting is safe here: it is text, not image noise.
-    if (pngText.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // the UTF-8 placeholder, as on the raw bytes
-    const t = dropXmp(pngText);
+    if (pngText.text.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // the UTF-8 placeholder, as on the raw bytes
+    const t = dropXmp(pngText.text);
     views.push(t, t.replace(/[^\x20-\x7e\t\n]/g, ''));
   }
   for (const s of views) {

@@ -134,3 +134,20 @@ test('#10784 review 5: the text budget scales with the file: a small file gets 1
   taken(png(Array.from({ length: 20000 }, () => zTXt('Comment', ''))));
   assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
 });
+
+test('#10784 review 6: the iCCP colour profile is inflated and read, UTF-16 descriptions too (CONTROL: an ordinary profile is taken)', () => {
+  const iccp = (body) => chunk('iCCP', Buffer.concat([kw('ICC Profile'), Buffer.from([0]), zlib.deflateSync(body)]));
+  const prof = (desc) => Buffer.concat([Buffer.alloc(128), Buffer.from('desc', 'latin1'), Buffer.alloc(8), desc, Buffer.alloc(64)]);
+  refused(png([iccp(prof(Buffer.from('token ' + GH, 'latin1')))]));
+  refused(png([iccp(prof(Buffer.from('token ' + GH, 'utf16le').swap16()))]));     // mluc text is UTF-16BE
+  taken(png([iccp(prof(Buffer.from('sRGB IEC61966-2.1', 'utf16le').swap16()))]));
+  refused(png([chunk('iCCP', Buffer.concat([kw('ICC Profile'), Buffer.from([0]), Buffer.from('not deflate data')]))]));
+  refused(png([chunk('iCCP', Buffer.concat([kw('ICC Profile'), Buffer.from([1]), zlib.deflateSync(prof(Buffer.from('a clean profile', 'latin1')))]))]));   // method 1 does not exist
+  refused(png([], iccp(prof(Buffer.from('a clean profile', 'latin1')))));            // after IEND: not read, so not known clean
+});
+
+test('#10784 review 6: another PNG inside a chunk is refused (CONTROL: the same chunk without it is taken)', () => {
+  const inner = png([zTXt('Comment', 'token ' + GH)]);
+  refused(png([chunk('prVt', inner)]));
+  taken(png([chunk('prVt', Buffer.from('a private note from the drawing tool'))]));
+});
