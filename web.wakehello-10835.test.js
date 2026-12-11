@@ -62,3 +62,11 @@ test('kosmos#10835: a reply that quotes the wake hello names Kosmos, not the per
   assert.equal(who(wake({ text: 'hi' }), 'Casey'), 'You');
   assert.equal(who(wake({ from: 'casey' }), 'Casey'), 'agent:casey');
 });
+
+test('kosmos#10835: dmRow and dmReplyWho recognise the wake by the very same line', () => {
+  const lines = SCRIPT.split('\n').filter((l) => l.includes('// kosmos#10835 wake shape'));
+  assert.equal(lines.length, 2, 'one copy in dmRow, one in dmReplyWho');
+  assert.equal(lines[0].trim(), lines[1].trim(), 'the two copies of the wake shape have drifted apart');
+  assert.match(page.lift(SCRIPT, 'dmRow'), /kosmos#10835 wake shape/);
+  assert.match(page.lift(SCRIPT, 'dmReplyWho'), /kosmos#10835 wake shape/);
+});
