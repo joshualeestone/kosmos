@@ -21,8 +21,9 @@
 # those products (test-without-building) instead of building; products from another Xcode, or none, are built here as
 # before, said in one line, so a runner with another Xcode is slower, never red for it.
 #
-# --uikit (kosmos#8221): the same run on the UIKit chat list (TEST_RUNNER_KOSMOS_UIKITLIST=1), the list every
-# phone draws for an agent's chat since kosmos#9857 (build 84). Only classes that switch lists; the full list and each slice's reason
+# --uikit (kosmos#8221): the classes written to switch lists, run on the UIKit chat list, the list every phone draws
+# for an agent's chat since kosmos#9857 (build 84). Since kosmos#9864 the plain run draws that list too
+# (TEST_RUNNER_KOSMOS_UIKITLIST=1 on both; UI_SAMPLE_UIKITLIST=0 by hand for the old one). Only classes that switch lists; the full list and each slice's reason
 # are at "classes=" below (KeyboardSlideUITests runs less its three rebuild checks: the UIKit list never rebuilds).
 # ChatOpensAtNewest and NewMessages stay by hand on a Mac, for the reason ChatOpensAtNewest does below; ChatSearch and
 # ChatDrag, also 260-message classes, run on this arm since slice 10 (the UIKit list draws that chat without the blank).
@@ -42,7 +43,10 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
-uikit=0   # kosmos#9864: both arms now run the new (UIKit) list (TEST_RUNNER_KOSMOS_UIKITLIST=1); --uikit picks only its class list
+uikit=0
+# kosmos#9864: both arms draw an agent's chat with the new (UIKit) list, as every phone does since kosmos#9857; --uikit picks
+# only its class list. UI_SAMPLE_UIKITLIST=0 runs the old (lazy) list by hand, while it still exists.
+uikitlist="${UI_SAMPLE_UIKITLIST:-1}"
 shard=""
 build_only=""
 products=""
@@ -431,10 +435,10 @@ follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
 run_xcodebuild() {
   if [ -n "$run_file" ]; then
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST=1 xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   else
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST=1 xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   fi
 }
