@@ -94,8 +94,8 @@ function chk(ok, label, extra) {
             PJ_HELD_SAY = pjHeldSayFrom(pid, d, line);
             return line;
           }, p.id);
-          chk(/Ada <b> has not got it yet/.test(said), tag + 'CONTROL: the post\'s answer said it had not got it yet', said);
-          kept = {};
+          chk(/Ada <b> has not got it yet/.test(said), tag + 'setup: the line starts as the post\'s answer wrote it', said);
+          kept = { given: ['ada'] };   // told: the /room route lists it as given (kosmos#10827)
           const t0 = Date.now();
           const now = await page.waitForFunction(() => document.getElementById('pj-room-say').textContent === 'Ada <b> has it now.', null, { timeout: 8000 })
             .then(() => true, () => false);

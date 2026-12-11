@@ -13,7 +13,9 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 ## Design
 - `pjPostSend` remembers `{ project, id, held, said }` (`pjHeldSayFrom`) when any outcome is `held` and the delivery carries the post id.
 - `loadRoom` (polled every 5 s while the room is open) calls `pjHeldSayCheck(body.rows)` right after a successful read, in both the search and the window branch, before the early returns that paint nothing.
-- `pjHeldSayNext` (pure) reads the post row's `waiting`/`missed` lists, which the /room route derives from what personhold keeps now (kosmos#10782). Agents that left `waiting` and are not `missed` are reported "has it now"; the rest keep the held clause from `pjReceiptSentence`.
+- The /room route adds a `given` list to the person's post rows beside `waiting` and `missed` (`personhold.roomStates`, one file read per agent). A post taken off the record altogether (drop, forgetProject, unreadable file) is in none of the three, so "given" is a fact, never inferred from a name leaving `waiting`.
+- `pjHeldSayNext` (pure) reads those lists: `given` says "<agent> has it now."; `missed` says "This did not reach <agent> within a day." (the post's own wording); off the record says nothing about that agent and drops its clause (the line is cleared quietly when nothing true is left); agents still `waiting` keep the held clause from `pjReceiptSentence`.
+- `pjHeldSayCheck` is wrapped so a throw ends the tracking instead of failing the room read.
 - `pjRoomAnnounce` records the last text it was given (`PJ_ROOM_SAY_LAST`); the check runs only while the line is still the one this receipt wrote.
 
 ## Rejected
@@ -24,4 +26,6 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 - The iPhone shows the server's `ambiguousNote` under its own box and has the same staleness; iOS code needs Liu Kang's go-ahead, so it is reported, not changed here.
 
 ## Tests
-- `web.post-receipt.test.js`: pure transitions (delivered, partly delivered, missed, not in read, nothing held) and a wiring test that drives `loadRoom` with a stub room read. Negative control: removing the hook in the window branch turns the wiring test red.
+- `web.post-receipt.test.js`: pure transitions (given, partly given, missed, off the record, not in read, nothing held), wiring tests that drive `loadRoom` through both the window and the search read, and a throw test. Negative controls: removing either hook turns its wiring test red.
+- `server.personhold-10782.test.js`: `given` is absent before telling, present after the turn-end telling and after a room read, and absent with the other two lists after a drop. Negative control: not pushing `given` turns it red.
+- `docs/browser-checks/render-kept-post-10782.js`: in Chromium and WebKit, the status line says Ada has it now within one natural room read of the route listing her as given.

@@ -28794,17 +28794,21 @@ const server = http.createServer(async (req, res) => {
          answer, and the ones it never reached. Read from what is kept now, not from the
          post's stored outcome, which stays `held` after it is told. Each agent's file is read once per request. */
       const heldByAgent = new Map();
+      /* kosmos#10827: and the ones it has been given since, so the page's status line can say "has it now" from a fact
+         rather than from a name leaving `waiting` (a post taken off the record leaves it too, without being given). */
       const personHeldOf = (m) => {
         const waiting = [];
         const missed = [];
+        const given = [];
         for (const n of Object.keys(m.outcomes || {})) {
           if (m.outcomes[n] !== roomhold.HELD) continue;
-          if (!heldByAgent.has(n)) heldByAgent.set(n, personhold.statesIn(n, id));
+          if (!heldByAgent.has(n)) heldByAgent.set(n, personhold.roomStates(n, id));
           const s = heldByAgent.get(n).get(m.id);
           if (s === 'waiting') waiting.push(n);
           if (s === 'lost') missed.push(n);
+          if (s === 'given') given.push(n);
         }
-        return { ...(waiting.length ? { waiting } : {}), ...(missed.length ? { missed } : {}) };
+        return { ...(waiting.length ? { waiting } : {}), ...(missed.length ? { missed } : {}), ...(given.length ? { given } : {}) };
       };
       const rows = kept
         .map((m) => (m.kind === 'refused'
