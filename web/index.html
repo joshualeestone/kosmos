@@ -56978,9 +56978,12 @@ async function keepYouPic() {
   const v = YOU_PIC_V;
   if (!YOU_PIC) { YOU_PIC_BLOB = null; return false; }   // removed: nothing to keep (the copy itself is not let go, below)
   if (v === '0' || (YOU_PIC_BLOB && YOU_PIC_BLOB.v === v)) return false;
+  /* Review 4: a stalled download gives up, so it cannot hold anything up; the rows already draw from the route.
+     Review 5: AbortSignal.timeout is missing before Safari 16, which is WebKit, the engine this is for. */
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const limit = ac ? setTimeout(() => ac.abort(), 15000) : null;
   try {
-    /* Review 4: a stalled download gives up, so it cannot hold anything up; the rows already draw from the route. */
-    const r = await fetch('/api/you/avatar?v=' + encodeURIComponent(v), { signal: AbortSignal.timeout(15000) });
+    const r = await fetch('/api/you/avatar?v=' + encodeURIComponent(v), ac ? { signal: ac.signal } : {});
     if (!r.ok || r.status !== 200 || r.headers.get('x-picture-version') !== v) return false;   // another version: the route draws
     const blob = await r.blob();
     if (YOU_PIC_V !== v || !YOU_PIC) return false;   // the picture changed or went meanwhile
@@ -56989,7 +56992,7 @@ async function keepYouPic() {
        picture changes rarely, so keeping a few old copies costs little, as the agents' bundle copies are kept. */
     YOU_PIC_BLOB = { v, url: URL.createObjectURL(blob) };
     return true;
-  } catch { return false; }
+  } catch { return false; } finally { if (limit) clearTimeout(limit); }
 }
 /* #520, piece three: the person's row in the agents rail reads the same
    two facts as the header and Settings (YOU_NAME, YOU_PIC) and is painted
@@ -57096,8 +57099,12 @@ function paintYou() {
 }
 async function refreshYou(onlyIfChanged) {
   let had = null;   // read only after the first await: the page calls this before YOU_PIC's let has run
+  /* Review 5: the newest check wins; an older check's answer (sent before a save or remove) is dropped. Counted on the
+     function itself, a hoisted declaration, because a `let` here would not have run yet at the page's first call. */
+  const check = refreshYou.checks = (refreshYou.checks || 0) + 1;
   try {
     const r = await fetch('/api/you/avatar', { method: 'HEAD', cache: 'no-store' });
+    if (check !== refreshYou.checks) return;   // a newer check is under way, and its answer is the one that counts
     had = YOU_PIC + '/' + YOU_PIC_V;
     YOU_PIC = r.status === 200;   // 204 means no picture yet (#617); ok would be true for both
     YOU_PIC_V = (YOU_PIC && r.headers.get('x-picture-version')) || '0';
@@ -57105,7 +57112,7 @@ async function refreshYou(onlyIfChanged) {
   const changed = !(had === null || had === YOU_PIC + '/' + YOU_PIC_V);   // a failed ask changes nothing
   /* Review 4: paint at once (from the route while no copy is in hand), never behind the download. */
   if (!onlyIfChanged || changed) paintYou();
-  if (await keepYouPic()) paintYou();   // kosmos#10842: then once more from the kept copy every row draws from
+  if (had !== null && await keepYouPic()) paintYou();   // review 5: no download while the board does not answer   // kosmos#10842: then once more from the kept copy every row draws from
 }
 /* kosmos#10842: a picture changed in another window or on another computer shows here within a minute, and at once
    when this window comes back to the front. Nothing is redrawn when it did not change. */

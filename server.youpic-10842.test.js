@@ -109,7 +109,7 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
 /* kosmos#10842, measured in WebKit: a picture answered through the service worker is downloaded again for every new
    <img>, so rows draw the person's picture from ONE kept blob: copy per version. This runs the page's own functions
    (lifted from web/index.html) against a stub fetch. */
-function youPicPage(answers) {
+function youPicPage(answers, opts = {}) {
   const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   const from = html.indexOf('let YOU_PIC = false;');
   const to = html.indexOf('\n}\n', html.indexOf('async function keepYouPic(')) + 3;
@@ -123,7 +123,9 @@ function youPicPage(answers) {
   const ctx = {
     fetch: async (u, o) => { calls.push(((o && o.method) || 'GET') + ' ' + u); return answers((o && o.method) || 'GET', u); },
     URL: { createObjectURL: () => { const u = 'blob:pic-' + made.length; made.push(u); return u; }, revokeObjectURL: (u) => revoked.push(u) },
-    AbortSignal: { timeout: () => undefined },
+    ...(opts.noAbort ? {} : { AbortController: class { constructor() { this.signal = {}; } abort() {} } }),
+    setTimeout: () => 1,
+    clearTimeout: () => {},
     paintYou: () => { paints += 1; },
   };
   vm.createContext(ctx);
@@ -182,6 +184,32 @@ test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches
   const two = youPicPage(picAnswer(() => v));
   await Promise.all([two.ctx.refreshYou(), two.ctx.refreshYou()]);
   assert.equal(two.made.length, 1, 'two overlapping checks kept two copies of one version');
+  // Review 5: a browser with no AbortController (an old WebKit) still keeps the copy.
+  const old = youPicPage(picAnswer(() => v), { noAbort: true });
+  await old.ctx.refreshYou();
+  assert.equal(old.ctx.youPicUrl(), 'blob:pic-0', 'a browser without AbortController never keeps the copy');
+});
+
+test('kosmos#10842 review 5: a check answered after a newer one (sent before a remove) does not bring the picture back', async () => {
+  const held = [];
+  const answers = (method, u) => {
+    if (method === 'HEAD') return new Promise((ok) => held.push(ok));
+    return { status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' }, blob: async () => ({}) };
+  };
+  const p = youPicPage(answers);
+  const older = p.ctx.refreshYou(true);   // the 60 s check, sent before the remove
+  const newer = p.ctx.refreshYou();       // the remove's own check
+  held[1]({ status: 204, ok: true, headers: { get: () => null } });   // removed: answered first
+  await newer;
+  held[0]({ status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' } });   // the old answer arrives late
+  await older;
+  assert.equal(vm.runInContext('YOU_PIC', p.ctx), false, 'a late answer from before the remove brought the picture back');
+  // CONTROL: the same late answer on its own is taken.
+  const q = youPicPage(answers);
+  const alone = q.ctx.refreshYou(true);
+  held[2]({ status: 200, ok: true, headers: { get: () => 'aaaaaaaaaaaaaaaaaaaa' } });
+  await alone;
+  assert.equal(vm.runInContext('YOU_PIC', q.ctx), true);
 });
 
 test('kosmos#10842 review 1: two pictures of the same size saved at once are two versions; an empty or unreadable picture is no picture on HEAD as on GET', async () => {
