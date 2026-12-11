@@ -394,7 +394,7 @@ function pngTexts(bytes) {
     const t = r.buffer;
     total += t.length;
     if (total > cap) return false;
-    if (t.length) { into.push(t.toString('latin1')); rawProfile(keyword, t.toString('latin1')); }
+    if (t.length) { const str = t.toString('latin1'); into.push(str); rawProfile(keyword, str); }
     return true;
   };
   let at = 8;
@@ -435,6 +435,9 @@ function pngTexts(bytes) {
   // type is among them.
   const rest = bytes.subarray(at);
   if (['zTXt', 'iTXt', 'iCCP'].some((t) => rest.includes(t, 0, 'latin1'))) return false;
+  // a PNG inside what was inflated or decoded is refused as one inside a chunk is (review 9)
+  const sig = PNG_SIG.toString('latin1');
+  if (out.some((x) => x.includes(sig)) || profile.some((x) => x.includes(sig))) return false;
   return { text: out.join('\n'), profile: profile.join('\n') };
 }
 
@@ -455,6 +458,7 @@ function binaryClean(bytes) {
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
   // the bytes with every non-printable byte deleted. Not for media: deleting them stitches image noise together.
   if (!media) views.push(latin.replace(/[^\x20-\x7e\t\n]/g, ''));
+  if (pngText && pngText.profile && pngText.profile.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // as for the text (review 9)
   if (pngText && pngText.profile) views.push(runsOf(dropXmp(pngText.profile)), runsOf(dropXmp(pngText.profile).replace(/\0/g, '')));
   if (pngText && pngText.text) {
     // kosmos#10784: the PNG's deflated text, as it is and with every non-printable byte deleted (review 1: a UTF-16
