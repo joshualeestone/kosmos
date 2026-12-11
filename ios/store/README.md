@@ -10,8 +10,7 @@ build 89, which App Review approved; `listing.md`'s review notes are the ones it
 
 ## 🛑 For Josh: decide or sign before the first submission
 
-Written before the 1.0 submission, which App Review approved (build 89). Item 1 is settled; the others are
-kept as they were written and were not re-checked against 1.0.
+Written before the 1.0 submission, which App Review approved (build 89).
 
 These are listed roughly in the order they would stop a submission.
 
