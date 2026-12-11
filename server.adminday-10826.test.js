@@ -180,3 +180,13 @@ test('#10826 items 4 and 5: nothing is sent with no list, off a company, or with
   assert.equal('providers' in (await call('GET', '/api/policy', SCREEN)).json, false, 'not in a company, yet providers sent');
   assert.equal('allowedProviderNames' in (await call('GET', '/api/org', SCREEN)).json, false);
 });
+
+test('#10826 item 6: the board asks for its company\'s policy at least once an hour (the console promises "usually within about an hour")', () => {
+  // kosmos-relay coordinator/src/console.html, the policy editor, tells an admin a saved policy reaches each computer
+  // "usually within about an hour". That holds only while this refresh stays at an hour or less.
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const m = src.match(/^const ORG_REFRESH_MS = ([0-9* ]+);$/m);
+  assert.ok(m, 'ORG_REFRESH_MS is gone or no longer a plain product of numbers');
+  const ms = m[1].split('*').map((x) => Number(x.trim())).reduce((a, b) => a * b, 1);
+  assert.ok(ms > 0 && ms <= 60 * 60 * 1000, 'the board now refreshes less than hourly; the console\'s "within about an hour" is false');
+});
