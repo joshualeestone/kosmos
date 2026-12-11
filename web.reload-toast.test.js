@@ -365,7 +365,7 @@ function safeToRestart({ sending = {}, drafts = {}, typed = [], attached = null,
   win.kosmosWhatsNewPending = false;
   new Function('window', 'document', 'TALK_SENDING', 'PJ_SENDING', 'PJ_REPLY_SENDING', 'TERM_SENDING',
     'TALK_DRAFTS', 'TERM_DRAFTS', 'PJ_DRAFTS', 'PJ_ROOM_DRAFTS', 'tipModalOpen', 'UPDATE_TYPED', 'ATTACH_PENDING',
-    src + '\nconst RESTART_QUIET_MS = 30000; const RESTART_WN_HOLD_MS = 65 * 60 * 1000;\n' + page.liftAll(SCRIPT, ['restartHold']) + '\n' + pub[0])(
+    src + '\nconst RESTART_QUIET_MS = 30000; const RESTART_WN_HOLD_MS = 65 * 60 * 1000;\n' + page.liftAll(SCRIPT, ['restartHold']) + '\nfunction updateShowsOver() { return false; } function updateShowsOnce() { return false; }\n' + pub[0])(
     win, { hidden: false, getElementById: () => null }, !!sending.talk, false, null, false,
     drafts.talk || {}, {}, {}, drafts.room || {}, () => modal, typedSet, attached || { room: {}, agent: {} });
   return win.kosmosSafeToRestart();
@@ -409,10 +409,11 @@ test('#4347: a check that throws tells the Mac window it cannot tell, never "wou
   const line = SCRIPT.match(/^if \(typeof window !== 'undefined'\) window\.kosmosSafeToRestart = \(\) => \{\n[\s\S]*?\n\};$/m);
   assert.ok(line, 'kosmosSafeToRestart is gone');
   const win = {};
-  new Function('window', 'updateNothingToLose', 'restartHold', line[0])(win, () => { throw new Error('boom'); }, () => false);
+  // kosmos#10856: the page-shows holds answer "nothing on screen" here, so the throw is updateNothingToLose's own.
+  new Function('window', 'updateNothingToLose', 'restartHold', 'updateShowsOver', 'updateShowsOnce', line[0])(win, () => { throw new Error('boom'); }, () => false, () => false, () => false);
   assert.equal(win.kosmosSafeToRestart(), 'unknown');
   const ok = {};
-  new Function('window', 'updateNothingToLose', 'restartHold', line[0])(ok, () => true, () => false);
+  new Function('window', 'updateNothingToLose', 'restartHold', 'updateShowsOver', 'updateShowsOnce', line[0])(ok, () => true, () => false, () => false, () => false);
   assert.equal(ok.kosmosSafeToRestart(), true, 'CONTROL: a working check still answers');
 });
 

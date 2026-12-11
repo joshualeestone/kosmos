@@ -17,7 +17,7 @@ const nodePath = require('node:path');
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const page = require('./test-support/page');
 const SCRIPT = page.scriptOf(PAGE);
-const SRC = page.liftAll(SCRIPT, ['threadAtBottom', 'updateNothingToLose', 'updateQuietInFront', 'updateSafeReload']);
+const SRC = page.liftAll(SCRIPT, ['threadAtBottom', 'updateNothingToLose', 'updateShowsOver', 'updateShowsOnce', 'updateQuietInFront', 'updateSafeReload']);
 
 const QUIET_MS = Number(/const UPDATE_QUIET_MS = (\d+) \* 60 \* 1000;/.exec(SCRIPT)[1]) * 60 * 1000;
 assert.equal(QUIET_MS, 120000, 'the quiet time is 2 minutes');

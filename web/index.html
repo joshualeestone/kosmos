@@ -27383,28 +27383,38 @@ function updateNothingToLose() {
    the view back, not the place in it). Otherwise the "Reload to finish updating" line stays. A missing helper never
    allows it. */
 const UPDATE_QUIET_MS = 2 * 60 * 1000;
-function updateQuietInFront() {
-  if (typeof restartHold !== 'function' || restartHold()) return false;
-  if (Date.now() - ((typeof window !== 'undefined' && window.kosmosLastActivity) || 0) < UPDATE_QUIET_MS) return false;
-  if (typeof tipMenuOpen !== 'function' || tipMenuOpen()) return false;
-  if (typeof tipModalOpen !== 'function' || tipModalOpen()) return false;
+/* kosmos#10856: the holds that look at what the page shows, split out so the Mac window's own restart after an update
+   (kosmosSafeToRestart, restartHoldWhy) uses them too. updateShowsOnce: something a restart would take away or cut
+   off (Settings, a sign-in code, an Undo, an action running, a focused box, a thread scrolled up); updateShowsOver: a
+   menu, cover, dialog or window open over the page. Each answers true when it holds. */
+function updateShowsOver() {
+  if (typeof tipMenuOpen !== 'function' || tipMenuOpen()) return true;
+  if (typeof tipModalOpen !== 'function' || tipModalOpen()) return true;
+  if (!document.querySelectorAll) return true;
+  return [...document.querySelectorAll('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')]
+    .some((m) => !!m.getClientRects && m.getClientRects().length > 0);
+}
+function updateShowsOnce() {
   const running = [typeof RLINE !== 'undefined' && RLINE, typeof PLUS_ADMINKEY !== 'undefined' && PLUS_ADMINKEY,
     typeof PLUS_ORG !== 'undefined' && PLUS_ORG, typeof PB !== 'undefined' && PB, typeof PBP !== 'undefined' && PBP,
     typeof PBF !== 'undefined' && PBF, typeof TSK !== 'undefined' && TSK, typeof WORK_ORG !== 'undefined' && WORK_ORG];
-  if (running.some((o) => !!o && !!o.busy)) return false;
-  if (!document.querySelectorAll) return false;
+  if (running.some((o) => !!o && !!o.busy)) return true;
+  if (!document.querySelectorAll) return true;
   const shown = (sel) => [...document.querySelectorAll(sel)].some((m) => !!m.getClientRects && m.getClientRects().length > 0);
-  if (shown('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')) return false;
-  if (shown('#panel-settings') || shown('.devcode') || shown('button[aria-label^="Undo"]')) return false;
+  if (shown('#panel-settings') || shown('.devcode') || shown('button[aria-label^="Undo"]')) return true;
   const a = document.activeElement;
   if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName || '')
-    || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|range|color|file)$/i.test(a.type || '')))) return false;
+    || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|range|color|file)$/i.test(a.type || '')))) return true;
   /* Review 2: by the scrolling classes (each overflow-y: auto), not by ids: an agent's chat, a project room and its
      agent threads, and the guide panel (a dialog, so held above already; kept as a backstop). Review 3: "at the newest
      message" is threadAtBottom's one definition; a hidden one (clientHeight 0) holds nothing. */
-  if ([...document.querySelectorAll('.thread, .dmthread, .asp-th')]
-    .some((el) => el.clientHeight > 0 && !threadAtBottom(el))) return false;
-  return true;
+  return [...document.querySelectorAll('.thread, .dmthread, .asp-th')]
+    .some((el) => el.clientHeight > 0 && !threadAtBottom(el));
+}
+function updateQuietInFront() {
+  if (typeof restartHold !== 'function' || restartHold()) return false;
+  if (Date.now() - ((typeof window !== 'undefined' && window.kosmosLastActivity) || 0) < UPDATE_QUIET_MS) return false;
+  return !updateShowsOver() && !updateShowsOnce();
 }
 function updateSafeReload(servedVersion) {
   try {
@@ -27442,7 +27452,8 @@ function restartHold() {
   return Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS;
 }
 if (typeof window !== 'undefined') window.kosmosSafeToRestart = () => {
-  try { return restartHold() ? 'hold' : updateNothingToLose(); } catch { return 'unknown'; }
+  /* kosmos#10856: and 'hold' while the page shows something a restart would take away, or anything open over it. */
+  try { return restartHold() || updateShowsOver() || updateShowsOnce() ? 'hold' : updateNothingToLose(); } catch { return 'unknown'; }
 };
 /* kosmos#9901: why the page holds, for the Mac window's relaunch question ('whatsnew' or 'other').
    Tested in native-app.whatsnew-hold-9901.test.js. */
@@ -27452,6 +27463,9 @@ function restartHoldWhy() {
   if (window.kosmosWhatsNewPending === true && Date.now() - (window.kosmosWhatsNewSince || 0) < RESTART_WN_HOLD_MS) return 'other';
   if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
   if (!document.getElementById('whatsnew')) return 'other';
+  /* kosmos#10856: What's New is the only thing open (it is itself a dialog, so updateShowsOver is not asked here), and
+     nothing under it would be taken away. */
+  if (updateShowsOnce()) return 'other';
   return updateNothingToLose() === true ? 'whatsnew' : 'other';
 }
 if (typeof window !== 'undefined') window.kosmosRestartHoldWhy = () => {
