@@ -3811,6 +3811,8 @@ function trustCodexFolder(dir, home, agentDefaultAccount) {
   let seen = '';
   try { seen = fs.readFileSync(cfg, 'utf8'); } catch { /* first entry ever */ }
   if (seen.includes(key)) return false;   // already there: nothing written (kosmos#10032 review 4 reads this)
+  // kosmos#10803 slice 2: a test board never writes this computer's own Codex config (engine/testboardhome.js).
+  if (require('./testboardhome').reachesRealHome(cfg)) throw new Error(require('./testboardhome').refusal('this computer\'s own Codex settings'));
   fs.mkdirSync(codexHome, { recursive: true });
   const locked = require('./filelock').withFileLock(cfg, () => appendCodexTrust(cfg, key), {
     busy: 'another Kosmos change to the codex config did not finish in time, so the folder trust was not written',
@@ -6836,6 +6838,19 @@ function createAgentInner(opts) {
       };
     }
     configDir = acct.isDefault ? null : acct.dir;
+  }
+
+  /* kosmos#10803 slice 2: a test board (its own data folder) writes no Claude, Codex or agy config into this computer's
+     own home (engine/testboardhome.js), and an agent of those cannot start without its folder trust there. So such an
+     agent on the computer's own account (or an added account kept in the real home) is refused here, before anything
+     is written, with the way a tester runs one instead. The writers refuse too, as a backstop. */
+  if (!DRY_RUN && (runner === 'claude' || runner === 'codex' || runner === 'antigravity')) {
+    const files = runner === 'claude' ? require('./trust').claudeTargets(configDir)
+      : runner === 'codex' ? [path.join(configDir || defaultAgentCodexHome(), 'config.toml')]
+        : [require('./agytrust').settingsPath()];
+    if (files.some((f) => require('./testboardhome').reachesRealHome(f))) {
+      return { outcome: OUTCOME.REFUSED, because: `no agent is made: ${require('./testboardhome').refusal('the settings ' + shown + ' would use')}`, field: 'account', steps };
+    }
   }
 
   const removedList = require('./remove');

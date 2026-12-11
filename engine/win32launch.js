@@ -471,6 +471,15 @@ function spawner() { return spawnFn || spawn; }
    the agent is trusted either way, and a missing record leaves the line, the inert direction it was before. */
 function recordShortTrust(s, trusted) {
   try { if (s && s.name) trust.recordAlsoWrite(s.name, trusted); } catch { /* a courtesy to a future removal */ }
+  /* kosmos#10803 slice 2: on Windows the MAIN folder-trust line is written here, at launch, not by create, so nothing
+     recorded it and removing the agent left it in ~/.claude.json for good (4 such lines on the Windows PC, 12-11). A
+     line this launch newly wrote is recorded under the agent's name, the record remove.js reads to take it back. A
+     record already there (create's, or an earlier launch's) is kept: it names the first write, which is the one ours. */
+  try {
+    if (s && s.name && trusted && trusted.ok === true && trusted.already === false && trusted.key && !trust.recordedWrite(s.name)) {
+      trust.recordWrite(s.name, { key: trusted.key, displaced: trusted.displaced, madeEntry: trusted.madeEntry, also: trusted.also });
+    }
+  } catch { /* a courtesy to a future removal, never a gate */ }
 }
 
 function launch(spec) {
@@ -705,6 +714,7 @@ function launchStreaming(spec) {
 }
 
 module.exports = {
+  _recordShortTrustForTests: recordShortTrust,   // kosmos#10803 slice 2
   launch, launchStreaming, messageLine, streamArgvFor,
   /* binFor is exported for the codex supervisor (#3380), which spawns `codex exec`
      per turn and needs the same path-hint-with-bare-name-fallback the streaming

@@ -33,7 +33,8 @@ function setup(t) {
   fs.writeFileSync(node, '');
   return { home, script, node, settings: path.join(home, '.claude', 'settings.json') };
 }
-const wire = (s, extra) => accounts.wireDefaultHooks(Object.assign({ platform: 'win32', bundleRoot: s.home, script: s.script, node: s.node }, extra));
+/* temp: '' turns the temp-folder exemption off, so the temp folder these tests use can stand for the real home. */
+const wire = (s, extra) => accounts.wireDefaultHooks(Object.assign({ platform: 'win32', bundleRoot: s.home, script: s.script, node: s.node, temp: '' }, extra));
 
 test('a board with its own data folder leaves the REAL home\'s settings file alone, and says why', (t) => {
   const s = setup(t);
@@ -44,6 +45,7 @@ test('a board with its own data folder leaves the REAL home\'s settings file alo
   assert.equal(r.skipped, true, JSON.stringify(r));
   assert.equal(r.wired, false);
   assert.match(r.because, /its own data folder/);
+  assert.match(r.because, /add a Claude account in that board's Settings/);
   assert.equal(fs.readFileSync(s.settings, 'utf8'), before, 'the person\'s settings file was written');
 });
 
@@ -54,13 +56,12 @@ test('CONTROL: the same board with no data folder of its own wires the file (the
   assert.ok(fs.readFileSync(s.settings, 'utf8').includes('kosmos-report-hook'), 'no hook written');
 });
 
-test('a test board with its own home wires its OWN settings file (outside the real home)', (t) => {
+test('a test board with its own home wires its OWN settings file, even inside the real home folder', (t) => {
   const s = setup(t);
-  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-10803real-'));
-  const r = wire(s, { env: { AGENT_WORKFORCE_DATA: path.join(s.home, 'testdata') }, realHome: real });
+  // Its own home sits inside the real home, as a test folder under the person's own folder would.
+  const r = wire(s, { env: { AGENT_WORKFORCE_DATA: path.join(s.home, 'testdata'), AGENT_WORKFORCE_HOME: s.home }, realHome: path.dirname(s.home) });
   assert.equal(r.wired, true, JSON.stringify(r));
   assert.ok(fs.readFileSync(s.settings, 'utf8').includes('kosmos-report-hook'));
-  assert.ok(!fs.existsSync(path.join(real, '.claude', 'settings.json')), 'the real home was written');
 });
 
 test('a named world\'s data folder alone does not make the product a test board (preWorldEnv)', (t) => {
@@ -78,9 +79,11 @@ test('a named world\'s data folder alone does not make the product a test board 
 test('the launch-time call is gated the same way (win32launch reads wireDefaultHooks): the real process env counts', (t) => {
   const s = setup(t);
   process.env.AGENT_WORKFORCE_DATA = path.join(s.home, 'testdata');
+  // The board's own home is elsewhere, so the file named below is not its own (the env is process.env, as a launch reads it).
+  process.env.AGENT_WORKFORCE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-10803own-'));
   fs.mkdirSync(path.dirname(s.settings), { recursive: true });
   fs.writeFileSync(s.settings, '{}\n');
-  const r = wire(s, { realHome: s.home });   // no env injected: process.env, as a supervisor's launch reads it
+  const r = wire(s, { realHome: s.home, settings: s.settings });
   assert.equal(r.skipped, true, JSON.stringify(r));
   assert.equal(fs.readFileSync(s.settings, 'utf8'), '{}\n');
 });
