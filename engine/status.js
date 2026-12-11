@@ -2724,47 +2724,63 @@ function geminiQuotaReading(paneText, afterStop) {
 const GEMINI_HINT = /^\/[a-z]+(?:\s+[a-z]+)?\s+(?:to|for)\s/;
 /* kosmos#10792: the question a Gemini agent puts to the person itself (its ask_user tool), which it may do with every tool
    auto-approved. Captured on the real gemini-cli 0.61.0, 2026-12-11 (test-support/gemini-screens); 0.73.0 records the same
-   forms. The box stands where the prompt would be, so it is only read as the LAST thing on the screen; a copy in a reply
-   has the prompt below it. Its footer is the mark, joined over the rows a narrow window wraps it onto.
+   forms. Gemini draws the box only while the question is open, where its prompt would be. So it is the question unless the
+   prompt or newer words of the agent stand below it (then it is a copy in a reply); a notice may (an update, a warning).
+   `reportedOpen`: Gemini's own report says a question is open. Then the prompt below it is no objection: somebody can have
+   turned off the setting that hides it. Its footer is the mark, joined over the rows a narrow window wraps it onto.
    Returns { evidence, from, answers }, or null. `evidence`: the question. `from`: the row its box starts on.
    `answers`: the highest number the person may send as an answer, 0 when a number is not one answer: several choices
-   at once, several questions in one form, a free answer, or the top of the box out of sight. Gemini's last row is always
-   its "Enter a custom value", which opens a text field, so it is not counted. */
+   at once, several questions in one form, more questions waiting behind it ("1 of 2": one number answered both), the free
+   answer being written, or the top of the box out of sight. Gemini's last row is always its "Enter a custom value", which
+   opens a text field, so it is not counted. */
 const GEMINI_ASK_FOOTER = /\bEnter to (?:select|submit)\b[^]{0,80}\bEsc to cancel$/;
-function geminiAskReading(paneText) {
+const GEMINI_ASK_TITLE = /^Answer Questions(?:\s+(\d+) of (\d+))?$/;
+function geminiAskReading(paneText, reportedOpen) {
   const lines = String(paneText || '').split('\n');
-  let end = lines.length - 1;
-  while (end >= 0 && !lines[end].trim()) end -= 1;
-  if (end < 0 || !/^\s*╰─+╯\s*$/.test(lines[end])) return null;
-  let top = end - 1;
-  while (top >= 0 && /^\s*│.*│\s*$/.test(lines[top])) top -= 1;
+  let end = lines.length;
+  let top = -1;
+  let inside = null;
+  while (inside === null) {
+    end -= 1;
+    while (end >= 0 && !/^\s*╰─+╯\s*$/.test(lines[end])) end -= 1;
+    if (end < 0) return null;
+    top = end - 1;
+    while (top >= 0 && /^\s*│.*│\s*$/.test(lines[top])) top -= 1;
+    const rows = lines.slice(top + 1, end).map(geminiRow);
+    if (GEMINI_ASK_FOOTER.test(rows.filter((r) => r).slice(-3).join(' '))) inside = rows;
+  }
+  if (reportedOpen !== true && lines.slice(end + 1).some((r) => GEMINI_COMPOSER.test(r) || /^\s*[▄▀]{10,}\s*$/.test(r) || /^\s*✦/.test(r))) return null;
   const whole = top >= 0 && /^\s*╭─+╮\s*$/.test(lines[top]);
-  const inside = lines.slice(top + 1, end).map(geminiRow);
-  if (!GEMINI_ASK_FOOTER.test(inside.filter((r) => r).slice(-3).join(' '))) return null;
   const isOption = (r) => /^(?:●\s*)?\d+\.\s/.test(r);
-  const firstOption = inside.findIndex(isOption);
+  // The options are the last run from 1: a question may itself begin "1. ...".
+  let firstOption = -1;
+  inside.forEach((r, i) => { if (/^(?:●\s*)?1\.\s/.test(r)) firstOption = i; });
+  if (firstOption < 0) firstOption = inside.findIndex(isOption);
   const footer = inside.findIndex((r) => /^Enter to (?:select|submit)\b/.test(r));
-  const several = inside.some((r) => /^←.*→$/.test(r)) || inside.some((r) => /^(?:●\s*)?\d+\.\s+\[[ xX✓]\]/.test(r));
+  const title = inside.map((r) => GEMINI_ASK_TITLE.exec(r)).find((m) => m);
+  const several = inside.some((r) => /^←.*→$/.test(r)) || inside.some((r) => /^(?:●\s*)?\d+\.\s+\[[ xX✓]\]/.test(r))
+    || !!(title && title[1] && title[1] !== title[2]);
   const prose = inside.slice(0, firstOption >= 0 ? firstOption : Math.max(0, footer))
-    .filter((r) => r && r !== 'Answer Questions' && !/^[▲▼←>]/.test(r) && r !== '(Select all that apply)');
+    .filter((r) => r && !GEMINI_ASK_TITLE.test(r) && !/^[▲▼←>]/.test(r) && r !== '(Select all that apply)');
   const last = inside.filter(isOption).map((r) => Number(/(\d+)\./.exec(r)[1])).pop() || 0;
   const cut = inside.some((r) => r === '▼');   // more rows below: the last one in view is not the last one there is
+  const writing = /^Enter to submit\b/.test(inside[footer] || '');   // the keys go into the free answer
   return {
     evidence: (whole && prose.join(' ').replace(/\s+/g, ' ').trim().slice(0, 300)) || 'a question on its screen',
     from: whole ? top : 0,
-    answers: !whole || several || cut ? 0 : Math.max(0, last - 1),
+    answers: !whole || several || cut || writing ? 0 : Math.max(0, last - 1),
   };
 }
 /* kosmos#10792: has the question behind Gemini's own report been closed? Its report does not say: Escape fires no hook
    (measured on 0.61.0), and an answer is followed by nothing until the turn ends. Its screen does: Gemini takes its prompt
-   away while anything waits for the person (its collapseDrawerDuringApproval, on unless somebody turned it off), so the
-   prompt standing there again with no question above it means nothing is waiting. Returns what the screen says instead,
+   away while anything waits for the person, unless somebody turned that off (collapseDrawerDuringApproval), so the prompt
+   standing there again with no question above it means nothing is waiting. Returns what the screen says instead,
    or null to leave the report alone. */
 function geminiAskEnded(runner, reported, paneText) {
   if (runner !== 'gemini' || !reported || reported.found !== true || reported.state !== 'needs_you' || reported.by !== 'auto') return null;
   const rows = String(paneText || '').split('\n').filter((r) => r.trim()).slice(-GEMINI_LIMIT_ROWS);
   const at = rows.findIndex((r) => /^\s*[>*!]\s+Type your message or @path/.test(r));
-  if (at < 0 || geminiAskReading(paneText) || geminiQuestionReading(paneText)) return null;
+  if (at < 0 || geminiAskReading(paneText, true) || geminiQuestionReading(paneText)) return null;
   return rows.some((r) => /\(esc to cancel\b/.test(r))
     ? { state: STATE.WORKING, confidence: CONFIDENCE.SCRAPED, because: 'it is mid-task' }
     : { state: STATE.IDLE, confidence: CONFIDENCE.SCRAPED, because: 'it is sitting at its prompt' };

@@ -2735,7 +2735,7 @@ function providerAskRefusal(card, sessionName, roster, line) {
   if (!view || typeof view.text !== 'string') return null;   // decided, as for Claude's menu: a read that fails is not a refusal
   const number = /^\s*([1-9]\d?)\s*$/.exec(String(line == null ? '' : line));
   if (agy) return number || /\? for shortcuts/.test(view.text.split('\n').slice(-25).join('\n')) ? null : PROVIDER_ASK_SENTENCE + IN_ITS_TERMINAL;
-  const ask = status.geminiAskReading(view.text);
+  const ask = status.geminiAskReading(view.text, card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto');
   if (!ask || (number && Number(number[1]) <= ask.answers)) return null;
   return PROVIDER_ASK_SENTENCE + IN_ITS_TERMINAL + (ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
 }
@@ -2905,7 +2905,7 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
  * for the one fact that separates them: whether anything of the person's text
  * could have reached the pane. None of them says the agent knows anything.
  */
-function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronousGap) {
+function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronousGap, oneKey) {
   const at = new Date().toISOString();
   const problem = messageProblem(raw);
   // #7212 slice 2: contentRefused, so a refusal of the message itself never counts toward the agent's delivery stall.
@@ -3275,6 +3275,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       return { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'not-pressed', because: sawOurs ? UNSENT_NOT_PRESSED_BECAUSE + KEPT_LATER : UNSENT_NOT_PRESSED_BECAUSE, ...(sawOurs ? { unsentSeq: seq, keptMixed: true } : {}), at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED) };   // kosmos#8021: Enter never pressed
     }
   }
+  if (oneKey === true) return { state: DELIVERY.PLACED, queued: false, because: null, at, paneState, paneNote: noteFor(DELIVERY.PLACED) };   // kosmos#10792
   const entered = tmux(['send-keys', '-t', target, 'Enter']);
   if (!entered.ran || entered.status !== 0) {
     /**
@@ -3710,7 +3711,9 @@ async function deliverAsync(sessionName, raw, roster, envelope, trailer, opts) {
   // #5400: the note is worked out when this line's turn to be typed comes, so two queued lines cannot both carry it.
   const delivery = before.catch(() => {}).then(() => {
     if (opts && opts.mayAnswer === true && answersProviderAsk(card, sessionName, roster, raw, trailer)) {   // kosmos#10792
-      return deliverWithGap(sessionName, raw, roster, undefined, undefined, true);
+      /* One key: Gemini takes the number by itself, and an Enter after it would answer whatever it asks next.
+         Antigravity's is not seen, so its Enter stays. */
+      return deliverWithGap(sessionName, String(raw).trim(), roster, undefined, undefined, true, card.runner !== 'antigravity');
     }
     const m = movedNoteFor(sessionName, raw, opts, card);
     return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true));

@@ -13,13 +13,16 @@ the open question. Measured on the real gemini-cli 0.61.0 (sealed folder, made-u
 | "2" | "Blue" |
 | Escape | nothing: the turn is cancelled, and no hook fires |
 
+Also measured there: with two questions in one turn ("1 of 2") one number answered both, and a number sent while the person
+was writing the free answer ("Te") became "Te2". So neither takes a number from Kosmos.
+
 ## What changes
 - `status.geminiAskReading` reads Gemini's question off the screen: only as the last thing on it, with its footer.
 - The card says what is asked; the page already shows a question it finds and how to answer by number.
 - `chat.providerAskRefusal`, beside Claude's menu in the two places that rule lives: automatic senders hold (`heldBy: 'menu'`,
   rooms keep the post), everything else is refused with `menuOpen`, so a person's room post is kept and told afterwards by
   kosmos#10782's own code. No second way of keeping.
-- The person's number, in the agent's own conversation, goes as that number alone (`mayAnswer`). Before, Kosmos's usual words
+- The person's number, in the agent's own conversation, goes as that number alone, one key and no Enter (`mayAnswer`). Before, Kosmos's usual words
   went in front of it and the question took a letter of those.
 - When it lets go. Gemini: when the question is off the screen. Its report alone would hold for ever after Escape, so
   `status.geminiAskEnded` also ends that report on the card once the prompt is back.
@@ -35,8 +38,9 @@ the open question. Measured on the real gemini-cli 0.61.0 (sealed folder, made-u
 
 ## Left, stated
 - A question that draws between the look and the paste still gets the paste (one read right before, as for every other rule).
-- Somebody who turned Gemini's `collapseDrawerDuringApproval` off has the prompt under the question; the question is then not
-  recognised, as before this change.
+- Somebody who turned Gemini's `collapseDrawerDuringApproval` off has the prompt under the question. It is then taken for a
+  question only while Gemini's own report says one is open; before the board's next look, a message can still get in.
+- With Gemini's full-screen mode (`useAlternateBuffer`) its scroll bar may stand beside the box; not seen, not handled.
 - A draft in Gemini's prompt hides the words its prompt is known by; the card then keeps "needs you" until the turn ends.
   Messages are not held by that: they go by the question, not by the card.
 
