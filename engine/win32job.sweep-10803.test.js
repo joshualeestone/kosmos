@@ -114,7 +114,7 @@ test('at most `limit` deletions and `reads` definitions a call; the rest are kep
   assert.deepEqual(r.kept.map((k) => k.why), ['limit']);
   calls = stub(paths, defs);
   r = await sweep({ reads: 1 });
-  assert.equal(calls.filter((c) => c.includes('/XML')).length, 1, JSON.stringify(calls));
+  assert.equal(new Set(calls.filter((c) => c.includes('/XML'))).size, 1, 'more than one task read (each read twice: before and just before the delete) ' + JSON.stringify(calls));
   assert.deepEqual(r.kept.map((k) => k.why), ['limit', 'limit']);
 });
 
@@ -133,4 +133,56 @@ test('taskSpec still reads a line the same way after the shared token reader', (
   assert.equal(s.spec.name, 'zzspec');
   assert.equal(s.spec.dataRoot, dead('gone'));
   assert.equal(s.spec.cwd, 'C:\\w');
+});
+
+test('review 2: temp edges: the temp folder itself and a sibling (Temp2) are kept; a different-case temp still matches', async () => {
+  const self = 'KosmosSandbox\\agent-zzself', sib = 'KosmosSandbox\\agent-zzsib', cased = 'KosmosSandbox\\agent-zzcase';
+  BOOT_OF[TEMP] = TEMP + '\\x\\supervisor-boot.js';
+  BOOT_OF[TEMP + '2\\x\\data'] = TEMP + '2\\x\\supervisor-boot.js';
+  BOOT_OF[TEMP.toUpperCase() + '\\zzcase\\data'] = TEMP.toUpperCase() + '\\zzcase\\supervisor-boot.js';
+  const calls = stub([self, sib, cased], {
+    [self]: xmlFor('zzself', TEMP), [sib]: xmlFor('zzsib', TEMP + '2\\x\\data'), [cased]: xmlFor('zzcase', TEMP.toUpperCase() + '\\zzcase\\data'),
+  });
+  const r = await sweep();
+  const why = Object.fromEntries(r.kept.map((k) => [k.path, k.why]));
+  assert.equal(why[self], 'not-temp', JSON.stringify(r));
+  assert.equal(why[sib], 'not-temp', JSON.stringify(r));
+  assert.deepEqual(deletes(calls), [cased], JSON.stringify(calls));
+});
+
+test('review 2: a task registered again between the read and the delete is kept', async () => {
+  const d = 'KosmosSandbox\\agent-zzrace';
+  let reads = 0;
+  const calls = [];
+  job.setRunner((args) => {
+    calls.push(args.join(' '));
+    if (args[0] === '/Query' && !args.includes('/TN')) return listing([d]);
+    if (args.includes('/XML')) { reads += 1; return reads === 1 ? xmlFor('zzrace', dead('gone')) : xmlFor('zzrace', TEMP + '\\live\\data'); }
+    return { ok: true, out: 'SUCCESS' };
+  });
+  const r = await sweep();
+  assert.equal(reads, 2, JSON.stringify(calls));
+  assert.deepEqual(deletes(calls), [], JSON.stringify(calls));
+  assert.equal(r.kept[0].why, 'changed');
+});
+
+test('review 2: a delete Task Scheduler refuses is kept, with its sentence', async () => {
+  const d = 'KosmosSandbox\\agent-zzref';
+  job.setRunner((args) => {
+    if (args[0] === '/Query' && !args.includes('/TN')) return listing([d]);
+    if (args.includes('/XML')) return xmlFor('zzref', dead('gone'));
+    if (args[0] === '/Delete') return { ok: false, out: 'ERROR: Access is denied.' };
+    return { ok: true, out: 'SUCCESS' };
+  });
+  const r = await sweep();
+  assert.equal(r.swept.length, 0);
+  assert.match(r.kept[0].why, /would not remove it \(ERROR: Access is denied\.\)/);
+});
+
+test('review 2: an unsure read of the startup file keeps the task', async () => {
+  const d = 'KosmosSandbox\\agent-zzunsure';
+  const calls = stub([d], { [d]: xmlFor('zzunsure', dead('gone')) });
+  const r = await sweep({ state: (at) => (at.endsWith('supervisor-boot.js') ? 'unsure' : state(at)) });
+  assert.deepEqual(deletes(calls), []);
+  assert.equal(r.kept[0].why, 'present');
 });
