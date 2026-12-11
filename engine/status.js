@@ -3361,7 +3361,7 @@ function claudeAskMulti(lines, foot, allowed, walk) {
   return { at, question: question + ' [' + boxes + ']', options, count: opts.length + 1, multi: true, ticked, where };
 }
 /* kosmos#10769: for chat.answerQuestionMenu's walk down to Submit: where the tick-several form's highlight is ('choice',
-   'free' or 'submit', each only with its own footer) and the form's identity (claudeAskMulti's `question`), or null for
+   'free' or 'submit', each with a footer it can have: Submit's footer also goes with the free row, see below) and the form's identity (claudeAskMulti's `question`), or null for
    any other screen. The free row is read so the walk can pass it (claudeQuestionMenu offers only Submit there, review 2). Where comes from the
    HIGHLIGHT, never the footer: "enter to confirm" is read as Submit or the free row (the "ctrl+g to edit" hint is not
    drawn when no editor is found, chat.questionIn's #10770 note, and then the free row's footer reads as Submit's), and
