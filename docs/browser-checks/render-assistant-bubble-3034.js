@@ -1,4 +1,4 @@
-// Browser-check-surface: asblayer asb asb-nudge asb-dot asp asp-ask asp-in asp-say asp-x asp-fold asb-row asb-toggle asb-row-who asb-row-pic asb-row-msg asb-row-models asb-row-state asb-row-setup setup-guide asp-busy asb-act asp-open asp-hide asp-hide-yes asp-hide-no asb-close asb-close-msg d-dmoff dmoff asbLift
+// Browser-check-surface: asblayer asb asb-nudge asb-dot asp asp-ask asp-in asp-say asp-x asp-fold asb-row asb-toggle asb-row-who asb-row-pic asb-row-msg asb-row-models asb-row-state asb-row-setup setup-guide asp-busy asb-act asp-open asp-hide asp-hide-yes asp-hide-no asb-close asb-close-msg d-dmoff d-busy dmoff asbLift
 // Browser-check-functions: asbAvatar
 'use strict';
 
@@ -424,7 +424,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       const sh = await arm('d-dmoff', Array(5).fill(REASON).join(' '));
       chk(sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window the notice asks for more lift than the cap', JSON.stringify(sh));
       chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= sh.vh && sh.nudge.b <= sh.vh,
-        'B15n on a short window the bubble and "Need help?" stay wholly on screen', JSON.stringify(sh));
+        'B15n on a short window the cap keeps the bubble and "Need help?" wholly on screen (the nudge by its geometry; its own cap term is a guard)', JSON.stringify(sh));
       /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false; counting its empty box
          once pinned every lift to 16px. */
       await page.setViewportSize({ width: 500, height: 860 });
