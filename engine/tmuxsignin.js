@@ -164,7 +164,7 @@ function endTree(owner, members) {
    test that stands tmux in never reaches a real process: anything but a pid there means none. */
 function panePid(tmux, session) {
   let out;
-  // '=': this session by its exact name, never a prefix or pattern match.
+  // '=name:': this session by its exact name. Without the colon list-panes also takes a longer name (kosmos#10819).
   try { out = tmux(['list-panes', '-t', '=' + session + ':', '-F', '#{pane_pid}']); } catch { return null; }
   const first = String(out == null ? '' : out).split('\n')[0].trim();
   return /^\d+$/.test(first) ? Number(first) : null;
@@ -223,7 +223,7 @@ function endSession(owner, tmux, session, folder, opts) {
      then belongs to launchd and is no longer found under it (measured: Muse's sh -c ... muse login). */
   const rows = pid ? table(owner) : null;   // one ps for the pane's tree and the record both
   const members = pid ? snapshot(owner, pid, null, rows) : [];
-  try { tmux(['kill-session', '-t', session]); } catch { /* already gone */ }
+  try { tmux(['kill-session', '-t', '=' + session]); } catch { /* already gone */ }
   endTree(owner, members);
   /* `except` only when the pane's tree was found and ended: otherwise the record must still end it. */
   const replacing = !!(opts && opts.replacing);

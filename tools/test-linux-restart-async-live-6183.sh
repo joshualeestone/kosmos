@@ -96,7 +96,7 @@ if node -e '
     const tmux = process.argv[3];
     let told = false;
     const panePid = () => {
-      try { return String(cp.execFileSync(tmux, ["list-panes", "-s", "-t", "=" + name, "-F", "#{pane_pid}"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim().split("\n")[0]; }
+      try { return String(cp.execFileSync(tmux, ["list-panes", "-s", "-t", "=" + name + ":", "-F", "#{pane_pid}"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim().split("\n")[0]; }
       catch (e) { if (!told) { told = true; console.log("  (no session yet: " + String((e && e.stderr) || (e && e.message) || "").trim().slice(0, 160) + ")"); } return ""; }
     };
     // Wait for the supervisor to have the session up (a running agent), then wait out the 2 s tmux session cache in status.js

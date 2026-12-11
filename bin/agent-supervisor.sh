@@ -255,8 +255,8 @@ _AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""
 #                               "kill-session -t sam" will happily kill
 #                               samantha-discord. Measured, by killing one.
 #   list-panes                : "=name:", WITH the colon. Without it tmux also
-#                               takes a longer name, or any session's window of
-#                               that name, once "name" is gone (kosmos#10819).
+#                               takes a longer name, or the current session's
+#                               window of that name, once "name" is gone (kosmos#10819).
 #   set-option, show-options  : REJECT "=name" outright ("no such session:
 #                               =name"). They take the plain name.
 #
