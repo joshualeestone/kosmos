@@ -7095,6 +7095,8 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
    due today. An empty one (.dt-empty, dtEmptyPaint) says so in words until it is focused; then the browser's own field
    shows, quieter, to be filled in. */
 .dt-box { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.tmeta > .dt-box { color: inherit; }   /* not the row's quiet label colour (.tmeta > span): a set date keeps the value's own */
+.dt-box:has(> input[hidden]) { display: none; }   /* a hidden field leaves no empty box, so no gap, in its row */
 .dt-empty:not(:focus) { color: transparent; }
 .dt-empty:not(:focus)::-webkit-datetime-edit { opacity: 0; }
 .dt-empty:focus { color: var(--label-2); }
