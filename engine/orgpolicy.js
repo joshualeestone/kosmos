@@ -221,7 +221,7 @@ function inForce() {
    naming another. An id not listed reads as "this provider". */
 const PROVIDER_NAMES = Object.freeze({
   anthropic: 'Anthropic Claude',
-  openai: 'OpenAI',
+  openai: 'OpenAI (ChatGPT)',   // #10831: the three provider menus' words
   // The create menu's words: "Google Gemini" alone would read as all of Gemini, beside a subscription row it may allow.
   google: 'Google Gemini (API key)',
   antigravity: 'Google Gemini (Google subscription)',

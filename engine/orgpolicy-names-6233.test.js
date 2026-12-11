@@ -17,7 +17,7 @@ const orgpolicy = require('./orgpolicy');
 // Every provider id a policy can name, with the name the screen's provider menus show for it.
 const SCREEN = {
   anthropic: 'Anthropic Claude',
-  openai: 'OpenAI',
+  openai: 'OpenAI (ChatGPT)',   // #10831
   google: 'Google Gemini (API key)',
   antigravity: 'Google Gemini (Google subscription)',
   xai: 'xAI Grok',

@@ -13,7 +13,7 @@ enum NewAgentPicker {
         var label: String {
             switch self {
             case .anthropic: return "Anthropic / Claude"
-            case .openai: return "OpenAI / Codex"
+            case .openai: return "OpenAI (ChatGPT)"
             case .google: return "Google Gemini (API key)"
             case .antigravity: return "Google Gemini (Google subscription)"
             case .xai: return "xAI Grok"
@@ -405,7 +405,7 @@ enum NewAgentPicker {
     static func openaiNote(_ because: String?) -> String {
         let b = because ?? ""
         func has(_ p: String) -> Bool { b.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
-        if has("not an api key") { return "This account is signed in with ChatGPT, so we cannot list its models here. It will use OpenAI's default. Sign in with an API key to choose a specific model." }
+        if has("not an api key") { return "This account is signed in with ChatGPT, so OpenAI picks the model. Its default suits most work." }
         if has("no chat models we recognise|no chat models") { return "We could not find a model we recognise on this account, so it will use OpenAI's default. You can change this later." }
         if has(#"rejected by OpenAI \(401\)"#) { return "OpenAI rejected this account's API key, so we cannot list its models. Reconnect this account to choose a model." }
         if has("cannot list models, though the key itself works") { return "This account's key cannot list models here (OpenAI answered 401 for a permissions reason, not a bad key), so it will use OpenAI's default. It still works for running the agent." }
