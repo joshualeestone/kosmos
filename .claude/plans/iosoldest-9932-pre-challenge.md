@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosoldest-9932
-diff_hash: 1fec58945e9becdbb284cd1c4a6857e2471f0783cd0691b8662548a70811344d
+diff_hash: 98dcc816bd5ff784d25c032b55307f8b59c41961b2fff492aaf39b7a852de983
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T16:23:33Z
-iterations: 2
+iterations: 3
 converged: true
 ---
 
@@ -29,3 +29,6 @@ converged: true
 - ios.ui-sample-oldest-9932.test.js 5/5; every ios.ui-sample-* file and engine/windows-tests-1777: 72 pass, 0 fail. Workflow lints (ci.main-runs-finish-4021, ios.ui-classes-on-ci-9815, every-test-runs, no-mac-shell-9889, node-platform-10135, shell-shard-4317, fixture-discipline, engine.reachable, pipefail-ratchet-8195): pass.
 - Perturbed and red: --oldest taking the newest, the unknown-class refusal, the deployment-target floor.
 - Nothing booted on this Mac: the stand-in xcrun answers the lists. The real run is this PR's own ios-oldest run on a hosted Mac.
+
+### Iteration 3 (Sonnet, 12-11, the macos-15 move): No issues found
+- Checked: the Xcode 26 picker against the macos-15 image's paths, including the .0 symlinks (it takes 26.3); --oldest caps at the selected SDK and floors at iOS 16, so it picks 18.5; the "e" then plain model fallback reaches a model iOS 18.5 accepts. [NIT] left: DEVELOPER_DIR is not needed beside a global xcode-select.
