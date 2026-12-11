@@ -16,7 +16,8 @@ const job = require('./win32job');
 const row = (p) => '"\\' + p + '","N/A","Disabled"';
 const listing = (paths) => ({ ok: true, out: [row('Microsoft\\Windows\\Defrag\\ScheduledDefrag'), row('Kosmos\\agent-ava'), ...paths.map(row)].join('\r\n') + '\r\n' });
 /* A definition as taskXml writes it, so the sweep reads the same shape a real task carries. */
-const xmlFor = (name, dataRoot) => ({ ok: true, out: job.taskXml({ name, cwd: 'C:\\w', runner: 'claude', world: 'default', dataRoot }, {}) });
+const xmlFor = (name, dataRoot, world) => ({ ok: true, out: job.taskXml({ name, cwd: 'C:\\w', runner: 'claude', world: world || 'default', dataRoot, node: 'C:\\nodes\\node.exe', supervisor: BOOT_OF[dataRoot] || 'C:\\Temp\\gone\\anchor\\supervisor-boot.js' }, {}) });
+const BOOT_OF = {};
 
 let saved;
 test.beforeEach(() => { saved = { d: process.env.AGENT_WORKFORCE_DATA, h: process.env.AGENT_WORKFORCE_HOME }; delete process.env.AGENT_WORKFORCE_DATA; delete process.env.AGENT_WORKFORCE_HOME; });
@@ -38,69 +39,98 @@ function stub(paths, defs) {
   return calls;
 }
 const deletes = (calls) => calls.filter((c) => c.startsWith('/Delete')).map((c) => c.split(' /TN ')[1]);
-/* Exists: the temp parent and the live board's folder; the dead board's folder is gone. */
-const world = new Set(['C:\\Temp', 'C:\\Temp\\live\\data', 'C:\\Temp\\live']);
-const exists = (at) => world.has(at);
+const TEMP = 'C:\\Users\\jo\\AppData\\Local\\Temp';
+/* What is on disk: the temp folder, a live test board's folders, and an unsure read; everything else is missing. */
+const present = new Set([TEMP, TEMP + '\\live', TEMP + '\\live\\data', TEMP + '\\live\\anchor\\supervisor-boot.js', 'E:\\kosmos-test\\data']);
+const state = (at) => (at === TEMP + '\\denied\\data' ? 'unsure' : present.has(at) ? 'present' : 'missing');
+const sweep = (extra) => job.sweepDeadSandboxTasks(Object.assign({ state, temp: TEMP }, extra));
+const dead = (leaf) => TEMP + '\\' + leaf + '\\data';
+for (const leaf of ['gone', 'gone2', 'gone0', 'gone1', 'goneW', 'livebootgone']) BOOT_OF[dead(leaf)] = TEMP + '\\' + leaf + '\\anchor\\supervisor-boot.js';
+BOOT_OF[TEMP + '\\live\\data'] = TEMP + '\\live\\anchor\\supervisor-boot.js';
 
-test('a task whose data folder is gone (its parent present) is deleted; a live test board\'s task is kept', () => {
-  const dead = 'KosmosSandbox\\agent-zzdead', live = 'KosmosSandbox\\agent-zzlive';
-  const calls = stub([dead, live], { [dead]: xmlFor('zzdead', 'C:\\Temp\\gone'), [live]: xmlFor('zzlive', 'C:\\Temp\\live\\data') });
-  const r = job.sweepDeadSandboxTasks({ exists });
-  assert.deepEqual(deletes(calls), [dead], JSON.stringify(calls));
-  assert.deepEqual(r.swept.map((s) => s.path), [dead]);
-  assert.ok(r.kept.some((k) => k.path === live && k.why === 'live-or-unplugged'), JSON.stringify(r.kept));
-  assert.ok(!calls.some((c) => /Kosmos\\agent-ava/.test(c) && !c.startsWith('/Query /FO')), 'the person\'s task was touched: ' + JSON.stringify(calls));
+test('a task whose test board is gone (data folder and startup file both missing, inside temp) is deleted; a live one is kept', async () => {
+  const d = 'KosmosSandbox\\agent-zzdead', live = 'KosmosSandbox\\agent-zzlive';
+  const calls = stub([d, live], { [d]: xmlFor('zzdead', dead('gone')), [live]: xmlFor('zzlive', TEMP + '\\live\\data') });
+  const r = await sweep();
+  assert.deepEqual(deletes(calls), [d], JSON.stringify(calls));
+  assert.deepEqual(r.swept.map((x) => x.path), [d]);
+  assert.ok(r.kept.some((k) => k.path === live && k.why === 'present'), JSON.stringify(r.kept));
 });
 
-test('kept: parent gone too (an unplugged drive), no data folder on the line, an unreadable definition, an odd path', () => {
-  const unplugged = 'KosmosSandbox\\agent-zzusb', noRoot = 'KosmosSandbox\\agent-zznoroot', unread = 'KosmosSandbox\\agent-zzunread', odd = 'KosmosSandbox\\sub\\agent-x';
-  const calls = stub([unplugged, noRoot, unread, odd], {
-    [unplugged]: xmlFor('zzusb', 'E:\\kosmos-test\\data'),
-    [noRoot]: xmlFor('zznoroot', undefined),
-    [unread]: { ok: false, out: 'ERROR: Access is denied.' },
-  });
-  const r = job.sweepDeadSandboxTasks({ exists });
+test('a named world\'s task is read at its own field 8 and deleted when gone', async () => {
+  const d = 'KosmosSandbox\\agent-' + require('./launchidentity').launchKey('zzw', 'work');
+  const calls = stub([d], { [d]: xmlFor('zzw', dead('goneW'), 'work') });
+  const r = await sweep();
+  assert.equal(r.kept.filter((k) => k.why === 'name').length, 0, 'the named world\'s own path did not read back: ' + JSON.stringify(r));
+  assert.equal(deletes(calls).length, 1, JSON.stringify(calls));
+});
+
+test('kept: outside temp (a drive, a mount), an unsure read, the startup file still there, no data folder, unreadable, odd path, a line naming another task', async () => {
+  BOOT_OF[TEMP + '\\livebootgone2\\data'] = TEMP + '\\live\\anchor\\supervisor-boot.js';   // data gone, startup file present
+  const t = {
+    usb: ['KosmosSandbox\\agent-zzusb', xmlFor('zzusb', 'E:\\gone\\data'), 'not-temp'],
+    denied: ['KosmosSandbox\\agent-zzden', xmlFor('zzden', TEMP + '\\denied\\data'), 'present'],
+    boot: ['KosmosSandbox\\agent-zzboot', xmlFor('zzboot', TEMP + '\\livebootgone2\\data'), 'present'],
+    noRoot: ['KosmosSandbox\\agent-zznoroot', xmlFor('zznoroot', undefined), 'no-root'],
+    unread: ['KosmosSandbox\\agent-zzunread', { ok: false, out: 'ERROR: Access is denied.' }, 'unread'],
+    other: ['KosmosSandbox\\agent-zzother', xmlFor('zzsomeoneelse', dead('gone2')), 'name'],
+  };
+  const odd = 'KosmosSandbox\\sub\\agent-x';
+  const paths = Object.values(t).map((v) => v[0]).concat([odd]);
+  const defs = Object.fromEntries(Object.values(t).map((v) => [v[0], v[1]]));
+  const calls = stub(paths, defs);
+  const r = await sweep();
   assert.deepEqual(deletes(calls), [], JSON.stringify(calls));
-  assert.deepEqual(r.swept, []);
   const why = Object.fromEntries(r.kept.map((k) => [k.path, k.why]));
-  assert.equal(why[unplugged], 'live-or-unplugged');
-  assert.equal(why[noRoot], 'no-root');
-  assert.equal(why[unread], 'unread');
+  for (const [p, , w] of Object.values(t)) assert.equal(why[p], w, p + ' ' + JSON.stringify(why));
   assert.equal(why[odd], 'shape');
 });
 
-test('a sandboxed process deletes nothing and does not even list', () => {
-  const dead = 'KosmosSandbox\\agent-zzdead';
-  const calls = stub([dead], { [dead]: xmlFor('zzdead', 'C:\\Temp\\gone') });
+test('the person\'s own task is outside the sweep even when its data folder is gone (the folder filter protects it)', async () => {
+  const mine = 'Kosmos\\agent-zzmine';
+  const calls = stub([mine], { [mine]: xmlFor('zzmine', dead('gone')) });
+  const r = await sweep();
+  assert.deepEqual(deletes(calls), []);
+  assert.ok(!calls.some((c) => c.includes(mine)), JSON.stringify(calls));
+  assert.equal(r.swept.length, 0);
+});
+
+test('a sandboxed process deletes nothing and does not even list', async () => {
+  const d = 'KosmosSandbox\\agent-zzdead';
+  const calls = stub([d], { [d]: xmlFor('zzdead', dead('gone')) });
   job.setSandboxGuard(true);
-  process.env.AGENT_WORKFORCE_DATA = 'C:\\Temp\\me\\data';
-  const r = job.sweepDeadSandboxTasks({ exists });
+  process.env.AGENT_WORKFORCE_DATA = TEMP + '\\me\\data';
+  const r = await sweep();
   assert.equal(r.known, false);
   assert.deepEqual(calls, [], JSON.stringify(calls));
 });
 
-test('at most `limit` deletions a call; the rest are kept for the next start', () => {
-  const paths = ['a', 'b', 'c'].map((x) => 'KosmosSandbox\\agent-zz' + x);
-  const defs = Object.fromEntries(paths.map((p, i) => [p, xmlFor('zz' + i, 'C:\\Temp\\gone' + i)]));
-  const calls = stub(paths, defs);
-  const r = job.sweepDeadSandboxTasks({ exists, limit: 2 });
+test('at most `limit` deletions and `reads` definitions a call; the rest are kept for the next start', async () => {
+  const paths = ['0', '1', '2'].map((x) => 'KosmosSandbox\\agent-zz' + x);
+  const defs = Object.fromEntries(paths.map((p, i) => [p, xmlFor('zz' + i, dead('gone' + (i % 2)))]));
+  let calls = stub(paths, defs);
+  let r = await sweep({ limit: 2 });
   assert.equal(deletes(calls).length, 2, JSON.stringify(calls));
   assert.deepEqual(r.kept.map((k) => k.why), ['limit']);
+  calls = stub(paths, defs);
+  r = await sweep({ reads: 1 });
+  assert.equal(calls.filter((c) => c.includes('/XML')).length, 1, JSON.stringify(calls));
+  assert.deepEqual(r.kept.map((k) => k.why), ['limit', 'limit']);
 });
 
-test('an unreadable task list sweeps nothing and says so', () => {
+test('an unreadable task list sweeps nothing and says so', async () => {
   const calls = [];
   job.setRunner((args) => { calls.push(args.join(' ')); return { ok: false, out: 'ERROR: Access is denied.' }; });
-  const r = job.sweepDeadSandboxTasks({ exists });
+  const r = await sweep();
   assert.equal(r.known, false);
   assert.equal(deletes(calls).length, 0);
 });
 
 test('taskSpec still reads a line the same way after the shared token reader', () => {
-  job.setRunner((args) => (args.includes('/XML') ? xmlFor('zzspec', 'C:\\Temp\\gone') : { ok: true, out: 'SUCCESS' }));
+  job.setRunner((args) => (args.includes('/XML') ? xmlFor('zzspec', dead('gone')) : { ok: true, out: 'SUCCESS' }));
   const s = job.taskSpec('zzspec', 'default');
   assert.equal(s.known, true, JSON.stringify(s));
   assert.equal(s.spec.name, 'zzspec');
-  assert.equal(s.spec.dataRoot, 'C:\\Temp\\gone');
+  assert.equal(s.spec.dataRoot, dead('gone'));
   assert.equal(s.spec.cwd, 'C:\\w');
 });

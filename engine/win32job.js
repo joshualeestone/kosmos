@@ -1234,32 +1234,58 @@ function removeSandboxTask(taskPath) {
 /**
  * kosmos#10803 slice 3: a test board's agent tasks (KosmosSandbox\, #10188) outlive the test board. Removing an agent
  * only disables its task, on purpose (Restore turns it back on), and only an uninstall sweeps that folder (#10190). So
- * the person's board deletes a test agent's task whose data folder (field 8 of its line, #9764) is gone while the
- * folder that held it is still there: nothing can run it correctly or restore it. A folder whose parent is gone too
- * (an unplugged drive) is kept, as is a task with no data folder on its line or a definition that cannot be read.
- * Only the product does this, never a sandbox (removeSandboxTask refuses too). At most `limit` deletions a call.
+ * the person's board deletes a test agent's task once its test board is provably gone. Deleting cannot be undone, so
+ * every one of these must hold, and anything unsure keeps the task:
+ *   - its path is the one shape #10188 writes, and its line's name and world give back that same path (so field 8 is
+ *     read from the line taskExec wrote, not from a shifted one);
+ *   - its data folder (field 8, #9764) is a full path inside this account's temp folder, where test boards live (a
+ *     folder elsewhere could be an unplugged drive, a mount or a link to one);
+ *   - that data folder AND the startup file the task runs (its boot shim or supervisor) are both missing, read with
+ *     lstat, so a dangling link counts as present, and any error but "not found" keeps it.
+ * Only the product does this, never a sandbox. Reads and deletes run off the board's thread (runAsync), at most
+ * `reads` definitions and `limit` deletions a call.
  */
-function sweepDeadSandboxTasks(opts) {
+function deadSandboxTaskWhy(at, argStr, o) {
+  if (!argStr || argStr.indexOf('�') !== -1) return 'unread';
+  const tokens = argTokens(argStr);
+  const spec = require('./win32argv').specFromArgv(tokens.slice(2));
+  if (!spec.name) return 'unread';
+  const own = SANDBOX_TASK_PREFIX + launchidentity.launchKey(spec.name, spec.world || launchidentity.DEFAULT_WORLD_ID);
+  if (own.toLowerCase() !== String(at).toLowerCase()) return 'name';
+  const root = spec.dataRoot;
+  if (!root || !win32anchor.WIN_FULL_PATH.test(root)) return 'no-root';
+  const rel = path.win32.relative(o.temp, root);
+  if (!o.temp || !rel || rel.startsWith('..') || path.win32.isAbsolute(rel)) return 'not-temp';
+  if (o.state(root) !== 'missing') return 'present';
+  if (!tokens[1] || o.state(tokens[1]) !== 'missing') return 'present';
+  return null;
+}
+function lstatState(at) {
+  try { fs.lstatSync(at); return 'present'; } catch (e) { return e && e.code === 'ENOENT' ? 'missing' : 'unsure'; }
+}
+async function sweepDeadSandboxTasks(opts) {
   const o = opts || {};
-  const exists = o.exists || ((at) => fs.existsSync(at));
   const limit = Number.isInteger(o.limit) && o.limit > 0 ? o.limit : 20;
+  const reads = Number.isInteger(o.reads) && o.reads > 0 ? o.reads : 60;
+  const ctx = { state: o.state || lstatState, temp: o.temp !== undefined ? o.temp : os.tmpdir() };
   const out = { swept: [], kept: [], known: true };
   if (guardBoot() !== null) return Object.assign(out, { known: false, because: 'a sandbox sweeps nothing' });
   const found = kosmosFolderTasks(run);
   if (!found.known) return Object.assign(out, { known: false, because: found.because });
-  const { specFromArgv } = require('./win32argv');
+  let read = 0;
   for (const at of found.sandboxPaths) {
     if (!isSandboxAgentTask(at)) { out.kept.push({ path: at, why: 'shape' }); continue; }
-    if (out.swept.length >= limit) { out.kept.push({ path: at, why: 'limit' }); continue; }
-    const read = taskXmlFromQuery(run(['/Query', '/TN', at, '/XML']));
-    const m = read.known && read.registered ? /<Arguments>([\s\S]*?)<\/Arguments>/.exec(read.xml) : null;
-    const argStr = m ? xmlUnescape(m[1]) : '';
-    if (!m || argStr.indexOf('\uFFFD') !== -1) { out.kept.push({ path: at, why: 'unread' }); continue; }
-    const root = specFromArgv(argTokens(argStr).slice(2)).dataRoot;
-    if (!root || root === '-' || !win32anchor.WIN_FULL_PATH.test(root)) { out.kept.push({ path: at, why: 'no-root' }); continue; }
-    if (exists(root) || !exists(path.win32.dirname(root))) { out.kept.push({ path: at, why: 'live-or-unplugged' }); continue; }
-    const r = removeSandboxTask(at);
-    (r.ok ? out.swept : out.kept).push(r.ok ? { path: at } : { path: at, why: r.because });
+    if (out.swept.length >= limit || read >= reads) { out.kept.push({ path: at, why: 'limit' }); continue; }
+    read += 1;
+    const def = taskXmlFromQuery(await runAsync(['/Query', '/TN', at, '/XML']));
+    const m = def.known && def.registered ? /<Arguments>([\s\S]*?)<\/Arguments>/.exec(def.xml) : null;
+    const why = deadSandboxTaskWhy(at, m ? xmlUnescape(m[1]) : '', ctx);
+    if (why) { out.kept.push({ path: at, why }); continue; }
+    if (guardBoot() !== null) break;   // the same refusal removeSandboxTask makes, checked again before each delete
+    await runAsync(['/End', '/TN', at]);   // a task not running answers an error here; the delete decides
+    const r = await runAsync(['/Delete', '/F', '/TN', at]);
+    if (r.ok || NO_SUCH_TASK.test(r.out || '')) out.swept.push({ path: at });
+    else out.kept.push({ path: at, why: 'Task Scheduler would not remove it (' + (r.out || '').trim().split(/\r?\n/)[0] + ')' });
   }
   return out;
 }
