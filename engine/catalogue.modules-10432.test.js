@@ -108,6 +108,22 @@ test('#10432: asked for modules (the marketplace), the list shows each after eve
     workflow: { promise: 'A tidy copy of every export', featured: false, questions: 2 }, plus: true });
 });
 
+test('#9738: a module carries its own look onto its tile; a malformed or missing one gives none (CONTROL: no look, as before)', () => {
+  const tile = () => teamseed.list(undefined, { modules: true }).teams.find((t) => t.key === 'tidy-up');
+  hold([mod({ look: { icon: 'book', colour: 'purple' } })]);
+  assert.deepEqual(tile().look, { icon: 'book', colour: 'purple' }, 'the module\'s own look reaches its tile');
+  hold([mod({ look: { icon: 'book', colour: 'purple', extra: 'x' } })]);
+  assert.deepEqual(tile().look, { icon: 'book', colour: 'purple' }, 'only icon and colour are copied');
+  for (const bad of [{ icon: 'book' }, { icon: 'Book!', colour: 'purple' }, { icon: 'book', colour: 7 }, ['book', 'purple'], 'book', null]) {
+    hold([mod({ look: bad })]);
+    const t = tile();
+    assert.ok(t, 'a malformed look never drops the module: ' + JSON.stringify(bad));
+    assert.equal('look' in t, false, 'a malformed look gives the tile none: ' + JSON.stringify(bad));
+  }
+  hold([mod({})]);
+  assert.equal('look' in tile(), false, 'CONTROL: a module with no look has none, as before');
+});
+
 test('#10432: a module whose key is a team\'s is left out, so a key always means one thing', () => {
   const teamKey = BASE.teams[0].key;
   hold([mod({ key: teamKey })]);
