@@ -46,7 +46,9 @@ decides.
    after each pull (kosmos#10698). It reads a folder of pulled reports (or a `--dir`),
    leaves out every report an earlier `--new` of that folder read (by file name and
    content, so a report resent with new text shows again), and keeps that record in
-   `.triaged.json` in the folder. The first `--new` of a folder shows everything once.
+   `.triaged.json` in the folder. A report counts as read once a `--new` digest that
+   summed it up has printed, so open the reports behind a theme before the next run.
+   The first `--new` of a folder shows everything once.
    Plain triage, without `--new`, reads everything and records nothing.
 
    To flag suggestions that already have an open card, feed the tool the open
