@@ -200,6 +200,17 @@ test('a Windows launch records the folder-trust line it newly wrote, replacing a
   trust.dropRecord('zz10803');
   launch._recordShortTrustForTests({ name: 'zz10803', configDir: path.join(data, 'acct') }, { ok: true, already: false, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803'), null, 'a line in an account\'s file, which removal never edits, was recorded');
+  // A board under its own CLAUDE_CONFIG_DIR: the default-account write goes to ~/.claude.json, removal edits that folder's.
+  const ccd = process.env.CLAUDE_CONFIG_DIR, awc = process.env.AGENT_WORKFORCE_CLAUDE_CONFIG;
+  delete process.env.AGENT_WORKFORCE_CLAUDE_CONFIG;
+  process.env.CLAUDE_CONFIG_DIR = path.join(data, 'board-ccd');
+  try {
+    launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: false, key: path.join(data, 'w', 'zz10803') });
+    assert.equal(trust.recordedWrite('zz10803'), null, 'a line removal would look for in another file was recorded');
+  } finally {
+    if (ccd === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = ccd;
+    if (awc !== undefined) process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = awc;
+  }
   trust.dropRecord('zz10803');
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: true, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803'), null, 'a line that was already there is not ours to take back');
