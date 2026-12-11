@@ -29,22 +29,19 @@ test('the mark never stands in for the identity', () => {
 });
 
 /* kosmos#10710: a Kosmos Cloud box whose one certificate request failed at its join has its identity and the `hosted`
-   latch, and no certificate. It counts as set up, so the board starts its tunnel, which fetches the certificate. */
-test('#10710: the identity and the hosted latch is set up: the latch stands in for the certificate files', () => {
+   latch, and no certificate. With the caller's latch answer (engine/cloudmachine.js latchCoversIdentity) it counts as
+   set up, so the board starts its tunnel, which fetches the certificate. */
+test('#10710: with hosted true, the identity alone is set up; with it false (the default), it is not', () => {
   const { HOSTED_FILE } = require('./enrolment');
-  assert.equal(HOSTED_FILE, 'hosted');
   assert.equal(HOSTED_FILE, require('./cloudmachine').LATCH, 'the same file engine/cloudmachine.js reads');
-  const linux = { platform: 'linux' };
-  assert.deepEqual(missingFor(having('mac_id', 'address', 'hosted'), linux), []);
-  assert.equal(enrolledBy(having('mac_id', 'address', 'hosted'), linux), true);
-  assert.equal(enrolledBy(having('mac_id', 'address', 'hosted', 'tls.crt', 'tls.key'), linux), true, 'with its certificate too');
-  for (const platform of ['darwin', 'win32']) assert.equal(enrolledBy(having('mac_id', 'address', 'hosted'), { platform }), false, 'control: not on ' + platform);
+  assert.deepEqual(missingFor(having('mac_id', 'address'), { hosted: true }), []);
+  assert.equal(enrolledBy(having('mac_id', 'address'), { hosted: true }), true);
+  assert.equal(enrolledBy(having('mac_id', 'address', 'hosted')), false, 'control: the file alone, without the caller\'s answer, is not enough');
+  assert.equal(enrolledBy(having('mac_id', 'address'), { hosted: false }), false, 'control');
 });
 
-test('#10710: the hosted latch never stands in for the identity; control: neither latch nor certificate is not set up', () => {
-  const linux = { platform: 'linux' };
-  assert.deepEqual(missingFor(having('hosted', 'tls.crt', 'tls.key'), linux), ['mac_id', 'address']);
-  assert.deepEqual(missingFor(having('mac_id', 'hosted'), linux), ['address']);
-  assert.equal(enrolledBy(having('hosted'), linux), false);
-  assert.equal(enrolledBy(having('mac_id', 'address')), false, 'control');
+test('#10710: hosted never stands in for the identity', () => {
+  assert.deepEqual(missingFor(having('tls.crt', 'tls.key'), { hosted: true }), ['mac_id', 'address']);
+  assert.deepEqual(missingFor(having('mac_id'), { hosted: true }), ['address']);
+  assert.equal(enrolledBy(having(), { hosted: true }), false);
 });

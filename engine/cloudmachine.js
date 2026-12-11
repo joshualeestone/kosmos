@@ -32,4 +32,24 @@ function isCloudMachine({ platform = process.platform, stateDir } = {}) {
   }
 }
 
-module.exports = { isCloudMachine, LATCH };
+/* kosmos#10710: whether the latch may stand in for a missing certificate (engine/enrolment.js missingFor's `hosted`):
+   a cloud machine (the same test as above: Linux, a regular file) whose latch is no older than its identity. The
+   installer writes the latch AFTER the join's registration, so it covers that registration and no later one: a register
+   run afterwards (a rename) writes a newer identity, and a cut one is then half registered and retired as on any
+   computer (engine/remote.js halfRegistered), not carried on by the latch. `stateDir` is required: this is called from
+   remote.js itself. Anything unreadable is false. */
+function latchCoversIdentity({ platform = process.platform, stateDir } = {}) {
+  if (!stateDir || !isCloudMachine({ platform, stateDir })) return false;
+  try {
+    const latchAt = fs.lstatSync(path.join(stateDir, LATCH)).mtimeMs;
+    let newest = -Infinity;
+    for (const f of ['mac_identity', 'mac_id']) {
+      try { newest = Math.max(newest, fs.statSync(path.join(stateDir, f)).mtimeMs); } catch { /* not there */ }
+    }
+    return latchAt >= newest;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { isCloudMachine, latchCoversIdentity, LATCH };

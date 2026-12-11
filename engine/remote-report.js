@@ -172,7 +172,9 @@ function build(deps) {
     const exists = (f) => { try { return fs.existsSync(path.join(dir, f)); } catch { return false; } };
     const dirThere = (() => { try { return fs.statSync(dir).isDirectory(); } catch { return false; } })();
     const sup = typeof remote.supervisorState === 'function' ? remote.supervisorState() : 'none';
-    const tunnel = tunnelState(st.state, on, sup, enrolledBy(exists));
+    // kosmos#10710: the same latch rule as remote.js enrolled().
+    const hosted = require('./cloudmachine').latchCoversIdentity({ stateDir: dir });
+    const tunnel = tunnelState(st.state, on, sup, enrolledBy(exists, { hosted }));
     // While the tunnel dials again it says only "connecting to the relay" (it clears its reason at
     // each retry), so a stuck tunnel is named by the last failure its process wrote.
     let because = st.because;
@@ -193,7 +195,7 @@ function build(deps) {
     const r = {
       on,
       tunnel,
-      error: tunnel === 'running' ? null : stuckOr(errorCode(because, on, exists, keyHeld), remote),
+      error: tunnel === 'running' ? null : stuckOr(errorCode(because, on, exists, keyHeld, hosted), remote),
       stateDir: !dirThere ? 'missing' : (typeof remote.stateDirIsCustom === 'function' && remote.stateDirIsCustom() ? 'custom' : 'default'),
       macId: exists('mac_id'),
       macKey: exists('mac_key'),
@@ -214,11 +216,11 @@ function build(deps) {
 /* The code sent as `error`. A board whose switch is on but which is not enrolled says which
    enrolment files are missing (fixed names), not status()'s sign-in sentence, which would
    blame the person for what may be a half-written state dir. */
-function errorCode(because, on, exists, keyHeld) {
+function errorCode(because, on, exists, keyHeld, hosted = false) {
   // Only a board holding its key (remote.holdsKey(): mac_id and mac_key, the sender's own test)
   // is named not-enrolled. One that is not falls back to classify(), which loses the missing-files
   // detail but never leaks text.
-  const missing = missingFor(exists);
+  const missing = missingFor(exists, { hosted });
   if (on && missing.length && keyHeld) return 'not-enrolled; missing: ' + missing.join(', ');
   return classify(because);
 }
