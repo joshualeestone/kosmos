@@ -100,6 +100,19 @@ test('#10769 a digit answers the open tab, the next tab reads answered, and a st
   });
 });
 
+test('#10769 review 6: a typed reply is refused, with nothing pressed, on a form the reader cannot answer', async () => {
+  await withClaude(FREE_HIGHLIGHTED, async (board) => {
+    const t = arm([FREE_HIGHLIGHTED, IDLE]);
+    const r = await chat.closeQuestionMenu('casey', board.agents, { question: 'anything' });
+    assert.deepEqual([r.ok, t.keys()], [false, []]);
+  });
+  await withClaude(FREE_HIGHLIGHTED, async (board) => {   // the control: a screen with no form up is still nothing to close
+    const t = arm([IDLE]);
+    const r = await chat.closeQuestionMenu('casey', board.agents, { question: 'anything' });
+    assert.deepEqual([r.ok, r.closed, t.keys()], [true, false, []]);
+  });
+});
+
 test('#10769 a typed reply never closes a several-question form, answered or not: nothing is pressed', async () => {
   await withClaude(TAB1, async (board) => {
     const m = status.claudeQuestionMenu(TAB1);

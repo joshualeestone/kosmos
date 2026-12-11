@@ -3133,8 +3133,9 @@ const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switc
    the next; the Submit tab lists the answers over "1. Submit answers" / "2. Cancel". The open tab is drawn in colour
    only, so its name is not read: the form's identity is its header row (which ticks are drawn) with the question. So
    any two tabs with the same words and the same choices, answered or not, read alike (reviews 1 and 5): a press meant
-   for one could land on the other (and change an answer already given there) if somebody at the computer switched tabs between the page's read and the press. Nothing is final until
-   the Submit tab, which lists every answer under its tab's name before "Submit answers" is pressed. */
+   for one could land on the other (and change an answer already given there) if somebody at the computer switched
+   tabs between the page's read and the press. Nothing is final until the Submit tab, which lists every answer under
+   its tab's name before "Submit answers" is pressed. */
 const CLAUDE_ASK_HEADER_MANY = /^\s*Ask {2,}\S.*\S {2,}Submit\s*$/;
 const CLAUDE_ASK_REVIEW_ROW = /^ {2}\S[^:]{0,80}: {1,}\S/;
 const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
