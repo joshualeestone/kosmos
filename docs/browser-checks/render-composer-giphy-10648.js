@@ -201,13 +201,13 @@ function chk(ok, label, extra) {
       'Shuffle asks for the next result each time, for the same words', JSON.stringify(searches));
 
     // Send: the shown GIF's address goes to the board, the preview closes, the room gets the message with the picture.
+    const keptFrom = Date.now();
     await p.click('.gif-preview [data-gif="send"]');
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows0, { timeout: 10000 });
     /* kosmos#10870: the first row to appear is the one marked "Sending..."; the board's kept row, with the picture,
        replaces it once the room holds it. A fixed 400ms was enough on this Mac and not on the hosted nightly runner, so
        wait for the kept row's picture itself (up to 10s); the checks below still decide, and fail if it never comes.
-       How long it took is printed on the picture check's line, so a runner that creeps toward 10s shows it. */
-    const keptFrom = Date.now();
+       How long it took from the click is printed on the picture check's line, so a slow runner shows it while green. */
     const keptIn = await p.waitForFunction((attId) => {
       const rows = [...document.querySelectorAll('#pj-room .msg')];
       const last = rows[rows.length - 1];
