@@ -69,10 +69,15 @@ function world(t, { changed = true, built = false } = {}) {
   // A new mark (waitsOnly false), so the route's whole new-mark path runs; the task message cap is 0, so nothing is typed.
   tasksEngine.setBuilt = () => ({ ok: true, changed, task: { ...task, builtAt: '2026-11-26T12:00:00Z', builtWho: ['mara'] } });
   // kosmos#10696 part 3: a repeat rule keeps a built mark, as tasks.setRepeat does (engine/builtmark-9176.test.js pins that).
-  tasksEngine.setRepeat = () => ({ ...task, repeat: { every: 'day' } });
+  const repeatOpts = [];
+  tasksEngine.setRepeat = (id, n, rule, opts = {}) => {
+    repeatOpts.push(opts);
+    if (opts.out) opts.out.droppedBuilt = !!task.builtAt;   // review 2: the old report, so a route still asking for it re-syncs
+    return { ...task, repeat: { every: 'day' } };
+  };
   tasksEngine.clearBuilt = () => ({ ok: true, changed, task });
   t.after(() => { Object.assign(projectsEngine, { readAll: real.readAll, syncAgent: real.syncAgent }); Object.assign(tasksEngine, { setBuilt: real.setBuilt, clearBuilt: real.clearBuilt, setRepeat: real.setRepeat }); board.restore(); });
-  return { synced, mara: sendertoken.mint('mara').token };
+  return { synced, repeatOpts, mara: sendertoken.mint('mara').token };
 }
 
 test('#9176: an agent marking a shared task built re-syncs both holders, owing a re-read only to the other one', async (t) => {
@@ -105,6 +110,8 @@ test('#10696 part 3: the repeat route re-syncs nobody for a built task\'s mark (
   const r = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { every: 'day' } });
   assert.equal(r.code, 200, r.code + ' ' + r.text.slice(0, 200));
   assert.deepEqual(w.synced, []);
+  assert.equal(w.repeatOpts.length, 1);
+  assert.equal('out' in w.repeatOpts[0], false, 'the route asks for no dropped-mark report');
 });
 
 test('#9176 review 5 CONTROL: a repeat rule on a task that was not built syncs nobody for the mark', async (t) => {

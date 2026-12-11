@@ -8446,7 +8446,7 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
    the one that marked it says how to record an acceptance. Never inferred from the words, as above. Never for the
    screen, the latest marker, an agent whose own file is among the delivered ones (a mark of its own without --file takes
    that file off), one holding a part of it that it has not reported finished (its mark would report that too: review 1),
-   or a task on hold, closed or repeating. Same plain characters as above. */
+   or a task on hold or closed (kosmos#10696 part 3: a built repeating task gets it too). Same plain characters as above. */
 function taskReviewHint(t, senderName, projectId, byKey) {
   // kosmos#10696 part 3 review 1: a built repeating task can wait on a review too; its acceptance is recorded the same way.
   if (!t || !senderName || t.builtWaitingOn !== 'review' || t.builtByPerson === true) return '';
