@@ -172,7 +172,8 @@ test('#9515: the review line is for a task waiting on a review, and never for an
   assert.equal(taskReviewHint({ ...t, builtByPerson: true }, 'rev', 'p-1'), '');
   assert.equal(taskReviewHint({ ...t, closedAt: new Date().toISOString() }, 'rev', 'p-1'), '');
   assert.equal(taskReviewHint({ ...t, onHold: true, onHoldAt: new Date().toISOString() }, 'rev', 'p-1'), '');
-  assert.equal(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), '');
+  // kosmos#10696 part 3 review 1: a built repeating task can wait on a review, and its acceptance is recorded the same way.
+  assert.match(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), REVIEW);
   assert.equal(taskReviewHint(t, 'lead', 'p-1'), '');
   assert.equal(taskReviewHint(t, '', 'p-1'), '');
   // Review 1: another holder whose own part is open and unreported would report that part finished with its mark.

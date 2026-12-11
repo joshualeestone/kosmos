@@ -191,9 +191,10 @@ test('a repeat closed with its parent is told too, and a swarm switched off in t
   const top = tasks.create(id, { sentence: 'the whole' }).number;
   projects.mutate(id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, parent: top, builtAt: new Date().toISOString(), builtBy: REX } : t)) }));
   tasks.close(id, top, { withBuilt: true, closedBy: ADA });
-  assert.ok(stored(id, n).closedAt, 'premise: it closed with its parent');
-  assert.deepEqual(run(id).sent.map((x) => x.s), [REX]);
-  assert.equal(stored(id, n).repeatEnded.by, ADA);
+  /* kosmos#10696 part 3 review 1: a built repeating subtask never closes with its parent (closing it would end its runs),
+     so nothing ended and nobody is told. Its own close still tells, as the tests above show. */
+  assert.ok(!stored(id, n).closedAt, 'a repeating subtask closed with its parent');
+  assert.equal(run(id).sent.length, 0, 'told of a repeat that did not end');
   const off = fixture(); tasks.close(off.id, off.n);
   const P = require('../engine/projects'); const was = P.isSwarmOff; P.isSwarmOff = (p, who) => who === REX;
   try { assert.equal(run(off.id).sent.length, 0); } finally { P.isSwarmOff = was; }
