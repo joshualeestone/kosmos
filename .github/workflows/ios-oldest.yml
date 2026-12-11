@@ -1,0 +1,68 @@
+# kosmos#9932 way 2 (Splinter, 2026-12-11): the app keeps iOS 16 as its minimum (build 89 is on sale with it), so CI draws
+# it on the OLDEST iOS runtime GitHub's hosted Macs carry, not only on the newest as every ios.yml UI job does. The
+# keyboard and chat list checks only: the UIKit chat list every phone draws (ui-sample.sh --uikit), the keyboard over a
+# chat, the composer, and a project room.
+#
+# ADVISORY, like ios.yml: nothing here blocks a merge. It runs nightly and by hand, never on an ordinary pull request,
+# so it holds no hosted Mac a merge waits for. A pull request runs it only when it changes this file or ui-sample.sh,
+# the two things that decide what it does.
+#
+# WHAT GREEN CERTIFIES: those classes passed, every expected test ran (ui-sample.sh's count), on the runtime the
+# "which runtime" step names. It does NOT certify iOS versions older than that runtime: GitHub's image does not carry
+# them, so the versions between iOS 16 and it stay undrawn (written on #9932).
+#
+# Hosted Macs only: no credential of ours, sample data only (no account, no real messages).
+
+name: ios-oldest
+
+on:
+  schedule:
+    - cron: "17 9 * * *"     # 03:17 Central in winter, when nothing else waits for a hosted Mac
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/ios-oldest.yml"
+      - "ios/tools/ui-sample.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-oldest-${{ github.ref }}
+  cancel-in-progress: true
+
+# kosmos#6742: CI never records a real install (see ios.yml).
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  oldest:
+    name: keyboard and chat list on the oldest iOS
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: which runtime (every iOS runtime this runner carries)
+        run: |
+          xcodebuild -version
+          echo "simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcrun simctl list runtimes available | grep '^iOS '
+
+      - name: keyboard and chat list on the oldest iOS runtime (UIKit list)
+        run: |
+          set -o pipefail
+          UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/oldest-result.xcresult" ios/tools/ui-sample.sh --uikit --oldest \
+            --only KeyboardSlideUITests,LongPressKeyboardUITests,ComposerSendUITests,EndPullUITests,EarlierPagesUITests,RoomListUITests \
+            | tee "$RUNNER_TEMP/ui-oldest.log"
+          grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-oldest.log"
+          grep -m1 '^ui-sample: .* on ' "$RUNNER_TEMP/ui-oldest.log" | sed 's/^/drawn: /' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: oldest-result-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/oldest-result*
+          retention-days: 7
