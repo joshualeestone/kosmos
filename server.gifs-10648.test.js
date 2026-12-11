@@ -369,7 +369,7 @@ test('GET /api/gifs/image is off where search is off: nothing is fetched for a f
 
 
 test('kosmos#10648: GIPHY\'s creator credit passes only a plain username, and Send names it in the message', async () => {
-  const BAD = ['@all', 'two words', 'x'.repeat(51), 42, 'evil.com', '-ignore', '_x', '', null];
+  const BAD = ['@all', 'two words', 'x'.repeat(51), 42, 'evil.com', '-ignore', '_x', 'a__lol__b', '', null];
   for (const [user, want] of [['dancing_cat-99', 'dancing_cat-99'], ['x'.repeat(50), 'x'.repeat(50)], ...BAD.map((b) => [b, '']), [undefined, '']]) {
     coordinator = () => { const a = ANSWER(0); a.gif.user = user; return { ok: true, data: a }; };
     const r = await call('POST', '/api/gifs/search', { q: 'cat' });
