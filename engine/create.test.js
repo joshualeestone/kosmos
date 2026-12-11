@@ -7384,13 +7384,13 @@ test('#5534: a company policy in force refuses creating or switching an agent on
   try {
     const r = create.createAgent({ ...BINS, name: 'policyblocked', role: 'pm', provider: 'openai' });
     assert.equal(r.outcome, create.OUTCOME.REFUSED, r.because);
-    assert.match(r.because, /policy does not allow OpenAI for new agents/);
+    assert.match(r.because, /policy does not allow OpenAI \(ChatGPT\) for new agents/);
     assert.equal(fs.existsSync(nodePath.join(process.env.AGENT_WORKFORCE_WORKERS || '', 'policyblocked')), false, 'a refused agent left a folder');
     const ok = create.createAgent({ ...BINS, name: 'policyok', role: 'pm' });
     assert.equal(ok.outcome, create.OUTCOME.CREATED, 'CONTROL: an allowed provider is created: ' + ok.because);
     const sw = create.setProvider('policyok', 'openai', BINS);
     assert.equal(sw.outcome, create.OUTCOME.REFUSED, 'a switch onto a disallowed provider went through');
-    assert.match(sw.because, /policy does not allow OpenAI for new agents/);
+    assert.match(sw.because, /policy does not allow OpenAI \(ChatGPT\) for new agents/);
     // Models: the policy lists one Claude model by its full id; its key is accepted for it, another model is not.
     fs.writeFileSync(orgpolicy.APPLIED(), JSON.stringify({ org: 'org-1', version: 2, applied_at: 1,
       policy: { providers_allowed: ['anthropic'], models_allowed: { anthropic: ['claude-sonnet-5'] } } }));
