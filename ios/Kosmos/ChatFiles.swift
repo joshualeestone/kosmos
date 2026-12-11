@@ -255,8 +255,9 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
-            // Offered only where it can work (Board.offersMark), but kept while a marking is open or just sent: the
-            // marked copy can itself fill the last place, and removing the button would take its sheet with it.
+            // Offered only where it can work (Board.offersMark), but kept while a marking is open and after Done: the
+            // marked copy can itself fill the last place, and removing the button would take its sheet, and the
+            // onDismiss that closes this preview, with it. After Cancel nothing waits on the dismissal.
             if mark != nil, offerMark || marking || markedOne, let image = decoded ?? UIImage(data: preview) {
                 Button { marking = true } label: {
                     Label("Mark", systemImage: "pencil.tip.crop.circle")

@@ -2865,6 +2865,8 @@ enum Board {
         return (base.isEmpty ? "photo" : base) + " (marked).jpg"
     }
     /// Whether a waiting file is itself a marked copy (its name is `markedName`'s), so Mark is not offered on it again.
+    /// By name only: a copy whose name the Mac cut (past 160 characters) reads as a plain photo and offers Mark, which
+    /// makes a copy of a copy, as before; a person's own file ending " (marked).jpg" is not offered it.
     static func isMarkedName(_ name: String) -> Bool { name.hasSuffix(" (marked).jpg") }
     /// Whether the picture's preview offers Mark: not with the composer already at `maxFiles` (the copy would be refused
     /// after the drawing), and not on a copy that is already marked.
