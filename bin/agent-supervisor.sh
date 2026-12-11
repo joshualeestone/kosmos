@@ -262,7 +262,7 @@ _AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""
 #                               With the colon all three answer "can't find
 #                               session" once sam is gone, so a pane read in the
 #                               moment the session closes reads nothing, never a
-#                               neighbour's program. The bare name is never used.
+#                               neighbour's program. The bare name is never a -t target.
 TARGET="=$SESSION"
 
 say() {
