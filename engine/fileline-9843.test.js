@@ -203,11 +203,13 @@ test('kosmos#9843 review 2: the real file system: a file made, then saved by ren
   const birthOf = (n) => { const st = fs.lstatSync(path.join(real, n)); return st.birthtimeMs > 0 ? st.birthtimeMs : null; };
   assert.equal(fw.noteWrite(f, 'ada', { now: Date.now() - 6000, projects: rr }), true);   // six seconds ago: past the same-agent quiet time
   fs.writeFileSync(f, '# Doc\n');
-  const before = fs.lstatSync(f);
+  // kosmos#10757: exact ids. A plain lstat gives ino as a Number (53 bits), and NTFS ids are 64-bit, so two files
+  // whose ids sit close together (the temp file and the one it replaces) read as one.
+  const before = fs.lstatSync(f, { bigint: true });
   // An edit as Claude's Edit tool saves it: told first, then a new file renamed over the old one.
   assert.equal(fw.noteWrite(f, 'ada', { projects: rr }), true);
   fs.writeFileSync(f + '.tmp', '# Doc, edited\n'); fs.renameSync(f + '.tmp', f);
-  assert.notEqual(fs.lstatSync(f).ino, before.ino, 'fixture: the save was by rename');
+  assert.notEqual(fs.lstatSync(f, { bigint: true }).ino, before.ino, 'fixture: the save was by rename');
   assert.deepEqual(fw.owned('real', [{ name: 'doc.md' }], undefined, { birthOf }).map((r) => [r.by, r.made]), [['ada', true]]);
   // CONTROL: a person's own file there, with no record of its own, edited by an agent: changed, never made.
   const mine = path.join(real, 'mine.md'); fs.writeFileSync(mine, '# Mine\n');
