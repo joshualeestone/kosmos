@@ -19,9 +19,9 @@ const SCRIPT = page.scriptOf(RAW);
 const fns = new Function(page.liftAll(SCRIPT, ['tkCheckResults', 'tkCheckCount'])
   + '\nreturn { tkCheckResults, tkCheckCount };')();
 
-const ACC = '2026-12-10T12:00:00.000Z';
+const ACC = '2026-12-10T12:00:00.500Z';   // a stamp without milliseconds just before it is before it
 const T = { buildAcceptedAt: ACC, doneWhen: ['it builds', 'it reads well', 'the numbers add up'], doneWhenResults: [
-  { met: true, how: 'ran it', by: 'otto', at: '2026-12-10T11:00:00.000Z' },   // before the accept
+  { met: true, how: 'ran it', by: 'otto', at: '2026-12-10T12:00:00Z' },        // before the accept (half a second)
   { met: false, how: 'off by one', by: 'otto' },                                // no time: the accepted build's
   { met: true, how: 'read it', by: 'otto', at: '2026-12-10T13:00:00.000Z' },   // after it
 ] };
