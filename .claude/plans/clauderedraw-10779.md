@@ -17,7 +17,10 @@ The plan, its lead-time table and its weakest point are on the card. This file s
   job stopped, cannot look for over a day, or holds a message nobody got for over 3 hours.
 - A run that fails, is cut off, or cannot keep its drawings counts as a try; after three it is said. Every version still out
   is run until it has a result of its own.
-- One run at a time. A cut-off run ends its tmux server and removes its folder; the next run sweeps what a hard kill left.
+- One run at a time. A cut-off run ends its tmux server and removes its folder; the next turn of the job sweeps what a hard
+  kill left.
+- A version that never works is tried every 15 minutes, then hourly, and after 8 tries every 12 hours and said once a day.
+- A tag of another form (a prerelease) is said once and hides nothing. A reader that falls over a drawing counts as not read.
 - The program must carry Anthropic's signature before it is run; the checksum only catches a damaged download.
 
 ## Proof

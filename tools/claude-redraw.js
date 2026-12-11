@@ -45,6 +45,7 @@ const ROWS = 50;
 const HOUR = 3600 * 1000;
 const TRIES = 3;                  // a run that could not finish is tried this often before it is said
 const AGAIN = 6 * HOUR;           // and then said again this often while it lasts
+const MANY = 8;                   // after this many tries it is a version that does not work, not a moment: 12 hours apart, said daily
 const BLIND = 24 * HOUR;          // "could not look" is an alarm of its own after this long
 const STALE = 3 * HOUR;           // --check-alive; also longer than any run, so an older folder or lock is a dead one's
 const PENDING = 72 * HOUR;        // a version nobody could judge is tried this long, also once a newer one is out
@@ -65,7 +66,10 @@ async function look(get = fetch) {
   const tags = JSON.parse(await read(TAGS));
   const served = (await read(`${BASE}/latest`)).trim();
   const out = { next: tags.next, latest: tags.latest, installer: served };
-  for (const [k, v] of Object.entries(out)) if (!isVersion(v)) throw new Error(`${k} is not a version: ${JSON.stringify(String(v)).slice(0, 60)}`);
+  const shown = (k) => `${k} is ${JSON.stringify(String(out[k])).slice(0, 60)}`;
+  if (!isVersion(served)) throw new Error('not a version: ' + shown('installer'));
+  // A tag of another form (a prerelease) must not hide the others: they are run, and it is said.
+  out.odd = ['next', 'latest'].filter((k) => !isVersion(out[k])).map(shown).join('; ');
   return out;
 }
 
@@ -74,7 +78,7 @@ async function look(get = fetch) {
 function toRun(out, state, now = Date.now()) {
   const seen = state.versions || {};
   const pending = Object.keys(seen).filter((v) => isVersion(v) && now - (seen[v].seen || 0) < PENDING);
-  return [...new Set([...Object.values(out), ...pending])].filter((v) => !(seen[v] && seen[v].result)).sort(cmp);
+  return [...new Set([...Object.values(out).filter(isVersion), ...pending])].filter((v) => !(seen[v] && seen[v].result)).sort(cmp);
 }
 
 /* ---------- one version ---------- */
@@ -112,7 +116,7 @@ let live = null;                  // the folder of the run going on in this proc
 /** End a run's tmux servers, and with them its Claude Code and all it started, then remove its folder. */
 function clear(dir) {
   for (const w of WIDTHS) { try { killServerAt(TMUX, path.join(dir, `t${w}`), { env: plainEnv(), timeout: 15000, stdio: 'ignore' }); } catch { /* none there */ } }
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });   // a Claude Code just ended may still be writing
 }
 const plainEnv = () => { const e = { ...process.env, LANG: 'en_US.UTF-8' }; delete e.TMUX; return e; };   // a set TMUX outranks everything but -S
 const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
@@ -159,7 +163,8 @@ async function drive({ binary, dir, width, readers }) {
   const env = plainEnv();
   const sock = path.join(dir, `t${width}`);
   const tmux = (...a) => execFileSync(TMUX, ['-S', sock, ...a], { encoding: 'utf8', env, timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
-  const draw = () => tmux('capture-pane', '-p', '-t', 'r');
+  let seen = '';                    // the last look, kept for a run that ends half way
+  const draw = () => (seen = tmux('capture-pane', '-p', '-t', 'r'));
   const key = async (k) => { tmux('send-keys', '-t', 'r', k); await sleep(700); };
   // Up: our own words are there and three looks in a row agree (a tool's own row names the file before its prompt is drawn).
   const settle = async (ready, ms) => {
@@ -190,7 +195,8 @@ async function drive({ binary, dir, width, readers }) {
       const r = await settle((t) => wordsUp(only(t), s.words) && model.asked.some((a) => a.name === id && a.offered) && !model.results.has(id), 25000);
       const asked = model.asked.find((a) => a.name === id);
       const one = { id, width, ...r, pressed: null, why: r.came ? null : !asked ? 'the typed line never reached the model' : !asked.offered ? `this version does not offer the tool ${asked.tool}` : model.results.has(id) ? 'Claude Code answered it without asking' : 'its words were not on the screen' };
-      const k = r.came && s.key ? s.key(r.text, readers) : null;
+      let k = null;
+      try { k = r.came && s.key ? s.key(r.text, readers) : null; } catch { /* judge says it: the reader fell over this drawing */ }
       if (k) {
         await key(k);
         for (let i = 0; i < 20 && !model.results.has(id) && !(i > 3 && atRest(draw())); i += 1) await sleep(500);
@@ -208,6 +214,11 @@ async function drive({ binary, dir, width, readers }) {
       got.push(one);
     }
     return got;
+  } catch (e) {
+    if (!got.length) throw e;         // it never started
+    // It ended or got stuck half way: keep what was drawn, and say of the rest why it is not known.
+    for (const id of Object.keys(all)) if (!got.some((g) => g.id === id)) got.push({ id, width, text: seen, came: false, pressed: null, why: e.message.split('\n')[0] });
+    return got;
   } finally {
     try { killServerAt(TMUX, sock, { env, timeout: 15000, stdio: 'ignore' }); } catch { /* it never started, or is gone */ }
     await model.stop();
@@ -221,7 +232,8 @@ function judge(got, readers) {
   const all = { trust: TRUST, ...screens('/private/tmp/x/bakery-files') };
   return got.map((g) => {
     const s = all[g.id];
-    const bad = g.came ? s.judge(readers, g.text) : [];
+    let bad = [];
+    try { if (g.came) bad = s.judge(readers, g.text); } catch (e) { bad = ['the reader fell over it: ' + e.message.split('\n')[0]]; }
     if (g.came && !bad.length && s.key && !g.pressed) bad.push('no key could be chosen for it');
     if (g.pressed && !g.pressed.ok) bad.push(`pressing ${g.pressed.key} did not do what its button says (${g.pressed.got})`);
     return { ...g, title: s.title, fixture: s.fixture, bad };
@@ -291,7 +303,7 @@ async function runVersion(version, { binary = null, get = fetch, readers = reade
       const got = [];
       for (const width of widths) {
         got.push(...await drive({ binary: bin, dir, width, readers }));
-        fs.rmSync(path.join(dir, String(width)), { recursive: true, force: true });   // a second go starts as new
+        fs.rmSync(path.join(dir, String(width)), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });   // a second go starts as new
       }
       return judge(got, readers);
     };
@@ -330,7 +342,7 @@ function keep(run, state) {
     const at = `${r.id}-${r.width}`;
     r.file = path.join(dir, fixtureName(r, run.version));
     fs.writeFileSync(r.file, tidy(r.text));
-    if (r.came && !r.bad.length) { if (!reads[at] || cmp(run.version, reads[at]) > 0) reads[at] = run.version; continue; }
+    if (r.came && !r.bad.length) { if (run.result === 'read' && (!reads[at] || cmp(run.version, reads[at]) > 0)) reads[at] = run.version; continue; }
     const was = r.came && reads[at] !== run.version ? reads[at] : null;
     const old = was && path.join(stateDir(), 'captures', was, fixtureName(r, was));
     if (!old || !fs.existsSync(old)) continue;
@@ -425,7 +437,9 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     state.lastLook = now;
     delete state.blindSaid;
     state.out = out;
-    for (const v of Object.values(out)) state.versions[v] = { ...state.versions[v], seen: now };
+    if (out.odd && out.odd !== state.odd) tell(`cannot run a Claude Code that is out under a name it does not know (${out.odd}), so nobody checks that one. The others are checked as always.`);
+    state.odd = out.odd;
+    for (const v of Object.values(out).filter(isVersion)) state.versions[v] = { ...state.versions[v], seen: now };
   }
   for (const v of out ? toRun(out, state, now) : []) {
     const rec = state.versions[v];
@@ -434,11 +448,11 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     const failed = (text) => {
       log(`${v}: ${text.split('\n')[0]} (try ${rec.tries})`);
       code = 2;
-      if (rec.tries >= TRIES && now - (rec.said || 0) >= AGAIN) { rec.said = now; tell(text); }
+      if (rec.tries >= TRIES && now - (rec.said || 0) >= (rec.tries > MANY ? 4 * AGAIN : AGAIN)) { rec.said = now; tell(text); }
     };
     const none = (why) => `COULD NOT RUN Claude Code ${v} (${where}) in ${rec.tries} tries, so nobody knows yet whether Kosmos reads its screens. This is not a pass. Reason: ${why}`;
     if (rec.running) { delete rec.running; failed(none('the run was cut off before it ended')); }
-    if (rec.tries >= TRIES && now - rec.tried < HOUR) { code = 2; continue; }
+    if (rec.tries >= TRIES && now - rec.tried < (rec.tries >= MANY ? 12 : 1) * HOUR) { code = 2; continue; }
     Object.assign(rec, { tries: (rec.tries || 0) + 1, tried: now, running: true });
     writeState(state);              // a run that dies half way is seen on the next turn
     try {
@@ -464,8 +478,9 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
 
 /** For another job. A watch that stopped, or that looks and never succeeds, must not read as "nothing new". */
 function alive(now = Date.now()) {
-  const s = readState();
-  if (!s.lastTick) return 'the Claude Code screen watch has never run';
+  let s = null;
+  try { s = JSON.parse(fs.readFileSync(path.join(stateDir(), 'state.json'), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') return 'the Claude Code screen watch has a damaged memory: ' + e.message; }   // left as it is: its next turn says it too
+  if (!s || !s.lastTick) return 'the Claude Code screen watch has never run';
   if (now - s.lastTick > STALE) return `the Claude Code screen watch stopped: its last turn was ${Math.floor((now - s.lastTick) / HOUR)} hours ago`;
   if (s.lastTick - (s.lastLook || 0) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
   const old = (s.unsaid || [])[0];
@@ -523,7 +538,7 @@ async function main(argv) {
   const stop = () => { if (live) { try { clear(live); } catch { /* the next run sweeps it */ } } free(); process.exit(2); };
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, stop);
   try {
-    if (!argv.length) return await tick();
+    if (!argv.length) { sweep(); return await tick(); }
     const i = argv.indexOf('--binary');
     const run = await runVersion(argv[1], { binary: i > 0 ? argv[i + 1] : null });
     const state = readState();
