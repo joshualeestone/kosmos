@@ -1,0 +1,23 @@
+  long. Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Shop sign
+
+  │ We have two ideas for the new sign above the bakery door, and they would
+  │ give the shop quite different personalities from the street. One is a
+  │ traditional hand painted wooden board with warm lettering, and the other
+  │ is a modern illuminated sign that stays visible after dark. Which of these
+  │ two shop signs would you like us to go ahead with?
+  ❯ 1. Hand painted wooden board with warm cream lettering above door
+       A traditional look that suits a small neighbourhood bakery and feels
+       friendly and handmade. It would be easy to touch up with paint, but it
+       will be harder to read on dark winter mornings unless a lamp is added
+       above it.
+    2. Modern illuminated sign with clear letters that glow after dark
+       A brighter, more contemporary look that people can spot from further
+       down the street, including early in the morning and in the evening. It
+       would need an electrical connection, and the shop would be paying for
+       the power it uses.
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

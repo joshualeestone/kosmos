@@ -2861,7 +2861,8 @@ const TRUST_PROMPT_OPTIONS = Object.freeze([
 ]);
 /* The dialog's own last row, observed. Not required (a capture can clip before
    it draws) but when present it is where the dialog, and the screen, end. */
-const TRUST_PROMPT_CONFIRM = /^Enter to confirm/;
+// kosmos#10763: Claude Code 2.1.341 and 2.1.345 write it in lower case ("enter to confirm · esc to cancel").
+const TRUST_PROMPT_CONFIRM = /^Enter to confirm/i;
 /* How many rows below the question an option row may sit. The observed dialog
    puts the first option five rows down, two of them the question's own wrap.
    That wrap is Claude Code's, drawn at its own layout width with real line
@@ -2909,7 +2910,7 @@ const TRUST_PROMPT_MARKER = /^[\s>│├└─*❯›]*Quick safety check:/;
  * row and carries no confirm/option pair, so an idle agent in bypass mode stays idle.
  * That negative case is a REQUIRED test, not a hope (see status.test.js #1919).
  */
-const CONSENT_PROMPT_CONFIRM = /^Enter to confirm/;
+const CONSENT_PROMPT_CONFIRM = /^Enter to confirm/i;   // kosmos#10763: lower case in the newer layout
 const CONSENT_PROMPT_EXIT = /^No, exit$/;          // the destructive default, shared with trust
 const CONSENT_PROMPT_ACCEPT = /^Yes\b/;            // "Yes, I accept" / "Yes, continue" / ...
 /* kosmos#9948: the highlighted row of a selection dialog: the selector glyph, a PLAIN space, then the option. Matched on
@@ -3117,6 +3118,60 @@ function safeguardsMenuAt(text) {
    (its multi-question form), a checkbox menu (multiSelect), numbering that is not 1..count in order, no highlighted
    option, a control character in a label, or no question line. */
 const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
+/* kosmos#10763: the layout Claude Code draws since 2.1.341 or a little earlier (captured on 2.1.341 and 2.1.345,
+   test-support/claude-screens/*-2.1.345.txt): under a full-width rule a header "Ask · <header>" (a form with several
+   questions: "Ask  <header>  <header>  Submit", its ticks after the names), the question (each row behind "│" when it
+   wraps), options "  ❯ 1. Red" / "    2. Blue" with descriptions indented seven or more, "    4. Type something else" as
+   the only free-answer row, and "↑/↓ to navigate · enter to select · esc to cancel", which a narrow window cuts to
+   "enter to select · esc to cancel". With the highlight on the free row the footer says "enter to submit" and a digit
+   is typed into that answer, so that screen is never read as answerable. */
+const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to select · esc to cancel\s*$/;
+const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
+const CLAUDE_ASK_HEADER = /^\s*Ask(?: ·)?\s+\S/;
+const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
+const CLAUDE_ASK_FREE = 'Type something else';
+const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
+/* kosmos#10763: the row of that form's header, for a footer at row `foot`: the first non-blank row under the nearest
+   full-width rule above it (or at the top of the text: the region chat.questionIn returns starts at the header). -1
+   when that row is not a header, such as a form whose top has scrolled out of the capture. */
+function claudeAskHeaderAt(lines, foot, re) {
+  let first = -1;
+  for (let i = foot - 1; i >= 0; i -= 1) {
+    if (CLAUDE_FULL_RULE.test(lines[i])) break;
+    if (lines[i].trim()) first = i;
+  }
+  return first >= 0 && re.test(lines[first]) ? first : -1;
+}
+/* kosmos#10763: claudeQuestionMenu for that layout, for the footer at row `foot`. Every row from the header to the footer
+   must be one this layout draws, else null: one question only, 2 to 9 numbered rows counting 1, 2, 3, exactly one
+   highlighted and that one an answer, the free row last and once, no checkbox, nothing cut ("↑ 4 more lines"). */
+function claudeAskMenu(lines, foot) {
+  const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
+  if (at < 0) return null;
+  const opts = [];
+  const asked = [];
+  let selected = null;
+  for (let i = at + 1; i < foot; i += 1) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    if (/^\s*[↑↓]\s*\d+\s+more\b/.test(l)) return null;
+    const m = CLAUDE_ASK_OPTION.exec(l);
+    if (m) {
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u001f\u007f]/.test(m[3]) || /^\[[ x✓✔]\]/.test(m[3])) return null;
+      opts.push({ n: Number(m[2]), label: m[3] });
+      if (m[1] === '❯') { if (selected !== null) return null; selected = opts.length; }
+    } else if (!opts.length) {
+      asked.push(l.replace(/^\s*│/, '').trim());
+    } else if (!/^ {7,}\S/.test(l)) return null;   // under an option only its description, or the rest of a long label
+  }
+  if (opts.length < 2 || opts.length > 9 || opts.some((o, k) => o.n !== k + 1)) return null;
+  const options = opts.filter((o) => o.label !== CLAUDE_ASK_FREE);
+  if (options.length !== opts.length - 1 || opts[opts.length - 1].label !== CLAUDE_ASK_FREE) return null;
+  if (selected === null || selected === opts.length) return null;
+  const question = asked.filter(Boolean).join(' ');
+  return question ? { at, question, options, count: opts.length } : null;
+}
 const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S.*?)\s*$/;
 function claudeQuestionMenu(text) {
   // Never the safeguards model-switch menu (#5051): it has its own reading and is never answered by a press.
@@ -3127,6 +3182,7 @@ function claudeQuestionMenu(text) {
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
     seen += 1;
+    if (CLAUDE_ASK_FOOTER.test(lines[i])) return claudeAskMenu(lines, i);   // kosmos#10763
     if (CLAUDE_QMENU_FOOTER.test(lines[i])) { foot = i; break; }
   }
   if (foot < 0) return null;
@@ -3188,7 +3244,10 @@ function claudeQuestionMenu(text) {
    typed at all, and every form takes a pasted line's Enter as a choice. The menu's footer within the last three
    non-blank lines, and its own free-answer entry ("Type something" / "Chat about this") among the rows above it, which
    is what tells it from a permission prompt drawn with the same footer. */
-const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]\s+)?(?:Type something\.?|Chat about this)\s*$/;
+const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]\s+)?(?:Type something(?:\.| else)?|Chat about this)\s*$/;
+/* kosmos#10763: any footer of the newer layout (its key hints are lower case and end in this), and its review step's row. */
+const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*esc to cancel\s*$/;
+const CLAUDE_ASK_SUBMIT_ROW = /^\s*(?:❯\s*)?\d{1,2}\.\s+Submit answers\s*$/;
 function claudeQuestionMenuUp(text) {
   const t = String(text == null ? '' : text);
   if (safeguardsMenuAt(t)) return false;
@@ -3197,10 +3256,13 @@ function claudeQuestionMenuUp(text) {
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
     seen += 1;
-    if (!CLAUDE_QMENU_FOOTER.test(lines[i])) continue;
+    const lower = CLAUDE_LOWER_FOOTER.test(lines[i]);
+    if (!lower && !CLAUDE_QMENU_FOOTER.test(lines[i])) continue;
     /* The free-answer entry is the menu's last numbered row, just above the footer (two rows in every capture): look
        only that close, so an old menu in scrollback above a live permission prompt is not taken for this one. */
-    for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j])) return true;
+    for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j]) || (lower && CLAUDE_ASK_SUBMIT_ROW.test(lines[j]))) return true;
+    /* kosmos#10763: the free row shows the person's own words once they type in it, so the form's header says it too. */
+    if (lower && claudeAskHeaderAt(lines, i, CLAUDE_ASK_HEADER) >= 0) return true;
     break;   // #5749 review 3: a footer with no free-answer row is not this menu; the review check still gets its look
   }
   return claudeQuestionReviewUp(lines);
@@ -3242,7 +3304,14 @@ function claudeQuestionReviewUp(lines) {
    too, and it has its own detector and sentence. The folder-trust dialog ("Quick safety check") has its own floor. */
 /* The whole footer line (review 17): "Esc to cancel" first (2.1.296: "Esc to cancel · Tab to amend"), or the older
    select footer ending in it, so agent prose that merely ends in those words is not a footer. */
-const CLAUDE_PERMISSION_FOOTER = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to cancel(?:\s*·.*)?\s*$/;
+const CLAUDE_PERMISSION_FOOTER_OLD = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to cancel(?:\s*·.*)?\s*$/;
+/* kosmos#10763: the newer layout (2.1.341, 2.1.345): "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+   shorter in a narrow window; the plan approval's starts "ctrl+g to edit in <editor> ·". */
+const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?:(?:tab to amend|ctrl\+g to edit in [^·]+?)\s*·(?:.*·)?\s*)?esc to cancel\s*$/;
+const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.test(l) || CLAUDE_PERMISSION_FOOTER_NEW.test(l) };
+/* kosmos#10763: the footer of the newer layout's other menus (the model picker: "↑/↓ to navigate · s to use this session
+   only · enter to save · esc to cancel"). Over a highlighted row it is the 'shape' kind only, never a permission prompt. */
+const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|enter to (?:select|save|submit))\s*·(?:.*·)?\s*esc to cancel\s*$/;
 const CLAUDE_PERMISSION_QUESTION = /^\s*(?:Do you want to|Would you like to)\b/;
 /* kosmos#8952: Claude Code draws "↑ 37 more lines" when a prompt is taller than the window (a long command), and it can
    sit between the options and the footer. It is not part of any option: skipped when the options are read. */
@@ -3256,7 +3325,13 @@ function claudePermissionPromptKind(text) {
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
     seen += 1;
+    if (CLAUDE_PICKER_FOOTER.test(lines[i])) {
+      if (claudeQuestionMenuUp(text)) return null;
+      for (let j = i - 1; j >= Math.max(0, i - 10); j -= 1) if (/^\s*❯ +\S/.test(lines[j])) return 'shape';
+      return null;
+    }
     if (!CLAUDE_PERMISSION_FOOTER.test(lines[i])) continue;
+    if (claudeQuestionMenuUp(text)) return null;   // kosmos#10763: its header, when its free row holds typed words
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j])) return null;   // the question menu
     for (let j = i - 1; j >= Math.max(0, i - 14); j -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[j])) return 'wording';
     /* Review 11: or any other wording, by its shape: a highlighted numbered option just above that footer. */
@@ -3365,7 +3440,7 @@ function claudeSafeguardsMenuUp(text) {
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
     seen += 1;
-    if (CLAUDE_QMENU_FOOTER.test(lines[i])) return true;
+    if (CLAUDE_QMENU_FOOTER.test(lines[i]) || CLAUDE_PICKER_FOOTER.test(lines[i])) return true;   // kosmos#10763: either layout
   }
   return false;
 }

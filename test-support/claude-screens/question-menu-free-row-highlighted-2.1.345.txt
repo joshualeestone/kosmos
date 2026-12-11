@@ -1,0 +1,15 @@
+❯ [message from your operator · to answer, run: kosmos reply] Use your
+  AskUserQuestion tool now for one question with exactly the text: Do you want
+  to open on Saturday? choices Yes and No. Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Saturday
+
+  Do you want to open on Saturday?
+    1. Yes
+       Open on Saturday.
+    2. No
+       Stay closed on Saturday.
+  ❯ 3. Type something else
+
+  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel
