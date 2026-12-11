@@ -6,7 +6,7 @@
 #
 # Run before the first apt-get update of a CI step. If no Ubuntu source is configured at all, it writes the standard one
 # for this release (Ubuntu's own archive, and its signing key already on the image, so apt still checks every index). If
-# one is, it changes nothing. It never fails the step: when it cannot help, the install after it says what is wrong.
+# one is, it changes nothing. Suites and components are the ones a healthy runner's own file names. It never fails the step: when it cannot help, the install after it says what is wrong.
 #
 # Only for the hosted amd64 runners. For the test: KOSMOS_CI_ROOT is put before every path read or written.
 set -u
@@ -27,14 +27,14 @@ case "$code" in ''|*[!a-z]*) echo "kosmos#10658: no Ubuntu package source here, 
 body="# written by tools/ci-ubuntu-sources.sh (kosmos#10658): this runner started with no Ubuntu source
 Types: deb
 URIs: http://azure.archive.ubuntu.com/ubuntu/
-Suites: $code $code-updates
-Components: main universe
+Suites: $code $code-updates $code-backports
+Components: main universe restricted multiverse
 Signed-By: $key
 
 Types: deb
 URIs: http://security.ubuntu.com/ubuntu/
 Suites: $code-security
-Components: main universe
+Components: main universe restricted multiverse
 Signed-By: $key"
 out="$apt/sources.list.d/ubuntu.sources"
 if [ -w "$apt/sources.list.d" ]; then printf '%s\n' "$body" > "$out"; else printf '%s\n' "$body" | sudo tee "$out" >/dev/null; fi \
