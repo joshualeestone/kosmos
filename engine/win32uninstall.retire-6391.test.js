@@ -210,6 +210,8 @@ test('#6391 a paired PC is retired at the coordinator BEFORE its key is deleted,
     assert.equal(seen[0].coordinator, 'https://coord.example');
     assert.equal(seen[0].keyStillThere, true, 'ORDERING: retire ran after the key was already deleted');
     assert.ok(r.done.some((d) => /Kosmos\+ address is retired/.test(d)), JSON.stringify(r.done));
+    // kosmos#10720: Kosmos+ does not keep "the name is free again after a day" on every path, so the summary never promises it.
+    assert.ok(!r.done.some((d) => /free again/i.test(d)), 'the summary promises the name is free again: ' + JSON.stringify(r.done));
     assert.ok(!fs.existsSync(s.remoteDir), 'the Plus key was not deleted after the retire');
     assert.ok(!r.notes.some((n) => /could not confirm/.test(n)), 'a could-not-confirm note appeared on a successful retire');
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
