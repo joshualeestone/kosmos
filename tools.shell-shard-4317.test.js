@@ -17,6 +17,17 @@ const sh = require('./tools/shell-shard');
 const { NODE_SHARDS } = require('./tools/node-shard');
 
 const ROOT = __dirname;
+/* kosmos#10705: every child this file starts is bounded. A spawnSync blocks the event loop, so the runner's own
+   --test-timeout cannot end a hung child; on 2026-12-10 one node-shard.js child sat idle for 18 minutes and held the
+   machine's test queue. A child that outlives its bound fails the test at once, naming what it ran. */
+const SPAWN_MS = 60000;
+function spawnBounded(cmd, args, opts = {}) {
+  const r = cp.spawnSync(cmd, args, { timeout: SPAWN_MS, ...opts });
+  if (r.error && r.error.code === 'ETIMEDOUT') {
+    assert.fail(`${path.basename(cmd)} ${args.slice(0, 4).map(String).join(' ')} did not finish within ${(opts.timeout || SPAWN_MS) / 1000}s and was stopped (kosmos#10705)`);
+  }
+  return r;
+}
 const WF = path.join(ROOT, '.github', 'workflows', 'test.yml');
 
 /* test.yml, parsed once with ruby's YAML, as ci.main-runs-finish-4021.test.js does (the repo has no
@@ -27,7 +38,7 @@ let RUBY_PROBLEM = null;
 try {
   WORKFLOW = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
     'y = Psych::VERSION.to_i >= 4 ? YAML.load_file(ARGV[0], aliases: true) : YAML.load_file(ARGV[0]); puts JSON.generate(y.transform_keys(&:to_s))', WF],
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: SPAWN_MS }));
 } catch (err) {
   RUBY_PROBLEM = err && err.code === 'ENOENT' ? 'ruby is not on this machine' : 'ruby cannot parse test.yml: ' + String((err && err.message) || err).split('\n')[0];
 }
@@ -98,10 +109,10 @@ test('#6791: a stale line in the macOS-only list refuses, and so does an unknown
   assert.deepEqual(sh.forPlatform(list, 'mac', mac), ['bash b.sh', 'sh -n c.sh'], 'mac also runs every syntax check');
   assert.throws(() => sh.forPlatform(list, 'bsd', mac), /platform must be linux or mac/);
   // The CLI takes it as a fourth word and refuses a bad one with exit 2.
-  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'shell-shard.js'), 'list', '1', '1', 'bsd'], { encoding: 'utf8' });
+  const r = spawnBounded(process.execPath, [path.join(__dirname, 'tools', 'shell-shard.js'), 'list', '1', '1', 'bsd'], { encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /platform must be linux or mac/);
-  const ok = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'shell-shard.js'), 'list', '1', '1', 'mac'], { encoding: 'utf8' });
+  const ok = spawnBounded(process.execPath, [path.join(__dirname, 'tools', 'shell-shard.js'), 'list', '1', '1', 'mac'], { encoding: 'utf8' });
   assert.equal(ok.status, 0);
   assert.deepEqual(ok.stdout.trim().split('\n').sort(), sh.forPlatform(sh.commands(), 'mac').sort(), 'CONTROL: the CLI lists the mac share');
 });
@@ -243,7 +254,7 @@ test('#9526: every test file is in exactly one node shard, in order, and a file\
   const list = (d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.test.js')).map((f) => (d === '.' ? f : d + '/' + f));
   const files = [...list('engine').sort(), ...list('.').sort()];
   assert.ok(files.length > 2000, 'CONTROL: the real list: ' + files.length);
-  const run = (i, n, input) => cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), String(i), String(n)], { input: input.join('\n') + '\n', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const run = (i, n, input) => spawnBounded(process.execPath, [path.join(ROOT, 'tools', 'node-shard.js'), String(i), String(n)], { input: input.join('\n') + '\n', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const shards = Array.from({ length: NODE_SHARDS }, (_, k) => run(k + 1, NODE_SHARDS, files));
   for (const s of shards) assert.equal(s.status, 0, s.stderr);
   const got = shards.map((s) => s.stdout.split('\n').filter(Boolean));
@@ -263,7 +274,7 @@ test('#9526: run-tests.sh\'s shard step keeps exactly its shard, says so, and re
   const from = src.indexOf('# kosmos#9526: this job\'s share of the files');
   const block = src.slice(from, src.indexOf('\nfi\n', from) + 4);
   assert.ok(from > 0 && /KOSMOS_TEST_FILES=\(\)/.test(block), 'CONTROL: the block was found');
-  const go = (shard, files) => cp.spawnSync('bash', ['-c', 'set -uo pipefail; REPO="$1"; _RT_NODE_SHARD="$2"; shift 2; KOSMOS_TEST_FILES=("$@"); _considered=$#\n' + block + '\nprintf "%s\\n" "${KOSMOS_TEST_FILES[@]}"', 'x', ROOT, shard, ...files], { encoding: 'utf8' });
+  const go = (shard, files) => spawnBounded('bash', ['-c', 'set -uo pipefail; REPO="$1"; _RT_NODE_SHARD="$2"; shift 2; KOSMOS_TEST_FILES=("$@"); _considered=$#\n' + block + '\nprintf "%s\\n" "${KOSMOS_TEST_FILES[@]}"', 'x', ROOT, shard, ...files], { encoding: 'utf8' });
   const files = Array.from({ length: 30 }, (_, k) => 'f ' + k + '.test.js');
   const all = [1, 2, 3].map((i) => go(i + '/3', files));
   for (const r of all) { assert.equal(r.status, 0, r.stderr); assert.match(r.stderr, /node shard \d\/3: \d+ of 30 test files/); }
@@ -348,7 +359,7 @@ function runLimitStep(env) {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'limit-4317-'));
   const summary = path.join(dir, 'summary');
   try {
-    const r = require('node:child_process').spawnSync('bash', ['-e', '-c', script], {
+    const r = spawnBounded('bash', ['-e', '-c', script], {
       encoding: 'utf8', env: { PATH: process.env.PATH, SUITE_TIMEOUT_MIN: '45', GITHUB_STEP_SUMMARY: summary, ...env },
     });
     return { status: r.status, out: r.stdout, err: r.stderr, summary: fs.existsSync(summary) ? fs.readFileSync(summary, 'utf8') : '' };
@@ -375,7 +386,7 @@ test('the limit step fails loudly when the clock never started, instead of readi
 });
 
 test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node arguments to a shell run, first', (t) => {
-  const { spawnSync } = require('node:child_process');
+  const spawnSync = spawnBounded;
   /* Stub node and yarn that exit 97, first on the PATH: if a refusal were missing, the run would
      reach the suite and fail at once with 97, rather than run the real suite on this machine. */
   const stub = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shard-4317-stub-'));
@@ -462,7 +473,7 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
   const withoutPath = Object.fromEntries(Object.entries(base).filter(([k]) => k !== pathKey));
   const seen = (env) => {
     fs.writeFileSync(log, '');
-    const r = cp.spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], {
+    const r = spawnBounded('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], {
       cwd: ROOT, env: { ...withoutPath, PATH: stub + path.delimiter + basePath, GITHUB_ACTIONS: 'true', KOSMOS_TEST_PART: 'shell',
         // the forward under test does not depend on the suite wait; another agent's suite on the same Mac must not
         // hold this run past its timeout (as test-runner-scale-export-5727 runs it)
@@ -479,4 +490,15 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '2/2', KOSMOS_SHELL_PLATFORM: 'linux' }), [`${shardJs} run 2 2 linux`]);
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/2' }), [`${shardJs} run 1 2`], 'CONTROL: no platform, no fourth word');
   } finally { fs.rmSync(stub, { recursive: true, force: true }); }
+});
+
+test('kosmos#10705: every child this file starts has a bound (a blocking spawn cannot be timed out by the runner)', () => {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const raw = src.split('\n').filter((l) => l.includes('.spawn' + 'Sync(') || l.includes("require('node:child_process').spawn" + 'Sync'));
+  assert.deepEqual(raw.map((l) => l.trim()), ['const r = cp.spawn' + 'Sync(cmd, args, { timeout: SPAWN_MS, ...opts });'], 'every spawn goes through spawnBounded');
+  assert.equal(src.split('execFile' + 'Sync(').length - 1, 1, 'CONTROL: the one execFileSync, the ruby parse');
+  assert.match(src, /stdio: \['ignore', 'pipe', 'pipe'\], timeout: SPAWN_MS \}/, 'the ruby parse is bounded too');
+  // The bound acts: a child that outlives it fails the test at once, naming what it ran.
+  assert.throws(() => spawnBounded(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { timeout: 300 }), /did not finish within 0\.3s and was stopped \(kosmos#10705\)/);
+  assert.equal(spawnBounded(process.execPath, ['-e', 'process.exit(3)']).status, 3, 'CONTROL: a child that ends is returned as before');
 });
