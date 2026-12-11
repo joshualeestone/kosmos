@@ -5256,7 +5256,8 @@ function hasUnclosedParen(row) {
    read in one pass. That form let two `.*` runs compete for every agent phrase, so a row repeating it cost the square of
    its length. Here the phrase it uses is the FIRST one with no line end inside it, or else the one whose blanks hold
    the row's first line end (the only other the old form could reach: a later phrase lies past a line end that `.*`
-   cannot cross). Checked against the old pattern on every string of up to 8 tokens of each test alphabet. */
+   cannot cross). Checked against the old pattern on 38 million strings of up to 8 tokens (review 3's alphabet) and
+   16 million more in review 4, 0 differ; the test repeats a five-token walk. Rows reach it split on \n (backgroundAgentWait). */
 const BACKGROUND_AGENT_WAIT =
   /^\s*✻\s*Waiting\s*for(?:\s*[\n\r\u2028\u2029])?(?:(?:(?!background[^\S\n\r\u2028\u2029]*agents?).)*background[^\S\n\r\u2028\u2029]*agents?|[^\n\r\u2028\u2029]*background[^\S\n\r\u2028\u2029]*[\n\r\u2028\u2029]\s*agents?).*to\s*finish(?:\s*·[^\n]*)?\s*$/u;
 
