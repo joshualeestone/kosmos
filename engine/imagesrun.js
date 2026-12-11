@@ -84,6 +84,16 @@ const real = {
   spawn: (bin, args, opts) => require('node:child_process').spawn(bin, args, opts),
 };
 
+/* What Codex runs with: orgchartcodex.childEnv (no token or key of the agent's), and an empty home, so nothing under the
+   person's own (their ~/.agents skills, say) is loaded. It signs in from CODEX_HOME alone. */
+function envFor(d, accountDir, home) {
+  const env = {};
+  for (const [k, v] of Object.entries(d.childEnv(d.env, accountDir))) if (!/^(home|userprofile)$/i.test(k)) env[k] = v;
+  env.HOME = home;
+  if (d.platform === 'win32') env.USERPROFILE = home;
+  return env;
+}
+
 /* One Codex run: { code, said } (its last words, for a failure), { timedOut } or { error }. */
 function runCodex(d, bin, args, opts, prompt) {
   const groups = d.platform !== 'win32';   // Codex can be a launcher with the real program as its child: end the group
@@ -166,7 +176,7 @@ async function run(args, io, over) {
   if (!account) return fail('No OpenAI account is connected in Kosmos, so nothing was sent. The person can add one in Settings, AI Models, Add a provider.');
   let policy = null;
   try { policy = d.allowed(); } catch { policy = { ok: true }; }   // as create.policyAllows: a fault in the policy code blocks nothing
-  if (policy && policy.ok === false) return fail('The company policy on this computer does not allow OpenAI, so nothing was sent.');
+  if (policy && policy.ok === false) return fail('Nothing was sent: ' + (policy.because || 'the policy on this computer does not allow OpenAI') + '.');
   let bin = null;
   try { bin = d.bin(); } catch { /* said below */ }
   if (!bin) return fail('OpenAI is connected, but Kosmos cannot find the Codex it runs on, so nothing was sent. Do not install it yourself: the person connecting OpenAI again in Settings, AI Models installs it.');
@@ -175,6 +185,7 @@ async function run(args, io, over) {
   if (!o.agreed) {
     io.out('Everything needed is here. NOTHING HAS BEEN SENT.');
     io.out('This sends ' + (picture ? 'the picture and the request' : 'the request') + ' to ' + who + ' and uses that account. It cannot be taken back once sent.');
+    if (d.platform !== 'darwin') io.out('This has been tried only on a Mac so far, so it may use the account and bring no picture back: tell the person that too.');
     io.out('Ask the person if that is all right, unless they already agreed for this picture. Then run the same command with --agreed.');
     return EXIT.ask;
   }
@@ -183,7 +194,9 @@ async function run(args, io, over) {
   try { dir = fs.mkdtempSync(path.join(os.tmpdir(), TMP_PREFIX)); } catch { return fail('Kosmos could not make a working folder. Nothing was sent.'); }
   try {
     const work = path.join(dir, 'work');
+    const home = path.join(dir, 'home');
     fs.mkdirSync(work, { mode: 0o700 });
+    fs.mkdirSync(home, { mode: 0o700 });
     if (heic) {
       const jpeg = path.join(dir, 'picture.jpg');
       try { d.toJpeg(picture, jpeg); } catch { /* checked below */ }
@@ -192,7 +205,7 @@ async function run(args, io, over) {
     }
     if (picture) { try { before = d.size(picture); } catch { before = null; } }
     io.out('Sending it to ' + who + '. This takes about a minute, and is stopped after ' + Math.round(d.timeoutMs / 60000) + '.');
-    const r = await runCodex(d, bin, codexArgs({ dir: work, picture }), { cwd: work, env: d.childEnv(d.env, account.dir) }, promptFor(request, Boolean(picture)));
+    const r = await runCodex(d, bin, codexArgs({ dir: work, picture }), { cwd: work, env: envFor(d, account.dir, home) }, promptFor(request, Boolean(picture)));
     const made = path.join(work, RESULT);
     const said = clean(r.said || '').slice(-400);
     if (r.stopped) return fail('It was stopped before a picture came back. The request may already have been sent.');
@@ -201,7 +214,9 @@ async function run(args, io, over) {
     let after = null;
     try { after = fs.lstatSync(made).isFile() ? d.size(made) : null; } catch { after = null; }
     if (r.code !== 0 || !after || after.type !== 'image/png') {
-      return fail('No picture came back. Codex ended with: ' + (said || 'nothing said') + '\nIf that is about signing in, the person signs in again in Settings, AI Models. Never sign in for them.');
+      return fail('No picture came back. The request may have been sent and have used the account, so do not just run it again: read what Codex said first.\n'
+        + 'Codex ended with: ' + (said || 'nothing said') + '\n'
+        + 'If that is about signing in, or an option it does not know, the person connects OpenAI again in Settings, AI Models. Never sign in for them.');
     }
     const saved = keep(made, to);
     if (!saved) return fail('The picture was made, but Kosmos could not save it in that folder.');
