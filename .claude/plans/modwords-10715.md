@@ -22,3 +22,5 @@ Found walking #10432 on the staging 0.8.56 build (2026-12-10).
 
 ## Weakest premise
 `marketIsModule` reads the list the marketplace loaded. A module opened without that list would read as a team. No way in does that today: a module is only listed in the marketplace.
+
+`render-plus-company-5628.js` also reads `#plus-state2`. It was run on this branch and passes (22 of 22). It needs no change: the company steps have no `#plus-si-name-field`, so the new rule cannot match in them.
