@@ -25,7 +25,6 @@ ProjectInfoUITests: not yet sized. Opt-in (TEST_RUNNER_KOSMOS_UI_PLUS), which CI
   it off.
 BoardHandoffUITests: not yet sized.
 CentredWaitsUITests: not yet sized.
-FirstAgentUITests: not yet sized.
 AgentActionsUITests: not yet sized.
 AttachedPreviewUITests: not yet sized.
 BoardCheckTests: not yet run. In SignInUITests.swift; one launch of the sample board, no account needed, so cheap.
