@@ -118,3 +118,31 @@ Known limits, as in a text file: a label on one line with its value on the next 
 - Bytes after a deflate stream's data were read for keys, but raw deflate, brotli or hex there were taken. Anything but white space there now refuses the file as damaged.
 - Left as it is: an XMP thumbnail that decodes to bytes starting like a JPEG is checked as a JPEG, so the random-run rule is set aside for it, as main does for a .jpg file. A key with a known shape (a prefix such as ghp_ or AKIA) is still refused there. What would change this: main tightening its JPEG rule, which this reader would then share.
 - Tests: four new or changed tests fail on round 7's code (two of them by taking 3.6 s and 6.6 s against a 1.5 s bound) and pass here in 0.3 s. 10 of 10 mutants killed.
+
+## Review round 9 (Opus): four BLOCKERs, one class
+
+All four were ways the reader's idea of the page text could differ from a viewer's. Each was shown with poppler printing the key the reader took.
+- A font or show operator with the wrong number of operands (a viewer takes the last ones, this reader the first) now refuses the file as damaged.
+- The font is part of the graphics state: q saves it, Q restores it, and gs sets it from an ExtGState's /Font. An unmatched Q keeps it.
+- An inline image whose data holds an EI token (where some viewers end the image) now refuses the file.
+- Strings handed to other operators (alt text and ActualText in BDC) are read decoded, as strings outside content are.
+- An embedded Type 1 font with no /Encoding uses its own built-in encoding (old LaTeX output), so its text is read only through a ToUnicode map and is unreadable without one. None of the 481 taken PDFs here has such a font (pdffonts: 0 files with an embedded Type 1 font and no ToUnicode), so this costs nothing here.
+- Tests: five new tests fail on round 8's code; 9 of 9 mutants killed. 610 PDFs: same counts as round 8 and no file changed result (a per-file comparison that does report a crafted file's move).
+
+### Reading side compared with poppler (Splinter's ask)
+
+For the 481 PDFs the reader takes, poppler's pdftotext words of six or more letters were looked for in the reader's text with white space removed. 376 files match. In the other 105, 372 words are missing; 367 are hyphenated compounds poppler prints without the hyphen (the reader keeps it), and the other 5 split into pieces each present in the reader's text (words poppler joins in its reading order). No misread letter. Controls: the reviewer's crafted files, where the reader read the wrong font, show as unexplained.
+
+## The bar from here (Splinter, 08:06)
+
+Backup protects a person from their own slip. A BLOCKER is a key that gets through in a PDF an ordinary program can write (Word, Pages, Chrome, LaTeX, Acrobat including saved changes and older page versions, scanners, Kosmos's own PDF maker). A file that has to be built by hand to fool the reader is a known limit, listed here and on the card.
+
+### Known limits (hand-built files only)
+
+1. A PDF whose header is not at byte 0 is not read by this reader (kosmos#10795, to be fixed after this slice).
+2. An xref that points at an older definition of an object than the last one in the file: the reader walks the last definition, a viewer the one the xref names. Acrobat's saved changes add the new definition last and point at it, which is what the reader walks.
+3. A form with no resources of its own drawn under fonts with the same names and different maps (read through the first page's fonts).
+4. A ToUnicode map that says something other than the glyphs drawn. For an ordinary file the map is the font's own.
+5. A stream typed as an image that holds text: read under every rule but the random-run one.
+6. An XMP thumbnail whose bytes begin like a JPEG gets the JPEG allowance a .jpg file gets on main; a key with a known prefix is still refused there.
+7. A string in an inline image's dictionary is read only as it is written, not decoded.

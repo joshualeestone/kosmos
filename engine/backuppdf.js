@@ -35,6 +35,10 @@ const BT_TOKEN = /(?<![^\0\t\n\f\r ()<>[\]{}/%])BT(?![^\0\t\n\f\r ()<>[\]{}/%])/
 const TF_TOKEN = /(?<![^\0\t\n\f\r ()<>[\]{}/%])Tf(?![^\0\t\n\f\r ()<>[\]{}/%])/;
 const BI_TOKEN = /(?<![^\0\t\n\f\r ])BI(?=[\0\t\n\f\r \/])/;
 const SHOW_TOKEN = /(?<![^\0\t\n\f\r ()<>[\]{}/%])(?:Tj|TJ|'|")(?![^\0\t\n\f\r ()<>[\]{}/%])/;
+/* Operand counts of the operators that pick a font or show text, and the show operators (review 9). */
+const OPERANDS = { Tf: 2, Tj: 1, TJ: 1, "'": 1, '"': 3 };
+const SHOWS = new Set(['Tj', 'TJ', "'", '"']);
+const MAX_FONT_STACK = 1024;               // q nesting kept for the font; real files nest a few deep
 const showsText = (cs) => (BT_TOKEN.test(cs) || TF_TOKEN.test(cs)) && SHOW_TOKEN.test(cs);
 /* A font named by Tf in content, as written (a name with #xx escapes is not matched, so its stream is refused). */
 const TF_NAME = /\/([^\0\t\n\f\r ()<>[\]{}/%]{1,127})[\0\t\n\f\r ]+[-+0-9.]+[\0\t\n\f\r ]+Tf(?![^\0\t\n\f\r ()<>[\]{}/%])/g;
@@ -648,8 +652,12 @@ function scan(buf, binaryClean, isCompressed) {
         const desc = resolve(d.FontDescriptor);
         const flags = desc && desc.dict && typeof resolve(desc.dict.Flags) === 'number' ? resolve(desc.dict.Flags) : 0;
         const symbolic = (flags & 4) !== 0 && (flags & 32) === 0;
-        // No encoding said: a standard font, or a non-symbolic one, reads as the standard encoding.
-        if (!base && !Object.keys(diffs).length && sub !== 'Type3' && !symbolic) base = 'StandardEncoding';
+        // No encoding said: a standard font, or a non-symbolic one, reads as the standard encoding. Not an embedded Type 1
+        // program with no /Encoding at all: it uses its own built-in encoding, which can put letters at other codes (old
+        // LaTeX output), so its text is read only through a ToUnicode map, and without one is unreadable (review 9).
+        const builtIn = (enc === undefined || enc === null) && (sub === 'Type1' || sub === 'MMType1')
+          && desc && desc.dict && (desc.dict.FontFile !== undefined || desc.dict.FontFile3 !== undefined);
+        if (!base && !Object.keys(diffs).length && sub !== 'Type3' && !symbolic && !builtIn) base = 'StandardEncoding';
         out = { two: false, cmap, base, diffs, type3: sub === 'Type3' };
       }
     }
@@ -703,6 +711,9 @@ function scan(buf, binaryClean, isCompressed) {
     const m = id.exec(cs); if (!m) return -1;
     const ei = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g; ei.lastIndex = m.index + m[0].length;
     const e = ei.exec(cs); if (!e) return -1;
+    // An EI token inside the data, with no white space before it, is where some viewers end the image; the text after it
+    // would then be drawn while this reader took it for pixels, so the file is refused (review 9).
+    if (/EI(?![^\0\t\n\f\r ()<>[\]{}/%])/.test(cs.slice(m.index + m[0].length, e.index))) no(WHY.damaged);
     const head = cs.slice(from, m.index);
     if (/\/(?:DP|DecodeParms)(?![A-Za-z0-9])/.test(head)) no(WHY.damaged);
     const fm = /\/(?:F|Filter)(?![A-Za-z0-9])[\0\t\n\f\r ]*(\/[A-Za-z0-9]+|\[[^\]]*\])/.exec(head);
@@ -730,6 +741,13 @@ function scan(buf, binaryClean, isCompressed) {
        line every rule reads, and without one in a tight copy that the named key rules read (not the random-run rule,
        which gluing a label to a number sets off): a value cut into runs at one height is read whole either way. */
     let font = null, line = '', tight = '', y = 0, lineY = null;
+    const fontStack = [];
+    const operandStrings = (v, d) => {
+      if (d > MAX_DEPTH || v === null || v === undefined) return;
+      if (v.str !== undefined) ctx.str(v.str);
+      else if (Array.isArray(v)) for (const x of v) operandStrings(x, d + 1);
+      else if (v.dict) for (const x of Object.values(v.dict)) operandStrings(x, d + 1);
+    };
     const flush = () => {
       if (line) { pageText.push(line); pageTight.push(tight); pageTextBytes += line.length + tight.length; if (pageTextBytes > MAX_TEXT) no(WHY.tooBig); line = ''; tight = ''; }
     };
@@ -755,10 +773,28 @@ function scan(buf, binaryClean, isCompressed) {
           if (end < 0) no(WHY.damaged);
           i2 = end; operands.length = 0; continue;
         }
+        /* A show or font operator with the wrong number of operands is refused: a viewer would take the last ones and
+           this reader the first, so the text read could differ from the text shown (review 9). */
+        const want = OPERANDS[op];
+        if (want !== undefined && operands.length !== want) no(WHY.damaged);
+        if (!SHOWS.has(op)) for (const v of operands) operandStrings(v, 0);   // alt text, ActualText: read decoded (review 9)
         if (op === 'Tf') { const nm = operands[0]; const ref = fonts && fonts.dict && nm && nm.name !== undefined ? fonts.dict[nm.name] : null; font = ref === undefined || ref === null ? null : fontOf(ref.ref, ref); }
         else if (op === 'Tj') { if (operands[0] && operands[0].str !== undefined) show(operands[0].str); }
         else if (op === "'" || op === '"') { flush(); const x = operands[operands.length - 1]; if (x && x.str !== undefined) show(x.str); }
         else if (op === 'TJ') { for (const x of Array.isArray(operands[0]) ? operands[0] : []) { if (x && x.str !== undefined) show(x.str); else if (typeof x === 'number' && x < -250) line += ' '; } }
+        /* The font is part of the graphics state: q saves it, Q restores it, and gs can set it from an ExtGState's /Font
+           (review 9). An unmatched Q leaves it as it is. */
+        else if (op === 'q') { if (fontStack.push(font) > MAX_FONT_STACK) no(WHY.damaged); }
+        else if (op === 'Q') { if (fontStack.length) font = fontStack.pop(); }
+        else if (op === 'gs') {
+          const gsd = res && res.dict ? resolve(res.dict.ExtGState) : null;
+          const g = gsd && gsd.dict && operands[0] && operands[0].name !== undefined ? resolve(gsd.dict[operands[0].name]) : null;
+          const gf = g && g.dict ? resolve(g.dict.Font) : undefined;
+          if (gf !== undefined && gf !== null) {
+            if (!Array.isArray(gf) || !gf[0] || !gf[0].ref) no(WHY.damaged);
+            font = fontOf(gf[0].ref, gf[0]);
+          }
+        }
         else if (op === 'BT') { y = 0; }
         else if (op === 'Tm') { if (typeof operands[5] === 'number') moveTo(operands[5]); else flush(); }
         else if (op === 'Td' || op === 'TD') { if (typeof operands[1] === 'number') { if (operands[1] !== 0) moveTo(y + operands[1]); } else flush(); }
