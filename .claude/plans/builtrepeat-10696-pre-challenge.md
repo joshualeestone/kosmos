@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: builtrepeat-10696
-diff_hash: 9fc879fc26c0eab2d92d73fafae316f81722b3a9c4137550b6def6875957cbad
+diff_hash: 95cdcf0c11257886d3d818019030a14d2c960e4415ae0259362bd278a3df1cb8
 validation: local only (tasks.repeat-4787 29/29, builtmark-9176 8/8, server.built-sync-9176 6/6, tasklist.builtsince-9347 5/5, web.subtasks-3861 22/22, defaults, assigner, assigner-failover-5382, agentnudge, taskactphrase, server.task-repeat-4787 all 0 failures on 5171ac81ca; server.test.js 370 pass 0 fail at review 2); the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-11T00:38:53Z
+timestamp: 2026-12-11T02:08:15Z
 iterations: 8
 converged: false
 ---
@@ -45,3 +45,9 @@ kosmos#10696 part 3: a repeating task can be marked built and keep repeating.
 - Deferred NIT: tasklist strips " and close" from builtWaitPhrase's text; pinned by tasklist.builtsince-9347, so a wording change fails there.
 
 Not run: browser checks (forbidden on this Mac while the 0.8.56 cut runs); the page change is one filter term, pinned on the lifted paint.
+
+### After the PR's first CI run
+CI found three pinned tests asserting rules this branch changes on purpose (the review line on a built repeating task, a
+repeating subtask closing with its parent, and the list fixtures missing a field the printers now read). They were not in
+the local run. Updated to the new rules; then every test file naming setRepeat, a task's repeat, taskReviewHint, the list
+printers or withBuilt (64 files) ran green locally.
