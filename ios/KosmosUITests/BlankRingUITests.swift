@@ -16,12 +16,21 @@ final class BlankRingUITests: XCTestCase {
         return app
     }
 
+    /* kosmos#9864: the ring is attached to the old (lazy) chat list and to a room's list (RoomView), never to the new
+       (UIKit) chat list, which every phone draws since kosmos#9857. On the new list an agent's chat has no ring to show,
+       so its two chat-only checks skip, naming why, and the give-up check runs in a room, the same modifier. */
+    private var chatHasRing: Bool { !UIKitListArm.on }
+    private func chatOnly() throws {
+        if !chatHasRing { throw XCTSkip("the new chat list draws no blank ring (only the old list and rooms do; kosmos#9864)") }
+    }
+
     private func gone(_ element: XCUIElement, timeout: TimeInterval) {
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
         waitForExpectations(timeout: timeout)
     }
 
     func testANormalOpenNeverShowsIt() throws {
+        try chatOnly()
         let app = try launch(nil)
         let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Pages 9 to 12 need the new photos'")).firstMatch
         XCTAssertTrue(newest.waitForExistence(timeout: 20), "CONTROL: the chat did not open")
@@ -39,6 +48,7 @@ final class BlankRingUITests: XCTestCase {
     func testTheRingComesAndGoes() throws {
         // kosmos#7609: held as long as it can be before the ring gives up (Board.blankRingGivesUp is 10 s): CI's first look
         // once came after a 6 s ring had gone.
+        try chatOnly()
         let app = try launch("9")
         let ring = app.descendants(matching: .any)["blank-ring"]
         XCTAssertTrue(ring.waitForExistence(timeout: 20), "no ring")
@@ -52,10 +62,12 @@ final class BlankRingUITests: XCTestCase {
         let ring = app.descendants(matching: .any)["blank-ring"]
         XCTAssertTrue(ring.waitForExistence(timeout: 20), "no ring in a room")
         gone(ring, timeout: 15)
+        // kosmos#9864: the control testANormalRoomOpenNeverShowsIt reads, now that the chat's own may skip.
+        XCTAssertTrue(app.descendants(matching: .any)["blank-ring-was-shown"].exists, "CONTROL: the marker the room's normal-open check reads")
     }
 
     func testItGivesUpAndTryAgainStartsOver() throws {
-        let app = try launch("600")
+        let app = try launch("600", room: !chatHasRing)   // kosmos#9864: in a room when the chat list has no ring
         let again = app.buttons["Try again"]
         XCTAssertTrue(again.waitForExistence(timeout: 30), "it did not stop")
         XCTAssertFalse(app.descendants(matching: .any)["blank-ring"].exists, "still spinning")
