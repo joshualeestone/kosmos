@@ -3150,6 +3150,15 @@ function claudeRows(text) {
   }
   return lines;
 }
+/* kosmos#10772: did the row at `at` end inside a word? Claude Code breaks after a hyphen, or, when a word is wider than the
+   window, wherever the row is full (one column short of the rule above, measured at 44 columns). A word that happens to
+   end exactly there reads the same, and then its space is lost: this is only for showing a name, never for comparing. */
+function claudeBrokenMidWord(lines, at) {
+  const row = lines[at].replace(/\s+$/, '');
+  if (/\S-$/.test(row)) return true;
+  const rule = lines.slice(0, at).reverse().find((l) => CLAUDE_FULL_RULE.test(l));
+  return Boolean(rule) && [...row].length >= [...rule.trim()].length - 1;
+}
 /* kosmos#10763: how far up this layout's box goes from its footer at row `foot`: to its full-width rule or the transcript
    row above it, at most 60 rows. Words typed into one of its rows can make it taller than any fixed reach. */
 function claudeBoxReach(lines, foot) {
@@ -3494,6 +3503,8 @@ function claudePermissionPrompt(text) {
   if (q < 0 || opts.length < 2 || opts.length > 9 || selected !== 1) return null;
   // Those rows are the question's own only straight under it, and only when its first row does not end it already.
   if (asked.length && (/\?\s*$/.test(lines[q]) || asked.some((l, k) => lines[q + 1 + k].trim() !== l))) return null;
+  // A file may be named "Do you want to ...": with another question start just above, this row is the name, not the question.
+  for (let i = q - 1; i >= Math.max(0, q - 5) && lines[i].trim(); i -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[i])) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
   /* kosmos#10763, measured on 2.1.345: after Tab the highlighted option is a text field ("Yes, and tell Claude what to do
      next", "No, and tell Claude what to do differently", then the words), and a digit is typed into it. Only a web fetch's
@@ -3512,7 +3523,7 @@ function claudePermissionPrompt(text) {
   const sensitive = claudeSensitiveFileBox(lines, q);
   const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o
     : { ...o, lasting: true, ...(sensitive && CLAUDE_SAVED_RULE_OPTION.test(o.label) ? { asksAgain: true } : {}) }));
-  return { at: q, question: [lines[q].trim(), ...asked].join(' '), options, count: opts.length, permission: true,
+  return { at: q, question: asked.reduce((whole, l, k) => whole + (claudeBrokenMidWord(lines, q + k) ? '' : ' ') + l, lines[q].trim()), options, count: opts.length, permission: true,
     ...(asked.length ? { more: asked.length } : {}) };   // how many rows below `at` the question goes on for
 }
 /* #6054: a menu the agent page may answer by key: the question menu, or a permission prompt. Only for answering by a
