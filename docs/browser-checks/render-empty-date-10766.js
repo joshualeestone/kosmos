@@ -130,6 +130,19 @@ function chk(ok, label, extra) {
           chk(s.value === '' && s.words === '"No date yet"' && /no date yet$/.test(s.label), tag + 'a hold with no time picked says "No date yet"', JSON.stringify(s));
           const h = await ink('#tk-hold-at');
           chk(h < 12, tag + 'and paints no time of its own', 'spread ' + h);
+          /* A date half filled in: the words say so, never "No date", and never a time the engine made up. */
+          if (engineName === 'chromium') {
+            await page.focus('#tk-hold-at');
+            await page.keyboard.type('05062031');
+            await page.evaluate(() => document.activeElement.blur());
+            s = await state('#tk-hold-at');
+            chk(s.value === '' && s.words === '"Not finished"' && /not finished$/.test(s.label), tag + 'a date with no time reads "Not finished"', JSON.stringify(s));
+          }
+          /* On the narrowest phone, the field stays inside its row. */
+          await page.setViewportSize({ width: 320, height: 800 });
+          const fit = await page.evaluate(() => { const f = document.getElementById('tk-hold-at').getBoundingClientRect(), w = document.getElementById('tk-hold-for-when').getBoundingClientRect(); return [Math.round(f.left), Math.round(f.right), Math.round(w.left), Math.round(w.right)]; });
+          chk(fit[0] >= fit[2] - 1 && fit[1] <= fit[3] + 1 && fit[1] - fit[0] > 60, tag + 'at 320px the hold\'s field stays inside its row', fit.join(' '));
+          await page.setViewportSize({ width: 1360, height: 1000 });
           await page.selectOption('#tk-hold-for', '');
           const gone = await page.evaluate(() => getComputedStyle(document.getElementById('tk-hold-at').parentElement, '::after').content);
           const boxed = await page.evaluate(() => document.getElementById('tk-hold-at').parentElement.getClientRects().length);
