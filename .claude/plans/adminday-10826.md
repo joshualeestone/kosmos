@@ -33,6 +33,10 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
   role) and the "make your admin key here" line is hidden (the GET's `member`), review 5.
 - A kept New agent form (kosmos#8040) keeps its provider; createKeptRestore puts back only the account and model, for
   whatever provider is selected, so a kept forbidden provider moves only when it was a default, not a pick.
+  Accepted (review 8): the restore runs after the policy read, which is bounded at 3 s. The restore already waited on
+  the accounts read before this branch, so a pick made while the form is still loading could already be put back over;
+  this widens that window only when the board's own policy read is slow. What would change my mind: a report of a
+  kept form putting back over a pick, which would call for a touched-since-open check in createKeptRestore.
 - Add a provider (acctPolicyNote) still reads /api/org, as before this branch, and so can spend the one-time notes;
   not changed here (it predates this card).
 - Item 4 uses Add a provider's own sentence (acctPolicyNoteText), so the two screens never disagree, and shows it as
