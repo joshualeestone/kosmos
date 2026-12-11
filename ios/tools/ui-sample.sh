@@ -741,7 +741,7 @@ if [ -n "${UI_SAMPLE_SHOTS:-}" ] && case " $classes " in *" DesignShotsUITests:"
   done
   # None copied is said where a person sees it (a warning on CI's run page): the upload ignores an empty folder.
   if ! ls "$UI_SAMPLE_SHOTS"/design-shot-*.png >/dev/null 2>&1; then
-    echo "::warning::ui-sample: no design shot was copied to $UI_SAMPLE_SHOTS, though DesignShotsUITests is on this run's list"
+    echo "${GITHUB_ACTIONS:+::warning title=ui-sample::}no design shot was copied to $UI_SAMPLE_SHOTS, though DesignShotsUITests is on this run's list"
   fi
 fi
 # Review 1: each class must have run exactly its own number, so one class gaining a test cannot hide another skipping one.
