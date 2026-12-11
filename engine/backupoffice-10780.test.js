@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#10780: Word, Excel, PowerPoint and OpenDocument files in a backup (engine/backupoffice.js). The secret-inside
  * refusals come first: a file with a key anywhere inside is never taken. Then the controls (the same file without the
