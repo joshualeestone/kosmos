@@ -1,0 +1,167 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10841: the uninstall stops the agents Kosmos started, and the session it runs in LAST.
+ *
+ * Before: the ownership read was `show-options -t "=name"`, which tmux refuses ("no such session"), so it was always
+ * empty and no session was ever stopped. Every agent kept running after Kosmos was removed.
+ *
+ * Every case runs the WHOLE shipped uninstall (install/setup.sh --uninstall) in a sandbox, against a REAL tmux on a
+ * private socket in this test's own folder, named with -S and with TMUX unset. The sandbox's tmux is a wrapper that
+ * REFUSES any call without -S, so a run that lost its socket fails here instead of reaching the person's server.
+ *
+ *   FROM TERMINAL   an owned session is stopped (by its job, and by the sweep with no job); a session whose name only
+ *                   begins the same stays; a foreign one stays; a session with an agent's name but no mark stays and
+ *                   is named at the end; the count is said.
+ *   FROM INSIDE     an uninstall run inside an owned session finishes completely, then that session is stopped, last.
+ *   SANDBOX         without the private socket a sandboxed uninstall asks tmux nothing and stops nothing.
+ *
+ *   node --test install.uninstall-stopagents-10841.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { killServerAt } = require('./test-support/tmux-kill');
+const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs the uninstall and a real tmux through /bin/bash');
+
+const SETUP = process.env.SETUP_UNDER_TEST || path.join(__dirname, 'install', 'setup.sh');
+const REAL_TMUX = (() => {
+  for (const p of ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux']) if (fs.existsSync(p)) return p;
+  const r = spawnSync('/bin/sh', ['-c', 'command -v tmux'], { encoding: 'utf8' });
+  return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+})();
+const SKIP = SKIP_POSIX_SHELL || (REAL_TMUX ? false : 'no tmux on this machine');
+
+/* A sandboxed install, the shape install.uninstall-litter-1547.test.js uses, with agent jobs for `jobs`. Its tmux is
+   a wrapper: `guard` passes a call only when it names a socket (-S), `refuse` records any call and fails it. */
+function sandbox(t, jobs, tmuxMode) {
+  /* A short root: a tmux socket path must fit in sun_path (104 bytes on macOS). */
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'us-')));
+  const sock = path.join(root, 's');
+  const home = path.join(root, 'kh');
+  const dataParent = path.join(root, 'data');
+  const launch = path.join(root, 'launch');
+  const tmp = path.join(root, 'tmp');
+  const calls = path.join(root, 'tmux-calls');
+  for (const d of [path.join(home, 'app'), path.join(home, 'tmux', 'bin'), path.join(dataParent, 'AgentWorkforce'), launch, tmp]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+  const wrapper = tmuxMode === 'guard'
+    ? `#!/bin/sh\ncase " $* " in *" -S "*) exec '${REAL_TMUX}' "$@" ;; esac\necho "$*" >> '${calls}'\nexit 97\n`
+    : `#!/bin/sh\necho "$*" >> '${calls}'\nexit 97\n`;
+  fs.writeFileSync(path.join(home, 'tmux', 'bin', 'tmux'), wrapper, { mode: 0o755 });
+  /* The evidence the uninstall needs before it deletes KOSMOS_HOME (a VERSION beside app/ or tmux/). */
+  fs.writeFileSync(path.join(home, 'VERSION'), '0.0.0-test\n');
+  const supervisor = path.join(dataParent, 'AgentWorkforce', 'bin', 'agent-supervisor.sh');
+  for (const name of jobs) {
+    fs.writeFileSync(path.join(launch, `com.kosmos.agent.${name}.plist`),
+      `<plist><dict><key>ProgramArguments</key><array><string>${supervisor}</string></array></dict></plist>\n`);
+  }
+  const env = { ...process.env };
+  delete env.TMUX; delete env.TMUX_PANE; delete env.KOSMOS_UNINSTALL_TMUX_SOCKET;
+  Object.assign(env, {
+    KOSMOS_HOME: home,
+    AGENT_WORKFORCE_DATA: dataParent,
+    AGENT_WORKFORCE_LAUNCH: launch,
+    KOSMOS_APP_DIR: path.join(root, 'apps'),
+    KOSMOS_SYS_APP_DIR: path.join(root, 'sysapps'),
+    TMPDIR: tmp,
+  });
+  const tx = (...a) => spawnSync(REAL_TMUX, ['-S', sock, ...a], { encoding: 'utf8', env });
+  t.after(() => { killServerAt(REAL_TMUX, sock); });
+  const start = (name, mark) => {
+    assert.equal(tx('-f', '/dev/null', 'new-session', '-d', '-s', name, 'exec cat').status, 0, `${name} did not start`);
+    if (mark) assert.equal(tx('set-option', '-t', `=${name}:`, '@kosmos_agent', mark).status, 0, `${name} was not marked`);
+  };
+  const sessions = () => (tx('list-sessions', '-F', '#{session_name}').stdout || '').split('\n').filter(Boolean).sort();
+  const tmuxCalls = () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8') : '');
+  return { root, sock, home, tmp, env, tx, start, sessions, tmuxCalls };
+}
+
+test('FROM TERMINAL: owned sessions stop; a prefix neighbour, a foreign session and an unmarked one stay', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['sam', 'ann', 'notes'], 'guard');
+  sb.start('sam', 'sam');            // a job, and its own session, marked: stopped by the job loop
+  sb.start('zed', 'zed');            // marked, no job left (#156): stopped by the sweep
+  sb.start('samantha', null);        // only BEGINS like sam, and is not ours
+  sb.start('annabel', null);         // begins like ann, whose own session is gone
+  sb.start('samwise', 'sam');        // carries a mark, but one naming ANOTHER session
+  sb.start('notes', null);           // shares an agent job's name, carries no mark
+  assert.deepEqual(sb.sessions(), ['annabel', 'notes', 'sam', 'samantha', 'samwise', 'zed'], 'control: the sessions did not all start');
+
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, `the uninstall failed: ${out}`);
+  assert.deepEqual(sb.sessions(), ['annabel', 'notes', 'samantha', 'samwise'],
+    `the wrong sessions were stopped: ${out}`);
+  assert.match(out, /running Kosmos agents will be stopped/, 'it did not say before it started that agents would be stopped');
+  assert.match(out, /stopped 2 running agents/, `the count is wrong or missing: ${out}`);
+  assert.match(out, /left notes running/, 'the session with an agent\'s name but no mark was not named');
+  assert.doesNotMatch(out, /left (samantha|annabel|samwise) running/, 'a session that is not an agent\'s was named as one');
+  assert.equal(sb.tmuxCalls(), '', `a tmux call went out without the private socket: ${sb.tmuxCalls()}`);
+  assert.ok(!fs.existsSync(sb.home), 'the Kosmos folder was not removed');
+});
+
+test('FROM INSIDE: an uninstall run inside an owned session finishes, then stops that session last', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['inside'], 'guard');
+  sb.start('zed', 'zed');
+  sb.start('bystander', null);
+  const log = path.join(sb.root, 'inside.out');
+  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  /* The pane runs the uninstall itself, with the socket named; tmux sets TMUX and TMUX_PANE in it. */
+  const cmd = `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; echo "RC=$?" >> ${q(log)}; exec cat`;
+  assert.equal(sb.tx('new-session', '-d', '-s', 'inside', '/bin/sh', '-c',
+    `while [ "$(${q(REAL_TMUX)} -S ${q(sb.sock)} show-options -t =inside: -v @kosmos_agent 2>/dev/null)" != inside ]; do sleep 0.1; done; ${cmd}`).status, 0,
+    'the inside session did not start');
+  assert.equal(sb.tx('set-option', '-t', '=inside:', '@kosmos_agent', 'inside').status, 0, 'inside was not marked');
+
+  let gone = false;
+  for (let i = 0; i < 300 && !gone; i++) {
+    gone = sb.tx('has-session', '-t', '=inside').status !== 0;
+    if (!gone) spawnSync('/bin/sleep', ['0.1']);
+  }
+  const out = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no output)';
+  assert.ok(gone, `the session the uninstall ran in was not stopped: ${out}`);
+  assert.match(out, /stopping inside, the session this ran in, now/, `it did not reach its last step: ${out}`);
+  assert.match(out, /stopped 2 running agents/, `the count is wrong or missing: ${out}`);
+  assert.deepEqual(sb.sessions(), ['bystander'], `the wrong sessions were stopped: ${out}`);
+  assert.ok(!fs.existsSync(sb.home), `the Kosmos folder was not removed, so it did not finish: ${out}`);
+  /* The tmux copy used for the last call is removed by that call. */
+  let left = [];
+  for (let i = 0; i < 50; i++) {
+    left = fs.readdirSync(sb.tmp);
+    if (!left.length) break;
+    spawnSync('/bin/sleep', ['0.1']);
+  }
+  assert.deepEqual(left, [], 'the tmux copy for the last stop was left behind');
+  assert.equal(sb.tmuxCalls(), '', `a tmux call went out without the private socket: ${sb.tmuxCalls()}`);
+});
+
+test('FROM INSIDE, CANNOT TELL: a stale TMUX_PANE stops the uninstall before it removes anything', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['zed'], 'guard');
+  sb.start('zed', 'zed');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8',
+    env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock, TMUX: `${sb.sock},1,0`, TMUX_PANE: '%99' },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.notEqual(r.status, 0, `it carried on without knowing its own session: ${out}`);
+  assert.match(out, /cannot tell which session/, out);
+  assert.ok(fs.existsSync(path.join(sb.home, 'app')), 'it removed files before refusing');
+  assert.deepEqual(sb.sessions(), ['zed'], 'it stopped a session before refusing');
+});
+
+test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['zed'], 'refuse');
+  sb.start('zed', 'zed');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], { encoding: 'utf8', env: sb.env });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, `the uninstall failed: ${out}`);
+  assert.equal(sb.tmuxCalls(), '', `a sandboxed uninstall called tmux: ${sb.tmuxCalls()}`);
+  assert.deepEqual(sb.sessions(), ['zed'], 'a sandboxed uninstall stopped a session');
+  assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, 'a sandboxed uninstall said it stops agents');
+});

@@ -15,6 +15,16 @@ const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it
 
 const SH = fs.readFileSync(path.join(__dirname, 'install', 'setup.sh'), 'utf8');
 
+/* kosmos#10841: the sweep asks tmux through _kt / _kt_owned, defined above uninstall(), and runs only when
+   _kt_kill=yes. A lifted region needs both, with the stub as the tmux. */
+function helpers(sb) {
+  const from = SH.indexOf('_kt_bin=""\n_kt() {');
+  const to = SH.indexOf('\nuninstall() {', from);
+  assert.ok(from > -1 && to > from, 'the _kt helpers moved; re-anchor this test');
+  return SH.slice(from, to) + '\n_kt_bin=' + JSON.stringify(path.join(sb, 'tmux', 'bin', 'tmux'))
+    + '\n_kt_kill=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
+}
+
 test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop', () => {
   const sweep = SH.indexOf("list-sessions -F '#{session_name}'");
   assert.ok(sweep > -1, 'the tmux sweep is gone: a wipe that removed plists orphans running agents again');
@@ -24,8 +34,11 @@ test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop'
      ITSELF, and the exact-match target (this repo measured `-t sam` killing
      samantha-discord). */
   const tail = SH.slice(sweep, sweep + 900);
-  assert.match(tail, /show-options -t "=\$_sname" -v @kosmos_agent/, 'the sweep kills without proving ownership');
-  assert.match(tail, /\[ "\$_owner" = "\$_sname" \]/, 'the sweep does not require the session to name itself');
+  /* kosmos#10841: ownership is _kt_owned, which reads "=name:" (the exact form show-options accepts) and needs the
+     session to name ITSELF; install.uninstall-stopagents-10841.test.js runs it on a real tmux. */
+  assert.match(tail, /if _kt_owned "\$_sname"; then/, 'the sweep kills without proving ownership');
+  assert.match(SH, /_kt_o="\$\(_kt show-options -t "=\$1:" -v @kosmos_agent 2>\/dev\/null\)" \|\| return 1\n  \[ "\$_kt_o" = "\$1" \]/,
+    'the ownership read is not the exact "=name:" form, or does not require the session to name itself');
   assert.match(tail, /kill-session -t "=\$_sname"/, 'the sweep kill is not exact-match anchored');
   assert.doesNotMatch(tail, /kill-server/, 'the sweep must never kill the server; it is not ours on a shared machine');
 });
@@ -53,7 +66,7 @@ test('the sweep survives a tmux with nothing to list, which is every clean Mac (
      its enclosing if: the first draft anchored the first if and lifted the
      plist loop's tail, whose loop variable is unbound in isolation. */
   const ls = SH.indexOf("list-sessions -F '#{session_name}'");
-  const at = SH.lastIndexOf('if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then', ls);
+  const at = SH.lastIndexOf('if [ "$_kt_kill" = yes ]; then', ls);
   assert.ok(ls > -1 && at > -1, 'the sweep block moved; re-anchor this test');
   /* The guard is capture-then-loop: ONLY list-sessions is forgiven, so a
      future unguarded command in the loop body still fails loudly instead
@@ -67,7 +80,7 @@ test('the sweep survives a tmux with nothing to list, which is every clean Mac (
   const region = SH.slice(at, end + 2);
 
   const script = 'set -euo pipefail\nKOSMOS_HOME=' + JSON.stringify(sb) + '\n'
-    + 'info() { :; }\n_agents_stopped=no\n' + region + '\necho SURVIVED=$_agents_stopped';
+    + 'info() { :; }\n_agents_stopped=no\n' + helpers(sb) + region + '\necho SURVIVED=$_agents_stopped';
   const out = execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
   assert.match(out, /SURVIVED=no/,
     'a serverless tmux aborted the uninstall mid-flight again: the guard is gone');
@@ -93,12 +106,12 @@ test('the sweep flag reaches the shell that reads it, proven with a session to s
   fs.chmodSync(stub, 0o755);
 
   const ls = SH.indexOf("list-sessions -F '#{session_name}'");
-  const at = SH.lastIndexOf('if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then', ls);
+  const at = SH.lastIndexOf('if [ "$_kt_kill" = yes ]; then', ls);
   const end = SH.indexOf('fi', SH.indexOf('\nKOSMOS_SWEEP_LIST', SH.indexOf('done <<KOSMOS_SWEEP_LIST', at)));
   assert.ok(ls > -1 && at > -1 && end > at, 'the sweep block moved; re-anchor this test');
   const region = SH.slice(at, end + 2);
   const script = 'set -euo pipefail\nKOSMOS_HOME=' + JSON.stringify(sb) + '\n'
-    + 'info() { :; }\n_agents_stopped=no\n' + region + '\necho FLAG=$_agents_stopped';
+    + 'info() { :; }\n_agents_stopped=no\n' + helpers(sb) + region + '\necho FLAG=$_agents_stopped';
   const out = execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
   assert.match(out, /FLAG=yes/,
     'the stopped-agents flag died in a subshell again, so the closing message lies about the sweep');
