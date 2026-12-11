@@ -1294,11 +1294,19 @@ function stillHoldsOurEnd(text, wire) {
   return squash(text).includes(w.slice(-Math.min(20, w.length)));
 }
 /* The live box of a Claude Code pane, read with its colours; { ok: false } when it cannot be read. */
-function readComposer(target) {
+function readComposer(target, card) {
+  if (promptReadable(card)) {
+    const shown = tmux(['capture-pane', '-e', '-p', '-t', target]);
+    return shown.ran && shown.status === 0 ? status.promptText(card.runner, shown.out) : { ok: false };
+  }
   const got = tmux(['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
   if (!got.ran || got.status !== 0) return { ok: false };
   return status.composerText(got.out, { rows: true });
 }
+/* kosmos#10797: Codex's and Gemini's prompts are read too (status.promptText), only to follow a line of ours: was it taken
+   after the Enter, and does one kept behind a question stand there whole again. What else stands in them is never judged
+   or held back for, as before. Measured: both are empty 5 to 8 ms after an Enter, idle or at work. */
+const promptReadable = (card) => !!card && (card.runner === 'codex' || card.runner === 'gemini');
 /* Only Claude Code's box is read this way; other runners draw their own and keep today's verdict. */
 const composerReadable = (card) => !!card && String(card.runner || 'claude') === 'claude';
 /* #6256 item 1: true only when a Claude Code card's input box is read and holds nothing (roomhold's retry of posts
@@ -1517,7 +1525,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
   const pin = typeof chip === 'string' && chip ? chip : null;
   for (;;) {
     /* Read first, wait only while ours is still there: a pane with no box to read pays nothing over today. */
-    const box = readComposer(target);
+    const box = readComposer(target, card);
     if (!box.ok) return { outcome: 'unread', retried };
     const holds = composerHolds(box.text, wire, pin);
     if (holds === 'empty') return { outcome: 'sent', retried };
@@ -1543,7 +1551,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
     }
     if (retried || !mayRetry) return { outcome: 'unsent', retried, text: box.text };
     if (!verifyAtSend(card).ok) return { outcome: 'unsent', retried, text: box.text };   // never an Enter into what it became
-    const now = readComposer(target);   // round 4: read again right before it, so nothing typed meanwhile goes with ours
+    const now = readComposer(target, card);   // round 4: read again right before it, so nothing typed meanwhile goes with ours
     if (!now.ok) return { outcome: 'unread', retried };   // round 6: a box that cannot be read is not someone's text
     if (composerHolds(now.text, wire, pin) !== 'ours') return { outcome: now.text ? 'other' : 'sent', retried, ...(now.text && seesOurs(now.text, wire) ? { ours: true } : {}) };   // #6249
     const again = tmux(['send-keys', '-t', target, 'Enter']);
@@ -1586,7 +1594,7 @@ async function pressRememberedNow(target, card, wide = false) {
   /* kosmos#9398 slice 2: a watched line is done once the agent has taken a turn (it went) or its record cannot say. */
   if (kept.sentWatch && !neverTurned(kept.name)) { forgetUnsent(target); return 'gone'; }
   if (deliveryQueues.has(target)) return 'busy';
-  const box = readComposer(target);
+  const box = readComposer(target, card);
   if (!box.ok) return 'unread';
   /* The box is empty: our line went (sent, or cleared by hand), so it is forgotten. Only on two reads that agree a look
      (SUBMIT_LOOK_MS, 60 ms) apart: one read caught mid-redraw must not drop a line that is still there, which would leave the agent refused
@@ -1595,7 +1603,7 @@ async function pressRememberedNow(target, card, wide = false) {
   if (!box.text) {
     if (pauser) await pauser(SUBMIT_LOOK_MS);
     else if (!runner) await new Promise((resolve) => setTimeout(resolve, SUBMIT_LOOK_MS));
-    const again = readComposer(target);
+    const again = readComposer(target, card);
     if (!again.ok) return 'unread';
     if (again.text) return 'changed';
     const still = recallUnsent(target);
@@ -1628,10 +1636,10 @@ async function pressRememberedNow(target, card, wide = false) {
     return 'gate';
   }
   if (paneTarget(gate.allowed.card) !== target) return 'pane';
-  if (!composerReadable(gate.allowed.card)) return 'pane';   // only a Claude Code box is read this way
+  if (!composerReadable(gate.allowed.card) && !promptReadable(gate.allowed.card)) return 'pane';   // only a box Kosmos can read
   card = gate.allowed.card;
   /* Read again right before the Enter: the gates took time, and the box must still be only our line. */
-  const now = readComposer(target);
+  const now = readComposer(target, card);
   if (!now.ok) return 'unread';
   if (!now.text || !rememberedShows(now.text, kept, !wideAt(now), now.rows)) {
     if (kept.sentWatch) noteSentWatch(kept, 'it came back into its input box unsent, but the box changed before the Enter, so nothing was pressed');   // review 3
@@ -1675,6 +1683,27 @@ async function pressRememberedNow(target, card, wide = false) {
     if (deliveryQueues.get(target) === mark) deliveryQueues.delete(target);
     release();
   }
+}
+/* kosmos#10797: before a line is typed to Codex or Gemini: an earlier line of ours still standing in the prompt (a question
+   opened before its Enter) is sent first, by itself, so the two never go as one. 'sent'; 'stands' (it could not be sent: the
+   new line is not typed behind it); or 'none': nothing of ours is there, and what else may be is left as it was. */
+function earlierInPrompt(target, card, sessionName, roster, at) {
+  const kept = recallUnsent(target);
+  if (!kept) return 'none';
+  const ours = (b) => b.ok && !!b.text && rememberedShows(b.text, kept, false, b.rows);
+  if (!ours(readComposer(target, card))) return 'none';
+  let gated = false;
+  try { gated = typingGate(sessionName, kept.wire, roster, '', '', at).ok === true; } catch { gated = false; }
+  if (!gated || !verifyAtSend(card).ok || !ours(readComposer(target, card))) return 'stands';
+  const pressed = tmux(['send-keys', '-t', target, 'Enter']);
+  if (!pressed.ran || pressed.status !== 0) return 'stands';
+  const steps = submitConfirmSteps(card, target, kept.wire, false, EARLIER_SETTLE_MS);
+  let step = steps.next();
+  while (!step.done) { submitGap(step.value.wait); step = steps.next(); }
+  if (!step.value || step.value.outcome !== 'sent') return ours(readComposer(target, card)) ? 'stands' : 'none';
+  forgetUnsent(target);
+  if (kept.seq != null) tellEarlierSubmitted(kept.seq);
+  return 'sent';
 }
 /* kosmos#6436: the retries after an unsent verdict. Each one that finds the line gone (sent, emptied, or replaced by a
    newer one) does nothing; one that finds a newer line remembered leaves it to that line's own retries. */
@@ -3253,6 +3282,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       }
     }
     emptyBefore = box.ok && !box.text;
+  } else if (promptReadable(allowed.card) && answer !== 'key' && !gate.into.evidence) {
+    const held = earlierInPrompt(target, allowed.card, sessionName, roster, at);
+    if (held === 'stands') return { state: DELIVERY.COULD_NOT, because: NOT_OURS_BECAUSE, inputHeld: true, busy: true, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
+    earlierSubmitted = held === 'sent';
   }
   if (gate.into.evidence) {
     const shut = openFreeAnswer(gate.into, allowed.card, target, sessionName, roster);
@@ -3389,11 +3422,11 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
      holding it back would leave the two waiting for each other. Asked when the box cannot be read or reads empty: that
      may be an old box, left higher up in the scrollback above a prompt. `key`: the person's answer, going into a question that is meant to be open. */
   const openedMeanwhile = (read, chip = '') => {
-    const boxHasText = !!(read && read.ok) && !!read.text;
+    const boxHasText = composerReadable(allowed.card) && !!(read && read.ok) && !!read.text;
     if (answer === 'key' || boxHasText || !questionOpenedMeanwhile(allowed.card, sessionName, roster, at)) return null;
     /* UNCONFIRMED, not COULD_NOT: the text is in the pane, and COULD_NOT means none of it is. */
     const verdict = { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'question', because: OPENED_MEANWHILE_BECAUSE + OPENED_NOT_KEPT, at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED) };
-    if (!read) return { ...verdict, untold: true };   // a kept room post stays kept. Codex, Gemini, Grok, Antigravity: their box cannot be read, so Kosmos cannot send the line from it later
+    if (!read) return { ...verdict, untold: true };   // a kept room post stays kept. Grok, Antigravity: their box cannot be read, so Kosmos cannot send the line from it later
     unsentSeq += 1;
     const seq = unsentSeq;
     rememberUnsent(target, { wire, at: Date.now(), seq, seen: '', ...(chip ? { chip, chipPid: panePidOf(target) } : {}) });   // pressed once the box is back and shows this line
@@ -3408,7 +3441,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
         : 'its question closed or changed while your answer was being typed, so Enter was not pressed; your answer may be lost, or stand in its prompt and go along with the next message, so look at This agent\u2019s Terminal before you write it again' };
   }
   const before = composerReadable(allowed.card) ? readComposer(target) : null;
-  const opened = answering ? null : openedMeanwhile(before);
+  const opened = answering ? null : openedMeanwhile(before || (promptReadable(allowed.card) ? { ok: false } : null));
   if (opened) return opened;
   /* #6249 round 2: the box was empty before the paste, but the gap is up to 2 s: if anything besides ours is in it
      now (the person started typing), the Enter would send it with ours. Never pressed then. */
@@ -3500,7 +3533,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   /* #6249: `placed` is no longer only "tmux took the Enter": on a Claude Code pane the box is watched until it empties
      (submitConfirmSteps), and a line left in it is said as UNCONFIRMED with `unsubmitted: true`. Not a fourth state:
      every sender already treats UNCONFIRMED as "may be there, do not type it again", which is exactly the case. */
-  const needsConfirm = (v) => !!v && v.state === DELIVERY.PLACED && composerReadable(allowed.card);
+  const needsConfirm = (v) => !!v && v.state === DELIVERY.PLACED && answer !== 'key' && (composerReadable(allowed.card) || promptReadable(allowed.card));
   const settle = (v, result) => {
     let seq = null;
     let keptMixed = false;
@@ -3526,7 +3559,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
          should the box later show it whole. */
       seq = rememberMixed(target, wire, allowed.card);
       keptMixed = true;
-    } else if (result && result.outcome === 'unread') {
+    } else if (result && result.outcome === 'unread' && !promptReadable(allowed.card)) {
       /* kosmos#6436: no box to read after the Enter (the turn's screen, or a dialog drawn over it). Usually the line
          went; if it did not, nothing would know it is ours. Remembered lightly (in this process only, never written to
          disk, no `seen`, no message row) with one retry: it forgets it on two empty reads and presses it only when
@@ -3534,7 +3567,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       rememberUnsent(target, { wire, at: Date.now(), seq: null, seen: '', light: true });
       scheduleUnsentRetries(target, allowed.card, UNSENT_RETRY_MS.slice(0, 1));
       noteUnreadAfterEnter(target, allowed.card, v && v.at);   // kosmos#9398
-    } else if (result && result.outcome === 'sent' && allowed.card && neverTurned(allowed.card.sessionName)) {
+    } else if (result && result.outcome === 'sent' && composerReadable(allowed.card) && neverTurned(allowed.card.sessionName)) {
       /* kosmos#9398 slice 2: a first line to an agent that has never taken a turn can leave the box on the Enter and
          come back into it unsent (measured on 0.8.36: box empty after the Enter, then "holds text not yet sent", no
          turn). It is watched lightly for SENT_WATCH_MS: each look forgets it once the agent has taken a turn, and
