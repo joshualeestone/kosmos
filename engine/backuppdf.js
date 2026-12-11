@@ -681,7 +681,21 @@ function scan(buf, binaryClean) {
           const m = id.exec(cs); if (!m) no(WHY.damaged);
           const ei = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g; ei.lastIndex = m.index + m[0].length;
           const e = ei.exec(cs); if (!e) no(WHY.damaged);
-          if (!binaryClean(bytes.subarray(m.index + m[0].length, e.index), 'image')) no(WHY.secret);   // image data, as an image stream's
+          /* A filter named in the image's own dictionary (/F or /Filter) is decoded as an image stream's is, so the check
+             reads the pixels and not their compressed form (review 6). Decode parameters are refused: no measured file has
+             them on an inline image. */
+          const head = cs.slice(i2, m.index);
+          if (/\/(?:DP|DecodeParms)(?![A-Za-z0-9])/.test(head)) no(WHY.damaged);
+          const fm = /\/(?:F|Filter)(?![A-Za-z0-9])[\0\t\n\f\r ]*(\/[A-Za-z0-9]+|\[[^\]]*\])/.exec(head);
+          if (/\/(?:F|Filter)(?![A-Za-z0-9])/.test(head) && !fm) no(WHY.damaged);
+          let px = bytes.subarray(m.index + m[0].length, e.index);
+          if (fm) {
+            const names = (fm[1].match(/\/[A-Za-z0-9]+/g) || []).map((n) => ({ name: n.slice(1) }));
+            const d = decodeStream({ Filter: names }, px);
+            if (d.image) { if (!binaryClean(d.image)) no(WHY.secret); }
+            else px = d.bytes;
+          }
+          if (!binaryClean(px, 'image')) no(WHY.secret);   // image data, as an image stream's
           i2 = e.index + 3; operands.length = 0; continue;
         }
         if (op === 'Tf') { const nm = operands[0]; const ref = fonts && fonts.dict && nm && nm.name !== undefined ? fonts.dict[nm.name] : null; font = ref === undefined || ref === null ? null : fontOf(ref.ref, ref); }

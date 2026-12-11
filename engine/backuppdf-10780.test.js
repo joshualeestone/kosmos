@@ -510,3 +510,15 @@ test('#10780 review 5: the budget is charged per distinct font map and from the 
     assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
   }
 });
+
+test('#10780 review 6: an inline image with a filter is decoded before its check (CONTROL: clean pixels under the same filter are taken)', () => {
+  const inline = (filter, data) => page(`q BI /W 20 /H 20 /CS /G /BPC 8 ${filter} ID ${data.toString('latin1')} EI Q ` + words('cover'));
+  const keyed = Buffer.from('password = "Hunter2Secret99xq" ' + GH);
+  refused(scan(inline('/F /Fl', zlib.deflateSync(keyed))), bp.WHY.secret);
+  refused(scan(inline('/Filter [/AHx]', Buffer.from(keyed.toString('hex') + '>'))), bp.WHY.secret);
+  const ok = inline('/F /Fl', zlib.deflateSync(NOISE.subarray(0, 400)));
+  taken(scan(ok), ok);
+  // decode parameters, or a filter key with no readable value, are refused
+  refused(scan(inline('/F /Fl /DP << /Predictor 12 >>', zlib.deflateSync(NOISE.subarray(0, 400)))), bp.WHY.damaged);
+  refused(scan(inline('/F 7', NOISE.subarray(0, 400))), bp.WHY.damaged);
+});
