@@ -417,10 +417,11 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       });
       chk(other.preHit && other.after === other.before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify(other));
       /* A short window: the notice asks for more lift than the window allows, so the cap decides, and the bubble and
-         "Need help?" stay wholly on screen. */
+         "Need help?" stay wholly on screen. One reason sits about 110px above the bottom on any window, which a 300px
+         window can lift clear of, so the notice is made five reasons tall to reach past the cap. */
       await page.setViewportSize({ width: 1280, height: 300 });
       await page.waitForTimeout(300);
-      const sh = await arm('d-dmoff', REASON);
+      const sh = await arm('d-dmoff', Array(5).fill(REASON).join(' '));
       chk(sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window the notice asks for more lift than the cap', JSON.stringify(sh));
       chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= sh.vh && sh.nudge.b <= sh.vh,
         'B15n on a short window the bubble and "Need help?" stay wholly on screen', JSON.stringify(sh));
