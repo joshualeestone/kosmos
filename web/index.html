@@ -102240,13 +102240,15 @@ function asbLayerEnsure() {
    up the whole column of cards to the header. The open panel does not dodge anything itself: it sits where the
    bubble sits (asbAnchor). Measured against the page, not the assistant. */
 const ASB_SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="switch"], [role="tab"], [data-agent], [contenteditable="true"]';
-/* kosmos#10837: on an agent's page, the lines at its message box that say why it cannot send (#d-dmoff), that it
-   is working (#d-busy), or what a send did (#d-say-msg). They are words, not controls, so the bubble rises above one
-   it touches at all, where a control is dodged only when a quarter of it is covered. Named by id: a form message
-   elsewhere on the page keeps the old behaviour (the bubble floats over it), so it never climbs a page of them.
-   The notice is a bordered box, measured whole; the other two are bare lines as wide as their column, measured by
-   their client rects (their text and the working line's face). An empty one is passed over. */
-const ASB_TEXT_SEL = '#d-dmoff, #d-busy, #d-say-msg';
+/* kosmos#10837: on an agent's page, the lines just above its message box that say why it cannot send (#d-dmoff) or
+   that it is working (#d-busy): the band the bubble is lifted into when it clears Send. They are words, not controls,
+   so the bubble rises above one it touches at all, where a control is dodged only when a quarter of it is covered.
+   Named by id: a form message elsewhere on the page keeps the old behaviour (the bubble floats over it), so it never
+   climbs a page of them. The lines come and go (the working line with each turn), and the bubble follows them on the
+   next tick: that movement is deliberate, as it already is around Send.
+   The notice is a bordered box, measured whole; the working line spans its column, so it is measured by its client
+   rects (its words and its face). An empty one is passed over. */
+const ASB_TEXT_SEL = '#d-dmoff, #d-busy';
 function asbTextRects(el) {
   if (!el.textContent.trim()) return [];
   const r = document.createRange();
