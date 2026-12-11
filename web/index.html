@@ -49671,22 +49671,30 @@ function gifPreviewsKeep(key) {
 }
 const GIF_MAX_WORDS = 50;   // engine/gifs.js MAX_QUERY_CHARS: longer words are refused before the box is cleared
 const GIF_MAX_OFFSET = 49;   // engine/gifs.js MAX_OFFSET: Shuffle starts again from the first result past it
-/* Open (or replace) the preview for `key` above `input`'s composer and search. `scope`/`owner` name where Send copies
-   the GIF; `send(attachmentId, text)` posts it the composer's own way. `blocked()` names a send already in flight (the
-   preview then stays, to send again); `current()` is the composer's key now, so Send never posts under another. */
 /* Design review of #10723: the agent chat's box is pinned to the bottom of its scrolling list (.dmbar, sticky), and the
    preview opens just above it, so it can open half under the box or with its top under the list's upper edge. Once its
    picture is in, the list scrolls so the preview's bottom clears the box, then so its top is in view: the top ("Only you
    can see this") wins when it cannot all fit. Only the list the preview sits in is scrolled, never the page. */
+function gifPreviewList(el) {
+  let sc = el.parentElement;
+  while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) return sc; sc = sc.parentElement; }
+  return null;
+}
 function gifPreviewInView(el, box) {
-  if (!el.isConnected) return;
+  if (!el.isConnected || el.gifMoved) return;
   // A person who has moved the keys elsewhere is left where they are: only while the keys are in the preview, its
   // composer, or nowhere.
   const a = document.activeElement;
   if (a && a !== document.body && !el.contains(a) && !(box && box.contains(a))) return;
-  let sc = el.parentElement;
-  while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
-  if (!sc || sc === document.body) return;
+  const sc = gifPreviewList(el);
+  if (!sc) return;
+  // Once the person scrolls the list themselves, it is theirs: no later picture, line or timer moves it back.
+  if (!el.gifWatched) {
+    el.gifWatched = true;
+    const mine = () => { if (el.isConnected) el.gifMoved = true; else { sc.removeEventListener('wheel', mine); sc.removeEventListener('touchmove', mine); } };
+    sc.addEventListener('wheel', mine, { passive: true });
+    sc.addEventListener('touchmove', mine, { passive: true });
+  }
   // The limit is the box where it is pinned over the list (a phone), else the list's own bottom edge (a computer).
   const limit = Math.min(box.getBoundingClientRect().top, sc.getBoundingClientRect().bottom);
   const under = el.getBoundingClientRect().bottom - limit;
@@ -49694,6 +49702,9 @@ function gifPreviewInView(el, box) {
   const above = Math.max(sc.getBoundingClientRect().top, 0) - el.getBoundingClientRect().top;
   if (above > 0) sc.scrollTop -= above;
 }
+/* Open (or replace) the preview for `key` above `input`'s composer and search. `scope`/`owner` name where Send copies
+   the GIF; `send(attachmentId, text)` posts it the composer's own way. `blocked()` names a send already in flight (the
+   preview then stays, to send again); `current()` is the composer's key now, so Send never posts under another. */
 function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current) {
   const openFocus = document.activeElement;   // the composer's own Post, or its box, when the command was sent
   gifPreviewsKeep(key);
@@ -49725,7 +49736,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     if (!st.focused) {
       st.focused = true;
       const a = document.activeElement;
-      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus({ preventScroll: true });   // the scroll below places it, not the browser
+      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus({ preventScroll: !!gifPreviewList(el) });   // a list is placed below, not by the browser; a room's page is left to the browser
     }
     // Placed now, and again once a phone keyboard that Send's focus put away has gone and the list has resized.
     gifPreviewInView(el, box);

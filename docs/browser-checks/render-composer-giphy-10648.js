@@ -492,6 +492,19 @@ function chk(ok, label, extra) {
     const none = await placed('.gif-preview-msg');
     chk(none.topIn && none.partIn, 'on a phone a preview with nothing to show has its words in view above the pinned box', JSON.stringify(none));
     await q.screenshot({ path: path.join(OUT, 'giphy-preview-agent-phone.png') });
+    // A taller phone: the picture is its full size (the control), until the keyboard is up, which max-height cannot see.
+    await q.click('.gif-preview [data-gif="cancel"]');
+    await q.setViewportSize({ width: 375, height: 812 });
+    await q.fill('#d-say', '/giphy wave');
+    await q.click('#d-send');
+    await q.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    const picH = () => q.evaluate(() => Math.round(document.querySelector('.gif-preview-pic').getBoundingClientRect().height));
+    const full = await picH();
+    await q.evaluate(() => document.documentElement.classList.add('kosmos-keyboard-up'));
+    const keyed = await picH();
+    await q.evaluate(() => document.documentElement.classList.remove('kosmos-keyboard-up'));
+    chk(full > 96, 'CONTROL: on a taller phone the picture is not capped', String(full));
+    chk(keyed <= 96, 'with the phone keyboard up the picture is capped, as on a short screen', String(keyed));
     await phone.close();
 
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
