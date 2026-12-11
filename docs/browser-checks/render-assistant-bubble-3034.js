@@ -354,85 +354,86 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         'B15x on a lifted bubble the X sits on its corner', JSON.stringify(lx));
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
     }
-    /* B15n (kosmos#10837): the line above the message box that says why it cannot send is words, not a control, and
-       the bubble and its "Need help?" sat over it. Shown here with the engine's own long reason and the nudge up;
-       neither may cover any of it, and the bubble must sit higher than over Send alone (so the clearing is the lift's).
-       Each arm sets the line and measures in ONE evaluate, so the page's own thread repaint cannot land between.
-       Two-sided controls: the same notice EMPTY (still a bordered box with height) does not lift the bubble, nor does
-       a form message elsewhere on the page; and on a narrow window, where the stylesheet hides the nudge, the bubble
-       still clears Send and the notice. */
+    /* B15n (kosmos#10837): the lines at an agent page's message box are words, not controls, and the bubble and its
+       "Need help?" sat over the one that says why it cannot send. Every arm sets its line and measures in ONE evaluate
+       (the page's own thread repaint cannot land between), and every arm first measures the line against the bubble
+       and the nudge where they sat BEFORE the line appeared (over Send alone), so each one proves its line really was
+       in the way, and a pass is the lift's doing rather than the line sitting elsewhere. */
     {
-      const saved = await page.evaluate(() => { const off = document.getElementById('d-dmoff');
-        return { g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce, offText: off.textContent, offHidden: off.hidden }; });
-      const before = await page.evaluate(() => document.getElementById('asb').style.bottom);
+      const saved = await page.evaluate(() => { const off = document.getElementById('d-dmoff'), busy = document.getElementById('d-busy');
+        return { g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce, offText: off.textContent, offHidden: off.hidden, busyHtml: busy.innerHTML, busyHidden: busy.hidden }; });
       const REASON = 'Beatrix cannot be handed a message: there is no Claude running in its window right now, so anything we typed would be run as a command instead of read.';
-      const show = (text) => page.evaluate((t) => {
-        const off = document.getElementById('d-dmoff');
-        off.textContent = t; off.hidden = false;
+      /* `id`: the line to show; `text`: its words. Returns where things were before (pre) and after the paint. */
+      const arm = (id, text) => page.evaluate(([id, t]) => {
+        const off = document.getElementById('d-dmoff'), busy = document.getElementById('d-busy');
+        off.hidden = true; off.textContent = ''; busy.hidden = true; busy.textContent = '';
         ASB.nudgeGone = false; ASB.wroteOnce = false; ASB.readOnce = true;
-        asbPaint();
-        const box = (e) => { if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 1 ? { l: r.left, r: r.right, t: r.top, b: r.bottom } : null; };
+        asbPaint();   // the place over Send alone, nudge up
+        const R = (r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height });
+        const box = (e) => { if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 1 ? R(r) : null; };
         const hits = (a, b) => !!a && !!b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-        const line = box(off), bub = box(document.getElementById('asb')), nudge = box(document.getElementById('asb-nudge')), send = box(document.getElementById('d-send'));
-        return { line, bub, nudge, send, lifted: document.getElementById('asb').style.bottom, bubOver: hits(bub, line), nudgeOver: hits(nudge, line),
-          sendOver: hits(bub, send), underColumn: !!line && !!bub && line.r > bub.l, vw: innerWidth };
-      }, text);
-      const n = await show(REASON);
-      chk(!!n.line && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show, each with a box', JSON.stringify(n));
-      chk(n.underColumn, 'B15n precondition: the notice runs under the bubble\'s column', JSON.stringify(n));
-      chk(!n.bubOver && !n.nudgeOver, 'B15n neither the bubble nor "Need help?" covers the notice above the message box', JSON.stringify(n));
-      chk(parseFloat(n.lifted) > (parseFloat(before) || 16), 'B15n the bubble rose above the notice (it was not already clear)', JSON.stringify({ before, lifted: n.lifted }));
-      const e = await show('');
-      chk(!!e.line && e.lifted === before, 'B15n CONTROL: the same notice with no words (a bordered box with height) does not lift the bubble', JSON.stringify({ before, ...e }));
-      /* A form message elsewhere (not one of the agent page's message-box lines), right under the bubble, keeps the old
+        const words = (e) => { const rg = document.createRange(); rg.selectNodeContents(e); return Array.from(rg.getClientRects()).filter((x) => x.width >= 1).map(R); };
+        const asb = document.getElementById('asb'), nudgeEl = document.getElementById('asb-nudge');
+        const before = asb.style.bottom, bub0 = box(asb), nudge0 = box(nudgeEl);
+        const el = document.getElementById(id);
+        el.textContent = t; el.hidden = false;
+        const line0 = box(el), words0 = words(el);
+        const pre = { boxHit: hits(bub0, line0) || hits(nudge0, line0), wordsHit: words0.some((w) => hits(bub0, w) || hits(nudge0, w)),
+          inView: !!line0 && line0.t >= 0 && line0.b <= innerHeight };
+        asbPaint();
+        const bub = box(asb), nudge = box(nudgeEl), line = box(el), ws = words(el), send = box(document.getElementById('d-send'));
+        const f = nudge && nudge.t < bub.t ? bub.t - nudge.t : 0;
+        return { before, lifted: asb.style.bottom, pre, bub, nudge, line, vh: innerHeight, vw: innerWidth,
+          cap: Math.round(Math.max(16, innerHeight - asb.offsetHeight - f - 12)),
+          over: (id === 'd-dmoff' ? [line] : ws).some((w) => hits(bub, w) || hits(nudge, w)), sendOver: hits(bub, send), send: !!send };
+      }, [id, text]);
+      const up = (x) => parseFloat(x.lifted) > (parseFloat(x.before) || 16);
+      // The notice, with the engine's long reason: in the way before, clear after, by a lift.
+      const n = await arm('d-dmoff', REASON);
+      chk(!!n.nudge && n.pre.boxHit, 'B15n precondition: the notice sat under the bubble or "Need help?" before it rose', JSON.stringify(n));
+      chk(!n.over && up(n), 'B15n the bubble and "Need help?" rise clear of the notice above the message box', JSON.stringify(n));
+      // CONTROL: the same notice with no words is still a bordered box in the way, and does not lift.
+      const e = await arm('d-dmoff', '');
+      chk(e.pre.boxHit && e.lifted === e.before, 'B15n CONTROL: the notice with no words (a box with height, in the way) does not lift the bubble', JSON.stringify(e));
+      // The working line is measured by its words: a short one whose box (not its words) is in the way stays put; a long one lifts.
+      const bs = await arm('d-busy', 'Beatrix is working.');
+      chk(bs.pre.boxHit && !bs.pre.wordsHit && bs.lifted === bs.before, 'B15n a short working line whose box, but not its words, is in the way does not lift the bubble', JSON.stringify(bs));
+      const bl = await arm('d-busy', REASON + ' ' + REASON);
+      chk(bl.pre.wordsHit && up(bl) && !bl.over, 'B15n a working line whose words are in the way lifts the bubble clear of them', JSON.stringify(bl));
+      /* CONTROL: a form message elsewhere (not one of the message-box lines), right under the bubble, keeps the old
          behaviour: the bubble floats over it rather than climbing. */
       const other = await page.evaluate(() => {
-        const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = '';
-        const a = document.getElementById('asb').getBoundingClientRect();
+        const asb = document.getElementById('asb'), before = asb.style.bottom, a = asb.getBoundingClientRect();
         const p = document.createElement('p'); p.className = 'fmsg'; p.dataset.check = 'b15n'; p.textContent = 'Saved. This line is somewhere else on the page.';
         p.style.cssText = 'position:fixed;right:0;width:320px;margin:0;top:' + Math.round(a.top + 10) + 'px';
         document.body.appendChild(p); asbPaint();
-        const after = document.getElementById('asb').style.bottom; p.remove(); asbPaint();
-        return { after };
+        const after = asb.style.bottom; p.remove(); asbPaint();
+        return { before, after };
       });
-      chk(other.after === before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify({ before, ...other }));
-      /* The bare lines are measured by their words, not their box: the working line spans the column, so with a short
-         sentence (at its left) its box runs under the bubble while its words do not, and the bubble stays; with a long
-         one that runs under the bubble, it rises. */
-      const busy = (text) => page.evaluate((t) => {
-        const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = '';
-        const el = document.getElementById('d-busy'); const was = { html: el.innerHTML, hidden: el.hidden };
-        el.textContent = t; el.hidden = false; asbPaint();
-        const a = document.getElementById('asb').getBoundingClientRect(), b = el.getBoundingClientRect();
-        const rg = document.createRange(); rg.selectNodeContents(el);
-        const words = Array.from(rg.getClientRects()).filter((x) => x.width >= 1);
-        const res = { lifted: document.getElementById('asb').style.bottom, boxUnder: b.right > a.left && b.left < a.right,
-          wordsUnder: words.some((w) => w.right > a.left && w.left < a.right && w.top < a.bottom && w.bottom > a.top) };
-        el.innerHTML = was.html; el.hidden = was.hidden; asbPaint();
-        return res;
-      }, text);
-      const bs = await busy('Beatrix is working.');
-      chk(bs.boxUnder && !bs.wordsUnder && bs.lifted === before, 'B15n a short working line whose box (not its words) runs under the bubble does not lift it', JSON.stringify({ before, ...bs }));
-      const bl = await busy(REASON + ' ' + REASON);
-      chk(parseFloat(bl.lifted) > (parseFloat(before) || 16) && !bl.wordsUnder, 'B15n a working line whose words run under the bubble lifts it clear', JSON.stringify({ before, ...bl }));
-      /* A short window with the notice and the nudge up: the lift is capped so both stay wholly on screen. */
-      await page.setViewportSize({ width: 1280, height: 420 });
+      chk(other.after === other.before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify(other));
+      /* A short window: the notice asks for more lift than the window allows, so the cap decides, and the bubble and
+         "Need help?" stay wholly on screen. */
+      await page.setViewportSize({ width: 1280, height: 300 });
       await page.waitForTimeout(300);
-      const sh = await show(REASON);
-      chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= 420 && sh.nudge.b <= 420,
-        'B15n on a short window with the notice up, the bubble and "Need help?" stay wholly on screen', JSON.stringify(sh));
-      await page.setViewportSize({ width: 1280, height: 860 });
-      /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false. */
+      const sh = await arm('d-dmoff', REASON);
+      chk(sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window the notice asks for more lift than the cap', JSON.stringify(sh));
+      chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= sh.vh && sh.nudge.b <= sh.vh,
+        'B15n on a short window the bubble and "Need help?" stay wholly on screen', JSON.stringify(sh));
+      /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false; counting its empty box
+         once pinned every lift to 16px. */
       await page.setViewportSize({ width: 500, height: 860 });
       await page.waitForTimeout(300);
-      const w = await show(REASON);
-      chk(w.vw === 500 && !w.nudge && !!w.line && !!w.bub && !!w.send && !w.bubOver && !w.sendOver,
-        'B15n on a narrow window (nudge hidden by the stylesheet) the bubble still clears the notice and Send', JSON.stringify(w));
+      const w = await arm('d-dmoff', REASON);
+      chk(w.vw === 500 && !w.nudge && w.pre.boxHit && w.pre.inView && w.send, 'B15n precondition: on a narrow window the notice is in view and in the bubble\'s way, the nudge hidden', JSON.stringify(w));
+      chk(up(w) && parseFloat(w.lifted) > 16 && !w.over && !w.sendOver, 'B15n on a narrow window the bubble still rises clear of the notice and Send', JSON.stringify(w));
       await page.setViewportSize({ width: 1280, height: 860 });
-      await page.evaluate((v) => { const off = document.getElementById('d-dmoff'); off.textContent = v.offText; off.hidden = v.offHidden;
-        ASB.nudgeGone = v.g; ASB.wroteOnce = v.w; ASB.readOnce = v.r; asbPaint(); }, saved);
-      await page.waitForTimeout(300);
-      chk((await page.evaluate(() => document.getElementById('asb').style.bottom)) === before, 'B15n with the notice gone and the window back, the bubble returns to where it sat over Send');
+      const back = await page.evaluate((v) => {
+        const off = document.getElementById('d-dmoff'), busy = document.getElementById('d-busy');
+        off.textContent = v.offText; off.hidden = v.offHidden; busy.innerHTML = v.busyHtml; busy.hidden = v.busyHidden;
+        ASB.nudgeGone = v.g; ASB.wroteOnce = v.w; ASB.readOnce = v.r; asbPaint();
+        return document.getElementById('asb').style.bottom;
+      }, saved);
+      chk(back === n.before, 'B15n with the lines gone and the window back, the bubble returns to where it sat over Send', JSON.stringify({ back, before: n.before }));
     }
     await page.click('#asb');
     await page.waitForTimeout(300);
