@@ -140,6 +140,8 @@ function fakeBoard(opts = {}) {
         if (opts.registerFails) { state.enrolled = true; return send(400, { error: 'register broke half way' }); }   // the files were written
         if (opts.registerCertLimited) return send(400, { error: 'Error: Kosmos+ refused this computer: This address has had too many certificates issued for it recently, so the certificate authority is refusing another one for now. (HTTP 429 on /v1/mac/cert)' });
         if (opts.registerRefusedClean) return send(400, { error: 'finish the code steps first' });   // nothing written
+        /* kosmos-relay#988 review 1: the coordinator's words for a name still registered on this account, as the board relays them. */
+        if (opts.registerNameHeld) return send(400, { error: 'Error: Kosmos+ refused this computer: The name ' + calls[calls.length - 1].body.name + ' is already in use by a ' + (opts.registerNameHeld === 'Mac' ? 'Mac' : 'computer') + ' on this account, at ' + calls[calls.length - 1].body.name + '.kosmosplus.com. If that is this computer, it is already set up. (HTTP 409 on /v1/signin/register)' });
         if (opts.registerHangs) { state.enrolled = true; return; }   // it finishes on the board, but never answers
         state.enrolled = true; state.on = opts.switchOn !== false; state.up = state.on;
         return send(200, { ok: true, name: 'x' });
@@ -195,7 +197,7 @@ test('#2036: a first sign-in on the staged board records a pass: enrolled, switc
     assert.strictEqual(got.board_kind, 'installed', 'kosmos#9018: the default kind was not recorded');
     assert.deepStrictEqual(record.validate(got, { version: VER, sha256: SHA }), { ok: true });
     assert.deepStrictEqual(b.calls.find((c) => c.url === '/api/remote/signin-start').body, { email: 'seed+kosmos@example.com' });
-    assert.strictEqual(b.calls.find((c) => c.url === '/api/remote/signin-register').body.name, 'kseed-aaaaaaaa-0177ae', 'kosmos#9993: a seed with no address registers under a name of its own for this build');
+    assert.strictEqual(b.calls.find((c) => c.url === '/api/remote/signin-register').body.name, 'kseed-0177ae', 'kosmos-relay#988: a seed with no address registers under its own name, the same on every build');
     assert.strictEqual(b.state.enrolled, false, 'the board was left enrolled');
   } finally { b.server.close(); }
 });
@@ -549,6 +551,45 @@ test('#9018: a sandboxed run with no checked sha256, or another build\'s, is ref
   } finally { b.server.close(); }
 });
 
+test('kosmos-relay#988 review 1: a seed\'s own test name still registered by an earlier run is setup (nothing recorded), never a FAIL', async () => {
+  const dir = tmp(); const e = env(dir); const ptr = pointerFile(dir);
+  record.write(good(), e);   // an earlier pass for this build
+  const b = await fakeBoard({ registerNameHeld: true });
+  try {
+    const r = await both(b, e, ptr, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 2, r.out);
+    assert.match(r.out, /this seed's test name kseed-0177ae is still registered on the seed's account/);
+    assert.match(r.out, /says nothing about the build: nothing recorded\. Retire kseed-0177ae on the seed's account/);
+    assert.ok(b.calls.some((c) => c.url === '/api/remote/forget'), 'the forget did not run');
+    assert.strictEqual(rec(e).result, 'pass', 'the earlier record was replaced');
+    assert.strictEqual(runGate(e.KOSMOS_PLUS_VERIFY_DIR, ptr).status, 0, 'the earlier pass no longer reads as a pass (a progress file left behind reads as in flight)');
+  } finally { b.server.close(); }
+  // The coordinator's older wording, "a Mac" (kosmos#4645), is the same answer.
+  const dir4 = tmp(); const e4 = env(dir4); const ptr4 = pointerFile(dir4);
+  const b4 = await fakeBoard({ registerNameHeld: 'Mac' });
+  try {
+    const r = await both(b4, e4, ptr4, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 2, r.out);
+    assert.match(r.out, /Retire kseed-0177ae on the seed's account/);
+  } finally { b4.server.close(); }
+  // The setup answer needs THIS run's forget to pass: one whose forget fails is still a FAIL, as for the rate limit.
+  const dir3 = tmp(); const e3 = env(dir3); const ptr3 = pointerFile(dir3);
+  const b3 = await fakeBoard({ registerNameHeld: true, forgetKept: true });
+  try {
+    const r = await both(b3, e3, ptr3, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(step(rec(e3), 'forget').result, 'fail');
+  } finally { b3.server.close(); }
+  // CONTROL: a seed that OWNS its address refused the same way is still a FAIL: its name is not a throwaway.
+  const dir2 = tmp(); const e2 = env(dir2); const ptr2 = pointerFile(dir2);
+  const b2 = await fakeBoard({ registerNameHeld: true, verifyAddress: 'seedhome.kosmosplus.com' });
+  try {
+    const r = await both(b2, e2, ptr2, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(step(rec(e2), 'register').result, 'fail');
+  } finally { b2.server.close(); }
+});
+
 test('#9018: a register the certificate authority rate-limits is setup (nothing recorded, an earlier record stands), after the forget', async () => {
   const dir = tmp(); const e = env(dir); const ptr = pointerFile(dir);
   record.write(good(), e);   // an earlier pass for this build
@@ -595,16 +636,18 @@ test('#9018: a finish given another kind than its start is setup: nothing record
   } finally { b.server.close(); }
 });
 
-test('kosmos#9993: a seed with no address gets a throwaway name per build AND per seed, so two seeds never collide', () => {
+test('kosmos-relay#988: a seed with no address gets ONE throwaway name for every build, and two seeds never collide (kosmos#9993)', () => {
   // Measured 12-04: one shared kseed-<sha8> per build meant a second seed's run, inside the coordinator's day-long
   // hold on another account's retired name, was refused "409: that name is taken".
+  // kosmos-relay#988: a new name per build took one of the 50 certificates a week the whole domain shares with customers;
+  // one name per seed is a renewal on every run after its first.
   const a = throwawayName(SHA, 'seed+kosmos@example.com');
-  assert.strictEqual(a, 'kseed-aaaaaaaa-0177ae', 'the name is pinned: a change moves every no-address seed onto new names');
+  assert.strictEqual(a, 'kseed-0177ae', 'the name is pinned: a change moves every no-address seed onto new names');
   assert.notStrictEqual(throwawayName(SHA, 'other+kosmos@example.com'), a, 'two seeds of one build share a name');
   assert.strictEqual(throwawayName(SHA, '  Seed+Kosmos@Example.COM '), a, 'case or spaces in the seed changed its name');
-  assert.notStrictEqual(throwawayName('b'.repeat(64), 'seed+kosmos@example.com'), a, 'two builds of one seed share a name');
+  assert.strictEqual(throwawayName('b'.repeat(64), 'seed+kosmos@example.com'), a, 'a new build moved the seed onto a new name, which takes one of the domain-wide 50');
   // The coordinator's name rule (valid_name): 3 to 32 of lowercase letters, digits and hyphens. The length is fixed by
-  // construction (21); what could break the rule is a character, so these shas use every hex digit.
+  // construction (12); what could break the rule is a character, so these seeds and shas vary every input.
   for (const [sha, s] of [['0123456789abcdef'.repeat(4), 'seed+kosmos@example.com'], ['fedcba9876543210'.repeat(4), 'x@y'],
     [SHA, 'A.Very.Long+Tag.Name@some-long-domain.example.com']]) {
     const n = throwawayName(sha, s);

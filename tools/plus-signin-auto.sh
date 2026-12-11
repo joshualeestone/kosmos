@@ -24,11 +24,20 @@
 #   KOSMOS_SEED_TOTP=<base32 or otpauth:// URL> \
 #   bash tools/plus-signin-auto.sh --pointer <latest-staging.json> --seed <local+tag@domain> [--seed <another> ...] \
 #        [--port 16977] [--base-url https://installkosmos.com/dist] [--tarball <file>] [--keep]
+#   bash tools/plus-signin-auto.sh --seeds-only --seed <local+tag@domain> [--seed <another> ...]
+#   kosmos-relay#988: --seeds-only answers, BEFORE a cut, whether a seed is free: each seed's certificates this week,
+#   and the one the next run takes (exit 0), or that every seed is used up and when the next frees (exit 2). It needs
+#   no pointer, downloads nothing and records nothing. Run it before the cut starts, so a full week of seeds is known
+#   then, never found at the promote. Run it ON THE COMPUTER THAT RUNS THE GATE: the ledger is per machine, so
+#   anywhere else it answers from another computer's ledger.
+#   It counts certificates only: it cannot see a seed whose test name is still registered by an earlier run whose
+#   retire did not finish. Such a run stops at register as setup (exit 2), naming the name to retire.
 #   kosmos#9026: --seed may be given more than once. Each run registers under the seed's own address and Let's Encrypt
 #   issues at most 5 certificates for one name a week, so one seed runs the gate about five times a week. The run uses
 #   the seed used least in the last week (tools/lib/plus-seed-ledger.js, a ledger beside the records), and with every
 #   seed used up it says so before any download (exit 2, with when the next frees). Every seed given passes the guard.
-#   Prefer seeds that OWN a Kosmos+ address: one with none registers under a new name per build and seed (kosmos#9993).
+#   A seed with no Kosmos+ address registers under one name of its own, kseed-<6 hex>, on every build
+#   (kosmos-relay#988; before it, a new name per build took one of the 50 certificates a week the domain shares).
 #   With KOSMOS_SEED_TOTP unset, the seed's meta names its secret and `secrets-map.sh value <target>` reads it.
 #
 # Exit: plus-signin-fresh.js's contract. 0 = the record says pass; 1 = it says fail (the gate refuses);
@@ -40,7 +49,7 @@ set -uo pipefail
 say() { printf 'plus-signin-auto: %s\n' "$*"; }
 die() { say "$*"; exit 2; }
 
-POINTER="" SEED="" SEEDS=() PORT=16977 BASE_URL="https://installkosmos.com/dist" TARBALL="" KEEP=0
+POINTER="" SEED="" SEEDS=() PORT=16977 BASE_URL="https://installkosmos.com/dist" TARBALL="" KEEP=0 SEEDS_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in --pointer|--seed|--port|--base-url|--tarball) [ $# -ge 2 ] || die "$1 needs a value" ;; esac
   case "$1" in
@@ -50,6 +59,7 @@ while [ $# -gt 0 ]; do
     --base-url) BASE_URL="${2:-}"; shift 2 ;;
     --tarball) TARBALL="${2:-}"; shift 2 ;;
     --keep) KEEP=1; shift ;;
+    --seeds-only) SEEDS_ONLY=1; shift ;;
     *) die "unknown argument $1 (see the usage at the top of this file)" ;;
   esac
 done
@@ -82,11 +92,19 @@ command -v node >/dev/null 2>&1 || die "node is required"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LEDGER="$(node -e 'process.stdout.write(require("node:path").join(require(process.argv[1]).recordDir(), "seed-certs.jsonl"))' "$HERE/lib/plus-signin-record.js")" \
   || die "could not find where the seed ledger lives"
+# kosmos-relay#988: before the cut, every seed's count first, whether or not one is free.
+[ "$SEEDS_ONLY" = 1 ] && { node "$HERE/lib/plus-seed-ledger.js" status "$LEDGER" "${SEEDS[@]}" || die "the seed ledger could not be read"; }
 PICKED="$(node "$HERE/lib/plus-seed-ledger.js" pick "$LEDGER" "${SEEDS[@]}")"; prc=$?
 [ "$prc" = 0 ] || die "${PICKED:-the seed ledger could not be read}: nothing recorded"
 guard_seed "$PICKED"
 NSEEDS="$(printf '%s\n' "${SEEDS[@]}" | tr '[:upper:]' '[:lower:]' | sort -u | grep -c .)"
-[ "$NSEEDS" -gt 1 ] && say "seed for this run: $PICKED (the least used this week of $NSEEDS)"
+[ "$NSEEDS" -gt 1 ] && [ "$SEEDS_ONLY" = 0 ] && say "seed for this run: $PICKED (the least used this week of $NSEEDS)"
+if [ "$SEEDS_ONLY" = 1 ]; then
+  # kosmos-relay#988: the before-the-cut answer. The pick above already stopped (exit 2, with when the next frees)
+  # if every seed is used up; here at least one is free.
+  say "a seed is free: the next run takes $PICKED. Nothing was downloaded or recorded."
+  exit 0
+fi
 
 case "$PORT" in *[!0-9]*|'') die "port $PORT is not numeric" ;; esac
 [ -n "$POINTER" ] && [ -f "$POINTER" ] || die "no staging pointer at ${POINTER:-(none)}"

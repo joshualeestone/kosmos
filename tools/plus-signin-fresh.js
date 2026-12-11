@@ -158,19 +158,23 @@ async function boardFor(a, ptr) {
   return { b, identity, kind };
 }
 
-/* kosmos#9993: the name a seed with no Kosmos+ address registers under. It used to be kseed-<sha8>, one name per BUILD
-   that every such seed shared. The gate retires that computer at once, and the coordinator holds a retired name a day
-   against any OTHER account (RETIRED_NAME_GRACE_SECS) while giving it back at once to its own. So a second seed's
-   run of the same build within a day was refused "409: that name is taken" (measured 12-04: two seeds two hours
-   apart). Six hex characters of the seed's own hash make the name per build and per seed: two seeds in practice never
-   meet, and one seed rerunning a build takes its own retired name back. Lowercase hex and a hyphen, 21 characters,
-   inside the coordinator's 3 to 32 name rule. Case and spaces in the seed do not change it. The sha is lowercase hex
-   already (pointerFields refuses anything else). The day-long hold and the owner's at-once return are the
-   coordinator's (kosmos-relay coordinator/src/signin.rs: free = mine || now - at >= RETIRED_NAME_GRACE_SECS). The name
-   is public (a hostname, in certificate logs), so it must not be a secret: 6 hex of a hash names no address. */
-function throwawayName(sha256, seed) {
+/* kosmos-relay#988: the name a seed with no Kosmos+ address registers under: kseed-<seed6>, ONE NAME PER SEED, the same
+   on every build. Each new name takes one of the 50 certificates a week the whole kosmosplus.com domain shares with
+   paying customers (Let's Encrypt's per-registered-domain limit), and the old kseed-<sha8>-<seed6> made a new name
+   for every build (13 certificates for such names in the 7 days to 2026-12-11, read from the live coordinator's
+   journal). A name that already had a certificate is a renewal and takes none of the 50; it takes one of its own
+   5 a week instead, which tools/lib/plus-seed-ledger.js counts per seed, now exactly per name.
+   kosmos#9993 still holds: six hex characters of the seed's own hash, so two seeds never share a name (the coordinator
+   holds a retired name a day against any OTHER account), and one seed takes its own retired name back at once
+   (kosmos-relay coordinator/src/signin.rs: free = mine || now - at >= RETIRED_NAME_GRACE_SECS). The gate retires the
+   computer at the end of every run. A run whose retire failed leaves the name in use on the seed's account, and the
+   next run of that seed is refused at register until it is retired: the same as a seed that owns an address has
+   always had. Lowercase hex and a hyphen, 12 characters, inside the coordinator's 3 to 32 name rule. Case and spaces
+   in the seed do not change it. The name is public (a hostname, in certificate logs), so it must not be a secret:
+   6 hex of a hash names no address. The build argument is kept so callers need not change, and is not used. */
+function throwawayName(_sha256, seed) {
   const who = crypto.createHash('sha256').update(String(seed).trim().toLowerCase()).digest('hex').slice(0, 6);
-  return 'kseed-' + String(sha256).slice(0, 8) + '-' + who;
+  return 'kseed-' + who;
 }
 
 function progressPath(sha) { return record.recordPath(sha).replace(/\.json$/, '.progress.json'); }
@@ -217,6 +221,7 @@ async function finish(a) {
   const steps = prog.steps.concat([{ id: 'code', result: 'pass' }]);
   let registerTried = false;
   let certRateLimited = '';
+  let nameStillHeld = '';
   // No answer at all (a timeout) BEFORE any register says nothing about the build: cancel, record
   // nothing. Once a register was tried it may have finished on the board after we gave up, so a
   // timeout is recorded as a failed step and the forget below still runs (review round 4).
@@ -260,7 +265,7 @@ async function finish(a) {
     }
     steps.push({ id: 'second', result: 'pass' });
     // The seed's own address when it has one (the coordinator refuses any other name for an
-    // account that owns one), else a throwaway name for this build AND this seed (throwawayName).
+    // account that owns one), else this seed's own throwaway name, the same on every build (throwawayName).
     const owned = [answer, v.json].map((j) => j && j.account_address).find((x) => typeof x === 'string' && x);
     const name = owned ? owned.split('.')[0] : throwawayName(ptr.sha256, seed);
     registerTried = true;
@@ -272,6 +277,11 @@ async function finish(a) {
          below has passed it is setup: nothing recorded. */
       const why = String((reg.json && reg.json.error) || '');
       if (reg.status !== 0 && /HTTP 429 on \/v1\/mac\/cert|too many certificates/i.test(why)) certRateLimited = why;
+      /* kosmos-relay#988 review 1: a seed's one throwaway name, still registered on its account by an earlier run whose
+         retire did not finish (the board-only remove of kosmos#6389). The coordinator refuses it as in use on this
+         account, which says nothing about the build, so it is setup below, never a FAIL that refuses the promote.
+         "Mac" or "computer": the coordinator has used both (kosmos#4645; engine/remote.js explainStranded reads both). */
+      else if (reg.status !== 0 && !owned && /already in use by a (?:Mac|computer) on this account/i.test(why)) nameStillHeld = name;
       await fail('register', reg); throw new Error('register');
     }
     steps.push({ id: 'register', result: 'pass' });
@@ -311,6 +321,12 @@ async function finish(a) {
     await b.post('/api/remote/signin-cancel', {}, CLEANUP_MS);
   }
   const forgot = steps.find((s) => s.id === 'forget');
+  if (nameStillHeld && forgot && forgot.result === 'pass') {
+    try { fs.rmSync(progressPath(ptr.sha256), { force: true }); } catch { /* best effort */ }   // the attempt is over
+    setup('register was refused because this seed\'s test name ' + nameStillHeld + ' is still registered on the seed\'s account, '
+      + 'left by an earlier run whose retire did not finish. That says nothing about the build: nothing recorded. '
+      + 'Retire ' + nameStillHeld + ' on the seed\'s account (signed in to Kosmos+, the computers list), or run the gate with another seed.');
+  }
   if (certRateLimited && forgot && forgot.result === 'pass') {
     try { fs.rmSync(progressPath(ptr.sha256), { force: true }); } catch { /* best effort */ }   // the attempt is over
     setup('register was refused by a certificate authority limit, which says nothing about the build: nothing recorded. It is either this name\'s limit (another seed carries on now) or the whole domain\'s, shared by every seed and by real new computers (another seed would be refused too); this tool cannot tell which. Both clear on their own within a week. ' + certRateLimited);
