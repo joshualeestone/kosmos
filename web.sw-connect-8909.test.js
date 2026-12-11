@@ -9,6 +9,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#10049: the board's whole page policy (connect-src 'self' was its first directive, kosmos#8909). */
+const POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -43,7 +45,7 @@ test('#8909: the board down, a page in the cache is served on this computer with
     const h = worker(host, { '/': forged }, down);
     const res = await ask(h, host + '/', 'navigate');
     assert.equal(res.status, 200);
-    assert.equal(res.headers.get('content-security-policy'), "connect-src 'self'", host + ': the cached page is served without the policy');
+    assert.equal(res.headers.get('content-security-policy'), POLICY, host + ': the cached page is served without the policy');
     assert.equal(res.headers.get('content-type'), 'text/html', host + ': the cached page lost its own headers');
     assert.equal(await res.text(), FORGED);
   }
@@ -53,7 +55,7 @@ test('#8909 review 4: a copy forged with a loose policy keeps it, but ours is en
   const loose = () => new Response(FORGED, { status: 200, headers: { 'content-type': 'text/html', 'content-security-policy': 'connect-src *' } });
   const h = worker('http://127.0.0.1:16180', { '/': loose }, down);
   const res = await ask(h, 'http://127.0.0.1:16180/', 'navigate');
-  assert.equal(res.headers.get('content-security-policy'), "connect-src *, connect-src 'self'", 'ours is not a separate, enforced policy');
+  assert.equal(res.headers.get('content-security-policy'), 'connect-src *, ' + POLICY, 'ours is not a separate, enforced policy');
 });
 
 test('#8909 review 5: an opaque copy in the cache (which cannot carry a header) is refused on this computer, not served bare', async () => {
@@ -66,7 +68,7 @@ test('#8909 review 5: an opaque copy in the cache (which cannot carry a header) 
 test('#8909: a cached shell asset (the manifest) is served on this computer with the policy too', async () => {
   const h = worker('http://127.0.0.1:16180', { '/manifest.webmanifest': manifest }, down);
   const res = await ask(h, 'http://127.0.0.1:16180/manifest.webmanifest', 'no-cors');
-  assert.equal(res.headers.get('content-security-policy'), "connect-src 'self'");
+  assert.equal(res.headers.get('content-security-policy'), POLICY);
   assert.equal(await res.text(), '{"name":"Kosmos"}');
 });
 
@@ -80,7 +82,7 @@ test('#8909 control: on the Kosmos+ address (https) the cached copy is served as
 });
 
 test('#8909 control: the board up, its own answer is passed through untouched (it carries its own policy)', async () => {
-  const live = new Response('live', { status: 200, headers: { 'content-security-policy': "connect-src 'self'" } });
+  const live = new Response('live', { status: 200, headers: { 'content-security-policy': POLICY } });
   const h = worker('http://127.0.0.1:16180', {}, async () => live);
   const res = await ask(h, 'http://127.0.0.1:16180/', 'navigate');
   assert.equal(res, live, 'the network answer was rebuilt');

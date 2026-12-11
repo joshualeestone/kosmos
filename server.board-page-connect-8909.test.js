@@ -11,6 +11,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const assert = require('node:assert');
+/* kosmos#10049: the board's whole page policy (connect-src 'self' was its first directive, kosmos#8909). */
+const POLICY = "default-src 'self' data: blob: https:; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https:; frame-src 'self' https:; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' data: blob: https:; form-action 'self' https:";
+const POLICY_RE = POLICY.replace(/[.*+?^${}()|[\]\\]/g, (c) => '\\' + c);
 
 const FAKE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-connect-8909-'));
 process.env.HOME = FAKE_HOME;
@@ -34,17 +37,17 @@ test('#8909: GET / on this computer may connect only to the board; through a for
     const local = await fetch(base, { headers: { 'accept-encoding': enc } });
     assert.equal(local.status, 200);
     await local.arrayBuffer();
-    assert.equal(local.headers.get('content-security-policy'), "connect-src 'self'", 'the page opened on this computer may connect anywhere (' + enc + ')');
+    assert.equal(local.headers.get('content-security-policy'), POLICY, 'the page opened on this computer may connect anywhere (' + enc + ')');
   }
   const head = await fetch(base, { method: 'HEAD' });
-  assert.equal(head.headers.get('content-security-policy'), "connect-src 'self'", 'HEAD / differs from GET /');
+  assert.equal(head.headers.get('content-security-policy'), POLICY, 'HEAD / differs from GET /');
 
   /* Review 2: any same-origin response can be opened in a frame or a popup and connected from, so every response
      carries it: the manifest, the service worker, a JSON route, a 404, a route answered before the token gate. */
   for (const p of ['manifest.webmanifest', 'sw.js', 'api/health', 'api/status', 'no-such-route-8909']) {
     const res = await fetch(base + p);
     await res.arrayBuffer();
-    assert.equal(res.headers.get('content-security-policy'), "connect-src 'self'", '/' + p + ' (' + res.status + ') goes out without the policy, so a frame of it reopens the route');
+    assert.equal(res.headers.get('content-security-policy'), POLICY, '/' + p + ' (' + res.status + ') goes out without the policy, so a frame of it reopens the route');
   }
   /* A route with its own, stricter policy keeps it (the diagnostics download). */
   const own = await fetch(base + 'api/diagnostics');
@@ -60,7 +63,7 @@ test('#8909: GET / on this computer may connect only to the board; through a for
     await sw.arrayBuffer();
     /* Review 7: the worker leaves other origins' requests alone, so the other-computers read never passes through it, and
        it keeps the policy over the tunnel too. */
-    assert.equal(sw.headers.get('content-security-policy'), "connect-src 'self'", 'a forwarded sw.js lost the policy: ' + JSON.stringify(fwd));
+    assert.equal(sw.headers.get('content-security-policy'), POLICY, 'a forwarded sw.js lost the policy: ' + JSON.stringify(fwd));
     /* Review 6: the two replies that lose the policy are never kept for another use. */
     assert.equal(res.headers.get('cache-control'), 'no-store', 'a forwarded page without the policy can be cached');
     /* Review 6: a forwarding header is one page script can send itself, so any OTHER reply keeps the policy with it: a
@@ -68,7 +71,7 @@ test('#8909: GET / on this computer may connect only to the board; through a for
     for (const p of ['manifest.webmanifest', 'icons/kosmos-192.png', 'api/health']) {
       const r = await fetch(base + p, { headers: fwd });
       await r.arrayBuffer();
-      assert.equal(r.headers.get('content-security-policy'), "connect-src 'self'", '/' + p + ' fetched with ' + JSON.stringify(fwd) + ' goes out without the policy');
+      assert.equal(r.headers.get('content-security-policy'), POLICY, '/' + p + ' fetched with ' + JSON.stringify(fwd) + ' goes out without the policy');
     }
   }
 });
@@ -86,13 +89,13 @@ test('#8909 review 3: a request Node itself refuses (before the handler) is answ
   });
   const big = await raw('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: ' + 'a'.repeat(20000) + '\r\n\r\n');
   assert.match(big, /^HTTP\/1\.1 431 /, 'a header past the limit is no longer 431');
-  assert.match(big, /\r\nContent-Security-Policy: connect-src 'self'\r\n/i, 'Node\'s own 431 goes out without the policy');
+  assert.match(big, new RegExp('\\r\\nContent-Security-Policy: ' + POLICY_RE + '\\r\\n', 'i'), 'Node\'s own 431 goes out without the policy');
   const bad = await raw('NOT A REQUEST\r\n\r\n');
   assert.match(bad, /^HTTP\/1\.1 400 /);
-  assert.match(bad, /\r\nContent-Security-Policy: connect-src 'self'\r\n/i, 'Node\'s own 400 goes out without the policy');
+  assert.match(bad, new RegExp('\\r\\nContent-Security-Policy: ' + POLICY_RE + '\\r\\n', 'i'), 'Node\'s own 400 goes out without the policy');
   const odd = await raw('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: something-8909\r\nConnection: close\r\n\r\n');
   assert.match(odd, /^HTTP\/1\.1 417 /);
-  assert.match(odd, /\r\ncontent-security-policy: connect-src 'self'\r\n/i, 'Node\'s own 417 goes out without the policy');
+  assert.match(odd, new RegExp('\\r\\ncontent-security-policy: ' + POLICY_RE + '\\r\\n', 'i'), 'Node\'s own 417 goes out without the policy');
 
   /* Review 4: the connection is closed by the board (a client that never closes is not left holding it). */
   /* Watched from the board's side: its socket for this client must close while the client keeps its side open. */
@@ -130,7 +133,7 @@ test('#8909 review 3: a request Node itself refuses (before the handler) is answ
   const idle = fake(null);
   handler(parseErr, idle);
   assert.equal(idle.wrote.length, 1);
-  assert.match(idle.wrote[0], /^HTTP\/1\.1 400 Bad Request\r\nContent-Security-Policy: connect-src 'self'\r\n/);
+  assert.match(idle.wrote[0], new RegExp('^HTTP/1\\.1 400 Bad Request\\r\\nContent-Security-Policy: ' + POLICY_RE + '\\r\\n'));
   assert.equal(idle.destroyed, 1);
   const ext = fake(null);
   handler(Object.assign(new Error('ext'), { code: 'HPE_CHUNK_EXTENSIONS_OVERFLOW' }), ext);
@@ -162,4 +165,33 @@ test('#8909: the other-computers read, the one cross-origin connection, runs onl
   assert.match(eligible, /protocol\s*!==\s*'https:'\s*\)\s*return false/,
     'the other-computers read no longer requires an https page, so a page on this computer would run it into the policy');
   assert.doesNotMatch(page, /new (?:WebSocket|EventSource|SharedWorker|XMLHttpRequest)\(|sendBeacon\(/, 'the page opens a WebSocket, EventSource, SharedWorker or XHR, or sends a beacon: check it is same-origin');
+});
+
+/* kosmos#10049: the plain-browser half. Every load type the page can make is limited to the board itself, embedded data
+   or blob, or https, so no image, media, font, frame, object, script, style or form post can go to another port on this
+   computer over plain http (it would carry the board's cookie). Read from the header the real server sends. */
+test('#10049: every load type in the page policy allows only the board, data/blob or https, never plain http', async () => {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/`);
+  await res.arrayBuffer();
+  const sent = res.headers.get('content-security-policy');
+  assert.equal(sent, POLICY);
+  const dirs = new Map(sent.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  const ALLOWED = new Set(["'self'", 'data:', 'blob:', 'https:', "'unsafe-inline'", "'unsafe-eval'", "'none'"]);
+  for (const k of ['default-src', 'connect-src', 'img-src', 'media-src', 'font-src', 'frame-src', 'object-src', 'script-src', 'style-src', 'form-action']) {
+    assert.ok(dirs.has(k), k + ' is missing, so that load type falls back to default-src (or, for default-src itself, to no limit at all)');
+    for (const v of dirs.get(k)) assert.ok(ALLOWED.has(v), k + ' allows ' + v);
+  }
+  assert.deepEqual(dirs.get('connect-src'), ["'self'"], 'connect-src is the #8909 rule and stays the board only');
+  assert.deepEqual(dirs.get('object-src'), ["'none'"]);
+  for (const [k, v] of dirs) for (const x of v) assert.ok(ALLOWED.has(x), k + ' allows ' + x + ' (a directive not listed above is checked too)');
+});
+
+/* kosmos#10049: web/sw.js puts the same policy back on a page it serves from its cache, so the two strings must not
+   drift apart. Read from the sw.js the real server serves. */
+test('#10049: the service worker carries the same page policy the server sends', async () => {
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/sw.js`);
+  const src = await res.text();
+  const m = src.match(/^const CONNECT_POLICY = "([^"]*)";$/m);
+  assert.ok(m, 'sw.js no longer declares CONNECT_POLICY on one line');
+  assert.equal(m[1], res.headers.get('content-security-policy'), 'sw.js and the server send different policies');
 });

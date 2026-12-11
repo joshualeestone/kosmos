@@ -467,6 +467,7 @@ const SITE_COUNTS = {
   'render-owncode-4649.js': [1, 1],
   'render-ownremove-4658.js': [1, 1],
   'render-ownseal-4658.js': [1, 1],
+  'render-pageports-10049.js': [1, 1],
   'render-permcard-6727.js': [1, 1],
   'render-permission-slider-2620.js': [2, 2],
   'render-personal-instr-4446.js': [1, 0],
