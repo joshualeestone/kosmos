@@ -2471,6 +2471,11 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   // Review 3: the route saw the menu; a screen it cannot read now is not "no menu" (a paste there takes its default).
   if (!before) return { ok: false, because: 'we could not see its screen to close its question, so this was not sent; try again' };
   const shown = status.claudeQuestionMenu(before);
+  /* kosmos#10769 review 6: a form of the question menu this reader refuses (a free row highlighted, a cut, a step of
+     several in an unknown shape) is not "nothing to close": its Enter would still take the message as a choice. */
+  if (!shown && status.claudeQuestionMenuUp(before)) {
+    return { ok: false, because: 'its screen is asking a question in a form we cannot answer from here, so this was not sent; answer it in its window first' };
+  }
   if (!shown) return { ok: true, closed: false };
   /* kosmos#10769 reviews 1 and 2: a typed reply never closes a form with several questions. Escape there would throw
      away answers already given on its tabs (perhaps by somebody at the computer), and what Escape does on it is not
