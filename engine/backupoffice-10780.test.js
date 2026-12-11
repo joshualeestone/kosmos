@@ -334,3 +334,21 @@ test('#10780 review 5: header fields that carry no content must hold what zip to
   const mode = patched((b, c) => b.writeUInt32LE((0o100644 << 16) >>> 0, c + 38));
   taken(scan('docx', mode), mode);
 });
+
+test('#10780 review 6: a part whose bytes are text is read as text whatever its name (.htm, .yaml, .js), and counts against the text budget (CONTROL: the same words beside a NUL byte take the binary check)', () => {
+  const line = 'password: hunter2xyz9qv';
+  for (const name of ['word/afchunk.htm', 'word/settings.yaml', 'word/macro.js', 'customXml/notes']) {
+    refused(scan('docx', docx(docXml('cover'), [{ name, data: 'intro\n' + line + '\n' }])), bo.WHY.secret);
+  }
+  const bin = docx(docXml('cover'), [{ name: 'word/media/blob.dat', data: Buffer.concat([Buffer.from([0]), Buffer.from(line)]) }]);
+  taken(scan('docx', bin), bin);
+  const M = 1024 * 1024;
+  const big = (n) => Array.from({ length: n }, (_, i) => ({ name: `word/chunk${i}.htm`, data: prose(1.5 * M) }));
+  refused(scan('docx', docx('<w:document/>', big(3))), bo.WHY.tooBig);   // 4.5 MB read as text by its bytes
+});
+
+test('#10780 review 6: an attribute value written with character references is read decoded (CONTROL: the plain view drops attributes)', () => {
+  const body = '<w:document><w:body><w:p><w:fldSimple w:instr="pass&#119;ord: hunter2xyz9qv"/></w:p></w:body></w:document>';
+  assert.ok(!bo.plainText(body).includes('hunter'), 'CONTROL: not in the plain view');
+  refused(scan('docx', docx(body)), bo.WHY.secret);
+});

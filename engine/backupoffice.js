@@ -92,11 +92,13 @@ function plainText(xml) {
     if (BREAK.has(name)) return '\n';
     return close && !INLINE.has(name) ? '\n' : '';
   })
-    .replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|amp|lt|gt|quot|apos);/g, (m, e) => {
-      if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e];
-      const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return n <= 0x10ffff ? String.fromCodePoint(n) : '';
-    });
+    .replace(ENTITY, entityChar);
+}
+const ENTITY = /&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|amp|lt|gt|quot|apos);/g;
+function entityChar(m, e) {
+  if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e];
+  const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+  return n <= 0x10ffff ? String.fromCodePoint(n) : '';
 }
 /* True when this text view is clean: nothing key-shaped fires and the search finished. */
 function textClean(s) {
@@ -192,7 +194,7 @@ function readZip(buf) {
     }
   }
   if (pos !== cdAt) return { why: WHY.damaged };
-  return { entries };
+  return { entries, textBytes: text };
 }
 
 /* One entry's bytes, inflated, or null when they are not exactly what the directory says. */
@@ -234,6 +236,7 @@ function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
       const manText = man ? contentOf(buf, man) : null;
       if (manText && manText.includes('encryption-data')) return refuse(WHY.encrypted);
     }
+    let readAsText = z.textBytes;
     for (const e of z.entries) {
       // Bytes outside the parts: names and extra fields are read as text too, so nothing in the file goes unscanned.
       for (const x of [e.extra, e.localExtra]) if (x && x.length && !binaryClean(x)) return refuse(WHY.secret);
@@ -252,13 +255,20 @@ function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
       if (!data) return refuse(WHY.damaged);
       // Compressed bytes (a zip, gzip, zlib, xz, a deflated PDF: backupscan's compressed()) cannot be read for a key.
       if (compressed(data)) return refuse(WHY.embedded);
-      if (TEXT_PART.test(e.name)) {
-        const text = data.toString('utf8');
-        if (!Buffer.from(text, 'utf8').equals(data)) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
+      // A text part by its name, or any part whose bytes are text (UTF-8, no NUL: an .htm, .yaml or .js part), is read as
+      // text; a part named as text must be UTF-8. Text found by its bytes counts against the same budget.
+      const asText = TEXT_PART.test(e.name) ? data.toString('utf8') : (data.includes(0) ? null : data.toString('utf8'));
+      const isText = asText !== null && Buffer.from(asText, 'utf8').equals(data);
+      if (TEXT_PART.test(e.name) && !isText) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
+      if (isText && !TEXT_PART.test(e.name)) { readAsText += data.length; if (readAsText > MAX_TEXT_TOTAL) return refuse(WHY.tooBig); }
+      if (isText) {
+        const text = asText;
         if (holdsPlaceholder(text)) return refuse(WHY.unchecked);
-        // As written, less the namespace names (schema addresses that read as a random run), and as plain text.
+        // As written, less the namespace names (schema addresses that read as a random run); the same with character
+        // references decoded (an attribute's value); and as plain text.
         const kept = blankGenerated(text, e.name);
-        for (const view of [kept.replace(XMLNS, ''), plainText(kept)]) {
+        const written = kept.replace(XMLNS, '');
+        for (const view of [written, written.replace(ENTITY, entityChar), plainText(kept)]) {
           const m = mask(view);
           if (withheld(m.text)) return refuse(WHY.unchecked);
           if (m.fired.length || KEY_OPEN.test(view)) return refuse(WHY.secret);
