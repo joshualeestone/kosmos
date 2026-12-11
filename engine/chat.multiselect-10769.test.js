@@ -78,7 +78,7 @@ test('#10769 a tick-several form: Tick or Untick per row, and Submit once someth
   assert.deepEqual(labels(one), ['1 Untick Rye', '2 Tick Wheat', '3 Tick Spelt', '5 Submit: Rye']);
   assert.equal(one.options[3].submit, true);
   assert.deepEqual(one.ticked, ['Rye']);
-  assert.deepEqual(labels(status.claudeQuestionMenu(form(['Rye', 'Spelt'], 1))).slice(-1), ['5 Submit: Rye, Spelt']);
+  assert.deepEqual(labels(status.claudeQuestionMenu(form(['Rye', 'Spelt'], 1))).slice(-1), ['5 Submit: Rye; Spelt']);
   // With the highlight on Submit a digit does nothing (measured), so only Submit is offered there.
   assert.deepEqual(labels(status.claudeQuestionMenu(SUB)), ['5 Submit: Rye']);
   for (const s of [PICK, form(['Rye'], 2), SUB]) {
@@ -129,6 +129,33 @@ test('#10769 Submit walks down to Submit, one Down at a time, and presses Enter 
     const t = arm([SUB, SUB, IDLE]);
     const r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: m.question, label: 'Submit: Rye' });
     assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['Enter']]);
+  });
+});
+
+/* Review 1: where the walk stands comes from the highlight, never the footer. The free row's "ctrl+g to edit" hint is not
+   drawn when no editor is found (#10770's note), and then its footer reads exactly as Submit's. */
+const SUB_FOOT = '↑/↓ to navigate · enter to confirm · esc to cancel';
+const FREE_NO_EDITOR = form(['Rye'], 4).replace('↑/↓ to navigate · enter to confirm · ctrl+g to edit in Vim · esc to cancel', SUB_FOOT);
+const CHOICE_UNDER_SUBMIT_FOOT = form(['Rye'], 2).replace(FOOT, SUB_FOOT);
+test('#10769 review 1: Submit is where the highlight is, whatever the footer says', () => {
+  assert.notEqual(FREE_NO_EDITOR, form(['Rye'], 4));
+  assert.notEqual(CHOICE_UNDER_SUBMIT_FOOT, form(['Rye'], 2));
+  assert.equal(status.claudeAskMultiWhere(FREE_NO_EDITOR).where, 'free', 'passed on the walk, never Submit');
+  assert.equal(status.claudeAskMultiWhere(CHOICE_UNDER_SUBMIT_FOOT), null);
+  assert.equal(status.claudeAskMultiWhere(form(['Rye'], 'submit').replace('  ❯    Submit', '       Submit')), null, 'no highlight');
+  for (const s of [FREE_NO_EDITOR, CHOICE_UNDER_SUBMIT_FOOT]) assert.equal(status.claudeQuestionMenu(s), null);
+});
+
+test('#10769 review 1: the walk passes a free row with no editor hint, and never presses Enter on a row', async () => {
+  const start = form(['Rye'], 1);
+  await withClaude(start, async (board) => {
+    const m = status.claudeQuestionMenu(start);
+    let t = arm([start, start, form(['Rye'], 2), form(['Rye'], 3), FREE_NO_EDITOR, SUB, IDLE]);
+    let r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: m.question, label: 'Submit: Rye' });
+    assert.deepEqual([r.ok, t.keys()], [true, ['Down', 'Down', 'Down', 'Down', 'Enter']], JSON.stringify(r));
+    t = arm([start, start, CHOICE_UNDER_SUBMIT_FOOT]);
+    r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: m.question, label: 'Submit: Rye' });
+    assert.deepEqual([r.ok, t.keys()], [false, ['Down']]);
   });
 });
 

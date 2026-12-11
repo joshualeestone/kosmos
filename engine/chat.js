@@ -2795,8 +2795,8 @@ function claudeMenuRefusal(card, sessionName, roster) {
   if (status.claudeSafeguardsMenuUp(view.text)) return CLAUDE_SAFEGUARDS_SENTENCE;   // its own reading (#5051), never pressed
   if (status.claudeQuestionMenuUp(view.text)) {   // first: its free-answer row is the stricter signal
     /* The direct-message route answers by number only when the card reads needs_you (it reads the screen only then). */
-    // #6054: the page draws buttons for the single-select form (status.claudeQuestionMenu) only, a step of several
-    // questions included (kosmos#10769); never the tick-several form.
+    // #6054: the page draws buttons for the forms status.claudeQuestionMenu reads: one question, a step of several, and
+    // the tick-several form drawn whole (kosmos#10769).
     const qm = status.claudeQuestionMenu(view.text);
     const single = Boolean(qm);
     return (single && labelsPressable(qm) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_MENU_SENTENCE) : CLAUDE_MENU_SENTENCE)
@@ -4300,8 +4300,8 @@ function optionsIn(questionText) {
   /* #6054: Claude Code's permission prompt, by its own reader too, so the buttons the page draws are the options the key
      path answers (a wrapped label is one whole option here, where the line rule below would refuse the menu). */
   { const pp = status.claudePermissionPrompt(whole); if (pp) return pp.options.map((o) => ({ n: o.n, label: o.label, ...(o.lasting ? { lasting: true } : {}), ...(o.asksAgain ? { asksAgain: true } : {}) })); }   // #6172: lasting ones too; #10034
-  /* kosmos#10763: any other form of Claude Code's question menu (checkboxes; a step of several the reader above did not
-     offer, kosmos#10769) is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line
+  /* kosmos#10763: any other form of Claude Code's question menu (one the reader above did not offer: a cut tick-several
+     form, a step of several in another shape, kosmos#10769) is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line
      rule below offers no button that could only be refused. */
   if (status.claudeQuestionMenuUp(whole)) return null;
   // The same for a permission prompt its own reader (above) refused, such as one with an option being amended.

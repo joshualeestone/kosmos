@@ -3293,8 +3293,8 @@ function claudeAskManyStep(lines, at, foot) {
 }
 /* kosmos#10769: the tick-several form (CLAUDE_ASK_MULTI_FOOTER above), its footer at row `foot`; `onSubmit` when the
    footer is Submit's. Every row from the header to the footer must be one this form draws, else null: one question only
-   ("Ask · ", never a tab of a several-question form, whose keys there are not measured), 2 to 9 numbered rows counting
-   1, 2, 3 (at most 8), each with a box, the free row last and once, then Submit once, and exactly one highlight, which agrees with
+   ("Ask · ", never a tab of a several-question form, whose keys there are not measured), 2 to 8 numbered rows counting
+   1, 2, 3 (the free row among them), each with a box, the free row last and once, then Submit once, and exactly one highlight, which agrees with
    the footer: on a choice for "space to toggle", on Submit for "enter to confirm" (the free row's footer has more hints,
    so a highlight there is never read). Nothing cut. Its buttons:
    - with the highlight on a choice: "Tick <label>" or "Untick <label>" for each choice, answered by its digit, and
@@ -3342,7 +3342,7 @@ function claudeAskMulti(lines, foot, onSubmit, walk) {
   if (free.label !== CLAUDE_ASK_FREE || free.ticked || choices.some((o) => o.label === CLAUDE_ASK_FREE)) return null;
   const where = selected === 'submit' ? 'submit' : selected === opts.length ? 'free' : typeof selected === 'number' ? 'choice' : null;
   // The footer must agree with the highlight; for the walk to Submit (`walk`), the free row's own footer too.
-  if (!where || (walk ? walk !== where : (onSubmit ? where !== 'submit' : where !== 'choice'))) return null;
+  if (!where || (walk ? !walk.includes(where) : (onSubmit ? where !== 'submit' : where !== 'choice'))) return null;
   if (new Set(choices.map((o) => o.label)).size !== choices.length) return null;
   if (asked.length > 1 && !asked.every((l) => /^\s*│/.test(l))) return null;
   const question = asked.map((l) => l.replace(/^\s*│/, '').trim()).filter(Boolean).join(' ');
@@ -3352,14 +3352,17 @@ function claudeAskMulti(lines, foot, onSubmit, walk) {
   if (choices.some((o) => o.label.includes(';'))) return null;
   const boxes = choices.map((o) => (o.ticked ? '[✔] ' : '[ ] ') + o.label).join('; ');
   if (walk) return { question: question + ' [' + boxes + ']', where };
-  const submit = ticked.length ? [{ n: opts.length + 1, label: 'Submit: ' + ticked.join(', '), submit: true }] : [];
+  const submit = ticked.length ? [{ n: opts.length + 1, label: 'Submit: ' + ticked.join('; '), submit: true }] : [];
   const options = onSubmit ? submit : choices.map((o) => ({ n: o.n, label: (o.ticked ? 'Untick ' : 'Tick ') + o.label })).concat(submit);
   if (!options.length) return null;
   return { at, question: question + ' [' + boxes + ']', options, count: opts.length + 1, multi: true, ticked, onSubmit: Boolean(onSubmit) };
 }
 /* kosmos#10769: for chat.answerQuestionMenu's walk down to Submit: where the tick-several form's highlight is ('choice',
    'free' or 'submit', each only with its own footer) and the form's identity (claudeAskMulti's `question`), or null for
-   any other screen. The free row is read here only so the walk can pass it; it never has buttons. */
+   any other screen. The free row is read here only so the walk can pass it; it never has buttons. Where comes from the
+   HIGHLIGHT, never the footer: "enter to confirm" is read as Submit or the free row (the "ctrl+g to edit" hint is not
+   drawn when no editor is found, chat.questionIn's #10770 note, and then the free row's footer reads as Submit's), and
+   only a highlight on Submit is 'submit'. */
 function claudeAskMultiWhere(text) {
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;
   const lines = claudeRows(text);
@@ -3368,8 +3371,8 @@ function claudeAskMultiWhere(text) {
     if (!lines[i].trim()) continue;
     seen += 1;
     const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]);
-    if (mf) return claudeAskMulti(lines, i, false, mf[1] === 'enter to confirm' ? 'submit' : 'choice');
-    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, false, 'free');
+    if (mf) return claudeAskMulti(lines, i, false, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice']);
+    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, false, ['free']);
   }
   return null;
 }
@@ -3394,7 +3397,9 @@ function claudeAskCut(text) {
     if (hint) { rows += Number(hint[2]) * (hint[3] ? 1 : ASK_CHOICE_ROWS); if (!hint[3]) guess = true; continue; }
     const m = CLAUDE_ASK_OPTION.exec(lines[i]);
     if (!m) continue;
-    if (/^\[[ x✓✔]\]/.test(m[3])) return null;   // a checkbox form has no buttons at any height
+    /* The tick-several form (kosmos#10769) has buttons only when drawn whole: its footers are not CLAUDE_ASK_FOOTER, so
+       a cut one never reaches here and is not grown, and a short window shows it without buttons. */
+    if (/^\[[ x✓✔]\]/.test(m[3])) return null;
     choices += 1;
   }
   return rows > 0 && choices > 0 ? { rows, guess } : null;
