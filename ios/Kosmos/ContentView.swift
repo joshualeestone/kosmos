@@ -81,6 +81,10 @@ struct ContentView: View {
     // Not signed in yet (a first launch): open on Today, the board, where the sign-in is (the spec's "today's sign-in
     // flow"). Read once per launch (a static), not on every redraw. A launch before first unlock reads no session and
     // opens on Today, the safe side.
+    // kosmos#10691: a setup screen over the app (new agent, new project, an invite, a fresh sign-in), and a failure now.
+    private var reviewSettingUp: Bool { newAgentOpen || newProjectOpen || board.inviteStep != nil || fresh.model != nil }
+    private var reviewFailing: Bool { shell.failure != nil || board.phase.failedForReviewAsk }
+
     private static let startTab: Tab = {
         #if DEBUG
         // The Agents tab's sample screenshots (KOSMOS_SAMPLE_AGENTS=1, a Debug build only) open on Agents, signed in or not.
@@ -627,7 +631,7 @@ struct ContentView: View {
         }
         // kosmos#10691: what covers the screen, for the App Store rating ask (ReviewAsk.swift), which waits for a calm Agents list.
         .onChange(of: nativeSignIn) { on in ReviewAsker.shared.signingIn = on }
-        .onChange(of: [newAgentOpen, newProjectOpen, board.inviteStep != nil]) { open in ReviewAsker.shared.settingUp = open.contains(true) }
+        .onChange(of: reviewSettingUp) { on in ReviewAsker.shared.settingUp = on }
         .onChange(of: board.phase.failedForReviewAsk) { failed in if failed { ReviewAsker.shared.sawError() } }   // on any tab
         .onChange(of: shell.failure) { failure in
             ReviewAsker.shared.connectionFailed = failure != nil
@@ -652,8 +656,10 @@ struct ContentView: View {
             ReviewAsker.shared.locked = !isUnlocked
             ReviewAsker.shared.signingIn = nativeSignIn
             ReviewAsker.shared.connectionFailed = shell.failure != nil
+            ReviewAsker.shared.settingUp = reviewSettingUp
             ReviewAsker.shared.launched()
-            if shell.failure != nil || board.phase.failedForReviewAsk { ReviewAsker.shared.sawError() }
+            ReviewAsker.shared.phase(scenePhase, failing: reviewFailing)   // the scene may not be active at launch
+            if reviewFailing { ReviewAsker.shared.sawError() }
         }
         .onChange(of: scenePhase) { newPhase in
             // Back at the front after a real background: the bar may take Tasks now. Mona Lisa: the bar changes at
@@ -662,7 +668,7 @@ struct ContentView: View {
             // kosmos#8055: when the app really came back (not Control Center), cleared while it is away, and each phase logged so
             // the device log shows what came just before an open chat closed.
             NSLog("[Chat] scene %@", String(describing: newPhase))
-            ReviewAsker.shared.phase(newPhase)   // kosmos#10691: a return after 30 minutes away is an open
+            ReviewAsker.shared.phase(newPhase, failing: reviewFailing)   // kosmos#10691: a return after 30 minutes away is an open
             if newPhase == .background { board.cameBackAt = nil }
             if newPhase != .background && tabsBackgrounded && board.cameBackAt == nil { board.cameBackAt = Date(); board.noteTabsChange("the app came back to the front") }   // the first step back
             // kosmos#7050 slice C: here, not on the sign-in screen, so it runs even when the lock takes the screen away.

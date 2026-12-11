@@ -67,6 +67,8 @@ check(five.shouldAsk(calm, version: "1.0", now: t0), "CONTROL: the same 5th open
 var e = atFifth()
 e.sawError()
 check(!e.shouldAsk(calm, version: "1.0", now: t0), "no ask in an open that had an error")
+e.wentToBackground(now: t0); e.cameToFront(cold: false, now: t0.addingTimeInterval(60))
+check(!e.shouldAsk(calm, version: "1.0", now: t0), "a short return does not start a new open, so the error still holds")
 e.cameToFront(cold: true, now: t0)
 check(e.shouldAsk(calm, version: "1.0", now: t0), "CONTROL: the next open, with no error, asks")
 
