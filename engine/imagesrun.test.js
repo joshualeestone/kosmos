@@ -46,7 +46,7 @@ function setUp(t) {
   const makes = (w, h) => codex((work, child) => { fs.writeFileSync(path.join(work, 'result.png'), png(w, h)); child.emit('close', 0); });
   const go = (args, over) => images.run(args, { out: (l) => said.push(l), err: (l) => said.push(l) }, {
     bin: () => '/runners/openai/codex', accounts: () => [CHATGPT], allowed: () => ({ ok: true }), platform: 'darwin',
-    env: { PATH: '/usr/bin', KOSMOS_AGENT_TOKEN: 'secret', OPENAI_API_KEY: 'secret' }, spawn: makes(1448, 1086), ...over,
+    env: { PATH: '/usr/bin', HOME: '/Users/someone', KOSMOS_AGENT_TOKEN: 'secret', OPENAI_API_KEY: 'secret' }, spawn: makes(1448, 1086), ...over,
   });
   const base = ['--request-file', at('request.txt'), '--to', at('new.png')];
   return { at, go, base, runs, said, text: () => said.join('\n'), codex, makes, left: () => fs.readdirSync(tmp).filter((n) => n.startsWith('kosmos-images-')) };
@@ -68,6 +68,7 @@ test('with --agreed it runs the Codex and the account Kosmos has, the request on
   const [r] = k.runs;
   assert.equal(r.bin, '/runners/openai/codex');
   assert.equal(r.opts.env.CODEX_HOME, CHATGPT.dir, 'not the account Kosmos lists');
+  assert.match(r.opts.env.HOME, /kosmos-images-[^/\\]+[/\\]home$/, 'the person\'s own home, with their skills, reached Codex');
   assert.ok(!JSON.stringify(r.opts.env).includes('secret'), 'a token or key reached Codex');
   assert.deepEqual(r.args.slice(-4), ['-i', k.at('sign.png'), '--', '-'], '-i takes several files, so -- must end them');
   assert.match(r.stdin, /Change the words to "Café: \$25 `x`"\.$/);
@@ -120,7 +121,7 @@ test('what is missing is said before anything is sent, and never ends in "instal
     [k.base, { accounts: () => [] }, /No OpenAI account is connected in Kosmos/],
     [k.base, { accounts: () => { throw new Error('x'); } }, /No OpenAI account/],
     [k.base, { bin: () => null }, /cannot find the Codex it runs on.*Do not install it yourself/],
-    [k.base, { allowed: () => ({ ok: false }) }, /company policy/],
+    [k.base, { allowed: () => ({ ok: false, because: 'the policy says why' }) }, /the policy says why/],
     [[...R, '--to', k.at('there.png')], {}, /already a file/],
     [[...R, '--to', k.at('x.jpg')], {}, /ends in \.png/],
     [[...R, '--to', k.at('no/x.png')], {}, /folder for --to does not exist/],
@@ -148,6 +149,7 @@ test('a run that brings back no picture says why, saves nothing and leaves nothi
   });
   assert.equal(await k.go(args, { spawn: ends(1, '\u001b[31m401 sign in again\u001b[0m') }), 1);
   assert.match(k.text(), /Codex ended with: 401 sign in again/);
+  assert.match(k.text(), /may have been sent and have used the account/);
   assert.match(k.text(), /Never sign in for them/);
   assert.equal(await k.go(args, { spawn: ends(0, 'I have no image tool') }), 1);
   assert.equal(await k.go(args, { spawn: ends(0, '', Buffer.from('not a picture at all')) }), 1);
@@ -167,6 +169,14 @@ test('the account: the default ChatGPT one, then another ChatGPT one, then a key
     const k = setUp(t);
     assert.equal(await k.go(k.base, { accounts: () => rows }), 4);
     assert.match(k.text(), want);
+  }
+});
+
+test('off a Mac it says it has not been tried there', async (t) => {
+  for (const [platform, says] of [['darwin', false], ['win32', true], ['linux', true]]) {
+    const k = setUp(t);
+    assert.equal(await k.go(k.base, { platform }), 4);
+    assert.equal(/tried only on a Mac/.test(k.text()), says, platform);
   }
 });
 
