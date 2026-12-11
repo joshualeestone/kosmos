@@ -41,6 +41,7 @@ case "$1" in
         exit 0 ;;
     esac
     l="${2##*/}"; [ -f "$FAKE_DIR/loaded/$l" ] || exit 113
+    [ -f "$FAKE_DIR/nopath-$l" ] && { printf '%s = {\n\ttype = LaunchAgent\n}\n' "$2"; exit 0; }
     printf '%s = {\n\tendpoints = {\n\t\tpath = /nested/not/this\n\t}\n\tpath = %s\n\ttype = LaunchAgent\n}\n' "$2" "$(cat "$FAKE_DIR/loaded/$l")"
     exit 0 ;;
   bootout)
@@ -68,7 +69,7 @@ export FAKE_DIR="$FAKE"
 load() { printf '%s' "$2" > "$FAKE/loaded/$1"; }          # load <label> <job file path>
 loaded() { [ -f "$FAKE/loaded/$1" ]; }
 booted() { grep -Fqx "bootout gui/$(id -u)/$1" "$FAKE/calls" 2>/dev/null; }
-reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE"/wait-kill-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
+reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE"/wait-kill-* "$FAKE"/nopath-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
 
 # The lib, sourced in a subshell per arm so each starts clean. say() goes to a log the arms read.
 run_lib() {  # run_lib <log> <commands...>
@@ -93,8 +94,9 @@ run_lib "$SANDBOX/a1.log" '
   : > "$WORK/launch/com.kosmos.agent.other+launch-0123abcd.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.other+launch-0123abcd"
   : > "$WORK/launch/notes.txt"
   printf %s "$WORK/launch/gone" > "$FAKE_DIR/loaded/com.kosmos.agent.fileless+launch-$H"   # loaded, its file gone
-  mkdir -p "$WORK/bin"; sup "$WORK/bin/sup.sh" own; sh "$WORK/bin/sup.sh" &
+  mkdir -p "$WORK/bin"; sup "$WORK/bin/sup.sh" own; sh "$WORK/bin/sup.sh" & echo "SUP=$!"
   tb_stop; echo "WORK=$WORK"'
+BG="$BG $(sed -n 's/^SUP=//p' "$SANDBOX/a1.log")"
 H1="$(sed -n 's/^H=//p' "$SANDBOX/a1.log")"
 check "tb_stop unloads its scoped job alpha" '[ -n "$H1" ] && ! loaded com.kosmos.agent.alpha+launch-$H1 && booted com.kosmos.agent.alpha+launch-$H1'
 check "tb_stop unloads its scoped job beta" '! loaded com.kosmos.agent.beta+launch-$H1'
@@ -134,6 +136,9 @@ mk_w tmp/tbnostart.Ab12Ci com.kosmos.agent.nostart+launch-afafafaf; owner tmp/tb
 mk_w tmp/tbkeptjob.Ab12Cj com.kosmos.agent.keptjob+launch-a0a0a0a0; owner tmp/tbkeptjob.Ab12Cj "$DEADPID" "$MYSTART"; : > "$SANDBOX/tmp/tbkeptjob.Ab12Cj/tb.swept"
 mkdir -p "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin"; sup "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" keptjob; sh "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" & SUP6=$!; BG="$BG $SUP6"
 mk_w tmp/tbstuck.Ab12Ck com.kosmos.agent.stuckdead+launch-a1a1a1a1; owner tmp/tbstuck.Ab12Ck "$DEADPID" "$MYSTART"; : > "$FAKE/stuck-com.kosmos.agent.stuckdead+launch-a1a1a1a1"
+mkdir -p "$SANDBOX/tmp/tbmiss.Ab12Cl/launch"; owner tmp/tbmiss.Ab12Cl "$DEADPID" "$MYSTART"
+MISS="com.kosmos.agent.miss+launch-$(printf %s "$(cd "$SANDBOX/tmp/tbmiss.Ab12Cl/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
+load "$MISS" "$SANDBOX/tmp/tbmiss.Ab12Cl/launch/$MISS.plist"; : > "$FAKE/nopath-$MISS"
 mkdir -p "$SANDBOX/tmp/tbnojob.Ab12Cg/bin"; owner tmp/tbnojob.Ab12Cg "$DEADPID" "$MYSTART"
 sup "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" nojob; sh "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" & SUP4=$!; BG="$BG $SUP4"
 mkdir -p "$SANDBOX/tmp/tbdead.Ab12Cf/launch" "$SANDBOX/tmp/tbdead.Ab12Cf/bin"; owner tmp/tbdead.Ab12Cf "$DEADPID" "$MYSTART"
@@ -160,6 +165,7 @@ check "a job file gone from a LIVE run's folder: the job stays (it is that run's
 check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$$ kill-server" "$FAKE/calls"'
 check "a killed run with no job loaded still has its processes stopped and is marked swept" 'for _ in 1 2 3 4 5; do kill -0 $SUP4 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP4 2>/dev/null && [ -e "$SANDBOX/tmp/tbnojob.Ab12Cg/tb.swept" ]'
 check "a run stopped cleanly and kept (tb.swept) is not taken for a killed one: what runs on its folder stays" 'kill -0 $SUP5 2>/dev/null && ! grep -q "tbkept.Ab12Ch" "$SANDBOX/a3.log"'
+check "a job launchctl names no file for is named, and still unloaded through its dead run folder's own hash" '! loaded "$MISS" && grep -q "left launchd job $MISS: launchctl print named no job file" "$SANDBOX/a3.log" && grep -q "unloaded leftover launchd job $MISS (its run folder.s own hash)" "$SANDBOX/a3.log"'
 check "a kept (swept) folder with a loaded job, owner dead: job and processes are left, and it is named" 'loaded com.kosmos.agent.keptjob+launch-a0a0a0a0 && kill -0 $SUP6 2>/dev/null && grep -q "left launchd job com.kosmos.agent.keptjob+launch-a0a0a0a0: .* was stopped cleanly" "$SANDBOX/a3.log"'
 check "an owner record with no start time and a live pid reads as alive: its job stays" 'loaded com.kosmos.agent.nostart+launch-afafafaf'
 check "a gone job file not directly in a TMPDIR run folder is left" 'loaded com.kosmos.agent.deep+launch-acacacac'
@@ -180,7 +186,7 @@ check "the real board's bare agent job is never booted out" 'loaded com.kosmos.a
 check "com.kosmos.board is never booted out" 'loaded com.kosmos.board && ! booted com.kosmos.board'
 check "a named world's job is never booted out" 'loaded com.kosmos.agent.ann+myworld && ! booted com.kosmos.agent.ann+myworld'
 check "the sweep reads the job's own path line, not a nested one" '! grep -q "/nested/not/this" "$SANDBOX/a3.log"'
-check "exactly five bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 5 ]'
+check "exactly six bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 6 ]'
 
 run_lib "$SANDBOX/a3b.log" 'tb_init'
 check "a second sweep does not name an already swept folder again" '! grep -q "tbnojob.Ab12Cg" "$SANDBOX/a3b.log"'
@@ -246,6 +252,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=48; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=51
+EXPECTED=49; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=52
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
