@@ -150,6 +150,39 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   const launches = SUP.split('\n').filter((l) => /^ {6}launch_pane \$\{COMPAT_PREFIX[^\n]*"\$CLAUDE" \$\{MCP_ARGS/.test(l));
   assert.equal(launches.length, 2, 'CONTROL: the two claude launch lines were not found');
   for (const l of launches) assert.ok(l.indexOf('${HELD_ARGS[@]+') > l.indexOf('${PERM_ARGS[@]+') && l.indexOf('${HELD_ARGS[@]+') > l.indexOf('${CHAT_ARGS[@]+'), 'the held settings are not last: ' + l);
+  // Splinter 09:43/09:44: a start that already passes its own --settings (the #5406 permission hook and the chat
+  // plugin, PERM_ARGS) keeps ONE --settings: that file's content, with the updater off. Losing either one is red.
+  const perm = path.join(SANDBOX, 'perm-ann.json');
+  const hook = { hooks: { PermissionRequest: [{ hooks: [{ type: 'command', command: '/kosmos/agentpermission allow' }] }] }, enabledPlugins: { 'discord@claude-plugins-official': false }, env: { KEEP: 'x' } };
+  fs.writeFileSync(perm, JSON.stringify(hook));
+  const withPerm = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4")\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath, perm],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } }).split('|');
+  assert.equal(withPerm[0], path.join(app, '2.1.341', 'claude'), 'CONTROL: the held copy was not started');
+  assert.deepEqual(withPerm.slice(1, 4), ['--', '--settings', path.join(app, 'settings', 'ann.json')], 'the start does not pass exactly ONE --settings, the merged one: ' + withPerm.join('|'));
+  const merged = JSON.parse(fs.readFileSync(path.join(app, 'settings', 'ann.json'), 'utf8'));
+  assert.deepEqual(merged.hooks, hook.hooks, 'the held start lost the permission hook that brings its questions to the person');
+  assert.deepEqual(merged.enabledPlugins, hook.enabledPlugins, 'the held start lost its chat plugin switch');
+  assert.deepEqual(merged.env, { KEEP: 'x', DISABLE_AUTOUPDATER: '1' }, 'the merged file does not keep the updater off (or dropped the agent\'s own env)');
+  // Its own settings unreadable: no held copy, and the agent keeps its own --settings on its own copy.
+  fs.writeFileSync(perm, 'not json');
+  const badPerm = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4")\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath, perm],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(badPerm, OWN + '|--settings|' + perm + '|--|', 'an unreadable settings file did not fall back to the own copy with its own --settings');
+  assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS);
+  // Review 4: the file the pick named is gone by launch (a fake node that names a held copy and a missing file):
+  // the own copy starts, and the record says why instead of vanishing.
+  fs.writeFileSync(perm, JSON.stringify(hook));
+  const fakeNode = path.join(SANDBOX, 'fake-node.sh');
+  fs.writeFileSync(fakeNode, '#!/bin/sh\nprintf "BIN %s\\nSETTINGS %s\\n" "' + path.join(app, '2.1.341', 'claude') + '" "' + path.join(SANDBOX, 'gone.json') + '"\n', { mode: 0o755 });
+  const gone = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4")\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, fakeNode, perm],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(gone, OWN + '|--settings|' + perm + '|--|', 'a held copy started although its settings file was gone');
+  assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS, 'the fallback left no reason on the board');
+  assert.deepEqual(fs.readdirSync(app).filter((n) => n.endsWith('.tmp')), [], 'a temp file was left in the held folder');
+  // Removing the agent removes its merged file too.
+  held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });
+  assert.equal(held.forget('ann', { root: app }), true);
+  assert.equal(fs.existsSync(path.join(app, 'settings', 'ann.json')), false, 'a removed agent\'s merged settings file was left');
   // A held copy whose settings file cannot be written is not started: the person's own copy, said on the board.
   fs.rmSync(path.join(app, held.NO_UPDATE));
   fs.mkdirSync(path.join(app, held.NO_UPDATE));   // a folder in its place: the write fails

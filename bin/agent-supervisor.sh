@@ -2105,22 +2105,28 @@ if [ -z "$adopt" ]; then
     # kosmos#10781: Kosmos's held copy of Claude Code, when this board holds one (engine/heldclaude.js picks, at every
     # start, and records which copy and why). It prints nothing when it cannot answer, and the person's own copy (the
     # job's path) starts as before: the hold never stops an agent from starting.
-    # A held copy also gets its own settings file, last on the command line: measured, the environment setting alone
-    # loses to a settings file that turns the updater on (the person's or the project's). No file, no held copy.
+    # A held copy also gets a settings file keeping the updater off: measured, the environment setting alone loses to a
+    # settings file that turns it on (the person's or the project's). It is the agent's own --settings (PERM_ARGS) with
+    # that one setting added, so the start still passes ONE --settings (Splinter 09:43). No file, no held copy.
     HELD_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
-      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" 2>/dev/null || true)"
+      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" ${PERM_ARGS[1]+"${PERM_ARGS[1]}"} 2>/dev/null || true)"
       _held_bin="${_held%%$'\n'*}"; _held_set=""
       case "$_held" in *$'\n'"SETTINGS /"*) _held_set="${_held#*$'\n'SETTINGS }"; _held_set="${_held_set%%$'\n'*}" ;; esac
       case "$_held_bin" in
-        "BIN /"*"/claude-held/"*) if [ -n "$_held_set" ] && [ -f "$_held_set" ]; then CLAUDE="${_held_bin#BIN }"; HELD_ARGS=(--settings "$_held_set"); else _held=""; fi ;;
+        "BIN /"*"/claude-held/"*) if [ -n "$_held_set" ] && [ -f "$_held_set" ]; then CLAUDE="${_held_bin#BIN }"; HELD_ARGS=(--settings "$_held_set"); PERM_ARGS=(); else _held="NOSET"; fi ;;
         "BIN /"*) CLAUDE="${_held_bin#BIN }" ;;
       esac
       unset _held_bin _held_set
     fi
     # Review 2: no answer (node failed, or the engine has no heldclaude.js) means the person's own copy starts, so a record
     # left from an earlier start would say otherwise. It goes; the board then says "not recorded" while the hold is on.
-    case "${_held:-}" in "BIN /"*) ;; *)
+    case "${_held:-}" in "BIN /"*) ;; NOSET)
+      # Review 4: the held copy was picked but its settings file was not there at launch: the person's own copy starts,
+      # and the board says why rather than "not recorded".
+      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":null}\n' > "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
+      unset _hd ;;
+    *)
       case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && rm -f "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
       unset _hd ;;
     esac
