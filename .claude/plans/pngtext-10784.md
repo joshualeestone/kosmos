@@ -17,7 +17,7 @@ was taken whole (Renet's finding while attacking #10780). Plain `tEXt` and uncom
   - the text is past the cap;
   - a `zTXt`, `iTXt` or `iCCP` type appears in bytes the walk did not read: after `IEND`, or past a length that
     runs off the end of the file;
-  - a chunk other than `IDAT` holds another PNG.
+  - any chunk, IDAT included, holds another PNG.
 - `binaryClean` reads the profile's printable runs (with and without NULs, since its descriptions can be UTF-16) as
   it reads the picture's own bytes. It reads the inflated text as one more view, under the same media rules as the picture's other text: the
   random-run rule set aside, and an `xmpDM:key` attribute name dropped.
@@ -98,3 +98,9 @@ Every line added in each round has a mutant that a test kills: 8 at first, then 
 - ImageMagick and exiftool write EXIF, XMP and IPTC as "Raw profile type" text with a hex body, which was scanned as hex digits. That body is now decoded and read as the colour profile is, in zTXt, iTXt and plain tEXt.
 - Known limit: the profile views are read as the picture's own bytes are (printable runs, with and without NULs). There is no view with control bytes deleted, so a key split by one control byte inside a profile description is not found.
 - 7 mutants, all killed. The 493 profile-bearing PNGs are all taken.
+
+## Review round 8
+
+- BLOCKER, in round 7's own code: the regex that read a "Raw profile type" body backtracked quadratically on a body of spaces (400,000 spaces took 65 s), so one small file could stall the scan. The body is now split by hand, every step linear, and the same file is taken in well under a second. Checks on the length line and on the hex digits were dropped: they only narrowed what gets decoded, and decoding stops at the first byte that is not hex anyway.
+- The plan's refusal list now says any chunk, IDAT included; the doc comment names the hex decoding.
+- The 493 profile-bearing PNGs are all taken.
