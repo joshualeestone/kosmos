@@ -18,8 +18,9 @@ bad() { echo "FAIL  $1"; fail=$((fail+1)); }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/test-board-log-tail-5231.XXXXXXXXXX")"; LIVE_PID=""; trap '[ -n "$LIVE_PID" ] && kill "$LIVE_PID" 2>/dev/null; rm -rf "$T"' EXIT   # review 2: never leave the listener
 RUN_DIR="$T/run"; mkdir -p "$RUN_DIR"
-DEAD_PORT="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
-OTHER_PORT="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
+CLOSED_PORT="$(cd "$(dirname "$0")/.." && pwd)/test-support/closed-port.js"   # kosmos#10730: a port listen(0) never hands out
+DEAD_PORT="$(node -e 'require(process.argv[1]).closedPort().then((p) => console.log(p))' "$CLOSED_PORT")"
+OTHER_PORT="$(node -e 'require(process.argv[1]).closedPort().then((p) => console.log(p))' "$CLOSED_PORT")"
 
 # 1. wait_up records port -> log, even when the board never answers (that is when it matters most).
 BOARD_LOG="$T/board.log"

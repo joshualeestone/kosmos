@@ -50,3 +50,15 @@ test('the range is below what this computer hands out for port 0', async () => {
     assert.ok(low >= BELOW, `this Linux hands out ports from ${low}`);
   }
 });
+
+test('a port a service holds on every address is passed over too', async () => {
+  // On a Mac a listen on 127.0.0.1 succeeds there, and the service still answers.
+  const wide = net.createServer();
+  const busy = await closedPort();
+  await new Promise((resolve, reject) => { wide.once('error', reject); wide.listen(busy, '0.0.0.0', resolve); });
+  try {
+    const free = await closedPort();
+    const offered = [busy, free];
+    assert.equal(await closedPort({ pick: () => offered.shift() }), free);
+  } finally { await close(wide); }
+});

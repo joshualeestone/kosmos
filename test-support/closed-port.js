@@ -14,7 +14,17 @@ const crypto = require('node:crypto');
 const LOWEST = 20200;
 const BELOW = 32000;
 
-function isFree(port) {
+function answers(port) {
+  return new Promise((resolve) => {
+    const c = net.connect(port, '127.0.0.1');
+    c.once('connect', () => { c.destroy(); resolve(true); });
+    c.once('error', () => resolve(false));
+  });
+}
+/* Both questions: on a Mac the listen succeeds on a port some service holds on every address, and then that service
+   is who answers on 127.0.0.1. */
+async function isFree(port) {
+  if (await answers(port)) return false;
   return new Promise((resolve) => {
     const s = net.createServer();
     s.once('error', () => resolve(false));

@@ -38,15 +38,16 @@ eval "$(printf '%s\n' "$waiter" | sed 's#^wait_port_free()#old_wait_port_free()#
 # The two checks' expression, exactly as the harness's chk lines hold it.
 released_expr="$(grep -o '"! _ti_port_busy \$PORT"' tools/test-install.sh | head -1 | tr -d '"')"
 
-# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so no other test is given it.
-free_port() { python3 -c 'import random,socket
+# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so listen(0) never hands it to another test.
+free_port() { python3 -c 'import random,socket,sys
 for _ in range(50):
     p=random.randrange(20200,32000)
     s=socket.socket()
     try: s.bind(("127.0.0.1",p))
     except OSError: continue
     finally: s.close()
-    print(p); break'; }
+    print(p); break
+else: sys.exit("free_port: no free port in 50 tries")'; }
 silent_listener() {   # <port>; sets LPID
   python3 -c 'import socket,sys,time
 s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
