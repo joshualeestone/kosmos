@@ -79,7 +79,11 @@ test('#10756: Connect this computer fetches the words with a ticket, moves a com
   assert.match(c, /msg\.textContent = plusOrgMemberSay\(r\.because\) \|\| 'Connecting did not go through\.'/);
   assert.match(c, /p\.viaMember = true; plusOrgFamilyShow\(null, p\)/);
   const acc = fn('async function plusOrgFamilyAccept()');
-  assert.match(acc, /else if \(f\.p\.viaMember === true\) msg\.textContent = plusOrgMemberSay\(msg\.textContent\);/);
+  assert.match(acc, /else if \(f\.p\.viaMember === true\) \{[^}]*msg\.textContent = plusOrgMemberSay\(msg\.textContent\);/);
+  // An enroll refused as not a member (or another's) takes the offer away, on both paths.
+  const gone = /if \(r\.code === 'org_not_member' \|\| r\.code === 'org_other_org'\) \{ PLUS_ORG\.member = null; plusOrgPaint\(\);/;
+  assert.match(c, gone, 'a company refusal leaves the offer up');
+  assert.match(acc, gone, 'a family refusal leaves the offer up');
   assert.match(acc, /f\.p\.viaMember === true && !document\.getElementById\('plus-org-member'\)\.hidden\) document\.getElementById\('plus-org-member-connect'\)\.focus\(\)/);
   // The family's Accept and join sends the move with no code (plusOrgFamilyAccept reads p.move).
   assert.match(fn('async function plusOrgFamilyAccept()'), /f\.p\.move \? \{ accepted: true, ticket: f\.p\.ticket, wordsShown: true \}/);

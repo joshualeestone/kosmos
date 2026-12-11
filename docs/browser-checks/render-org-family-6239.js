@@ -74,6 +74,7 @@ function harness() {
     window.fetch = async (url, init) => {
       const u = String(url);
       const body = init && init.body ? JSON.parse(init.body) : null;
+      if (u.endsWith('/api/org/preview') && init && init.body && JSON.parse(init.body).peek === true) return enc({ ok: false, member: false });   // kosmos#10756: the offer check, answered before it is recorded, so no count below sees it
       if (u.includes('/api/org')) window.__org.push({ path: u.replace(/^.*?(\/api\/org[^?]*).*$/, '$1'), method: (init && init.method) || 'GET', body });
       // A read held open (R18): it answers with the state as it was when asked, once the check releases it.
       if (u.endsWith('/api/org') && !(init && init.method) && window.__holdNext && window.__orgState) {
