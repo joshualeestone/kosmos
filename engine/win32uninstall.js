@@ -1004,7 +1004,7 @@ async function uninstall(opts) {
           // `|| {}`: the module retirePc always returns {told}, but this guards the call site from a
           // misbehaving injected o.retirePc returning undefined, so the uninstall can never throw here.
           const told = (retire({ remoteDir: stateDir, coordinator, tunnelBin, timeoutMs, existsSync: o.existsSync, spawnSync: o.spawnRetire }) || {}).told === true;
-          if (told) done.push('told the Kosmos+ service this computer is going away, so its Kosmos+ address is retired (the name is free again after a day)');
+          if (told) done.push('told the Kosmos+ service this computer is going away, so its Kosmos+ address is retired');   // kosmos#10720: no promise about when the name is free again
           /* "could not confirm", not "could not tell": a non-zero exit can also be the coordinator
              saying it is ALREADY retired, so do not assert it is still listed -- only that we could
              not confirm, and what to do if it is. (#6391, iter-5 review.) */
