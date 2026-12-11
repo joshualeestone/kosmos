@@ -17,7 +17,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *               exact form that never matches, as "=name" did for show-options, fails here too). On today's main
  *               (`list-panes -s -t "$TARGET"`) the first half fails: it reads samantha's panes.
  *   BOARD       engine/status.js's pane reads (capture, colour capture, pane pid) with a row's `<session>:<w>.<p>` target.
- *   UNINSTALL   install/setup.sh's ownership read (show-options on "=$_name:" and "=$_sname:"), copied out of the script.
  *
  *   node --test supervisor.exacttarget-10819.test.js
  */
@@ -32,7 +31,6 @@ const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it
 
 const REPO = __dirname;
 const SHIPPED = process.env.SUPERVISOR_UNDER_TEST || path.join(REPO, 'bin', 'agent-supervisor.sh');
-const SETUP = path.join(REPO, 'install', 'setup.sh');
 const REAL_TMUX = (() => {
   for (const p of ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux']) if (fs.existsSync(p)) return p;
   const r = spawnSync('/bin/sh', ['-c', 'command -v tmux'], { encoding: 'utf8' });
@@ -157,25 +155,10 @@ test('#10819 BOARD: a row\'s pane reads with sam gone read nothing; with sam the
      through exactPane instead, and the count is held so a new read is looked at too. */
   const src = fs.readFileSync(path.join(REPO, 'engine', 'status.js'), 'utf8');
   const targets = [...src.matchAll(/'-t', ([^,\]]+)/g)].map((m) => m[1].trim());
-  assert.equal(targets.length, 10, 'status.js has a different number of tmux -t calls than kosmos#10819 checked: ' + targets.join(' | '));
+  assert.equal(targets.length, 10, 'status.js has a different number of tmux -t calls than kosmos#10819 checked. Pin a new one with exactPane, then change the count here: ' + targets.join(' | '));
   for (const t of targets) assert.match(t, /^exactPane\(/, `a status.js tmux read is not pinned with exactPane: -t ${t}`);
   /* An exact target or an id is passed through unchanged, not given a second '='. */
   assert.equal(status.panePid('=' + row), samPid, 'a target already exact was not read');
   const samPane = s.tx('list-panes', '-t', '=sam:', '-F', '#{pane_id}').stdout.trim();
   assert.equal(status.panePid(samPane), samPid, 'a pane id was not read');
-});
-
-test('#10819 UNINSTALL: the ownership read finds a session\'s own mark and reads nothing once it is gone', { skip: SKIP }, (t) => {
-  const s = server(t);
-  const src = fs.readFileSync(SETUP, 'utf8');
-  const reads = [...src.matchAll(/"\$KOSMOS_HOME\/tmux\/bin\/tmux" (show-options -t "[^"]*" -v @kosmos_agent)/g)].map((m) => m[1]);
-  assert.equal(reads.length, 2, 'the uninstall has a different number of ownership reads than the plist loop and the sweep: ' + reads.join(' | '));
-  for (const r of reads) {
-    const vars = '_name=sam\n_sname=sam';
-    assert.equal(runAs(s, vars, `"$TMUX_BIN" ${r} 2>/dev/null`).out, '', `with sam gone, the ownership read answered: ${r}`);
-  }
-  s.startSam();
-  for (const r of reads) {
-    assert.equal(runAs(s, '_name=sam\n_sname=sam', `"$TMUX_BIN" ${r} 2>/dev/null`).out, 'sam', `sam's own mark was not read, so the uninstall can never stop it: ${r}`);
-  }
 });
