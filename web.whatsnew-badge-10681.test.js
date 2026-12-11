@@ -89,12 +89,17 @@ test('kosmos#10681 review 4: the pool refuses an unknown badge and a second pend
   assert.throws(() => tool.readPool(at([it('A', 'pending', 'play-store')])), /has badge "play-store"; it is one of app-store/);
 });
 
-test('kosmos#10681: the committed What\'s New leads with the iPhone item and its badge, and the pool holds it once', () => {
+test('kosmos#10681: the committed What\'s New is valid, the pool holds the iPhone item once, and leads with it while pending', () => {
   const built = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'web', 'whats-new.json'), 'utf8'));
-  assert.equal(built.highlights[0].title, 'Now available on iPhone');
-  assert.equal(built.highlights[0].badge, 'app-store');
-  assert.equal(built.highlights[0].platforms, undefined, 'shown on every platform: the iPhone app is for everyone');
   assert.deepEqual(whatsnew.problems(built, built.version), []);
   const pool = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'release', 'whats-new-pool.json'), 'utf8'));
-  assert.equal(pool.items.filter((i) => i.title === 'Now available on iPhone').length, 1);
+  const items = pool.items.filter((i) => i.title === 'Now available on iPhone');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].badge, 'app-store');
+  assert.equal(items[0].platforms, undefined, 'shown on every platform: the iPhone app is for everyone');
+  // While it waits to ship, the built file leads with it; once shown, a routine build drops it, and that is right.
+  if (items[0].status === 'pending') {
+    assert.equal(built.highlights[0].title, 'Now available on iPhone');
+    assert.equal(built.highlights[0].badge, 'app-store');
+  }
 });

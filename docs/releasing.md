@@ -70,8 +70,10 @@ improvement it gained would have died with the session that wrote it.
    a person and its message names the way for each case (on Windows always by hand, since `shown` moves the Mac
    record). Build the pool after each such release, before the next cut: two in a row leave one to record by hand. `icon` is one of `swarm`, `tasks`, `phone`,
    `list`, `chat`, `shield`, `spark`; a title of about 40 characters; one plain
-   sentence for the line; no em dashes. An item may carry `"badge": "app-store"` (kosmos#10681), one a file: the
-   window draws it first with Apple's App Store badge linking to the listing (the link is the page's, never the file's). A highlight about one platform carries
+   sentence for the line; no em dashes. At most one item
+   in a file may carry `"badge": "app-store"` (kosmos#10681): the window draws it
+   first, with Apple's App Store badge linking to the listing (the page owns the
+   link, never the file). A highlight about one platform carries
    `"platforms": ["mac"]` (or `["windows"]`) and shows only there (#5224). A title or
    line that uses one of the platform words in `engine/whatsnew.js` `PLATFORM_WORDS`
    (Mac, macOS, Windows, PC and their spellings) must carry a tag listing exactly

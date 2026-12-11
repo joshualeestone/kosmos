@@ -1521,16 +1521,25 @@ const UNREAD_DOCS_10274 = {
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
-  // kosmos#10681: What's New as a Mac board serves this checkout's web/whats-new.json (its "Now available on iPhone"
-  // item carries Apple's App Store badge), opened through wnOpen, the window's own renderer.
+  // kosmos#10681: What's New led by the pool's "Now available on iPhone" item with Apple's App Store badge, opened
+  // through wnOpen, the window's own renderer. At iPhone size it shows a narrow window: What's New never opens on a
+  // phone (kosmos#7839).
   { name: 'whatsnew-iphone-10681', owner: 'Angel', go: async (page) => {
     await at(page, '');
     await page.waitForFunction(() => typeof wnOpen === 'function', null, { timeout: 15000 });
-    // Through engine/whatsnew.js readFull, what the board's /api/whats-new serves, so a key it drops is dropped here too.
+    // The pool's App Store item ahead of the built file's others, through engine/whatsnew.js readFull (what the board's
+    // /api/whats-new serves), so the screen still has its badge after the item has shipped.
+    const fs = require('node:fs');
     const file = path.join(REPO, 'web', 'whats-new.json');
-    const version = JSON.parse(require('node:fs').readFileSync(file, 'utf8')).version;
-    const got = require(path.join(REPO, 'engine', 'whatsnew.js')).readFull(version, file, 'darwin');
-    if (!got) throw new Error('web/whats-new.json is not a file the window can show');
+    const version = JSON.parse(fs.readFileSync(file, 'utf8')).version;
+    const pool = JSON.parse(fs.readFileSync(path.join(REPO, 'release', 'whats-new-pool.json'), 'utf8'));
+    const item = pool.items.find((i) => i.badge === 'app-store');
+    if (!item) throw new Error('release/whats-new-pool.json has no App Store item');
+    const others = (JSON.parse(fs.readFileSync(file, 'utf8')).highlights || []).filter((h) => h.badge === undefined && h.title !== item.title);
+    const tmp = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wnbadge-')), 'whats-new.json');
+    fs.writeFileSync(tmp, JSON.stringify({ version, highlights: [{ icon: item.icon, title: item.title, line: item.line, badge: item.badge }, ...others].slice(0, 5) }));
+    const got = require(path.join(REPO, 'engine', 'whatsnew.js')).readFull(version, tmp, 'darwin');
+    if (!got) throw new Error('the window would not show the App Store item');
     await page.evaluate(([v, h]) => wnOpen(v, h), [version, got.highlights]);
     await page.waitForSelector('#whatsnew .wn-badge', { state: 'visible', timeout: 15000 });
     await page.waitForFunction(() => [...document.querySelectorAll('#whatsnew .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
