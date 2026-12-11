@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: partopen-5727
-diff_hash: 24227e086bab53ff5680a0af3be9836a198789d10eeb0ff1249073a029d069b8
+diff_hash: 9cf84c423eb082cadd5627bf3c800be016d7a37a56a685d9fac41f80fed9b026
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-04T13:22:23Z
@@ -37,3 +37,11 @@ with every hold too short, red. With the engine's guarded sweep removed, red on 
 - Checked by reading and found fine: a stale flow's sweep and progress are gated on the driver; a missed try's file
   is unlinked by the cancel; each try's pool work is awaited before the next; the path after the precondition is
   the old sequence; the worst case is far inside the per-test limit.
+
+### Rebase onto main 4c414f56f0 (2026-12-10)
+
+Rebased for the old-PR pass. `git range-diff` shows all three commits identical (`=`), so no code moved and no
+second review loop was run (per the cap ruling: a second loop after a rebase only if code moved). Main had changed
+other tests in `engine/connect.test.js` (connectflake #10410) but not this one. The hash above is recomputed on the
+new base; it differs from the old one only in the diff's `index` blob ids. The changed file on the new base, through
+queued-heavy, twice: 117 tests, 116 pass, 0 fail, 1 skipped (a Linux-host-only test), this test green both times.
