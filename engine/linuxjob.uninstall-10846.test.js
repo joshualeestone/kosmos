@@ -113,13 +113,18 @@ for (const c of [
       fs.writeFileSync(path.join(bin, 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + log + '"\ncase "$*" in *disable*) printf \'%b\\n\' \'' + c.err + '\' >&2; exit ' + c.rc + ';; esac\nexit 0\n', { mode: 0o755 });
       const ours = linuxjob.unitName('Leo');
       fs.writeFileSync(path.join(units, ours), linuxjob.unitFor('Leo', '/usr/bin/claude', '/usr/bin/tmux', '', '', 'claude'));
+      // A timeout in the stub folder records that the stop is capped at 30 s, then runs the command it was given.
+      fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nprintf \'timeout %s\\n\' "$1" >> "' + log + '"\nshift\nexec "$@"\n', { mode: 0o755 });
       const r = run(units, bin, create.supervisorPath());
       assert.equal(r.status, 0, 'the uninstall goes on under set -eu: ' + r.stderr);
+      assert.equal(fs.readFileSync(log, 'utf8').split('\n')[0], 'timeout 30', 'the stop is capped at 30 s');
+      assert.ok(r.stdout.indexOf('stopping the background service for Leo') > -1 &&
+        r.stdout.indexOf('stopping the background service for Leo') < r.stdout.search(/could not stop|removing the background/), 'it says it is stopping before it waits');
       assert.equal(fs.existsSync(path.join(units, ours)), c.kept, r.stdout);
       if (c.kept) {
         assert.match(r.stdout, /could not stop the background service for Leo, so it is kept/);
-        assert.match(r.stdout, /stopped=\n|stopped=$/m, 'a kept unit does not count as stopped (review 2)');
-        assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['--user disable --now ' + ours], 'no daemon-reload when nothing was removed');
+        assert.match(r.stdout, /stopped=yes/, 'a kept unit still counts as this install\'s, as the plist loop does');
+        assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['timeout 30', '--user disable --now ' + ours], 'no daemon-reload when nothing was removed');
       } else {
         assert.match(r.stdout, /removing the background service for Leo/);
       }
