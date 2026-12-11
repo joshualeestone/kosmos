@@ -57,15 +57,17 @@ design-shot-9863-room-cannot-be-read-light.png, -dark.png. The first two cards t
 - The guard tests that read ui-sample.sh, ios.yml and the iPhone tree pass (nine files).
 - The workflow file parses, and the new step reads if: always(), if-no-files-found: ignore.
 
+## Measured on CI (run 48587007115, 12-10, before the room check was added)
+
+- The sent-message and file checks passed, and I read their four pictures.
+- Brightness of the top half, cut at 0.5: sent message 0.96 light and 0.07 dark; file loading 0.97 light and 0.08 dark.
+  A light room measured 0.964 (job 149528000732). A dark room is not measured. Each run prints the value as a UI-NOTE line.
+- The two checks took 110 seconds together.
+
 ## Not checked, and only CI can
 
-- That the first file card of Cleo's chat is on screen when the chat opens (a row off screen does not exist on this
-  list); the check fails with that reason if not.
 - That the theme applied at appear reaches the chat and the room (it sets every window's appearance, as the board's
   own message does), and what the keyboard's own appearance is.
-- The brightness cut (under 0.5 is dark, over 0.5 is light; one cut since 12-10, so no value falls in a gap): review 2
-  worked the values out from the app's colours as about 0.03 to 0.08 dark and 0.93 to 0.97 light with no keyboard in the
-  part read. A real light room from CI (12-10, job 149528000732) measures 0.964; dark is not measured. Each run prints the measured value as a UI-NOTE line.
 - The 1/2 job's time with six more launches. Moved there from 2/2 at review 7: over the 23 runs before 12-10 evening 1/2
   took 17 to 36 minutes of its 75 and passing 2/2 jobs 45 to 66 (one cancelled at 75). Read on the first run.
 - The sent-message shot uses Dana's short chat with an instant send: the card asks for a sent direct message at phone
@@ -73,6 +75,5 @@ design-shot-9863-room-cannot-be-read-light.png, -dark.png. The first two cards t
 - A failed check is tried once more by the runner, so a failed run's pictures also come out with -2 names.
 - A job cancelled at its time limit exports nothing: the export runs after xcodebuild returns, so a cancelled
   run's pictures are lost. Known limit, accepted: the job has run well inside its limit on main.
-- That any of the three checks passes on a simulator, and that the pictures show what the names say. The first CI run is that
-  check; I read the six pictures before giving them to anyone.
-- That xcresulttool on the hosted Mac's Xcode writes the same manifest shape as this Mac's.
+- That the room check passes on a simulator, and that its two pictures show what the names say. The first CI run is that
+  check; I read them before giving them to anyone.
