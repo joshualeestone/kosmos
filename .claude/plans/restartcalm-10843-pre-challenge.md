@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: restartcalm-10843
-diff_hash: ee2f460a8bcc9c24f179abf04635e9d97c3ec633d978ac22096086bbcfcd5e30
+diff_hash: c2906cd9697b0f6905d853a2ecfc85d7e156eea03f81d0478e06e00b56d4d654
 validation: focused (the restart line, release notes and pool tests, all 145 guard files, the line's browser check 49 of 49, and the two checks its changed tokens name; the whole suite runs in CI)
 subdir_audit: passed
 timestamp: 2026-12-11T18:07:20Z
