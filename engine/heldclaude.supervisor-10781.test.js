@@ -1,0 +1,139 @@
+'use strict';
+require('../test-support/tmpscope-outside-home');   // first: every mkdtemp in this file lands in a per-process dir removed on exit (#4273)
+
+/*
+ * kosmos#10781 slice 1: agents can run Kosmos's own held copy of Claude Code, switched off.
+ * 🛑 The red test Splinter asked for (12-11 07:10): Kosmos never starts a held copy without DISABLE_AUTOUPDATER=1.
+ * Measured on the card: with the updater on, a held copy updates the person's own install and repoints their launcher
+ * within 15 seconds. The supervisor's tmux_new_session (where every pane is made) adds it, keyed on the path.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
+const BIN_BASH = skipOnWin32('it runs the supervisor (a bash script) through /bin/bash by an absolute POSIX path, which Windows cannot run');
+const held = require('./heldclaude');
+
+const SUP = fs.readFileSync(path.join(__dirname, '..', 'bin', 'agent-supervisor.sh'), 'utf8');
+const fnOf = (name) => (SUP.match(new RegExp('\\n' + name + '\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n')) || [''])[0];
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'heldclaude-10781-'));
+
+/* A held folder with a runnable version, the switch as given. */
+function board(name, { on = true, current = '2.1.341', program = true, mode = 0o755 } = {}) {
+  const r = path.join(SANDBOX, name, held.DIR);
+  fs.mkdirSync(r, { recursive: true });
+  if (on !== null) fs.writeFileSync(path.join(r, 'settings.json'), JSON.stringify({ on }));
+  if (current !== null) fs.writeFileSync(path.join(r, 'current'), current + '\n');
+  if (program) {
+    fs.mkdirSync(path.join(r, '2.1.341'), { recursive: true });
+    fs.writeFileSync(path.join(r, '2.1.341', 'claude'), '#!/bin/sh\n', { mode });
+  }
+  return r;
+}
+const OWN = '/home/someone/.local/bin/claude';
+
+test('#10781: the held copy is picked only when the hold is on, a version is chosen, and its program runs', () => {
+  const r = board('all-good');
+  assert.deepEqual(held.pick(OWN, { root: r }), { bin: path.join(r, '2.1.341', 'claude'), copy: 'held', version: '2.1.341', why: 'held' });
+  // Every other case is the person's own copy, with the reason it is.
+  assert.equal(held.pick(OWN, { root: board('off', { on: false }) }).why, 'hold-off');
+  assert.equal(held.pick(OWN, { root: board('no-settings', { on: null }) }).why, 'hold-off', 'no settings file is off');
+  assert.equal(held.pick(OWN, { root: board('no-current', { current: null }) }).why, 'no-version-chosen');
+  assert.equal(held.pick(OWN, { root: board('missing', { current: '2.1.345' }) }).why, 'held-copy-missing');
+  assert.equal(held.pick(OWN, { root: board('not-runnable', { mode: 0o644 }) }).why, 'held-copy-not-runnable');
+  for (const n of ['off', 'no-settings', 'no-current', 'missing', 'not-runnable']) {
+    const got = held.pick(OWN, { root: path.join(SANDBOX, n, held.DIR) });
+    assert.equal(got.bin, OWN, `${n}: did not fall back to the person's own copy`);
+    assert.equal(got.copy, 'own');
+  }
+  assert.equal(held.pick(OWN, { root: path.join(SANDBOX, 'no-folder-at-all', held.DIR) }).why, 'hold-off');
+});
+
+test('#10781: a pointer that is not a version never leaves the held folder', () => {
+  const r = board('traversal', { current: '../../evil' });
+  fs.mkdirSync(path.join(SANDBOX, 'evil'), { recursive: true });
+  fs.writeFileSync(path.join(SANDBOX, 'evil', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  const got = held.pick(OWN, { root: r });
+  assert.equal(got.bin, OWN);
+  assert.equal(got.why, 'no-version-chosen');
+  // A bad settings file is off, never on by accident.
+  const bad = board('bad-settings'); fs.writeFileSync(path.join(bad, 'settings.json'), '{"on": "yes"}');
+  assert.equal(held.pick(OWN, { root: bad }).why, 'hold-off');
+});
+
+test('#10781: each start is recorded with its copy and reason, and the count leaves out a board that never held', () => {
+  const r = board('records');
+  held.record('ann', held.pick(OWN, { root: r }), { root: r });
+  held.record('bo', { bin: OWN, copy: 'own', version: '2.1.341', why: 'held-copy-missing' }, { root: r });
+  held.record('cy', { bin: OWN, copy: 'own', version: '2.1.341', why: 'held-copy-missing' }, { root: r });
+  assert.deepEqual({ ...held.read('ann', { root: r }), at: null }, { copy: 'held', version: '2.1.341', why: 'held', at: null });
+  assert.deepEqual(held.summary({ root: r }), { held: 1, own: 2, why: { 'held-copy-missing': 2 } });
+  assert.equal(held.summaryLine({ root: r }), 'claude_copies: held 1, own 2 (held-copy-missing 2)');
+  assert.deepEqual(held.summary({ root: r, names: ['ann'] }), { held: 1, own: 0, why: {} }, 'names did not limit the count');
+  // A board whose hold is off and never ran a held copy says nothing at all in its report.
+  const off = board('never-held', { on: false });
+  held.record('dee', held.pick(OWN, { root: off }), { root: off });
+  assert.equal(held.summaryLine({ root: off }), null);
+  // CONTROL: the same board with a held start on record is counted (the off switch alone does not hide it).
+  held.record('eve', { bin: 'x', copy: 'held', version: '2.1.341', why: 'held' }, { root: off });
+  assert.equal(held.summaryLine({ root: off }), 'claude_copies: held 1, own 1 (hold-off 1)');
+  // A name that could be a path is never written.
+  assert.equal(held.record('../x', { copy: 'own', why: 'hold-off' }, { root: r }), false);
+});
+
+/* 🛑 THE RED TEST. tmux_new_session from the real supervisor, with tmux replaced by a printer of its arguments. */
+function newSession(args) {
+  const fake = path.join(SANDBOX, 'tmux-printer');
+  fs.writeFileSync(fake, '#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done\n', { mode: 0o755 });
+  const script = 'set -u\nPANE_ENV=()\nTMUX_BIN="$1"; shift\n' + fnOf('pane_path_of_env') + fnOf('tmux_new_session') + 'tmux_new_session "$@"\n';
+  return execFileSync('/bin/bash', ['-c', script, 'x', fake, ...args], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }).split('\n');
+}
+const autoupdaterOff = (out) => out.some((l, i) => l === '-e' && out[i + 1] === 'DISABLE_AUTOUPDATER=1');
+
+test('#10781: RED TEST: a pane started from a held copy always has DISABLE_AUTOUPDATER=1', { skip: BIN_BASH }, () => {
+  assert.ok(fnOf('tmux_new_session'), 'tmux_new_session is not defined in bin/agent-supervisor.sh');
+  const heldBin = path.join(SANDBOX, 'b', held.DIR, '2.1.341', 'claude');
+  const out = newSession(['-d', '-s', 'ann', '-c', '/w', heldBin, '--dangerously-skip-permissions']);
+  assert.ok(autoupdaterOff(out), 'a held copy was started without DISABLE_AUTOUPDATER=1');
+  assert.ok(out.indexOf('DISABLE_AUTOUPDATER=1') < out.indexOf(heldBin), 'the setting comes after the command, where tmux does not read it');
+  // Behind a prefix (an env -u wrapper, as the chat arm uses) it is still seen.
+  assert.ok(autoupdaterOff(newSession(['-d', '-s', 'ann', '/usr/bin/env', '-u', 'X', heldBin])), 'a held copy behind a prefix was started with the updater on');
+  // CONTROL: the person's own copy keeps its updater: the setting is NOT added.
+  assert.ok(!autoupdaterOff(newSession(['-d', '-s', 'ann', '-c', '/w', OWN, '--dangerously-skip-permissions'])), 'the person\'s own copy had its updater switched off');
+});
+
+test('#10781: every pane the supervisor makes goes through tmux_new_session', () => {
+  const calls = SUP.split('\n').filter((l) => !/^\s*#/.test(l) && /\bnew-session\b/.test(l));
+  // One line, in tmux_new_session itself, with its two calls (with and without its PATH), and nothing else.
+  assert.equal(calls.length, 1, 'new-session is called outside tmux_new_session:\n' + calls.join('\n'));
+  const uses = calls[0].match(/\bnew-session\b/g).length;
+  const carried = (calls[0].match(/"\$TMUX_BIN" new-session \$\{_held_env\[@\]\+"\$\{_held_env\[@\]\}"\} "\$@"/g) || []).length;
+  assert.equal(uses, 2, 'tmux_new_session no longer has exactly its two calls');
+  assert.equal(carried, uses, 'a new-session call does not carry the held setting');
+});
+
+test('#10781: the supervisor asks engine/heldclaude.js for the program right before the claude launch, and records it', { skip: BIN_BASH }, () => {
+  const m = SUP.match(/\n( {4}if \[ -n "\$\{_eng:-\}" \] && \[ -f "\$_eng\/heldclaude\.js" \][\s\S]*?\n {4}fi\n)( {4}if \[ -n "\$MODEL" \]; then\n {6}launch_pane [^\n]*"\$CLAUDE")/);
+  assert.ok(m, 'the held pick is not right before the claude launch');
+  const data = path.join(SANDBOX, 'data');
+  const app = held.root({ AGENT_WORKFORCE_DATA: data }, process.platform);
+  fs.mkdirSync(path.join(app, '2.1.341'), { recursive: true });
+  fs.writeFileSync(path.join(app, '2.1.341', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(app, 'current'), '2.1.341\n');
+  const run = () => execFileSync('/bin/bash', ['-c', 'set -u\nSESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, __dirname, process.execPath],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  // Off (no settings file): the person's own, recorded as hold-off.
+  assert.equal(run(), OWN);
+  assert.equal(held.read('ann', { root: app }).why, 'hold-off');
+  fs.writeFileSync(path.join(app, 'settings.json'), '{"on":true}');
+  assert.equal(run(), path.join(app, '2.1.341', 'claude'), 'the hold was on and the held copy was not started');
+  assert.equal(held.read('ann', { root: app }).copy, 'held');
+  // A missing engine file never stops the start: the person's own copy, as before.
+  const noEng = execFileSync('/bin/bash', ['-c', 'set -u\nSESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, path.join(SANDBOX, 'no-engine'), process.execPath],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });
+  assert.equal(noEng, OWN);
+});

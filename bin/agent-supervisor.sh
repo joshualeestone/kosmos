@@ -219,10 +219,18 @@ pane_path_of_env() {
   done
   printf '%s' "$_p"
 }
+# 🛑 kosmos#10781: a program from Kosmos's held copy of Claude Code (a claude-held folder) ALWAYS runs with its updater off.
+# Measured 12-11: with it on, a held copy updates the person's own Claude Code and repoints their launcher within 15
+# seconds. Done here, where every pane is made, and keyed on the path of every word handed to new-session, not on the
+# hold's switch or on which arm called, so no route into a held copy can miss it. tmux takes -e before the command, so it
+# goes first. engine/heldclaude.supervisor-10781.test.js goes red without it, and pins that nothing else calls new-session.
 tmux_new_session() {
-  local _pp
+  local _pp _held_arg _held_env=()
   _pp="$(pane_path_of_env)"
-  if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session "$@"; else "$TMUX_BIN" new-session "$@"; fi
+  for _held_arg in "$@"; do
+    case "$_held_arg" in */claude-held/*) _held_env=(-e "DISABLE_AUTOUPDATER=1"); break ;; esac
+  done
+  if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session ${_held_env[@]+"${_held_env[@]}"} "$@"; else "$TMUX_BIN" new-session ${_held_env[@]+"${_held_env[@]}"} "$@"; fi
 }
 LOG="${5:-}"
 # The model this agent runs on, optional and NEW as of the create-agent
@@ -2087,6 +2095,14 @@ if [ -z "$adopt" ]; then
     # even with no chat shim in this engine.
     PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_pane")
     unset _chat_pane
+    # kosmos#10781: Kosmos's held copy of Claude Code, when this board holds one (engine/heldclaude.js picks, at every
+    # start, and records which copy and why). It prints nothing when it cannot answer, and the person's own copy (the
+    # job's path) starts as before: the hold never stops an agent from starting.
+    if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
+      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" 2>/dev/null || true)"
+      case "$_held" in "BIN /"*) CLAUDE="${_held#BIN }" ;; esac
+      unset _held
+    fi
     if [ -n "$MODEL" ]; then
       launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
     else
