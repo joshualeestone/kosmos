@@ -49,22 +49,25 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 
 - **Messages, photos, videos, files, audio.** The camera and microphone
   permissions are there so a photo or video taken in the app can be sent to an
-  agent; it goes to the person's own Mac, end to end encrypted (see above).
-  One exception to "encrypted": a project shared only between the person's own
-  computers is not sealed end to end (the note Kosmos writes into that room
-  says so: server.js "Messages in this room are not sealed end to end", and
-  engine/fedseats.js for the computer that joins; a room that had an outside
-  person first stays sealed, and the person's computers join it sealed). Its
-  messages pass through our relay to the other computer and are not stored
-  there, so by Apple's test (kept "for longer than it takes to answer the
-  request") they are still not collected; only the sentence changes, not the
-  ticks. Two
+  agent; it goes to the person's own Mac, end to end encrypted (see above). Two
   Photos permissions: one lets the app save an image the person chooses into
   their own Photos (`NSPhotoLibraryAddUsageDescription`). The other shows their
   recent photos when they tap + (`NSPhotoLibraryUsageDescription`, kosmos#8045);
   only a photo they tap is read in full, and it goes the same way, to their own
   Mac, with its location left behind (a GIF goes as it is). Saying no leaves the system picker, which
   needs no permission.
+- **Messages in a project shared only between the person's own computers.**
+  The one exception to "end to end encrypted" above: such a room is not sealed
+  end to end, and Kosmos says so in the room itself (`server.js:30210`, "Messages
+  in this room are not sealed end to end"; `engine/fedseats.js:1068` for the
+  computer that joins). A room that had an outside person first stays sealed, and
+  the person's computers join it sealed (`engine/federation.js`: `sealed`,
+  `sealedOwn`). The relay only passes such a message on to the other computers in
+  the room: it is held in a bounded in-memory queue per connection while it is
+  delivered; the fan-out module has no store and writes nothing to disk, and a
+  message it cannot deliver is dropped and only counted in its log (kosmos-relay
+  `crates/relay/src/federation.rs`, read at 37809e72b8). Kept no longer than it takes to deliver, it is not
+  collected by Apple's test; the sentence changes, not the ticks.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
 - **Contacts, health, fitness, financial info, browsing history, search history,
@@ -101,11 +104,10 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    and has no retention, so it only grows", `db.rs:125`).
 4. **Federated projects.** When projects are shared between two accounts, the
    project name and description are stored on the coordinator
-   (`federation_invites`, `db.rs:330-343`). The reviewer could not confirm that
-   federated room messages are encrypted end to end
-   (`crates/tunnel/src/fedroom.rs`). If they are readable on the server, "Other
-   User Content" already covers them, but the privacy policy's wording would
-   have to change.
+   (`federation_invites`, `db.rs:330-343`). Room messages: settled 12-11. A room
+   with an outside person is sealed end to end; a room shared only between the
+   person's own computers is not, and the relay passes its messages on without
+   storing them (see "Not collected" above). Neither is collected.
 5. **Privacy manifest. Settled (kosmos#7352, #8654).** `ios/Kosmos/PrivacyInfo.xcprivacy` exists (since 10-27) and is
    in the built app. It declares UserDefaults (reason CA92.1), the only required-reason API the app uses, and since
    #8654 the six data types in the table above, each linked, not tracking, for app functionality.
