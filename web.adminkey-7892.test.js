@@ -319,3 +319,13 @@ test('#10826 item 3: a member\'s computer with a stuck key is not asked to make 
   await w.read({ offer: false, key: null, error: stuck, aside: true });
   assert.equal(w.el('plus-org-adminkey-what').hidden, false, 'premise: an admin\'s computer still says it');
 });
+
+test('#10826 item 3: while a member\'s set-aside read is out, the make line stays hidden (CONTROL: an admin\'s shows it)', async () => {
+  for (const [member, hidden] of [[true, true], [false, false]]) {
+    const w = world();
+    await w.read({ offer: false, key: null, error: 'stuck', aside: true, ...(member ? { member: true } : {}) });
+    w.ctx.S.state = null;   // as a set-aside's success leaves it while the next read is out
+    w.ctx.show();
+    assert.equal(w.el('plus-org-adminkey-what').hidden, hidden, member ? 'a member was asked to make a key' : 'premise');
+  }
+});
