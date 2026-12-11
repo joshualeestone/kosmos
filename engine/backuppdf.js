@@ -469,11 +469,17 @@ function scan(buf, binaryClean, isCompressed) {
   const objects = new Map();          // "n g" -> { v, stream: Buffer|null }
   const streamsInOrder = [];
   const everyValue = [];             // every object's value, older definitions included (round 10)
-  const defs = new Map();            // "n g" -> the distinct contents it is defined with (round 10, Renet)
+  const defs = new Map();            // "n g" -> every definition of it (round 10, Renet); compared only where it matters
   const defined = (key, v, stream) => {
-    const sig = JSON.stringify(v) + (stream ? '#' + require('crypto').createHash('sha256').update(stream).digest('hex') : '');
-    if (!defs.has(key)) defs.set(key, new Set());
-    defs.get(key).add(sig);
+    if (!defs.has(key)) defs.set(key, []);
+    defs.get(key).push({ v, stream });
+  };
+  const differs = (key) => {
+    const ds = defs.get(key);
+    if (!ds || ds.length < 2) return false;
+    const sig = (d) => JSON.stringify(d.v) + (d.stream ? '#' + d.stream.toString('latin1') : '');
+    const first = sig(ds[0]);
+    return ds.some((d) => sig(d) !== first);
   };
   const trailers = [];
   const skeleton = [];
@@ -921,11 +927,13 @@ function scan(buf, binaryClean, isCompressed) {
       rest(fd[n]);
       const f = resolve(fd[n]);
       if (!f || !f.dict) continue;
-      for (const k of ['Encoding', 'ToUnicode', 'FontDescriptor']) rest(f.dict[k]);
+      for (const k of ['Encoding', 'ToUnicode', 'FontDescriptor', 'DescendantFonts']) rest(f.dict[k]);
+      const enc = resolve(f.dict.Encoding);
+      if (enc && enc.dict) rest(enc.dict.Differences);
       const ds = resolve(f.dict.DescendantFonts);
       if (Array.isArray(ds)) for (const x of ds) { rest(x); const df = resolve(x); if (df && df.dict) rest(df.dict.FontDescriptor); }
     }
-    for (const k of rests) if (defs.has(k) && defs.get(k).size > 1) no(WHY.fontText);
+    for (const k of rests) if (differs(k)) no(WHY.fontText);
   }
   const mapsFor = new Map();
   let lookups = 0;
