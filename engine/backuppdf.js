@@ -27,14 +27,17 @@ const RATIO_FLOOR = 1024 * 1024;
 const MAX_TEXT = 4 * 1024 * 1024;          // text read by secretmask, all views together: a text file's bound (backupsnapshot MAX_TEXT), since the backup scans on the board's thread (review 2)
 const WEASY_NAME = /\/i[0-9a-f]{32}[0-9]{1,3}(?=[\0\t\n\f\r /<>\[\]()%]|$)/g;
 const XMP_THUMB = /(<xmpGImg:image>)((?:[A-Za-z0-9+/=\s]|&#xA;){1,4000000})(<\/xmpGImg:image>)/g;
-/* Content that may show text: a BT token and a show operator token anywhere in it, each found in one linear pass with
-   no window, so a show far from its BT is not missed and no input makes the test slow (review 3). */
-const BT_TOKEN = /(?:^|[\0\t\n\f\r ])BT(?=[\0\t\n\f\r ]|$)/;
+/* Content that may show text: a show operator token, and a BT or a Tf token, anywhere in it, each found in one linear
+   pass with no window, so a show far from its BT is not missed and no input makes the test slow (review 3). A token
+   ends at any PDF delimiter, not only at white space, so BT/F1 and <hex>Tj count; and BT alone does not decide it, since
+   content can set its font and show text with no BT at all (review 8). */
+const BT_TOKEN = /(?<![^\0\t\n\f\r ()<>[\]{}/%])BT(?![^\0\t\n\f\r ()<>[\]{}/%])/;
+const TF_TOKEN = /(?<![^\0\t\n\f\r ()<>[\]{}/%])Tf(?![^\0\t\n\f\r ()<>[\]{}/%])/;
 const BI_TOKEN = /(?<![^\0\t\n\f\r ])BI(?=[\0\t\n\f\r \/])/;
-const SHOW_TOKEN = /(?:^|[\0\t\n\f\r )>\]])(?:Tj|TJ|'|")(?=[\0\t\n\f\r ]|$)/;
-const showsText = (cs) => BT_TOKEN.test(cs) && SHOW_TOKEN.test(cs);
+const SHOW_TOKEN = /(?<![^\0\t\n\f\r ()<>[\]{}/%])(?:Tj|TJ|'|")(?![^\0\t\n\f\r ()<>[\]{}/%])/;
+const showsText = (cs) => (BT_TOKEN.test(cs) || TF_TOKEN.test(cs)) && SHOW_TOKEN.test(cs);
 /* A font named by Tf in content, as written (a name with #xx escapes is not matched, so its stream is refused). */
-const TF_NAME = /\/([^\0\t\n\f\r ()<>[\]{}/%]{1,127})[\0\t\n\f\r ]+[-+0-9.]+[\0\t\n\f\r ]+Tf(?=[\0\t\n\f\r ]|$)/g;
+const TF_NAME = /\/([^\0\t\n\f\r ()<>[\]{}/%]{1,127})[\0\t\n\f\r ]+[-+0-9.]+[\0\t\n\f\r ]+Tf(?![^\0\t\n\f\r ()<>[\]{}/%])/g;
 const MAX_DEPTH = 64;                      // nesting of arrays and dictionaries, and of forms drawn inside forms
 
 /* Plain words, for the person: what the backup list and the restore say about a PDF left out. */
@@ -289,25 +292,68 @@ function parseCMap(text) {
   const spaces = [], single = new Map(), ranges = [];
   const hexes = (t) => (t.match(/<[0-9A-Fa-f\s]*>/g) || []).map((h) => h.slice(1, -1).replace(/\s/g, ''));
   const utf16 = (h) => { const b = Buffer.from(h.length % 2 ? h + '0' : h, 'hex'); if (b.length % 2) return null; const c = Buffer.from(b); c.swap16(); return c.toString('utf16le'); };
-  for (const blk of text.match(/begincodespacerange([\s\S]*?)endcodespacerange/g) || []) {
+  /* Each block runs from its begin word to the first end word after it. Found with indexOf, so a begin with no end stops
+     the search instead of scanning to the end once per begin, which made a small file take seconds (review 8). */
+  const blocks = (begin, end) => {
+    const out = [];
+    for (let at = 0; ;) {
+      const s = text.indexOf(begin, at);
+      if (s < 0) break;
+      const e = text.indexOf(end, s + begin.length);
+      if (e < 0) break;
+      out.push(text.slice(s + begin.length, e));
+      at = e + end.length;
+    }
+    return out;
+  };
+  for (const blk of blocks('begincodespacerange', 'endcodespacerange')) {
     const h = hexes(blk);
     for (let k = 0; k + 1 < h.length; k += 2) spaces.push({ len: h[k].length / 2, lo: parseInt(h[k], 16), hi: parseInt(h[k + 1], 16) });
   }
-  for (const blk of text.match(/beginbfchar([\s\S]*?)endbfchar/g) || []) {
+  for (const blk of blocks('beginbfchar', 'endbfchar')) {
     const h = hexes(blk);
     for (let k = 0; k + 1 < h.length; k += 2) { const u = utf16(h[k + 1]); if (u !== null) single.set(h[k].length / 2 + ':' + parseInt(h[k], 16), u); }
   }
-  for (const blk of text.match(/beginbfrange([\s\S]*?)endbfrange/g) || []) {
-    const body = blk.replace(/^beginbfrange|endbfrange$/g, '');
-    const re = /<([0-9A-Fa-f\s]*)>\s*<([0-9A-Fa-f\s]*)>\s*(<[0-9A-Fa-f\s]*>|\[[^\]]*\])/g;
-    let m;
-    while ((m = re.exec(body))) {
-      const lo = m[1].replace(/\s/g, ''), hi = m[2].replace(/\s/g, '');
-      const dst = m[3][0] === '[' ? hexes(m[3]).map(utf16) : m[3].slice(1, -1).replace(/\s/g, '');
-      ranges.push({ len: lo.length / 2, lo: parseInt(lo, 16), hi: parseInt(hi, 16), dst });
+  /* A range is <lo> <hi> then <dst> or [<dst> ...]. Read as a walk over the hex strings and brackets, so an array with
+     no closing bracket is passed over once rather than scanned to the end from every range before it (review 8). */
+  for (const body of blocks('beginbfrange', 'endbfrange')) {
+    const toks = body.match(/<[0-9A-Fa-f\s]*>|\[|\]/g) || [];
+    const hex = (t) => t.slice(1, -1).replace(/\s/g, '');
+    for (let k = 0; k + 2 < toks.length;) {
+      if (toks[k][0] !== '<' || toks[k + 1][0] !== '<') { k++; continue; }
+      const lo = hex(toks[k]), hi = hex(toks[k + 1]);
+      if (toks[k + 2][0] === '<') { ranges.push({ len: lo.length / 2, lo: parseInt(lo, 16), hi: parseInt(hi, 16), dst: hex(toks[k + 2]) }); k += 3; continue; }
+      if (toks[k + 2] !== '[') { k++; continue; }
+      let j = k + 3;
+      while (j < toks.length && toks[j][0] === '<') j++;
+      if (toks[j] !== ']') { k++; continue; }
+      ranges.push({ len: lo.length / 2, lo: parseInt(lo, 16), hi: parseInt(hi, 16), dst: toks.slice(k + 3, j).map((t) => utf16(hex(t))) });
+      k = j + 1;
     }
   }
-  return { spaces, single, ranges };
+  /* Codespace ranges by code length, sorted and merged, so a code is placed by binary search and the lengths are
+     worked out once per map rather than once per string (review 8). */
+  const byLen = new Map();
+  for (const s of spaces) {
+    if (!Number.isFinite(s.lo) || !Number.isFinite(s.hi) || s.lo > s.hi) continue;   // matches no code, as before
+    if (!byLen.has(s.len)) byLen.set(s.len, []);
+    byLen.get(s.len).push([s.lo, s.hi]);
+  }
+  for (const [len, list] of byLen) {
+    list.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const r of list) { const last = merged[merged.length - 1]; if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]); else merged.push([r[0], r[1]]); }
+    byLen.set(len, merged);
+  }
+  const lens = [...byLen.keys()].sort((a, b) => a - b);
+  const inSpace = (len, code) => {
+    const list = byLen.get(len);
+    if (!list) return false;
+    let a = 0, b = list.length - 1;
+    while (a <= b) { const m = (a + b) >> 1; if (code < list[m][0]) b = m - 1; else if (code > list[m][1]) a = m + 1; else return true; }
+    return false;
+  };
+  return { spaces, single, ranges, lens, inSpace };
 }
 /* A code's range is found by binary search. The ranges are cut once into pieces that do not overlap, each owned by
    the first range in the file that covers it (filled in file order, a piece filled once): a map with thousands of
@@ -525,7 +571,10 @@ function scan(buf, binaryClean, isCompressed) {
       const p = resolve(parms[k]);
       if (name === 'FlateDecode' || name === 'Fl') {
         const r = flate(b, Math.min(MAX_STREAM, decodedCap - decoded) + 1);
-        if (r.rest.length && !/^[\0\t\n\f\r ]*$/.test(r.rest.toString('latin1'))) readBytes(r.rest);
+        // Bytes after the deflate data ends are no part of the stream and no viewer shows them, but a program can read
+        // them, and they may be compressed in a way no check here reads (raw deflate, brotli) or hold a key as hex, so
+        // anything but white space there refuses the file (review 8; no real PDF of the 610 has any).
+        if (r.rest.length && !/^[\0\t\n\f\r ]*$/.test(r.rest.toString('latin1'))) no(WHY.damaged);
         b = unpredict(r.out, p);
       } else if (name === 'ASCII85Decode' || name === 'A85') b = ascii85(b, decodedCap - decoded);
       else if (name === 'ASCIIHexDecode' || name === 'AHx') b = asciiHex(b);
@@ -611,13 +660,13 @@ function scan(buf, binaryClean, isCompressed) {
     if (!font || font.unreadable) return null;
     let t = '';
     if (font.two || (font.cmap && font.cmap.spaces.length)) {
-      const lens = font.cmap && font.cmap.spaces.length ? [...new Set(font.cmap.spaces.map((x) => x.len))].sort() : [font.two ? 2 : 1];
+      const lens = font.cmap && font.cmap.spaces.length ? font.cmap.lens : [font.two ? 2 : 1];
       for (let k = 0; k < raw.length;) {
         let hit = false;
         for (const len of lens) {
           if (k + len > raw.length) continue;
           let code = 0; for (let q = 0; q < len; q++) code = code * 256 + raw.charCodeAt(k + q);
-          const inSpace = !font.cmap || !font.cmap.spaces.length || font.cmap.spaces.some((x) => x.len === len && code >= x.lo && code <= x.hi);
+          const inSpace = !font.cmap || !font.cmap.spaces.length || font.cmap.inSpace(len, code);
           if (!inSpace) continue;
           const u = font.cmap ? cmapLookup(font.cmap, len, code) : null;
           if (u === null) return null;

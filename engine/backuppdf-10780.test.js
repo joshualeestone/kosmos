@@ -118,9 +118,16 @@ test('#10780 PDF: a key inside an object stream, behind a predictor, under ASCII
   const a85page = pdf(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>', { data: words('token ' + GH), flate: true, a85: true }, HELV]);
   refused(scan(a85page), bp.WHY.secret);
-  const after = Buffer.concat([zlib.deflateSync(Buffer.from(words('cover'))), Buffer.from(' ' + GH)]);
-  refused(scan(pdf(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>', { data: after, filter: '/Filter /FlateDecode' }, HELV])), bp.WHY.secret);
+  // Anything but white space after the deflate data refuses the file, read or not (review 8); white space there is taken.
+  const afterPdf = (tail) => pdf(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    { data: Buffer.concat([zlib.deflateSync(Buffer.from(words('cover'))), tail]), filter: '/Filter /FlateDecode' }, HELV]);
+  refused(scan(afterPdf(Buffer.from(' ' + GH))), bp.WHY.damaged);
+  refused(scan(afterPdf(Buffer.from(' ' + Buffer.from(GH).toString('hex')))), bp.WHY.damaged);
+  refused(scan(afterPdf(zlib.deflateRawSync(Buffer.from('token ' + GH)))), bp.WHY.damaged);
+  refused(scan(afterPdf(zlib.brotliCompressSync(Buffer.from('token ' + GH)))), bp.WHY.damaged);
+  const ws = afterPdf(Buffer.from(' \r\n\0'));
+  taken(scan(ws), ws);
   const ok = page(words('cover'), { more: [meta('quarterly'), objstm('Spring catalogue')] });
   taken(scan(ok), ok);
 });
@@ -544,4 +551,69 @@ test('#10780 review 7: an inline image in content no page draws has its own filt
   // no EI: the search ends and the stream is read as it is, nothing thrown
   const open = page(words('cover'), { more: [{ data: 'q BI /W 2 /H 2 /CS /G /BPC 8 ID abcd Q' }] });
   taken(scan(open), open);
+});
+
+test('#10780 review 8: content no page draws is read when a token touches a delimiter, or sets a font with no BT (CONTROL: clean words are taken)', () => {
+  const forms = [
+    (t) => `BT/F2 12 Tf 72 700 Td${hex4(t)}Tj ET`,          // no white space after BT, none before or after Tj
+    (t) => `/F2 12 Tf ${hex4(t)} Tj`,                       // a font and a show, with no BT at all
+    (t) => `BT /F2 12 Tf[${hex4(t)}]TJ ET`,                 // TJ right after its array
+    (t) => `/F2 12 Tf ${hex4(t)}Tj%`,                       // the only show ends at a comment, not white space
+  ];
+  // a show with no font set refuses the file, BT touching its string or not (CONTROL: spaced the same)
+  refused(scan(t0page(words('cover'), [{ data: `BT${hex4('Quarterly')}Tj ET`, flate: true }])), bp.WHY.fontText);
+  refused(scan(t0page(words('cover'), [{ data: `BT ${hex4('Quarterly')} Tj ET`, flate: true }])), bp.WHY.fontText);
+  for (const f of forms) {
+    refused(scan(t0page(words('cover'), [{ data: f('token ' + GH), flate: true }])), bp.WHY.secret);
+    const ok = t0page(words('cover'), [{ data: f('Quarterly figures'), flate: true }]);
+    taken(scan(ok), ok);
+  }
+});
+
+/* A page drawn in a composite font whose ToUnicode map is given. */
+const mapDoc = (map, content) => pdf([
+  '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F2 5 0 R >> >> /Contents 4 0 R >>',
+  { data: content, flate: true },
+  '<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /ToUnicode 6 0 R >>',
+  { data: map, flate: true }]);
+
+test('#10780 review 8: a font map full of begin words with no end, or a range array with no closing bracket, is read in linear time (CONTROL: its text is still read)', () => {
+  const good = 'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange ';
+  const shown = `BT /F2 12 Tf 72 720 Td ${hex4('Quarterly figures')} Tj ET`;
+  // each about 900 KB decoded, under the 1 MB floor of the unpack limit; the old matching took seconds on each
+  const fill = (s) => s.repeat(Math.floor(900000 / s.length));
+  for (const junk of [fill('beginbfrange '), fill('beginbfchar '), fill('begincodespacerange '),
+    'beginbfrange ' + fill('<00> <FF> [') + ' endbfrange ']) {
+    const doc = mapDoc(good + junk + 'endcmap', shown);
+    const t0 = Date.now();
+    taken(scan(doc), doc);
+    assert.ok(Date.now() - t0 < 1500, `read in ${Date.now() - t0} ms`);
+  }
+  refused(scan(mapDoc(good + 'beginbfrange '.repeat(1000) + 'endcmap', `BT /F2 12 Tf 72 720 Td ${hex4('token ' + GH)} Tj ET`)), bp.WHY.secret);
+  // a range after an array with no closing bracket is still read, as it was before (CONTROL: without it the text is unreadable)
+  const after = (r) => mapDoc(`begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfrange <0000> <0001> [ ${r} endbfrange endcmap`, shown);
+  const read = after('<0020> <007E> <0020>');
+  taken(scan(read), read);
+  refused(scan(after('')), bp.WHY.fontText);
+});
+
+test('#10780 review 8: many codespace ranges cost no time per shown string, and a range with an empty end matches no code', () => {
+  // 60,000 one-code ranges from FFFF down, then the one holding the text, so a search range by range reaches it last;
+  // 720 KB, under the 1 MB floor of the unpack limit
+  const one = (k) => { const h = (0xffff - k).toString(16).padStart(4, '0'); return `<${h}><${h}>`; };
+  const ranges = Array.from({ length: 59999 }, (_, k) => one(k)).join('') + '<0020><007E>';
+  const map = `begincmap 60000 begincodespacerange ${ranges} endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange endcmap`;
+  // many short strings (the code lengths were worked out per string), then one long one (each glyph searched every range)
+  for (const content of ['BT /F2 12 Tf ' + `${hex4('Q')} Tj `.repeat(8000) + 'ET', `BT /F2 12 Tf ${hex4('Q'.repeat(40000))} Tj ET`]) {
+    const doc = mapDoc(map, content);
+    const t0 = Date.now();
+    taken(scan(doc), doc);
+    assert.ok(Date.now() - t0 < 1500, `read in ${Date.now() - t0} ms`);
+  }
+  // <0000> <> names no range, so no code is in it and the text cannot be read, key or not
+  const empty = (t) => mapDoc('begincmap 1 begincodespacerange <0000> <> endcodespacerange 1 beginbfrange <0020> <007E> <0020> endbfrange endcmap',
+    `BT /F2 12 Tf 72 720 Td ${hex4(t)} Tj ET`);
+  refused(scan(empty('Quarterly figures')), bp.WHY.fontText);
+  refused(scan(empty('token ' + GH)), bp.WHY.fontText);
 });
