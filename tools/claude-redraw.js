@@ -33,6 +33,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const standin = require('./lib/claude-redraw-standin');
 const { screens, TRUST, wordsUp } = require('./lib/claude-redraw-screens');
+const { killServerAt } = require('../test-support/tmux-kill');
 
 const LABEL = 'com.kosmos.claude-redraw';
 const BASE = 'https://downloads.claude.ai/claude-code-releases';
@@ -43,7 +44,10 @@ const HOUR = 3600 * 1000;
 const TRIES = 3;                  // a run that could not finish is tried this often before it is said
 const AGAIN = 6 * HOUR;           // and then said again this often while it lasts
 const BLIND = 24 * HOUR;          // "could not look" is an alarm of its own after this long
-const STALE = 3 * HOUR;           // --check-alive
+const STALE = 3 * HOUR;           // --check-alive; also longer than any run, so an older folder or lock is a dead one's
+const PENDING = 72 * HOUR;        // a version nobody could judge is tried this long, also once a newer one is out
+const SIGNER = 'Q6L2SF6YDW';      // Anthropic's signing team, read from the installed 2.1.345
+const TMP = '/private/tmp';       // short, and no user name in a capture
 const TMUX = fs.existsSync('/opt/homebrew/bin/tmux') ? '/opt/homebrew/bin/tmux' : 'tmux';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isVersion = (v) => /^\d{1,4}\.\d{1,4}\.\d{1,5}$/.test(String(v));
@@ -63,11 +67,12 @@ async function look(get = fetch) {
   return out;
 }
 
-/** The versions still to run, oldest first: those out now, newer than the newest one already judged. */
-function toRun(out, state) {
-  const done = Object.keys(state.versions || {}).filter((v) => state.versions[v].result).sort(cmp);
-  const top = done[done.length - 1];
-  return [...new Set(Object.values(out))].filter((v) => !top || cmp(v, top) > 0).sort(cmp);
+/** The versions still to run, oldest first: every one out now, or seen lately, that has no result of its own. A newer
+ *  version that reads says nothing about an older one people still get. */
+function toRun(out, state, now = Date.now()) {
+  const seen = state.versions || {};
+  const pending = Object.keys(seen).filter((v) => isVersion(v) && now - (seen[v].seen || 0) < PENDING);
+  return [...new Set([...Object.values(out), ...pending])].filter((v) => !(seen[v] && seen[v].result)).sort(cmp);
 }
 
 /* ---------- one version ---------- */
@@ -87,8 +92,45 @@ async function download(version, dir, get = fetch) {
   return file;
 }
 
+// The dot beside a running tool blinks (measured on 2.1.345), so two looks are compared without it.
+const still = (t) => t.replace(/⏺/g, ' ').replace(/[ \t]+$/gm, '');
 // The empty input line: nothing is being asked.
 const atRest = (t) => /^\s*❯\s*$/m.test(t);
+/** The checksum comes from the same place as the program, so it only catches a damaged download. Before anything is run,
+ *  the signature says whose program it is. */
+function signed(file) {
+  if (process.platform !== 'darwin') return;
+  try {
+    execFileSync('/usr/bin/codesign', ['--verify', '--strict', `-R=anchor apple generic and certificate leaf[subject.OU] = "${SIGNER}"`, file], { timeout: 120000, stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (e) { throw new Error('the program is not signed by Anthropic, so it was not run: ' + String(e.stderr || e.message).trim().split('\n')[0].replace(file, 'it')); }
+}
+
+/* ---------- what a run leaves ---------- */
+let live = null;                  // the folder of the run going on in this process
+/** End a run's tmux servers, and with them its Claude Code and all it started, then remove its folder. */
+function clear(dir) {
+  for (const w of WIDTHS) { try { killServerAt(TMUX, path.join(dir, `t${w}`), { env: plainEnv(), timeout: 15000, stdio: 'ignore' }); } catch { /* none there */ } }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+const plainEnv = () => { const e = { ...process.env, LANG: 'en_US.UTF-8' }; delete e.TMUX; return e; };   // a set TMUX outranks everything but -S
+const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+/** Folders of runs that were cut off (a logout, a kill): nothing else ever removes them. */
+function sweep(now = Date.now(), root = TMP) {
+  let names = [];
+  try { names = fs.readdirSync(root).filter((n) => /^claude-redraw-\w{6}$/.test(n)); } catch { return []; }
+  return names.filter((n) => {
+    const dir = path.join(root, n);
+    try {
+      if (dir === live || fs.lstatSync(dir).uid !== process.getuid()) return false;
+      let pid = 0;
+      try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { /* cut off before it was written */ }
+      if (pid > 0 && !gone(pid) && now - fs.lstatSync(dir).birthtimeMs < STALE) return false;
+      clear(dir);
+      return true;
+    } catch { return false; }
+  });
+}
+
 const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 // The newest screen alone, without what earlier ones left above it.
@@ -104,23 +146,26 @@ async function drive({ binary, dir, width, readers }) {
   const all = screens(work);
   const model = await standin.start(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, s.call])));
   const start = path.join(dir, String(width), 'start.sh');
-  // Nothing of the caller's own Claude Code reaches this one: not its account, not its settings, not its session.
+  // It starts from an empty environment, so no account, setting or session of the caller reaches it. HOME stays the real
+  // one, because macOS looks for a keychain there and asks the person when it finds none; its own files go to cfg.
   fs.writeFileSync(start, ['#!/bin/bash',
-    'for v in $(compgen -e); do case "$v" in CLAUDE*|ANTHROPIC*|AWS_*|GOOGLE_*|DISCORD_*) unset "$v";; esac; done',
-    `export CLAUDE_CONFIG_DIR=${sh(cfg)} ANTHROPIC_BASE_URL=http://127.0.0.1:${model.port} ANTHROPIC_AUTH_TOKEN=stand-in`,
-    'export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1',
-    `exec ${sh(binary)} --strict-mcp-config --setting-sources project,local --model haiku --permission-mode default`, ''].join('\n'), { mode: 0o700 });
-  const env = { ...process.env, LANG: 'en_US.UTF-8' };
-  delete env.TMUX;                // a set TMUX outranks everything but -S
-  const tmux = (...a) => execFileSync(TMUX, ['-S', path.join(dir, `t${width}`), ...a], { encoding: 'utf8', env, timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
+    ['exec /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" USER="$USER" TERM="$TERM" TMUX="$TMUX" TMUX_PANE="$TMUX_PANE" LANG=en_US.UTF-8',
+      `CLAUDE_CONFIG_DIR=${sh(cfg)} ANTHROPIC_BASE_URL=http://127.0.0.1:${model.port} ANTHROPIC_AUTH_TOKEN=stand-in`,
+      'DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1',
+      `${sh(binary)} --strict-mcp-config --setting-sources project,local --model haiku --permission-mode default`].join(' '), ''].join('\n'), { mode: 0o700 });
+  const env = plainEnv();
+  const sock = path.join(dir, `t${width}`);
+  const tmux = (...a) => execFileSync(TMUX, ['-S', sock, ...a], { encoding: 'utf8', env, timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
   const draw = () => tmux('capture-pane', '-p', '-t', 'r');
   const key = async (k) => { tmux('send-keys', '-t', 'r', k); await sleep(700); };
-  // Up: our own words are there and two looks a second apart agree.
+  // Up: our own words are there and three looks in a row agree (a tool's own row names the file before its prompt is drawn).
   const settle = async (ready, ms) => {
     let last = null;
+    let same = 0;
     for (const until = Date.now() + ms; Date.now() < until; await sleep(700)) {
       const t = draw();
-      if (t === last && ready(t)) return { text: t, came: true };
+      same = last !== null && still(t) === still(last) ? same + 1 : 0;
+      if (same >= 2 && ready(t)) return { text: t, came: true };
       last = t;
     }
     return { text: last || '', came: false };
@@ -134,7 +179,7 @@ async function drive({ binary, dir, width, readers }) {
     for (let i = 0; i < 6 && !/❯\s*(?:\d\.\s*)?Yes/.test(draw()); i += 1) await key('Down');
     await key('Enter');
     const idle = await settle(atRest, 30000);
-    if (!idle.came) throw Object.assign(new Error('its input line never came after the folder question'), { got });
+    if (!idle.came) throw new Error('its input line never came after the folder question');
     for (const [id, s] of Object.entries(all)) {
       tmux('send-keys', '-t', 'r', '-l', `SCREEN ${id}`);
       await sleep(500);
@@ -145,13 +190,13 @@ async function drive({ binary, dir, width, readers }) {
       const k = r.came && s.key ? s.key(r.text, readers) : null;
       if (k) {
         await key(k);
-        for (let i = 0; i < 6 && !model.results.has(id); i += 1) await sleep(500);
+        for (let i = 0; i < 20 && !model.results.has(id) && !(i > 3 && atRest(draw())); i += 1) await sleep(500);
         // Measured on 2.1.345: a plain No stops the turn, and the refusal is only told with the next typed line.
         if (!model.results.has(id) && atRest(draw())) {
           tmux('send-keys', '-t', 'r', '-l', 'carry on');
           await sleep(500);
           await key('Enter');
-          for (let i = 0; i < 14 && !model.results.has(id); i += 1) await sleep(500);
+          for (let i = 0; i < 20 && !model.results.has(id); i += 1) await sleep(500);
         }
         const res = model.results.get(id);
         one.pressed = { key: k, ok: Boolean(res) && s.landed(res), got: res ? res.text.slice(0, 200) : 'nothing came back' };
@@ -161,7 +206,7 @@ async function drive({ binary, dir, width, readers }) {
     }
     return got;
   } finally {
-    try { tmux('kill-server'); } catch { /* it never started, or is gone */ }
+    try { killServerAt(TMUX, sock, { env, timeout: 15000, stdio: 'ignore' }); } catch { /* it never started, or is gone */ }
     await model.stop();
   }
 }
@@ -212,29 +257,59 @@ function sideBySide(was, now, width) {
   return rows.join('\n') + '\n';
 }
 
-/** Run one version. { result: 'read' | 'unread' | 'incomplete', screens } ; throws when it could not run at all. */
+/** 'read' only when every screen came at every width, read, and did what its buttons say. Anything missing is no pass. */
+function verdict(judged, widths = WIDTHS) {
+  if (judged.some((r) => r.came && r.bad.length)) return 'unread';
+  const ids = ['trust', ...Object.keys(screens('/x'))];
+  const good = (id, w) => judged.filter((r) => r.id === id && r.width === w && r.came === true && r.bad.length === 0).length === 1;
+  return widths.every((w) => ids.every((id) => good(id, w))) ? 'read' : 'incomplete';
+}
+
+/** Two drawings of one version: a screen is bad only when it was bad both times, so a slow moment is not a redraw. */
+const both = (first, second) => second.map((r) => {
+  const was = first.find((x) => x.id === r.id && x.width === r.width);
+  return r.bad.length && !(was && was.bad.length) ? { ...r, bad: [], came: false, why: 'it read once and not the second time: ' + r.bad.join('; ') } : r;
+});
+
+/** Run one version. { version, result, screens } ; throws when it could not run at all. */
 async function runVersion(version, { binary = null, get = fetch, readers = readersOf(), widths = WIDTHS } = {}) {
   if (!isVersion(version)) throw new Error('not a version: ' + version);
   const held = controls(readers);
   if (held.length) throw new Error('its own controls did not hold: ' + held.join('; '));
-  const dir = fs.mkdtempSync('/private/tmp/claude-redraw-');   // short, and no user name in a capture
+  sweep();
+  const dir = live = fs.mkdtempSync(path.join(TMP, 'claude-redraw-'));
   try {
+    fs.writeFileSync(path.join(dir, 'pid'), String(process.pid));
     const bin = binary || await download(version, dir, get);
+    signed(bin);
     const says = execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME: dir, CLAUDE_CONFIG_DIR: dir, DISABLE_AUTOUPDATER: '1' } }).trim();
     if (says.split(/\s/)[0] !== version) throw new Error(`the build says it is ${says.slice(0, 40)}, not ${version}`);
-    const got = [];
-    for (const width of widths) got.push(...await drive({ binary: bin, dir, width, readers }));
-    const judged = judge(got, readers);
-    const want = widths.length * (1 + Object.keys(screens('/x')).length);
-    const result = judged.some((r) => r.bad.length) ? 'unread' : judged.length === want && judged.every((r) => r.came) ? 'read' : 'incomplete';
-    return { version, result, screens: judged };
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const once = async () => {
+      const got = [];
+      for (const width of widths) {
+        got.push(...await drive({ binary: bin, dir, width, readers }));
+        fs.rmSync(path.join(dir, String(width)), { recursive: true, force: true });   // a second go starts as new
+      }
+      return judge(got, readers);
+    };
+    let judged = await once();
+    if (verdict(judged, widths) === 'unread') judged = both(judged, await once());
+    return { version, result: verdict(judged, widths), screens: judged };
+  } finally { clear(dir); live = null; }
 }
 
 /* ---------- keeping and saying ---------- */
 const stateDir = () => process.env.CLAUDE_REDRAW_STATE || path.join(os.homedir(), '.local', 'state', 'claude-redraw');
 function readState() {
-  try { const s = JSON.parse(fs.readFileSync(path.join(stateDir(), 'state.json'), 'utf8')); return s && typeof s === 'object' ? { versions: {}, ...s } : { versions: {} }; } catch { return { versions: {} }; }
+  const file = path.join(stateDir(), 'state.json');
+  let raw;
+  try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { versions: {} }; throw e; }
+  try {
+    const s = JSON.parse(raw);
+    if (s && typeof s === 'object' && s.versions && typeof s.versions === 'object') return s;
+  } catch { /* said below */ }
+  fs.renameSync(file, file + '.damaged');
+  return { versions: {}, unsaid: [{ at: Date.now(), text: `its own memory was damaged and it starts again, so a message may have been lost. The damaged file: ${file}.damaged` }] };
 }
 function writeState(s) {
   fs.mkdirSync(stateDir(), { recursive: true });
@@ -285,76 +360,100 @@ function messageFor(run, where) {
   return out.join('\n');
 }
 
-/** Send one message. True only when the sender said it went. */
+/** Send one message. True only when it is known to be in the reader's window. */
 function say(text) {
   const cmd = process.env.CLAUDE_REDRAW_MSG_CMD;
   if (process.env.NODE_TEST_CONTEXT && !cmd) return false;
+  // claude-msg refuses without $TMUX, which a launchd job never has: the default server's socket, as gap-alarm.js does.
+  const tmux = process.env.TMUX || `${process.env.TMUX_TMPDIR || '/tmp'}/tmux-${process.getuid ? process.getuid() : 0}/default,0,0`;
   try {
     execFileSync(cmd || path.join(os.homedir(), '.claude', 'scripts', 'claude-msg'), [process.env.CLAUDE_REDRAW_TO || 'claudebot-discord:0.0', '-'],
-      { input: 'claude-redraw (automated, kosmos#10779): ' + text + '\n', timeout: 120000, stdio: ['pipe', 'ignore', 'inherit'] });
+      { input: 'claude-redraw (automated, kosmos#10779): ' + text + '\n', timeout: 120000, stdio: ['pipe', 'ignore', 'inherit'], env: { ...process.env, TMUX: tmux } });
     return true;
-  } catch { return false; }
+  } catch (e) {
+    if (e.status === 7) return true;   // pasted and not yet submitted: sending again would paste it twice
+    log('a message did not go: ' + String(e.message).split('\n')[0]);
+    return false;
+  }
 }
 
-const log = (...a) => console.log(new Date().toISOString(), ...a);
+const log = (...a) => { if (!process.env.NODE_TEST_CONTEXT) console.log(new Date().toISOString(), ...a); };
 
-/** One turn of the job. Everything that can fail ends in a line that says so. */
+/** One at a time: the job and a run by hand share one memory. Returns the release, or null when another holds it. */
+function lock(now = Date.now()) {
+  const file = path.join(stateDir(), 'lock');
+  fs.mkdirSync(stateDir(), { recursive: true });
+  for (let i = 0; i < 2; i += 1) {
+    try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => fs.rmSync(file, { force: true }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let pid = 0;
+    let age = 0;
+    try { pid = Number(fs.readFileSync(file, 'utf8')); age = now - fs.statSync(file).mtimeMs; } catch { continue; }
+    if (pid > 0 ? !gone(pid) && age < STALE : age < 60000) return null;
+    fs.rmSync(file, { force: true });
+  }
+  return null;
+}
+
+/** One turn of the job. A message is written down before it is sent, so a turn cut off anywhere repeats it and never loses it. */
 async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn = say } = {}) {
   const state = readState();
+  const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
+  const send = () => {
+    while ((state.unsaid || []).length && sayFn(state.unsaid[0].text)) { state.unsaid.shift(); writeState(state); }
+    return !(state.unsaid || []).length;
+  };
   state.lastTick = now;
-  // What could not be said before is said first, so a message is late and never lost.
-  const tell = (text) => { if (!sayFn(text)) (state.unsaid = state.unsaid || []).push(text); };
-  const waiting = state.unsaid || [];
-  delete state.unsaid;
-  for (const t of waiting) tell(t);
-  let out;
+  state.firstTick = state.firstTick || now;
+  writeState(state);
+  send();
+  let code = 0;
+  let out = null;
   try { out = await lookFn(); } catch (e) {
-    state.firstTick = state.firstTick || now;
     const since = state.lastLook || state.firstTick;
     log('could not look:', e.message);
+    code = 2;
     if (now - since >= BLIND && now - (state.blindSaid || 0) >= BLIND) {
-      tell(`COULD NOT LOOK for ${Math.floor((now - since) / HOUR)} hours, so a new Claude Code may be out that nobody has checked. Last reason: ${e.message}`);
       state.blindSaid = now;
+      tell(`COULD NOT LOOK for ${Math.floor((now - since) / HOUR)} hours, so a new Claude Code may be out that nobody has checked. Last reason: ${e.message}`);
     }
-    writeState(state);
-    return 2;
   }
-  state.lastLook = now;
-  delete state.blindSaid;
-  state.out = out;
-  let code = 0;
-  for (const v of toRun(out, state)) {
-    const rec = state.versions[v] = state.versions[v] || {};
-    const where = out.installer === v ? 'the installer already serves it' : 'the installer still serves ' + out.installer;
-    if (rec.tries >= TRIES && now - rec.tried < HOUR) { code = 2; continue; }
-    rec.tries = (rec.tries || 0) + 1;
-    rec.tried = now;
-    writeState(state);              // a run that dies half way has still been tried
-    let why = null;
-    let run = null;
-    try { run = await runFn(v); } catch (e) { why = e.message; }
-    if (run && run.result === 'read') {
-      keep(run, state);
-      Object.assign(rec, { result: 'read', at: now });
-      delete rec.said;
-      log(`${v}: all ${run.screens.length} screens read (${where})`);
-    } else if (run && run.result === 'unread') {
-      keep(run, state);
-      tell(messageFor(run, where));
-      Object.assign(rec, { result: 'unread', at: now, bad: run.screens.filter((r) => r.bad.length).map((r) => `${r.id}-${r.width}`) });
-      log(`${v}: NOT READ: ${rec.bad.join(', ')}`);
-      code = code || 1;
-    } else {
-      if (run) keep(run, state);
-      log(`${v}: ${run ? 'a screen never came' : 'could not run: ' + why} (try ${rec.tries})`);
-      if (rec.tries >= TRIES && now - (rec.said || 0) >= AGAIN) {
-        tell(run ? messageFor(run, where) : `COULD NOT RUN Claude Code ${v} (${where}) in ${rec.tries} tries, so nobody knows yet whether Kosmos reads its screens. This is not a pass. Reason: ${why}`);
-        rec.said = now;
-      }
+  if (out) {
+    state.lastLook = now;
+    delete state.blindSaid;
+    state.out = out;
+    for (const v of Object.values(out)) state.versions[v] = { ...state.versions[v], seen: now };
+  }
+  for (const v of out ? toRun(out, state, now) : []) {
+    const rec = state.versions[v];
+    const where = out.installer === v ? 'the installer already serves it' : 'the installer serves ' + out.installer;
+    // Said after the third try that came to nothing, whatever the reason, and again while it lasts.
+    const failed = (text) => {
+      log(`${v}: ${text.split('\n')[0]} (try ${rec.tries})`);
       code = 2;
-    }
+      if (rec.tries >= TRIES && now - (rec.said || 0) >= AGAIN) { rec.said = now; tell(text); }
+    };
+    const none = (why) => `COULD NOT RUN Claude Code ${v} (${where}) in ${rec.tries} tries, so nobody knows yet whether Kosmos reads its screens. This is not a pass. Reason: ${why}`;
+    if (rec.running) { delete rec.running; failed(none('the run was cut off before it ended')); }
+    if (rec.tries >= TRIES && now - rec.tried < HOUR) { code = 2; continue; }
+    Object.assign(rec, { tries: (rec.tries || 0) + 1, tried: now, running: true });
+    writeState(state);              // a run that dies half way is seen on the next turn
+    try {
+      const run = await runFn(v);
+      keep(run, state);
+      delete rec.running;
+      if (run.result === 'read') {
+        Object.assign(rec, { result: 'read', at: now });
+        log(`${v}: all ${run.screens.length} screens read (${where})`);
+      } else if (run.result === 'unread') {
+        Object.assign(rec, { result: 'unread', at: now, bad: run.screens.filter((r) => r.bad.length).map((r) => `${r.id}-${r.width}`) });
+        tell(messageFor(run, where));   // written down in the same write as the result
+        log(`${v}: NOT READ: ${rec.bad.join(', ')}`);
+        code = code || 1;
+      } else failed(messageFor(run, where));
+    } catch (e) { delete rec.running; delete rec.result; failed(none(e.message)); }
     writeState(state);
   }
+  if (!send()) code = 2;
   writeState(state);
   return code;
 }
@@ -365,7 +464,15 @@ function alive(now = Date.now()) {
   if (!s.lastTick) return 'the Claude Code screen watch has never run';
   if (now - s.lastTick > STALE) return `the Claude Code screen watch stopped: its last turn was ${Math.floor((now - s.lastTick) / HOUR)} hours ago`;
   if (s.lastTick - (s.lastLook || 0) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
+  const old = (s.unsaid || [])[0];
+  if (old && now - old.at > STALE) return `the Claude Code screen watch has had a message it could not send for ${Math.floor((now - old.at) / HOUR)} hours: ${old.text.split('\n')[0]}`;
   return null;
+}
+
+/** The other way to say it, for --check-alive only: the room, when the window cannot be reached. */
+function notice(text) {
+  if (process.env.NODE_TEST_CONTEXT) return;
+  try { execFileSync(path.join(os.homedir(), '.local', 'share', 'kosmos', 'bin', 'kosmos'), ['notice', '--from', 'claude-redraw', '--stdin', 'fleetbuilders'], { input: text + '\n', timeout: 60000, stdio: ['pipe', 'ignore', 'inherit'] }); } catch { /* printed by the caller, and it exits 1 */ }
 }
 
 /* ---------- the job ---------- */
@@ -405,24 +512,29 @@ function install() {
 async function main(argv) {
   if (argv[0] === '--plist') { process.stdout.write(plist()); return 0; }
   if (argv[0] === '--install') { console.log(install()); return 0; }
-  if (argv[0] === '--check-alive') { const p = alive(); if (p) { console.log(p); say(p); return 1; } return 0; }
-  if (argv[0] === '--run') {
+  if (argv[0] === '--check-alive') { const p = alive(); if (p) { console.log(p); if (!say(p)) notice(p); return 1; } return 0; }
+  if (argv.length && argv[0] !== '--run') { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --plist | --install]'); return 2; }
+  const free = lock();
+  if (!free) { console.log('another run is going on; this one did nothing'); return argv.length ? 2 : 0; }
+  const stop = () => { if (live) { try { clear(live); } catch { /* the next run sweeps it */ } } free(); process.exit(2); };
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, stop);
+  try {
+    if (!argv.length) return await tick();
     const i = argv.indexOf('--binary');
     const run = await runVersion(argv[1], { binary: i > 0 ? argv[i + 1] : null });
     const state = readState();
     keep(run, state);
-    for (const r of run.screens) console.log(`${r.came ? (r.bad.length ? 'NOT READ' : 'reads   ') : 'NO SCREEN'}  ${String(r.width).padStart(3)}  ${r.title}${r.pressed ? `; pressed ${r.pressed.key}: ${r.pressed.ok ? 'right' : 'WRONG'}` : ''}${r.why ? '; ' + r.why : ''}`);
+    for (const r of run.screens) console.log(`${r.came ? (r.bad.length ? 'NOT READ' : 'reads   ') : 'NO SCREEN'}  ${String(r.width).padStart(3)}  ${r.title}${r.pressed ? `; pressed ${r.pressed.key}: ${r.pressed.ok ? 'right' : 'WRONG'}` : ''}${r.came ? '' : '; ' + r.why}`);
     if (run.result !== 'read') console.log('\n' + messageFor(run, 'run by hand'));
-    state.versions[run.version] = { ...state.versions[run.version], result: run.result === 'incomplete' ? undefined : run.result, at: Date.now() };
+    // Only a pass is remembered: a bad result seen by hand was told to nobody, so the job still has to find and say it.
+    else state.versions[run.version] = { ...state.versions[run.version], result: 'read', at: Date.now() };
     writeState(state);
     return run.result === 'read' ? 0 : run.result === 'unread' ? 1 : 2;
-  }
-  if (argv.length) { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --plist | --install]'); return 2; }
-  return tick();
+  } finally { free(); }
 }
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
