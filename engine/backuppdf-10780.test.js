@@ -617,3 +617,64 @@ test('#10780 review 8: many codespace ranges cost no time per shown string, and 
   refused(scan(empty('Quarterly figures')), bp.WHY.fontText);
   refused(scan(empty('token ' + GH)), bp.WHY.fontText);
 });
+
+/* A page with two fonts: F1 Helvetica, F2 a composite font whose map turns every code into the letter Z. */
+const ZMAP = 'begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <FFFF> <005A> endbfrange endcmap';
+const twoFonts = (content, gsFont) => pdf([
+  '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${gsFont ? ' /ExtGState << /GS1 << /Font [5 0 R 12] >> >>' : ''} >> /Contents 4 0 R >>`,
+  { data: content, flate: true }, HELV,
+  '<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /ToUnicode 7 0 R >>', { data: ZMAP, flate: true }]);
+const hex1 = (t) => '<' + Buffer.from(t, 'latin1').toString('hex') + '>';
+
+test('#10780 review 9: the font is restored by Q and set by gs, as a viewer does (CONTROL: clean words are taken)', () => {
+  const qQ = (t) => `BT /F1 12 Tf ET q BT /F2 12 Tf ET Q BT 72 720 Td ${hex1(t)} Tj ET`;
+  const gs = (t) => `BT /F2 12 Tf /GS1 gs 72 720 Td ${hex1(t)} Tj ET`;
+  for (const [f, extg] of [[qQ, false], [gs, true]]) {
+    refused(scan(twoFonts(f('token ' + GH), extg)), bp.WHY.secret);
+    const ok = twoFonts(f('Quarterly figures'), extg);
+    taken(scan(ok), ok);
+  }
+  // an unmatched Q keeps the font
+  const unmatched = twoFonts(`BT /F1 12 Tf Q 72 720 Td ${hex1('token ' + GH)} Tj ET`);
+  refused(scan(unmatched), bp.WHY.secret);
+});
+
+test('#10780 review 9: a show or font operator with the wrong number of operands is refused as damaged (CONTROL: the right count is taken)', () => {
+  for (const c of [`BT /F1 12 Tf 72 720 Td (cover) ${hex1('Quarterly')} Tj ET`, `BT /F1 12 Tf [(cover)] [${hex1('Quarterly')}] TJ ET`,
+    `BT /F2 /F1 12 Tf 72 720 Td ${hex1('Quarterly')} Tj ET`, `BT /F1 12 Tf 72 720 Td 1 2 3 (cover) " ET`, `BT /F1 Tf 72 720 Td (cover) Tj ET`]) {
+    refused(scan(twoFonts(c)), bp.WHY.damaged);
+  }
+  const ok = twoFonts(`BT /F1 12 Tf 72 720 Td (cover) Tj [(cover)] TJ (more) ' 1 2 (end) " ET`);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 9: an inline image whose data holds an EI token is refused (CONTROL: one ended by a spaced EI is taken)', () => {
+  const ei = (sep) => twoFonts(`q BI /W 4 /H 1 /CS /G /BPC 8 ID abcd${sep}EI Q BT /F1 12 Tf 72 720 Td (cover) Tj ET q BI /W 1 /H 1 /CS /G /BPC 8 ID x EI Q`);
+  refused(scan(ei('')), bp.WHY.damaged);
+  refused(scan(ei('EI/')), bp.WHY.damaged);
+  const ok = ei(' ');
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 9: strings handed to other operators (alt text, ActualText) are read decoded (CONTROL: clean alt text is taken)', () => {
+  const alt = (t) => twoFonts(`/Figure << /Alt ${hex1(t)} /ActualText <FEFF${Buffer.from(t, 'utf16le').swap16().toString('hex')}> >> BDC EMC BT /F1 12 Tf 72 720 Td (cover) Tj ET`);
+  refused(scan(alt('token ' + GH)), bp.WHY.secret);
+  const ok = alt('A chart of quarterly figures');
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 9: an embedded Type 1 font with no /Encoding is read only through a ToUnicode map (CONTROL: the standard font, and the same font with a map, are taken)', () => {
+  const t1 = (desc, extra = []) => pdf([
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    { data: 'BT /F1 12 Tf 72 720 Td (Quarterly figures) Tj ET', flate: true },
+    `<< /Type /Font /Subtype /Type1 /BaseFont /CMTT10 /FirstChar 32 /LastChar 126 ${desc} >>`, ...extra]);
+  const embedded = t1('/FontDescriptor 6 0 R', ['<< /Type /FontDescriptor /FontName /CMTT10 /Flags 32 /FontFile 7 0 R >>', { data: 'not a real font program', flate: true }]);
+  refused(scan(embedded), bp.WHY.fontText);
+  const standard = t1('');                                         // Helvetica-like: no program, the standard encoding
+  taken(scan(standard), standard);
+  const mapped = t1('/FontDescriptor 6 0 R /ToUnicode 8 0 R', ['<< /Type /FontDescriptor /FontName /CMTT10 /Flags 32 /FontFile 7 0 R >>', { data: 'not a real font program', flate: true },
+    { data: 'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <20> <7E> <0020> endbfrange endcmap', flate: true }]);
+  taken(scan(mapped), mapped);
+});
