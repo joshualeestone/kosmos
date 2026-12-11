@@ -18,5 +18,7 @@ App Review signs in with). Weakest premise: that nobody edits the notes in App S
 before the next submission; the intro asks for any such edit to be copied back here.
 
 ## Check
+The API read was saved to a scratch file and not kept; re-read it with
+/Users/agent1/work/workers/angel/asc-reviewnotes.js (GET only, writes notes-<version>-<build>.txt).
 awk from the first paste line to EOF, cmp against the API read plus a newline: equal. Control:
 one appended line makes cmp fail. ios/store/check-listing.sh: PASS.

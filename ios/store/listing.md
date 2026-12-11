@@ -155,7 +155,8 @@ from kosmos #4090. The demo email and password go in the sign-in user name and
 password fields, and the review contact in its own fields. Those fields sit beside
 the Notes field in App Store Connect, which is what "the demo account below" and
 "the review contact above" in the notes point at. They are never written into this
-file. Keep the notes the last thing in this file.
+file. The notes also say "the demo email and password above" for the same account;
+make the two agree in the next submission's notes. Keep the notes the last thing in this file.
 
 Kosmos is a free companion to Kosmos+, a paid web service. Nothing is sold in the app and it links to no purchase (Guideline 3.1.3(f)).
 
