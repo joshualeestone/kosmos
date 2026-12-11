@@ -53,6 +53,7 @@
  *               Deleted when the window is put back or no longer exists.
  *     failedUntil id -> time. A tmux step failed: left alone until then, logged once. Not for a viewed window's
  *               restore, tried every tick.
+ *   widenAt: when widenOnce last looked.
  *   listed, oursSeen: whether tmux was listed yet, and whether that listing held a mark of ours (the idle gate).
  *   by report file: reports, the cache permissionWaits keeps (file stamp -> reading).
  *
@@ -61,6 +62,10 @@
  * left-out choice has no known height, so the first growth is an estimate (status.claudeAskCut) and the next tick grows
  * again if it fell short. A form Kosmos has no buttons for (several questions, checkboxes) is not grown,
  * except once when its header is out of sight and it looks like one question; then it is put back.
+ *
+ * NARROW WINDOWS TOO (kosmos#10786, widenOnce, at the end of this file). A terminal narrower than 80 columns that looks at
+ * an agent narrows its window, and tmux leaves it so when that terminal closes (measured on tmux 3.6a). Nothing to do with
+ * a prompt being up, so it has its own look, once a minute.
  *
  * NOT DONE: a box taller than MAX_ROWS stays cut and slice (c)'s No stays. A window with more than one pane is left alone.
  * The lock-screen notice is unchanged: it offers buttons only for a one-line command (server.js phonePermissionNow).
@@ -338,7 +343,7 @@ function keyOf(name) {
 
 function newMemory() {
   return { settled: new Map(), unsure: new Map(), watching: new Map(), grown: new Map(), failedUntil: new Map(), reports: new Map(),
-    listed: false, oursSeen: false };
+    listed: false, oursSeen: false, widenAt: null };
 }
 
 /* One tick. `roster()` returns the board's roster (called at most once, and only on a tick that could act); `tmux`,
@@ -421,5 +426,57 @@ function sweepOnce({ roster, tmux = chat.tmuxCall, screenOf, busy = chat.paneKey
   return done;
 }
 
-module.exports = { GROWN_OPT, MAX_ROWS, FIT_MARGIN, DEFAULT_SIZE, RETRY_AFTER_MS, UNSURE_READS, UNSURE_MS, UNREADABLE_TICKS, MISSES, STUCK,
+/* ---------- kosmos#10786: a window left narrow ---------- */
+const WIDEN_EVERY_MS = 60 * 1000;
+const WIDTH_FIELDS = [...FIELDS, '#{window-size}'];
+const WIDTH_ARGS = ['list-windows', '-a', '-F', WIDTH_FIELDS.join('\t')];
+
+/* One look, at most every WIDEN_EVERY_MS (memory.widenAt): a Claude agent's window that nobody views and that is narrower
+   than agents start at goes back to that width, its height kept or brought up to the start height. Left alone: a window
+   with a mark (section 1 above puts it back first), with more than one pane, or whose size somebody set by hand (its
+   `window-size` is manual), and one a press is under way on. "Start at" is tmux's own default-size, which a person may
+   have set smaller, and never more than DEFAULT_SIZE. The roster is read only when there is such a window.
+   Both steps go in one tmux call: a board stopped between them would leave the size fixed under the next terminal. */
+function widenOnce({ roster, tmux = chat.tmuxCall, busy = chat.paneKeysBusy, memory = newMemory(), now = Date.now(), off = false, log } = {}) {
+  if (off || (memory.widenAt != null && now - memory.widenAt < WIDEN_EVERY_MS && now >= memory.widenAt)) return [];
+  memory.widenAt = now;
+  const listed = tmux(WIDTH_ARGS);
+  if (!listed || !listed.ran || listed.status !== 0) return [];
+  const byHand = new Set();
+  const lines = [];
+  for (const line of String(listed.out == null ? '' : listed.out).split('\n')) {
+    const cut = line.lastIndexOf('\t');
+    if (cut < 0) continue;
+    if (line.slice(cut + 1) === 'manual') byHand.add(line.split('\t')[0]);
+    lines.push(line.slice(0, cut));
+  }
+  const rows = parseWindows(lines.join('\n'));
+  const viewed = new Set(rows.filter((r) => r.attached > 0).map((r) => r.id));
+  const narrow = (w) => w.size && w.size.w < DEFAULT_SIZE.w && w.panes === 1 && !w.markRaw && !viewed.has(w.id) && !byHand.has(w.id);
+  if (!rows.some(narrow)) return [];
+  const asked = tmux(['show-options', '-gv', 'default-size']);
+  const start = (asked && asked.ran && asked.status === 0 && sizeOf(asked.out)) || DEFAULT_SIZE;
+  const want = { w: Math.min(start.w, DEFAULT_SIZE.w), h: Math.min(start.h, DEFAULT_SIZE.h) };
+  if (!rows.some((w) => narrow(w) && w.size.w < want.w)) return [];
+  const cards = typeof roster === 'function' ? roster() : roster;
+  if (!Array.isArray(cards)) return [];
+  const cardAt = new Map();
+  for (const c of cards) { const at = windowOf(c); if (at) cardAt.set(`${at.session}\u0000${at.window}`, c); }
+  const done = [];
+  for (const w of oneRowPerWindow(rows, cards)) {
+    const card = cardAt.get(`${w.session}\u0000${w.window}`);
+    if (!narrow(w) || w.size.w >= want.w || !growable(card)) continue;
+    let pressing = true;
+    try { pressing = Boolean(busy && busy(card)); } catch { /* not known: leave it for the next look */ }
+    if (pressing) continue;
+    const size = { w: want.w, h: Math.max(w.size.h, want.h) };
+    const r = tmux(['resize-window', '-t', w.id, '-x', String(size.w), '-y', String(size.h), ';', 'set-option', '-w', '-t', w.id, '-u', 'window-size']);
+    const took = Boolean(r && r.ran && r.status === 0);
+    if (typeof log === 'function') log(`[permgrow] widen ${w.session}:${w.window} from ${w.size.w}x${w.size.h} to ${size.w}x${size.h} ${took ? 'done' : 'failed'}\n`);
+    done.push({ act: 'widen', id: w.id, session: w.session, window: w.window, size, took });
+  }
+  return done;
+}
+
+module.exports = { WIDEN_EVERY_MS, widenOnce, GROWN_OPT, MAX_ROWS, FIT_MARGIN, DEFAULT_SIZE, RETRY_AFTER_MS, UNSURE_READS, UNSURE_MS, UNREADABLE_TICKS, MISSES, STUCK,
   LIST_ARGS, parseWindows, oneRowPerWindow, markOf, windowOf, hiddenRows, plan, run, permissionWaits, newMemory, sweepOnce };
