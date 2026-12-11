@@ -27482,9 +27482,11 @@ const server = http.createServer(async (req, res) => {
     let quietRaw = null;
     let every = false;   // kosmos#9477: with all=1, an agent's list is every project, the ones it is not on marked
     let mine = false;   // kosmos#7992: with all=1, only the tasks the calling agent holds, across the projects it is on
+    let delivered = false;   // kosmos#10880: with state=built, also the files closed tasks delivered (`kosmos task files`)
     try {
       const q = new URL(req.url, ROUTING_BASE).searchParams;
       mine = q.get('mine') === '1';
+      delivered = q.get('delivered') === '1';
       every = q.get('every') === '1';
       listOrder = q.get('order') === 'state';
       listOnly = q.get('state') || null;
@@ -27670,8 +27672,12 @@ const server = http.createServer(async (req, res) => {
       } : (t) => t;
       /* kosmos#10425: on the caller's own open list, how many of its tasks are built and waiting, so an empty list can say
          so ("no open tasks" while built work waits read as nothing to do). From the same scoped rows: no extra read. */
+      /* kosmos#10880: a closed task's delivered files (deliveredFiles, kept at close and by a file mark after it), for
+         `kosmos task files`: the latest mark of each file, per closed task in scope. In their own key, so a CLI from
+         before it reads the built rows as it always did. The paths stay: task files opens them, as it does builtFiles'. */
+      const deliveredRows = delivered && listOnly === 'built' ? { delivered: tasks.deliveredRows(scoped) } : {};
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...deliveredRows, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives

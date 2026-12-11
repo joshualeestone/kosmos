@@ -2354,7 +2354,7 @@ async function taskFiles(ctx, args) {
   let tasklist;
   try { tasklist = ctx.engine('tasklist'); } catch { tasklist = null; }   // kosmos#8227: as task built --file loads it
   if (!tasklist || typeof tasklist.filesLines !== 'function') { ctx.err('This install of Kosmos cannot check delivered files yet; update Kosmos.'); return 1; }
-  const r = await ctx.call('GET', '/api/tasks?' + (every ? 'all=1' : 'project=' + projectSlug(project)) + '&state=built');
+  const r = await ctx.call('GET', '/api/tasks?' + (every ? 'all=1' : 'project=' + projectSlug(project)) + '&state=built&delivered=1');   // kosmos#10880: closed tasks' kept files too
   if (!r.reached) return ctx.unreachable('list the built tasks');
   if (ctx.refusedBy(r)) {
     if (every && /^say which project/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --all, so it did not list what was asked. Update Kosmos.'); return 1; }

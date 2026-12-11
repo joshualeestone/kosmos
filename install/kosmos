@@ -8773,7 +8773,8 @@ cmd_task() {
     _fnode="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to check those files." >&2; exit 1; }
     _fmod="$(kosmos_engine_module tasklist).js"
     grep -q 'filesLines' "$_fmod" 2>/dev/null || { say "This install of Kosmos cannot check delivered files yet; update Kosmos." >&2; exit 1; }
-    if [ -n "$_fproj" ]; then _fq="project=$_fproj&state=built"; else _fq="all=1&state=built"; fi
+    if [ -n "$_fproj" ]; then _fq="project=$_fproj&state=built&delivered=1"; else _fq="all=1&state=built&delivered=1"; fi
+    # kosmos#10880: delivered=1 asks for closed tasks' kept files too, which filesLines checks beside the built ones.
     case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _ftok="$KOSMOS_AGENT_TOKEN" ;; esac   # as list: the agent's own token too
     _fbody=$(kosmos_curl "$_bt" "$_ftok" -sS -m 30 "$URL/api/tasks?$_fq" 2>/dev/null) || _frc=$?
     [ "$_frc" -eq 0 ] || { say_unreached "list the built tasks" "$_frc"; exit 1; }
