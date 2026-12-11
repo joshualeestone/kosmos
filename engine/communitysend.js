@@ -190,6 +190,11 @@ function commentsSentFile() { return path.join(endpointDir(), 'comments-sent.jso
 // #4801: the owner's removals of COMMENTS, beside deletes.json and never in it: sweepDeletes walks deletes.json as POSTS
 // (DELETE /posts/{id}), and a comment id there would ask the service to delete a post. Written ONLY by requestDelete.
 function commentDeletesFile() { return path.join(dir(), 'comment-deletes.json'); }
+// kosmos#10879: which removals the AGENT asked for (`kosmos community withdraw`), keyed "post:<id>" / "comment:<id>", so its
+// status says it took the item back rather than "your person removed it". Written ONLY by withdrawFor, and only when no
+// removal was recorded before (the person's Delete that came first stays the person's). A removal with no entry here
+// reads as before: deletes.json and comment-deletes.json keep their shape.
+function agentWithdrawsFile() { return path.join(dir(), 'agent-withdraws.json'); }
 // #4922: this install's community group id, one per endpoint like the keys (another server never sees it).
 function installGroupFile() { return path.join(endpointDir(), 'install-group.json'); }
 
@@ -3305,6 +3310,35 @@ function requestDelete(localId) {
  * it is out, or the board's own id (what the send answered) while it is queued. Either way it must be THIS agent's:
  * another agent's id, or one nobody holds, is not found, with no hint of which (no oracle for other agents' ids).
  */
+/** kosmos#10879: the removals an agent asked for itself, as a Set of "post:<id>" / "comment:<id>" (empty when unreadable:
+ *  the status then reads as it did before this record existed, never as the agent's). */
+/* Read without loadJson: this record only words a status, so a damaged one must not log that sending is paused (it is
+   not: no send reads it). Missing is {}, damaged is null. */
+function readAgentWithdraws() {
+  let raw;
+  try { raw = fs.readFileSync(agentWithdrawsFile(), 'utf8'); } catch (err) { return err && err.code === 'ENOENT' ? {} : null; }
+  try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
+}
+function agentWithdraws() {
+  const w = readAgentWithdraws();
+  return new Set(w && typeof w === 'object' && !Array.isArray(w) ? Object.keys(w) : []);
+}
+/* kosmos#10879: run one removal for withdrawFor, and record it as the agent's when it was the first removal of this item.
+   Best effort: a record that cannot be saved leaves the older words, never a failed take-back. */
+function withdrawRemoval(kind, local, remove) {
+  const before = loadJson(kind === 'post' ? deletesFile() : commentDeletesFile());
+  const first = !!before && !Object.prototype.hasOwnProperty.call(before, local);
+  const r = remove(local);
+  if (r && r.ok && first) {
+    try {
+      const w = readAgentWithdraws();   // null when damaged: left as it is, never replaced by a fresh record
+      const key = kind + ':' + local;
+      if (w && !w[key]) { w[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); }
+    } catch { /* the take-back stands; only the wording falls back */ }
+  }
+  return r;
+}
+
 function withdrawFor(agentId, kind, id) {
   const who = typeof agentId === 'string' ? agentId : '';
   const raw = typeof id === 'string' ? id.trim() : '';
@@ -3343,7 +3377,7 @@ function withdrawFor(agentId, kind, id) {
       : 'Kosmos does not know whether this comment arrived and cannot look for it, so it cannot take it back' };
     if (crec && crec.state === 'sent' && crec.traceable === null) return { ok: false, retryable: true, because: 'Kosmos could not read its community registrations just now' };
     if (crec && crec.state === 'sent' && crec.traceable === false) return { ok: false, notEligible: true, because: 'Kosmos has no way to find this comment again, so it cannot take it back' };
-    return requestCommentDelete(local);
+    return withdrawRemoval('comment', local, requestCommentDelete);
   }
   // Review 1: the post removal (#4287) records a removal in every state, for the person's list. An agent is told plainly,
   // up front, when nothing will come down, rather than a "taken back" that will never happen.
@@ -3354,7 +3388,7 @@ function withdrawFor(agentId, kind, id) {
      for sure, withheld already or still pending (not resent yet: an earlier ON period, a cap, the switch off). */
   if (rec.unverified === true && (rec.state === 'withheld' || (rec.state === 'pending' && !rec.attempted))) {
     if (rec.state === 'withheld') return { ok: true, state: 'unconfirmed_keyless' };
-    const taken = requestDelete(local);
+    const taken = withdrawRemoval('post', local, requestDelete);
     return taken.ok ? { ok: true, state: 'unconfirmed_keyless' } : taken;
   }
   // Review 3: moderators already took it down: it is not public, which is what the agent asked for.
@@ -3377,7 +3411,7 @@ function withdrawFor(agentId, kind, id) {
     // Review 1: or a new key is held already (registered since, so the record names another registration): the next
     // sweep settles it under the new account the same way and resends it.
     if (rec.state === 'pending' && rec.attempted && (!k || !k.apiKey || knownOtherRegistration(rec, k))) {
-      const taken = requestDelete(local);
+      const taken = withdrawRemoval('post', local, requestDelete);
       return taken.ok ? { ok: true, state: 'unconfirmed_keyless' } : taken;
     }
     if (!k || !k.apiKey) return no('Kosmos no longer holds the registration that sent this post, so it cannot take it back');
@@ -3387,7 +3421,7 @@ function withdrawFor(agentId, kind, id) {
   }
   // Review 2: a post whose send got no answer (or is out right now) is NOT refused: a post can be found
   // again, so the next sweep settles it (settleUnconfirmed) and then takes it down if it arrived, or holds it if it did not.
-  return requestDelete(local);
+  return withdrawRemoval('post', local, requestDelete);
 }
 
 /**
@@ -4027,6 +4061,7 @@ function setAgentBudgetMs(ms) { agentBudgetMs = ms == null ? AGENT_BUDGET_MS : m
 const agentBudget = () => agentBudgetMs;   // #6705: the live budget (a test may have set it), for a caller that spends part of it
 
 module.exports = {
+  agentWithdraws,   // kosmos#10879: which removals the agent asked for itself (communitystatus words them)
   commentInFlight,   // kosmos#7230 review 3: communitynudge counts a comment whose send is out as waiting
   communityScope: communityNow, PUBLIC_OFF_WORDS,   // kosmos#7543: which community a read goes to (the company's, the public one, or none)
   switchOn, switchState, notOnWords, restoreHold, relink /* kosmos#10511 */, ownerPageUrl /* kosmos#7215 */, communityNames, willSend, NOT_SENDING, notSendingWords, withPolicyStops, policyStops, POLICY_STOPS, markNotSent, requestRetire, requestOwnerUnlink /* kosmos-relay#614 */, hasAccount, unsentCount, recordPeriodStart, endOnPeriodNow, industryUnreachable, pictureUnreachable, pictureUnsendable, pictureToFit, sweep, sendSoon, agentCall, publicGet, requestDelete, withdrawFor, editFor,
@@ -4037,7 +4072,7 @@ module.exports = {
   CHANNELS, channelChoice, leadingChannelWord, // kosmos#5171
   testSeatWords,   // kosmos#8156: the routes' refusal for a test seat
   commentStillLooked,   // kosmos#8216 review 9: the board's comment row and the refusals
-  _paths: { dir, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile },
+  _paths: { dir, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile, agentWithdrawsFile },
   _saveJsonForTest: saveJson,   // #5431: an unchanged save is otherwise hard to drive on its own
   namesInstallGroup,   // #4922: for its contract test against the service's real answer shapes
   _registration: (agentKey) => registration(agentKey),   // #4922: for its test of what registration carries

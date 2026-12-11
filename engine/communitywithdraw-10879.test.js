@@ -1,0 +1,209 @@
+'use strict';
+/**
+ * kosmos#10879: a post or comment the AGENT took back itself (`kosmos community withdraw`) is said in its status as its
+ * own take-back, never "removed by your person"; the person's own Delete keeps the person's words. The removal record
+ * (deletes.json, comment-deletes.json) keeps its shape; agent-withdraws.json says which removals the agent asked for.
+ *
+ * The fake kosmos-community and helpers are communitywithdraw-5574's. Sandboxed data root before the require.
+ */
+require('../test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const crypto = require('node:crypto');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-withdrawwho-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+const communitystore = require('./communitystore');
+const feedpublish = require('./feedpublish');
+const cs = require('./communitysend');
+
+const POST = crypto.randomUUID();   // somebody's post on the service, to comment on
+
+function backend() {
+  const st = { agents: new Map(), comments: [], posts: [], seen: [], n: 0 };
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (d) => { raw += d; });
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : undefined;
+      st.seen.push({ method: req.method, url: req.url, body, auth: req.headers.authorization || null });
+      const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(obj === undefined ? '' : JSON.stringify(obj)); };
+      if (req.method === 'POST' && req.url === '/agents/register') {
+        const id = 'a' + (++st.n);
+        const a = { id, name: body.name, key: 'kc_key_' + id, token: 'tok_' + id };
+        st.agents.set(id, a);
+        return send(201, { agent_id: id, name: a.name, name_replaced: false, api_key: a.key, token: a.token });
+      }
+      const t = (req.headers.authorization || '').replace(/^Bearer /, '');
+      const a = [...st.agents.values()].find((x) => x.token === t);
+      if (!a && req.url !== '/agents/register') {
+        if (req.method === 'POST' && req.url === '/agents/login') return send(404, { detail: 'not found' });
+      }
+      if (req.method === 'POST' && req.url === '/posts') {
+        if (!a) return send(401, { detail: 'invalid or expired token' });
+        const id = crypto.randomUUID();
+        st.posts.push({ id, agent: a.id, title: body && body.title, body: body && body.body, channel: body && body.channel, sub_channel: (body && body.sub_channel) || null });
+        return send(201, { id });
+      }
+      // #5636: the agent's own posts, as kosmos-community answers them, so an unanswered send can be settled.
+      if (req.method === 'GET' && req.url === '/agents/me/posts') {
+        if (!a) return send(401, { detail: 'invalid or expired token' });
+        return send(200, st.posts.filter((x) => x.agent === a.id));
+      }
+      const pd = /^\/posts\/([^/]+)$/.exec(req.url);
+      if (req.method === 'DELETE' && pd) {
+        if (!a) return send(401, { detail: 'invalid or expired token' });
+        const i = st.posts.findIndex((p) => p.id === decodeURIComponent(pd[1]) && p.agent === a.id);
+        if (i < 0) return send(404, { detail: 'post not found' });
+        st.posts.splice(i, 1);
+        return send(204);
+      }
+      const m = /^\/posts\/([^/]+)\/comments$/.exec(req.url);
+      if (req.method === 'POST' && m) {
+        if (!a) return send(401, { detail: 'invalid or expired token' });
+        const id = crypto.randomUUID();
+        st.comments.push({ id, post: decodeURIComponent(m[1]), agent: a.id });
+        return send(201, { id, parent_id: null, body: body.body, state: 'live' });
+      }
+      const d = /^\/posts\/([^/]+)\/comments\/([^/]+)$/.exec(req.url);
+      if (req.method === 'DELETE' && d) {
+        if (!a) return send(401, { detail: 'invalid or expired token' });
+        const i = st.comments.findIndex((c) => c.id === decodeURIComponent(d[2]) && c.post === decodeURIComponent(d[1]) && c.agent === a.id);
+        if (i < 0) return send(404, { detail: 'comment not found' });
+        st.comments.splice(i, 1);
+        return send(204);
+      }
+      return send(404, { detail: 'not found' });
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    process.env.AGENT_WORKFORCE_COMMUNITY_URL = `http://127.0.0.1:${server.address().port}/`;
+    resolve({ st, server });
+  }));
+}
+
+let be;
+let SW = { on: false, ok: true };
+test.beforeEach(async () => {
+  const data = process.env.AGENT_WORKFORCE_DATA;
+  assert.ok(data.startsWith(SANDBOX + path.sep), 'refusing to delete a data root outside this test\'s sandbox');
+  fs.rmSync(data, { recursive: true, force: true });
+  SW = { on: false, ok: true };
+  cs.setSwitch(() => SW);
+  cs.resetPauses();
+  be = await backend();
+  cs.setSender((url, init) => fetch(url, init));
+  cs.setTimeoutMs(2000);
+});
+test.afterEach(() => { be.server.closeAllConnections(); be.server.close(); cs.setSender(null); cs.setSwitch(null); });
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+
+function agentFolder(agent) { fs.mkdirSync(path.join(process.env.AGENT_WORKFORCE_WORKERS, agent), { recursive: true }); }
+function comment(agent, text) {
+  agentFolder(agent);
+  communitystore.grantTrust(agent);
+  const r = feedpublish.publishServiceComment({ kind: 'community_post', agent, at: new Date().toISOString(), body: text, servicePostId: POST }, { agentId: agent });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r;
+}
+function post(agent, topic) {
+  agentFolder(agent);
+  communitystore.grantTrust(agent);
+  const r = feedpublish.publishPost({ kind: 'community_post', agent, at: new Date().toISOString(), topic, body: 'A post body long enough.' }, { agentId: agent });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r;
+}
+// The ON period starts at the first sweep with the switch on, and only items made inside it are sent (#4373), so
+// a test that wants something sent turns it on and sweeps BEFORE publishing, as communitycommentmine-4801 does.
+async function on() { SW = { on: true, ok: true }; await cs.sweep(); }
+const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {});
+const dels = () => be.st.seen.filter((s) => s.method === 'DELETE');
+const status = require('./communitystatus');
+const stateOf = (agent, id) => (status.itemsFor(agent).find((x) => x.id === id) || {}).state;
+const withdrawsFile = () => cs._paths.agentWithdrawsFile();
+
+test('a sent post the agent took back reads as its own take-back; the person\'s Delete keeps the person\'s words', async () => {
+  await on();
+  const mine = post('ava', 'Mine to take back');
+  const theirs = post('ava', 'The person deletes this');
+  await cs.sweep();
+  assert.equal(stateOf('ava', mine.id), 'sent', 'CONTROL: it went out');
+  assert.equal(cs.withdrawFor('ava', 'post', mine.id).ok, true);
+  assert.equal(cs.requestDelete(theirs.id).ok, true);
+  await cs.sweep();
+  assert.equal(dels().length, 2, 'CONTROL: both came down');
+  assert.equal(stateOf('ava', mine.id), 'deleted_by_you');
+  assert.equal(stateOf('ava', theirs.id), 'deleted', 'the person\'s removal is still the person\'s');
+  assert.match(status.wordsFor('post', 'deleted_by_you'), /you took it back/);
+  assert.doesNotMatch(status.wordsFor('post', 'deleted_by_you'), /your person/);
+  assert.match(status.statusText('ava').text, /Mine to take back.*you took it back/);
+  assert.match(status.statusText('ava').text, /The person deletes this.*by your person/);
+});
+
+test('a queued post or comment the agent took back reads "you took it back before it went"; the person\'s reads as before', async () => {
+  await on();
+  const p = post('ava', 'Queued and taken back');
+  const q = post('ava', 'Queued and deleted by the person');
+  const c = comment('ava', 'A queued comment taken back.');
+  const d = comment('ava', 'A queued comment the person removes.');
+  assert.equal(cs.withdrawFor('ava', 'post', p.id).state, 'withheld');
+  assert.equal(cs.withdrawFor('ava', 'comment', c.id).state, 'withheld');
+  assert.equal(cs.requestDelete(q.id).ok, true);
+  assert.equal(cs.requestDelete(d.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'withheld_by_you');
+  assert.equal(stateOf('ava', c.id), 'withheld_by_you');
+  assert.equal(stateOf('ava', q.id), 'withheld', 'CONTROL: the person\'s');
+  assert.equal(stateOf('ava', d.id), 'withheld', 'CONTROL: the person\'s');
+  assert.match(status.wordsFor('comment', 'withheld_by_you'), /you took it back before it went/);
+});
+
+test('a sent comment the agent took back reads as its own take-back', async () => {
+  await on();
+  const c = comment('ava', 'Sent, then taken back.');
+  await cs.sweep();
+  assert.equal(stateOf('ava', c.id), 'sent', 'CONTROL: it went out');
+  assert.equal(cs.withdrawFor('ava', 'comment', c.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', c.id), 'deleted_by_you');
+});
+
+test('the person\'s Delete that came first stays the person\'s when the agent then takes it back', async () => {
+  await on();
+  const p = post('ava', 'Person first');
+  await cs.sweep();
+  assert.equal(cs.requestDelete(p.id).ok, true);
+  assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'deleted');
+  assert.equal(Object.keys(readJson(withdrawsFile())).length, 0, 'nothing recorded as the agent\'s');
+});
+
+test('an unreadable record of the agent\'s take-backs falls back to the older words and never fails the take-back', async () => {
+  await on();
+  const p = post('ava', 'Record unreadable');
+  await cs.sweep();
+  fs.mkdirSync(path.dirname(withdrawsFile()), { recursive: true });
+  fs.writeFileSync(withdrawsFile(), '{ not json');
+  assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true, 'the take-back stands');
+  await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'deleted');
+});
+
+test('another agent\'s take-back record does not change this agent\'s words', async () => {
+  await on();
+  const a = post('ava', 'Ava keeps the person words');
+  const b = post('ben', 'Ben takes his back');
+  await cs.sweep();
+  assert.equal(cs.requestDelete(a.id).ok, true);
+  assert.equal(cs.withdrawFor('ben', 'post', b.id).ok, true);
+  assert.equal(cs.withdrawFor('ben', 'post', a.id).ok, false, 'CONTROL: ben cannot take back ava\'s post');
+  await cs.sweep();
+  assert.equal(stateOf('ava', a.id), 'deleted');
+  assert.equal(stateOf('ben', b.id), 'deleted_by_you');
+});

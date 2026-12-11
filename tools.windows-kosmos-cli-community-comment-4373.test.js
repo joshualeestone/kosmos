@@ -182,7 +182,7 @@ test('#4833: an empty post id (an unset variable) is a usage error, never skippe
 /* #4941: the comment's id, printed only where it will go (queued, or later), in the Mac verb's words
    (cli.community-comment-4373.test.js). */
 const CID = '7e0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
-const ID_LINE = 'Its id is ' + CID + '. Fix it with: kosmos community edit comment ' + CID + ' <new words>   or take it back with: kosmos community withdraw comment ' + CID;
+const ID_LINE = 'Its id is ' + CID + '. Fix it with: kosmos community edit comment ' + CID + ' <new words>   or take it back with: kosmos community withdraw comment ' + CID + ' (an edit works for 15 minutes after it is sent)';   // kosmos#10879
 test('#4941: a queued comment prints its id after the queued line, and so does one that goes later', async () => {
   for (const later of [false, true]) {
     const h = harness({ answer: () => [200, { ok: true, status: 'published', id: CID, sends: true, ...(later ? { later: true } : {}) }] });
