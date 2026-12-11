@@ -31,15 +31,7 @@ test('kosmos#10681: the page links the app-store badge to the App Store listing,
   assert.equal(wnBadge({ icon: 'phone', title: 't', line: 'l', badge: 'play-store' }), '');
 });
 
-test('kosmos#10681: both badge files are served, and nothing else under that pattern', () => {
-  for (const f of ['app-store-black.svg', 'app-store-white.svg']) {
-    const svg = fs.readFileSync(nodePath.join(__dirname, 'web', 'icons', f), 'utf8');
-    assert.match(svg, /<svg[\s>]/, f + ' is not an SVG');
-  }
-  const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
-  assert.match(SERVER, /pathname\.match\(\/\^\\\/icons\\\/\(app-store-\(\?:black\|white\)\\\.svg\)\$\/\)/);
-});
-
+// The route itself is asked in server.test.js ('the tab icons are served as images'): 200, image/svg+xml, 404 otherwise.
 test('kosmos#10681: a highlight may name only a badge the page draws (fail closed), with a control', () => {
   const h = { icon: 'phone', title: 'Now available on iPhone', line: 'Kosmos is in the App Store.' };
   assert.deepEqual(whatsnew.problems({ version: '0.8.57', highlights: [{ ...h, badge: 'app-store' }] }, '0.8.57'), []);
@@ -47,6 +39,21 @@ test('kosmos#10681: a highlight may name only a badge the page draws (fail close
   const bad = whatsnew.problems({ version: '0.8.57', highlights: [{ ...h, badge: 'play-store' }] }, '0.8.57');
   assert.equal(bad.length, 1, bad.join('; '));
   assert.match(bad[0], /badge "play-store" is not one the page draws \(app-store\)/);
+});
+
+test('kosmos#10681 review 1: the board serves the badge (readFull, what /api/whats-new sends), and adds none', () => {
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'wnbadge-'));
+  const f = nodePath.join(dir, 'whats-new.json');
+  fs.writeFileSync(f, JSON.stringify({ version: '0.8.57', highlights: [
+    { icon: 'phone', title: 'Now available on iPhone', line: 'In the App Store.', badge: 'app-store' },
+    { icon: 'tasks', title: 'Another', line: 'Something else.' }] }));
+  for (const plat of ['darwin', 'win32']) {
+    const got = whatsnew.readFull('0.8.57', f, plat);
+    assert.ok(got, plat);
+    assert.equal(got.highlights[0].badge, 'app-store', plat + ': the badge was dropped before the page');
+    assert.ok(!('badge' in got.highlights[1]), plat + ': CONTROL, an item without one gains no key');
+  }
 });
 
 test('kosmos#10681: the pool carries a badge into the built window, and an item without one stays as it was', () => {

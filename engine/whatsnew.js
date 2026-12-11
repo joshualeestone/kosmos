@@ -153,7 +153,11 @@ function readFull(version, file, nodePlatform = require('./platform').describe()
   const here = platformOf(nodePlatform);
   const shown = obj.highlights.filter((x) => x.platforms === undefined || x.platforms.includes(here));
   if (!shown.length) return null;
-  return { key: obj.version, highlights: shown.map((x) => ({ icon: x.icon, title: x.title.trim(), line: x.line.trim() })) };
+  return { key: obj.version, highlights: shown.map((x) => {
+    const h = { icon: x.icon, title: x.title.trim(), line: x.line.trim() };
+    if (x.badge !== undefined) h.badge = x.badge;   // kosmos#10681: problems() above allowed only a badge the page draws
+    return h;
+  }) };
 }
 
 /**

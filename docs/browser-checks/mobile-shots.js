@@ -1526,15 +1526,17 @@ const SCREENS = [
   /* #6320: the restart notice naming agents whose login job could not be checked, alone and beside one that can be
      fixed (#6714: compact notices in the floating stack). /api/register is stubbed on this screen's own page with
      made-up names from the sample fleet. */
-  // kosmos#10681: What's New as this checkout's web/whats-new.json draws it (its "Now available on iPhone" item carries
-  // Apple's App Store badge), opened through wnOpen, the window's own renderer. A platform-tagged item is left out, as
-  // a board on the other platform would.
+  // kosmos#10681: What's New as a Mac board serves this checkout's web/whats-new.json (its "Now available on iPhone"
+  // item carries Apple's App Store badge), opened through wnOpen, the window's own renderer.
   { name: 'whatsnew-iphone-10681', owner: 'Angel', go: async (page) => {
     await at(page, '');
     await page.waitForFunction(() => typeof wnOpen === 'function', null, { timeout: 15000 });
-    const news = JSON.parse(require('node:fs').readFileSync(require('node:path').join(REPO, 'web', 'whats-new.json'), 'utf8'));
-    const hl = news.highlights.filter((h) => !h.platforms);
-    await page.evaluate(([v, h]) => wnOpen(v, h), [news.version, hl]);
+    // Through engine/whatsnew.js readFull, what the board's /api/whats-new serves, so a key it drops is dropped here too.
+    const file = require('node:path').join(REPO, 'web', 'whats-new.json');
+    const version = JSON.parse(require('node:fs').readFileSync(file, 'utf8')).version;
+    const got = require(require('node:path').join(REPO, 'engine', 'whatsnew.js')).readFull(version, file, 'darwin');
+    if (!got) throw new Error('web/whats-new.json is not a file the window can show');
+    await page.evaluate(([v, h]) => wnOpen(v, h), [version, got.highlights]);
     await page.waitForSelector('#whatsnew .wn-badge', { state: 'visible', timeout: 15000 });
     await page.waitForFunction(() => [...document.querySelectorAll('#whatsnew .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   } },
