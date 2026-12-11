@@ -257,6 +257,11 @@ function bootstrapLoadedNew(boot = lastBootstrap) {
 }
 
 
+/* kosmos#10812: a command's own environment and output size, when it names them (the process table needs both). */
+function execExtra(opts) {
+  const o = opts || {};
+  return { ...(o.env ? { env: o.env } : {}), ...(o.maxBuffer ? { maxBuffer: o.maxBuffer } : {}) };
+}
 function run(file, args, opts) {
   if (runner) return runner(file, args);
   if (DRY_RUN) return { ok: true, stdout: '', dryRun: true };
@@ -268,7 +273,7 @@ function run(file, args, opts) {
     return { ok: true, stdout: '', dryRun: true };
   }
   try {
-    return { ok: true, stdout: execFileSync(file, args, { encoding: 'utf8', timeout: (opts && opts.timeout) || 20000, stdio: ['ignore', 'pipe', 'pipe'], ...(opts && opts.env ? { env: opts.env } : {}) }) };
+    return { ok: true, stdout: execFileSync(file, args, { encoding: 'utf8', timeout: (opts && opts.timeout) || 20000, stdio: ['ignore', 'pipe', 'pipe'], ...execExtra(opts) }) };
   } catch (err) {
     // ⚠️ THE EXIT CODE IS CARRIED. "Already gone" and "it failed" are both
     // non-zero here and mean opposite things: `bootout` answers 3 for a job that
@@ -360,7 +365,7 @@ function execAsync(file, args, opts) {
     const answer = (v) => { if (answered) return; answered = true; clearTimeout(hard); resolve(v); };
     let child;
     try {
-      child = execFile(file, args, { encoding: 'utf8', timeout: limit, killSignal: 'SIGKILL', ...(opts && opts.env ? { env: opts.env } : {}) }, (err, stdout, stderr) => {
+      child = execFile(file, args, { encoding: 'utf8', timeout: limit, killSignal: 'SIGKILL', ...execExtra(opts) }, (err, stdout, stderr) => {
         if (!err) { answer({ ok: true, stdout }); return; }
         /* Killed at its limit: no exit code, on every platform (Windows reports a terminated process as exit 1, which
            would read as a real answer; review 7). */
@@ -958,7 +963,7 @@ function closeWhy(sops) {
    which, and why not the background jobs an agent started. Only where the commands are real: a test's injected runner
    scripts the calls it expects, and its answers describe no process that could be signalled. */
 function windowsAreReal() { return !runner && !asyncRunner && !DRY_RUN && liveExec.liveExecutionAllowed(); }
-const PS_OPTS = Object.freeze({ timeout: 5000, env: require('./tmuxsignin').PS_ENV });   // one zone and locale for both reads
+const PS_OPTS = Object.freeze({ timeout: 5000, env: require('./tmuxsignin').PS_ENV, maxBuffer: 16 * 1024 * 1024 });   // one zone and locale for both reads, and room for a large host's table, as the sign-ins read it
 function* windowBefore(tmux, session) {
   if (!windowsAreReal()) return [];
   // `=name:` and not `=name`, which list-panes also takes for another session's (see panesOf).

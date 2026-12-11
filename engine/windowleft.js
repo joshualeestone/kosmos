@@ -54,6 +54,7 @@ function membersOf(panes, rows) {
   for (const { pid: pane, server } of panes) {
     const root = rows.get(pane);
     if (!root || root.pgid !== pane || root.ppid !== server || !rows.has(server)) continue;
+    if ((rows.get(process.pid) || {}).pgid === pane) continue;   // a board started by hand in that very window
     const from = { pid: server, started: rows.get(server).started };
     for (const [pid, row] of rows) if (row.pgid === pane && isPid(pid)) out.push({ pane, pid, started: row.started, server: from });
   }
