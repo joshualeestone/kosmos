@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: winsandbox-10803
-diff_hash: 5c0c782361c170c1ac823609f13156f985d5fd1057ff855d7908360cfbba4cb1
+diff_hash: 1ea8b1bb9cd0156ab0b970da6d66082585ebf7441a7e420cee21a54993850b60
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T20:28:40Z
+timestamp: 2026-12-11T20:55:13Z
 iterations: 4
 converged: true
 ---
@@ -44,3 +44,5 @@ converged: true
 - engine/win32anchor.port-10803.test.js 13/13; engine/win32anchor.test.js 21/21.
 - Each fix perturbed and seen red: the shim's KOSMOS_PORT set, field 9 on the line, the older-shim refusal, the PORT parsing, the marker, the PORT=0 refusal.
 - The generated shim is executed for real by the tests (valid JavaScript on every path tested).
+- Full Windows set (every engine/win32*, create/remove/delete-leftover win32 test file, 121 files) through the queue: 2,305 tests, 2,061 pass, 243 skipped, 1 fail: win32swap.test.js pins win32anchor's export list, which now has BOOT_READS_PORT and ownBoardPort. Fixed by adding both to the pinned list (test only, no code change); that file and the port tests then 36/36 pass (2 skipped).
+- Repo-wide lints (fixture-discipline, engine.reachable, cli.exit-code-mapping-3628, windows-tests-1777): 65/65.
