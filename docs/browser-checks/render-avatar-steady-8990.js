@@ -58,7 +58,7 @@ function solidPng(r, g, bl) {
 
 const REPO = path.resolve(__dirname, '..', '..');
 const PORT = Number(execFileSync(process.execPath,
-  ['-e', "const s=require('node:net').createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});"]).toString().trim());
+  ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close();});"]).toString().trim());
 
 let failures = 0, ran = 0;
 const say = (n, cond, note) => {

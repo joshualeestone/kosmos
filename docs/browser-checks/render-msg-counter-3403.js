@@ -41,7 +41,7 @@ const { chromium } = require('playwright');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath,
-  ['-e', "const s=require('node:net').createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});"]).toString().trim());
+  ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close();});"]).toString().trim());
 const PORT = freePort();
 const MAX = 10000;           // must track d-say's maxlength; asserted below as a control
 const SOFT_AT = 500;         // must track SOFT_COUNT_AT in web/index.html
