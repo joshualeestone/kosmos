@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: photomark-10471
-diff_hash: dd096bbb6111ad65d4a2aa0b9c10e2a93f9a7bf958ca76f4424fbea379666515
-validation: local only (every engine/attach*.test.js and server.attachment*.test.js, 214/214; all 30 ios/LogicTests runners green, run.sh 3117/3117; simulator Debug build green); the full suite runs on the PR's CI
+diff_hash: 827470b0acebd3d3459035e7bb6fe25165fee51610a580c14843dc896009b602
+validation: local only (after the 12-11 rebase: the seven attachment test files 147/147; all 30 ios/LogicTests runners exit 0; the simulator build is CI's)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-08T11:03:39Z
-iterations: 8
+timestamp: 2026-12-11T06:52:46Z
+iterations: 10
 converged: true
 ---
 
@@ -42,6 +42,23 @@ announcement after the tap).
 
 #### Iteration 8 (Sonnet)
 No BLOCKER or MAJOR; ready. Three NITs recorded in the plan.
+
+
+### After the rebase onto main (12-11), which brought in #10470's captions
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 5 NITs
+- [WARNING] in the pair bracket the copy's caption read as the original's --> FIXED: each caption beside its own file, saying whose
+- [WARNING] no arm where captions and marks meet --> FIXED: both, one, a second copy, a copy alone, a plain file; mutant red
+- [CONVENTION] the plan did not record the rebase --> FIXED
+- [NIT] x5 (Mark at the file limit, the epoch read at Done, a marked copy not via namedFile, old copy-to-copy records, MarkHistory.forget) --> DEFERRED: recorded in the plan
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+- [WARNING] "Adding a marked copy" is said before a refusal --> DEFERRED: every refusal sets the attach line (BoardClient.swift 1208 for the cap, 1282 for an upload failure); the only silent returns are a stale account or a newer attempt
+- [NIT] x3 (namedFile for a desktop copy, a ] in a name, the preview's resolution) --> DEFERRED: as designed or not new
 
 ## Untested (needs an iPhone)
 Each stroke is one Undo; draw, Clear, Undo restores; turning the phone mid-drawing keeps the marks on the photo; a
