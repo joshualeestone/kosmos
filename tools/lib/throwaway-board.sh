@@ -14,7 +14,9 @@
 # tb_boot        boots the board (sets D, BOARD_PID, TB_UP = its x-kosmos-board identity) and checks the port is its.
 # tb_stop        stops the board, unloads its agents' launchd jobs, anything else still running from $WORK, and its
 #                tmux server.
-# tb_sweep_orphans  unloads the launchd jobs a killed run left behind (tb_init calls it; also safe on its own).
+# tb_sweep_orphans  unloads the launchd jobs a killed run left behind (tb_init calls it; also safe on its own). It
+#                reaches run folders directly in this run's TMPDIR only: a killed run made under another TMPDIR is
+#                reached only through a job file of its that still exists.
 # tb_remove      removes the work folder (or says it was kept).
 # tb_url         prints the board's address.
 
@@ -103,6 +105,20 @@ tb_folder_ours() {
   return 0
 }
 
+# Unload every loaded job of one folder's hash (com.kosmos.agent.<name>+launch-<hash>). Fails if one stays loaded.
+tb_bootout_hash() {
+  local loaded label bad=0
+  loaded="$(tb_gui_labels)" || return 1
+  while read -r label; do
+    tb_is_scoped_label "$label" && [ "${label##*+launch-}" = "$1" ] || continue
+    [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
+    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
+    if tb_loaded "$label"; then say "WARNING: launchd job $label is still loaded after bootout"; bad=1
+    else say "unloaded leftover launchd job $label (its run folder's own hash)"; fi
+  done <<<"$loaded"
+  return "$bad"
+}
+
 # Stop every process whose command line names one of the given folders (one per line): unique mktemp work folders.
 # TERM, up to 5 s, then KILL, as tb_stop does; anything still there is named.
 tb_kill_under_each() {
@@ -171,8 +187,8 @@ tb_sweep_orphans() {
   while read -r label; do
     tb_is_scoped_label "$label" || continue
     [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
-    plist="$(tb_job_path "$label")" || continue
-    [ -n "$plist" ] || continue
+    plist="$(tb_job_path "$label")" || plist=""
+    [ -n "$plist" ] || { say "left launchd job $label: launchctl print named no job file for it this time"; continue; }
     w=""
     if [ ! -e "$plist" ]; then
       # Only a job whose folder was a run's mktemp folder directly in this TMPDIR, where this lib makes them; a
@@ -223,8 +239,13 @@ tb_sweep_orphans() {
     [ -n "$d" ] || continue
     s="$(sed -n 's/^sock=//p' "$d/tb.owner" 2>/dev/null)"
     # Only a name of the shape tb_init writes (<label>-<pid>), so a damaged record can never name another server.
-    [[ "$s" =~ ^[A-Za-z0-9._]+-[0-9]+$ ]] || s=""
+    [[ "$s" =~ ^[A-Za-z0-9._-]+-[0-9]+$ ]] || s=""
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
+    # Any job of this folder's own hash still loaded (one missed above, or one its board loaded meanwhile) is unloaded
+    # now; while one stays loaded the folder is not marked, so the next sweep finds it again.
+    if [ -d "$d/launch" ] && tb_bootout_hash "$(printf '%s' "$(cd "$d/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"; then :; else
+      [ -d "$d/launch" ] && stuck="$(tb_add_line "$stuck" "$d")"
+    fi
     # Not while one of its jobs is still loaded: the next sweep must find it again to retry the bootout.
     case "
 $stuck
