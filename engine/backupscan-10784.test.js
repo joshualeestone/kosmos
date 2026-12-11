@@ -1,0 +1,81 @@
+'use strict';
+require('../test-support/tmpscope');
+/* kosmos#10784: a PNG's deflated text (zTXt, and iTXt with its compression flag) is read like the rest of the
+   picture's text. Made-up key values only. */
+const test = require('node:test');
+const assert = require('node:assert');
+const zlib = require('node:zlib');
+const bs = require('./backupscan');
+
+const GH = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+const scan = (buf) => bs.scanFile('Files/photo.png', buf);
+const taken = (buf) => { const r = scan(buf); assert.equal(r.action, 'store', JSON.stringify(r)); assert.ok(r.data.equals(buf), 'taken byte for byte'); };
+const refused = (buf) => { const r = scan(buf); assert.equal(r.action, 'skip', JSON.stringify(r)); };
+
+const chunk = (type, data) => {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body) >>> 0);
+  return Buffer.concat([len, body, crc]);
+};
+const IHDR = (() => { const d = Buffer.alloc(13); d.writeUInt32BE(2, 0); d.writeUInt32BE(2, 4); d[8] = 8; d[9] = 0; return chunk('IHDR', d); })();
+const IDAT = chunk('IDAT', zlib.deflateSync(Buffer.from([0, 10, 200, 0, 90, 30])));
+const IEND = chunk('IEND', Buffer.alloc(0));
+const png = (extra = [], tail = Buffer.alloc(0)) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), IHDR, ...extra, IDAT, IEND, tail]);
+const kw = (k) => Buffer.from(k + '\0', 'latin1');
+const zTXt = (k, text) => chunk('zTXt', Buffer.concat([kw(k), Buffer.from([0]), zlib.deflateSync(Buffer.from(text, 'utf8'))]));
+const tEXt = (k, text) => chunk('tEXt', Buffer.concat([kw(k), Buffer.from(text, 'latin1')]));
+const iTXt = (k, text, compressed) => chunk('iTXt', Buffer.concat([kw(k), Buffer.from([compressed ? 1 : 0, 0]), Buffer.from('en\0\0', 'latin1'),
+  compressed ? zlib.deflateSync(Buffer.from(text, 'utf8')) : Buffer.from(text, 'utf8')]));
+
+test('#10784: a key in a zTXt chunk is refused (CONTROL: the same key in tEXt is refused; clean zTXt is taken)', () => {
+  refused(png([zTXt('Comment', 'token ' + GH)]));
+  refused(png([tEXt('Comment', 'token ' + GH)]));
+  taken(png([zTXt('Software', 'a drawing tool, version 4')]));
+});
+
+test('#10784: a key in a compressed iTXt chunk is refused (CONTROL: clean, compressed or not, is taken)', () => {
+  refused(png([iTXt('Description', 'token ' + GH, true)]));
+  taken(png([iTXt('Description', 'A sunset over the lake', true)]));
+  taken(png([iTXt('Description', 'A sunset over the lake', false)]));
+});
+
+test('#10784: compressed XMP is read as the picture\'s other text is: its long ids are not keys, a key in it is', () => {
+  const xmp = (v) => `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmpMM:InstanceID="xmp.iid:3f9a1c7e-58b2-4d0a-9e61-7b2c4f8d1a03" xmpMM:DocumentID="xmp.did:7e1b9c42-0a6d-4f3e-8b15-c92d6e4a7f10" dc:title="${v}"/></rdf:RDF></x:xmpmeta>`;
+  taken(png([iTXt('XML:com.adobe.xmp', xmp('Lake'), true)]));
+  refused(png([iTXt('XML:com.adobe.xmp', xmp(GH), true)]));
+});
+
+test('#10784: compressed text that cannot be read is refused: bad deflate data, past 4 MB, a bad method byte', () => {
+  refused(png([chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([0]), Buffer.from('not deflate data at all')]))]));
+  const t0 = Date.now();
+  refused(png([zTXt('Comment', 'a'.repeat(5 * 1024 * 1024))]));
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+  refused(png([chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([7]), zlib.deflateSync(Buffer.from('fine'))]))]));
+  taken(png([zTXt('Comment', 'a'.repeat(1024 * 1024))]));   // CONTROL: 1 MB of plain words is read and taken
+});
+
+test('#10784: a compressed text chunk the walk does not reach (after IEND, or past a broken length) is refused (CONTROL: clean bytes after IEND are taken)', () => {
+  refused(png([], zTXt('Comment', 'token ' + GH)));
+  refused(png([], zTXt('Comment', 'a clean note')));   // not read, so not known clean
+  const broken = Buffer.from('ffffff00', 'hex');   // a length past the end of the file
+  refused(Buffer.concat([png([]).subarray(0, 33), broken, Buffer.from('zTXt'), png([zTXt('Comment', 'note')]).subarray(33)]));
+  taken(png([], Buffer.from('some trailing bytes a tool left')));
+});
+
+test('#10784: a file that is not a PNG is read as before (CONTROL: deflated bytes in it are not inflated)', () => {
+  const r = bs.scanFile('Files/data.bin', Buffer.concat([Buffer.from('BINARY\0\0'), zTXt('Comment', 'token ' + GH)]));
+  assert.equal(r.action, 'store', 'no PNG signature: the deflated key is not read, as before this change');
+});
+
+test('#10784: the bound is exact: 4 MB of text is read, one byte more is refused', () => {
+  taken(png([zTXt('Comment', 'a'.repeat(4 * 1024 * 1024))]));
+  refused(png([zTXt('Comment', 'a'.repeat(4 * 1024 * 1024 + 1))]));
+  refused(png([zTXt('Comment', 'a'.repeat(3 * 1024 * 1024)), zTXt('Comment', 'a'.repeat(1024 * 1024 + 1))]));   // across chunks
+});
+
+test('#10784: compressed XMP gets the picture\'s XMP rule (an xmpDM:key attribute name is not a key; CONTROL: a key as its value is)', () => {
+  const xmp = (v) => `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description xmpDM:key="${v}" dc:title="Lake"/></rdf:RDF></x:xmpmeta>`;
+  taken(png([iTXt('XML:com.adobe.xmp', xmp('keywordExt_123e4567'), true)]));   // as the media test in backupscan.test.js
+  refused(png([iTXt('XML:com.adobe.xmp', xmp(GH), true)]));
+});
