@@ -63,3 +63,19 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
 - Long contract addresses, slugs and some URLs fire the random-run rule, as in a .txt file (#10787).
 - CCITT, JBIG2 and LZW images, and fonts with a built-in encoding and no ToUnicode map (unreadable).
 - A file where a font, its maps or its resources are written twice with different content (none among the 610).
+
+### Final Ledger
+
+| Round | Finding | Outcome |
+|---|---|---|
+| 1 to 3 | [WARNING] budgets, content no page draws, incremental updates, indirect lengths, ASCII85 bounds | FIXED 01ea88cf7b, 73203875c7, e74ecab4b0 |
+| 4 | [NIT] two warnings left with reasons | documented a29481cc8f |
+| 5 to 7 | [WARNING] font matching quadratic; RunLength; inline image filters; compressed files inside streams | FIXED 6f5659e6f5, 91bc053c7a, d2fa1f22bb |
+| 8 | [BLOCKER] text with no BT or at a delimiter missed; two hangs | FIXED b6c6f19f5f |
+| 9 | [BLOCKER] operand counts, q/Q and gs font state, EI inside image data, operand strings | FIXED 53cd2ac12d |
+| 9 | [WARNING] built-in Type 1 encodings read as standard | FIXED 53cd2ac12d |
+| 9 | [NIT] an xref pointing at an older definition | known limit |
+| 10 | [BLOCKER] an older page version read through a reused font name | FIXED c8508dc24d |
+| Renet | [BLOCKER] a saved change writing the same font object number again | FIXED c47c9fefd7 (Splinter's redefinition rule) |
+| Renet | [NIT] descendant-font and Differences arrays; hashing every stream | FIXED 46df061e51 |
+| 10 | [WARNING] C2PA attachments, flat images, slugs, old image filters refused | known costs (safe direction) |
