@@ -26,12 +26,17 @@ main with #10857 only (12-11 17:30), so the two PRs touch different code.
   is stored that way today); and after a wake the iPhone still offers Try again on an earlier failed message, since
   the wake is not the person's newest message (the board counts it there, a logged nit on its side).
 
+## Review 2 changes
+- Controls for the question and Kosmos-kind exclusions, each with no sender, so each can fail on its own.
+- Left, stated: chat search matches the stored text ("hello"), not the drawn line; a stored wake row no longer settles
+  a pending "hello" the person typed (intended: the wake is not their send).
+
 ## Known limits
 - Shared with the board: a script forwarding the person's outside chats (#8864) that forwards exactly "hello" is drawn
   as the wake.
 - Words follow the open board PR #10855; if its words change in review, these follow.
 
 ## Verified
-- ios/LogicTests/run.sh: PASS 3169/3169 (15 #10857 checks, all #10699 checks).
+- ios/LogicTests/run.sh: PASS 3171/3171 (17 #10857 checks, all #10699 checks).
 - Whole app type-checked for iOS 16 (swiftc -typecheck; no simulator, no xcodebuild).
 - The UI run is the hosted Mac's after push.
