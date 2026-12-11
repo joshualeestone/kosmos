@@ -240,6 +240,24 @@ git init -q --bare "$T/other.git"; git remote add other "$T/other.git"
 printf 'refs/heads/clean %s refs/heads/clean %s\n' "$(git rev-parse clean)" "$Z" | bash .githooks/pre-push other "$T/other.git" > "$T/out" 2>&1
 if [ $? = 0 ]; then ok 'a push to an unfetched remote reads only what origin lacks'; else bad 'a push to an unfetched remote read old history: '"$(cat "$T/out")"; fi
 
+# 18. A literal \n in an earlier path shifts the matcher's path line numbers; a later path that holds the word and
+# adds a line with it is still never printed.
+git checkout -qb pathshift main
+printf 'plain\n' > 'a\nb.txt'; printf 'the %s demo\n' "$W" > "later-$W.txt"; git add -A; git commit -qm 'a change'
+hook pathshift
+if grep -q 'in a file this message does not name' "$T/out"; then ok 'a shifted path hit still keeps its path out of the refusal'
+else bad 'a shifted path hit: '"$(cat "$T/out")"; fi
+noword 'shifted path'
+
+# 19. A git read that fails is a warning that the push was NOT checked, never a silent pass.
+git checkout -q main
+mkdir -p "$T/gitstub"; printf '#!/bin/sh\ncase "$1" in rev-list|log|diff-tree) exit 128 ;; esac\nexec %s "$@"\n' "$(command -v git)" > "$T/gitstub/git"; chmod +x "$T/gitstub/git"
+git checkout -qb gitfail main; printf 'the %s demo\n' "$W" > gf.txt; git add gf.txt; git commit -qm 'a change'
+printf 'refs/heads/gitfail %s refs/heads/gitfail %s\n' "$(git rev-parse gitfail)" "$Z" | PATH="$T/gitstub:$PATH" bash .githooks/pre-push origin "$T/origin.git" > "$T/out" 2>&1
+if [ $? = 0 ] && grep -q 'git could not read what this push sends: this push was NOT checked' "$T/out"; then ok 'a failing git read warns NOT checked'
+else bad 'a failing git read: '"$(cat "$T/out")"; fi
+noword 'git failure'
+
 # 12. The scratch folder is removed on every path.
 if [ -n "$(ls -A "$T/tmp")" ]; then bad 'a scratch folder was left behind'; else ok 'no scratch folder is left behind'; fi
 
