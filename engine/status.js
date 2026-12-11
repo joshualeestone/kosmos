@@ -2801,6 +2801,53 @@ function geminiQuotaReading(paneText, afterStop) {
 /* Gemini's remedy hints inside the box ("/model to switch models.", "/stats model for usage details"), left out of the
    message so a box of hints alone is not read as a question. */
 const GEMINI_HINT = /^\/[a-z]+(?:\s+[a-z]+)?\s+(?:to|for)\s/;
+/* kosmos#10792: the question a Gemini agent puts to the person itself (its ask_user tool), which it may do with every tool
+   auto-approved. Captured on the real gemini-cli 0.61.0, 2026-12-11 (test-support/gemini-screens); 0.73.0 records the same
+   forms. The box stands where the prompt would be, so it is only read as the LAST thing on the screen; a copy in a reply
+   has the prompt below it. Its footer is the mark, joined over the rows a narrow window wraps it onto.
+   Returns { evidence, from, answers }, or null. `evidence`: the question. `from`: the row its box starts on.
+   `answers`: the highest number the person may send as an answer, 0 when a number is not one answer: several choices
+   at once, several questions in one form, a free answer, or the top of the box out of sight. Gemini's last row is always
+   its "Enter a custom value", which opens a text field, so it is not counted. */
+const GEMINI_ASK_FOOTER = /\bEnter to (?:select|submit)\b[^]{0,80}\bEsc to cancel$/;
+function geminiAskReading(paneText) {
+  const lines = String(paneText || '').split('\n');
+  let end = lines.length - 1;
+  while (end >= 0 && !lines[end].trim()) end -= 1;
+  if (end < 0 || !/^\s*╰─+╯\s*$/.test(lines[end])) return null;
+  let top = end - 1;
+  while (top >= 0 && /^\s*│.*│\s*$/.test(lines[top])) top -= 1;
+  const whole = top >= 0 && /^\s*╭─+╮\s*$/.test(lines[top]);
+  const inside = lines.slice(top + 1, end).map(geminiRow);
+  if (!GEMINI_ASK_FOOTER.test(inside.filter((r) => r).slice(-3).join(' '))) return null;
+  const isOption = (r) => /^(?:●\s*)?\d+\.\s/.test(r);
+  const firstOption = inside.findIndex(isOption);
+  const footer = inside.findIndex((r) => /^Enter to (?:select|submit)\b/.test(r));
+  const several = inside.some((r) => /^←.*→$/.test(r)) || inside.some((r) => /^(?:●\s*)?\d+\.\s+\[[ xX✓]\]/.test(r));
+  const prose = inside.slice(0, firstOption >= 0 ? firstOption : Math.max(0, footer))
+    .filter((r) => r && r !== 'Answer Questions' && !/^[▲▼←>]/.test(r) && r !== '(Select all that apply)');
+  const last = inside.filter(isOption).map((r) => Number(/(\d+)\./.exec(r)[1])).pop() || 0;
+  const cut = inside.some((r) => r === '▼');   // more rows below: the last one in view is not the last one there is
+  return {
+    evidence: (whole && prose.join(' ').replace(/\s+/g, ' ').trim().slice(0, 300)) || 'a question on its screen',
+    from: whole ? top : 0,
+    answers: !whole || several || cut ? 0 : Math.max(0, last - 1),
+  };
+}
+/* kosmos#10792: has the question behind Gemini's own report been closed? Its report does not say: Escape fires no hook
+   (measured on 0.61.0), and an answer is followed by nothing until the turn ends. Its screen does: Gemini takes its prompt
+   away while anything waits for the person (its collapseDrawerDuringApproval, on unless somebody turned it off), so the
+   prompt standing there again with no question above it means nothing is waiting. Returns what the screen says instead,
+   or null to leave the report alone. */
+function geminiAskEnded(runner, reported, paneText) {
+  if (runner !== 'gemini' || !reported || reported.found !== true || reported.state !== 'needs_you' || reported.by !== 'auto') return null;
+  const rows = String(paneText || '').split('\n').filter((r) => r.trim()).slice(-GEMINI_LIMIT_ROWS);
+  const at = rows.findIndex((r) => /^\s*[>*!]\s+Type your message or @path/.test(r));
+  if (at < 0 || geminiAskReading(paneText) || geminiQuestionReading(paneText)) return null;
+  return rows.some((r) => /\(esc to cancel\b/.test(r))
+    ? { state: STATE.WORKING, confidence: CONFIDENCE.SCRAPED, because: 'it is mid-task' }
+    : { state: STATE.IDLE, confidence: CONFIDENCE.SCRAPED, because: 'it is sitting at its prompt' };
+}
 function geminiQuestionReading(paneText) {
   /* Each row keeps its line number in the text, so the caller is told where the box starts (`from`) rather than
      finding it a second way. */
@@ -6290,6 +6337,10 @@ function classify(pane, paneText) {
     }
     /* #4034: any other question in that box (a model not found, high demand) waits for a person. No key is
        pressed: Keep trying cannot find a missing model, and Stop would hide the reason behind an error line. */
+    const ask = geminiAskReading(paneText);   // kosmos#10792
+    if (ask) {
+      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'Gemini is asking you: ' + ask.evidence, evidence: ask.evidence };
+    }
     const other = geminiQuestionReading(paneText);
     if (other) {
       return {
@@ -11146,7 +11197,9 @@ function snapshot() {
     const codexSess = (isNamedOurs(pane) && isCodexPane) ? readCodexSession(pane.name) : null;
     /* kosmos#9880: a Codex agent whose last turn ended in an error reads as blocked on its provider. The card's state
        is reconciled from this; `reportNow` itself stays what the agent's record holds (waitCleared reads that). */
-    const reportForCard = codexFailedTurnOf(pane, reportNow, codexSess, now);
+    const askEnded = scrapedNow ? geminiAskEnded(cardRunnerOf(pane), reportNow, text) : null;   // kosmos#10792
+    if (askEnded && scrapedStatus.state === STATE.UNKNOWN) scrapedStatus = askEnded;
+    const reportForCard = askEnded ? { found: false } : codexFailedTurnOf(pane, reportNow, codexSess, now);
     const reconcileWith = (scrape) => reconcileReport(reportForCard, scrape, now, liveAuth, disruptionRec, codexLiveAuth, activityFresh, cardRunnerOf(pane));   // #5948: the card's own runner
     /* #5949: A HELD READING IS A MEMORY, SO IT NEVER OUTRANKS A REPORT. reconcileReport lets a screen lead a report (a
        working screen over an idle report, #188), which is right for a look taken this tick and wrong for a remembered
@@ -12136,6 +12189,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   // thread that shows the question must never be able to disagree.
   NEEDS_YOU_MARKERS,
   CODEX_NEEDS_YOU_MARKERS, CODEX_LIMIT_MARKERS, geminiQuotaReading, geminiStopKey, capturePane,   // #4004: chat re-reads a pane before a key
+  geminiAskReading, geminiAskEnded,   // kosmos#10792
   geminiQuestionReading,   // #4034: chat finds Gemini's question box for the agent page
   ALL_NEEDS_YOU_MARKERS,
   /* #2456: the placeholder `because` string, so the routes can tell a real
