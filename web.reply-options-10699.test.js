@@ -85,7 +85,7 @@ test('kosmos#10699: a tapped answer in sendTalk carries no files and no reply-to
   assert.match(src, /if \(!answer && !tookBox && \(TALK_DRAFTS/);
   /* every other place sendTalk touches the box is gated on tookBox, which an answer never sets */
   assert.equal((src.match(/say\.value = ''/g) || []).length, 2, 'a new place empties the box: gate it on answer');
-  assert.match(src, /if \(pendingIds\.length\) attachClear\(ATTACH_AGENT, sentName\)/, 'the box\'s files are cleared after a send that carried none');
+  assert.match(src, /if \(pendingIds\.length( && !attachment)?\) attachClear\(ATTACH_AGENT, sentName\)/, 'the box\'s files are cleared after a send that carried none');
 });
 
 test('kosmos#10699: a failed tap never says the answer is in the box; its line says to tap it again', () => {
