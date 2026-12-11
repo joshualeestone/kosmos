@@ -372,7 +372,7 @@ final class RoomListUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         let stays = Self.onScreenWithin(2, newest, list, box)
         XCTAssertTrue(stays.0, "2 s after Cancel the newest post is not on screen: \(stays.1)")
-        magnifier.tap()
+        BarMenu.choose(app, more: BarMenu.roomMore(app), item: "Search this room", timeout: 5)   // kosmos#10800: in the "..." menu
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field did not open again")
         field.typeText("Post 7 of")
         let seven = Self.post(list, 7)
