@@ -223,6 +223,22 @@ function withCardWords(rows, projectList) {
    behaviour before #7246. */
 /* Review 1: read at most every 30 s, not once per member, project and flush (the minute sweep asks for every member). */
 let roomNoticeMemo = { at: 0, all: null };
+/* kosmos#10782: tell one agent the person's room posts kept while its screen waited for an answer (engine/personhold.js),
+   if it can be typed into now. Called at its turn end, at the board's minute, and right after a post that was kept. */
+function tellPersonHeld(name, roster) {
+  return personhold.tell(name, {
+    roster, DELIVERY: chat.DELIVERY, deliver: chat.deliverAutomaticAsync,
+    canTell: (n) => {
+      if (chat.addressable(n, roster).ok !== true || chat.menuHeld(n, roster) || chat.accountHeldVerdict(n, roster)) return false;
+      const card = chat.resolveCard(roster, n);
+      return !!card && chat.inputBoxReads(card) !== 'text';   // unsent text there would refuse the line; an unread box is typed into, as a live post is
+    },
+    shownOf: (id) => { const p = projects.get(id, roster); return p ? p.name : null; },
+    stale: (p, ids, who2) => messages.staleHeld(p, ids, undefined, undefined, who2),
+  }).then((done) => {
+    for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, 'from the person, kept while its screen waited for an answer'));
+  }).catch(() => { /* they stay kept for the next minute */ });
+}
 function roomNoticeModeOf(projectId) {
   try {
     const now = Date.now();
@@ -1697,6 +1713,7 @@ const recordGuideOutcome = guidestate.makeRecorder({
 });
 const heartbeat = require('./engine/heartbeat');
 const roomarchive = require('./engine/roomarchive'); // kosmos#7365 slice 3: which part of a room is archived
+const personhold = require('./engine/personhold'); // kosmos#10782: the person's room posts an agent's open question stopped
 const roomhold = require('./engine/roomhold'); // #4624: a colleague's un-addressed room post is held while the member works
 const repeatdue = require('./engine/repeatdue'); // kosmos#8581: a due repeat is told to its holder with the Prompter off
 const repeatendtell = require('./engine/repeatendtell'); // kosmos#9514: a repeat somebody else closed is told to its holder once
@@ -23337,7 +23354,8 @@ const server = http.createServer(async (req, res) => {
            idle refused over a standing needs_you still means the turn is over. After the answer, so the
            hook never waits on a pane. */
         if (body.state === 'idle') {
-          setImmediate(() => {
+          setImmediate(async () => {
+            await tellPersonHeld(who, roster);   // kosmos#10782: the person's first
             /* #4588 PR B: an automatic line, so it goes through the Google quota gate; a held verdict is COULD_NOT, which
                puts the ids back for the next arrival or roomhold.flushReleased after the reset. */
             roomhold.flushOnIdle(who, {
@@ -28594,6 +28612,22 @@ const server = http.createServer(async (req, res) => {
            lets the page say its own "Nothing here yet". Notes written before notes carried
            an audience are matched by their frozen exact text. */
         .filter((m) => asText || !(m.kind === 'note' && (m.audience === messages.NOTE_AUDIENCE_AGENTS || projects.BRIEF_PENDING_NOTES_BEFORE_AUDIENCE.includes(m.text))));
+      /* kosmos#10782: on the person's own post, the agents it has not reached yet because their screen waited for an
+         answer, and the ones it never reached. Read from what is kept now, not from the
+         post's stored outcome, which stays `held` after it is told. Each agent's file is read once per request. */
+      const heldByAgent = new Map();
+      const personHeldOf = (m) => {
+        const waiting = [];
+        const missed = [];
+        for (const n of Object.keys(m.outcomes || {})) {
+          if (m.outcomes[n] !== roomhold.HELD) continue;
+          if (!heldByAgent.has(n)) heldByAgent.set(n, personhold.statesIn(n, id));
+          const s = heldByAgent.get(n).get(m.id);
+          if (s === 'waiting') waiting.push(n);
+          if (s === 'lost') missed.push(n);
+        }
+        return { ...(waiting.length ? { waiting } : {}), ...(missed.length ? { missed } : {}) };
+      };
       const rows = kept
         .map((m) => (m.kind === 'refused'
           /* kosmos#5752 slice 3: what the agent tried, and whether adding it would end the refusal (the add button). */
@@ -28622,6 +28656,7 @@ const server = http.createServer(async (req, res) => {
               const reactions = messages.reactionsFor(m.id, own, 'you');
               return { kind: 'post', id: m.id, from: m.from, to: m.to, operator: m.operator === true,
                 text: m.text, at: m.at, outcomes: m.outcomes || {},
+                ...(m.operator === true ? personHeldOf(m) : {}),   // kosmos#10782
                 // #460: the only thing a renderer may style as quoted.
                 ...(Array.isArray(m.quotes) && m.quotes.length ? { quotes: m.quotes } : {}),
                 ...(m.attachment && typeof m.attachment === 'object' ? { attachment: m.attachment } : {}),
@@ -28908,7 +28943,7 @@ const server = http.createServer(async (req, res) => {
                too, or its idle reminder would point at a post this view no longer has. That includes one that asked
                this agent something: archived messages leave what agents read here (the design's confirm copy). */
             for (let i = 0; i < archivedCount; i++) if (rows[i] && rows[i].kind === 'post' && typeof rows[i].id === 'string') shownIds.push(rows[i].id);
-            if (who && shownIds.length) roomhold.dropShown(who, id, shownIds);
+            if (who && shownIds.length) { roomhold.dropShown(who, id, shownIds); personhold.drop(who, id, shownIds); }   // kosmos#10782
             /* kosmos#4926 (11-07): a post held for this reader that this read showed has now reached it, so its later
                posts may be about it. Only the shown rows, not the archived ones (not shown here). */
             const heldShown = tail.filter((m) => m && m.kind === 'post' && typeof m.id === 'string' && m.outcomes && m.outcomes[who] === roomhold.HELD).map((m) => m.id);
@@ -29288,6 +29323,7 @@ const server = http.createServer(async (req, res) => {
         }, roster, members);
         federateOut(found.id, delivery, true);
         sendJson(res, 200, { delivery });
+        for (const n of Object.keys((delivery && delivery.outcomes) || {})) if (delivery.outcomes[n] === roomhold.HELD) tellPersonHeld(n, roster);   // kosmos#10782
       })
       .catch((err) => sendJson(res, (err && err.status) || 400,
         { error: String((err && err.message) || 'we could not read that request') }));
@@ -34014,6 +34050,7 @@ function start(port = PORT) {
             for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : d.why === 'paused' ? 'once it was switched back on after its daily token limit' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256; kosmos#9735
           }).catch(() => { /* the posts stay held for the next minute */ });
         } catch { /* the posts stay held for the next minute */ }
+        try { const r = safeRoster(); for (const c of r) if (c && c.sessionName && personhold.any(c.sessionName)) tellPersonHeld(c.sessionName, r); } catch { /* kept for the next minute */ }   // kosmos#10782
         /* #7246: a big room's hourly digest, for members not in a turn (engine/roomhold.js flushDigests). */
         try {
           const r = safeRoster();
