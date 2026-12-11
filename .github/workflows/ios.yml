@@ -110,7 +110,7 @@ jobs:
           # queue on that runner, in GitHub's ordinary queue. (A concurrency group was not used: it keeps one job
           # waiting and cancels any older one that waits, a red job for no code reason.) Only kosmos-ci-<lower-case
           # letters, digits, dashes> counts, so the value can add nothing else to the list below; unset or anything
-          # else is kosmos-ci, as before, and says so with a warning on the run. A label NO online runner has makes
+          # else is kosmos-ci, as before; a refused value on a routed run says so with a warning. A label NO online runner has makes
           # the job wait in the queue, pending, like any routed job with no runner (see above): put the label on the
           # runner BEFORE setting the variable; `tools/ci-runner-setup.sh verify` reports that state as a problem.
           # Trailing newlines are dropped first (review round 2): a variable saved with one is the same label, and
