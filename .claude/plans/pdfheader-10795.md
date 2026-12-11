@@ -34,8 +34,9 @@ all killed.
 ## Measured
 - 610 real PDFs (all with the header at byte 0): unchanged, 481 taken, 108 secret, 7 fontText, 7 tooBig, 4 damaged,
   2 embedded, 1 encrypted; 26.7 s, none slow.
-- The sweep for non-PDF files carrying a header further in was stopped at 11:04 to give the heavy slot to the 0.8.59
-  merge pool (Splinter 11:04); it runs again after 13:30.
+- The sweep for files carrying a header further in (stopped at 11:04 for the merge pool) ran at 14:10 CST over
+  ~/work, Documents, Downloads and Desktop: 3,415,979 files read, 2 with a header after byte 0 (one .swift, one .py
+  source file mentioning it), both stored, as a text mention should be. No real PDF on this Mac has a later header.
 
 ## Review round 1 (Opus)
 Two BLOCKER-class finds, both in this change: the wider compressed test made the export copy such notes unmasked, and
