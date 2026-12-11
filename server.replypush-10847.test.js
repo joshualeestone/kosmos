@@ -8,11 +8,12 @@
  *   - four replies in a burst: one push at once, one at the window's end, for the LATEST reply; after it, at once again;
  *   - CONTROL: one reply is one push, and two agents never share a window;
  *   - the person wrote to the agent since the buzz: the next reply buzzes at once, and what was gathered goes with it;
- *   - the person read the conversation: the gathered push is not sent;
- *   - the conversation cannot be read: the gathered push is sent (a reply is never lost to a failed read);
+ *   - a read mark alone drops nothing (a page left open sets one), nor does a conversation that cannot be read;
+ *   - they wrote after the gathered reply: it is not sent; a row a script wrote for them is not them;
+ *   - they wrote while a Mac held the first reply: the answer buzzes at once;
  *   - the gates as they are at the window's end (the switch turned off meanwhile);
  *   - a reply a Mac in use showed opens no window, and drops what was gathered;
- *   - a send that throws opens no window.
+ *   - a push that failed holds nothing back, thrown or reported later.
  *
  *   node --test server.replypush-10847.test.js
  */
@@ -100,7 +101,7 @@ async function reply(who, text) {
   const all = chat.readThread(chat.DIRECT, who).messages;
   return 'reply:' + all[all.length - 1].at + ':' + who;   // the push id of the reply just kept (server.js)
 }
-const personWrites = (who) => chat.appendMessage(chat.DIRECT, who, { text: 'And then?', at: new Date().toISOString(), delivery: { state: 'placed' } });
+const personWrites = (who, more = {}) => chat.appendMessage(chat.DIRECT, who, { ...more, text: 'And then?', at: new Date().toISOString(), delivery: { state: 'placed' } });
 
 test('four replies in a burst: one push at once, one at the end for the latest, then at once again', async () => {
   const first = await reply('ada', 'One');
@@ -134,20 +135,53 @@ test('the person wrote since the buzz: the answer buzzes at once, and nothing ga
   assert.deepEqual(ids(), [a, answer], 'an older gathered reply buzzed after the answer');
 });
 
-test('the person read the conversation: the gathered push is not sent; unreadable, it is', async () => {
+test('marked read by a page nobody is looking at, or unreadable: the gathered push still goes', async () => {
+  const a = await reply('ada', 'One');
+  const b = await reply('ada', 'Two');
+  await wait(5);
+  chat.markDmSeen('ada');   // what an open page does on every poll, with or without a person in front of it
+  await atWindowEnd();
+  assert.deepEqual(ids(), [a, b], 'a read mark lost a reply nobody saw');
+
+  phonenotify.setPersonWroteAt(() => { throw new Error('boom'); });
+  try {
+    const c = await reply('ada', 'Three');
+    const d = await reply('ada', 'Four');
+    await atWindowEnd();
+    assert.deepEqual(ids(), [a, b, c, d], 'a failed read lost a gathered push');
+  } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); }
+});
+
+test('the person wrote after the gathered reply: it is not sent; a row a script wrote for them changes nothing', async () => {
   const a = await reply('ada', 'One');
   await reply('ada', 'Two');
   await wait(5);
-  chat.markDmSeen('ada');
+  personWrites('ada');
   await atWindowEnd();
-  assert.deepEqual(ids(), [a], 'a reply already read buzzed');
+  assert.deepEqual(ids(), [a], 'a reply they had already answered buzzed');
 
   const b = await reply('ada', 'Three');
+  await wait(5);
+  personWrites('ada', { automatic: true });
+  await wait(5);
   const c = await reply('ada', 'Four');
-  fs.writeFileSync(chat.DM_SEEN, '{not json');
+  assert.deepEqual(ids(), [a, b], 'an automatic row ended the window');
   await atWindowEnd();
-  fs.rmSync(chat.DM_SEEN);
-  assert.deepEqual(ids(), [a, b, c], 'a failed read lost a gathered push');
+  assert.deepEqual(ids(), [a, b, c]);
+});
+
+test('the person wrote while a Mac held the first reply: the answer still buzzes at once', async () => {
+  phonenotify.setMacHoldForTests(60);
+  try {
+    phonenotify.macInUse();
+    const a = await reply('ada', 'One');   // held for the Mac
+    await wait(5);
+    personWrites('ada');
+    await wait(5);
+    const answer = await reply('ada', 'Here you are');   // held too
+    await wait(150);   // the Mac showed neither
+    assert.deepEqual(ids(), [a, answer], 'the answer was measured from when the first push went, not when its reply was made');
+  } finally { phonenotify.setMacHoldForTests(12000); }
 });
 
 test('the switch turned off inside the window: the gathered push is not sent', async () => {
@@ -177,10 +211,26 @@ test('a Mac in use that shows a reply opens no window, and drops what was gather
   } finally { phonenotify.setMacHoldForTests(12000); }
 });
 
-test('a send that throws opens no window', async () => {
+test('a push that failed holds nothing back', async () => {
   phonenotify.setSender(() => { throw new Error('boom'); });
   await reply('ada', 'One');
   phonenotify.setSender(keep);
   const b = await reply('ada', 'Two');
   assert.deepEqual(ids(), [b], 'a push that never went held the next one');
+
+  sent = [];
+  phonenotify.resetCooldownForTests();
+  let answer;
+  phonenotify.setSender((url, headers, body, done) => { keep(url, headers, body); answer = answer || done; });
+  await reply('ada', 'Three');
+  answer(false);   // as a timeout or a 5xx reports it, some time after the send
+  await reply('ada', 'Four');
+  assert.equal(sent.length, 2, 'a push reported as failed held the next one');
+  sent = [];
+  phonenotify.resetCooldownForTests();
+  answer = null;
+  await reply('ada', 'Five');
+  answer(true);
+  await reply('ada', 'Six');
+  assert.equal(sent.length, 1, 'CONTROL: one that went does hold the next');
 });
