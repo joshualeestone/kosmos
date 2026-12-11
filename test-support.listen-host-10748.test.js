@@ -11,20 +11,23 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  * What counts as host-less TCP (each found per line, so a listen inside a string, like a stub's source, counts too):
  *   - listen(<number or a name containing "port">, <second>) where <second> is not a host: missing, a callback by any
- *     name, or anything but a string literal or an expression named like a host (host, addr, bind, ip, interface).
- *     Fail closed: an unrecognised second argument is read as "no host".
- *   - a host that is all addresses: '0.0.0.0', '::' or '' (as an argument or a host: key);
- *   - listen({ ... port ... }) with no host key;
+ *     name, or anything but a string literal or an expression whose last name segment is a host's name (host, HOST,
+ *     bindHost(), opts.address, ip). Fail closed: an unrecognised second argument is read as "no host", and a callback
+ *     named onBind or hostReady is a callback.
+ *   - a host that is all addresses: '0.0.0.0', '::', '::0', '[::]', '0:0:0:0:0:0:0:0' or '' (an argument or a host:);
+ *   - listen({ ... port ... }) with no host key ({ port, host } shorthand counts as one);
  *   - createServer(...).listen() with no arguments (a random port on all addresses).
  * Not TCP, so allowed: a named pipe or socket path (listen(addr), listen(at, res), listen('\\\\.\\pipe\\x')), and a
  * helper's own .listen() (board.listen()), whose inside is scanned where it is written.
  *
  * Which files: what runs on a development box: `*.test.js`, `engine/*.test.js`, test-support/*.js, the browser
- * checks (docs/browser-checks/*.js) and the tools (tools/*.js).
+ * checks (docs/browser-checks/*.js) and the tools (tools/*.js, tools/lib/*.js). Comment lines are skipped.
  *
- * Limits, accepted: a line scanner, not a parser. A listen split over lines, a port in a variable not named like one
- * (listen(n)), and a bracket or comma inside a string argument (listen(0, ')')) are not read right. None is in the
- * tree; the controls below pin the forms that are.
+ * Limits, accepted: a line scanner, not a parser. Not read right: a listen split over lines; a port the scanner does
+ * not see as one (listen(n), listen(Number(port)), listen(+port)); a bracket or comma inside a string argument
+ * (listen(0, ')')). Not scanned, by choice: shell scripts that embed a `node -e` listen (tools/*.sh; the two that do
+ * today bind '::1' and a host variable) and deeper subfolders. None of these holds a host-less listen today; the
+ * controls below pin the forms that are in the tree.
  *
  *   node --test test-support.listen-host-10748.test.js
  */
@@ -34,11 +37,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = __dirname;
-// Fail closed (review 1): a second argument counts as a host only when it is a string literal, or an expression whose
-// name says it holds one (host, addr, bind, ip, interface: `host`, `bindHost()`, `opts.address`). Anything else (a
-// callback by any name) means no host was given. A host that IS all addresses counts as none.
-const HOST_NAMED = /host|addr|bind|\bip\b|interface/i;
-const ALL_ADDRESSES = new Set(['0.0.0.0', '::', '']);
+// Fail closed (reviews 1 and 2): a second argument counts as a host only when it is a string literal, or an expression
+// whose LAST name segment is a host's name (`host`, `HOST`, `bindHost()`, `opts.address`, `ip`). Anything else, a
+// callback by any name included (`onBind`, `hostReady`, `onAddressReady`), means no host was given. A host that IS all
+// addresses counts as none.
+const HOST_LAST_SEGMENT = /^(?:[a-z]*host(?:name)?|[a-z]*addr(?:ess)?|ip|interface)$/i;
+const isHostNamed = (a) => HOST_LAST_SEGMENT.test(String(a).replace(/\(\s*\)$/, '').split('.').pop().trim());
+const ALL_ADDRESSES = new Set(['0.0.0.0', '::', '', '::0', '[::]', '0:0:0:0:0:0:0:0']);
 const stringValue = (a) => { const m = /^(['"`])(.*)\1$/.exec(a); return m ? m[2] : null; };
 
 /** The text of each `.listen(` call's arguments on a line, with balanced brackets. */
@@ -82,7 +87,7 @@ function hostProblem(a) {
   if (s !== null) return ALL_ADDRESSES.has(s) ? 'a host that is all addresses (' + JSON.stringify(s) + ')' : null;
   // A function is never a host, whatever its body names (the browser checks' probe calls s.address() inside one).
   if (/=>/.test(a) || /^(\(|async\b|function\b)/.test(a)) return 'a port and no host';
-  return HOST_NAMED.test(a) ? null : 'a port and no host';
+  return isHostNamed(a) ? null : 'a port and no host';
 }
 
 /** Why one listen call is host-less TCP, or null when it names a host or is not TCP. */
@@ -93,7 +98,9 @@ function hostless(call) {
   if (first.startsWith('{')) {
     if (!/\bport\b/.test(first)) return null;
     const m = /\bhost\s*:\s*([^,}]+)/.exec(first);
-    return m ? hostProblem(m[1].trim()) : 'an options object with a port and no host';
+    if (m) return hostProblem(m[1].trim());
+    if (/[{,]\s*host\s*[,}]/.test(first)) return null;   // review 2: the shorthand { port, host }
+    return 'an options object with a port and no host';
   }
   if (!isPortLike(first)) return null;   // a pipe or socket path, or something that is not a port
   return hostProblem(args[1]);
@@ -103,6 +110,7 @@ function hostless(call) {
 function scan(text) {
   const found = [];
   text.split('\n').forEach((line, i) => {
+    if (/^\s*(\/\/|\/\*|\*)/.test(line)) return;   // review 2: a comment that writes about a listen is not one
     for (const call of listenCalls(line)) {
       const why = hostless(call);
       if (why) found.push({ line: i + 1, why, text: line.trim().slice(0, 140) });
@@ -127,6 +135,7 @@ function suiteFiles() {
   add('test-support', (f) => f.endsWith('.js'));
   add('docs/browser-checks', (f) => f.endsWith('.js'));
   add('tools', (f) => f.endsWith('.js'));
+  add('tools/lib', (f) => f.endsWith('.js'));
   return files.filter((f) => !EXEMPT.has(f)).sort();
 }
 
@@ -142,6 +151,11 @@ test('#10748 CONTROL: host-less TCP listens are found, including the old winleak
     "server.listen(0, '0.0.0.0', () => resolve());",
     "server.listen(port, '::');",
     "s.listen({ port: 0, host: '0.0.0.0' }, cb);",
+    // review 2: callbacks whose names contain host, addr or bind are still callbacks; another spelling of all addresses
+    'server.listen(port, onBind);',
+    'server.listen(port, hostReady);',
+    'server.listen(0, onAddressReady);',
+    "s.listen(0, '::0');",
     // review 1: the browser checks' old free-port probe
     "['-e', \"const s=require('node:net').createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});\"]",
   ];
@@ -160,6 +174,10 @@ test('#10748 CONTROL: a listen that names its host, a pipe, or a helper is not f
     'server.listen(port, bindHost());',
     'srv.listen(port, opts.address, cb);',
     "s.listen({ port, host: '127.0.0.1', exclusive: true }, cb);",
+    // review 2: the shorthand host key, a constant named HOST, and a comment that writes about a listen
+    's.listen({ port, host }, cb);',
+    'server.listen(port, HOST, () => resolve());',
+    '  // see server.listen(0, cb): a comment, not a listen',
   ];
   for (const line of good) assert.deepEqual(scan(line), [], 'flagged: ' + line);
 });
