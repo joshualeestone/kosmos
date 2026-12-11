@@ -5,8 +5,8 @@ Claude Code 2.1.341 (its "latest" channel) and 2.1.345 draw both screens another
 choices, no Allow or Deny, and a typed message was not held back from an open form.
 
 ## Change (engine/status.js, a few lines of engine/chat.js)
-- The older layouts are read as they were, but for four things: no buttons while the "don't ask again" rule is highlighted, a file
-  name long enough to wrap the question now gets its buttons, choices its reader refused are no longer listed, and the card no longer shows the "│" a wrapped row is drawn behind. The newer question menu has its own strict reader (`claudeAskMenu`): the header
+- The older layouts are read as they were, but for two things: no buttons while the "don't ask again" rule is highlighted, and
+  the card no longer shows the "│" a wrapped row is drawn behind. The newer question menu has its own strict reader (`claudeAskMenu`): the header
   "Ask · ...", one question, numbered choices 1..n, the free row last, one highlighted choice, and the exact footer.
   Anything else reads null, so no button.
 - `claudeQuestionMenuUp` (never type over an open form) knows every form of the newer layout by its free row, its header or
@@ -17,8 +17,6 @@ choices, no Allow or Deny, and a typed message was not held back from an open fo
   held (nothing typed at them), never offered.
 - The same holds while "Yes, and don't ask again for: curl *" is highlighted: the rule is a text field there (measured: "curl *4").
 - A narrow window wraps the footer anywhere, even inside "esc to cancel": its rows are joined before any reader looks.
-- A long file name wraps the question over more rows (measured at 80, 60 and 44 columns): up to five rows straight under it
-  are part of it, the last one ending in "?". A file named like a question ("Do you want to ...") gets no buttons. Anything else there still gets no buttons.
 - The folder question's footer is matched in either case.
 - `chat.optionsIn`: no buttons for a form that is open but not answered by key.
 - `engine/permgrow.js` (#8952) makes a short window taller for a cut one-question form too. At the 80x24 an agent starts at,

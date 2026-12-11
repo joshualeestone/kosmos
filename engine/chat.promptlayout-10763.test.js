@@ -388,6 +388,34 @@ test('#10763 a form is known by what is left of it on the screen', () => {
   assert.equal(status.claudePermissionPromptKind(header), null, 'a question, so not called a permission prompt');
 });
 
+test('#10770 the older question menu keeps its choices in a narrow window, where its footer wraps', () => {
+  const whole = status.claudeQuestionMenu(screen('question-menu-2.1.337'));
+  assert.deepEqual(labels(whole), ['1 Red', '2 Blue', '3 Green']);
+  for (const w of [46, 38, 26]) {
+    const s = screen(`question-menu-${w}cols-2.1.337`);
+    const m = status.claudeQuestionMenu(s);
+    assert.deepEqual([labels(m), m && m.question], [labels(whole), whole.question], w + ' columns');
+    assert.equal(status.claudeQuestionMenuUp(s), true);
+    assert.equal(status.classify(PANE, s).state, status.STATE.NEEDS_YOU, w + ' columns');
+  }
+});
+
+test('#10770 an older form nobody can answer by key is still known when its footer wraps: no buttons, nothing typed', async () => {
+  for (const f of ['multiquestion-58cols', 'multiquestion-26cols', 'free-row-highlighted', 'free-row-typed-70cols', 'free-row-typed-42cols', 'free-row-typed-26cols']) {
+    const s = screen(`question-menu-${f}-2.1.337`);
+    assert.equal(status.claudeQuestionMenuUp(s), true, f);
+    assert.equal(status.claudeAnswerableMenu(s), null, f + ': a digit would not answer it');
+    assert.equal(chat.optionsIn(s), null, f);
+    await withClaude(s, async (board) => {
+      const t = arm([s]);
+      const d = await chat.deliver('casey', 'hello', board.agents);
+      assert.deepEqual([d.state, t.typed()], [chat.DELIVERY.COULD_NOT, 0], f + ': ' + JSON.stringify(d));
+    });
+  }
+  const noHint = screen('question-menu-free-row-highlighted-2.1.337').replace(' · ctrl+g to edit in Vim', '');
+  assert.equal(status.claudeQuestionMenu(noHint), null, 'a version whose footer does not say so');
+});
+
 test('#10763 the older layouts read as they did', () => {
   assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-2.1.29x'))), ['1 Apple', '2 Banana', '3 Cherry']);
   assert.equal(status.claudePermissionPrompt(screen('permission-prompt-bash-2.1.296')).options.length, 4);
