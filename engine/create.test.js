@@ -584,7 +584,7 @@ test('the session is claimed for Kosmos, and claimed as ITSELF, at every start',
   create.createAgent({ ...BINS, name: 'claimed-one', role: 'pm' });
 
   const script = supervisorText();
-  assert.match(script, /set-option -t "\$SESSION" @kosmos_agent "\$SESSION"/,
+  assert.match(script, /set-option -t "\$TARGET:" @kosmos_agent "\$SESSION"/,
     'the startup script does not claim the session, so the board will stop '
     + 'recognising this agent the first time it restarts');
   // The AGENT is now an argument rather than baked in, so what pins "as itself"
@@ -1468,22 +1468,13 @@ test('the startup script names its session exactly, not by prefix', () => {
   assert.match(script, /TARGET="=\$SESSION"/,
     'the supervisor does not build an exact-match target from the agent it was given');
 
-  // ⚠️ MEASURED, not assumed, on tmux 3.6a: `has-session` and `kill-session`
-  // accept the exact-match "=name" form, and `set-option`, `show-options` and
-  // `list-panes` REJECT it ("no such session: =name"). Using it everywhere
-  // looked more careful and broke the claim on a real agent -- the board then
-  // showed a created agent as anonymous, which is the blocker this branch
-  // exists to remove, reintroduced by its own fix.
-  //
-  // So the property is per-command, and it is asserted per-command rather than
-  // as one blanket rule that would be wrong half the time.
-  // ⚠️ Re-measured after the first version of this list put `list-panes` in the
-  // wrong column. It accepts the exact form; the probe that said otherwise had
-  // been run against an already-dead session, so it failed for a reason
-  // unrelated to the syntax. A test that encodes a wrong measurement fails a
-  // CORRECT change, which is worse than not testing the line at all.
-  const EXACT = ['has-session', 'kill-session', 'list-panes'];
-  const PLAIN = ['set-option', 'show-options'];
+  // The target spelling is per-command, so it is asserted per-command. kosmos#10819 measured it on tmux 3.5a and 3.7c, and
+  // supervisor.exacttarget-10819.test.js runs these lines against a real tmux: `has-session` and `kill-session` are
+  // exact with "=name" ("$TARGET"); `list-panes`, `set-option` and `show-options` are exact only with "=name:"
+  // ("$TARGET:"), since "=name" is a prefix match for list-panes and is rejected by the option commands.
+  const EXACT = ['has-session', 'kill-session'];
+  const EXACT_COLON = ['list-panes'];
+  const OPTIONS = ['set-option', 'show-options'];
   let checked = 0;
   for (const line of script.split('\n')) {
     if (line.trim().startsWith('#') || !/-t /.test(line)) continue;
@@ -1492,16 +1483,17 @@ test('the startup script names its session exactly, not by prefix', () => {
       checked += 1;
       assert.match(line, /-t "\$TARGET"/,
         `${cmd} resolves its target by PREFIX, so it can act on another session: ${line.trim()}`);
-    } else if (PLAIN.includes(cmd)) {
+    } else if (EXACT_COLON.includes(cmd)) {
       checked += 1;
-      /* #4530: or the session's ID ("$_sid", from session_id_exact). Measured on tmux 3.5a (the one Kosmos ships) and 3.7c: an id
-         target names exactly one session, set-option and show-options accept it, and it fails
-         cleanly once that session is gone, where the plain name falls back to a prefix match. */
+      assert.match(line, /-t "\$TARGET:"/,
+        `${cmd} needs "=name:" to be exact ("=name" still matches a longer name or a window): ${line.trim()}`);
+    } else if (OPTIONS.includes(cmd)) {
+      checked += 1;
+      /* #4530: or the session's ID ("$_sid", from session_id_exact): an id names exactly one session. */
       /* kosmos#8988: or the agent's pane id ("$_p", read from list-panes at launch): a pane id names exactly one pane,
          and remain-on-exit and the pane-died hook must be on the agent's pane alone, never the window or session. */
-      assert.match(line, cmd === 'set-option' && / -p[a-z]* /.test(line) ? /-t "\$_p"/ : /-t "\$(SESSION|_sid)"/,
-        `${cmd} rejects the "=name" form outright ("no such session: =name"), so `
-        + `this line would fail at runtime: ${line.trim()}`);
+      assert.match(line, cmd === 'set-option' && / -p[a-z]* /.test(line) ? /-t "\$_p"/ : /-t "\$(TARGET:|_sid)"/,
+        `${cmd} rejects "=name" and prefix-matches a bare name, so this line can miss or hit another session: ${line.trim()}`);
     }
   }
   assert.ok(checked >= 5, 'no tmux target lines were checked, so this proves nothing');
