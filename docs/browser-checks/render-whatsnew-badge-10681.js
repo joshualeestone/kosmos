@@ -12,6 +12,7 @@
  *  - in a narrow window (393 px; What's New never opens on a phone, kosmos#7839) the badge sits under the words and the link is no wider than its artwork (the empty row is not a link);
  *  - dark, by the system or by a forced Dark on a light system, at 1280: the white badge shows and the black one does
  *    not (and the reverse on a light window);
+ *  - a file whose only item has the badge, at 1280: the badge sits under the words, which keep at least 200 px;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-whatsnew-badge-10681.js
@@ -98,6 +99,29 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       const back = await page.evaluate(() => document.activeElement.id);
       say(back === 'wn-more', tag + ' Shift+Tab from the X goes round to See everything', back);
       say(errs.length === 0, tag + ' no page error', errs.join(' | '));
+      await ctx.close();
+    }
+    // The badge item alone (a platform's cut can leave only it): one 320px tile, the badge under the words.
+    {
+      const tag = '[' + engine + ' alone 1280]';
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 850 }, colorScheme: 'light' });
+      await ctx.route(ORIGIN + '/**', (r) => {
+        const p = new URL(r.request().url()).pathname;
+        if (p === '/') return r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(PAGE) });
+        const m = p.match(/^\/icons\/(app-store-(?:black|white)\.svg)$/);
+        if (m) return r.fulfill({ status: 200, contentType: 'image/svg+xml', body: fs.readFileSync(nodePath.join(ROOT, 'web', 'icons', m[1])) });
+        return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+      });
+      const page = await ctx.newPage();
+      await page.goto(ORIGIN + '/');
+      const r = await page.evaluate((s) => {
+        wnOpen(s.version, s.highlights.filter((h) => h.badge));
+        const t = document.querySelector('#wn-tiles');
+        const a = t.querySelector('.wn-badge'), w = t.querySelector('.wn-words').getBoundingClientRect();
+        return { one: t.classList.contains('one'), tiles: t.children.length, below: a.getBoundingClientRect().top >= w.bottom - 1, wordsW: Math.round(w.width) };
+      }, { version: VERSION, highlights: SERVED.highlights });
+      say(r.one && r.tiles === 1, tag + ' one tile', JSON.stringify(r));
+      say(r.below && r.wordsW >= 200, tag + ' the badge sits under the words, which keep their width', JSON.stringify(r));
       await ctx.close();
     }
     // Light and dark: the visible image is the one for the window's colour, whether the system or Settings chose it.

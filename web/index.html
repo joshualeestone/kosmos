@@ -1605,6 +1605,11 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 /* A narrow window: the words take the row beside the icon (52px = the icon and its gap), so the badge wraps under them;
    the link stays the size of its artwork, so the empty row beside it is not a link and the focus ring hugs the badge. */
 @media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - 52px); } .wn-tile.wide .wn-badge { margin-left: 52px; } }
+/* A file whose only item has the badge draws one 320px tile, too narrow for the words and the badge side by side at any
+   window width, so the badge goes under the words there too. */
+.wn-tiles.one > .wn-tile.wide { flex-wrap: wrap; }
+.wn-tiles.one > .wn-tile.wide .wn-words { flex-basis: calc(100% - 52px); }
+.wn-tiles.one > .wn-tile.wide .wn-badge { margin-left: 52px; }
 /* ⚠️ THE `.dbox` HALVES ARE NOT DECORATION, and the button they save is the one
    Josh named. `#d-send` (Send, on an agent) is a `.btn.uprime` INSIDE a `.dbox`,
    and the dialog skin above sets both a transparent fill (`.dbox .btn`, 0-2-0)
