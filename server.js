@@ -6114,7 +6114,7 @@ function phonePermissionNow(name, at, roster) {
     if (!view || typeof view.text !== 'string') return null;
     const question = chat.questionIn(view.text, card.runner);
     if (!question || typeof question.text !== 'string' || question.reported) return null;
-    const options = chat.optionsIn(question.text);
+    const options = chat.optionsIn(question.text, question.cols);
     if (!dmPressable({ guideThread, card, options, question, view })) return null;
     const perm = chat.permissionCard(view.text);
     if (!perm) return null;
@@ -24855,7 +24855,7 @@ const server = http.createServer(async (req, res) => {
     // #2456: only a LIVE pane question can carry a menu. A reported question is
     // the agent's own words with no on-screen numbers, so it never draws
     // buttons (optionsIn would refuse the prose anyway; this states the intent).
-    const options = (asking && question && !question.reported) ? chat.optionsIn(question.text) : null;
+    const options = (asking && question && !question.reported) ? chat.optionsIn(question.text, question.cols) : null;
     /* #4607: a Codex agent stopped on its "Hooks need review" dialog. questionIn finds no question there (the dialog
        is not a prompt the person types into, #4589), so the page is told what the screen says instead: which screen,
        how many hooks, their events and source where shown. The page answers through POST .../codex-hooks, never the
@@ -25386,7 +25386,7 @@ const server = http.createServer(async (req, res) => {
             moved.status = 409;
             throw moved;
           }
-          const menu = asked ? chat.optionsIn(asked.text) : null;
+          const menu = asked ? chat.optionsIn(asked.text, asked.cols) : null;
           const row = menu ? menu.find((o) => String(o.n) === String(body.text).trim()) : null;
           /* ⚠️ COMPARED AS IT WILL BE STORED. `appendMessage` puts the bubble
              text through `cleanMessage`, so comparing the raw string here
