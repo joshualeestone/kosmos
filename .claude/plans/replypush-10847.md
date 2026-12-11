@@ -24,5 +24,7 @@ Every message an agent wrote to the person sent a phone push. An agent answering
 ## Weakest point
 The person asks a second thing just before the answer to the first lands: that answer buzzes, and the second one waits
 out the window, two minutes at most.
+A script that writes to an agent in the person's name without marking its row automatic reads as the person: it ends the
+window, and a reply gathered before it is not sent. Nothing can tell the two apart today.
 Two pushes can come close together: the gathered one at two minutes and a fresh reply seconds later. At most two per
 window. A board restarted inside a window loses the gathered push; the replies are in the conversation.

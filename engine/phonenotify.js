@@ -861,10 +861,11 @@ function macShown(session) {
    them and buzzes at once, and gathered ones older than their message are not sent. A conversation that cannot be read
    changes nothing. Being marked read is NOT enough to drop a push: a page left open on a computer nobody sits at marks
    every reply read (web/index.html paintTalk), and that reply would never reach the phone.
-   A push a Mac in use showed opens no window, and one that failed in a way a retry could fix holds nothing back. A board
-   that restarts inside a window loses the gathered push, not the replies. */
+   A push a Mac in use showed opens no window. After one that failed in a way a retry could fix, the next reply goes at
+   once; one already gathered behind it keeps its time, which makes it the second try. A board that restarts inside a
+   window loses the gathered push, not the replies. */
 let REPLY_WINDOW_MS = 2 * 60 * 1000;
-// session -> { at: when its last push went, madeAt: when that reply was made, failed, held: { fire, madeAt, count } | null, timer }
+// session -> { at: when its last push went, madeAt: when that reply was made, failed, held: { fire, allowed, madeAt, count } | null, timer }
 const replyBuzz = new Map();
 let personWroteAt = null;   // (session) => ms | null
 function setPersonWroteAt(fn) { personWroteAt = typeof fn === 'function' ? fn : null; }
@@ -885,7 +886,7 @@ function replyTurn(session, madeAt, s, fire, allowed) {
   const r = replyBuzz.get(session);
   // A time from the future (a clock that went back) holds nothing.
   if (r && !r.failed && r.at <= now && now - r.at < REPLY_WINDOW_MS && !wroteAfter(session, r.madeAt)) {
-    r.held = { fire, madeAt, count: (r.held ? r.held.count : 0) + 1 };
+    r.held = { fire, allowed, madeAt, count: (r.held ? r.held.count : 0) + 1 };
     if (!r.timer) {
       r.timer = setTimeout(() => {
         r.timer = null;
@@ -894,7 +895,7 @@ function replyTurn(session, madeAt, s, fire, allowed) {
         if (!held) return;
         try {
           const at = pushableState();
-          if (!at || !allowed(at)) return;
+          if (!at || !held.allowed(at)) return;
           if (wroteAfter(session, held.madeAt)) return;   // they were in the conversation after it
           held.fire(at, null);
         } catch { /* a notification is never a reason to fail */ }

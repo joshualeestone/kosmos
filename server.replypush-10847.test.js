@@ -13,7 +13,8 @@
  *   - they wrote while a Mac held the first reply: the answer buzzes at once;
  *   - the gates as they are at the window's end (the switch turned off meanwhile);
  *   - a reply a Mac in use showed opens no window, and drops what was gathered;
- *   - a push that failed holds nothing back, thrown or reported later.
+ *   - after a push that failed, thrown or reported later, the next reply goes at once; one gathered before the failure
+ *     was known goes at the window's end.
  *
  *   node --test server.replypush-10847.test.js
  */
@@ -45,7 +46,7 @@ const create = require('./engine/create');
 const store = require('./engine/store');
 const sendertoken = require('./engine/sendertoken');
 
-const WINDOW = 400;
+const WINDOW = 1500;   // long enough for a few replies over HTTP on a loaded machine
 const NOTIFY = path.join(STATE, 'phone-notify.json');
 const onDisk = (kinds) => fs.writeFileSync(NOTIFY, JSON.stringify({ on: true, notifyId: 'n1', token: 'knt1_usetoken01234', ...(kinds ? { kinds } : {}) }));
 let base;
@@ -171,7 +172,7 @@ test('the person wrote after the gathered reply: it is not sent; a row a script 
 });
 
 test('the person wrote while a Mac held the first reply: the answer still buzzes at once', async () => {
-  phonenotify.setMacHoldForTests(60);
+  phonenotify.setMacHoldForTests(500);
   try {
     phonenotify.macInUse();
     const a = await reply('ada', 'One');   // held for the Mac
@@ -179,7 +180,7 @@ test('the person wrote while a Mac held the first reply: the answer still buzzes
     personWrites('ada');
     await wait(5);
     const answer = await reply('ada', 'Here you are');   // held too
-    await wait(150);   // the Mac showed neither
+    await wait(700);   // the Mac showed neither
     assert.deepEqual(ids(), [a, answer], 'the answer was measured from when the first push went, not when its reply was made');
   } finally { phonenotify.setMacHoldForTests(12000); }
 });
@@ -193,7 +194,7 @@ test('the switch turned off inside the window: the gathered push is not sent', a
 });
 
 test('a Mac in use that shows a reply opens no window, and drops what was gathered', async () => {
-  phonenotify.setMacHoldForTests(60);
+  phonenotify.setMacHoldForTests(1200);
   try {
     phonenotify.macInUse();
     await reply('ada', 'One');
@@ -211,7 +212,7 @@ test('a Mac in use that shows a reply opens no window, and drops what was gather
   } finally { phonenotify.setMacHoldForTests(12000); }
 });
 
-test('a push that failed holds nothing back', async () => {
+test('after a push that failed the next reply goes at once, and one already gathered goes at the end', async () => {
   phonenotify.setSender(() => { throw new Error('boom'); });
   await reply('ada', 'One');
   phonenotify.setSender(keep);
@@ -226,6 +227,14 @@ test('a push that failed holds nothing back', async () => {
   answer(false);   // as a timeout or a 5xx reports it, some time after the send
   await reply('ada', 'Four');
   assert.equal(sent.length, 2, 'a push reported as failed held the next one');
+  sent = [];
+  phonenotify.resetCooldownForTests();
+  answer = null;
+  await reply('ada', 'Seven');
+  const gathered = await reply('ada', 'Eight');
+  answer(false);
+  await atWindowEnd();
+  assert.deepEqual(ids().slice(1), [gathered], 'a reply gathered behind a push that failed was lost');
   sent = [];
   phonenotify.resetCooldownForTests();
   answer = null;
