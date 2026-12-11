@@ -24,7 +24,9 @@ const SPAWN_MS = 60000;
 function spawnBounded(cmd, args, opts = {}) {
   const r = cp.spawnSync(cmd, args, { timeout: SPAWN_MS, ...opts });
   if (r.error && r.error.code === 'ETIMEDOUT') {
-    assert.fail(`${path.basename(cmd)} ${args.slice(0, 4).map(String).join(' ')} did not finish within ${(opts.timeout || SPAWN_MS) / 1000}s and was stopped (kosmos#10705)`);
+    const said = args.slice(0, 4).map((a) => String(a).split('\n')[0].slice(0, 80)).join(' ');
+    const tail = String(r.stderr || '').slice(-400).trim();
+    assert.fail(`${path.basename(cmd)} ${said} did not finish within ${(opts.timeout || SPAWN_MS) / 1000}s and was stopped (kosmos#10705)${tail ? '; its last stderr: ' + tail : ''}`);
   }
   return r;
 }
@@ -386,7 +388,6 @@ test('the limit step fails loudly when the clock never started, instead of readi
 });
 
 test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node arguments to a shell run, first', (t) => {
-  const spawnSync = spawnBounded;
   /* Stub node and yarn that exit 97, first on the PATH: if a refusal were missing, the run would
      reach the suite and fail at once with 97, rather than run the real suite on this machine. */
   const stub = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shard-4317-stub-'));
@@ -421,7 +422,7 @@ test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node argume
   ];
   for (const [env, args, reason] of cases) {
     const started = Date.now();
-    const r = spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh'), ...args], { cwd: ROOT, env: { ...base, ...env }, encoding: 'utf8', timeout: 30000 });
+    const r = spawnBounded('bash', [path.join(ROOT, 'tools', 'run-tests.sh'), ...args], { cwd: ROOT, env: { ...base, ...env }, encoding: 'utf8', timeout: 30000 });
     const label = JSON.stringify(env) + ' ' + args.join(' ');
     assert.equal(r.status, 2, `${label}: exit ${r.status}, stderr: ${r.stderr}`);
     assert.match(r.stderr, reason, label);
@@ -494,11 +495,16 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
 
 test('kosmos#10705: every child this file starts has a bound (a blocking spawn cannot be timed out by the runner)', () => {
   const src = fs.readFileSync(__filename, 'utf8');
-  const raw = src.split('\n').filter((l) => l.includes('.spawn' + 'Sync(') || l.includes("require('node:child_process').spawn" + 'Sync'));
-  assert.deepEqual(raw.map((l) => l.trim()), ['const r = cp.spawn' + 'Sync(cmd, args, { timeout: SPAWN_MS, ...opts });'], 'every spawn goes through spawnBounded');
+  const lines = src.split('\n');
+  // Every way in to child_process is one of the two imports at the top, and `cp` is used only inside spawnBounded,
+  // so a destructured import, a second require or another cp method (execSync, spawn) all fail here.
+  assert.deepEqual(lines.filter((l) => l.includes("require('node:child_" + "process')")).map((l) => l.trim()),
+    ["const { execFileSync } = require('node:child_" + "process');", "const cp = require('node:child_" + "process');"], 'child_process is required only at the top');
+  assert.deepEqual(lines.filter((l) => /\bcp\.\w/.test(l)).map((l) => l.trim()), ['const r = c' + 'p.spawn' + 'Sync(cmd, args, { timeout: SPAWN_MS, ...opts });'], 'every spawn goes through spawnBounded');
   assert.equal(src.split('execFile' + 'Sync(').length - 1, 1, 'CONTROL: the one execFileSync, the ruby parse');
   assert.match(src, /stdio: \['ignore', 'pipe', 'pipe'\], timeout: SPAWN_MS \}/, 'the ruby parse is bounded too');
   // The bound acts: a child that outlives it fails the test at once, naming what it ran.
-  assert.throws(() => spawnBounded(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { timeout: 300 }), /did not finish within 0\.3s and was stopped \(kosmos#10705\)/);
+  assert.throws(() => spawnBounded(process.execPath, ['-e', 'process.stderr.write("got this far\\n"); setTimeout(() => {}, 5000)'], { timeout: 300 }),
+    /did not finish within 0\.3s and was stopped \(kosmos#10705\); its last stderr: got this far/);
   assert.equal(spawnBounded(process.execPath, ['-e', 'process.exit(3)']).status, 3, 'CONTROL: a child that ends is returned as before');
 });
