@@ -25,8 +25,9 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
    - `_kt_kill=yes` only when the tmux binary is there and the run is not sandboxed (AGENT_WORKFORCE_LAUNCH,
      AGENT_WORKFORCE_SYSTEMD_DIR, KOSMOS_APP_DIR, KOSMOS_SYS_APP_DIR, KOSMOS_HOME_APP_DIR all unset), or when
      KOSMOS_UNINSTALL_TMUX_SOCKET names a private server (then every call is `tmux -S <socket>` with TMUX unset).
-   - "Inside" means `${TMUX%%,*}` equals the socket path the agents' server reports (`list-sessions -F
-     '#{socket_path}'`). Inside any other server, or with no agents' server, it runs as from Terminal.
+   - "Inside" means `$TMUX` names the agents' server: its socket path equals what that server reports, OR its pid
+     field equals the server's `#{pid}` (so a differently spelled path is not read as "not inside", which would let
+     the sweep end this run halfway through). Inside any other server, or with no agents' server, it runs as from Terminal.
    - Inside, its own session is `display-message -p -t "$TMUX_PANE" '#{pane_id} #{session_name}'`, accepted only
      when the pane id answered equals `$TMUX_PANE` (a stale pane id answers rc 0 and an empty line, measured on 3.5a).
      Otherwise `die` with "run it from Terminal", before anything is removed.
@@ -34,7 +35,9 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
      in a mktemp folder for the last call; a failed copy also dies before anything is removed.
    - It says "running Kosmos agents will be stopped".
 3. The job loop: an owned session is stopped and counted; a session with the job's name but no mark is left and named.
-4. Nothing is stopped unless KOSMOS_HOME is the default folder (`$HOME/.local/share/kosmos`) or a private socket is
+4. Nothing is stopped on Linux yet: each agent's systemd unit (Restart=always) is not removed by the uninstall and
+   would start a stopped agent again in 10 seconds. Filed as kosmos#10846; the uninstall says so.
+   Nothing is stopped unless KOSMOS_HOME is the default folder (`$HOME/.local/share/kosmos`) or a private socket is
    named. The mark is only the agent's name and every install on the account shares one tmux server, so it cannot
    tell this install's agent from another's of the same name, or from a real agent when a walk sandboxes KOSMOS_HOME
    alone. A job's supervisor path proves the job is this install's, not the session. Outside the default folder the
@@ -57,6 +60,8 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
   sessions by name (a same-named session can be the default install's, or real while a walk sandboxes KOSMOS_HOME
   alone, review 2), and a per-install mark (the supervisor would have to write a second option, a wider change than
   this card). Would change my mind: a per-install mark landing, which would let the gate be the mark instead.
+- Linux is left as it is today (no stop) until kosmos#10846 removes the agent units. Rejected: stopping sessions
+  that systemd restarts 10 seconds later while the closing line says they were stopped.
 - The private socket variable is the one way a sandboxed run may stop a session; that is how the proof runs without
   ever touching a real server.
 - Weakest point: the last stop relies on `nohup` surviving the hang-up of the session it ends. The FROM INSIDE test
@@ -78,6 +83,11 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
 - SANDBOX: without the socket variable, no tmux call at all.
 
 The first four fail against origin/main's setup.sh (measured) and all pass on this branch.
+
+## Not tested end to end, and why
+
+- The last stop's no-socket branch: reaching it needs a run with no sandbox variable, which acts on the real launchd
+  domain. It is the same call as the socket branch with `-S` left out, and both unset TMUX as `_kt` does.
 
 ## Review
 
