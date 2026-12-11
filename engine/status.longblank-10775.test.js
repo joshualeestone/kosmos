@@ -92,6 +92,31 @@ for (const file of ['hook-review-menu-0.149.1.txt', 'hook-review-table-0.149.1.t
   });
 }
 
+test('#10775: BACKGROUND_AGENT_WAIT matches exactly what the old two-run form matched', () => {
+  // Built from character codes, so no line separator is written into this file as itself.
+  const LS = String.fromCharCode(0x2028);
+  const OLD = new RegExp('^\\s*✻\\s*Waiting\\s*for\\s*.*background\\s*agents?.*to\\s*finish(?:\\s*·[^\\n]*)?\\s*$', 'u');
+  // Review 3's counterexample first: a later phrase with a line end in its blanks.
+  // Compound tokens, so five reach two phrases, a line end inside the second, and the tail.
+  const tokens = ['background', ' agents', 'background agents ', 'agent', ' ', '\n', '\r', LS, ' to finish', '·', 'x'];
+  let n = 0;
+  const walk = (s, depth) => {
+    for (const head of ['✻ Waiting for', '✻Waiting for']) {
+      const row = head + s;
+      n += 1;
+      assert.equal(status.BACKGROUND_AGENT_WAIT.test(row), OLD.test(row), JSON.stringify(row));
+    }
+    if (depth < 5) for (const t of tokens) walk(s + t, depth + 1);
+  };
+  assert.equal(OLD.test('✻ Waiting for background agents background\nagents to finish'), true, 'CONTROL: the old form matches review 3\'s row');
+  for (const sep of ['\n', '\r', LS]) {
+    const row = '✻ Waiting for background agents background' + sep + 'agents to finish';
+    assert.equal(status.BACKGROUND_AGENT_WAIT.test(row), true, 'review 3: ' + JSON.stringify(row));
+  }
+  walk('', 0);
+  assert.ok(n > 200000, `compared ${n} rows`);
+});
+
 test('#10775: trimEndFrame cuts exactly what /[\\s│]+$/ cut', () => {
   const samples = ['', ' ', '│', 'a', 'a │ ', ' a', 'a\t  ﻿　│\n', '│ a │', 'a│b', '│││', 'a b  ', 'é ', '😀 │'];
   const parts = ['a', ' ', '│', '\t', ' ', 'x', ' ', '😀', '​'];
