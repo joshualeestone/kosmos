@@ -11,8 +11,9 @@
 #   2. download the pointer's tarball (<base-url>/<artifact>, or --tarball <file>), check its sha256 against the
 #      pointer, unpack it into a fresh work folder;
 #   3. boot it as a FULLY SANDBOXED throwaway board (every AGENT_WORKFORCE_* data root and HOME in the work folder,
-#      tmux on its own socket, auto-update off): it cannot read or type into the fleet's terminals or arm launchd, and it writes no
-#      board.token, so plus-signin-fresh.js is told --board-kind sandboxed;
+#      tmux on its own socket, auto-update off): it cannot read or type into the fleet's terminals, and it writes no
+#      board.token, so plus-signin-fresh.js is told --board-kind sandboxed. An agent made on it IS registered in the
+#      account's real launchd; tools/lib/throwaway-board.sh unloads those jobs (kosmos#10839);
 #   4. anchor the seed mailbox, `plus-signin-fresh.js start`, read the code AND where Gmail filed it with
 #      `KOSMOS_SIGNIN_PLACEMENT=1 kosmos-signin-code code`, then `finish`;
 #   5. ALWAYS stop the board and its tmux server, and remove the work folder (--keep leaves the folder).

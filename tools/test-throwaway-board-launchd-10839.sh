@@ -35,27 +35,39 @@ case "$1" in
     exit 0 ;;
   print)
     l="${2##*/}"; [ -f "$FAKE_DIR/loaded/$l" ] || exit 113
-    printf '%s = {\n\tactive count = 1\n\tpath = %s\n\ttype = LaunchAgent\n\t\tpath = /nested/not/this\n}\n' "$2" "$(cat "$FAKE_DIR/loaded/$l")"
+    printf '%s = {\n\tendpoints = {\n\t\tpath = /nested/not/this\n\t}\n\tpath = %s\n\ttype = LaunchAgent\n}\n' "$2" "$(cat "$FAKE_DIR/loaded/$l")"
     exit 0 ;;
   bootout)
     l="${2##*/}"; [ -f "$FAKE_DIR/loaded/$l" ] || exit 3
     [ -f "$FAKE_DIR/stuck-$l" ] && exit 5
+    # Order probes. A label named in wait-kill-<label> is booted out only after its run's supervisor logged its death
+    # (up to 3 s): with the kill sent after the bootout, that never comes, and the call says so.
+    if [ -f "$FAKE_DIR/wait-kill-$l" ]; then
+      i=0; until grep -q '^killed' "$FAKE_DIR/calls" || [ "$i" -ge 30 ]; do sleep 0.1; i=$((i + 1)); done
+      grep -q '^killed' "$FAKE_DIR/calls" && echo "order: $l after kill" >> "$FAKE_DIR/calls" || echo "order: $l BEFORE kill" >> "$FAKE_DIR/calls"
+    fi
+    grep -q '^killed' "$FAKE_DIR/calls" && echo "order: $l bootout after a kill" >> "$FAKE_DIR/calls"
     rm -f "$FAKE_DIR/loaded/$l"; exit 0 ;;
 esac
 exit 0
 EOF
 chmod +x "$FAKE/launchctl"
+mkdir -p "$FAKE/bin"
+printf '#!/bin/sh\necho "tmux $*" >> "$FAKE_DIR/calls"\nexit 0\n' > "$FAKE/bin/tmux"; chmod +x "$FAKE/bin/tmux"
+# A supervisor stand-in: dies at once on TERM (wait is interruptible, a bare sleep is not) and logs it.
+sup() { printf 'trap "echo killed %s >> \\"\\$FAKE_DIR/calls\\"; exit 0" TERM\nwhile :; do sleep 1 & wait $!; done\n' "$2" > "$1"; }
+export -f sup
 export FAKE_DIR="$FAKE"
 
 load() { printf '%s' "$2" > "$FAKE/loaded/$1"; }          # load <label> <job file path>
 loaded() { [ -f "$FAKE/loaded/$1" ]; }
 booted() { grep -Fqx "bootout gui/$(id -u)/$1" "$FAKE/calls" 2>/dev/null; }
-reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
+reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE"/wait-kill-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
 
 # The lib, sourced in a subshell per arm so each starts clean. say() goes to a log the arms read.
 run_lib() {  # run_lib <log> <commands...>
   local log="$1"; shift
-  ( TMPDIR="$SANDBOX/tmp/" TB_LABEL=tbtest TB_LAUNCHCTL="$FAKE/launchctl" TB_TEST_UNAME="${UNAME_AS:-Darwin}" \
+  ( PATH="$FAKE/bin:$PATH" TMPDIR="$SANDBOX/tmp/" TB_LABEL=tbtest TB_LAUNCHCTL="$FAKE/launchctl" TB_TEST_UNAME="${UNAME_AS:-Darwin}" \
       KEEP=0 bash -c '
     say() { echo "$*"; }; die() { echo "DIE: $*"; exit 2; }
     . "$1"; shift; eval "$*"' _ "$LIB" "$@" ) > "$log" 2>&1
@@ -71,11 +83,13 @@ run_lib "$SANDBOX/a1.log" '
     : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; done
   : > "$WORK/launch/com.kosmos.agent.gamma.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.gamma"
   : > "$WORK/launch/notes.txt"
+  mkdir -p "$WORK/bin"; sup "$WORK/bin/sup.sh" own; sh "$WORK/bin/sup.sh" &
   tb_stop; echo "WORK=$WORK"'
 check "tb_stop unloads its scoped job alpha" '! loaded com.kosmos.agent.alpha+launch-0123abcd && booted com.kosmos.agent.alpha+launch-0123abcd'
 check "tb_stop unloads its scoped job beta" '! loaded com.kosmos.agent.beta+launch-0123abcd'
 check "tb_stop leaves a bare-labelled job file alone (could be a real agent), and says so" 'loaded com.kosmos.agent.gamma && ! booted com.kosmos.agent.gamma && grep -q "left .*com.kosmos.agent.gamma.plist alone" "$SANDBOX/a1.log"'
 check "tb_stop boots out nothing but its two labels" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 2 ]'
+check "tb_stop boots out before its process sweep (launchd cannot restart what the sweep stops)" 'grep -q "^killed own" "$FAKE/calls" && ! grep -q "bootout after a kill" "$FAKE/calls"'
 check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); grep -q "^pid=[0-9]" "$W/tb.owner" && grep -q "^start=." "$W/tb.owner" && grep -q "^sock=tbtest-" "$W/tb.owner"'
 
 # --- 2. a job that will not unload is reported, not hidden ---------------------------------------------------------
@@ -92,7 +106,7 @@ mk_w() { mkdir -p "$SANDBOX/$1/launch"; : > "$SANDBOX/$1/launch/$2.plist"; load 
 owner() { printf 'pid=%s\nstart=%s\nsock=%s\n' "$2" "$3" "tbsweep-$1" > "$SANDBOX/$1/tb.owner"; }
 # A pid that is certainly dead: a finished child's.
 sh -c 'exit 0' & DEADPID=$!; wait "$DEADPID"
-MYSTART="$(ps -o lstart= -p $$)"
+MYSTART="$(TZ=UTC0 LC_ALL=C ps -o lstart= -p $$)"
 load com.kosmos.agent.real "$SANDBOX/home/Library/LaunchAgents/com.kosmos.agent.real.plist"
 load com.kosmos.board "$SANDBOX/home/Library/LaunchAgents/com.kosmos.board.plist"
 load com.kosmos.agent.ann+myworld "$SANDBOX/worlds/launch/com.kosmos.agent.ann+myworld.plist"
@@ -102,14 +116,18 @@ mk_w w2 com.kosmos.agent.alive+launch-cccccccc; owner w2 $$ "$MYSTART"
 mk_w w3 com.kosmos.agent.noowner+launch-dddddddd
 mk_w w4 com.kosmos.agent.reused+launch-eeeeeeee; owner w4 $$ "Thu Jan  1 00:00:00 1970"
 mkdir -p "$SANDBOX/elsewhere"; : > "$SANDBOX/elsewhere/odd.plist"; load com.kosmos.agent.odd+launch-ffffffff "$SANDBOX/elsewhere/odd.plist"
-mkdir -p "$SANDBOX/w1/bin"; printf 'while :; do sleep 1; done\n' > "$SANDBOX/w1/bin/loop.sh"
+mkdir -p "$SANDBOX/w1/bin" "$SANDBOX/w2/bin"; sup "$SANDBOX/w1/bin/loop.sh" w1; sup "$SANDBOX/w2/bin/loop.sh" w2
 sh "$SANDBOX/w1/bin/loop.sh" & SUP1=$!; BG="$BG $SUP1"
-mkdir -p "$SANDBOX/w2/bin"; cp "$SANDBOX/w1/bin/loop.sh" "$SANDBOX/w2/bin/"
 sh "$SANDBOX/w2/bin/loop.sh" & SUP2=$!; BG="$BG $SUP2"
-run_lib "$SANDBOX/a3.log" 'tb_init'
+: > "$FAKE/wait-kill-com.kosmos.agent.dead+launch-bbbbbbbb"
+# The sweeping run has another TZ than the one that wrote the live owner's start time: it must still read as alive.
+TZ=Asia/Tokyo run_lib "$SANDBOX/a3.log" 'tb_init'
 check "a scoped job whose job file is gone is unloaded" '! loaded com.kosmos.agent.gone+launch-aaaaaaaa && grep -q "unloaded leftover launchd job com.kosmos.agent.gone+launch-aaaaaaaa (its job file" "$SANDBOX/a3.log"'
 check "a scoped job whose owner run is dead is unloaded" '! loaded com.kosmos.agent.dead+launch-bbbbbbbb'
 check "the dead run's supervisor (named by its work folder) is stopped" 'for _ in 1 2 3 4 5; do kill -0 $SUP1 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP1 2>/dev/null'
+check "a dead run's processes are stopped BEFORE its jobs are booted out (its board could load them again)" 'grep -q "order: com.kosmos.agent.dead+launch-bbbbbbbb after kill" "$FAKE/calls"'
+check "the dead run's tmux server is stopped through its recorded socket" 'grep -qx "tmux -L tbsweep-w1 kill-server" "$FAKE/calls"'
+check "a live run's tmux server is left" '! grep -q "tmux -L tbsweep-w2" "$FAKE/calls"'
 check "a pid reused by a live process (start time differs) counts as dead" '! loaded com.kosmos.agent.reused+launch-eeeeeeee'
 check "a live run's job stays loaded" 'loaded com.kosmos.agent.alive+launch-cccccccc && ! booted com.kosmos.agent.alive+launch-cccccccc'
 check "a live run's supervisor is left running" 'kill -0 $SUP2 2>/dev/null'
@@ -145,7 +163,7 @@ run_lib "$SANDBOX/a7.log" 'for l in com.kosmos.agent.a+launch-0123abcd com.kosmo
 check "only com.kosmos.agent.<name>+launch-<8 lower hex> is a throwaway label" '[ "$(grep -c "^YES" "$SANDBOX/a7.log")" = 1 ] && grep -qx "YES com.kosmos.agent.a+launch-0123abcd" "$SANDBOX/a7.log"'
 
 # --- 8. the header no longer promises the board cannot arm launchd ------------------------------------------------
-check "the header no longer says the board cannot arm launchd" '! grep -q "or arm launchd" "$LIB"'
+check "neither the lib nor the gate that boots it says the board cannot arm launchd" '! grep -q "or arm launchd" "$LIB" "$ROOT/tools/plus-signin-auto.sh" "$ROOT/tools/board-render-auto.sh"'
 
 # --- 9. opt-in: the real launchd, one exact test label, owner killed -----------------------------------------------
 if [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ]; then
@@ -159,7 +177,7 @@ if [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ]; then
 <key>KeepAlive</key><true/></dict></plist>
 EOF
   sh -c 'sleep 600' & OWNER=$!; BG="$BG $OWNER"
-  printf 'pid=%s\nstart=%s\nsock=tblive-10839\n' "$OWNER" "$(ps -o lstart= -p "$OWNER")" > "$LW/tb.owner"
+  printf 'pid=%s\nstart=%s\nsock=tblive-10839\n' "$OWNER" "$(TZ=UTC0 LC_ALL=C ps -o lstart= -p "$OWNER")" > "$LW/tb.owner"
   /bin/launchctl bootstrap "gui/$(id -u)" "$LW/launch/$LL.plist"
   check "live: the test job loaded into the real gui domain" '/bin/launchctl print "gui/$(id -u)/$LL" >/dev/null 2>&1'
   ( TMPDIR="$SANDBOX/tmp/" TB_LABEL=tblive KEEP=0 TB_SWEEP_MATCH="$LL" bash -c 'say() { echo "$*"; }; die() { exit 2; }; . "$1"; tb_init' _ "$LIB" ) > "$SANDBOX/a9a.log" 2>&1
