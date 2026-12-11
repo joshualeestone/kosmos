@@ -34180,15 +34180,13 @@ function start(port = PORT) {
       const permGrowMemory = require('./engine/permgrow').newMemory();
       const permGrowSweep = setInterval(() => {
         if (!liveExecution.liveExecutionAllowed()) return;   // inert under test / before opt-in, like the sweep above
-        try {
-          require('./engine/permgrow').sweepOnce({
-            roster: () => sweepRoster(),   // the 20 s kept roster: built only on a tick that could act
-            memory: permGrowMemory,
-            // Operator brake: grow nothing, but still put back any window already grown.
-            restoreOnly: process.env.AGENT_WORKFORCE_PERMGROW_OFF === '1',
-            log: (line) => process.stdout.write(line),
-          });
-        } catch { /* best-effort */ }
+        const roster = () => sweepRoster();   // the 20 s kept roster: built only on a tick that could act
+        const off = process.env.AGENT_WORKFORCE_PERMGROW_OFF === '1';
+        const log = (line) => process.stdout.write(line);
+        // Operator brake: grow nothing, but still put back any window already grown.
+        try { require('./engine/permgrow').sweepOnce({ roster, memory: permGrowMemory, restoreOnly: off, log }); } catch { /* best-effort */ }
+        // kosmos#10786: a window a narrow terminal left narrow goes back to 80 columns. It looks once a minute.
+        try { require('./engine/permgrow').widenOnce({ roster, memory: permGrowMemory, off, log }); } catch { /* best-effort */ }
       }, Number(process.env.AGENT_WORKFORCE_PERMGROW_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_PERMGROW_MS) : 3000);
       if (permGrowSweep && typeof permGrowSweep.unref === 'function') permGrowSweep.unref();
       /* #3410 PR 2b: recover a network-wedged agent by itself. When an agent's pane has read
