@@ -85,6 +85,11 @@ test('#9901: an open What\'s New is handed to the app, and the new page shows it
   odd.api.show('0.8.46', [{ icon: 'spark', title: 'No line' }, tile(1), tile(2), tile(3), tile(4), tile(5), tile(6)]);
   assert.deepEqual(JSON.parse(odd.api.wnCarry()).highlights, [1, 2, 3, 4, 5].map((i) => ({ icon: 'spark', title: 'T' + i, line: 'L' + i })),
     'the page hands over what the app would refuse');
+  // kosmos#10681: an App Store badge survives the carry (the app's filter keeps it too); CONTROL, none is added.
+  const badged = carryPage({ open: true });
+  badged.api.show('0.8.57', [{ icon: 'phone', title: 'On iPhone', line: 'In the App Store.', badge: 'app-store' }, ...H]);
+  assert.deepEqual(JSON.parse(badged.api.wnCarry()).highlights, [{ icon: 'phone', title: 'On iPhone', line: 'In the App Store.', badge: 'app-store' }, ...H]);
+  assert.match(SWIFT, /for k in \["icon", "title", "line", "badge"\]/, 'the app drops the badge the page hands over');
   const empty = carryPage({ open: true });
   empty.api.show('0.8.46', [{ icon: 'spark' }]);
   assert.equal(empty.api.wnCarry(), 'nothing', 'nothing showable is handed over as \'nothing\' (restart without), never false (wait)');
