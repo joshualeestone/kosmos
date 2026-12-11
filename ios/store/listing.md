@@ -143,17 +143,19 @@ records, server logs, and the processors), which matches `privacy-label.md`.
 2026 KOSMOS Agent Manager, Inc.
 <!-- /copyright -->
 
-## Notes for App Review (rewritten 2026-10-27 for the native app, kosmos #7352; App Review reads this, customers do not)
+## Notes for App Review (App Review reads this, customers do not)
 
 Copied 2026-12-11 from the notes App Review read for version 1.0, build 89 (approved and on
-sale), read back from the App Store Connect API (kosmos #9728). The demo email, password and the
-review contact sit in their own App Store Connect fields and are never committed here. Write the next submission's notes from this text, and copy any
-change made in App Store Connect back here.
+sale), read back from the App Store Connect API (kosmos #9728). Write the next submission's
+notes from this text, and copy any change made in App Store Connect back here.
 
 For us, not for App Review: everything from the next paragraph on is pasted into
 the Notes field. The demo account is the Play review account and review computer
 from kosmos #4090. The demo email and password go in the sign-in user name and
-password fields.
+password fields, and the review contact in its own fields. Those fields sit beside
+the Notes field in App Store Connect, which is what "the demo account below" and
+"the review contact above" in the notes point at. They are never written into this
+file.
 
 Kosmos is a free companion to Kosmos+, a paid web service. Nothing is sold in the app and it links to no purchase (Guideline 3.1.3(f)).
 

@@ -5,8 +5,8 @@ subtitle, promotional text, description, keywords and the three links; the answe
 content rights; and the countries (every storefront but mainland China and the 27 in the EU). Entered on 2026-11-17: the
 categories, the copyright, the review contact, the demo sign-in and the App Review notes. App Privacy was published by Josh on
 2026-11-24, by hand. The screenshots were not uploaded, as of that evening. The app record exists (created by
-Josh 2026-10-17, "Kosmos: AI Agent Manager", per #6262) and builds are in TestFlight; nothing has been submitted
-for review.
+Josh 2026-10-17, "Kosmos: AI Agent Manager", per #6262). Version 1.0 went out with build 89, which App Review
+approved; `listing.md`'s review notes are the ones it read (kosmos #9728).
 
 ## 🛑 For Josh: decide or sign before the first submission
 
@@ -16,7 +16,7 @@ These are listed roughly in the order they would stop a submission.
    The app lets people create an account, so Apple requires a way to start deleting it from inside the app. The
    last row of Settings, "Delete Account" with the open-outside icon, opens the Kosmos+ website's deletion page in
    Safari, which confirms with an emailed code and deletes the account. Nothing is deleted inside the app. The App
-   Review notes in `listing.md` say where it is. Ships in the first build that carries kosmos #9725.
+   Review notes in `listing.md` say where it is. Shipped in build 89, the 1.0 release.
 2. **The App Privacy answers** in `privacy-label.md` are yours to submit. Five
    items are marked UNSURE there. Purchase History is declared, matching the
    Google Play draft, even though nothing is bought in the app.
@@ -30,8 +30,9 @@ These are listed roughly in the order they would stop a submission.
    submission; none had registered at that report.
 5. **App Review needs a way in.** That means a demo Kosmos+ account and a Mac
    running Kosmos that stays online through the review, which has to approve
-   the reviewer's phone. Who runs that Mac, and a contact name for the review,
-   go in the review notes in `listing.md`.
+   the reviewer's phone. The demo sign-in and the review contact go in their own
+   App Store Connect fields, never in this repo; the review notes in `listing.md`
+   describe the Mac.
 6. **Guideline 4.2 (a repackaged website) is the other likely rejection.** Face
    ID unlock is built but switched off (`requireBiometricUnlock = false`). The
    native surface a reviewer sees today is push, the offline page, pull to
@@ -58,7 +59,7 @@ notification records, server logs, and Resend, Twilio and Apple as processors
 | File | What it is |
 |---|---|
 | `age-rating.md` | The age rating answers, as entered, and why each |
-| `listing.md` | Name, subtitle, promotional text, description, keywords, support, marketing and privacy URLs, category, copyright, and draft notes for App Review |
+| `listing.md` | Name, subtitle, promotional text, description, keywords, support, marketing and privacy URLs, category, copyright, and the notes App Review read for build 89 |
 | `privacy-label.md` | The App Privacy answers, from reading the app and the coordinator, with sources and the UNSURE items |
 | `screenshots/6.3-light/`, `6.3-dark/` | The required size, from the app on an iPhone 17 (1206x2622) |
 | `screenshots/6.9-light/`, `6.9-dark/` | The large size, from the app on an iPhone 17 Pro Max (1320x2868) |
