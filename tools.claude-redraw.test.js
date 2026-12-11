@@ -732,6 +732,34 @@ test('--check-alive: the second reader hears of a dead watch after an hour witho
   assert.equal(to2(), 2, 'an uncertain try was repeated every hour');
 }));
 
+test('a turn killed while it sends keeps the id its text named', () => withBackup(async ({ said, at, put, answer }) => {
+  const dies = () => { throw new Error('killed'); };
+  put(0, 'screen A changed');                                // without an id, as an older version wrote it
+  await assert.rejects(at(0, dies), /killed/);
+  answer(said[0][2]);
+  await at(2);
+  assert.equal(said.length, 1, 'the answer did not count');
+  fresh();
+  said.length = 0;
+  w.writeState({ versions: { ...KNOWN.versions } });
+  const look = { lookFn: async () => OUT, runFn: async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['x'] })] }) };
+  await assert.rejects(w.tick({ now: T0, ...look, sayFn: (t) => { said.push([0, 'first', t]); dies(); } }), /killed/);
+  answer(said[0][2]);
+  await w.tick({ now: T0 + 2 * HOUR, ...look, sayFn: (t) => { said.push([2, 'x', t]); return true; } });
+  assert.equal(said.length, 1);
+}));
+
+test('--check-alive: what an older version said, without an id, is not passed on', () => withBackup(async ({ said, heard }) => {
+  const ask = (h) => w.checkAlive({ now: T0 + h * HOUR, sayFn: heard(h, true), noticeFn: () => false });
+  ask(0);
+  const file = path.join(process.env.CLAUDE_REDRAW_STATE, 'alive-said.json');
+  const { id, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(id);
+  fs.writeFileSync(file, JSON.stringify(old));
+  ask(1);
+  assert.equal(said.length, 1);
+}));
+
 test('--check-alive: told to the second reader at once when nobody else could be, and it speaks of a message nobody took', () => withBackup(async ({ said, heard }) => {
   for (const h of [0, 1, 2]) w.checkAlive({ now: T0 + h * HOUR, sayFn: heard(h, (to) => (to ? true : null)), noticeFn: () => false });
   assert.deepEqual(said.map((x) => x[1]), ['first', 'second:0.0']);

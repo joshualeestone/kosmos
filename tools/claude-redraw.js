@@ -31,7 +31,8 @@
  * WHAT IT CANNOT SEE: a screen Claude Code's server switches on for an account with no new version.
  *
  * The job judges with the readers of today's main (mainReaders), a run by hand with its own checkout's. SEAMS (tests): CLAUDE_REDRAW_STATE, CLAUDE_REDRAW_MSG_CMD,
- * CLAUDE_REDRAW_TO and CLAUDE_REDRAW_BACKUP (the two readers; an empty backup is none), and the arguments of the functions exported below. Under the test runner nothing is sent. */
+ * CLAUDE_REDRAW_TO and CLAUDE_REDRAW_BACKUP (the two readers; an empty backup is none), and the arguments of the functions
+ * exported below. Under the test runner nothing is sent. */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -405,15 +406,17 @@ function messageFor(run, where) {
 // What claude-msg answers when it pasted nothing: wrong call, no such pane, busy lock, the window is asking something, a wrong sender.
 const UNPASTED = [1, 2, 3, 5, 6, 9];
 /* Who is told. The two names here are what counts, unless the two variables are set: --install writes them into the job's
-   plist, and --check-alive, run by another job, uses them too. The second reader gets a message only when the first has not answered it with --seen within
-   the hour, or could not be reached for that long. */
+   plist, and --check-alive, run by another job, uses them too. The second reader gets a message only when the first has
+   not answered it with --seen within the hour, or could not be reached for that long. */
 const reader = () => process.env.CLAUDE_REDRAW_TO || 'pigeonpete:0.0';
 const backup = () => (process.env.CLAUDE_REDRAW_BACKUP === undefined ? 'claudebot-discord:0.0' : process.env.CLAUDE_REDRAW_BACKUP);
 const seenFile = () => path.join(stateDir(), 'seen.json');
 const seenIds = () => { try { return new Set(JSON.parse(fs.readFileSync(seenFile(), 'utf8')).ids); } catch { return new Set(); } };   // unreadable: not answered
 function noteSeen(id) {
   fs.mkdirSync(stateDir(), { recursive: true });
-  fs.writeFileSync(seenFile(), JSON.stringify({ ids: [...seenIds(), id].slice(-200) }));
+  const tmp = `${seenFile()}.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify({ ids: [...seenIds(), id].slice(-200) }));
+  fs.renameSync(tmp, seenFile());
 }
 const newId = () => crypto.randomBytes(3).toString('hex');
 const answerWith = (id) => `node ${path.resolve(__filename)} --seen ${id}`;
@@ -457,9 +460,9 @@ function lock(now = Date.now()) {
 async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn = say } = {}) {
   const began = Date.now();
   const state = readState();
-  const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
-  // A try that may have pasted the text is repeated after an hour, and after 12 from the third on; each message and reader has its own
-  // wait, so an old one never holds up a new one. One that pasted nothing is tried on the next turn.
+  const tell = (text) => { (state.unsaid = state.unsaid || []).push({ id: newId(), at: now, text }); writeState(state); };
+  // A try that may have pasted the text is repeated after an hour, and after 12 from the third on; each message and reader
+  // has its own wait, so an old one never holds up a new one. One that pasted nothing is tried on the next turn.
   const give = (m, k, text, to) => {   // one try to give `m` to one reader; `k` keeps the two readers' waits apart
     if (now < (m['after' + k] || 0)) return false;
     const went = to ? sayFn(text, to) : sayFn(text);
@@ -474,8 +477,11 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     const seen = seenIds();
     state.unsaid = (state.unsaid || []).filter((m) => !seen.has(m.id));   // an uncertain try can have arrived after all
     state.open = (state.open || []).filter((m) => !seen.has(m.id));
+    if (state.unsaid.some((m) => !m.id)) {       // from before there were ids; kept first, as the text names it
+      for (const m of state.unsaid) m.id = m.id || newId();
+      writeState(state);
+    }
     for (const m of [...state.unsaid]) {
-      m.id = m.id || newId();
       const went = give(m, '', m.passed ? m.text : asking(m));
       if (went) {
         state.unsaid = state.unsaid.filter((x) => x !== m);
@@ -487,7 +493,6 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     // Not answered, or not delivered, for an hour: the second reader gets it, once.
     for (const m of backup() ? [...state.unsaid.filter((x) => !x.passed), ...state.open] : []) {
       if (now - (m.tried || m.at) < ANSWER) continue;
-      m.id = m.id || newId();
       if (give(m, '2', passedOn(m), backup())) { m.passed = true; state.open = state.open.filter((x) => x !== m); }
       writeState(state);
     }
@@ -585,7 +590,7 @@ function checkAlive({ now = Date.now(), sayFn = say, noticeFn = notice } = {}) {
   const remember = (x) => { try { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(file, JSON.stringify(x)); } catch (e) { log('could not remember what was said: ' + e.message); } };
   if (last && last.what === what && now - last.at >= 0 && now - last.at < ALIVE_QUIET) {
     // An uncertain try with the second reader is repeated once, not every hour.
-    if (backup() && !last.passed && (last.fails || 0) < 2 && now - last.at >= ANSWER && !seenIds().has(last.id)) {
+    if (backup() && last.id && !last.passed && (last.fails || 0) < 2 && now - last.at >= ANSWER && !seenIds().has(last.id)) {
       const went = sayFn(passedOn({ id: last.id, text: problem }), backup());
       if (went !== null) remember(went ? { ...last, passed: true } : { ...last, fails: (last.fails || 0) + 1 });
     }
