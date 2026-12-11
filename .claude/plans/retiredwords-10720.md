@@ -15,8 +15,9 @@ relay's account page now reads "Retired." (kosmos-relay#918). This repo's surfac
 ## Tests
 - ios/LogicTests/account pins "Retired." (mutated back to the old words: FAIL 1 of 163); every LogicTests runner (30)
   passes.
-- ios.retired-words-10720.test.js reads the three surfaces and fails on "free again" or "is free" (mutating the board
-  line or the iPhone list note back: red).
+- ios.retired-words-10720.test.js reads seven strings in four files (the iPhone retired row, list note and retire
+  sample; the board's done, confirm and kept lines; the uninstaller's retire block) and fails on the word "free" or
+  "freed" in any of them (mutating each surface back to its old words: red).
 - UI tests (AccountScreenUITests, TextSizeUITests) follow the new words; they run in iPhone CI.
 
 ## Weakest premise
@@ -31,7 +32,7 @@ sends the old retire sentence, which the app shows as it comes.
   now "while it is there, this computer cannot sign in again under that name" (only what is true now).
 - install/setup.sh (Mac and Linux uninstaller) said "the name is free again after a day": now "its Plus address is
   retired".
-- The source test reads all five surfaces with FREE = /\bfreed?\b/i; reverting the confirm, the kept line or the
+- The source test reads them all with FREE = /\bfreed?\b/i; reverting the confirm, the kept line or the
   uninstaller line turns it red.
 - Still promised after this branch: engine/win32uninstall.js:1007 (Windows, Homer's). So the PR says "Addresses
   #10720", never closes it; the card stays open for that line.
@@ -43,3 +44,9 @@ sends the old retire sentence, which the app shows as it comes.
 - Left as is: the retire sample in AccountView stands in for the coordinator's 409 message in the screenshot run
   only (a real run shows what the coordinator sends). It copies kosmos-relay#918's words; no test here can read the
   relay, so the two can drift.
+
+## Review 3
+- The kept line said "while it is there"; it now says "For now", claiming nothing about later.
+- The uninstaller test reads the whole retire block, not only one line, so a separate "free again" line is caught.
+- Until kosmos-relay#918 is deployed, the iPhone's real retire sheet shows the coordinator's own message, which still
+  says the name is free again; only the sample run changes here. The PR says so.

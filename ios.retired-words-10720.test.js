@@ -44,7 +44,10 @@ test('#10720: the board\'s remove confirm and its not-removed line do not say th
 });
 
 test('#10720: the Mac and Linux uninstaller says the address is retired, not that the name is free', () => {
-  const lines = read('install', 'setup.sh').split('\n').filter((l) => /address is retired/.test(l));
-  assert.equal(lines.length, 1, `one retired line in setup.sh (${lines.length})`);
-  assert.doesNotMatch(lines[0], FREE, lines[0].trim());
+  const sh = read('install', 'setup.sh');
+  const from = sh.indexOf('telling the Plus service this computer is going away');
+  assert.ok(from > 0, 'the retire block is found');
+  const block = sh.slice(from, sh.indexOf('\n        fi\n', from));
+  assert.match(block, /info "its Plus address is retired"/);
+  assert.doesNotMatch(block, FREE, block);
 });
