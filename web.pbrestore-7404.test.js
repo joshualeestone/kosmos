@@ -647,7 +647,7 @@ test('kosmos#10780: on this computer the restore names each file the backup left
   assert.doesNotMatch(w.line, /not in this backup/, 'the named list says it, not the line');
   assert.equal(w.leftOutSum, '3 files were not in this backup (they were left out when it was made)');
   assert.deepEqual(w.leftOutItems, [{ name: 'Files/budget.xlsx', why: 'something inside it looks like a password or key' },
-    { name: 'Files/report.pdf', why: 'a PDF: Kosmos does not back up PDFs yet' }, { name: 'Files/old.zip', why: 'a zip or other compressed file: Kosmos does not look inside it' }]);
+    { name: 'Files/report.pdf', why: 'a PDF: Kosmos did not back up PDFs when this backup was made' }, { name: 'Files/old.zip', why: 'a zip or other compressed file: Kosmos does not look inside it' }]);
   assert.equal(pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { leftOutAtBackup: 250, leftOut } }).leftOutSum,
     '250 files were not in this backup (they were left out when it was made), the first 3 are named');
   const remote = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failedCount: 0, leftOutAtBackup: 3 } });

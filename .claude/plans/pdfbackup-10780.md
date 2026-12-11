@@ -35,3 +35,18 @@ embedded file, limits). Then the real-file measurement.
 ## Weakest premise
 That page text read through ToUnicode is what a person sees. A crafted ToUnicode map can say anything; the glyphs drawn
 can differ. For accidental secrets (a key pasted into a document) the map is the font's own and true.
+
+## Measured on the 610 distinct real PDFs on this Mac (counts only)
+
+First draft: 409 taken, 183 secret. Two causes, both measured with a debug copy that named the rule and the place:
+- 78 from samples read as ordinary binaries: decoded image pixels, ICC colour profiles (ICCBased and output intents),
+  xref stream offsets, and a C2PA manifest. Deleting their unprintable bytes stitched noise into random runs. They are
+  now read as image data is (printable runs, the random-run rule set aside), never as text.
+- App-written names and thumbnails: WeasyPrint's image names (/i + 32 hex + a digit, no space after a reference's R)
+  are blanked; an XMP thumbnail is decoded and checked as a JPEG, blanked only when it is one.
+Now: 489 taken, 103 secret, 7 fontText, 6 tooBig, 4 damaged, 1 encrypted; 23 s for all 610, none over 3 s.
+The 103 are main's own rules on real text (URLs holding commit hashes, slugs, cookies, site-verification tokens, a
+public key); about 60 are copies of one book whose citation URL fires the random-run rule. A plain .txt with the same
+line is refused on main too, so this slice keeps PDFs consistent with text and the masker gets its own card.
+Weakest premise: an Image-typed stream is trusted to hold pixels. A key written there as printable text is still read
+by every rule except the random-run one; a hand-built PDF is the only way to put one there.

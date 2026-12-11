@@ -294,7 +294,16 @@ test('#5535 compressed content is skipped by its magic, whatever it is called (a
     ['a git pack', Buffer.concat([Buffer.from('PACK'), Buffer.from('00000002', 'hex'), Buffer.alloc(4)])], ['a PDF with Flate streams', Buffer.from('%PDF-1.7\n1 0 obj << /Filter /FlateDecode >>')]]) {
     assert.equal(bs.scanFile('agents/a/blob.txt', buf).action, 'skip', what);
   }
-  assert.equal(bs.scanFile('agents/a/plain.pdf', Buffer.from('%PDF-1.4\n(uncompressed text)')).action, 'store', 'CONTROL: a PDF with no deflated streams is scanned and kept');
+  // kosmos#10780: a PDF is read by the PDF reader now. CONTROL: a whole uncompressed PDF is read and kept; a header with
+  // no PDF after it is left out as damaged, by name.
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [] /Count 0 >>'];
+  let body = '%PDF-1.4\n'; const at = [];
+  objs.forEach((o, i) => { at.push(body.length); body += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = body.length;
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')
+    + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info << /Title (uncompressed text) >> >>\nstartxref\n${xref}\n%%EOF\n`;
+  assert.equal(bs.scanFile('agents/a/plain.pdf', Buffer.from(body, 'latin1')).action, 'store', 'CONTROL: a whole uncompressed PDF is read and kept');
+  assert.equal(bs.scanFile('agents/a/plain.pdf', Buffer.from('%PDF-1.4\n(uncompressed text)')).why, require('./backuppdf').WHY.damaged);
 });
 
 test('#5535 deny-list round 1: the gaps are closed and ordinary code is kept', () => {
