@@ -19,5 +19,5 @@ printf 'Dir::Cache::Archives "%s/";\n' "$keep" | sudo tee /etc/apt/apt.conf.d/99
 sudo apt-get update -qq
 sudo apt-get install -y -qq tmux
 "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
-sudo apt-get autoclean -qq   # drops kept files no current list names, so the kept set does not grow without bound
+sudo apt-get autoclean -qq   # drops kept files that can no longer be downloaded
 sudo chown -R "$(id -u):$(id -g)" "$keep"   # apt wrote as root and _apt; the cache save runs as the runner
