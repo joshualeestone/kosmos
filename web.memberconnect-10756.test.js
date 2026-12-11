@@ -41,9 +41,13 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
   assert.match(k, /if \(PLUS_ORG\.busy \|\| PLUS_ORG_FAMILY\) return;/, 'it can run while a code or family words are in flight');
   assert.match(k, /PLUS_ORG_MEMBER_EVERY_MS/);
   assert.match(PAGE, /var PLUS_ORG_MEMBER_EVERY_MS = 10 \* 60 \* 1000;/);
-  assert.match(k, /else if \(k && k\.member === false\) PLUS_ORG\.member = null;/, 'a failed read clears the offer, or nothing does');
+  assert.match(k, /else if \(k && k\.member === false\) PLUS_ORG\.member = null;/, 'an answer of not a member does not clear the offer');
   // It runs from the read, and a joined Kosmos drops it.
   assert.match(fn('function plusOrgMaybe('), /if \(j && j\.enrolled === true\) PLUS_ORG\.member = null; else plusOrgMemberMaybe\(\);/);
+  // A peek that lands while something is being joined is dropped and asked again.
+  assert.match(k, /if \(PLUS_ORG\.busy\) \{ PLUS_ORG\.memberAt = 0; return; \}/);
+  // A real leave is not offered back at once.
+  assert.match(fn('async function plusOrgLeave()'), /if \(changed\) \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = Date\.now\(\); PLUS_ORG\.memberDismissed = true; \}/);
   // A signed-out computer forgets the account's membership.
   assert.match(PAGE, /og\.hidden = r\.enrolled !== true; if \(!og\.hidden\) plusOrgMaybe\(\); else \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = 0;/);
 });
@@ -60,11 +64,21 @@ test('#10756: Connect this computer fetches the words with a ticket, moves a com
   const c = fn('async function plusOrgMemberConnect()');
   assert.ok(c.length > 100, 'plusOrgMemberConnect is gone');
   const pv = c.indexOf("plusOrgPost('preview', { member: true })");
-  const fam = c.indexOf("if (p.org && p.org.kind === 'family') { plusOrgFamilyShow(null, p); return; }");
+  const fam = c.indexOf("if (p.org && p.org.kind === 'family') { p.viaMember = true; plusOrgFamilyShow(null, p); return; }");
   const en = c.indexOf("plusOrgPost('enroll', { accepted: true, ticket: p.ticket })");
   assert.ok(pv > 0 && fam > pv && en > fam, 'not preview, then a family\'s words, then the move');
   assert.doesNotMatch(c, /code:/, 'the move sends a code');
   assert.match(c, /if \(PLUS_ORG\.busy\) return;/);
+  // Refusals name this button, not Connect Account or a code (the engine's and the route's sentences are for the code flow).
+  const say = new Function(fn('function plusOrgMemberSay(t)') + '\n}\nreturn plusOrgMemberSay;')();
+  assert.equal(say('Nothing was joined. Press Connect Account again.'), 'Nothing was joined. Press Connect this computer again.');
+  assert.equal(say('sign in again with the child\u2019s account, and enter the family\u2019s join code again.'), 'sign in again with the child\u2019s account, and press Connect this computer again.');
+  assert.equal(say(undefined), '');
+  assert.match(c, /msg\.textContent = plusOrgMemberSay\(r\.because\) \|\| 'Connecting did not go through\.'/);
+  assert.match(c, /p\.viaMember = true; plusOrgFamilyShow\(null, p\)/);
+  const acc = fn('async function plusOrgFamilyAccept()');
+  assert.match(acc, /else if \(f\.p\.viaMember === true\) msg\.textContent = plusOrgMemberSay\(msg\.textContent\);/);
+  assert.match(acc, /f\.p\.viaMember === true && !document\.getElementById\('plus-org-member'\)\.hidden\) document\.getElementById\('plus-org-member-connect'\)\.focus\(\)/);
   // The family's Accept and join sends the move with no code (plusOrgFamilyAccept reads p.move).
   assert.match(fn('async function plusOrgFamilyAccept()'), /f\.p\.move \? \{ accepted: true, ticket: f\.p\.ticket, wordsShown: true \}/);
 });
