@@ -30,6 +30,7 @@ const XMP_THUMB = /(<xmpGImg:image>)((?:[A-Za-z0-9+/=\s]|&#xA;){1,4000000})(<\/x
 /* Content that may show text: a BT token and a show operator token anywhere in it, each found in one linear pass with
    no window, so a show far from its BT is not missed and no input makes the test slow (review 3). */
 const BT_TOKEN = /(?:^|[\0\t\n\f\r ])BT(?=[\0\t\n\f\r ]|$)/;
+const BI_TOKEN = /(?<![^\0\t\n\f\r ])BI(?=[\0\t\n\f\r \/])/;
 const SHOW_TOKEN = /(?:^|[\0\t\n\f\r )>\]])(?:Tj|TJ|'|")(?=[\0\t\n\f\r ]|$)/;
 const showsText = (cs) => BT_TOKEN.test(cs) && SHOW_TOKEN.test(cs);
 /* A font named by Tf in content, as written (a name with #xx escapes is not matched, so its stream is refused). */
@@ -350,15 +351,15 @@ function cmapLookup(cm, len, code) {
 }
 
 /* ---------- the scan ---------- */
-function pdfScan(buf, binaryClean) {
-  try { return scan(buf, binaryClean); }
+function pdfScan(buf, binaryClean, isCompressed = () => false) {
+  try { return scan(buf, binaryClean, isCompressed); }
   catch (e) {
     if (e instanceof Refuse) return { action: 'skip', why: e.why };
     return { action: 'skip', why: WHY.unchecked };                        // never throw: a bug refuses, it never takes
   }
 }
 
-function scan(buf, binaryClean) {
+function scan(buf, binaryClean, isCompressed) {
   if (buf.length > MAX_FILE) no(WHY.tooBig);
   const s = buf.toString('latin1');
   if (!s.startsWith('%PDF-')) no(WHY.notPdf);
@@ -407,6 +408,7 @@ function scan(buf, binaryClean) {
   };
   const readBytes = (b) => {
     if (!b.length) return;
+    if (isCompressed(b)) no(WHY.embedded);   // a compressed file or another PDF inside a stream: not opened (review 7)
     const t = b.includes(0) ? null : b.toString('utf8');
     if (t !== null && Buffer.from(t, 'utf8').equals(b)) { readText(t, true); return; }
     if (!binaryClean(b)) no(WHY.secret);
@@ -643,6 +645,29 @@ function scan(buf, binaryClean) {
   const drawn = new Set();
   const ran = new Set();
   const resSets = new Set();
+  /* An inline image (BI <dict> ID <data> EI) whose dictionary starts at `from`: a filter its own dictionary names (/F or
+     /Filter) is decoded as an image stream's is, so the check reads the pixels and not their compressed form (review 6).
+     Decode parameters are refused: no measured file has them on an inline image. Returns the index past EI, or -1 when
+     there is no ID or EI. */
+  const inlineImage = (cs, bytes, from) => {
+    const id = /[\0\t\n\f\r ]ID[\0\t\n\f\r ]/g; id.lastIndex = from;
+    const m = id.exec(cs); if (!m) return -1;
+    const ei = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g; ei.lastIndex = m.index + m[0].length;
+    const e = ei.exec(cs); if (!e) return -1;
+    const head = cs.slice(from, m.index);
+    if (/\/(?:DP|DecodeParms)(?![A-Za-z0-9])/.test(head)) no(WHY.damaged);
+    const fm = /\/(?:F|Filter)(?![A-Za-z0-9])[\0\t\n\f\r ]*(\/[A-Za-z0-9]+|\[[^\]]*\])/.exec(head);
+    if (/\/(?:F|Filter)(?![A-Za-z0-9])/.test(head) && !fm) no(WHY.damaged);
+    let px = bytes.subarray(m.index + m[0].length, e.index);
+    if (fm) {
+      const names = (fm[1].match(/\/[A-Za-z0-9]+/g) || []).map((n) => ({ name: n.slice(1) }));
+      const d = decodeStream({ Filter: names }, px);
+      if (d.image) { if (!binaryClean(d.image)) no(WHY.secret); }
+      else px = d.bytes;
+    }
+    if (!binaryClean(px, 'image')) no(WHY.secret);   // image data, as an image stream's
+    return e.index + 3;
+  };
   const runContent = (bytes, resources, depth) => {
     if (depth > MAX_DEPTH) no(WHY.damaged);
     if ((interpreted += bytes.length) > decodedCap) no(WHY.tooBig);
@@ -677,26 +702,9 @@ function scan(buf, binaryClean) {
         const op = cs.slice(i2, j);
         i2 = j;
         if (op === 'BI') {                                                   // an inline image: its bytes get the binary check
-          const id = /[\0\t\n\f\r ]ID[\0\t\n\f\r ]/g; id.lastIndex = i2;
-          const m = id.exec(cs); if (!m) no(WHY.damaged);
-          const ei = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g; ei.lastIndex = m.index + m[0].length;
-          const e = ei.exec(cs); if (!e) no(WHY.damaged);
-          /* A filter named in the image's own dictionary (/F or /Filter) is decoded as an image stream's is, so the check
-             reads the pixels and not their compressed form (review 6). Decode parameters are refused: no measured file has
-             them on an inline image. */
-          const head = cs.slice(i2, m.index);
-          if (/\/(?:DP|DecodeParms)(?![A-Za-z0-9])/.test(head)) no(WHY.damaged);
-          const fm = /\/(?:F|Filter)(?![A-Za-z0-9])[\0\t\n\f\r ]*(\/[A-Za-z0-9]+|\[[^\]]*\])/.exec(head);
-          if (/\/(?:F|Filter)(?![A-Za-z0-9])/.test(head) && !fm) no(WHY.damaged);
-          let px = bytes.subarray(m.index + m[0].length, e.index);
-          if (fm) {
-            const names = (fm[1].match(/\/[A-Za-z0-9]+/g) || []).map((n) => ({ name: n.slice(1) }));
-            const d = decodeStream({ Filter: names }, px);
-            if (d.image) { if (!binaryClean(d.image)) no(WHY.secret); }
-            else px = d.bytes;
-          }
-          if (!binaryClean(px, 'image')) no(WHY.secret);   // image data, as an image stream's
-          i2 = e.index + 3; operands.length = 0; continue;
+          const end = inlineImage(cs, bytes, i2);
+          if (end < 0) no(WHY.damaged);
+          i2 = end; operands.length = 0; continue;
         }
         if (op === 'Tf') { const nm = operands[0]; const ref = fonts && fonts.dict && nm && nm.name !== undefined ? fonts.dict[nm.name] : null; font = ref === undefined || ref === null ? null : fontOf(ref.ref, ref); }
         else if (op === 'Tj') { if (operands[0] && operands[0].str !== undefined) show(operands[0].str); }
@@ -804,7 +812,17 @@ function scan(buf, binaryClean) {
     if (sub === 'Image' || (st.dict.Type && ['XRef', 'ObjStm', 'Metadata'].includes(st.dict.Type.name))) continue;
     if (sub === 'Form' || resolve(st.dict.PatternType) === 1) { ran.add(st); runContent(d.bytes, st.dict.Resources, 1); continue; }
     const cs = d.bytes.toString('latin1');
-    if (!showsText(cs)) continue;
+    if (!showsText(cs)) {
+      // no text, but its inline images still get their own filter decoded (review 7); one with no ID or EI ends the
+      // search, and its bytes are still read as they are below
+      for (let at = cs.search(BI_TOKEN); at >= 0;) {
+        const end = inlineImage(cs, d.bytes, at + 3);
+        if (end < 0) break;
+        const next = cs.slice(end).search(BI_TOKEN);
+        at = next < 0 ? -1 : end + next;
+      }
+      continue;
+    }
     const used = [...new Set([...cs.matchAll(TF_NAME)].map((m) => m[1]))].sort();
     const usedKey = JSON.stringify(used);
     let maps = mapsFor.get(usedKey);

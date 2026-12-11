@@ -101,3 +101,10 @@ Known limits, as in a text file: a label on one line with its value on the next 
 - An inline image that names a filter (/F or /Filter in its own dictionary) had its compressed bytes checked as pixels, so a key deflated into one was taken. The filter is now decoded as an image stream's is, and the pixels get the image check; decode parameters, or a filter key with no readable value, are refused as damaged.
 - Left as it is: a room file whose record is missing while the file is there is not marked gone, so its link answers not found. That was so before this branch (the record is what a download reads), and checking the record for every attachment would double the room route's common-case cost. What would change this: a restore that writes files without their records.
 - 610 PDFs: unchanged (481 taken).
+
+## Review round 7
+
+- A stream holding a compressed file (gzip, zip, zlib and the rest) or another PDF with deflated streams was read only for printable runs, so a key inside it was taken. The PDF reader now gets the top-level scanner's compressed-file check and refuses such a stream as holding another file, the same as the file would be refused on its own. It runs on the bytes read as text (content, fonts, the bytes after a deflate stream), not on image samples, whose pixels can begin with any bytes.
+- The inline-image decoding from round 6 reached only content that is interpreted. Content no page draws and that shows no text now has its inline images found and decoded too. An image with no ID or EI ends that search and is not refused, since its bytes are still read as they are.
+- Checked and left: the reviewer's case where a retried inflate is named damaged instead of too big cannot happen. A cut stream past the budget fails as too big on the first try (measured: 80 MB of output cut short gives the too-big error on both tries).
+- Known limit, added: a form with no resources of its own is read once, through the fonts of the first page that draws it. Only a hand-built file can draw it elsewhere under fonts with the same names and different maps.
