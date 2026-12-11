@@ -117,7 +117,7 @@ test('kosmos#9486 slice 15: deliverAsync\'s line takes the async paste; every ot
   const at = src.indexOf('function deliverWithGap(');
   const end = src.indexOf('\n}\n', at);
   const body = src.slice(at, end);
-  assert.match(body, /if \(asynchronousGap && deliveryQueues\.has\(target\) && \(pauser \|\| !runner\)\) return pasteWireAsync\(target, wire, marked\)\.then\(afterPaste\);/, 'deliverAsync\'s line does not paste off the thread');
-  assert.match(body, /return afterPaste\(pasteWire\(target, wire, marked\)\);\s*$/, 'the other callers do not paste synchronously at the end');
+  assert.match(body, /if \(asynchronousGap && deliveryQueues\.has\(target\) && \(pauser \|\| !runner\)\) return pasteWireAsync\(target, wire, marked, openedBetween\)\.then\(afterPaste\);/, 'deliverAsync\'s line does not paste off the thread');
+  assert.match(body, /return afterPaste\(pasteWire\(target, wire, marked, openedBetween\)\);\s*$/, 'the other callers do not paste synchronously at the end');
   assert.equal((body.match(/pasteWire(Async)?\(target, wire\b/g) || []).length, 2, 'CONTROL: another paste was added to deliverWithGap');
 });

@@ -1019,14 +1019,14 @@ function chunkUtf8(str, maxBytes) {
  */
 /* kosmos#9486 slice 15: the paste as steps, each a tmux call yielded and answered, so pasteWire (synchronous) and
    pasteWireAsync (deliverAsync's, off the board's thread) send the same calls in the same order and decide the same. */
-function pasteWire(target, wire, marked) {
-  const steps = pasteWireSteps(target, wire, marked);
+function pasteWire(target, wire, marked, opened) {
+  const steps = pasteWireSteps(target, wire, marked, opened);
   let step = steps.next();
   while (!step.done) step = steps.next(tmux(step.value));
   return step.value;
 }
-async function pasteWireAsync(target, wire, marked) {
-  const steps = pasteWireSteps(target, wire, marked);
+async function pasteWireAsync(target, wire, marked, opened) {
+  const steps = pasteWireSteps(target, wire, marked, opened);
   let step = steps.next();
   while (!step.done) step = steps.next(await tmuxAsync(step.value));
   return step.value;
@@ -1046,8 +1046,8 @@ function bufferArg(chunk) {
    draws its box again for each piece, slower the longer the text gets: 1,865 characters need about 2 s, 3,700 about 16,
    and an Enter that arrives meanwhile becomes a line break, so the message stood in the box unsent while we said it was
    delivered (measured on 0.61.0: 0 of 6 from 1,865 characters up; 6 of 6 with the marks, up to 8,348). One piece goes as
-   before: it was never late. Not for the others: Codex takes 8,340 characters whole without them (7 of 7), Claude Code
-   folds a paste into a chip by rules of its own (kosmos#6717), and Grok, Antigravity and Muse were not measured. */
+   before: it was never late. Not for the others: Codex takes 8,340 characters whole without them (7 of 7) and Grok
+   8,111 (9 of 9), Claude Code folds a paste into a chip by rules of its own (kosmos#6717), and Antigravity and Muse were not measured. */
 const pasteMarked = (card) => !!card && card.runner === 'gemini';
 /* Gemini rewrites a marked piece in which EVERY word is the path of a file that exists, to "@path", and then reads the file
    in or asks about it (0.61.0, parsePastedPaths: a word counts when it starts with / ~ . or a drive letter; quotes and
@@ -1073,7 +1073,8 @@ function chunkMarked(str, maxBytes) {
   if (i < buf.length) chunks.push(buf.toString('utf8', i));
   return chunks;
 }
-function* pasteWireSteps(target, wire, marked) {
+/* `opened` (kosmos#10797): asked before every piece after the first; true means a question is open now, and no more is typed. */
+function* pasteWireSteps(target, wire, marked, opened) {
   const plain = chunkUtf8(wire, PASTE_CHUNK_BYTES);
   const marks = marked && plain.length > 1 ? ['-p'] : [];
   const chunks = marks.length ? chunkMarked(wire, PASTE_CHUNK_BYTES) : plain;
@@ -1099,6 +1100,7 @@ function* pasteWireSteps(target, wire, marked) {
   // that case is UNCONFIRMED, not COULD_NOT. See deliver's use of it.
   let pastedAny = false;
   for (let idx = 0; idx < chunks.length; idx += 1) {
+    if (idx > 0 && opened && opened()) return { ran: true, spawnFailed: false, status: 1, out: '', err: 'a question opened', pastedAny: true, question: true };
     const buf = `${tag}-${idx}`;
     // `--` is load-bearing: without it a chunk that begins with `-` is parsed as
     // set-buffer flags (measured on tmux 3.6a: `set-buffer -b b '-n x'` errors
@@ -3313,6 +3315,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   /* kosmos#9486 slice 15: everything from the paste on is `afterPaste`, so deliverAsync's line can paste off the
      board's thread (pasteWireAsync) and go on from there (the end of this function). Not re-indented, to keep the
      diff to the split. */
+  /* kosmos#10797: a long text goes in as pieces, and a question can open between two. Not for Claude, whose questions ignore
+     a paste, nor for an answer, whose question is meant to be open. */
+  const openedBetween = answer === 'key' || gate.into.evidence || String(allowed.card.runner || 'claude') === 'claude' ? null
+    : () => !!questionOpenedMeanwhile(allowed.card, sessionName, roster, at);
   const afterPaste = (typed) => {
   // kosmos#9947: tmux took every chunk (only that, never a fold or a dialog: a box that is not the whole line does not
   // match). A record that cannot be saved is swallowed in saveTyped.
@@ -3326,6 +3332,14 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   // half-typed. (A first-chunk failure leaves pastedAny false and falls through
   // to the could_not/unconfirmed branches below, which are correct — nothing
   // landed.) The engine states the fact; the page says where to look.
+  if (typed.question) {   // kosmos#10797: part of it is there, so Enter is never pressed on it
+    return {
+      state: DELIVERY.UNCONFIRMED,
+      because: 'a question opened on its screen while this was being typed, so the rest was not typed and it was not sent. A part of it may be left in its input box: once the question has closed, clear that and send the whole message again',
+      unsubmitted: true, confirm: 'question', untold: true,   // a kept room post stays kept
+      at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED),
+    };
+  }
   if ((!typed.ran || typed.status !== 0) && typed.pastedAny) {
     return {
       state: DELIVERY.UNCONFIRMED,
@@ -3627,8 +3641,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
      and every other typer that honours the mark waits) pastes off the board's thread, chunk by chunk, on the same
      condition the gap after it is awaited. Every other caller pastes synchronously, as before. */
   const marked = pasteMarked(allowed.card);   // kosmos#10813
-  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire, marked).then(afterPaste);
-  return afterPaste(pasteWire(target, wire, marked));
+  if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire, marked, openedBetween).then(afterPaste);
+  return afterPaste(pasteWire(target, wire, marked, openedBetween));
 }
 
 /* #5400: the failover's "your part was moved" notice rides on WHATEVER Kosmos next types into an owed agent. A person
