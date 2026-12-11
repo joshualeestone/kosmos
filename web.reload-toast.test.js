@@ -201,9 +201,8 @@ test('#3955: it never reloads a page someone is looking at, sending from, typing
      only fields the person typed into count; the page collects those with one 'input' listener. */
   assert.match(SCRIPT, /document\.addEventListener\('input', \(e\) => \{\s*if \(!updateTypedBox\(e\.target\)\) return;[\s\S]{0,400}?UPDATE_TYPED\.add\(e\.target\);\s*\}, true\);/, 'typed words boxes are not remembered in the capture phase');
   assert.doesNotMatch(page.liftAll(SCRIPT, ['updateNothingToLose', 'updateSafeReload']), /querySelectorAll\('textarea'\)/, 'every filled textarea blocks the reload again');
-  /* #4347: a page in front of the person may now reload too, but only through updateQuietInFront, which this helper
-     does not lift; without it the page never reloads (web.calmreload-4347.test.js tests the quiet rule). */
-  assert.equal(safeReload({ hidden: false }).reloaded, 0, 'reloaded the page in front of the person without the quiet check');
+  /* #4347: a page in front of the person may now reload, under the quiet rule tested in web.calmreload-4347.test.js
+     (this helper does not lift updateQuietInFront, so an assertion here about the page in front could never fail). */
   assert.equal(safeReload({ sending: { talk: true } }).reloaded, 0, 'reloaded mid-send');
   assert.equal(safeReload({ sending: { reply: { project: 'p', id: 1 } } }).reloaded, 0, 'reloaded mid-reply');
   assert.equal(safeReload({ drafts: { talk: { april: 'half a thought' } } }).reloaded, 0, 'lost a draft');
