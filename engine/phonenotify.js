@@ -80,8 +80,8 @@ const CAPS = { id: 120, agent: 80, session: 80, project: 120 };
 // needs_you each, and a busy session would otherwise buzz on every one.
 const NEEDS_YOU_COOLDOWN_MS = 5 * 60 * 1000;
 // #6254: per-agent cooldown for `ready` (a task built) and a names-you `posted`,
-// the same shape as needs_you. `replied` keeps NO cooldown (the DM route is
-// unchanged). `postedRoom` is per-ROOM: at most one buzz per room per 10 minutes,
+// the same shape as needs_you. `replied` has none here: its replies are gathered
+// instead, never dropped (replyTurn). `postedRoom` is per-ROOM: at most one buzz per room per 10 minutes,
 // so a busy opted-in room cannot flood the phone.
 const READY_COOLDOWN_MS = 5 * 60 * 1000;
 const POSTED_MENTION_COOLDOWN_MS = 5 * 60 * 1000;
@@ -657,7 +657,7 @@ const lastSent = new Map();   // "<cooldownClass>:<key>" -> when it last buzzed
     board-side flag the room-post send site sets (it is NOT part of the payload
     the coordinator sees); a names-you post is per-agent, any other room post is
     per-ROOM so a busy opted-in room buzzes at most once per window. `replied`
-    keeps no cooldown (the DM route is unchanged). */
+    has no cooldown here: replyTurn gathers those that follow a buzz. */
 function routeFor(event) {
   const agentKey = String(event.session || event.agent || '');
   switch (event.kind) {
@@ -838,6 +838,8 @@ function macRepliedOn() { try { return readState().kinds.replied !== false; } ca
 function macShown(session) {
   try {
     if (typeof session !== 'string' || !session) return 0;
+    const gathered = replyBuzz.get(session);
+    if (gathered && gathered.held) { gathered.held = null; recountLater(); }   // kosmos#10847: the Mac showed a newer one
     const held = macHolds.get(session);
     if (!held) return 0;
     macHolds.delete(session);
@@ -847,6 +849,63 @@ function macShown(session) {
     recountLater();   // the icon number still reaches the phone, alone
     return held.length;
   } catch { return 0; }
+}
+
+/* kosmos#10847: an agent that answers in four messages buzzed the phone four times. The first reply buzzes at once, as the
+   person is waiting for it. Those that follow from the same agent within REPLY_WINDOW_MS are gathered into one push at the
+   window's end, which carries the latest of them (its words, and what the Reply action answers); the icon number still
+   follows each at once. After the window the next reply buzzes at once again.
+   The window is two minutes, not the five of the other kinds: those drop what falls inside it, this one only delays it,
+   and an agent often says "on it" first and the answer after.
+   Two things end it early, both read from the conversation (setReplyState, server.js): the person wrote to the agent
+   since the buzz, so the next reply answers them and buzzes at once; and nothing is unread at the window's end, so the
+   gathered push is not sent. What cannot be read changes nothing: gathered replies are sent. Only a push that went to the
+   phone opens a window, so one a Mac in use showed does not. A board that restarts inside a window loses the gathered
+   push, not the replies. */
+let REPLY_WINDOW_MS = 2 * 60 * 1000;
+const replyBuzz = new Map();   // session -> { at: when its last push went, held: { fire, count } | null, timer }
+let replyState = null;   // (session) => { unread, personAt } | null
+function setReplyState(fn) { replyState = typeof fn === 'function' ? fn : null; }
+function setReplyWindowForTests(ms) { REPLY_WINDOW_MS = ms; }
+function forgetRepliesForTests() { for (const r of replyBuzz.values()) clearTimeout(r.timer); replyBuzz.clear(); }
+function replyStateOf(session) { try { return (replyState && replyState(session)) || null; } catch { return null; } }
+/** One replied push that may go now: send it (`fire(state)`), or keep it for the window's end. `allowed` asks the kind's
+    switch and the level again, as they are when the gathered push goes. */
+function replyTurn(session, s, fire, allowed) {
+  if (typeof session !== 'string' || !session) { fire(s); return; }
+  const now = clock();
+  const r = replyBuzz.get(session);
+  const open = !!r && r.at <= now && now - r.at < REPLY_WINDOW_MS;   // a time from the future (a clock that went back) holds nothing
+  const st = open ? replyStateOf(session) : null;
+  if (open && !(st && Number.isFinite(st.personAt) && st.personAt > r.at)) {
+    r.held = { fire, count: (r.held ? r.held.count : 0) + 1 };
+    if (!r.timer) {
+      r.timer = setTimeout(() => {
+        r.timer = null;
+        const held = r.held;
+        r.held = null;
+        if (!held) return;
+        try {
+          const at = pushableState();
+          if (!at || !allowed(at)) return;
+          const seen = replyStateOf(session);
+          if (seen && seen.unread === 0) return;   // read meanwhile
+          held.fire(at);
+        } catch { /* a notification is never a reason to fail */ }
+      }, Math.max(1, r.at + REPLY_WINDOW_MS - now));
+      if (r.timer && typeof r.timer.unref === 'function') r.timer.unref();   // as every timer here
+    }
+    recountLater();
+    const who = require('./phonenotice').logName(session);
+    process.stderr.write('phonenotify: gathering replied' + (who ? ' for ' + who : '') + ' (' + r.held.count + ' so far)\n');
+    return;
+  }
+  // This push is newer than anything still gathered, so that goes with it.
+  if (r) clearTimeout(r.timer);
+  if (replyBuzz.size > 500) for (const [k, v] of replyBuzz) if (!v.timer && now - v.at >= REPLY_WINDOW_MS) replyBuzz.delete(k);
+  if (r) replyBuzz.delete(session);
+  fire(s);
+  replyBuzz.set(session, { at: now, held: null, timer: null });   // after it: a send that threw opens no window
 }
 
 /** Tell the coordinator something happened. Never throws, never awaited. Sends
@@ -945,6 +1004,8 @@ function happened(event) {
     const who = notice.logName(event.session);
     process.stderr.write('phonenotify: sent ' + event.kind + ' (' + notice.idKind(event.id) + ') ref ' + notice.idRef(sentId) + (who ? ' for ' + who : '') + can + '\n');
     };
+    // kosmos#10847: every replied push passes here, so a burst is one buzz and then one more.
+    const inTurn = (ev, s) => replyTurn(ev.session, s, (at) => { event = ev; go(at); }, (at) => !!at.kinds[route.sw] && levelAllows(ev, route));
     if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow() && !macCannotShow(event.session)) {
       /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
       const shown = { ...event };   // a caller that changes its event meanwhile changes nothing sent
@@ -955,8 +1016,7 @@ function happened(event) {
           // The gates again, as they are now: the person may have switched notices off while it waited.
           const now = pushableState();
           if (!now || !now.kinds[route.sw] || !levelAllows(shown, route)) return;
-          event = shown;
-          go(now);
+          inTurn(shown, now);
         } catch { /* as below */ }
       }, MAC_HOLD_MS);
       if (timer && typeof timer.unref === 'function') timer.unref();   // as every timer here: never holds the board's exit
@@ -964,6 +1024,8 @@ function happened(event) {
       macHolds.get(shown.session).push(timer);
       const who = require('./phonenotice').logName(shown.session);
       process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' up to ' + Math.round(MAC_HOLD_MS / 1000) + ' s: a Mac is in use\n');
+    } else if (event.kind === 'replied') {
+      inTurn({ ...event }, s);
     } else {
       go(s);
     }
@@ -1014,4 +1076,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => lastSent.clear(), routeFor };
+module.exports = { now, setReplyState, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };

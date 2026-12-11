@@ -5950,6 +5950,24 @@ function dmSummaryAll() {
   return out;
 }
 
+/** kosmos#10847: one agent's direct conversation, for its phone pushes: how many of its replies are unread, and when the
+    person last wrote to it (ms, or null). One thread read, not the fleet's. null when either file cannot be read. */
+function dmReplyState(agent) {
+  const seen = dmSeenRead();
+  if (seen === null) return null;
+  let thread;
+  try { thread = readThread(DIRECT, agent); } catch { return null; }
+  const since = seen[agent] ? Date.parse(seen[agent]) : -Infinity;
+  let unread = 0;
+  let personAt = null;
+  for (const msg of thread.messages) {
+    const at = Date.parse(msg && msg.at);
+    if (!Number.isFinite(at)) continue;
+    if (typeof msg.from === 'string' && msg.from) { if (at > since) unread += 1; } else if (personAt === null || at > personAt) personAt = at;
+  }
+  return { unread, personAt };
+}
+
 function dmUnreadAll() {
   const summary = dmSummaryAll();
   if (summary === null) return null;
@@ -6420,7 +6438,7 @@ module.exports = {
   withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_LAUNCH_SLACK_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
-  dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
+  dmSeenRead, markDmSeen, dmSummaryAll, dmReplyState, dmUnreadAll, dmUnread, DM_SEEN,
   setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
