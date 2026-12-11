@@ -165,7 +165,8 @@ if (require.main === module && process.argv[2] === 'pick') {
   if (!own) process.exit(0);
   const opts = given && path.isAbsolute(given) ? { root: given } : {};
   let got;
-  try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.exit(0); }
+  // Review 3: the person's own program is still named, so the supervisor keeps this record rather than clearing it.
+  try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.stdout.write('BIN ' + own + '\n'); process.exit(0); }
   if (got.why === WHY.OFF) forget(name, opts); else record(name, got, opts);
   process.stdout.write('BIN ' + got.bin + '\n');
 }
