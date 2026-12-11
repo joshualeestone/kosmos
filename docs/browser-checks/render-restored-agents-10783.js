@@ -52,8 +52,8 @@ function chk(ok, label, extra) {
           const errs = [];
           page.on('pageerror', (e) => errs.push(e.message));
           const one = { key: 'nora', label: 'Nora <b>', because: null, providers: [{ id: 'anthropic', name: 'Claude' }], sign: 's1',
-            runs: ['.mcp.json: tools it connects to when it starts', '.git/config sets core.ignorecase', '.git/config sets core.precomposeunicode'] };
-          const two = { key: 'omar', label: 'Omar', because: null, providers: [{ id: 'anthropic', name: 'Claude' }, { id: 'openai', name: 'OpenAI' }], sign: 's2', runs: [] };
+            runs: ['.mcp.json: tools it connects to when it starts', '.git/config sets core.ignorecase', '.git/config sets core.precomposeunicode', 'its instructions (CLAUDE.md) load x sets core.ignorecase'] };
+          const two = { key: 'omar', label: 'Omar', because: null, providers: [{ id: 'openai', name: 'OpenAI' }, { id: 'xai', name: 'Grok', unchecked: true }], sign: 's2', runs: [] };
           let agents = [one, two], answers = [];
           const asked = [];
           await page.route((u) => u.pathname === '/api/restored-agents', (route) => route.fulfill({ json: { restored: true, agents, shared: [], more: false, because: null } }));
@@ -83,19 +83,43 @@ function chk(ok, label, extra) {
           const box = () => page.evaluate(() => ({ title: document.getElementById('ra-modal-title').textContent, runs: [...document.querySelectorAll('#ra-runs li')].map((l) => l.textContent), go: document.getElementById('ra-go').textContent,
             on: !document.getElementById('ra-on-row').hidden, say: document.getElementById('ra-msg').textContent, focus: document.activeElement.id }));
           let w = await box();
-          chk(w.title === 'Start Nora <b>?' && w.go === 'Accept and start' && w.runs.length === 2 && /tools it connects to/.test(w.runs[0]) && /spells file names \(2\)/.test(w.runs[1]) && !w.on && w.focus === 'ra-cancel' && !asked.length,
+          chk(w.title === 'Start Nora <b>?' && w.go === 'Accept and start' && w.runs.length === 3 && /load x sets core/.test(w.runs[1]) && /tools it connects to/.test(w.runs[0]) && /spells file names \(2\)/.test(w.runs[2]) && !w.on && w.focus === 'ra-cancel' && !asked.length,
             tag + 'the window names what runs, the two disk settings in one line, and nothing is sent yet', JSON.stringify(w));
           f = await fits();
           chk(f.ratio >= 4.5 && !f.out && f.wide <= 1, tag + 'the window can be read and fits', JSON.stringify(f));
+          const stops = [];
+          for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); stops.push(await page.evaluate(() => document.activeElement.id)); }
+          chk(stops.join(' ') === 'ra-go ra-cancel ra-go ra-cancel', tag + 'Tab stays in the window', stops.join(' '));
           if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, `ask-${engineName}-${theme}-${width}.png`) });
           await page.keyboard.press('Escape');
           chk(await page.evaluate(() => document.getElementById('ra-modal').hidden && document.activeElement.dataset.raStart === 'nora') && !asked.length, tag + 'Esc closes it, starts nothing and goes back to the button');
 
-          answers = [{ ok: false, because: 'This Claude sign-in has expired', signin: true }, { ok: false, because: 'What runs has changed since you looked', changed: true }, { ok: true, name: 'nora', started: true }];
+          /* The board is drawn again by every poll; with no agent running the list is the whole page. */
+          const kept = await page.evaluate(async () => {
+            const was = LAST; LAST = [];
+            const out = [];
+            for (const id of ['grid', 'alist']) {
+              repaintAgentOrder();
+              const b = document.querySelector('#' + id + ' [data-ra-start="nora"]');
+              if (!b) { out.push(id + ': no button'); continue; }
+              repaintAgentOrder(); repaintAgentOrder();
+              out.push(id + ': ' + (b.isConnected ? 'kept' : 'replaced'));
+            }
+            LAST = was; repaintAgentOrder();
+            return out.join(', ');
+          });
+          chk(kept === 'grid: kept, alist: kept', tag + 'a Start button held or focused is not replaced by the next poll', kept);
+
+          answers = [{ ok: false, because: 'another job starts it too, press Start anyway', otherJob: true }, { ok: false, because: 'This Claude sign-in has expired', signin: true }, { ok: false, because: 'What runs has changed since you looked', changed: true }, { ok: true, name: 'nora', started: true }];
           await page.click('[data-ra-start="nora"]');
           const press = async () => { const n = asked.length; await page.click('#ra-go'); await page.waitForFunction(() => !/^Starting/.test(document.getElementById('ra-msg').textContent), null, { timeout: 8000 }); return asked.length === n + 1; };
           await press();
           w = await box();
+          chk(w.go === 'Start anyway' && !('anyway' in asked[0]), tag + 'a second job that starts it is said, and starting anyway is its own press', JSON.stringify(w.go));
+          await press();
+          w = await box();
+          chk(asked[1].anyway === true, tag + 'and that press says so');
+          asked.shift();
           chk(w.say === 'This Claude sign-in has expired.' && asked[0].accepted === 's1' && asked[0].provider === 'anthropic', tag + 'a refusal is said in the window', JSON.stringify([w.say, asked[0]]));
           agents = [{ ...one, sign: 's1b', runs: ['.claude: its Claude settings'] }, two];
           await press();
@@ -113,7 +137,10 @@ function chk(ok, label, extra) {
           const held = await box();
           chk(w.on && w.go === 'Start' && !w.runs.length && held.say === 'Choose what it runs on first.' && asked.length === 3, tag + 'with two AI providers signed in the person chooses, and nothing is sent before that', JSON.stringify(held));
           agents = []; answers = [{ ok: true, name: 'omar', started: true }];
+          await page.selectOption('#ra-on', 'xai');
+          const warned = await page.evaluate(() => { const e = document.getElementById('ra-unchecked'); return e.hidden ? '' : e.textContent; });
           await page.selectOption('#ra-on', 'openai');
+          chk(/cannot always check a Grok sign-in/.test(warned) && await page.evaluate(() => document.getElementById('ra-unchecked').hidden), tag + 'a sign-in Kosmos cannot check is said before the start', warned);
           await page.click('#ra-go');
           await page.waitForFunction(() => !document.querySelector('.ra-wrap'), null, { timeout: 8000 }).catch(() => {});
           chk(asked.length === 4 && asked[3].provider === 'openai' && await page.evaluate(() => !document.querySelector('.ra-wrap')), tag + 'with all of them started the section goes');
