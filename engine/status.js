@@ -3187,10 +3187,50 @@ function claudeAskHeaderAt(lines, foot, re) {
    must be one this layout draws, else null: one question only, 2 to 9 numbered rows counting 1, 2, 3, exactly one
    highlighted and that one an answer, the free row last and once, no checkbox, nothing cut ("↑ 4 more lines"). A question
    of more than one row is drawn behind "│" (measured with line breaks and a numbered list in it), so a numbered row of the
-   question is never mistaken for choice 1; more than one row without it is not this layout. A long label's next row
-   looks like a description, so `label` is its first row, as with the older layout; two labels that read the same are
+   question is never mistaken for choice 1; more than one row without it is not this layout. A long label
+   is put together by claudeWholeLabel, as with the older layout; two labels that read the same are
    refused, since a person could not tell them apart. */
-function claudeAskMenu(lines, foot) {
+/* kosmos#10771: a choice too long for its row goes on in the next row, at the same indent its description has, so the
+   rows alone do not say which is which. What does: Claude Code wraps at words, so when the next row's first word would have
+   fitted on the row above, the row above ended there on purpose. So the label is every row down to the first such end. With
+   no such end it cannot be told, and the first row is given with "…", never as if it were whole.
+   Not told apart: a whole label that happens to fill its row, above a description with line breaks of its own. The screen is
+   then the same as a label of two rows, and the description's first line is read as part of the label.
+   How wide a row may be: 3 columns less than the window, whose width is the rule drawn right above the question
+   (claudeWindowCols). The page reads the question by itself and the key path reads the whole screen, and the two must give
+   the same label or the press is refused, so chat.questionIn hands that width on as `cols`. Without the rule, what the
+   question's own rows show: a choice or description row was drawn, so a row that long fits (less 1; less 4 for any other
+   row), and at least 32, a 36-column window. All measured on 2.1.337 and 2.1.341 from 36 to 200 columns (some kept as test-support/claude-screens/question-menu-long-choices-*.txt). */
+const CLAUDE_WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u;
+const CLAUDE_NO_SPACES = /^[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/;   // kana and Chinese characters
+const claudeCells = (t) => [...t].reduce((n, c) => n + (CLAUDE_WIDE_CHAR.test(c) ? 2 : 1), 0);
+function claudeWindowCols(lines, at) {
+  let i = at - 1;
+  while (i >= 0 && !lines[i].trim()) i -= 1;
+  return i >= 0 && CLAUDE_FULL_RULE.test(lines[i]) ? lines[i].trim().length : 0;
+}
+function claudeRowLimit(textRows, otherRows, cols) {
+  const longest = (rows) => rows.reduce((n, l) => Math.max(n, claudeCells(l.trimEnd())), 0);
+  return cols ? Math.max(cols - 3, longest(textRows) - 1) : Math.max(32, longest(textRows) - 1, longest(otherRows) - 4);
+}
+function claudeWholeLabel(row, label, under, limit) {
+  if (!under.length) return label;
+  const rows = [row, ...under];
+  const cells = rows.map((l) => claudeCells(l.trimEnd()));
+  const indent = /^ */.exec(under[0])[0].length;
+  const firstWord = (k) => claudeCells(/^\S+/.exec(rows[k].trim())[0]);
+  const lastWord = (k) => claudeCells(/\S+$/.exec(rows[k].trimEnd())[0]);
+  /* Japanese and Chinese have no spaces, so a whole description is one "word" and would put a "…" on every short choice
+     above it: there, a row less than half full has ended. */
+  const endsHere = (k) => cells[k] + 1 + firstWord(k + 1) <= limit || (cells[k] * 2 <= limit && CLAUDE_NO_SPACES.test(rows[k + 1].trim()));
+  // A break inside a word, not at a space: a full row, and the two pieces are longer than one (a long address, Japanese).
+  const glue = (k) => (cells[k - 1] >= limit && indent + lastWord(k - 1) + firstWord(k) > limit ? '' : ' ');
+  for (let k = 0; k < rows.length - 1; k += 1) {
+    if (endsHere(k)) return rows.slice(1, k + 1).reduce((whole, l, n) => whole + glue(n + 1) + l.trim(), label);
+  }
+  return label + '…';
+}
+function claudeAskMenu(lines, foot, given) {
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
   if (at < 0) return null;
   const opts = [];
@@ -3204,14 +3244,18 @@ function claudeAskMenu(lines, foot) {
     if (m) {
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f]/.test(m[3]) || /^\[[ x✓✔]\]/.test(m[3])) return null;
-      opts.push({ n: Number(m[2]), label: m[3] });
+      opts.push({ n: Number(m[2]), label: m[3], row: l, under: [] });
       if (m[1] === '❯') { if (selected !== null) return null; selected = opts.length; }
     } else if (!opts.length) {
       asked.push(l);
     } else if (!/^ {7,}\S/.test(l)) return null;   // under a choice: its description, or a long label's next row
+    else opts[opts.length - 1].under.push(l);
   }
   if (opts.length < 2 || opts.length > 9 || opts.some((o, k) => o.n !== k + 1)) return null;
-  const options = opts.filter((o) => o.label !== CLAUDE_ASK_FREE);
+  const limit = claudeRowLimit(opts.flatMap((o) => [o.row, ...o.under]), [lines[at], ...asked,
+    /to navigate/.test(lines[foot]) ? lines[foot] : ''], claudeWindowCols(lines, at) || given || 0);   // that footer is never wrapped: under 53 columns it loses these words instead
+  const options = opts.filter((o) => o.label !== CLAUDE_ASK_FREE)
+    .map((o) => ({ n: o.n, label: claudeWholeLabel(o.row, o.label, o.under, limit) }));
   if (options.length !== opts.length - 1 || opts[opts.length - 1].label !== CLAUDE_ASK_FREE) return null;
   if (selected === null || selected === opts.length) return null;
   if (new Set(options.map((o) => o.label)).size !== options.length) return null;
@@ -3247,7 +3291,8 @@ function claudeAskCut(text) {
   return rows > 0 && choices > 0 ? { rows, guess } : null;
 }
 const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S.*?)\s*$/;
-function claudeQuestionMenu(text) {
+/* `given`: the window's width, for a caller that holds only the question's own rows (chat.questionIn's `cols`, #10771). */
+function claudeQuestionMenu(text, given) {
   // Never the safeguards model-switch menu (#5051): it has its own reading and is never answered by a press.
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;
   const lines = claudeRows(text);
@@ -3256,7 +3301,7 @@ function claudeQuestionMenu(text) {
   for (let i = lines.length - 1; i >= 0 && seen < 3; i -= 1) {
     if (!lines[i].trim()) continue;
     seen += 1;
-    if (CLAUDE_ASK_FOOTER.test(lines[i])) return claudeAskMenu(lines, i);   // kosmos#10763
+    if (CLAUDE_ASK_FOOTER.test(lines[i])) return claudeAskMenu(lines, i, given);   // kosmos#10763
     if (CLAUDE_QMENU_FOOTER.test(lines[i])) { foot = i; break; }
   }
   if (foot < 0) return null;
@@ -3265,22 +3310,26 @@ function claudeQuestionMenu(text) {
      drawn when no editor is found, so the rows themselves are asked too, below. */
   if (/·\s*\S+ to edit in\b/.test(lines[foot])) return null;
   const opts = [];
+  const rules = [];
+  let under = [];   // kosmos#10771: the indented rows below the option the walk reaches next
   let firstOpt = -1;
   let selected = 0;
   let chosen = 0;
   for (let i = foot - 1; i >= 0; i -= 1) {
     const l = lines[i];
-    if (!l.trim() || /^\s*[─━-]{3,}\s*$/.test(l)) continue;
+    if (!l.trim()) continue;
+    if (/^\s*[─━-]{3,}\s*$/.test(l)) { rules.push(l); continue; }
     const m = CLAUDE_QMENU_OPTION.exec(l);
     if (m) {
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f]/.test(m[3])) return null;
-      opts.unshift({ n: Number(m[2]), label: m[3] });
+      opts.unshift({ n: Number(m[2]), label: m[3], row: l, under });
+      under = [];
       if (m[1]) { selected += 1; chosen = Number(m[2]); }
       firstOpt = i;
       continue;
     }
-    if (/^\s{3,}\S/.test(l) && opts.length) continue;   // an option's indented description line
+    if (/^\s{3,}\S/.test(l) && opts.length) { under.unshift(l); continue; }   // an option's indented description line, or its label's next row
     if (/^\s*\[[ x✓✔]\]/.test(l)) return null;         // a checkbox menu (multiSelect)
     break;
   }
@@ -3313,7 +3362,9 @@ function claudeQuestionMenu(text) {
     break;
   }
   const FREE = /^(Type something\.?|Chat about this)$/;
-  const options = opts.filter((o) => !FREE.test(o.label));
+  const cols = claudeWindowCols(lines, at) || given || 0;
+  const limit = claudeRowLimit(opts.flatMap((o) => [o.row, ...o.under]), rules.concat(lines.slice(top, q + 1)), cols);   // not the footer: claudeRows may have joined two rows of it
+  const options = opts.filter((o) => !FREE.test(o.label)).map((o) => ({ n: o.n, label: claudeWholeLabel(o.row, o.label, o.under, limit) }));
   /* Review round 1: the footer alone is not this menu. Its own free-answer entry ("Type something." / "Chat about
      this") is what tells it from a permission prompt drawn with the same footer, where Escape would refuse. */
   if (options.length < 1 || options.length === opts.length) return null;
@@ -12059,7 +12110,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   /* #2456: the placeholder `because` string, so the routes can tell a real
      reported question from the board's generic "asking" and never render the
      placeholder as if the agent had said it. */
-  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeQuestionMenu, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
+  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
   startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948

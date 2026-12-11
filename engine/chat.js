@@ -4030,7 +4030,7 @@ function questionIn(text, runner) {
      choices. Read for any runner here, where it only shows text (its footer, free-answer entry and highlighted option
      together are Claude's); the thread route answers it by key for a Claude card only. */
   const cq = status.claudeQuestionMenu(whole);
-  if (cq) return { text: lines.slice(cq.at).join('\n').replace(/\s+$/, '') };
+  if (cq) return { text: lines.slice(cq.at).join('\n').replace(/\s+$/, ''), cols: status.claudeWindowCols(lines, cq.at) };   // #10771: for optionsIn
   /* #6054 review 2: Claude Code's permission prompt, as its whole box: from under the full-width rule that opens it
      ("Bash command", "Create file") to its footer. The person reads the whole command, and questionAbove's identity is
      every line of it: the six-line run-up below cut a long command's head off, so two commands with the same tail
@@ -4240,7 +4240,8 @@ function questionAbove(questionText) {
   return above.join('\n').trim() || null;
 }
 
-function optionsIn(questionText) {
+/* `cols`: questionIn's, when the question came from a screen: how wide its window is (kosmos#10771). */
+function optionsIn(questionText, cols) {
   /* #5051: never buttons for Claude Code's safeguards model-switch menu. Option 1 switches models and saves that choice
      in the agent's Claude settings; the person types it. Enforced here, not left to that menu's layout (review round 1). */
   if (status.safeguardsMenuAt(String(questionText == null ? '' : questionText))) return null;
@@ -4248,7 +4249,7 @@ function optionsIn(questionText) {
   if (!whole.trim()) return null;
   /* #5406 part 2: Claude Code's question menu, read by its own parser (descriptions under options, and the
      "Type something." / "Chat about this" entries, which are not answers and get no button). */
-  { const cq = status.claudeQuestionMenu(whole); if (cq) return cq.options.map((o) => ({ n: o.n, label: o.label })); }
+  { const cq = status.claudeQuestionMenu(whole, cols); if (cq) return cq.options.map((o) => ({ n: o.n, label: o.label })); }
   /* #6054: Claude Code's permission prompt, by its own reader too, so the buttons the page draws are the options the key
      path answers (a wrapped label is one whole option here, where the line rule below would refuse the menu). */
   { const pp = status.claudePermissionPrompt(whole); if (pp) return pp.options.map((o) => ({ n: o.n, label: o.label, ...(o.lasting ? { lasting: true } : {}), ...(o.asksAgain ? { asksAgain: true } : {}) })); }   // #6172: lasting ones too; #10034
