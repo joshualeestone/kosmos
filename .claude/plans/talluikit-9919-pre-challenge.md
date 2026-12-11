@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: talluikit-9919
-diff_hash: 95eedc866a141e5e524c1042957316f70b0df1b5c67f8b112cc3530f66ef3955
-validation: passed (the runner's own tests and the workflow reader: 39 of 39; UI_SAMPLE_PRINT_CLASSES shows the class in uikit 1/2 only, 0 in both lazy halves and uikit 2/2. No simulator run here: the pull request's own uikit list 1/2 job on a hosted Mac is the measurement)
+diff_hash: 43debf858c0048de36da2b4f539df2a1984344f1275617fbf8ff0fdfa396a259
+validation: passed (the runner's own three test files after the last change; the pull request's UI run is the measurement)
 subdir_audit: passed
-timestamp: 2026-12-07T04:31:57Z
-iterations: 1
+timestamp: 2026-12-11T03:33:25Z
+iterations: 3
 converged: true
 ---
 
@@ -27,3 +27,15 @@ kosmos#9919: ChatTallOpenUITests moves from the lazy arm to the UIKit arm. One b
 - [NIT] The script header's "12 of the 14 reach the UIKit list" may be stale. Not from this branch; left.
 - [NIT] The figures in the new comments come from the card's count, not from the repo. They are on kosmos#9919.
 - Said by the reviewer and true: no UIKit run of these tests has happened. The pull request's run is the first.
+
+#### Iteration 2: after the rebase onto main of 12-10, ui-sample.sh resolved by hand (Opus, blind, whole branch)
+- [WARNING] the re-open check took 338.5 s of the UIKit arm's 420 s per-test limit, which the lazy arm does not have --> FIXED (8 re-opens, not 20)
+- [WARNING] on the UIKit arm neither of the class's controls can make it fail, and the comments did not say so --> FIXED (comments say the controls are the lazy list's; 8 re-opens justified in the plan)
+- [CONVENTION] the plan's reason for half 1/2 was out of date after kosmos#10692 --> FIXED
+- [CONVENTION] the plan did not record the 12-07 UIKit run --> FIXED
+- [NIT] two ui-sample.sh comments --> FIXED
+
+#### Iteration 3 (Sonnet, blind, whole branch)
+- No blocker, warning or convention. Converged.
+- [NIT] the test's header could say "can run on both" --> left
+- [NIT] the minutes are worked out, not measured on this head --> the plan says so

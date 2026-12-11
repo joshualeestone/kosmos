@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: flakyprs-10311
-diff_hash: 3bc3acf09f6dfd6417fbbd042953d0d9933b94bd56b63864a1d3bbc8e0b61c73
-validation: passed (tools/test-ui-flaky-count-10311.sh 21 of 21 on /bin/bash 3.2; ios.ui-sample-shard-9582 6 of 6; four mutations of the new handling tried, three caught and the fourth changes nothing the counter decides; the first version run live over 225 runs in all four jobs. The full suite was not run locally: one script, one shell test)
+diff_hash: 406247a351d473b96d46d0efc23739d88da7b14bab783c1a270d76609050d8ad
+validation: passed (tools/test-ui-flaky-count-10311.sh, 24 checks; ios.ui-halfstop-9889; ios.ui-sample-shard-9582)
 subdir_audit: passed
-timestamp: 2026-12-08T08:30:58Z
-iterations: 6
+timestamp: 2026-12-11T03:33:25Z
+iterations: 9
 converged: true
 ---
 
@@ -48,3 +48,18 @@ kosmos#10311: the iPhone flake counter reads pull request runs. Five blind round
 **Reviewer model:** sonnet (rebase onto main, old head 1d5868aeae, new head 66330d31e0; resolved by hand)
 - Checked: package.json is main's test:shell line plus exactly the one entry after test-ci-ios-route-8993.sh, valid JSON; the rest of the branch diff is identical before and after; no merge commit; main changed neither ui-flaky-count.sh, its test, nor ios.yml's job names; the test passes.
 - No finding above NIT --> converged.
+
+#### Iteration 7: after the rebase onto main of 12-10 as one commit, RELAUNCHED (kosmos#10478) kept and tested (Sonnet, blind, whole branch)
+- [WARNING] the plan still described the first slice --> FIXED
+- [WARNING] two ios.yml comments and one test comment said the counter reads only main --> FIXED
+- [CONVENTION] the usage lines are long --> DEFERRED: the file's own style, and line 9 says what changed
+
+#### Iteration 8 (Opus; its diff command also printed this file, so not strictly blind)
+- [WARNING] the summary called a failed simulator boot "no verdict", but it is counted as a red --> FIXED
+- [NIT] "main's halves always run" was false --> FIXED
+- [NIT] four no-result outcomes had no fixture --> FIXED, five runs added
+- [NIT] a jq outside /usr/bin was not found by the script under test --> FIXED
+
+#### Iteration 9 (Sonnet, blind, whole branch)
+- [WARNING] the script's temp file is a bare mktemp --> DEFERRED: its EXIT trap removes it, and the reviewer found no leak
+- [NIT] four, on wording and style --> left. Converged.
