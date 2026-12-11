@@ -476,12 +476,18 @@ test('#10763 a cut question grows its window, grows again while still cut, is ke
 });
 
 test('#10763 a form with no buttons at any height, or one that fits, is not grown', () => {
-  const several = Q('multiquestion').replace('    3. Type something else\n', '    ↓ 2 more\n');
   const boxes = Q('multiselect').replace('    4. [ ] Type something else\n', '    ↓ 2 more\n').replace(/ {2}↑.*\n/, '  ↑/↓ to navigate · enter to select · esc to cancel\n');
-  const severalNarrow = several.replace(' · ←/→ to switch', '');   // a footer that could be the one-question form's
-  for (const s of [several, severalNarrow, boxes, Q('44cols'), Q('long')]) assert.deepEqual(acts(planOf({ screenOf: () => s })), []);
-  assert.match(several, /more/);
+  for (const s of [boxes, Q('44cols'), Q('long')]) assert.deepEqual(acts(planOf({ screenOf: () => s })), []);
   assert.match(boxes, /more[\s\S]*enter to select/, 'premise: only its checkboxes tell it apart');
+});
+
+/* kosmos#10769: a step of the several-question form has buttons now, so cut short it is grown like the one-question form,
+   with or without "←/→ to switch" in its footer. */
+test('#10769 a several-question form cut short is grown', () => {
+  const several = Q('multiquestion').replace('    3. Type something else\n', '    ↓ 2 more\n');
+  const severalNarrow = several.replace(' · ←/→ to switch', '');
+  assert.match(several, /more/);
+  for (const s of [several, severalNarrow]) assert.deepEqual(acts(planOf({ screenOf: () => s })), ['grow']);
 });
 
 test('#10763 an estimate that fell short is grown again by the real count, even when the count is the larger number', () => {

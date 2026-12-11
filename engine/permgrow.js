@@ -157,7 +157,8 @@ function hiddenRows(text) {
   return null;
 }
 
-/* kosmos#10763: what this sweep looks for: a permission prompt or a one-question form (cut or whole), whether it is drawn
+/* kosmos#10763: what this sweep looks for: a permission prompt or a question form with buttons (one question, or a step of
+   several, kosmos#10769; cut or whole), whether it is drawn
    whole, and which one it is. */
 const hintGuessed = (text) => { const a = status.claudeAskCut(text); return Boolean(a && a.guess); };
 const promptUp = (text) => Boolean(status.claudePermissionPrompt(text) || status.claudeQuestionMenu(text) || status.claudeAskCut(text));

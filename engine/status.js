@@ -3125,7 +3125,14 @@ const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
    the only free-answer row, and "↑/↓ to navigate · enter to select · esc to cancel", which a narrow window cuts to
    "enter to select · esc to cancel". With the highlight on the free row the footer says "enter to submit" and a digit
    is typed into that answer, so that screen is never read as answerable. */
-const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to select · esc to cancel\s*$/;
+const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?enter to select · esc to cancel\s*$/;
+/* kosmos#10769: the same layout's form with several questions, one tab per question and a last "Submit" tab:
+   "Ask  Sign colour   Opening day   Submit", a tick after each answered name, and "←/→ to switch" in its footer
+   (test-support/claude-screens/question-menu-multiquestion*-2.1.345.txt). A digit answers the open question and opens the
+   next; the Submit tab lists the answers over "1. Submit answers" / "2. Cancel". The open tab is drawn in colour only, so
+   its name is not read: the form's identity is its header row (which ticks are drawn) with the question. */
+const CLAUDE_ASK_HEADER_MANY = /^\s*Ask {2,}\S.*\S {2,}Submit\s*$/;
+const CLAUDE_ASK_REVIEW_ROW = /^ {2}\S[^:]{0,80}: {1,}\S/;
 const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
 const CLAUDE_ASK_HEADER = /^\s*Ask(?: · | {2,})\S/;
 const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
@@ -3135,7 +3142,7 @@ const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
    it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
    others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
    of these footers does, and only when the joined row ends as they all do. */
-const CLAUDE_FOOTER_START = /^\s*(?:↑\/↓ to navigate|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
+const CLAUDE_FOOTER_START = /^\s*(?:↑\/↓ to navigate|←\/→ to switch|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
 function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
@@ -3178,8 +3185,12 @@ function claudeAskHeaderAt(lines, foot, re) {
    looks like a description, so `label` is its first row, as with the older layout; two labels that read the same are
    refused, since a person could not tell them apart. */
 function claudeAskMenu(lines, foot) {
-  const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
-  if (at < 0) return null;
+  let at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
+  if (at < 0) {
+    at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_MANY);   // kosmos#10769
+    if (at < 0) return null;
+    return claudeAskManyStep(lines, at, foot);
+  }
   const opts = [];
   const asked = [];
   let selected = null;
@@ -3206,6 +3217,36 @@ function claudeAskMenu(lines, foot) {
   const question = asked.map((l) => l.replace(/^\s*│/, '').trim()).filter(Boolean).join(' ');
   return question ? { at, question, options, count: opts.length } : null;
 }
+/* kosmos#10769: one step of the several-question form, its header at row `at`: a question tab, read by the one-question
+   rules, or its Submit tab, whose rows above the choices are the answers ("Sign colour:  Red") and whose only choices are
+   "Submit answers" and "Cancel", the first highlighted. `question` carries the header row, so two tabs that ask the same
+   words, or the same tab before and after a tick, are never one question to the press that checks it. `many` marks it. */
+function claudeAskManyStep(lines, at, foot) {
+  const header = lines[at].trim().replace(/\s+/g, ' ');
+  const one = lines.slice();
+  one[at] = '  Ask · ' + header;   // read the tab by the one-question rules, under a header they accept
+  const tab = claudeAskMenu(one, foot);
+  if (tab) return { ...tab, question: tab.question + ' [' + header + ']', many: true };
+  const rows = [];
+  const opts = [];
+  let selected = null;
+  for (let i = at + 1; i < foot; i += 1) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    const m = CLAUDE_ASK_OPTION.exec(l);
+    if (m) {
+      opts.push({ n: Number(m[2]), label: m[3] });
+      if (m[1] === '❯') { if (selected !== null) return null; selected = opts.length; }
+    } else if (!opts.length && CLAUDE_ASK_REVIEW_ROW.test(l)) {
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u001f\u007f]/.test(l)) return null;
+      rows.push(l.trim().replace(/:\s+/, ': '));
+    } else return null;
+  }
+  if (!rows.length || opts.length !== 2 || opts[0].n !== 1 || opts[0].label !== 'Submit answers'
+    || opts[1].n !== 2 || opts[1].label !== 'Cancel' || selected !== 1) return null;
+  return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: opts, count: 2, many: true, review: true };
+}
 /* kosmos#10763: the same one-question form when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
    or the top of the form ("↑ 11 more lines"), just above its footer. Returns about how many rows are missing (a left-out
    choice is counted as ASK_CHOICE_ROWS, and then `guess` is true), or null for anything else: engine/permgrow.js makes the
@@ -3217,9 +3258,8 @@ function claudeAskCut(text) {
   while (foot > 0 && !lines[foot].trim()) foot -= 1;
   if (!CLAUDE_ASK_FOOTER.test(lines[foot])) return null;
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER);
-  // Several questions: no buttons at any height. With its header out of sight and a footer this narrow it cannot be told
-  // from one question; engine/permgrow.js then makes the window taller once, sees the header, and puts the window back.
-  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at])) return null;
+  // kosmos#10769: one question, or one step of several (it has buttons too); any other header is not this form.
+  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at]) && !CLAUDE_ASK_HEADER_MANY.test(lines[at])) return null;
   let rows = 0;
   let guess = false;
   let choices = 0;
