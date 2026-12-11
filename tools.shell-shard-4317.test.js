@@ -504,7 +504,8 @@ test('kosmos#10705: every child this file starts has a bound (a blocking spawn c
   assert.equal(src.split('execFile' + 'Sync(').length - 1, 1, 'CONTROL: the one execFileSync, the ruby parse');
   assert.match(src, /stdio: \['ignore', 'pipe', 'pipe'\], timeout: SPAWN_MS \}/, 'the ruby parse is bounded too');
   // The bound acts: a child that outlives it fails the test at once, naming what it ran.
-  assert.throws(() => spawnBounded(process.execPath, ['-e', 'process.stderr.write("got this far\\n"); setTimeout(() => {}, 5000)'], { timeout: 300 }),
-    /did not finish within 0\.3s and was stopped \(kosmos#10705\); its last stderr: got this far/);
+  // 3 s for the child to start and write, on a loaded machine too; it sleeps far past that.
+  assert.throws(() => spawnBounded(process.execPath, ['-e', 'process.stderr.write("got this far\\n"); setTimeout(() => {}, 30000)'], { timeout: 3000 }),
+    /did not finish within 3s and was stopped \(kosmos#10705\); its last stderr: got this far/);
   assert.equal(spawnBounded(process.execPath, ['-e', 'process.exit(3)']).status, 3, 'CONTROL: a child that ends is returned as before');
 });

@@ -25,6 +25,10 @@ spawnSync blocks the event loop, so the timer never runs. The run held the machi
 - Scope is this file, as the card asks. Other test files call spawnSync without a timeout; a repo-wide guard is a
   bigger change and would need its own card.
 
+- The bound holds when a grandchild keeps the output pipes open (measured: `bash -c 'sleep 4 & wait'`,
+  `bash -c '(sleep 4 >&2) & wait'` and `bash -c 'sleep 4'` under a 0.3 s bound each return ETIMEDOUT in about 300 ms),
+  so the shell-wrapped calls are covered, not only direct node children. A grandchild can outlive the test.
+
 ## Weakest premise
 The cause of the idle child is not proven (stdin looked open, suggesting the input never reached EOF). This change
 bounds the cost of any such hang; it does not explain it. If it recurs, the new failure message names the call.
