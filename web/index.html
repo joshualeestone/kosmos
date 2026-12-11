@@ -7059,6 +7059,16 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
 .tk-due-input { font: inherit; text-align: right; color: inherit; background: transparent;
                 border: 1px solid var(--k-rule); border-radius: 6px; padding: 2px 6px; }
 .tk-due-input:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
+/* kosmos#10766: WebKit (the Mac app, Safari) draws an EMPTY date field as today's date, so a task with no due date looked
+   due today. An empty one (.dt-empty, dtEmptyPaint) says so in words until it is focused; then the browser's own field
+   shows, quieter, to be filled in. */
+.dt-box { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.dt-empty:not(:focus) { color: transparent; }
+.dt-empty:not(:focus)::-webkit-datetime-edit { opacity: 0; }
+.dt-empty:focus { color: var(--label-2); }
+.dt-box:has(> .dt-empty:not([hidden]):not(:focus))::after { content: attr(data-none); position: absolute; inset: 0 9px 0 auto; display: grid;
+  align-items: center; color: var(--label-2); pointer-events: none; white-space: nowrap; }
+.dt-empty:not(:focus)::-webkit-calendar-picker-indicator { opacity: 0; }   /* Chromium's icon sits where the words go; the whole field still takes a click */
 .tkstate { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; } /* pack (#179) */
 /* The pack has `10px 0 0` and this had `10px 0 18px`. Mona Lisa: either is
    defensible, pick one. Picked the pack's: the note is about the button
@@ -7405,7 +7415,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
           place-items: center; background: rgba(20,22,26,.06); font-size: .875rem;
           font-weight: 600; color: var(--k-ink-2); overflow: hidden; }
 .msg-av img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
-.msg-av.mine { background: var(--k-ink); color: var(--k-bg); }
+.msg-av.mine { background: var(--k-ink); color: #f4f2ee; }   /* kosmos#10767: .youtint's letter colour; the dark rules below darken the disc, so --k-bg was black on black there */
 .msg-b { flex: 1; min-width: 0; position: relative; isolation: isolate; }
 /* Josh 2026-09-19: an agent (non-.you) row shrink-wraps its body to the bubble (grow:0),
    so the body's right edge coincides with the bubble's right edge instead of the full column
@@ -19024,7 +19034,7 @@ window.kosmosMeasureScrollbarWidth();
              person and a picking-up agent read, never a promise the product silently
              breaks. Clearing the field removes the date. -->
         <div class="tmeta"><span>Due</span>
-          <input type="date" id="tk-due" class="tk-due-input" aria-label="Due date, optional">
+          <span class="dt-box" data-none="No date"><input type="date" id="tk-due" class="tk-due-input dt-empty" aria-label="Due date, optional: no date"></span>
         </div>
         <p class="dhint" id="tk-due-past" hidden style="margin:2px 0 0;">This date has passed and the task is still open.</p>
         <p class="fmsg" id="tk-due-msg" aria-live="polite" style="margin:2px 0 0;"></p>
@@ -19043,7 +19053,7 @@ window.kosmosMeasureScrollbarWidth();
         <div class="tmeta" id="tk-hold-for-when" hidden><span>Until</span>
           <span class="tk-repeat-when">
             <select id="tk-hold-task" class="tsk-sel" aria-label="Until: the task this hold waits for" hidden></select>
-            <input type="datetime-local" id="tk-hold-at" class="tk-repeat-in" aria-label="Until: the date and time this hold waits for" hidden>
+            <span class="dt-box" data-none="No date yet"><input type="datetime-local" id="tk-hold-at" class="tk-repeat-in dt-empty" aria-label="Until: the date and time this hold waits for: no date yet" hidden></span>
           </span>
         </div>
         <div class="tmeta" id="tk-hold-why-row" hidden><span>Why</span>
@@ -47938,7 +47948,7 @@ function dmRow(m, name, replyAdjacent) {
      no-photo case wears .mine, whose --k-ink background/ink is what the disc needs. */
   const youAv = YOU_PIC
     ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
-    : '<div class="msg-av mine" aria-hidden="true"></div>';
+    : '<div class="msg-av mine" aria-hidden="true">' + (typeof youInitial === 'function' ? youInitial() : '') + '</div>';
   /* kosmos#6720 (Josh 2026-10-20 08:49: "lets make a nicer message formatting for a message that didnt get delivered
      like "Message failed to deliver, try again.""): a message that did not go (COULD_NOT: nothing of it reached the
      agent's window) gets one quiet line UNDER the bubble instead of the red box inside it, and the engine's reason
@@ -48214,7 +48224,7 @@ function dmReplyStart(at) {
 function dmPendingRow(p, name, adjacent) {
   const youAv = YOU_PIC
     ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
-    : '<div class="msg-av mine" aria-hidden="true"></div>';
+    : '<div class="msg-av mine" aria-hidden="true">' + (typeof youInitial === 'function' ? youInitial() : '') + '</div>';
   /* #4944: an unconfirmed send may have arrived, so its pill does not say "Not sent". */
   const pill = p.failed
     ? '<span class="delivery failed">' + (p.unsure ? 'Not confirmed. ' : 'Not sent. ')
@@ -56546,6 +56556,12 @@ function youPicUrl() { return '/api/you/avatar?v=' + YOU_PIC_V; }
  * it in two of the three. A shared helper is what stops a fourth surface being
  * added wrong.
  */
+/* kosmos#10767: the letter alone, for the dark disc beside the person's own messages; empty with no name (the rule below). */
+function youInitial() {
+  const who = (YOU_NAME || '').trim();
+  return who ? esc(initials(who)) : '';
+}
+
 function youFaceHtml() {
   if (YOU_PIC) return '<img src="' + youPicUrl() + '" alt="">';
   const who = (YOU_NAME || '').trim();
@@ -79979,6 +79995,7 @@ function paintTaskPage() {
      Prompter interval paint checks it). Empty input means no due date. */
   const due = document.getElementById('tk-due');
   if (due && document.activeElement !== due) due.value = t.dueDate || '';
+  if (due && typeof dtEmptyPaint === 'function') dtEmptyPaint(due);   // kosmos#10766; typeof: tests lift this function alone
   /* kosmos#9436 item 2: an open task whose date has gone by says so under the field, as the Tasks row does. Closed is
      read as tkStateWord reads it (its parts' progress, else the task's own closedAt). */
   if (typeof tkDuePastPaint === 'function') tkDuePastPaint(t);   // typeof: tests lift this function alone
@@ -81165,6 +81182,16 @@ async function saveTaskDue(value) {
   }
 }
 document.getElementById('tk-due').addEventListener('change', (e) => { saveTaskDue(e.target.value); });
+/* kosmos#10766: an empty date field says it is empty, to the eye (.dt-empty) and to a screen reader (its name). */
+const DT_NAMES = { 'tk-due': ['Due date, optional', ': no date'], 'tk-hold-at': ['Until: the date and time this hold waits for', ': no date yet'] };
+function dtEmptyPaint(el) {
+  const none = !el.value;
+  el.classList.toggle('dt-empty', none);
+  const n = DT_NAMES[el.id];
+  const label = n ? n[0] + (none ? n[1] : '') : '';
+  if (label && el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
+}
+for (const id of Object.keys(DT_NAMES)) for (const ev of ['input', 'change']) document.getElementById(id).addEventListener(ev, (e) => dtEmptyPaint(e.target));
 
 /* #4771: put the open task on hold, or take it off. The button acts on the state as last read from the server. */
 /* kosmos#4787 slice 1b: the task page's Repeats control. The stored rule fills the controls only when it changes (or
@@ -81531,6 +81558,7 @@ function tkHoldShowChoice(c) {
   document.getElementById('tk-hold-why-in').value = c.why || '';
   if (c.kind === 'task') document.getElementById('tk-hold-task').value = String(c.task);
   if (c.kind === 'at') document.getElementById('tk-hold-at').value = tkHoldLocalValue(c.at);
+  if (typeof dtEmptyPaint === 'function') dtEmptyPaint(document.getElementById('tk-hold-at'));
 }
 function tkHoldShowWhen() {
   const kind = document.getElementById('tk-hold-for').value;
@@ -81602,7 +81630,7 @@ function tkPaintHoldUntil(p, t) {
   const choiceNow = JSON.stringify(tkHoldChoice());
   if (choiceNow === stored) sel.dataset.stored = stored;   // choosing what is stored is nothing unsaved
   const edited = !newTask && choiceNow !== sel.dataset.stored;
-  if (newTask) { document.getElementById('tk-hold-task').value = ''; document.getElementById('tk-hold-at').value = ''; }   // round 4: nothing carries over from another task
+  if (newTask) { document.getElementById('tk-hold-task').value = ''; document.getElementById('tk-hold-at').value = ''; if (typeof dtEmptyPaint === 'function') dtEmptyPaint(document.getElementById('tk-hold-at')); }   // round 4: nothing carries over from another task
   tkHoldTaskOptions(p, t);
   if (newTask || (sel.dataset.stored !== stored && !edited)) {
     tkHoldShowChoice(tkHoldStoredChoice(t));
@@ -86619,7 +86647,7 @@ const PJ_ROOM_PENDING = {};
 function pjRoomPendingRow(pend, p) {
   const av = YOU_PIC
     ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
-    : '<div class="msg-av mine" aria-hidden="true"></div>';
+    : '<div class="msg-av mine" aria-hidden="true">' + (typeof youInitial === 'function' ? youInitial() : '') + '</div>';
   const slot = pend.failed
     ? '<span class="delivery failed">' + (pend.unsure ? 'Not confirmed. ' : 'Not posted. ')
       + esc(pjSentence(pend.because || 'we could not post that')) + '</span>'
@@ -89540,12 +89568,13 @@ function pjRoomRow(m, p, hideHeader) {
      or their photo when the tied card carries one. */
   /* The person's chip wears THEIR picture once they set one (#181: "I come
      up as just a black circle"). Still never drawn from the agent face set;
-     a photo they chose for themselves is not an agent's face. The neutral
-     disc stays the no-picture state. */
+     a photo they chose for themselves is not an agent's face. With a name and no
+     picture the disc carries their initial, as the header does (kosmos#10767);
+     with neither it is the neutral disc. */
   const av = isOp
     ? (YOU_PIC
       ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
-      : '<div class="msg-av mine" aria-hidden="true"></div>')
+      : '<div class="msg-av mine" aria-hidden="true">' + (typeof youInitial === 'function' ? youInitial() : '') + '</div>')
     : (card && card.hasAvatar
       ? '<div class="msg-av" aria-hidden="true" data-open-agent="' + esc(m.from) + '"><img src="' + avatarSrc(m.from, pjAvatarVer(m.from)) + '" alt=""></div>'
       /* #4421: the disc from the member's NAME (`name`, the label's own pjNameOf), not the id. */
