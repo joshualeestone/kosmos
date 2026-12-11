@@ -338,7 +338,7 @@ struct ChatView: View {
             // kosmos#7424 (Josh 10-27 20:49): the name opens the same page as the menu's Profile and AI settings.
             ToolbarItem(placement: .principal) {
                 // Review 3: the whole title is the tap target, at least 44 pt tall, gaps included.
-                Button { infoOpen = true } label: { title.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+                Button { infoOpen = true } label: { title.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)   // review 2: a short name is still a 44 pt target
                     .accessibilityLabel(shown.name)
                     .accessibilityValue(titleValue)
                     .accessibilityHint("Opens \(shown.name)\u{2019}s profile and AI settings")
@@ -583,10 +583,15 @@ struct ChatView: View {
         // kosmos#7034 build 11 reviews 1-2: a star of THIS agent that did not save, said here too.
         // kosmos#10800: then a state the title no longer says (Board.chatStateLine), when a star note is not showing.
         guard lost else {
-            if client.starNoteAgent == agent.session, let note = client.starNote { return note }
             // Review 1: before the conversation is read, a card may be about to show, so a question or permission waits.
-            return Board.chatStateLine(shown, cardShown: thread.map { Board.liveChoices($0) != nil } ?? true)
+            let state = Board.chatStateLine(shown, cardShown: thread.map { Board.liveChoices($0) != nil } ?? true)
+            // Review 2: a star note the chat cannot dismiss never hides the state; both are said, the note first.
+            let note = client.starNoteAgent == agent.session ? client.starNote : nil
+            let both = [note, state].compactMap { $0 }
+            return both.isEmpty ? nil : both.joined(separator: "\n")
         }
+        // While the Mac is not answering, its line is the banner; the state it last sent is stale, and VoiceOver still
+        // hears it in the title's value (titleValue).
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
         // kosmos#8055 review 5: in a state where the computer is not the reason, the state's own line.

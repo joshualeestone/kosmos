@@ -1405,7 +1405,8 @@ enum Board {
             // A trust prompt waits on the person whatever tone the board gave it (its row pill is the blue asks).
             // Review 1: two quiet words reach the phone only as the Mac's own words (engine/cardlabel.js labelOf, #9422,
             // #10422, #7786) and only the title said them, so they are named here.
-            let quietSaid = word == "Not reporting" || word == "Not started yet"
+            // Review 2: and "Can't tell", which the Mac sends quiet for a state it does not know.
+            let quietSaid = word == "Not reporting" || word == "Not started yet" || word == "Can't tell"
             return a.state == "restarting" || a.reconnecting || a.crashLooping || a.needsTrust || quietSaid ? "Status: \(word)" : nil
         }
     }
