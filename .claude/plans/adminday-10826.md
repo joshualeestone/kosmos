@@ -1,0 +1,35 @@
+# adminday-10826: the app half of kosmos#10826 (an admin's first day)
+
+Card kosmos#10826, claimed:kano (routed by Liu Kang m9621 from Splinter). The app part first: items 3, 4 and 5.
+Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
+
+## Finished looks like
+
+- Item 3: an ordinary member's Settings, Your company, shows no admin key block: no "make your admin key here" and
+  no "Finish signing in ... then make your admin key". An admin's computer is offered it as before. A key already
+  kept on a computer is still shown, whatever the role.
+- Item 4: on a member's computer whose company policy limits the AI providers, AI Policies names that rule ("Your
+  company allows only OpenAI for new agents in this Kosmos."), read-only and "Set by your company", instead of "No
+  policies here yet".
+- Item 5: New agent says the same line under its provider menu before anything is filled in, and its untouched
+  default opens on a provider the list allows (one with an account first).
+- Tests for each, with controls; the related existing tests still pass.
+
+## Calls made
+
+- Item 3 gates on the enrollment record's coordinator role (`rec.role === 'admin'`). The route's comment says the
+  approval list escrowd keeps is seeded apart from that role, so the role still does not decide who may APPROVE; it
+  only decides who is OFFERED a key. Rejected: hiding the block from everyone not on escrowd's list (the board cannot
+  read that list). Weakest part: someone seeded on escrowd's list whose coordinator role is member no longer sees the
+  Make button; they can be made an admin in the console. What would change my mind: a ruling that the escrowd list,
+  not the role, should decide who is offered.
+  The POST (make) is not gated: there is no button for a member, and the role is not an authority for making.
+- Item 4 uses Add a provider's own sentence (acctPolicyNoteText), so the two screens never disagree, and shows it as
+  a read-only entry like the company's policy entry. It is not counted in "Every agent gets ..." because it is not
+  handed to agents as words.
+- Item 5 adds the ids (`allowedProviders`) to /api/org beside the names, through one server helper
+  (orgAllowedProviders) now shared with /api/policy. Options are not disabled: several painters own their enabled
+  state (vendor switches, Swarm gate, Antigravity, Muse), and a second gate on top of them is a larger change than the
+  card asks for. A deliberate pick of a forbidden provider is left; create still refuses it saying why.
+- The iPhone app's AI Policies (ios/Kosmos/AIPoliciesLogic.swift) has the same "No policies here yet" and is not
+  changed here.
