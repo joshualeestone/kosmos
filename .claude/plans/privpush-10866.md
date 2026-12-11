@@ -12,16 +12,18 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 
 - `tools/lib/private-words-push.sh`, one function `kosmos_private_words_push <remote>`, reads the pushed refs as git
   gives them to pre-push and runs the fleet's matcher (`~/.local/bin/fleet-private-words.sh`, or
-  `FLEET_PRIVATE_WORDS_TOOL`) once over five texts:
+  `FLEET_PRIVATE_WORDS_TOOL`) once over six texts:
   - the lines added by each commit the push sends for the first time;
   - those commits' messages;
   - the paths they add or change (from `git diff-tree -z --name-status`, so a name git would quote is read as it is;
     empty files, binary files, renames and mode changes are included; deleted paths are not);
-  - the messages of pushed annotated tags;
+  - those commits' author and committer names and emails, and the taggers of pushed annotated tags;
+  - the messages of pushed annotated tags (each one of a tag of a tag);
   - the pushed ref names.
 - "For the first time" means not on the remote's tracking refs (and `^<remote sha>` when the remote branch exists). A
   remote with no tracking refs (a URL, or one never fetched) is measured against origin's, then against every
-  remote's, so such a push never reads the whole history.
+  remote's. A clone with no remote-tracking refs at all warns that the push was NOT checked, rather than reading the
+  whole history. The patch is read as bytes, so a file that is not UTF-8 is read in full.
 - It refuses with where (file and line and commit, the commit of a message, or "the path of a file this push adds or
   changes" / "the message of a pushed annotated tag" / "the name of a pushed branch or tag") and the list row. It
   never prints the entry, a path that holds one, or a ref name. Control characters in a printed path show as `?`.
@@ -37,6 +39,7 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
   rule). The seams that point at another matcher or list can be used to skip the check on purpose, as `--no-verify`
   can; the hook guards against a slip, not against the person pushing.
 - A file's path is printed beside a line hit only if a scan of that one path finds nothing.
+- Only the check's own refusal (return 1) refuses; any other stop of the check warns NOT checked and lets the push go.
 - `.githooks/pre-push` reads stdin once, runs this first for every push (wip/ backups too, since the repo is public),
   then gives the same refs to the browser-check gates as before.
 
@@ -57,7 +60,7 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 ## Checks
 
 - `tools/test-prepush-private-words-10866.sh` (in `test:shell`): a throwaway repo and origin, the hook and the library
-  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty-two arms, each refusal with a
+  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty-six arms, each refusal with a
   passing twin where one exists, and no output or log ever holds the word. Its stand-in reads decoded copies and counts
   lines in them, as the real matcher does.
 - The same test run against the real matcher from Josh-Brain #114 (copied to a scratch folder): passes.
@@ -66,6 +69,8 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 - Review 2: against the library before it, the new git-failure arm fails; the shifted-path arm passes there too,
   because the matcher (real and stand-in) also reports a path hit at its raw line, which the old check caught. It
   stays as a guard for the case where only a decoded-copy line is reported.
+- Review 3: against the library before it, the four new arms fail (a non-UTF-8 file, an author name, a tag of a tag,
+  a clone with no tracking refs).
 - `tools/test-prepush-gates-7192.sh` and `tools/test-prepush-wait-6756.sh` still pass (that test copies only the gate
   libraries, so the new check is skipped there).
 

@@ -258,6 +258,39 @@ if [ $? = 0 ] && grep -q 'git could not read what this push sends: this push was
 else bad 'a failing git read: '"$(cat "$T/out")"; fi
 noword 'git failure'
 
+# 20. A file that is not UTF-8: a listed word after a bad byte is still found.
+git checkout -qb latin1 main
+printf 'caf\351\nthe %s demo\n' "$W" > l1.txt; git add l1.txt; git commit -qm 'a change'
+if hook latin1; then bad 'a listed word after a non-UTF-8 byte was let through'
+elif grep -q 'refused: l1.txt, line 2 (added in commit [0-9a-f]*) holds entry 3' "$T/out"; then ok 'a non-UTF-8 file is read past its bad byte'
+else bad 'a non-UTF-8 file refused for another reason: '"$(cat "$T/out")"; fi
+noword 'non-UTF-8 file'
+
+# 21. An author name or email is read; the refusal says where without saying whose.
+git checkout -qb byname main
+printf 'plain\n' > bn.txt; git add bn.txt; GIT_AUTHOR_NAME="Pat $W" git commit -qm 'a change'
+if hook byname; then bad 'an author name holding a listed word was let through'
+elif grep -q 'refused: an author, committer or tagger name or email in this push holds entry 3' "$T/out"; then ok 'an author name is read'
+else bad 'an author name refused for another reason: '"$(cat "$T/out")"; fi
+noword 'author name'
+
+# 22. A tag of a tag: the inner tag's message is read too.
+git checkout -q main
+git tag -a inner-t -m "about the $W demo"; git -c advice.nestedTag=false tag -a outer-t -m 'a clean outer tag' inner-t
+if tagpush outer-t; then bad 'an inner tag message with a listed word was let through'
+elif grep -q 'refused: the message of a pushed annotated tag holds entry 3' "$T/out"; then ok 'a tag of a tag reads the inner message'
+else bad 'a tag of a tag refused for another reason: '"$(cat "$T/out")"; fi
+noword 'inner tag'
+
+# 23. A clone with no remote-tracking refs at all warns that the push was NOT checked, rather than reading all of it.
+git init -q "$T/fresh"; mkdir -p "$T/fresh/.githooks" "$T/fresh/tools/lib"
+cp .githooks/pre-push "$T/fresh/.githooks/"; cp tools/lib/private-words-push.sh "$T/fresh/tools/lib/"
+printf 'the %s demo\n' "$W" > "$T/fresh/f.txt"; git -C "$T/fresh" add -A; git -C "$T/fresh" commit -qm 'a change'
+git -C "$T/fresh" remote add origin "$T/origin.git"
+printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$T/fresh" rev-parse HEAD)" "$Z" | (cd "$T/fresh" && bash .githooks/pre-push origin "$T/origin.git") > "$T/out" 2>&1
+if [ $? = 0 ] && grep -q 'no remote-tracking refs to measure the push against: this push was NOT checked' "$T/out"; then ok 'no tracking refs at all warns NOT checked'
+else bad 'no tracking refs: '"$(cat "$T/out")"; fi
+
 # 12. The scratch folder is removed on every path.
 if [ -n "$(ls -A "$T/tmp")" ]; then bad 'a scratch folder was left behind'; else ok 'no scratch folder is left behind'; fi
 
