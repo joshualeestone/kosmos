@@ -469,6 +469,12 @@ function scan(buf, binaryClean, isCompressed) {
   const objects = new Map();          // "n g" -> { v, stream: Buffer|null }
   const streamsInOrder = [];
   const everyValue = [];             // every object's value, older definitions included (round 10)
+  const defs = new Map();            // "n g" -> the distinct contents it is defined with (round 10, Renet)
+  const defined = (key, v, stream) => {
+    const sig = JSON.stringify(v) + (stream ? '#' + require('crypto').createHash('sha256').update(stream).digest('hex') : '');
+    if (!defs.has(key)) defs.set(key, new Set());
+    defs.get(key).add(sig);
+  };
   const trailers = [];
   const skeleton = [];
   let i = 0;
@@ -525,6 +531,7 @@ function scan(buf, binaryClean, isCompressed) {
       i = j + 6;
       objects.set(key, { v: body.v, stream, at: i, st: rec });
       everyValue.push(body.v);
+      defined(key, body.v, stream);
       continue;
     }
     if (s.startsWith('xref', i)) {
@@ -613,6 +620,7 @@ function scan(buf, binaryClean, isCompressed) {
         const key = nums[2 * k] + ' 0';
         const had = objects.get(key);
         everyValue.push(v);
+        defined(key, v, null);
         if (!had || had.at < st.at) objects.set(key, { v, stream: null, at: st.at });
       }
     }
@@ -879,8 +887,10 @@ function scan(buf, binaryClean, isCompressed) {
      was quadratic). */
   const fontMaps = [];
   const byName = new Map();
+  const rests = new Set();            // objects the text reading rests on: resources, fonts, encodings, maps
   { const seen = new Set();
     const addMap = (fv) => {
+      if (fv && fv.ref) rests.add(fv.ref);
       const f = resolve(fv);
       if (!f || !f.dict) return;
       const key = JSON.stringify(Object.keys(f.dict).sort().map((n) => [n, f.dict[n]]));
@@ -898,9 +908,24 @@ function scan(buf, binaryClean, isCompressed) {
       if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
       if (!v.dict) return;
       if (v.dict.Font !== undefined) addMap(v.dict.Font);
+      if (v.dict.Resources && v.dict.Resources.ref) rests.add(v.dict.Resources.ref);
       for (const x of Object.values(v.dict)) walk(x, depth + 1);
     };
     for (const v of everyValue) walk(v, 0);
+  }
+  /* Round 10 (Renet, Splinter's rule): a saved change can write a font, its encoding, its ToUnicode map or a page's
+     resources again under the same object number (pypdf does). Which version a reader should use is not ours to pick,
+     so a file where any of them is defined twice with different content is refused by name. */
+  { const rest = (v) => { if (v && v.ref) rests.add(v.ref); };
+    for (const fd of fontMaps) for (const n of Object.keys(fd)) {
+      rest(fd[n]);
+      const f = resolve(fd[n]);
+      if (!f || !f.dict) continue;
+      for (const k of ['Encoding', 'ToUnicode', 'FontDescriptor']) rest(f.dict[k]);
+      const ds = resolve(f.dict.DescendantFonts);
+      if (Array.isArray(ds)) for (const x of ds) { rest(x); const df = resolve(x); if (df && df.dict) rest(df.dict.FontDescriptor); }
+    }
+    for (const k of rests) if (defs.has(k) && defs.get(k).size > 1) no(WHY.fontText);
   }
   const mapsFor = new Map();
   let lookups = 0;

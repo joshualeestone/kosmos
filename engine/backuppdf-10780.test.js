@@ -707,3 +707,27 @@ test('#10780 review 10: an older page version drawn in a font whose name the new
     taken(scan(plain), plain);
   }
 });
+
+test('#10780 review 10 (Renet): a saved change that writes a font, its map or a resources object again with other content is refused by name (CONTROL: written again unchanged, taken)', () => {
+  const st = (n, body) => `${n} 0 obj\n<< /Length ${body.length} >>\nstream\n${body}\nendstream\nendobj\n`;
+  const head = '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+    + '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 6 0 R /Contents 4 0 R >>\nendobj\n'
+    + st(4, 'BT /F1 12 Tf 72 700 Td <0102> Tj ET')
+    + '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>\nendobj\n'
+    + '6 0 obj\n<< /Font << /F1 5 0 R >> >>\nendobj\n'
+    + st(7, 'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <01> <0048> <02> <0069> endbfchar endcmap')
+    + 'trailer\n<< /Root 1 0 R /Size 8 >>\n%%EOF\n';
+  const tail = 'trailer\n<< /Root 1 0 R /Size 8 /Prev 9 >>\n%%EOF\n';
+  const again = [
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n',
+    st(7, 'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <01> <004F> <02> <004B> endbfchar endcmap'),
+    '6 0 obj\n<< /Font << /F1 5 0 R /F2 5 0 R >> >>\nendobj\n',
+  ];
+  for (const a of again) refused(scan(Buffer.from(head + a + tail, 'latin1')), bp.WHY.fontText);
+  // the page's font dictionary as its own object, written again
+  const head2 = head.replace('/Resources 6 0 R', '/Resources << /Font 6 0 R >>').replace('6 0 obj\n<< /Font << /F1 5 0 R >> >>', '6 0 obj\n<< /F1 5 0 R >>');
+  assert.notEqual(head2, head);
+  refused(scan(Buffer.from(head2 + '6 0 obj\n<< /F1 5 0 R /F2 5 0 R >>\nendobj\n' + tail, 'latin1')), bp.WHY.fontText);
+  const same = Buffer.from(head + '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>\nendobj\n' + tail, 'latin1');
+  taken(scan(same), same);
+});
