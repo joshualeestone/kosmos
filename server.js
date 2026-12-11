@@ -23561,7 +23561,9 @@ const server = http.createServer(async (req, res) => {
           /* kosmos#10699: every file is checked and copied before the message is kept; one refused takes back the copies
              already made, so a message never goes with some of its files. */
           for (const f of replyFiles) {
-            const got = require('./engine/replyfile').attach(who, f, { roster });
+            let got;
+            try { got = require('./engine/replyfile').attach(who, f, { roster }); }
+            catch (e) { for (const rec of attachedAll) require('./engine/replyfile').discard(rec); throw e; }   // review 4
             if (!got.ok) {
               for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
               const because = replyFiles.length > 1 ? path.basename(f) + ': ' + got.because + '; nothing was sent' : got.because;
@@ -24278,7 +24280,9 @@ const server = http.createServer(async (req, res) => {
           /* kosmos#10699: all or nothing, as for a reply: one refused takes back the copies already made. */
           postFiles = [];
           for (const f of postPaths) {
-            const got = require('./engine/replyfile').attach(who, f, { roster, scope: 'project', owner: pj.id, onlyProject: pj.id });
+            let got;
+            try { got = require('./engine/replyfile').attach(who, f, { roster, scope: 'project', owner: pj.id, onlyProject: pj.id }); }
+            catch (e) { for (const rec of postFiles) require('./engine/replyfile').discard(rec); throw e; }   // review 4
             if (!got.ok) {
               for (const rec of postFiles) require('./engine/replyfile').discard(rec);
               const because = (postPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so nothing was posted';
