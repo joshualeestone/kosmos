@@ -145,7 +145,7 @@ test('the watch of the watch: never ran, stopped, or never able to look', async 
   assert.match(w.alive(T0), /never run/);
   await turn({});
   assert.equal(w.alive(T0 + 2 * HOUR), null);
-  assert.match(w.alive(T0 + 4 * HOUR), /stopped: its last turn was 4 hours ago/);
+  assert.match(w.alive(T0 + 4 * HOUR), /stopped: no turn of it has ended for 4 hours/);
   w.writeState({ versions: {}, lastTick: T0, lastLook: T0 - 30 * HOUR });
   assert.match(w.alive(T0), /not been able to look/);
 });
@@ -395,4 +395,16 @@ test('asking whether the watch lives changes nothing it remembers', () => {
   fs.writeFileSync(file, '{"versions":');
   assert.match(w.alive(T0), /damaged memory/);
   assert.equal(fs.readFileSync(file, 'utf8'), '{"versions":');
+});
+
+test('a new watch whose first look failed is not called blind, and turns that begin and never end are not called alive', async () => {
+  fresh();
+  const lookFn = async () => { throw new Error('no network'); };
+  await turn({ lookFn });
+  assert.equal(w.alive(T0), null);
+  for (let h = 1; h <= 28; h += 1) await turn({ lookFn, now: T0 + h * HOUR });
+  assert.match(w.alive(T0 + 28 * HOUR), /not been able to look for over a day/);
+  fresh();
+  w.writeState({ versions: {}, firstTick: T0, lastLook: T0 + 4 * HOUR, lastTick: T0 + 4 * HOUR });   // each turn died after it wrote that it began
+  assert.match(w.alive(T0 + 4 * HOUR), /no turn of it has ended for 4 hours/);
 });
