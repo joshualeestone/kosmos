@@ -31,6 +31,7 @@ const TAB2 = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Sign 
   .replace('Which colour would you like for the sign?', 'Which day would you like to open?')
   .replace('1. Red', '1. Friday').replace('A red sign', 'Open on Friday')
   .replace('2. Blue', '2. Saturday').replace('A blue sign', 'Open on Saturday');
+const FREE_HIGHLIGHTED = TAB1.replace('  ❯ 1. Red', '    1. Red').replace('    3. Type something else', '  ❯ 3. Type something else');
 const IDLE = '⏺ Done\n\n────────\n❯ \n────────\n  bypass permissions on (shift+tab to cycle)';
 const PANE = { command: '2.1.345', title: '✳ x', session: 'x', name: 'x' };
 const labels = (m) => m && m.options.map((o) => o.n + ' ' + o.label);
@@ -97,16 +98,56 @@ test('#10769 a digit answers the open tab, the next tab reads answered, and a st
   });
 });
 
-test('#10769 a typed reply closes the whole form first, and is refused if it stays', async () => {
-  await withClaude(TAB2, async (board) => {
-    const m = status.claudeQuestionMenu(TAB2);
-    let t = arm([TAB2, IDLE]);
+test('#10769 a typed reply closes the whole form first while nothing is answered on it, and is refused if it stays', async () => {
+  await withClaude(TAB1, async (board) => {
+    const m = status.claudeQuestionMenu(TAB1);
+    let t = arm([TAB1, IDLE]);
     let r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
     assert.deepEqual([r.ok, r.closed, t.keys()], [true, true, ['Escape']]);
-    t = arm([TAB2, TAB2]);
+    t = arm([TAB1, TAB1]);
     r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
     assert.equal(r.ok, false);
+    // Review 1: after Escape, any form of the question menu still up refuses, not only one with buttons.
+    t = arm([TAB1, FREE_HIGHLIGHTED]);
+    r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.equal(r.ok, false, 'a form left up in a shape without buttons was taken for closed');
   });
+});
+
+test('#10769 a typed reply never closes a form that already holds an answer: nothing is pressed', async () => {
+  await withClaude(TAB2, async (board) => {
+    const m = status.claudeQuestionMenu(TAB2);
+    assert.equal(m.answered, 1);
+    const t = arm([TAB2, IDLE]);
+    const r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.deepEqual([r.ok, t.keys()], [false, []]);
+    assert.match(r.because, /throw them away/);
+  });
+});
+
+test('#10769 shapes of a tab: a highlighted free row is refused; other footers, a wrap and three tabs are read', () => {
+  for (const s of [FREE_HIGHLIGHTED, FREE_HIGHLIGHTED.replace('enter to select', 'enter to submit')]) {
+    assert.notEqual(s, TAB1);
+    assert.equal(status.claudeQuestionMenu(s), null, 'a digit could be typed into the free answer');
+    assert.equal(status.claudeQuestionMenuUp(s), true);
+  }
+  const switchOnly = TAB1.replace('↑/↓ to navigate · ←/→ to switch', '←/→ to switch');
+  const wrapped = TAB1.replace('  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel',
+    '  ↑/↓ to navigate ·\n  ←/→ to switch · enter to select ·\n  esc to cancel');
+  const three = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Sign colour   Opening day   Size   Submit');
+  for (const [name, s] of [['switch only', switchOnly], ['wrapped over three rows', wrapped], ['three tabs', three]]) {
+    assert.notEqual(s, TAB1, name + ': the variant changed nothing');
+    assert.deepEqual(labels(status.claudeQuestionMenu(s)), ['1 Red', '2 Blue'], name);
+  }
+});
+
+test('#10769 a cut tab is known for growing, with its header in sight or not', () => {
+  const cut = TAB1.replace('    2. Blue\n       A blue sign\n    3. Type something else\n', '    ↓ 2 more\n');
+  assert.notEqual(cut, TAB1);
+  assert.ok(status.claudeAskCut(cut), 'with its header');
+  const headless = cut.replace(/^.*Ask {2}Sign colour.*\n/m, '');
+  assert.notEqual(headless, cut);
+  assert.ok(status.claudeAskCut(headless), 'with its header out of sight');
 });
 
 test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highlighted on Submit, is not answered', () => {
@@ -115,6 +156,9 @@ test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highli
     REVIEW.replace('2. Cancel', '2. Go back'),
     REVIEW.replace(/\n {2}Sign colour: {2}Red\n {2}Opening day: {2}Saturday\n/, '\n'),
     REVIEW.replace('    2. Cancel', '    2. Cancel\n    3. Type something else'),
+    // Review 1: a question left unanswered (its tab not ticked), or fewer answers than questions.
+    REVIEW.replace('Opening day ✔', 'Opening day'),
+    REVIEW.replace(/\n {2}Opening day: {2}Saturday\n/, '\n'),
   ];
   for (const v of variants) {
     assert.notEqual(v, REVIEW, 'the variant changed nothing');
