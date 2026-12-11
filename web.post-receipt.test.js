@@ -691,5 +691,5 @@ test('kosmos#10782: the person\'s post says who it waits for and who never got i
   assert.match(row({ waiting: ['nils'] }), /Waiting to reach Nils\./);
   assert.match(row({ missed: ['otto'] }), /This did not reach Otto within a day\./);
   assert.doesNotMatch(row({}), /Waiting|did not reach/);
-  assert.match(page.pjReceiptSentence({ otto: 'held', nils: 'placed' }, p), /Placed with Nils\. Otto has a question open and gets it once it is closed\./);
+  assert.match(page.pjReceiptSentence({ otto: 'held', nils: 'placed' }, p), /Placed with Nils\. Otto has not got it yet; Kosmos passes it on as soon as it can\./);
 });

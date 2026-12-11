@@ -235,6 +235,14 @@ function tellPersonHeld(name, roster) {
     },
     shownOf: (id) => { const p = projects.get(id, roster); return p ? p.name : null; },
     stale: (p, ids, who2) => messages.staleHeld(p, ids, undefined, undefined, who2),
+    inRoom: (p, id) => {
+      const rec = messages.record();
+      if (rec.ok === false) return null;   // cannot tell: it stays kept
+      const rows = rec.rows.filter((m) => m && m.project === p && ['post', 'valve', 'note', 'external', 'refused'].includes(m.kind))
+        .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+      const at = rows.findIndex((m) => m.id === id);
+      return at >= 0 && at >= roomarchive.archivedCount(rows, roomarchive.markerFor(p), Date.now());   // as the room's own read: archived posts are not shown to agents
+    },
   }).then((done) => {
     for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, 'from the person, kept while its screen waited for an answer'));
   }).catch(() => { /* they stay kept for the next minute */ });
@@ -28943,7 +28951,7 @@ const server = http.createServer(async (req, res) => {
                too, or its idle reminder would point at a post this view no longer has. That includes one that asked
                this agent something: archived messages leave what agents read here (the design's confirm copy). */
             for (let i = 0; i < archivedCount; i++) if (rows[i] && rows[i].kind === 'post' && typeof rows[i].id === 'string') shownIds.push(rows[i].id);
-            if (who && shownIds.length) { roomhold.dropShown(who, id, shownIds); personhold.drop(who, id, shownIds); }   // kosmos#10782
+            if (who && shownIds.length) { roomhold.dropShown(who, id, shownIds); personhold.reached(who, id, shownIds); }   // kosmos#10782
             /* kosmos#4926 (11-07): a post held for this reader that this read showed has now reached it, so its later
                posts may be about it. Only the shown rows, not the archived ones (not shown here). */
             const heldShown = tail.filter((m) => m && m.kind === 'post' && typeof m.id === 'string' && m.outcomes && m.outcomes[who] === roomhold.HELD).map((m) => m.id);
@@ -29322,6 +29330,15 @@ const server = http.createServer(async (req, res) => {
           replyTo,
         }, roster, members);
         federateOut(found.id, delivery, true);
+        /* kosmos#10782: the iPhone shows `ambiguousNote` under its box and nothing under the post, so a post kept back
+           says so there; `noteIsHeld` lets this page leave it out, which says it under the post itself. */
+        const keptFor = Object.keys((delivery && delivery.outcomes) || {}).filter((n) => personhold.stateOf(n, found.id, delivery.id));
+        if (keptFor.length && !delivery.ambiguousNote) {
+          const names = keptFor.map((n) => { const c = chat.resolveCard(roster, n); return (c && c.name) || n; });
+          delivery.ambiguousNote = 'Posted. ' + (names.length === 1 ? names[0] + ' has not got it yet' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' have not got it yet')
+            + ': Kosmos passes it on as soon as it can, usually once an open question is closed.';
+          delivery.noteIsHeld = true;
+        }
         sendJson(res, 200, { delivery });
         for (const n of Object.keys((delivery && delivery.outcomes) || {})) if (delivery.outcomes[n] === roomhold.HELD) tellPersonHeld(n, roster);   // kosmos#10782
       })

@@ -9,17 +9,21 @@
  * Its own file rather than another mark in roomhold's: a colleague's held post waits for turn ends, digests and quiet
  * rooms and is dropped when stale, and none of that is right for a request from the person, which is typed even mid-turn.
  *
- * An entry is { id, named, at, lost? }. `named`: the post @-named this agent (its line says so, as a live arrival's
- * does). An entry leaves when it was told, when the agent read the post in the room or answered it, when the person
- * deleted it, or when the agent left the project. One still here a day later is too old to act on (messages.staleHeld's
- * rule for an ask): it is not told, and `lost` keeps it here so the room can say the agent never got it.
+ * An entry is { id, named, at, note?, fed?, claim?, told?, lost? }. `named`: the post @-named this agent; `note`: what
+ * the live line would have carried after the words (the attached files' paths); `fed`: the room is shared outside this
+ * computer; `claim`: a whole-room ask that one of them should claim. Its line says each, as a live arrival's does.
+ * `told` is when it was told, or when the agent read it in the room; such an entry stays a day, because an answer is
+ * waited for from that moment and not from the post's own time. An entry goes when the person deletes the post, when the
+ * agent answered it, or when it left the project. One still untold a day later is too old to act on (the rule
+ * messages.staleHeld has for an ask): it is not told, and `lost` lets the room say the agent never got it.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const store = require('./store');
 
 const KEEP = 200;   // per project; only bounds the file
-const SHOWN = 5;    // ids named in one line; the rest are counted
+const BATCH = 5;   // told in one line; the rest go in the next one, so no post is cleared without its id being said
+const RECORD_MS = 10 * 60 * 1000;   // a post is recorded once every member's delivery ended; past this it never was
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;   // as messages.HELD_ASKED_MAX_MS
 
 function fileFor(name) { return path.join(store.ROOT, 'roomhold', store.safeKey(String(name)) + '.person.json'); }
@@ -48,25 +52,47 @@ function writeAll(name, all) {
 }
 
 /* Keep one post. False when it could not be written, so the caller says the agent was not reached, as before. */
-function keep(name, projectId, id, named, at = Date.now()) {
+function keep(name, projectId, id, more = {}, at = Date.now()) {
   try {
     const all = readAll(name);
-    const prior = (all[projectId] || []).filter((e) => e.id !== id);
-    all[projectId] = prior.concat({ id, named: named === true, at }).slice(-KEEP);
+    const prior = (all[projectId] || []).filter((e) => e.id !== id && !(e.told && at - e.told > MAX_AGE_MS));
+    all[projectId] = prior.concat({ id, named: more.named === true, at,
+      ...(typeof more.note === 'string' && more.note ? { note: more.note } : {}),
+      ...(more.fed === true ? { fed: true } : {}), ...(more.claim === true ? { claim: true } : {}) }).slice(-KEEP);
     return writeAll(name, all);
   } catch { return false; }
 }
+/* Told, as this board knows it, for a post whose entry could not be updated (a full disk): without it the same line
+   would be typed again every minute. */
+const toldHere = new Map();   // name + project + id -> ms
+const keyOf = (name, projectId, id) => JSON.stringify([String(name), projectId, id]);
+const toldAtOf = (name, projectId, e) => (Number.isFinite(e.told) ? e.told : toldHere.get(keyOf(name, projectId, e.id)) || null);
 function any(name) { try { return fs.existsSync(fileFor(name)) && Object.keys(readAll(name)).some((p) => waiting(name, p).length > 0); } catch { return false; } }
-function waiting(name, projectId) { return (readAll(name)[projectId] || []).filter((e) => e.lost !== true); }
-/* Every post of one project kept for this agent: id -> 'waiting' or 'lost'. */
+function waiting(name, projectId) { return (readAll(name)[projectId] || []).filter((e) => e.lost !== true && toldAtOf(name, projectId, e) === null); }
+/* Every post of one project this agent has not been given: id -> 'waiting' or 'lost'. */
 function statesIn(name, projectId) {
-  return new Map((readAll(name)[projectId] || []).map((e) => [e.id, e.lost === true ? 'lost' : 'waiting']));
+  return new Map((readAll(name)[projectId] || []).filter((e) => toldAtOf(name, projectId, e) === null).map((e) => [e.id, e.lost === true ? 'lost' : 'waiting']));
 }
-/* 'waiting', 'lost', or null when this post is not (or no longer) kept for this agent. */
-function stateOf(name, projectId, id) {
-  return statesIn(name, projectId).get(id) || null;
+/* 'waiting', 'lost', or null when this post is not (or no longer) kept back from this agent. */
+function stateOf(name, projectId, id) { return statesIn(name, projectId).get(id) || null; }
+/* When it was told a post that had been kept for it, in ms; null when it was not, or the post was never kept. */
+function toldAt(name, projectId, id) {
+  const e = (readAll(name)[projectId] || []).find((x) => x.id === id);
+  return e ? toldAtOf(name, projectId, e) : null;
 }
-/* Returns how many left; 0 when none or the file could not be written. */
+/* The agent has these now: its line was typed, or it read them in the room. */
+function reached(name, projectId, ids, at = Date.now()) {
+  const now = new Set(ids);
+  try {
+    const all = readAll(name);
+    const mine = (all[projectId] || []).filter((e) => now.has(e.id) && toldAtOf(name, projectId, e) === null);
+    if (!mine.length) return;
+    for (const e of mine) { e.told = at; delete e.lost; delete e.note; toldHere.set(keyOf(name, projectId, e.id), at); }
+    writeAll(name, all);
+    for (const e of mine) toldHere.delete(keyOf(name, projectId, e.id));
+  } catch { /* toldHere has it while this board runs */ }
+}
+/* Taken out altogether (the post was deleted or answered). Returns how many left. */
 function drop(name, projectId, ids) {
   try {
     const gone = new Set(ids);
@@ -82,61 +108,75 @@ function forgetProject(name, projectId) { return drop(name, projectId, (readAll(
 function forget(name) { try { fs.rmSync(fileFor(name), { force: true }); return true; } catch { return false; } }
 
 /* The line, in the words the person's live arrival uses (messages.js `wrap`), so it is read as their request and not as
-   a colleague's note. Oldest first. It names the posts and how to read them; only the board's own ids are in it. */
+   a colleague's note. Oldest first. It names the posts and how to read each; only the board's own ids are in it. */
 function lineFor(projectId, shown, entries) {
   const name = String(shown == null ? '' : shown).trim();
-  const project = name && /^[A-Za-z0-9._ -]+$/.test(name) ? name : projectId;
+  const project = (name && /^[A-Za-z0-9._ -]+$/.test(name) ? name : projectId)
+    + (entries.some((e) => e.fed === true) ? ' \u00b7 shared outside this computer, what you post here leaves it' : '');
   const ids = entries.map((e) => e.id);
   const asked = entries.filter((e) => e.named).map((e) => e.id);
-  const list = (x) => x.slice(0, SHOWN).join(', ') + (x.length > SHOWN ? ' and ' + (x.length - SHOWN) + ' more' : '');
-  if (ids.length === 1) {
-    return (asked.length ? '[message from your operator · ' + ids[0] + ' · project ' + project
-      : '[from your operator in project ' + project + ' · ' + ids[0] + ' · for the whole room')
-      + ' · sent while your screen was waiting for an answer · to read it, run: kosmos room ' + projectId + ' --post ' + ids[0]
-      + ' · to answer, run: kosmos post --in-reply-to ' + ids[0] + ' ' + projectId + ']';
-  }
-  return (asked.length ? '[' + ids.length + ' messages from your operator · ' + list(ids) + ', oldest first · project ' + project
-      + (asked.length < ids.length ? ' · addressed to you by name: ' + list(asked) : '')
-    : '[' + ids.length + ' messages from your operator in project ' + project + ' · ' + list(ids) + ', oldest first · for the whole room')
-    + ' · sent while your screen was waiting for an answer · to read them, run: kosmos room ' + projectId
-    + ' · to answer one, run: kosmos post --in-reply-to <its id> ' + projectId + ']';
+  const one = ids.length === 1;
+  const id = one ? ids[0] : '<its id>';
+  const head = one
+    ? (asked.length ? 'message from your operator \u00b7 ' + id + ' \u00b7 project ' + project
+      : 'from your operator in project ' + project + ' \u00b7 ' + id + ' \u00b7 for the whole room')
+    : ids.length + ' messages from your operator \u00b7 ' + ids.join(', ') + ', oldest first \u00b7 project ' + project
+      + (asked.length === ids.length ? '' : asked.length ? ' \u00b7 addressed to you by name: ' + asked.join(', ') + '; the others are for the whole room' : ' \u00b7 for the whole room');
+  return '[' + head + ' \u00b7 sent while your screen was waiting for an answer'
+    + ' \u00b7 to read ' + (one ? 'it' : 'each') + ', run: kosmos room ' + projectId + ' --post ' + id
+    + ' \u00b7 to answer' + (one ? '' : ' one') + ', run: kosmos post --in-reply-to ' + id + ' ' + projectId
+    + (entries.some((e) => e.claim === true) ? ' \u00b7 if it asks for work one of you should do, claim it first: kosmos claim ' + projectId + ' ' + id : '')
+    + ']';
+}
+/* The files of the posts told, as the live line carries them, each with its post when there are several. */
+function notesOf(entries) {
+  return entries.filter((e) => e.note).map((e) => (entries.length > 1 ? ' [with ' + e.id + ':]' : '') + e.note).join('') || undefined;
 }
 
-const telling = new Set();   // agents being told right now: a turn end and the minute's look can meet
-/* Tell one agent what is kept for it, one line per project. `canTell(name)` answers whether it can be typed into now
-   (no question open, running, not at a limit); `deliver` is the gated typing path, whose refusal leaves everything kept.
-   An entry is cleared only after its line was typed, so a board that stops in between still has it. Never throws. */
-async function tell(name, { deliver, roster, canTell, shownOf, stale, DELIVERY, now = Date.now() }) {
-  const out = [];
-  if (telling.has(name)) return out;
-  telling.add(name);
-  try {
-    for (const projectId of Object.keys(readAll(name))) {
-      let kept = waiting(name, projectId);
-      if (!kept.length) continue;
-      const shown = shownOf(projectId);
-      if (!shown) { forgetProject(name, projectId); continue; }   // the project is gone
-      let gone = null;
-      try { gone = stale(projectId, kept.map((e) => e.id), name); } catch { gone = null; }
-      const done = gone && gone.answered instanceof Set ? kept.filter((e) => gone.answered.has(e.id)) : [];
-      if (done.length) { drop(name, projectId, done.map((e) => e.id)); kept = kept.filter((e) => !done.includes(e)); }
-      const old = kept.filter((e) => Number.isFinite(e.at) && now - e.at > MAX_AGE_MS);
-      if (old.length) {
-        const all = readAll(name);
-        for (const e of all[projectId] || []) if (old.some((o) => o.id === e.id)) e.lost = true;
-        writeAll(name, all);
-        kept = kept.filter((e) => !old.includes(e));
-      }
-      if (!kept.length || canTell(name) !== true) continue;
-      const sent = await deliver(name, lineFor(projectId, shown, kept), roster);
-      const state = sent && sent.state;
-      if (state && state !== DELIVERY.COULD_NOT) {
-        drop(name, projectId, kept.map((e) => e.id));
-        out.push({ name, projectId, n: kept.length, state });
-      }
+const telling = new Map();   // agents being told right now (a turn end and the minute's look can meet) -> that telling
+/* Tell one agent what is kept for it. `canTell(name)` answers whether it can be typed into now (no question open,
+   running, not at a limit); `deliver` is the gated typing path, whose refusal leaves everything kept; `inRoom(projectId,
+   id)` is true when agents can read that post in its room, false when not, null when the room could not be read. At most one line per call: what was typed may have changed
+   the screen this roster describes, so another project's, or the rest, waits for the next look. Never throws. */
+function tell(name, deps) {
+  if (telling.has(name)) return telling.get(name);
+  const run = tellOnce(name, deps).catch(() => []).finally(() => telling.delete(name));
+  telling.set(name, run);
+  return run;
+}
+async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom, DELIVERY, now = Date.now() }) {
+  for (const projectId of Object.keys(readAll(name))) {
+    let kept = waiting(name, projectId);
+    if (!kept.length) continue;
+    const shown = shownOf(projectId);
+    if (!shown) { forgetProject(name, projectId); continue; }   // the project is gone
+    /* Only one it answered by its id. staleHeld's wider `answered` also holds posts it is assumed to have read before
+       answering a later one, and an assumption must not lose the person's request. */
+    let cited = null;
+    try { cited = stale(projectId, kept.map((e) => e.id), name).cited; } catch { cited = null; }
+    const done = kept.filter((e) => cited instanceof Set && cited.has(e.id));
+    const there = new Map(kept.map((e) => [e.id, inRoom(projectId, e.id)]));
+    const unread = kept.filter((e) => !done.includes(e) && there.get(e.id) !== true);
+    // Not in the room agents read: still being delivered to others (wait), or never recorded, or archived since.
+    const gone = unread.filter((e) => there.get(e.id) === false && !(now - e.at <= RECORD_MS));
+    if (done.length || gone.length) drop(name, projectId, done.concat(gone).map((e) => e.id));
+    kept = kept.filter((e) => !done.includes(e) && !unread.includes(e));
+    const old = kept.filter((e) => Number.isFinite(e.at) && now - e.at > MAX_AGE_MS);
+    if (old.length) {
+      const all = readAll(name);
+      for (const e of all[projectId] || []) if (old.some((o) => o.id === e.id)) e.lost = true;
+      writeAll(name, all);
+      kept = kept.filter((e) => !old.includes(e));
     }
-  } catch { /* they stay kept, and are tried again */ } finally { telling.delete(name); }
-  return out;
+    if (!kept.length || canTell(name) !== true) continue;
+    const batch = kept.slice(0, BATCH);
+    const sent = await deliver(name, lineFor(projectId, shown, batch), roster, undefined, notesOf(batch));
+    const state = sent && sent.state;
+    if (!state || state === DELIVERY.COULD_NOT) return [];
+    reached(name, projectId, batch.map((e) => e.id), now);
+    return [{ name, projectId, n: batch.length, state }];
+  }
+  return [];
 }
 
-module.exports = { keep, any, waiting, statesIn, stateOf, drop, forget, forgetProject, lineFor, tell, fileFor, MAX_AGE_MS };
+module.exports = { keep, any, waiting, statesIn, stateOf, toldAt, reached, drop, forget, forgetProject, lineFor, tell, fileFor, MAX_AGE_MS };
