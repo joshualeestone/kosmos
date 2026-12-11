@@ -72,9 +72,9 @@ function withLeo(fn) {
   const board = fleet.install([fleet.agent('leo', { state: 'idle' }), fleet.agent('mara', { state: 'idle' })]);
   return Promise.resolve().then(() => fn(board)).finally(() => { board.restore(); });
 }
-async function check(body, { token = true } = {}) {
+async function check(body, { token = true, headers = {} } = {}) {
   const res = await fetch(base + '/api/project/room-10697/task/' + N + '/check', {
-    method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { 'x-kosmos-agent-token': LEO_TOKEN } : { 'x-kosmos-board-token': TOK }) },
+    method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { 'x-kosmos-agent-token': LEO_TOKEN } : { 'x-kosmos-board-token': TOK }), ...headers },
     body: JSON.stringify({ from_pane: '%3', ...body }),
   });
   const text = await res.text();
@@ -139,6 +139,8 @@ test('kosmos#10697: refusals write nothing and keep no copy', () => withLeo(asyn
   const ok = write(path.join(FILES, 'fine.png'), 'png');
   await refused({ check: 1, met: false, how: 'it does not load', file: ok }, 400, /only a check reported met can carry a file/);
   await refused({ check: 1, met: true, how: 'looked', file: ok }, 403, /agent token/, { token: false });
+  // Through the tunnel (a remote session), even with the agent's own token: everyone on the project can open the file.
+  await refused({ check: 1, met: true, how: 'looked', file: ok }, 403, /running on this computer/, { headers: { 'x-forwarded-for': '203.0.113.9' } });
   await refused({ check: 1, met: true, how: 'looked', file: write(path.join(SIDEDIR, 'side.png'), 'png') }, 400, /so the check was not reported/);
   await refused({ check: 1, met: true, how: 'looked', file: write(path.join(SANDBOX, 'outside', 'x.png'), 'png') }, 400, /so the check was not reported/);
   await refused({ check: 1, met: true, how: 'looked', file: 7 }, 400, /file is the path of one file/);
