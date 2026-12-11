@@ -20,7 +20,7 @@
 
 tb_init() {
   # kosmos#10839: first, before this run has a work folder a Ctrl-C here could strand (callers set their trap after).
-  [ -z "${TB_LAUNCHCTL_SEAM:-}${TB_TEST_UNAME:-}" ] || say "note: throwaway board test seams are set (TB_LAUNCHCTL_SEAM / TB_TEST_UNAME)"
+  [ -z "${TB_LAUNCHCTL_SEAM:-}${TB_TEST_UNAME:-}${TB_SWEEP_MATCH:-}" ] || say "note: throwaway board test seams are set (TB_LAUNCHCTL_SEAM / TB_TEST_UNAME / TB_SWEEP_MATCH)"
   TMUX_REAL="$(command -v tmux || echo /usr/bin/false)"
   tb_sweep_orphans
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/${TB_LABEL}.XXXXXX")" || die "could not make a work folder"
@@ -67,7 +67,8 @@ tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
 # A process's start time, spelled the same whatever TZ or locale the asking run has (ps prints local time), so a live
 # run is never read as dead by a run with another TZ.
 tb_started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
-# Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time.
+# Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time. kill -0 is refused for
+# another user's pid, which would read as dead; gui/<uid> and the folder are this user's, so the owner always is too.
 # TMPDIR as the engine's job paths spell it (tb_init's WORK is canonical, pwd -P), without a trailing slash.
 tb_tmp_root() { (cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || printf '%s' "${TMPDIR:-/tmp}"; }
 tb_owner_alive() {
@@ -131,6 +132,8 @@ tb_sweep_orphans() {
       # +launch- job from a board elsewhere (another harness's folder) is named and left.
       case "$plist" in "$(tb_tmp_root)"/*.??????/launch/"$label".plist) ;; *) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
       case "${plist#"$(tb_tmp_root)"/}" in */*/*/*) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
+      # The folder may still be there with only the job file gone: a live run's job is still that run's.
+      if [ -f "${plist%/launch/*}/tb.owner" ] && tb_owner_alive "${plist%/launch/*}"; then continue; fi
       why="its job file $plist is gone"
     else
       case "$plist" in */launch/"$label".plist) w="${plist%/launch/*}" ;; *) continue ;; esac
@@ -158,6 +161,8 @@ $w
   while read -r d; do
     [ -n "$d" ] || continue
     s="$(sed -n 's/^sock=//p' "$d/tb.owner" 2>/dev/null)"
+    # Only a name of the shape tb_init writes (<label>-<pid>), so a damaged record can never name another server.
+    [[ "$s" =~ ^[A-Za-z0-9._]+-[0-9]+$ ]] || s=""
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
     say "left the killed run's work folder $d on disk (remove it once nothing needs it)"
   done <<<"$dead"
