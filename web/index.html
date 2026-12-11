@@ -2949,7 +2949,7 @@ body.filter-attn #orgview .onode:not([data-attn]) { opacity: .26; }
 /* kosmos#10747: the filtered agents' reasons, said once above them in the project notice's dress (.pnotice, .pnrow,
    .pnwhy). Never on the tiles: Josh, #6716 and #3729. */
 .board-issuewhy { grid-column: 1 / -1; order: 4; min-width: 0; }
-.board-issuewhy:empty { position: absolute; }   /* a live region stays in the tree, so it is emptied, never hidden (as #3948): out of the grid, it takes no gap */
+.board-issuewhy:empty { position: absolute; }   /* a live region stays in the tree, so it is emptied, never hidden (as #3948); this way it takes no gap */
 .board-issuewhy > .pnotice { display: block; margin: 0; background: var(--k-surface); }   /* the cards' own ground, not the grey */
 .board-issuewhy .pnrow { display: block; margin-top: 0; }
 .board-issuewhy .pnwhy { overflow-wrap: anywhere; }
