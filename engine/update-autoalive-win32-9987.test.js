@@ -38,6 +38,7 @@ test.before(async () => {
 test.after(() => { server.close(); delete process.env.KOSMOS_UPDATE_PAUSE_URL; });
 
 const V = '99.0.0';
+const { version: RUNNING } = require('../package.json');   // the version this board runs, as #9915's and #10255's tests read it
 const roots = [];
 function boardLife(root, answer = { ok: true, helperPid: 4242 }) {
   root = root || fs.mkdtempSync(path.join(os.tmpdir(), 'autoalive-win32-9987-'));
@@ -115,6 +116,45 @@ test('kosmos#9987 (Windows): while the witness has not fired (the helper may sti
     await wait(40); await settle();
     assert.equal(fs.existsSync(b.record), true, 'the record was removed before the witness decided the helper had died');
     assert.ok(!b.said.some((l) => /did not finish/.test(l)), 'a "did not finish" line before the witness fired');
+  } finally { clear(); }
+});
+
+/* Review (challenge-loop 2026-12-11, WARNING): the witness's only evidence that the helper died is its timer and a
+   journal that reads absent or staged. A helper that was only SLOW and then swapped in the new version leaves the
+   witness's stamp naming the version this board now runs. Pinned as the intended outcome, so a later change cannot make
+   it worse unnoticed: no "did not finish" line, the stamp is dropped (the version landed), the next newer update is not
+   held. The known cost stays pinned too: with the record gone, this boot has no "started again" line to say. The landed
+   version is RUNNING (package.json), as the #9915 and #10255 tests model it. */
+test('kosmos#9987 (Windows): a helper that was only slow and then landed its version leaves no hold and no false "did not finish"', async () => {
+  try {
+    const first = boardLife();
+    fs.mkdirSync(path.dirname(first.stamp), { recursive: true });
+    // What the witness leaves behind when the version it was waiting on then lands: its stamp, and no record.
+    fs.writeFileSync(first.stamp, JSON.stringify({ to: RUNNING, at: new Date().toISOString() }) + '\n');
+    assert.equal(fs.existsSync(first.record), false, 'control: the witness had already removed the record');
+    const next = boardLife(first.root);   // the board the slow helper started, on the version it landed
+    assert.equal(update.noteAutoUpdateAtBoot(), null, 'known cost changed: a boot line appeared with no record to read it from');
+    await update.refresh(); await settle();
+    assert.equal(fs.existsSync(first.stamp), false, 'a stamp for the version that landed was kept');
+    assert.equal(next.begins.length, 1, 'the next newer update was held by a stamp for a version that already landed');
+    assert.ok(!next.said.some((l) => /did not finish/.test(l)), 'a "did not finish" line about an update that landed: ' + JSON.stringify(next.said));
+    assert.ok(!next.said.some((l) => /held until/.test(l)), 'a hold line about an update that landed: ' + JSON.stringify(next.said));
+  } finally { clear(); }
+});
+
+/* Review (challenge-loop 2026-12-11, NIT): the notLanded guard on the witness's path. When the record names a version
+   this board already runs, the witness removes the record and writes no stamp. */
+test('kosmos#9987 (Windows): the witness writes no stamp for a record naming the version already running (control)', async () => {
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const b = boardLife();
+    await update.refresh(); await settle();
+    assert.equal(fs.existsSync(b.record), true, 'control: begin() answered ok and no record was written');
+    const rec = JSON.parse(fs.readFileSync(b.record, 'utf8'));
+    fs.writeFileSync(b.record, JSON.stringify(Object.assign(rec, { to: RUNNING })) + '\n');
+    await wait(80); await settle();   // the witness fires
+    assert.equal(fs.existsSync(b.record), false, 'the record outlived the attempt the witness ended');
+    assert.equal(fs.existsSync(b.stamp), false, 'a stamp was written for a version this board already runs');
   } finally { clear(); }
 });
 

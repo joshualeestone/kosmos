@@ -1054,13 +1054,15 @@ function noteAutoUpdateAtBoot() {
   return line;
 }
 /* kosmos#10255: noteAutoEndedAlive removes the record a later board life holds from, so a failed attempt first keeps
-   seedAutoFailure's stamp for it (engine/update-alivebackoff-10255.test.js). */
-function keepAliveFailure(rec, code) {
+   seedAutoFailure's stamp for it (engine/update-alivebackoff-10255.test.js). The hour runs from the attempt's start;
+   kosmos#9987: atMs, when given, is when the failure was seen instead (the Windows witness), so the stamp's shape and
+   guards stay in this one place. */
+function keepAliveFailure(rec, code, atMs) {
   if (code === 0 || !rec || typeof rec !== 'object' || !notLanded(rec.to)) return;
   const stampFile = autoFailedFile();
   if (!stampFile) return;
   const now = Date.now();
-  const t = Date.parse(rec.startedAt);
+  const t = Number.isFinite(atMs) ? atMs : Date.parse(rec.startedAt);
   const at = Number.isFinite(t) && t <= now ? t : now;
   try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(at).toISOString() }) + '\n'); } catch { /* this life still holds */ }
 }
@@ -1077,20 +1079,16 @@ function noteAutoEndedAlive(code, o) {
   const file = autoRecordFile();
   let rec = null;
   if (file) { try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ } }
-  if (!windows) {
-    keepAliveFailure(rec, code);   // kosmos#10255: before the record goes, or the next board life has nothing to hold from
-    if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
+  // kosmos#10255: the stamp before the record goes, or the next board life has nothing to hold from (a crash between
+  // the two then leaves a hold, never neither). The Windows witness passes no exit code, which counts as a failure.
+  keepAliveFailure(rec, code, windows ? (autoFailedAt || Date.now()) : undefined);
+  if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
+  const to = rec && rec.to ? ' to ' + rec.to : '';
+  if (windows) {
+    autoLog(`Kosmos's automatic update${to} did not finish: the update helper stopped before it stopped the board, which stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
   } else {
-    // Stamp before the record goes, as keepAliveFailure does: a crash between the two then leaves a hold, never neither.
-    const stampFile = autoFailedFile();
-    if (stampFile && rec && typeof rec === 'object' && notLanded(rec.to)) {
-      try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(autoFailedAt || Date.now()).toISOString() }) + '\n'); } catch { /* this life still holds */ }
-    }
-    if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
-    autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish: the update helper stopped before it stopped the board, which stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
-    return;
+    autoLog(`Kosmos's automatic update${to} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
   }
-  autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
 }
 
 /** What the last look established: for the screen's could-not-reach state.
