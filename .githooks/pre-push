@@ -12,11 +12,19 @@
 # only when that range changes web/; any other push pays nothing. Both gates pass when there is no origin/main.
 # A backup push to wip/ is not checked (review 3: unfinished work, backed up on purpose); a tag at HEAD is, annotated or not.
 # Skip once with `git push --no-verify`.
+# kosmos#10866: before those gates, every push is checked for an entry of the private word list (tools/lib/
+# private-words-push.sh); its own skip, logged, is FLEET_PRIVATE_WORDS_OK="<why>".
 #
 # Wire it once per clone (worktrees inherit it):   git config core.hooksPath .githooks
 set -u
 
 repo=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+# git gives the pushed refs once, on stdin; both checks below read this copy.
+refs=$(cat)
+# kosmos#10866: every push (a wip/ backup too: this repo is public) is checked for the private word list first.
+if [ -f "$repo/tools/lib/private-words-push.sh" ]; then
+  printf '%s\n' "$refs" | ( . "$repo/tools/lib/private-words-push.sh" && kosmos_private_words_push "${1:-origin}" ) || exit 1
+fi
 head=$(git rev-parse -q --verify HEAD 2>/dev/null) || exit 0
 # The base the gates diff against (they honour KOSMOS_BCG_BASE too; review 4).
 base=${KOSMOS_BCG_BASE:-origin/main}
@@ -25,7 +33,7 @@ while read -r _lref lsha rref _rsha; do
   case "$rref" in refs/heads/wip/*) continue ;; esac
   # Review 4: an annotated tag arrives as the tag object's id, so peel it to the commit it names.
   [ "$(git rev-parse -q --verify "$lsha^{commit}" 2>/dev/null)" = "$head" ] && mine=1
-done
+done <<< "$refs"
 [ "$mine" = 1 ] || exit 0
 # No web/ change on this branch against the base as it is: nothing to check, and no network is spent. A stale base
 # almost always OVER-counts (it adds other people's commits). The one way it under-counts (review 5): a branch that
