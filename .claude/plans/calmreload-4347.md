@@ -15,6 +15,12 @@ Aim for 0.8.60, "Kosmos is calmer" (with #10847). Shape from Splinter, 12-11 12:
 - Also: a focused text box holds; a missing tipMenuOpen no longer allows it; the old vacuous assertion in web.reload-toast.test.js is replaced by a pointer.
 - Known, not changed here: the Mac window's own restart after an update (kosmosSafeToRestart) uses only restartHold and updateNothingToLose, so it has the same gap today. That is a follow-up for its own card.
 
+## Review 2 (Sonnet): no BLOCKER, 4 WARNINGs
+- Taken: `#pj-thread` is a plain wrapper that never scrolls, so the hold named an element that could not fire, and the guide panel thread (`.asp-th`) was missed. The scroll hold now reads the scrolling classes `.thread, .dmthread, .asp-th`, and a guard asserts each has `overflow-y: auto` in its own rule and is drawn (negative control: `pj-thread` fails both).
+- Not changed: touch scrolls and scrollbar drags do not count as input (the same three events as the Mac window's rule); a reload there loses only the place, which the scroll hold covers.
+- Not changed: busy flags are read at each poll, which is what makes a busy page reload at the next quiet poll.
+- The scroll-place premise stays the weakest, for the browser check after 13:30.
+
 ## Rejected
 - Reloading at once whenever nothing is unsent: it would jump a page under someone reading or clicking. The quiet time is 2 minutes, longer than the Mac window's 30 s.
 - A new countdown line ("reloading in 10 s"): it adds a message, and the aim is fewer.
