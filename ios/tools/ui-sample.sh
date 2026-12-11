@@ -205,9 +205,9 @@ classes="$classes RoomSlowArrivalUITests:4"
 classes="$classes RoomQuickSendsUITests:4"
 # kosmos#8955: AgentActionsUITests, an agent page's AI Settings restarting and removing the agent on the phone, each
 #   asking first in the board's words and closed by its harmless answer (the sample board has no computer, so nothing is
-#   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no list, so no run had
-#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), which has fewer
-#   classes; placed by count, not measured minutes (one short check): move it if a run shows 1/2 near its limit.
+#   sent), and the footer naming only what still needs the board (1 check). It was opt-in and in no CI list, so no run had
+#   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half by the kosmos#10582
+#   medians (about 41 minutes against 45). One short check: move it if a run shows 1/2 near its limit.
 classes="$classes AgentActionsUITests:1"
 skip=""
 arm="lazy"
