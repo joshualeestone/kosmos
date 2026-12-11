@@ -46401,7 +46401,7 @@ function boardEmpty() {
   }
   /* kosmos#10783: in a restored Kosmos "No agents yet" is false while its agents wait to be started. */
   const restored = typeof restoredHtml === 'function' ? restoredHtml() : '';
-  if (restored) return restored;
+  if (restored) return restored;   // New agent is at the top of the page
   /* The same three-part shape the pack already uses for "No projects yet" and
      "No tasks yet": name the absence, say in one sentence what the thing is,
      offer the one action. The definition earns its place because this is the
@@ -46431,23 +46431,25 @@ function boardEmpty() {
    more is asked. None starts by itself; each is the person's own press, after what came with the backup is shown. */
 let RA = null;        // the last answer, or null before one
 let RA_OPEN = null;   // the row the dialog is about
+let RA_TURN = 0;      // the latest ask for the list
 let RA_BUSY = false;
 function restoredHtml() {
   if (!RA || RA.restored !== true) return '';
   /* One already on the board was started in another window, or by a press whose answer was lost. */
   const rows = (Array.isArray(RA.agents) ? RA.agents : []).filter((a) => !a.key || !(LAST || []).some((x) => x && x.sessionName === a.key));
-  if (!RA.loading && !RA.because && !rows.length) return '';   // all started: the board's own cards say the rest
+  const trouble = RA.because || (RA.unsure ? 'Some of your restored agents could not be checked just now' : '');
+  if (!RA.loading && !trouble && !rows.length) return '';   // all started: the board's own cards say the rest
   const head = '<section class="ra-wrap" aria-label="Restored agents"><h2 class="ra-title">Restored agents</h2>';
   if (RA.loading && !rows.length) return head + '<p class="ra-say">Looking through what came back. This can take up to a minute.</p></section>';
   return head
-    + '<p class="ra-say">' + (RA.because ? esc(asSentence(RA.because))
+    + '<p class="ra-say">' + (trouble ? esc(asSentence(trouble))
       : 'They came back from your backup, and each stays stopped until you start it. An agent needs a sign-in to its AI provider on this computer.') + '</p>'
     + rows.map((a) => '<div class="ra-row"><span class="ra-name">' + esc(a.label) + '</span>'
       + (a.key
         ? '<span class="ra-state">Stopped</span><button class="btn" type="button" data-ra-start="' + esc(a.key) + '" aria-label="Start ' + esc(a.label) + '">Start</button>'
         : '<span class="ra-state">Cannot be started here</span>' + (a.because && a.because !== RA.because ? '<span class="ra-why">' + esc(asSentence(a.because)) + '</span>' : ''))
       + '</div>').join('')
-    + (RA.because && !rows.length ? '<button class="btn" type="button" data-ra-again>Try again</button>' : '')
+    + (trouble && (!rows.length || RA.more !== true) ? '<button class="btn" type="button" data-ra-again>Try again</button>' : '')
     + '</section>';
 }
 async function raLoad(tries = 0, quiet = false) {   // quiet: after a start, when the list on screen is right already
@@ -46459,7 +46461,9 @@ async function raLoad(tries = 0, quiet = false) {   // quiet: after a start, whe
     if (!RA.restored) return;
   }
   if (!quiet) { RA = { ...RA, loading: true, because: null }; repaintAgentOrder(); }
+  const turn = ++RA_TURN;
   const j = await ask('');
+  if (turn !== RA_TURN) return;   // a later ask is on its way, and knows more
   if (j && typeof j === 'object') RA = j;
   else RA = { ...RA, loading: false, because: 'The restored agents could not be listed just now' };
   if (RA.restored === true) repaintAgentOrder();

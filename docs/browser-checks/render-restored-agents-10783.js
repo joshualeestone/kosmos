@@ -98,6 +98,10 @@ function chk(ok, label, extra) {
 
           const twice = await page.evaluate(() => { const was = LAST; LAST = [{ sessionName: 'nora' }]; const h = restoredHtml(); LAST = was; return [/data-ra-start="nora"/.test(h), /data-ra-start="omar"/.test(h), /data-ra-start="nora"/.test(restoredHtml())].join(' '); });
           chk(twice === 'false true true', tag + 'one started in another window is not called stopped here', twice);
+          const failed = await page.evaluate(() => { const was = RA; RA = { restored: true, agents: [], shared: [], more: true, because: 'the restored agents could not be listed' }; const h = restoredHtml(); RA = was; return /data-ra-again/.test(h); });
+          chk(failed, tag + 'a list that failed offers Try again');
+          const unsure = await page.evaluate(() => { const was = RA; RA = { restored: true, agents: [], shared: [], unsure: true }; const h = boardEmpty(); RA = was; return [/could not be checked just now/.test(h), /data-ra-again/.test(h), /No agents yet/.test(h)].join(' '); });
+          chk(unsure === 'true true false', tag + 'when agents could not be checked the page says so, with Try again', unsure);
           /* The board is drawn again by every poll; with no agent running the list is the whole page. */
           const kept = await page.evaluate(async () => {
             const was = LAST; LAST = [];
