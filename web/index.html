@@ -64227,7 +64227,7 @@ const PLUS_FORGET_WORDS = {
   /* Not "still connected": a rare engine failure can come after the key is gone. Say only that it did not finish. */
   failed: (why) => 'Removing it did not finish: ' + why + '. Try again in a moment.',
   /* kosmos#6389: nothing was removed and the key is kept. The engine's own sentence (already a sentence) names the reason. */
-  kept: (said) => said + ' Remote access is paused. Try again later. Removing it from this computer only leaves its name on your Kosmos+ account until you remove it on your account page, and while it is there, this computer cannot sign in again under that name.',
+  kept: (said) => said + ' Remote access is paused. Try again later. Removing it from this computer only leaves its name on your Kosmos+ account until you remove it on your account page. For now, this computer cannot sign in again under that name.',
 };
 /* The engine's sentence, in the page's words. plusWords answers a whole sentence of its own for a connector that is not
    installed: it names the reason here. */
