@@ -36,6 +36,9 @@
  */
 const path = require('path');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
+/* kosmos#10787: the backup leaves a whole file out on a false alarm, so it reads plain URL paths, slugs and commit ids as
+   text, not keys (secretmask plainShape); every named key rule still applies. */
+const PLAIN = { plain: true };
 
 const CONFIGISH = '(json|ya?ml|toml|ini|txt|conf|cfg|xml|properties|csv)';
 // Credential-shaped paths, matched case-insensitively on a forward-slash relative path.
@@ -291,7 +294,7 @@ function maskText(text, kinds) {
   const t = text.replace(KEY_BLOCK, () => { keys++; return REDACTED_KEY; });
   if (KEY_OPEN.test(t)) return null;  // an opening with no end (or a PuTTY key): cannot bound it, so skip the file
   if (keys) kinds.set('private_key', (kinds.get('private_key') || 0) + keys);
-  const whole = mask(t);
+  const whole = mask(t, PLAIN);
   /* WITHHELD or UNCHECKED: secretmask could not finish its search for the board's known secrets. No fallback:
      a line-by-line pass loses its multi-line detection of a held value split across lines (review round 1
      measured it), and an overlapping-window pass was slow (seconds per file) and failed on the same inputs anyway.
@@ -311,7 +314,7 @@ function rawClean(bytes, ownPlaceholders) {
   let latin = bytes.toString('latin1');
   if (ownPlaceholders) latin = latin.replace(/\u00e2\u0080\u00a2/g, '\u2022');
   for (const s of [latin, latin.replace(/\0/g, '')]) {
-    const m = mask(s);
+    const m = mask(s, PLAIN);
     if (m.fired.length || withheld(m.text) || KEY_OPEN.test(s)) return false;
   }
   return true;
@@ -369,7 +372,7 @@ function binaryClean(bytes) {
   // the bytes with every non-printable byte deleted. Not for media: deleting them stitches image noise together.
   if (!media) views.push(latin.replace(/[^\x20-\x7e\t\n]/g, ''));
   for (const s of views) {
-    const m = mask(s);
+    const m = mask(s, PLAIN);
     const counted = m.fired.filter((f) => !(media && IGNORED_KINDS[media].has(f.kind)));
     // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)
     if (counted.length || withheld(m.text) || KEY_OPEN.test(s)) return false;
