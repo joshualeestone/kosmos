@@ -217,7 +217,6 @@ struct AttachedPreview: View {
     let remove: () -> Void
     var mark: ((Data) -> Void)? = nil
     var offerMark = true   // Board.offersMark: false at the file limit and on a copy already marked
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
     @State private var words = ""
@@ -256,8 +255,9 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
-            // Not with VoiceOver: the pen needs a drawn stroke, and the caption field says it in words.
-            if mark != nil, offerMark, !voiceOver, let image = decoded ?? UIImage(data: preview) {
+            // Offered only where it can work (Board.offersMark), but kept while a marking is open or just sent: the
+            // marked copy can itself fill the last place, and removing the button would take its sheet with it.
+            if mark != nil, offerMark || marking || markedOne, let image = decoded ?? UIImage(data: preview) {
                 Button { marking = true } label: {
                     Label("Mark", systemImage: "pencil.tip.crop.circle")
                         .font(.body.weight(.semibold))
