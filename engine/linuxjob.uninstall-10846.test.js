@@ -101,13 +101,16 @@ for (const c of [
   { why: 'the user bus is unreachable', rc: 1, err: 'Failed to connect to bus: No such file or directory', kept: true },
   { why: 'systemd says it has no such unit (exit 5)', rc: 5, err: 'Failed to disable unit: something', kept: false },
   { why: 'systemd says the unit file does not exist', rc: 1, err: 'Failed to disable unit: Unit file kosmos-agent-Leo.service does not exist.', kept: false },
+  // Review 3: more than one word between "Unit" and the phrase is not systemd saying it lacks the unit.
+  { why: 'the phrase is not right after the unit name', rc: 1, err: 'Unit kosmos-agent-Leo.service is masked; another thing not found', kept: true },
+  { why: 'the name and the phrase are on two lines', rc: 1, err: 'Unit kosmos-agent-Leo.service is masked\\nother not found', kept: true },
 ]) {
   test('a failed stop keeps the unit only when the unit may still be running: ' + c.why, { skip: SKIP }, () => {
     const units = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-f-'));
     const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-fbin-'));
     try {
       const log = path.join(bin, 'calls');
-      fs.writeFileSync(path.join(bin, 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + log + '"\ncase "$*" in *disable*) echo \'' + c.err + '\' >&2; exit ' + c.rc + ';; esac\nexit 0\n', { mode: 0o755 });
+      fs.writeFileSync(path.join(bin, 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + log + '"\ncase "$*" in *disable*) printf \'%b\\n\' \'' + c.err + '\' >&2; exit ' + c.rc + ';; esac\nexit 0\n', { mode: 0o755 });
       const ours = linuxjob.unitName('Leo');
       fs.writeFileSync(path.join(units, ours), linuxjob.unitFor('Leo', '/usr/bin/claude', '/usr/bin/tmux', '', '', 'claude'));
       const r = run(units, bin, create.supervisorPath());
