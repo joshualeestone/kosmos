@@ -1,0 +1,40 @@
+
+  /p/t/grok-cap/proj                                 2.3K / 128K │ [Dashboard]
+
+
+     ❯ Please ASK1 me about the header                               9:00 AM
+
+
+     ◆ Ask Which colour should the header be?
+
+
+
+
+
+    ◆ Waiting on answers for Which colour should the hea…   0.1s ⇣2.26k [stop]
+
+  ┃
+  ┃  Which colour should the header be?
+  ┃
+  ┃
+  ┃  1 (○) Green  Like the logo                                              █
+  ┃  2 (○) Blue   Like the old page                                          █
+  ┃  z (●) ❯ word68 word69 word70 word71 word72 word73 word74 word75 word76
+  ┃          word77 word78 word79 word80 word81 word82 word83 word84 word85
+  ┃          word86 word87 word88 word89 word90 word91 word92 word93 word94
+  ┃          word95 word96 word97 word98 word99 word100 word101 word102
+  ┃          word103 word104 word105 word106 word107 word108 word109 word110
+  ┃          word111 word112 word113 word114 word115 word116 word117 word118 █
+  ┃          word119 word120 word121 word122 word123 word124 word125 word126 █
+  ┃          word127 word128 word129 word130 word131 word132 word133 word134 █
+  ┃          word135 word136 word137 word138 word139 word140 word141 word142 █
+  ┃          word143 word144 word145 word146 word147 word148 word149 word150 █
+  ┃          word151 word152 word153 word154 word155 word156 word157 word158 █
+  ┃          word159 word160 word161 word162 word163 word164 word165 word166 █
+  ┃          word167 word168 word169                                         █
+  ┃
+  ┃  ↑/↓ navigate · y copy                                      Enter:edit
+  ┃
+
+  Enter:submit  │  Esc:back
+

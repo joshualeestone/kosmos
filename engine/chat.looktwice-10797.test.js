@@ -39,6 +39,7 @@ const CASES = [
   ['Claude\'s permission prompt', { ...CLAUDE, open: read('claude-screens', 'permission-prompt-bash-2.1.345.txt') }],
   ['Codex\'s hook list', { runner: 'codex', command: 'codex', idle: CODEX_PROMPT, open: read('codex-screens', 'hook-review-table-trusted-80cols-0.169.0.txt') }],
   ['Gemini\'s question', { runner: 'gemini', command: 'node', idle: read('gemini-screens', 'after-escape-44cols-0.61.0.txt'), open: read('gemini-screens', 'question-0.61.0.txt') }],
+  ['Grok\'s question', { runner: 'grok', command: 'grok', idle: read('grok-screens', 'after-answer-1.0.106.txt'), open: read('grok-screens', 'question-1.0.106.txt') }],
 ];
 
 /* The pane shows `idle` until our text is pasted, and `after` from then on. `at.screen` can be changed later. */

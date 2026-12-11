@@ -25511,7 +25511,10 @@ const server = http.createServer(async (req, res) => {
            is feedback, so it waits for a message rather than waking the agent). */
         /* Not on a numbered menu answer (chat.dmNoteMayRide); the note waits for the next
            ordinary message. */
-        const news = chat.dmNoteMayRide(body.text, chose) ? chat.dmReactionNews(name) : { note: '', named: {} };
+        // kosmos#10791: nor on words for a question open on Grok's screen: there they are the whole answer.
+        const noteMayRide = chat.dmNoteMayRide(body.text, chose)
+          && !(askingCard && askingCard.runner === 'grok' && seenNow && typeof seenNow.text === 'string' && require('./engine/status').grokAskReading(seenNow.text));
+        const news = noteMayRide ? chat.dmReactionNews(name) : { note: '', named: {} };
         /* #5943: a reported question standing while the person writes: the agent is told to decide whether this answers
            it (clear it, or leave it open and say what it still needs). Rides with the reaction note, under the same rule
            (never on a numbered menu answer), and never on the automatic hello, which answers nothing. Only a question
@@ -25521,7 +25524,7 @@ const server = http.createServer(async (req, res) => {
            message is placed, like the reactions: a person chatting about other things is not asked again and again. */
         let questionNote = '';
         let questionAsk = null;
-        if (!automatic && chat.dmNoteMayRide(body.text, chose) && askingCard
+        if (!automatic && noteMayRide && askingCard
           && askingCard.state === STATE.NEEDS_YOU && askingCard.stateReported === true
           /* #7916: a held question is told the person is back even when it was filed with only --on or --owner. */
           && typeof askingCard.because === 'string' && (askingCard.because !== ASKING_GENERIC || askingCard.stateHeld === true)
@@ -25543,7 +25546,7 @@ const server = http.createServer(async (req, res) => {
            hello, never on a numbered menu answer, and never on a message kept to be typed later (by then the hold may be
            gone, as #5943 says of its note). Marked answered only once the message carrying it is placed. */
         const holdtold = require('./engine/holdtold');
-        const holdAnswered = !automatic && chat.dmNoteMayRide(body.text, chose) ? holdtold.noteAnswered({ via: 'reply', to: name, text: body.text }) : [];
+        const holdAnswered = !automatic && noteMayRide ? holdtold.noteAnswered({ via: 'reply', to: name, text: body.text }) : [];
         const holdAnsweredAt = Date.now();   // round 3: before the awaited send, so an ask made during it stays newer than this answer
         const holdNote = holdtold.clauseFor(holdAnswered, name);
         const reactionNote = news.note + questionNote + holdNote;

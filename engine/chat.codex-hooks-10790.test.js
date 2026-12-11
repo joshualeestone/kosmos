@@ -304,7 +304,7 @@ const LOOKED_AT = {
   openai: { version: '0.169.0', screens: ['menu', 'table', 'hook', 'table-trusted'].map((n) => `codex-screens/hook-review-${n}-80cols-0.169.0.txt`) },
   // its quota lines: rows captured on 0.61.0, inside the tests of #4004 and #4034
   gemini: { version: '0.61.0', screens: ['question', 'question-1of2', 'question-44cols', 'question-free-field', 'question-multiselect', 'question-prompt-below', 'after-words', 'after-escape-44cols'].map((n) => `gemini-screens/${n}-0.61.0.txt`) },
-  grok: { version: '1.0.41', screens: null },     // no Grok screen is recorded; its state comes from its own reports
+  grok: { version: '1.0.41', screens: ['question', 'question-44cols', 'question-two', 'question-multiselect', 'question-unfocused', 'question-field-open', 'question-answer-typed', 'after-answer'].map((n) => `grok-screens/${n}-1.0.41.txt`) },
 };
 test('#10790: every provider Kosmos pins has had its screens looked at on the pinned version', () => {
   let pins = 0;

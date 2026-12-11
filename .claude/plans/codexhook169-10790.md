@@ -13,7 +13,6 @@ built. So the board did not see them, and a message was typed into them.
   refuses a message too, and the card says which page is open. No button is drawn for them: Escape in the terminal closes
   them. This also closes the gap #4607 left for the plain list.
 - A test ties each provider Kosmos pins to the version its screens were last looked at on, and names the recorded files.
-  For Grok it only holds the version: no screen of its is recorded here, and the test says so.
 
 - Where hooks still wait on such a page, the person is told to choose there and what Escape on the list means, not to press
   Escape until it closes: that would go on without them.
