@@ -36,10 +36,16 @@ holding a window named like the asked-for session:
    colour capture, pane pid, pane session record, login read, CCD read) goes through a new `exactPane()` that adds `=`
    unless the target is already exact or an id. Test seams still receive the raw target.
 3. `engine/terminal.js`: the Terminal window attaches to `=<session>`.
-4. `install/setup.sh` (uninstall): the ownership read `show-options -t "=$_name"` was REJECTED by tmux, so the owner was
-   always empty and neither the plist loop nor the sweep ever stopped a session. It becomes `"=$_name:"` (both loops).
-5. `engine/tmuxsignin.js`: `list-panes -t '=' + session + ':'` and `kill-session -t '=' + session`, with the comment
+4. `engine/tmuxsignin.js`: `list-panes -t '=' + session + ':'` and `kill-session -t '=' + session`, with the comment
    corrected. Its tmux is private with one session, so this is consistency, not a live risk.
+
+## Found and split out: kosmos#10841
+
+`install/setup.sh` (uninstall) reads the owner mark with `show-options -t "=$_name"`, which tmux REJECTS, so the owner is
+always empty and neither the plist loop nor the sweep has ever stopped a session. The read is one character to fix, but
+it turns on a kill path that has never run: an uninstall run from an agent's own window would kill its own session
+part-way through, and a sandboxed uninstall could reach real agents. That needs its own guard and review, so it is
+kosmos#10841 and this branch leaves setup.sh as it is.
 
 ## Checked and left as they are (already exact, or no other session can be there)
 
@@ -57,9 +63,9 @@ holding a window named like the asked-for session:
 ## Test
 
 `supervisor.exacttarget-10819.test.js`, real tmux on a private socket: SUPERVISOR (every by-name command copied out of
-the shipped script, count held at 6/2/2), its control (sam present: reads sam's own), BOARD (status.js reads), and
-UNINSTALL (setup.sh's ownership read). On today's main SUPERVISOR, BOARD and UNINSTALL fail; the control passes on both.
-`install.uninstall-sweep.test.js` and `server.launch-terminal-2129.test.js` updated to the exact spellings.
+the shipped script, count held at 6/2/2), its control (sam present: reads sam's own), and BOARD (status.js reads, plus
+every tmux `-t` in status.js pinned with exactPane, count held at 10). On today's main SUPERVISOR and BOARD fail; the
+control passes on both. `server.launch-terminal-2129.test.js` updated to the exact spelling.
 
 ## Before the PR
 

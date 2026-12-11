@@ -1802,7 +1802,7 @@ function capturePane(target, lines = CAPTURE_LINES) {
    exact (`=...`) or an id (`%pane`, `@window`, `$session`) is left as it is. */
 function exactPane(target) {
   const t = String(target);
-  return /^[=%@$]/.test(t) ? t : '=' + t;
+  return /^(=|[%@$]\d)/.test(t) ? t : '=' + t;
 }
 function captureArgs(target, lines) { return ['capture-pane', '-p', '-J', '-t', exactPane(target), '-S', `-${lines}`]; }
 
