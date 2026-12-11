@@ -2380,7 +2380,10 @@ uninstall() {
     # ⚠️ AND ONLY FOR THE DEFAULT INSTALL. The mark is only the agent's name, and every install on this account shares
     # one tmux server, so it cannot tell this install's "angel" from another's, or from a real agent when a walk
     # sandboxes KOSMOS_HOME alone. A job's supervisor path proves the JOB is this install's, not the session.
-    _kt_default_home="$(printf '%s' "$HOME/.local/share/kosmos" | /usr/bin/tr -s '/')"
+    # From the account's real home, not $HOME: a run sandboxed by HOME alone still reaches the real tmux server
+    # (it is keyed on the user id, not on HOME), and its own "default" folder would otherwise pass. No answer: no kill.
+    _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
+    _kt_default_home="$(printf '%s' "${_kt_real_home:-/nonexistent}/.local/share/kosmos" | /usr/bin/tr -s '/')"
     # On Linux nothing is stopped yet: each agent's systemd unit (Restart=always) is not removed by this uninstall
     # and would start a stopped agent again in 10 seconds (kosmos#10846).
     if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
@@ -2389,7 +2392,7 @@ uninstall() {
     elif [ "$(uname -s)" != Darwin ]; then
       info "running agents are not stopped on Linux yet (kosmos#10846); stop them from Kosmos first if they still run"
     elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
-      if [ "$KOSMOS_HOME" = "$_kt_default_home" ]; then
+      if [ -n "$_kt_real_home" ] && [ "$HOME" = "$_kt_real_home" ] && [ "$KOSMOS_HOME" = "$_kt_default_home" ]; then
         _kt_kill=yes
       else
         info "agents this install started are not stopped: it is not in the default folder, and its agents cannot be told from another install's; stop them from Kosmos first if they still run"
@@ -2435,19 +2438,18 @@ uninstall() {
         # tmux loads ../lib), so a copy is kept for that one call and removed by it.
         _kt_copy="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-uninstall.XXXXXX" 2>/dev/null)" || _kt_copy=""
         if [ -z "$_kt_copy" ] || ! cp -RL "$KOSMOS_HOME/tmux" "$_kt_copy/tmux" 2>/dev/null; then
-          [ -z "$_kt_copy" ] || rm -rf "${_kt_copy:?}/tmux" 2>/dev/null; [ -z "$_kt_copy" ] || rmdir "${_kt_copy:?}" 2>/dev/null || true
+          [ -z "$_kt_copy" ] || rm -rf "${_kt_copy:?}/tmux" 2>/dev/null || true; [ -z "$_kt_copy" ] || rmdir "${_kt_copy:?}" 2>/dev/null || true
           die "could not keep a copy of tmux to stop this session last, so nothing was removed. Run this from Terminal, outside tmux."
         fi
         # Removed on any exit before the last stop takes it over (the install's own EXIT trap is not armed here).
         trap '[ "$_kt_copy_kept" = yes ] || [ -z "$_kt_copy" ] || { rm -rf "${_kt_copy:?}/tmux"; rmdir "${_kt_copy:?}"; } 2>/dev/null || true' EXIT
         _kt_self_owned=yes
-        _agents_stopped=yes
       fi
     fi
     if [ "$_kt_self_owned" = yes ]; then
-      info "running Kosmos agents will be stopped; this one ($_kt_self), the session this runs in, last"
+      info "any running Kosmos agents will be stopped; this one ($_kt_self), the session this runs in, last"
     else
-      info "running Kosmos agents will be stopped"
+      info "any running Kosmos agents will be stopped"
     fi
   fi
   # #5896 slice 2: the sealed icon is proven against this install's shipped copy, which the removal below deletes
@@ -2822,6 +2824,8 @@ BOARDEOF
     done
   fi
   _agents_stopped=no
+  # kosmos#10841: this run's own session is an agent that will be stopped (last), so the closing notes apply.
+  [ "$_kt_self_owned" != yes ] || _agents_stopped=yes
   # ⚠️ THE SYMLINK GOES BEFORE THE FOLDER, AND `-L` IS CHECKED. `-e` follows
   # symlinks, so once the folder was deleted the dangling link answered
   # "nothing there" and survived every uninstall -- the user was told Kosmos
@@ -3936,7 +3940,9 @@ UNWIREEOF
   sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
   # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST. The count
   # is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
-  if [ "$_kt_stopped" -eq 1 ]; then
+  if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ]; then
+    info "found no running Kosmos agents to stop; if one still runs, stop it from Kosmos or end its tmux session"
+  elif [ "$_kt_stopped" -eq 1 ]; then
     info "stopped 1 running agent"
   elif [ "$_kt_stopped" -gt 1 ]; then
     info "stopped $_kt_stopped running agents"
