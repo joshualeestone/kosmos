@@ -13,7 +13,8 @@ Aim for 0.8.60, "Kosmos is calmer" (with #10847). Shape from Splinter, 12-11 12:
 - Undo buttons and receipts after a press: held while an `Undo` button shows, and the quiet time is 2 minutes, not 30 s.
 - Place in reading: held while the agent chat or a room is scrolled up from its newest message.
 - Also: a focused text box holds; a missing tipMenuOpen no longer allows it; the old vacuous assertion in web.reload-toast.test.js is replaced by a pointer.
-- Known, not changed here: the Mac window's own restart after an update (kosmosSafeToRestart) uses only restartHold and updateNothingToLose, so it has the same gap today. That is a follow-up for its own card.
+- Checked afterwards (12:35): the recovery code is not lost for good. It is kept on the computer until "I saved my recovery code" (engine/personalbackupkey.js writePending, removed in confirmRecoveryCodeSaved), and after a reload Settings offers Finish setting up, which shows the same code again. So the blocker was an interruption with a way back, not a loss; the hold stays, because that way back is a button a person would have to know.
+- Known, not changed here: the Mac window's own restart after an update (kosmosSafeToRestart) uses only restartHold and updateNothingToLose, so it has the same gap today. That is #10856.
 
 ## Review 2 (Sonnet): no BLOCKER, 4 WARNINGs
 - Taken: `#pj-thread` is a plain wrapper that never scrolls, so the hold named an element that could not fire, and the guide panel thread (`.asp-th`) was missed. The scroll hold now reads the scrolling classes `.thread, .dmthread, .asp-th`, and a guard asserts each has `overflow-y: auto` in its own rule and is drawn (negative control: `pj-thread` fails both).
