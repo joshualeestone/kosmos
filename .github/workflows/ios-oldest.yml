@@ -38,12 +38,23 @@ env:
 jobs:
   oldest:
     name: keyboard and chat list on the oldest iOS
-    runs-on: macos-latest
+    # kosmos#9932 (Splinter 11:25 and 12:13): macos-latest carries iOS 26.2 at the oldest. macos-15 carries iOS 18.5
+    # and 18.6 beside Xcode 26.x (runner-images macos-15-arm64, 2026-11-30), so the app is built once there with its
+    # newest Xcode 26 and drawn on its oldest runtime. If that Xcode cannot build the app, this run is red at the build,
+    # and the next step is to build on macos-latest and run those products here (ui-sample.sh --build-only/--products).
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: the newest Xcode 26 on this image (its default is Xcode 16, which cannot build the app)
+        run: |
+          x=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | grep -E '/Xcode_26\.[0-9]+(\.[0-9]+)?\.app$' | sort -V | tail -1)
+          [ -n "$x" ] || { echo "::error::no Xcode 26 on this image"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$x/Contents/Developer"
+          echo "selected: $x" >> "$GITHUB_STEP_SUMMARY"
 
       - name: which runtime (every iOS runtime this runner carries)
         run: |
