@@ -2804,5 +2804,50 @@ do {
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
 }
+section("kosmos#10858: a post held for an agent says so, and the room's reads take it back")
+do {
+    let nm = ["dana": "Dana", "eli": "Eli", "gus": "Gus"]
+    func answer(_ outcomes: String, id: String = "m9") -> Data {
+        Data(#"{"delivery":{"state":"placed","id":"\#(id)","outcomes":\#(outcomes)}}"#.utf8)
+    }
+    func row(_ given: [String], _ waiting: [String], _ missed: [String], id: String = "m9") -> [Board.RoomRow] {
+        var r = Board.RoomRow(id: id, atRaw: nil, at: nil, kind: .post, from: nil, byPerson: true, text: "x")
+        r.given = given; r.waiting = waiting; r.missed = missed
+        return [r]
+    }
+    check(Board.roomHeldSay(body: answer(#"{"dana":"placed","eli":"placed"}"#), note: nil, names: nm) == nil,
+          "a post that reached everyone keeps the line as before (no held line)")
+    let one = Board.roomHeldSay(body: answer(#"{"dana":"placed","eli":"held"}"#), note: nil, names: nm)
+    check(one?.said == "Posted. Placed with Dana. Eli has not got it yet; Kosmos passes it on as soon as it can.",
+          "the held line, in the board's words: \(one?.said ?? "nil")")
+    check(Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: "Note.", names: nm)?.said
+          == "Posted. Eli and Gus have not got it yet; Kosmos passes it on as soon as it can. Note.", "two held, with the @-word note")
+    check(Board.roomHeldSay(body: Data(#"{"delivery":{"state":"placed","outcomes":{"eli":"held"}}}"#.utf8), note: nil, names: nm) == nil,
+          "an answer with no post id cannot be followed, so no tracker")
+    if let t = one {
+        check(Board.roomHeldNext(t, rows: row([], ["eli"], []), names: nm) == nil, "still waiting: nothing changes")
+        check(Board.roomHeldNext(t, rows: row(["eli"], [], [], id: "m8"), names: nm) == nil, "a read without the post changes nothing")
+        let got = Board.roomHeldNext(t, rows: row(["eli"], [], []), names: nm)
+        check(got?.text == "Eli has it now." && got?.track == nil, "given: has it now, and the watching ends: \(got?.text ?? "nil")")
+        let lost = Board.roomHeldNext(t, rows: row([], [], ["eli"]), names: nm)
+        check(lost?.text == "Posted, not to everyone. This did not reach Eli within a day.", "missed: said as the post says it: \(lost?.text ?? "nil")")
+        let gone = Board.roomHeldNext(t, rows: row([], [], []), names: nm)
+        check(gone?.text == "" && gone?.track == nil, "off the record: the clause goes, nothing claimed")
+    }
+    if let two = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held","dana":"could_not"}"#), note: nil, names: nm) {
+        check(two.said.hasPrefix("Posted, not to everyone. "), "a post that could not reach someone leads with not everyone")
+        let half = Board.roomHeldNext(two, rows: row(["eli"], ["gus"], []), names: nm)
+        check(half?.text == "Posted, not to everyone. Eli has it now. Gus has not got it yet; Kosmos passes it on as soon as it can. Dana could not be reached.",
+              "one given, one still held, the failure kept: \(half?.text ?? "nil")")
+        check(half?.track?.held == ["gus"] && half?.track?.said == half?.text, "the watching goes on for the one still held")
+    }
+    let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(store.contains("guard notes[project] == track.said else { heldSay[project] = nil; return }"), "a newer line under the box is never replaced by an older post's news")
+    check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
+    check(store.contains("notes[project] = held?.said ?? note"), "a kept post's held line goes under the box")
+    let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"#.utf8), names: nm)
+    check(parsed?.rows.first?.given == ["eli"] && parsed?.rows.first?.waiting == ["gus"] && parsed?.rows.first?.missed == ["dana"],
+          "a post row's given, waiting and missed are read")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
