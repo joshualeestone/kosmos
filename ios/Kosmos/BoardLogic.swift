@@ -3322,6 +3322,14 @@ enum Board {
     }
     // The agent's state is a wait on the person (needs_you, question, approval), and it is neither crash looping nor failed
     // to restart.
+    // kosmos#10800 review 3: whether the chat itself already says this agent is asking: its buttons (liveChoices), or the
+    // row for a question or permission with no buttons that says where to answer (askingNow, kosmos#8952). Then the
+    // banner does not say the Question or Needs permission word again (chatStateLine's cardShown).
+    static func chatSaysTheAsk(_ t: Thread, agent a: Agent) -> Bool {
+        if liveChoices(t) != nil { return true }
+        guard let last = t.rows.last(where: { $0.wayThrough == .question || $0.wayThrough == .permission }) else { return false }
+        return askingNow(last, in: t.rows, waiting: waitsOnAnswer(a), approval: a.awaitingApproval)
+    }
     static func waitsOnAnswer(_ a: Agent) -> Bool {
         ["needs_you", "question", "approval"].contains(a.state) && !a.crashLooping && !a.restartFailed
     }

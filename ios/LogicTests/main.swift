@@ -7695,6 +7695,15 @@ do {
           "an older question or permission is past, even while the agent needs you")
     check(!Board.askingNow(rows[4], in: rows, waiting: false, approval: false), "CONTROL: nothing is being asked when the agent is not waiting on an answer")
     check(!Board.askingNow(rows[3], in: rows, waiting: true, approval: false), "a file row is never a question")
+    // kosmos#10800 review 3: a permission row with no buttons already says where to answer, so the banner does not repeat it.
+    var asking = Board.Agent(session: "e", name: "E", role: nil, state: "needs_you", task: nil, needsYou: false); asking.awaitingApproval = true
+    let idleOne = Board.Agent(session: "e", name: "E", role: nil, state: "idle", task: nil, needsYou: false)
+    check(Board.chatSaysTheAsk(Board.Thread(rows: rows, olderCount: 0), agent: asking)
+          && Board.chatStateLine(asking, cardShown: Board.chatSaysTheAsk(Board.Thread(rows: rows, olderCount: 0), agent: asking)) == nil,
+          "kosmos#10800: a permission asked by a row with no buttons is said once, by the row")
+    check(!Board.chatSaysTheAsk(Board.Thread(rows: rows, olderCount: 0), agent: idleOne)
+          && !Board.chatSaysTheAsk(Board.Thread(rows: [row("a", nil)], olderCount: 0), agent: asking),
+          "kosmos#10800: CONTROL: nothing is asked by an agent not waiting, or in a chat with no question or permission row")
     let reply = Board.ChatRow(id: "y", atRaw: nil, at: nil, text: "yes", who: .person, wayThrough: nil)
     let typedAfter = rows + [reply]
     check(Board.askingNow(typedAfter[4], in: typedAfter, waiting: true, approval: false),

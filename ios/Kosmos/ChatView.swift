@@ -656,17 +656,18 @@ struct ChatView: View {
 
     // Above a conversation already shown: the Mac's own reason, or that it stopped answering.
     private var bannerText: String? {
-        if let refusal { return refusal }
         // kosmos#7034 build 11 reviews 1-2: a star of THIS agent that did not save, said here too.
         // kosmos#10800: then a state the title no longer says (Board.chatStateLine), when a star note is not showing.
         guard lost else {
             // Review 1: before the conversation is read, a card may be about to show, so a question or permission waits.
-            let state = Board.chatStateLine(shown, cardShown: thread.map { Board.liveChoices($0) != nil } ?? true)
+            let state = Board.chatStateLine(shown, cardShown: thread.map { Board.chatSaysTheAsk($0, agent: shown) } ?? true)
             // Review 2: a star note the chat cannot dismiss never hides the state; both are said, the note first.
             let note = client.starNoteAgent == agent.session ? client.starNote : nil
-            let both = [note, state].compactMap { $0 }
+            // Review 3: a refused press's words first, as before, and the state still under them.
+            let both = [refusal, note, state].compactMap { $0 }
             return both.isEmpty ? nil : both.joined(separator: "\n")
         }
+        if let refusal { return refusal }   // as before: a refused press's words outrank the not-answering line
         // While the Mac is not answering, its line is the banner; the state it last sent is stale, and VoiceOver still
         // hears it in the title's value (titleValue).
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
