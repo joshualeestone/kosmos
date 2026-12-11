@@ -24,14 +24,14 @@ refs=$(cat)
 # kosmos#10866: every push (a wip/ backup too: this repo is public) is checked for the private word list first.
 if [ -f "$repo/tools/lib/private-words-push.sh" ]; then
   # A library that cannot be loaded is a check that cannot run: say so and let the push go, as when the matcher is
-  # missing. Only the check itself (return 1) refuses.
+  # missing. Only the check's own refusal (return 10) refuses.
   printf '%s\n' "$refs" | (
     . "$repo/tools/lib/private-words-push.sh" 2>/dev/null && type kosmos_private_words_push >/dev/null 2>&1 || {
       echo "pre-push (#10866): tools/lib/private-words-push.sh could not be loaded: this push was NOT checked for private words." >&2
       exit 0; }
     kosmos_private_words_push "${1:-origin}" )
   pwrc=$?
-  if [ "$pwrc" = 1 ]; then exit 1
+  if [ "$pwrc" = 10 ]; then exit 1
   elif [ "$pwrc" != 0 ]; then
     echo "pre-push (#10866): the private word check stopped ($pwrc): this push was NOT checked for private words." >&2
   fi

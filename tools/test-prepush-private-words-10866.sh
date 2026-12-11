@@ -299,6 +299,41 @@ if hook mmain && grep -q '1 merge commit(s) in this push: the lines a merge itse
 then ok 'a merge commit is named as not checked'; else bad 'a merge commit: '"$(cat "$T/out")"; fi
 if hook mside && ! grep -q 'merge commit' "$T/out"; then ok 'a push with no merge says nothing about merges'; else bad 'a no-merge push: '"$(cat "$T/out")"; fi
 
+# 25. A library that cannot be loaded, and one that stops (a set -u slip), warn NOT checked and let the push go.
+cp tools/lib/private-words-push.sh "$T/lib.keep"
+printf 'kosmos_private_words_push() {\n' > tools/lib/private-words-push.sh
+if hook clean && grep -q 'tools/lib/private-words-push.sh could not be loaded: this push was NOT checked' "$T/out"
+then ok 'a library that will not load warns NOT checked'; else bad 'a broken library: '"$(cat "$T/out")"; fi
+printf 'kosmos_private_words_push() { cat > /dev/null; echo "$kpwp_not_set"; }\n' > tools/lib/private-words-push.sh
+if hook clean && grep -q 'the private word check stopped (1): this push was NOT checked' "$T/out"
+then ok 'a check that stops is not a refusal'; else bad 'a stopped check: '"$(cat "$T/out")"; fi
+cp "$T/lib.keep" tools/lib/private-words-push.sh
+
+# 26. A place the one-line scan cannot confirm is still refused, without a place.
+printf '#!/bin/bash\n[ "${2:-}" = one ] && exit 0\nexec bash %s "$@"\n' "$T/matcher.sh" > "$T/noconfirm.sh"
+git checkout -qb noconf main; printf 'the %s demo\n' "$W" > nc.txt; git add nc.txt; git commit -qm 'a change'
+FLEET_PRIVATE_WORDS_TOOL="$T/noconfirm.sh" hook noconf
+if grep -q 'refused: a line this push adds (its place could not be confirmed) holds entry 3' "$T/out"; then ok 'an unconfirmed place is refused without a place'
+else bad 'an unconfirmed place: '"$(cat "$T/out")"; fi
+noword 'unconfirmed place'
+
+# 27. A typechange (a file that becomes a link) gives git's two listings different counts: the commit's lines are
+# still read, and no path is named.
+git checkout -qb tchange main; printf 'x\n' > tc.txt; git add tc.txt; git commit -qm 'a change'
+rm tc.txt; ln -s old.txt tc.txt; printf 'the %s demo\n' "$W" > tc2.txt; git add -A; git commit -qm 'a change'
+hook tchange
+if grep -q 'refused: a line added in commit [0-9a-f]*, in a file this message does not name holds entry 3' "$T/out"
+then ok 'a typechange commit refuses without naming a path'; else bad 'a typechange: '"$(cat "$T/out")"; fi
+noword 'typechange'
+
+# 28. The hook end to end: a clean push still hands its refs to the browser-check gates.
+printf 'kosmos_browser_check_gate() { echo GATE-RAN; }\n' > tools/lib/browser-check-gate.sh
+git checkout -qb gated main; mkdir -p web; printf 'x\n' > web/g.txt; git add web/g.txt; git commit -qm 'a change'
+KOSMOS_BCG_BASE=main hook gated
+if [ $? = 0 ] && grep -q GATE-RAN "$T/out" && ! grep -q 'refused' "$T/out"; then ok 'after the check passes, the gates get the same refs'
+else bad 'gates after the check: '"$(cat "$T/out")"; fi
+rm -f tools/lib/browser-check-gate.sh
+
 # 12. The scratch folder is removed on every path.
 if [ -n "$(ls -A "$T/tmp")" ]; then bad 'a scratch folder was left behind'; else ok 'no scratch folder is left behind'; fi
 
