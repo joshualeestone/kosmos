@@ -35,6 +35,11 @@
   three-line caller. `reset` clears the trackers.
 - The Debug sample room never shows a held line (its send keeps no answer), so it never follows one either.
 
+## Review 2 changes
+- A held line keeps the search's "sent while searching" line under it (RoomStore.heldLine marks the held line).
+- Note edge cases as the board: an empty ambiguousNote with a pageNote says the pageNote; an empty result says nothing.
+- Deleting the held post drops its tracker and line.
+
 ## Tests
 - ios/LogicTests/room (run-room.sh): the held line, two held with a note, no id, still waiting, a read without the
   post, given, missed, off the record, a mixed post (one given, one held, one could not), the tracker going on, the
