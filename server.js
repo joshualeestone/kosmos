@@ -28810,8 +28810,9 @@ const server = http.createServer(async (req, res) => {
                 ...(m.operator === true ? personHeldOf(m) : {}),   // kosmos#10782
                 // #460: the only thing a renderer may style as quoted.
                 ...(Array.isArray(m.quotes) && m.quotes.length ? { quotes: m.quotes } : {}),
-                ...(m.attachment && typeof m.attachment === 'object' ? { attachment: m.attachment } : {}),
-                ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
+                // kosmos#10780: a file no longer in this project's store is marked `gone`, so its card says so.
+                ...(m.attachment && typeof m.attachment === 'object' ? { attachment: attachments.withPresence(m.attachment, id) } : {}),
+                ...(Array.isArray(m.attachments) ? { attachments: m.attachments.map((a) => attachments.withPresence(a, id)) } : {}),
                 // #3745: the post this one answers (the page finds it in these rows, or says it is gone).
                 ...(typeof m.replyTo === 'string' ? { replyTo: m.replyTo } : {}),
                 ...(Array.isArray(m.alsoAnswers) && m.alsoAnswers.length ? { alsoAnswers: m.alsoAnswers } : {}),   // kosmos#9422

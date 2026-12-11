@@ -8267,6 +8267,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .att-meta { font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
 .att-bad { font: 600 var(--text-caption) var(--font-ui); color: var(--warn-ink); }
 .attach-chip .att-bad { flex: 0 1 auto; white-space: normal; }   /* kosmos#9016: the words wrap, so the name keeps room */
+.att.att-gone { cursor: default; }   /* kosmos#10780: a file the board no longer holds: not a link, nothing opens */
 .attach-chip-name:has(+ .att-bad), .pj-doc-n:has(+ .att-bad) { min-width: 5rem; }
 
 /* #4930: the full-page preview of a file a message carries. Very dark, the file fitted to the screen, X top right.
@@ -85513,6 +85514,13 @@ function pjAttachmentCard(att) {
   const kind = ['image', 'pdf', 'text', 'other'].includes(a.kind) ? a.kind : 'other';
   const preview = typeof a.preview === 'string' && /^\/api\//.test(a.preview) ? a.preview : null;
   const meta = [pjFileWord(a.type, name, kind), pjSize(a.size) || null].filter(Boolean).join(' · ');
+  /* kosmos#10780: the board no longer holds this file (the server marks it): said on the card, which is not a link and
+     opens no preview, so no Open in Finder or Download leads nowhere. */
+  if (a.gone === 'backup' || a.gone === 'removed') {
+    return '<span class="att att-' + kind + ' att-gone"><span class="att-txt"><span class="att-name">' + esc(name) + '</span>'
+      + (meta ? '<span class="att-meta">' + esc(meta) + '</span>' : '')
+      + '<span class="att-bad">' + (a.gone === 'backup' ? 'This file was not in the backup' : 'This file is no longer here') + '</span></span></span>';
+  }
   const pic = preview && (kind === 'image' || kind === 'pdf')
     ? '<span class="att-pic"><img src="' + esc(preview) + '" alt="" loading="lazy"></span>' : '';
   /* #4930: a click opens the full-page preview (pvOpen); the card stays a download link for a modifier-click. */
