@@ -64,7 +64,7 @@ function check(name, pass, detail) {
       const fill = bar ? bar.querySelector('i') : null;
       return {
         copy: title.textContent.trim(),
-        platform: (document.querySelector('meta[name="kosmos-platform"]') || { getAttribute: () => null }).getAttribute('content'),
+        platform: ((p) => (typeof p === 'string' && p && p.indexOf('KOSMOS_PLATFORM') === -1 ? p : null))((document.querySelector('meta[name="kosmos-platform"]') || { getAttribute: () => null }).getAttribute('content')),
         go: go.textContent.trim(),
         no: no.textContent.trim(),
         titleBox: rect(title), msgBox: rect(msg),
