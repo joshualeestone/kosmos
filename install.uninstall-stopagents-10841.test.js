@@ -215,3 +215,68 @@ test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothin
   assert.match(gate, /if \[ "\$KOSMOS_HOME" = "\$_kt_default_home" \]; then\n\s+_kt_kill=yes/, 'outside the default folder the kill is switched on');
   assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
 });
+
+test('TMUX SCRUBBED: TMUX unset but TMUX_PANE kept still finds its own session, and stops it last', { skip: SKIP }, (t) => {
+  /* sudo, env -i or a wrapper can drop TMUX and keep TMUX_PANE; read as "outside", the job loop would end this run's
+     own session halfway through. */
+  const sb = sandbox(t, ['me'], 'guard');
+  sb.start('me', 'me');
+  sb.start('bystander', null);
+  const pane = sb.tx('list-panes', '-t', '=me:', '-F', '#{pane_id}').stdout.trim();
+  assert.match(pane, /^%\d+$/, 'control: the pane id was not read');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock, TMUX_PANE: pane },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /stopping me, the session this ran in, now/, `its own session was not kept for last: ${out}`);
+  assert.doesNotMatch(out, /stopped \d+ running agent/, `its own session was stopped by the job loop: ${out}`);
+  let gone = false;
+  for (let i = 0; i < 50 && !gone; i++) {
+    gone = sb.tx('has-session', '-t', '=me').status !== 0;
+    if (!gone) spawnSync('/bin/sleep', ['0.1']);
+  }
+  assert.ok(gone, 'the last stop did not happen');
+  assert.deepEqual(sb.sessions(), ['bystander']);
+});
+
+test('A NAME WITH A SPACE: a left session is named whole, once', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['my notes'], 'guard');
+  sb.start('my notes', null);
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.equal((out.match(/left my notes running/g) || []).length, 1, `the left session was not named whole, once: ${out}`);
+  assert.doesNotMatch(out, /left (my|notes) running/, out);
+  assert.deepEqual(sb.sessions(), ['my notes'], 'an unmarked session was stopped');
+});
+
+test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the default folder', { skip: SKIP_POSIX_SHELL }, () => {
+  /* The gate block itself, run with a stub uname and a stub tmux file, never a real one (no call is made: the block
+     only reads variables and files). */
+  const sh = fs.readFileSync(SETUP, 'utf8');
+  const from = sh.indexOf('  _kt_bin=""; _kt_kill=no;');
+  const to = sh.indexOf('  if [ "$_kt_kill" = yes ]; then', from);
+  assert.ok(from > -1 && to > from, 'the gate block moved; re-anchor this test');
+  const region = sh.slice(from, to);
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-')));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  const run = (os_, home, khome, extra = {}) => {
+    fs.writeFileSync(path.join(bin, 'uname'), `#!/bin/sh\necho ${os_}\n`, { mode: 0o755 });
+    fs.mkdirSync(path.join(khome, 'tmux', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(khome, 'tmux', 'bin', 'tmux'), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
+    const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, KOSMOS_HOME: khome, ...extra };
+    const script = 'set -eu\ninfo() { printf "%s\\n" "$*"; }\n' + region + '\necho "KILL=$_kt_kill"';
+    return spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8', env }).stdout;
+  };
+  const home = path.join(root, 'h');
+  const def = path.join(home, '.local', 'share', 'kosmos');
+  assert.match(run('Darwin', home, def), /KILL=yes/, 'a Mac, default folder, no sandbox: the kill is off, so no agent is ever stopped');
+  assert.match(run('Linux', home, def), /KILL=no/, 'Linux: the kill is on while each agent\'s unit restarts it (kosmos#10846)');
+  assert.match(run('Darwin', home, path.join(root, 'other')), /KILL=no/, 'a second install\'s folder: the kill is on');
+  assert.match(run('Darwin', home, def, { AGENT_WORKFORCE_LAUNCH: path.join(root, 'l') }), /KILL=no/, 'a sandbox: the kill is on');
+  assert.match(run('Darwin', home, def, { KOSMOS_APP_DIR: path.join(root, 'a') }), /KILL=no/, 'a sandbox by app folder: the kill is on');
+});
