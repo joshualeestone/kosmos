@@ -311,6 +311,8 @@ if [ -n "$only_list" ]; then
     case " $kept " in *" $hit "*) ;; *) kept="$kept $hit" ;; esac
   done
   classes="${kept# }"
+  # Review 1: "--only ," names nothing; an empty list would run the whole UI target (sign-in classes too).
+  [ -n "$classes" ] || { echo "FAIL  ui-sample: --only named no class" >&2; exit 2; }
 fi
 # UI_SAMPLE_PRINT_CLASSES=1: print the classes this run would take and stop (ios.ui-sample-shard-8453.test.js).
 if [ "${UI_SAMPLE_PRINT_CLASSES:-}" = 1 ]; then printf '%s\n' $classes; exit 0; fi
@@ -387,8 +389,11 @@ trap 'exit 143' TERM; trap 'exit 130' INT HUP
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null)"
 [ -n "$sdk" ] || echo "ui-sample: no iOS simulator SDK found; the runtime is not capped" >&2
 cap="$(printf '%s' "${sdk:-999}" | tr . -)"
+# kosmos#9932 review 1: --oldest never goes below the app's own minimum (IPHONEOS_DEPLOYMENT_TARGET, the highest any target
+# sets): xcodebuild refuses a simulator older than that before any test starts.
+floor="$(sed -n 's/.*IPHONEOS_DEPLOYMENT_TARGET = \([0-9.]*\);.*/\1/p' "$here/../Kosmos.xcodeproj/project.pbxproj" 2>/dev/null | sort -V | tail -1 | tr . -)"
 runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' \
-  | sort -V | awk -v cap="$cap" -v oldest="$oldest" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) { last = $0; if (first == "") first = $0 } }
+  | sort -V | awk -v cap="$cap" -v oldest="$oldest" -v floor="${floor:-0}" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) { last = $0; if (first == "" && cmp(v, floor) >= 0) first = $0 } }
       function cmp(a, b,   x, y, i, n) { n = split(a, x, "-"); split(b, y, "-"); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) return -1; if (x[i] + 0 > y[i] + 0) return 1 } return 0 }
       END { print (oldest == 1 ? first : last) }')"
 [ -n "$runtime" ] || { echo "FAIL  ui-sample: no iOS simulator runtime at or below the iphonesimulator SDK ${sdk:-?}" >&2; exit 1; }
@@ -403,12 +408,13 @@ try_types="$dtype"
 [ "$oldest" = 1 ] && try_types="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | sort -rV) $(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | sort -rV)"
 # A function, so the run can be given a new simulator once (kosmos#9811, below). $1 keeps the two names apart.
 make_simulator() {
-  udid=""
+  udid=""; why=""
   for t in ${try_types:-$dtype}; do
-    udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$t" "$runtime" 2>/dev/null)" && [ -n "$udid" ] && { dtype="$t"; break; }
-    udid=""
+    # Review 1: simctl's own words are kept (the last refusal), so a red run still says why.
+    udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$t" "$runtime" 2>"${work:-${TMPDIR:-/tmp}}/create.err")" && [ -n "$udid" ] && { dtype="$t"; break; }
+    udid=""; why="$(tail -1 "${work:-${TMPDIR:-/tmp}}/create.err" 2>/dev/null)"
   done
-  [ -n "$udid" ] || { echo "FAIL  ui-sample: no ${dtype##*.} simulator could be made on $runtime${1:+ (for the second try)}" >&2; exit 1; }
+  [ -n "$udid" ] || { echo "FAIL  ui-sample: no simulator could be made on $runtime (tried: $(printf '%s ' ${try_types:-$dtype} | sed 's/com\.apple\.CoreSimulator\.SimDeviceType\.//g'))${1:+ (for the second try)}${why:+: $why}" >&2; exit 1; }
   xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot${1:+ (for the second try)}" >&2; exit 1; }
 }
 make_simulator
