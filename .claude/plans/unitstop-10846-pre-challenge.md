@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: unitstop-10846
-diff_hash: 66e0f8318dbfa10c1024114f269c10f48428721fc3dafd1cec27dcc48b481702
+diff_hash: 05b03f76a4e10cac4d01172c9c6f791a068fcba201fc0474848a3caf870b131f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T20:04:45Z
@@ -21,6 +21,11 @@ Validation: the 88 test files that read install/setup.sh (found by grep), run th
 (14:00 to 14:04 CST): 1,949 tests, 1,933 pass, 0 fail, 16 skipped. The first full run (781c502ba5) found
 install.linux-board-4920.test.js red: setup.sh may carry no unit text in code and the ownership match named the
 ExecStart directive; fixed in d75515abc6 by matching the quoted pair alone. The plan commit after it changes no code.
+
+### After the PR (CI)
+CI found test-support.tmpscope-first-9104.test.js red: the new test file did not require tmpscope first. Fixed (one line);
+the guard and the file pass together (10 of 10). The 88-file run missed it because the guard reads every test file, not
+setup.sh.
 
 ### Per-Iteration Breakdown
 - **Round 1 (Opus):** BLOCKER the enable-link assertion could not fail (existsSync follows a dangling link); fixed
