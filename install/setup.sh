@@ -2306,17 +2306,23 @@ uninstall() {
     # From the account's real home, not $HOME: a run sandboxed by HOME alone still reaches the real tmux server
     # (it is keyed on the user id, not on HOME), and its own "default" folder would otherwise pass. No answer: no kill.
     # Normalised as KOSMOS_HOME is (repeated and trailing slashes), so a real install always compares equal.
-    _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
-    _kt_default_home="$(printf '%s' "${_kt_real_home%/}/.local/share/kosmos" | /usr/bin/tr -s '/')"
     # On Linux nothing is stopped yet: each agent's systemd unit (Restart=always) is not removed by this uninstall
     # and would start a stopped agent again in 10 seconds (kosmos#10846).
-    # ⚠️ KOSMOS_UNINSTALL_TMUX_SOCKET lifts every guard below, so it must only ever name a private test server.
+    # ⚠️ KOSMOS_UNINSTALL_TMUX_SOCKET lifts every guard below, so it must only ever name a private test server: one
+    # that is this account's default server (compared as files, so /tmp and /private/tmp are the same) is refused.
     if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
+      for _kt_def in "${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/default" "/tmp/tmux-$(id -u)/default"; do
+        if [ -e "$_kt_def" ] && [ "$KOSMOS_UNINSTALL_TMUX_SOCKET" -ef "$_kt_def" ]; then
+          die "KOSMOS_UNINSTALL_TMUX_SOCKET names this account's own tmux server, and it is only for a private test server, so nothing was removed. Unset it and run this again."
+        fi
+      done
       info "using the tmux server at $KOSMOS_UNINSTALL_TMUX_SOCKET (KOSMOS_UNINSTALL_TMUX_SOCKET is set)"
       _kt_kill=yes
     elif [ "$(uname -s)" != Darwin ]; then
-      info "running agents are not stopped on Linux yet (kosmos#10846); end their tmux sessions by hand if they still run"
+      info "running agents are not stopped on Linux yet; end their tmux sessions by hand if they still run"
     elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
+      _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
+      _kt_default_home="$(printf '%s' "${_kt_real_home%/}/.local/share/kosmos" | /usr/bin/tr -s '/')"
       if [ -z "$_kt_real_home" ]; then
         info "running agents are not stopped: this account's home folder could not be read; end their tmux sessions by hand if they still run"
       elif [ "$KOSMOS_HOME" = "$_kt_default_home" ]; then
@@ -2329,6 +2335,22 @@ uninstall() {
     fi
   fi
   if [ "$_kt_kill" = yes ]; then
+    # Can this tmux ask the agents' server at all? A server started by another tmux answers "protocol version
+    # mismatch", and every call below would then read as "no agents": nothing is stopped, which is safe, but the run
+    # must not say it found none. Only "no server" (the words engine/status.js tmuxSaidNoServer accepts) means none.
+    if ! _kt_err="$(_kt list-sessions -F '#{session_id}' 2>&1 >/dev/null)"; then
+      _kt_sock="${KOSMOS_UNINSTALL_TMUX_SOCKET:-${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/default}"
+      case "$_kt_err" in
+        *"no server running"*|*"rror connecting to"*"o such file or directory"*) : ;;
+        *"server exited unexpectedly"*) [ ! -S "$_kt_sock" ] || _kt_kill=unreached ;;
+        *) _kt_kill=unreached ;;
+      esac
+      if [ "$_kt_kill" = unreached ]; then
+        info "running agents are not stopped: the tmux server they run on did not answer this tmux; end their tmux sessions by hand if they still run"
+      fi
+    fi
+  fi
+  if [ "$_kt_kill" = yes ]; then
     # Inside tmux, this run's own session is stopped LAST, after everything else is gone: skipping it would leave
     # one agent running, the same fault in small. It must be told for certain. $TMUX_PANE is checked against what
     # tmux answers for it, because a stale pane id answers with rc 0 and an empty line (measured, tmux 3.5a).
@@ -2337,10 +2359,11 @@ uninstall() {
     # variable at all, so it holds when TMUX and TMUX_PANE were scrubbed (sudo, env -i, a wrapper), and it cannot
     # match another server's pane, whose id may repeat on this one. A run inside the person's own, separate tmux
     # server is a run from Terminal as far as the agents are concerned.
-    _kt_panes="$(_kt list-panes -a -F '#{pane_pid} #{session_name}' 2>/dev/null || true)"
+    # A dead pane (remain-on-exit) is skipped: its pid may since belong to another process.
+    _kt_panes="$(_kt list-panes -a -F '#{pane_dead} #{pane_pid} #{session_name}' 2>/dev/null || true)"
     _kt_p=$$
     while [ -n "$_kt_panes" ] && [ -n "$_kt_p" ] && [ "$_kt_p" -gt 1 ] 2>/dev/null; do
-      _kt_hit="$(printf '%s\n' "$_kt_panes" | awk -v p="$_kt_p" '$1 == p { sub(/^[^ ]+ /, ""); print; exit }' || true)"
+      _kt_hit="$(printf '%s\n' "$_kt_panes" | awk -v p="$_kt_p" '$1 == 0 && $2 == p { sub(/^[^ ]+ [^ ]+ /, ""); print; exit }' || true)"
       if [ -n "$_kt_hit" ]; then _kt_self="$_kt_hit"; break; fi
       _kt_p="$(ps -o ppid= -p "$_kt_p" 2>/dev/null | tr -d ' ' || true)"
     done
@@ -2378,11 +2401,6 @@ uninstall() {
         trap 'exit 1' HUP INT TERM
         _kt_self_owned=yes
       fi
-    fi
-    if [ "$_kt_self_owned" = yes ]; then
-      info "any running Kosmos agents on this account will be stopped, a second install's or a test copy's too; this one ($_kt_self), the session this runs in, last"
-    else
-      info "any running Kosmos agents on this account will be stopped, a second install's or a test copy's too"
     fi
   fi
   # #5896 slice 2: the sealed icon is proven against this install's shipped copy, which the removal below deletes
@@ -2759,6 +2777,14 @@ BOARDEOF
   _agents_stopped=no
   # kosmos#10841: this run's own session is an agent that will be stopped (last), so the closing notes apply.
   [ "$_kt_self_owned" != yes ] || _agents_stopped=yes
+  # Said here, after the last refusal that can end the run, so it is never followed by a run that stops nothing.
+  if [ "$_kt_kill" = yes ]; then
+    if [ "$_kt_self_owned" = yes ]; then
+      info "any running Kosmos agents on this account will be stopped, a second install's or a test copy's too; this one ($_kt_self), the session this runs in, last"
+    else
+      info "any running Kosmos agents on this account will be stopped, a second install's or a test copy's too"
+    fi
+  fi
   # ⚠️ THE SYMLINK GOES BEFORE THE FOLDER, AND `-L` IS CHECKED. `-e` follows
   # symlinks, so once the folder was deleted the dangling link answered
   # "nothing there" and survived every uninstall -- the user was told Kosmos

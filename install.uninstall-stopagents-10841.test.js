@@ -51,7 +51,11 @@ function sandbox(t, jobs, tmuxMode) {
   }
   /* failkill: as guard, but a stop of "stuck" fails and leaves it, and a stop of "vanish" ends it and still fails
      (a session that ended between the ownership read and the stop). */
-  const wrapper = tmuxMode === 'failkill'
+  /* mismatch: a tmux the agents' server will not talk to (another tmux started it). */
+  const wrapper = tmuxMode === 'mismatch'
+    ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
+      + `echo "protocol version mismatch (client 8, server 9)" >&2\nexit 1\n`
+    : tmuxMode === 'failkill'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
       + `case " $* " in *" kill-session "*" =stuck "*) exit 1 ;; *" kill-session "*" =vanish "*) '${REAL_TMUX}' "$@"; exit 1 ;; esac\n`
       + `exec '${REAL_TMUX}' "$@"\n`
@@ -230,6 +234,40 @@ test('THE COPY RUNS ALONE: the tmux bundle build refuses any library path outsid
   assert.match(build, /grep -vE '\^\/usr\/lib\/\|\^\/System\/\|\^@executable_path\/\|\^@loader_path\/' \| grep -q \./, 'the build no longer refuses an absolute library path');
 });
 
+test('NOT ANSWERED: a tmux the agents\' server will not talk to stops nothing and says so, not that it found none', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['sam'], 'mismatch');
+  sb.start('sam', 'sam');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /the tmux server they run on did not answer this tmux/, out);
+  assert.doesNotMatch(out, /found no running Kosmos agents|will be stopped|stopped \d+ running agent/, out);
+  assert.deepEqual(sb.sessions(), ['sam'], out);
+});
+
+test('THE REAL SERVER, NAMED: a socket setting that is the account\'s default server is refused before anything is removed', { skip: SKIP }, (t) => {
+  /* The "default" server here is a private one: TMUX_TMPDIR points into the sandbox, so a broken refusal can only
+     reach the test's own server. */
+  const sb = sandbox(t, ['sam'], 'guard');
+  const tmpdir = path.join(sb.root, 't');
+  const uid = String(process.getuid());
+  fs.mkdirSync(path.join(tmpdir, `tmux-${uid}`), { recursive: true, mode: 0o700 });
+  const def = path.join(tmpdir, `tmux-${uid}`, 'default');
+  assert.equal(spawnSync(REAL_TMUX, ['-S', def, 'new-session', '-d', '-s', 'sam'], { env: sb.env }).status, 0, 'the stand-in server did not start');
+  spawnSync(REAL_TMUX, ['-S', def, 'set-option', '-t', '=sam:', '@kosmos_agent', 'sam'], { env: sb.env });
+  t.after(() => killServerAt(REAL_TMUX, def));
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, TMUX_TMPDIR: tmpdir, KOSMOS_UNINSTALL_TMUX_SOCKET: def.replace(/\/default$/, '/./default') },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.notEqual(r.status, 0, out);
+  assert.match(out, /names this account's own tmux server/, out);
+  assert.ok(fs.existsSync(sb.home), `something was removed: ${out}`);
+  assert.equal(spawnSync(REAL_TMUX, ['-S', def, 'has-session', '-t', '=sam'], { env: sb.env }).status, 0, `sam was stopped: ${out}`);
+});
+
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
   const sb = sandbox(t, ['zed'], 'refuse');
   sb.start('zed', 'zed');
@@ -247,11 +285,11 @@ test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothin
      with no private socket, a kill needs no sandbox signal AND KOSMOS_HOME to be the default folder, because the mark
      cannot tell one install's agent from another's of the same name on the one shared server. */
   const sh = fs.readFileSync(SETUP, 'utf8');
-  const at = sh.indexOf('_kt_default_home="$(printf');
+  const at = sh.indexOf('    if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then');
   const gate = sh.slice(at, sh.indexOf('\n  fi\n', at));
-  assert.ok(at > -1, 'the default-folder gate is gone');
+  assert.ok(at > -1, 'the kill gate is gone');
   assert.equal((gate.match(/_kt_kill=yes/g) || []).length, 2, 'a new way to switch the kill on was added; check it here');
-  assert.match(gate, /if \[ -n "\$\{KOSMOS_UNINSTALL_TMUX_SOCKET:-\}" \]; then\n\s+info "using the tmux server at [^\n]*\n\s+_kt_kill=yes/, 'the private-socket arm changed, or no longer says it is in use');
+  assert.match(gate, /if \[ -n "\$\{KOSMOS_UNINSTALL_TMUX_SOCKET:-\}" \]; then\n[\s\S]*?names this account's own tmux server[\s\S]*?done\n\s+info "using the tmux server at [^\n]*\n\s+_kt_kill=yes/, 'the private-socket arm changed, or no longer says it is in use');
   /* kosmos#10846: on Linux each agent's systemd unit would start a stopped agent again, so the real kill is Mac only. */
   assert.match(gate, /elif \[ "\$\(uname -s\)" != Darwin \]; then\n\s+info "running agents are not stopped on Linux yet/, 'the real kill is no longer Mac only');
   assert.ok(gate.indexOf('!= Darwin') < gate.indexOf('"$KOSMOS_HOME" = "$_kt_default_home"'), 'the Linux arm must come before the arm that switches the kill on');
@@ -284,7 +322,7 @@ test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both rem
   assert.deepEqual(sb.sessions(), ['bystander'], out);
 });
 
-test('A PANE ID FROM ANOTHER SERVER: a TMUX_PANE the agents\' server also uses does not make that session "this run"', { skip: SKIP }, (t) => {
+test('A PANE ID IN TMUX_PANE ALONE: a TMUX_PANE the agents\' server also uses does not make that session "this run"', { skip: SKIP }, (t) => {
   /* Pane ids repeat across servers: %0 here is zed's first pane. A run from outside carrying TMUX_PANE=%0 is not in
      zed, so zed is stopped by the job loop like any other agent, not saved for "last". */
   const sb = sandbox(t, ['zed'], 'guard');
