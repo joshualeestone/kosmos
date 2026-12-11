@@ -438,6 +438,48 @@ run_xcodebuild() {
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   fi
 }
+# kosmos#10739 START: the app is opened once before the checks, so no check is the one that meets a cold simulator.
+# A half's FIRST test meets a simulator booted a few minutes before, and on a hosted Mac the app sometimes does not start
+# there: "Timed out while launching application", "Failed to get background assertion", or it starts so late that a check
+# gives up. It reads as that test's failure (A11yActionsUITests, first in --uikit 2/2, failed so on three branches on
+# 12-09 and 12-10, and nearly every test after it passed). #9582's opener does this for the lazy list's halves, as a check that
+# counts; #10478 answers one of the three, after the fact. So one short test runs first in a run of its own, with its own
+# log and result, and what it finds never decides the job: the checks below do.
+# It runs the lazy opener's test because that is one test, and the one seen taking the cold start there. Only whether the
+# APP OPENED is read, not whether that test passed: its own failed check says nothing about the simulator (the lazy run
+# has the same test as a check). Not opened: a new simulator, once, and one more try on it, not past
+# UI_SAMPLE_WARM_BEFORE seconds into the script (15 minutes). Still not opened: the checks run all the same, and #9811 and
+# #10478 below stand as they were.
+# Its cost: one launch when all is well; at worst two tries of 3 minutes, a new simulator, and two more tries.
+warm_before="${UI_SAMPLE_WARM_BEFORE:-900}"
+case "$warm_before" in ''|*[!0-9]*) warm_before=0 ;; esac
+# Prints "opened" when the last try got the app running (it passed, or failed on a check of its own), else "cold": a launch
+# failure, a try stopped at its time limit, a try with no end (the run died), or no try at all.
+warm_state() {
+  awk '/^Test Case .* started/ { s = "cold" }
+       /error: -\[KosmosUITests\./ { s = ($0 ~ /Timed out while launching application|Failed to get background assertion for target app/) ? "cold" : "opened" }
+       /^Test Case .* passed/ { s = "opened" }
+       /^Test Case .* exceeded execution time allowance/ { s = "cold" }
+       END { print (s == "" ? "cold" : s) }' "$1" 2>/dev/null
+}
+warm_up() {   # run_xcodebuild reads these four; they are this function's own, so the checks' run is as it was
+  local log="$work/warm$1.log" only=" -only-testing:KosmosUITests/AIPoliciesUITests" skip="" at=$SECONDS
+  local allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180"
+  run_xcodebuild
+  rm -rf "${work:?}/result.xcresult"   # xcodebuild refuses a result that is already there
+  warm="$(warm_state "$log")"; warm="${warm:-cold}"
+  echo "ui-sample: warm-up$1: $([ "$warm" = opened ] && echo "the app opened" || echo "the app did not open"), $((SECONDS - at)) s (kosmos#10739; it decides nothing)"
+}
+warm_up ""
+if [ "$warm" = cold ] && [ "$SECONDS" -lt "$warm_before" ]; then
+  echo "ui-sample: a new simulator before the checks, as the app did not open on this one. Its last lines:"
+  tail -n 8 "$work/warm.log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::the app did not open on the first simulator; the checks run on a new one"
+  xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
+  make_simulator "-warm"
+  warm_up "-again"
+fi
+# kosmos#10739 END
 run_xcodebuild
 rc=$?
 # kosmos#9811: xcodebuild can give up before ANY test starts (exit 70 on a hosted Mac, 12-03: "0 of 44 ran", and the job
