@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: replypush-10847
-diff_hash: ce782b09482ea624cd231ccbe5e7d1f6f8db8975bcc096156f17849924507535
+diff_hash: 742c819c91dc782a1241ced2d7dc52ffd9fa5740c6db00da058697aec7dd0bc1
 validation: focused (the new reply push tests, every phone and Mac notification test file, the reachability and fixture guards; all 145 guard files before the last two small commits; the whole suite runs in CI)
 subdir_audit: passed
 timestamp: 2026-12-11T18:36:37Z
