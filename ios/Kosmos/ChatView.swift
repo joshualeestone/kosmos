@@ -141,6 +141,7 @@ struct ChatView: View {
     // The words in the box. Kept here while the chat is open (typing redraws only the chat) and given to the client when
     // it goes, so leaving the chat never loses them.
     @State private var draftText = ""
+    @State private var answering = false   // kosmos#10699: an answer tap in the air, set at the tap (a double tap sends once)
     // kosmos#8958: unsent drafts whose Dismiss is on its way to the Mac (their buttons are off meanwhile).
     @State private var dismissingDrafts: Set<String> = []
     // kosmos#7348: the text of the last send and when, so the box filling back with it is cleared again.
@@ -2258,7 +2259,7 @@ struct ChatView: View {
             // kosmos#10699: the answers the agent offered, on its newest such reply until the person writes after it.
             if !row.options.isEmpty, !searching, row.id == openOptionsRowId {
                 ReplyOptionsView(options: row.options,
-                                 off: client.isSending(agent.session) || client.pressing.contains(agent.session),
+                                 off: answering || client.isSending(agent.session) || client.pressing.contains(agent.session),
                                  tap: { answerWith($0) })
                     .padding(.top, 6)
             }
@@ -2271,11 +2272,13 @@ struct ChatView: View {
     // kosmos#10699: a tapped answer goes as the person's own message, with no files and not as a reply to a message;
     // what is typed in the box and the files waiting there stay.
     private func answerWith(_ words: String) {
-        guard !client.isSending(agent.session), !client.pressing.contains(agent.session) else { return }
+        guard !answering, !client.isSending(agent.session), !client.pressing.contains(agent.session) else { return }
+        answering = true
         Haptics.sent()
         Task {
             if !(await client.post(words, files: [], replyTo: nil, to: agent)) { Haptics.failed() }
             await read()
+            answering = false
         }
     }
 
@@ -3299,8 +3302,8 @@ struct ChatView: View {
     }
 }
 
-/* kosmos#10699: the answers an agent offered under its reply, as buttons that wrap, each at least 44 points tall (the
-   board's .dmopts). A tap sends its words; while a send is in the air they are drawn off. */
+/* kosmos#10699: the answers an agent offered under its reply, as buttons in a column (the board's .dmopts wrap in a row;
+   a column keeps long answers readable on a phone), each at least 44 points tall. A tap sends its words; while a send is in the air they are drawn off. */
 struct ReplyOptionsView: View {
     let options: [String]
     let off: Bool

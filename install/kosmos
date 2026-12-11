@@ -3785,7 +3785,7 @@ cmd_reply() {
     *'"kept":true'*)
       if [ "${#_ropts[@]}" -gt 0 ]; then   # kosmos#10699: an older board ignores the answers, and says nothing of them
         case "$body" in
-          *'"optionsKept":'*) [ -n "$_rfile" ] || { say "Sent, with ${#_ropts[@]} answers to tap. It is in their conversation with you."; return 0; } ;;
+          *'"optionsKept":'*) [ -n "$_rfile" ] || { if [ "${#_ropts[@]}" -eq 1 ]; then say "Sent, with one answer to tap. It is in their conversation with you."; else say "Sent, with ${#_ropts[@]} answers to tap. It is in their conversation with you."; fi; return 0; } ;;
           *) say "This Kosmos is older and shows no answer buttons, so they will see the question only: they can still answer by typing. Update Kosmos to offer buttons." ;;
         esac
       fi
