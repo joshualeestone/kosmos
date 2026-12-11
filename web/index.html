@@ -102240,13 +102240,13 @@ function asbLayerEnsure() {
    up the whole column of cards to the header. The open panel does not dodge anything itself: it sits where the
    bubble sits (asbAnchor). Measured against the page, not the assistant. */
 const ASB_SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="switch"], [role="tab"], [data-agent], [contenteditable="true"]';
-/* kosmos#10837: the lines beside a message box that say why it cannot send, or what a send did (an agent page's
-   "cannot be handed a message" line, its working line, a composer's message line). They are words, not controls, so
-   the bubble rises above one it touches at all, where a control is dodged only when a quarter of it is covered.
-   The notice (.dmoff) is a bordered box, measured whole; the other two are bare lines as wide as their column, so
-   they are measured by what is drawn in them (their text, and the working line's face). An empty one (most message
-   slots keep a height when empty) is passed over. */
-const ASB_TEXT_SEL = '.dmoff, .dmbusy, .fmsg';
+/* kosmos#10837: on an agent's page, the lines at its message box that say why it cannot send (#d-dmoff), that it
+   is working (#d-busy), or what a send did (#d-say-msg). They are words, not controls, so the bubble rises above one
+   it touches at all, where a control is dodged only when a quarter of it is covered. Named by id: a form message
+   elsewhere on the page keeps the old behaviour (the bubble floats over it), so it never climbs a page of them.
+   The notice is a bordered box, measured whole; the other two are bare lines as wide as their column, measured by
+   their client rects (their text and the working line's face). An empty one is passed over. */
+const ASB_TEXT_SEL = '#d-dmoff, #d-busy, #d-say-msg';
 function asbTextRects(el) {
   if (!el.textContent.trim()) return [];
   const r = document.createRange();
@@ -102281,13 +102281,13 @@ function asbLift(el, follower) {
       if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
       const qb = q.getBoundingClientRect();
       if (!boxes.some((x) => hit(x, qb)) || getComputedStyle(q).visibility === 'hidden') continue;   // the cheap test first
-      const rects = !q.classList.contains('dmoff') ? asbTextRects(q) : q.textContent.trim() ? [qb] : [];
+      const rects = q.id !== 'd-dmoff' ? asbTextRects(q) : q.textContent.trim() ? [qb] : [];
       for (const t of rects) if (boxes.some((x) => hit(x, t))) lift = Math.max(lift, vh - t.top + 12);
     }
     if (!lift) return;
     /* Never above the window: a lift is capped so the whole thing stays on screen (a short window), the nudge too
        when it reaches higher than the bubble. */
-    const over = f ? Math.max(0, a.top - f.top) : 0;
+    const over = boxes.length > 1 ? Math.max(0, a.top - f.top) : 0;   // a nudge hidden by the stylesheet (narrow) has no box
     lift = Math.min(lift, Math.max(16, vh - el.offsetHeight - over - 12));
     el.style.bottom = Math.round(lift) + 'px';
     if (withF) follower.style.bottom = Math.round(lift) + 8 + 'px';
@@ -102301,7 +102301,7 @@ function asbLift(el, follower) {
 function asbAnchor(panel, bub) {
   if (!panel || panel.hidden || !bub) return;
   const was = bub.hidden;
-  bub.hidden = false; asbLift(bub); bub.hidden = was;   // no nudge: it is hidden while the panel is open   // where the bubble would sit, measured in the same frame
+  bub.hidden = false; asbLift(bub); bub.hidden = was;   // where the bubble would sit, measured in the same frame (no nudge: it is hidden while the panel is open)
   const vh = window.innerHeight;
   const bar = document.querySelector('.apphead');
   const top = Math.max(0, bar ? bar.getBoundingClientRect().bottom : 0) + 12;

@@ -355,52 +355,58 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
     }
     /* B15n (kosmos#10837): the line above the message box that says why it cannot send is words, not a control, and
-       the bubble and its "Need help?" sat over its right end. Shown here with the engine's own long reason and the
-       nudge up; neither may cover any of its words, and the words must run under the bubble's column (so clearing
-       them is the lift's doing, not the sentence being short). Controls: an EMPTY message slot does not lift the
-       bubble (an empty .fmsg keeps a height), and once the line goes the bubble comes back down. */
+       the bubble and its "Need help?" sat over it. Shown here with the engine's own long reason and the nudge up;
+       neither may cover any of it, and the bubble must sit higher than over Send alone (so the clearing is the lift's).
+       Each arm sets the line and measures in ONE evaluate, so the page's own thread repaint cannot land between.
+       Two-sided controls: the same notice EMPTY (still a bordered box with height) does not lift the bubble, nor does
+       a form message elsewhere on the page; and on a narrow window, where the stylesheet hides the nudge, the bubble
+       still clears Send and the notice. */
     {
       const saved = await page.evaluate(() => { const off = document.getElementById('d-dmoff');
         return { g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce, offText: off.textContent, offHidden: off.hidden }; });
       const before = await page.evaluate(() => document.getElementById('asb').style.bottom);
-      await page.evaluate(() => {
+      const REASON = 'Beatrix cannot be handed a message: there is no Claude running in its window right now, so anything we typed would be run as a command instead of read.';
+      const show = (text) => page.evaluate((t) => {
         const off = document.getElementById('d-dmoff');
-        off.textContent = 'Beatrix cannot be handed a message: there is no Claude running in its window right now, so anything we typed would be run as a command instead of read.';
-        off.hidden = false;
+        off.textContent = t; off.hidden = false;
         ASB.nudgeGone = false; ASB.wroteOnce = false; ASB.readOnce = true;
         asbPaint();
-      });
-      await waitFor(page, () => !document.getElementById('d-dmoff').hidden, 2000);
-      const n = await page.evaluate(() => {
-        const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
-        const off = document.getElementById('d-dmoff');
-        const rg = document.createRange(); rg.selectNodeContents(off);
-        const words = Array.from(rg.getClientRects()).filter((x) => x.width >= 1).map((r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom }));
-        const bub = box('asb'), nudge = box('asb-nudge');
+        const box = (e) => { if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 1 ? { l: r.left, r: r.right, t: r.top, b: r.bottom } : null; };
         const hits = (a, b) => !!a && !!b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-        const ob = off.getBoundingClientRect();
-        return { words: words.length, bub, nudge, lifted: document.getElementById('asb').style.bottom,
-          boxOver: !!bub && bub.l < ob.right && bub.r > ob.left && bub.t < ob.bottom && bub.b > ob.top, bubOver: words.some((w) => hits(bub, w)), nudgeOver: words.some((w) => hits(nudge, w)),
-          underColumn: !!bub && words.some((w) => w.r > bub.l) };
-      });
-      chk(n.words > 0 && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show', JSON.stringify(n));
-      chk(n.underColumn, 'B15n precondition: the line\'s words run under the bubble\'s column', JSON.stringify(n));
-      chk(!n.bubOver && !n.nudgeOver && !n.boxOver, 'B15n neither the bubble nor "Need help?" covers the notice above the message box', JSON.stringify(n));
-      /* The clearance is the lift's: the bubble now sits higher than it did over Send alone. */
-      chk(parseFloat(n.lifted) > (parseFloat(before) || 16), 'B15n the bubble rose above the notice line (it was not already clear)', JSON.stringify({ before, lifted: n.lifted }));
-      const down = await page.evaluate(() => { const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = ''; asbPaint(); return document.getElementById('asb').style.bottom; });
-      chk(down === before, 'B15n with the line gone, the bubble goes back to where it sat over Send', JSON.stringify({ before, down }));
-      /* An empty message slot (an .fmsg keeps 1em of height when empty) under the bubble does not move it. */
-      const empty = await page.evaluate(() => {
-        const p = document.createElement('p'); p.className = 'fmsg'; p.dataset.check = 'b15n';
-        p.style.cssText = 'position:fixed;right:0;bottom:' + (parseFloat(document.getElementById('asb').style.bottom) || 16) + 'px;width:300px;margin:0';
-        document.body.appendChild(p); const h = p.getBoundingClientRect().height; asbPaint();
+        const line = box(off), bub = box(document.getElementById('asb')), nudge = box(document.getElementById('asb-nudge')), send = box(document.getElementById('d-send'));
+        return { line, bub, nudge, send, lifted: document.getElementById('asb').style.bottom, bubOver: hits(bub, line), nudgeOver: hits(nudge, line),
+          sendOver: hits(bub, send), underColumn: !!line && !!bub && line.r > bub.l, vw: innerWidth };
+      }, text);
+      const n = await show(REASON);
+      chk(!!n.line && !!n.bub && !!n.nudge, 'B15n precondition: the notice line, the bubble and the nudge all show, each with a box', JSON.stringify(n));
+      chk(n.underColumn, 'B15n precondition: the notice runs under the bubble\'s column', JSON.stringify(n));
+      chk(!n.bubOver && !n.nudgeOver, 'B15n neither the bubble nor "Need help?" covers the notice above the message box', JSON.stringify(n));
+      chk(parseFloat(n.lifted) > (parseFloat(before) || 16), 'B15n the bubble rose above the notice (it was not already clear)', JSON.stringify({ before, lifted: n.lifted }));
+      const e = await show('');
+      chk(!!e.line && e.lifted === before, 'B15n CONTROL: the same notice with no words (a bordered box with height) does not lift the bubble', JSON.stringify({ before, ...e }));
+      /* A form message elsewhere (not one of the agent page's message-box lines), right under the bubble, keeps the old
+         behaviour: the bubble floats over it rather than climbing. */
+      const other = await page.evaluate(() => {
+        const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = '';
+        const a = document.getElementById('asb').getBoundingClientRect();
+        const p = document.createElement('p'); p.className = 'fmsg'; p.dataset.check = 'b15n'; p.textContent = 'Saved. This line is somewhere else on the page.';
+        p.style.cssText = 'position:fixed;right:0;width:320px;margin:0;top:' + Math.round(a.top + 10) + 'px';
+        document.body.appendChild(p); asbPaint();
         const after = document.getElementById('asb').style.bottom; p.remove(); asbPaint();
-        return { h, after };
+        return { after };
       });
-      chk(empty.h > 0 && empty.after === before, 'B15n an empty message line under the bubble does not lift it', JSON.stringify({ before, ...empty }));
+      chk(other.after === before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify({ before, ...other }));
+      /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false. */
+      await page.setViewportSize({ width: 500, height: 860 });
+      await page.waitForTimeout(300);
+      const w = await show(REASON);
+      chk(w.vw === 500 && !w.nudge && !!w.line && !!w.bub && !!w.send && !w.bubOver && !w.sendOver,
+        'B15n on a narrow window (nudge hidden by the stylesheet) the bubble still clears the notice and Send', JSON.stringify(w));
+      await page.setViewportSize({ width: 1280, height: 860 });
       await page.evaluate((v) => { const off = document.getElementById('d-dmoff'); off.textContent = v.offText; off.hidden = v.offHidden;
         ASB.nudgeGone = v.g; ASB.wroteOnce = v.w; ASB.readOnce = v.r; asbPaint(); }, saved);
+      await page.waitForTimeout(300);
+      chk((await page.evaluate(() => document.getElementById('asb').style.bottom)) === before, 'B15n with the notice gone and the window back, the bubble returns to where it sat over Send');
     }
     await page.click('#asb');
     await page.waitForTimeout(300);
