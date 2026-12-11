@@ -727,7 +727,7 @@ check(listTraceAt != nil && shownTraceAt != nil && shownTraceAt!.upperBound < li
 check(!chatSource.contains("guard !uikitList else { openCount.reset(); return }") && chatSource.contains("let client = self.client, sentAt = epoch, uikit = uikitList")
       && chatSource.contains("Board.chatOpenRequest(mac: $0, body: body, uikit: uikit)"),
       "kosmos#8221 slice 6: a UIKit-list showing is sent, to the UIKit path, and a lazy one to the lazy path")
-check(!chatSource.contains("env[\"KOSMOS_SAMPLE_AGENTS\"] == \"1\" { return false }") && chatSource.contains("environment[\"KOSMOS_SAMPLE_UIKITLIST\"] == \"0\" { return false }"), "kosmos#9864: a Debug sample run opens the new list unless it asks for the old one")
+check(!chosenBody.contains("KOSMOS_SAMPLE_AGENTS") && chatSource.contains("environment[\"KOSMOS_SAMPLE_UIKITLIST\"] == \"0\" { return false }"), "kosmos#9864: a Debug sample run opens the new list unless it asks for the old one")
 // kosmos#7420: Self.heightLine is admitted by name, so its body is pinned: Int(...) point values, a count and fixed words.
 check(chatSource.contains("\"content \\(Int(size)), y \\(Int(sv.contentOffset.y)), drawn \\(at.count), from \\(Int(first)) to \\(Int(last)), past last \\(Int(size - last))\""), "kosmos#7420: the height line in the record is points and a count and nothing else")
 // kosmos#7645: Self.numbers(sv) is admitted by name, so its body is pinned here: three Int(...) point values and fixed words. Change

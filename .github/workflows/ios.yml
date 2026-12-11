@@ -765,9 +765,9 @@ jobs:
           path: ${{ runner.temp }}/ui-result*
           retention-days: 7
 
-  # kosmos#8221: the same sample-board run on the UIKit chat list (ui-sample.sh --uikit), which a release build does not draw
-  # yet, so a change that breaks it goes red here before the slice that lets a phone choose it. Its own job, beside the
-  # lazy list's, so neither waits on the other. ui-flaky-count.sh reads a job by its exact name: pass this one's to count it.
+  # kosmos#8221: the sample-board run of the classes written for the UIKit chat list (ui-sample.sh --uikit). Every phone
+  # draws that list since kosmos#9857, and since kosmos#9864 the plain job draws it too. Its own job, beside the plain
+  # one, so neither waits on the other. ui-flaky-count.sh reads a job by its exact name: pass this one's to count it.
   # kosmos#8221 slice 14: 60 minutes, from 50. Passing runs took 31 to 36 minutes on main and up to 41 on a PR; a main run
   # on 2026-11-10 07:22 UTC reached its summary at about 50 because a flaky check was retried (-retry-tests-on-failure),
   # and was cancelled in its cleanup. Slice 14 adds two checks on the 260-message chat; two attempts of its first run were
