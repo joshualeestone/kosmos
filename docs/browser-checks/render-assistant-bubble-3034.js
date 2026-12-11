@@ -364,7 +364,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         return { g: ASB.nudgeGone, w: ASB.wroteOnce, r: ASB.readOnce, offText: off.textContent, offHidden: off.hidden, busyHtml: busy.innerHTML, busyHidden: busy.hidden }; });
       const REASON = 'Beatrix cannot be handed a message: there is no Claude running in its window right now, so anything we typed would be run as a command instead of read.';
       /* `id`: the line to show; `text`: its words. Returns where things were before (pre) and after the paint. */
-      const arm = (id, text) => page.evaluate(([id, t]) => {
+      const arm = (id, text, toTop) => page.evaluate(([id, t, toTop]) => {
         const off = document.getElementById('d-dmoff'), busy = document.getElementById('d-busy');
         off.hidden = true; off.textContent = ''; busy.hidden = true; busy.textContent = '';
         ASB.nudgeGone = false; ASB.wroteOnce = false; ASB.readOnce = true;
@@ -377,16 +377,22 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         const before = asb.style.bottom, bub0 = box(asb), nudge0 = box(nudgeEl);
         const el = document.getElementById(id);
         el.textContent = t; el.hidden = false;
+        // toTop (the short-window arm): the person has scrolled the notice up to the window's top. Every scroller's
+        // place is kept and put back after the measure, so the later arms see the page as it was.
+        const kept = [];
+        if (toTop) { for (let e = el.parentElement; e; e = e.parentElement) kept.push([e, e.scrollTop]); el.scrollIntoView({ block: 'start' }); }
         const line0 = box(el), words0 = words(el);
         const pre = { boxHit: hits(bub0, line0) || hits(nudge0, line0), wordsHit: words0.some((w) => hits(bub0, w) || hits(nudge0, w)),
           inView: !!line0 && line0.t >= 0 && line0.b <= innerHeight };
         asbPaint();
         const bub = box(asb), nudge = box(nudgeEl), line = box(el), ws = words(el), send = box(document.getElementById('d-send'));
         const f = nudge && nudge.t < bub.t ? bub.t - nudge.t : 0;
-        return { before, lifted: asb.style.bottom, pre, bub, nudge, line, vh: innerHeight, vw: innerWidth,
+        const scrolled = kept.some(([e, y]) => e.scrollTop !== y);
+        for (const [e, y] of kept) e.scrollTop = y;
+        return { before, scrolled, lifted: asb.style.bottom, pre, bub, nudge, line, vh: innerHeight, vw: innerWidth,
           cap: Math.round(Math.max(16, innerHeight - asb.offsetHeight - f - 12)),
           over: (id === 'd-dmoff' ? [line] : ws).some((w) => hits(bub, w) || hits(nudge, w)), sendOver: hits(bub, send), send: !!send };
-      }, [id, text]);
+      }, [id, text, !!toTop]);
       const up = (x) => parseFloat(x.lifted) > (parseFloat(x.before) || 16);
       // The notice, with the engine's long reason: in the way before, clear after, by a lift.
       const n = await arm('d-dmoff', REASON);
@@ -417,14 +423,14 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       });
       chk(other.preHit && other.after === other.before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify(other));
       /* A short window: the notice asks for more lift than the window allows, so the cap decides, and the bubble and
-         "Need help?" stay wholly on screen. The notice's top sits about 110px above the bottom on any window, and a
-         longer notice grows DOWN past the window's bottom, not up (measured: five reasons at 300px still asked 120px
-         against a 236px cap). So the window is made short instead: the cap is the window less the bubble and 12px
-         (about vh - 64), which at 160px is below the ~120px the notice asks for. */
-      await page.setViewportSize({ width: 1280, height: 160 });
+         "Need help?" stay wholly on screen. Measured (two closing runs): on this page the notice is laid out at a fixed
+         place from the top (y 192 at 300px and at 160px alike), below a short window, so neither a longer notice nor a
+         shorter window brings it up. A person scrolls it up: the arm scrolls the notice to the window's top, eight
+         reasons tall so it reaches down over the bubble, and asks about 300px against a cap of about 236. */
+      await page.setViewportSize({ width: 1280, height: 300 });
       await page.waitForTimeout(300);
-      const sh = await arm('d-dmoff', REASON);
-      chk(sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 160px-high window the notice asks for more lift than the cap', JSON.stringify(sh));
+      const sh = await arm('d-dmoff', Array(8).fill(REASON).join(' '), true);
+      chk(sh.scrolled && sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window, the notice scrolled to the top asks for more lift than the cap', JSON.stringify(sh));
       chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= sh.vh && sh.nudge.b <= sh.vh,
         'B15n on a short window the cap keeps the bubble and "Need help?" wholly on screen (the nudge by its geometry; its own cap term is a guard)', JSON.stringify(sh));
       /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false; counting its empty box
