@@ -91,3 +91,18 @@ fail). Focused set with the CLI tests: 1405 tests, 1403 pass, 2 skipped, 0 fail.
 
 Tests: 14 in the new file. Mutants: no drop (1 fail), no since check (2), unreadable as person (4), person never begins
 the record (3); all killed. Focused set with the CLI tests: 1408 tests, 1406 pass, 2 skipped, 0 fail.
+
+## Review round 4 (Sonnet): converged (no blocker, no major)
+
+- [MINOR] an unreadable removal list after the call dropped a real take-back's entry. FIXED: drop only on a readable
+  list that lacks the item.
+- [MINOR] a stale entry (removal list restored from a backup) could make the person's later removal the agent's.
+  FIXED: the entry is rewritten by every call that finds the item not removed, so that call's own result decides it
+  (test: a restored list, a failed call, then the person's removal reads as the person's).
+- [MINOR] the neutral words also cover a removal whose record was lost entirely. KEPT: it is the honest reading.
+- [NIT] status reads the record and two removal lists once per reader, even with nothing removed. KEPT: once per
+  reader (communityready memoises it), small files.
+- [NIT] aside copies are never cleaned up. KEPT: they are for whoever supports the board, and arise only from damage.
+- [NIT] `_editwin` leaked as a shell global. FIXED: local.
+
+Tests: 15 in the new file. Focused set with the CLI tests: 1409 tests, 1407 pass, 2 skipped, 0 fail.
