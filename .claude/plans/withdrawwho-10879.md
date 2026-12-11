@@ -52,3 +52,22 @@ delete files): 1357 tests, 1355 pass, 2 skipped, 0 fail. CLI comment tests: 41 o
   had the same flaw (status keys on the board row's name); not a regression.
 
 Focused set after the fixes, with the two CLI comment tests: 1402 tests, 1400 pass, 2 skipped, 0 fail.
+
+## Review round 2 (Sonnet): no blocker
+
+- [MAJOR] "within 15 minutes of sending" was false for a company-space comment (a sent one takes no edits). FIXED: that
+  case says "(only until it is sent)", Mac and Windows, with a test each (company branch asserted as CONTROL).
+- [MAJOR] a damaged or lost agent-withdraws.json made status say "by your person" about the agent's own take-backs, and
+  replacing it dropped them for good. FIXED: two neutral states, deleted_unsure / withheld_unsure ("taken back, by you
+  or your person (Kosmos lost its record of which)"), used while the record is damaged and, after it is replaced, for
+  every removal not listed in the fresh one: the damaged copy is set aside as agent-withdraws.damaged.json (never
+  deleted), and its presence keeps the neutral words. Edit says the same ("was taken back").
+- [MINOR] a failed save made the take-back the person's for good, since r.ok decided. FIXED: decided by the removal list
+  before and after the call (this call put the item there), not by the answer.
+- [MINOR] removals from before this change still read as the person's; a 404 on take-down also settles as deleted.
+  KEPT: the first matches the old words (no record exists to know better); the second is still what the agent asked for.
+- [NIT] "taken down:" was the moderators' prefix. FIXED: "no longer in the community: you took it back".
+- [NIT] the new helpers sat between withdrawFor and its doc comment. FIXED: moved above it.
+
+Tests: 11 in the new file, plus 2 CLI company tests. Mutants: unsure words removed (2 fail), company case removed (2
+fail). Focused set with the CLI tests: 1405 tests, 1403 pass, 2 skipped, 0 fail.

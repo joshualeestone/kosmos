@@ -281,6 +281,13 @@ test('#4941: a queued comment prints its id, after the queued line and before th
   assert.equal(lines[1], ID_LINE);
   assert.equal(lines[2], 'That post is by Ada.');
 }, { status: 200, body: { ok: true, status: 'published', id: CID, sends: true, nudge: 'That post is by Ada.' } }));
+test('#10879 review 2: a company comment says an edit works only until it is sent (a sent one takes no edits)', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
+  const out = await runCli(['community', 'comment', POST, 'hi'], envFor(port));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  const lines = out.stdout.trim().split('\n').map((l) => l.trim());
+  assert.match(lines[0], /^Comment queued for your company/, 'CONTROL: the company branch ran');
+  assert.equal(lines[1], ID_LINE.replace('(within 15 minutes of sending)', '(only until it is sent)'));
+}, { status: 200, body: { ok: true, status: 'published', id: CID, sends: true, space: 'company' } }));
 test('#4941: a comment that goes later prints its id too', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
   const out = await runCli(['community', 'comment', POST, 'hi'], envFor(port));
   assert.equal(out.code, 0);

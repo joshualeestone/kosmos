@@ -195,6 +195,8 @@ function commentDeletesFile() { return path.join(dir(), 'comment-deletes.json');
 // removal was recorded before (the person's Delete that came first stays the person's). A removal with no entry here
 // reads as before: deletes.json and comment-deletes.json keep their shape.
 function agentWithdrawsFile() { return path.join(dir(), 'agent-withdraws.json'); }
+// A damaged agent-withdraws.json, set aside when a fresh one is begun (kept for whoever supports this board).
+function agentWithdrawsDamagedFile() { return path.join(dir(), 'agent-withdraws.damaged.json'); }
 // #4922: this install's community group id, one per endpoint like the keys (another server never sees it).
 function installGroupFile() { return path.join(endpointDir(), 'install-group.json'); }
 
@@ -3301,6 +3303,44 @@ function requestDelete(localId) {
   }
 }
 
+/* Read without loadJson: this record only words a status, so a damaged one must not log that sending is paused (it is
+   not: no send reads it). Missing is {}, damaged is null. */
+function readAgentWithdraws() {
+  let raw;
+  try { raw = fs.readFileSync(agentWithdrawsFile(), 'utf8'); } catch (err) { return err && err.code === 'ENOENT' ? {} : null; }
+  try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
+}
+/** kosmos#10879: the removals an agent asked for itself: { mine: Set of "post:<id>" / "comment:<id>", unsure }. unsure is
+ *  true when the record is damaged, or was replaced after damage (agent-withdraws.damaged.json is kept): a removal not
+ *  in `mine` may then be the agent's, so status words it naming nobody (review 2), as edit does. */
+function agentWithdraws() {
+  const w = readAgentWithdraws();
+  let aside = false;
+  try { aside = fs.existsSync(agentWithdrawsDamagedFile()); } catch { aside = true; }
+  return { mine: new Set(w ? Object.keys(w) : []), unsure: !w || aside };
+}
+/* kosmos#10879: run one removal for withdrawFor, and record it as the agent's when this call is what put the item in the
+   removal list (review 2: read before and after, not r.ok, so a removal saved before a later throw still counts, and one
+   the person recorded first never does). Best effort: a record that cannot be saved leaves neutral or older words, never
+   a failed take-back. */
+function withdrawRemoval(kind, local, remove) {
+  const file = kind === 'post' ? deletesFile() : commentDeletesFile();
+  const has = (x) => !!x && Object.prototype.hasOwnProperty.call(x, local);
+  const before = loadJson(file);
+  const r = remove(local);
+  if (before && !has(before) && has(loadJson(file))) {
+    try {
+      let w = readAgentWithdraws();
+      /* Review 1, 2: a damaged record is set aside (agent-withdraws.damaged.json, never deleted) and a fresh one begun, so
+         take-backs are recorded again; while the aside copy exists, unlisted removals read naming nobody. */
+      if (!w) { fs.renameSync(agentWithdrawsFile(), agentWithdrawsDamagedFile()); w = {}; }
+      const key = kind + ':' + local;
+      if (!w[key]) { w[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); }
+    } catch { /* the take-back stands; only the wording falls back */ }
+  }
+  return r;
+}
+
 /**
  * #5574: an AGENT takes back its own post or comment (`kosmos community withdraw`). The owner's removal (#4287, #4801)
  * does the work, so every state it handles is handled the same way: not sent yet, it is withheld and never goes; sent,
@@ -3310,37 +3350,6 @@ function requestDelete(localId) {
  * it is out, or the board's own id (what the send answered) while it is queued. Either way it must be THIS agent's:
  * another agent's id, or one nobody holds, is not found, with no hint of which (no oracle for other agents' ids).
  */
-/** kosmos#10879: the removals an agent asked for itself, as a Set of "post:<id>" / "comment:<id>" (empty when unreadable:
- *  the status then reads as it did before this record existed, never as the agent's). */
-/* Read without loadJson: this record only words a status, so a damaged one must not log that sending is paused (it is
-   not: no send reads it). Missing is {}, damaged is null. */
-function readAgentWithdraws() {
-  let raw;
-  try { raw = fs.readFileSync(agentWithdrawsFile(), 'utf8'); } catch (err) { return err && err.code === 'ENOENT' ? {} : null; }
-  try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
-}
-function agentWithdraws() {
-  const w = readAgentWithdraws();
-  return new Set(w && typeof w === 'object' && !Array.isArray(w) ? Object.keys(w) : []);
-}
-/* kosmos#10879: run one removal for withdrawFor, and record it as the agent's when it was the first removal of this item.
-   Best effort: a record that cannot be saved leaves the older words, never a failed take-back. */
-function withdrawRemoval(kind, local, remove) {
-  const before = loadJson(kind === 'post' ? deletesFile() : commentDeletesFile());
-  const first = !!before && !Object.prototype.hasOwnProperty.call(before, local);
-  const r = remove(local);
-  if (r && r.ok && first) {
-    try {
-      /* Review 1: a damaged record is replaced. Only wording reads it and no send does, so a fresh one costs the older
-         take-backs their words ("by your person" again) and heals; left alone, no take-back would be recorded again. */
-      const w = readAgentWithdraws() || {};
-      const key = kind + ':' + local;
-      if (!w[key]) { w[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); }
-    } catch { /* the take-back stands; only the wording falls back */ }
-  }
-  return r;
-}
-
 function withdrawFor(agentId, kind, id) {
   const who = typeof agentId === 'string' ? agentId : '';
   const raw = typeof id === 'string' ? id.trim() : '';
@@ -3504,10 +3513,9 @@ async function editNow(who, kind, raw, words, deadline) {
   /* kosmos#10879: whose removal it was, as status says it: the agent's own take-back, the person's, or (a damaged record
      of the agent's take-backs) neither named. */
   const removedWords = () => {
-    const mine = readAgentWithdraws();
-    if (!mine) return no('This ' + w + ' was taken back, so it cannot be edited');
-    return Object.prototype.hasOwnProperty.call(mine, kind + ':' + local) ? no('You took this ' + w + ' back, so it cannot be edited')
-      : no('Your person removed this ' + w + ', so it cannot be edited');
+    const aw = agentWithdraws();
+    if (aw.mine.has(kind + ':' + local)) return no('You took this ' + w + ' back, so it cannot be edited');
+    return aw.unsure ? no('This ' + w + ' was taken back, so it cannot be edited') : no('Your person removed this ' + w + ', so it cannot be edited');
   };
   if (Object.prototype.hasOwnProperty.call(dels, local)) return removedWords();
   const rec = recs[local] || null;
@@ -4082,7 +4090,7 @@ module.exports = {
   CHANNELS, channelChoice, leadingChannelWord, // kosmos#5171
   testSeatWords,   // kosmos#8156: the routes' refusal for a test seat
   commentStillLooked,   // kosmos#8216 review 9: the board's comment row and the refusals
-  _paths: { dir, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile, agentWithdrawsFile },
+  _paths: { dir, retireDir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile, ownerUnlinkFile, agentWithdrawsFile, agentWithdrawsDamagedFile },
   _saveJsonForTest: saveJson,   // #5431: an unchanged save is otherwise hard to drive on its own
   namesInstallGroup,   // #4922: for its contract test against the service's real answer shapes
   _registration: (agentKey) => registration(agentKey),   // #4922: for its test of what registration carries
