@@ -1,8 +1,9 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-/* kosmos#10792, #10793: while Gemini's or Antigravity's own question is open, nothing is typed into it but the person's
- * own number. Gemini's screens are real captures of gemini-cli 0.61.0 (2026-12-11, test-support/gemini-screens), and what
- * a message did to the question was measured there. Antigravity's question is read in its hook's contract and not seen, so
+/* kosmos#10791, #10792, #10793: while Gemini's, Grok's or Antigravity's own question is open, nothing is typed into it but the
+ * person's own answer. Gemini's screens are real captures of gemini-cli 0.61.0 (2026-12-11, test-support/gemini-screens), and what
+ * a message did to the question was measured there. Grok's are captures
+ * of the real 1.0.41 (the one Kosmos installs) and 1.0.106, sealed, the same day (test-support/grok-screens). Antigravity's question is read in its hook's contract and not seen, so
  * its screens here are made up.
  *
  *   node --test engine/chat.providerask-10792.test.js
@@ -249,4 +250,148 @@ test('#10793 Antigravity: its own report holds messages, and lets go with the re
       assert.ok(calls.some((a) => a[0] === 'send-keys' && a.includes('Enter')), 'not seen, so its Enter stays');
     });
   }
+});
+
+const GROKS = ['1.0.41', '1.0.106'];   // the one Kosmos installs, and the newest when this was written
+const grok = (f, v = '1.0.106') => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'grok-screens', f + '-' + v + '.txt'), 'utf8');
+const G = { state: 'needs_you', runner: 'grok', command: 'grok-native' };
+const GROK_ONE = grok('question');
+
+test('#10791 the reader: each form of Grok\'s question card, on both versions, and nothing once it is answered', () => {
+  for (const v of GROKS) {
+    const one = { evidence: 'Which colour should the header be?', from: 27, answers: 2, words: true, writing: false, filled: false };
+    assert.deepEqual(status.grokAskReading(grok('question', v)), one, v);
+    assert.deepEqual(status.grokAskReading(grok('question-44cols', v)), one, v);
+    for (const [f, writing] of [['question-multiselect', false], ['question-two', false], ['question-unfocused', false], ['question-answer-typed', true]]) {
+      const got = status.grokAskReading(grok(f, v));
+      assert.deepEqual({ answers: got.answers, words: got.words, writing: got.writing }, { answers: 0, words: false, writing }, f + ' ' + v);
+    }
+    const after = grok('after-answer', v);
+    for (const s of [after, '', null, GROK_ONE + '\n' + after]) assert.equal(status.grokAskReading(s), null);
+  }
+  for (const [f, answers, words, writing, filled] of [['question-field-open', 0, true, true, false], ['question-field-open-44cols', 0, true, true, false],
+    ['question-answer-typed-44cols', 0, false, true, true], ['question-long-answer-typed', 0, false, true, true], ['question-draft-kept', 2, false, false, true]]) {
+    const got = status.grokAskReading(grok(f, '1.0.41'));
+    assert.deepEqual([got.answers, got.words, got.writing, got.filled, got.evidence], [answers, words, writing, filled, 'Which colour should the header be?'], f);
+  }
+  for (const last of ['  some other row', '  ❯ a prompt', '  a word: another']) {
+    const other = GROK_ONE.trimEnd().split('\n').slice(0, -1).concat(last, '').join('\n');
+    assert.ok(/┃\s*\n\s*\n[^\n┃]+\n$/.test(other), 'PRECONDITION: the card, and under it this row alone');
+    assert.equal(status.grokAskReading(other), null, 'only with its row of keys last');
+  }
+  const bar = grok('question-field-open', '1.0.41').replace(/(z \(●\) ❯)$/m, '$1' + ' '.repeat(60) + '█');
+  assert.notEqual(bar, grok('question-field-open', '1.0.41'));
+  assert.equal(status.grokAskReading(bar).filled, false, 'the scroll bar is not an answer');
+  assert.equal(chat.optionsIn(chat.questionIn(GROK_ONE, 'grok').text), null, 'no buttons');
+  assert.match(chat.questionIn(GROK_ONE, 'grok').text, /2 \(○\) Blue/);
+});
+
+for (const [f, version] of ['question', 'question-44cols', 'question-multiselect', 'question-two', 'question-unfocused'].flatMap((name) => GROKS.map((v) => [name, v]))) {
+  test(`#10791 Grok ${version}, ${f}: nothing is typed into it but the person's own answer`, async () => {
+    await on(grok(f, version), async (board, calls) => {
+      const agents = board.agents;
+      for (const words of ['The tests are green, have a look', '2 files are ready for you', '2']) {
+        const v = await chat.deliverAsync('casey', words, agents, '[message from your operator · m12 · project Bakery]', undefined, {});
+        assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
+        assert.equal(v.menuOpen, true);
+        assert.equal((await chat.deliverAutomaticAsync('casey', words, agents)).heldBy, 'menu');
+      }
+      assert.deepEqual(calls.typed(), []);
+      if (f === 'question' || f === 'question-44cols') return;   // the two that take words: the next test
+      for (const words of ['Green, like the logo', '2']) {
+        assert.equal((await chat.deliverAsync('casey', words, agents, FROM, undefined, { mayAnswer: true })).state, chat.DELIVERY.COULD_NOT, words);
+      }
+      assert.deepEqual(calls.typed(), []);
+    }, G);
+  });
+}
+
+/* The screen changes as the real one does: at the key that opens the free answer, and at the paste. 1.0.41 drops a paste
+   while that field is shut, and an Enter then takes the first answer (both seen on the real program), so the field is opened
+   first and the Enter needs our words in it. An Enter in the empty field answers with nothing (seen too). Review 1: with one unchanging screen this test could not see that the look
+   before the Enter (kosmos#10797) held the person's own answer back. */
+test('#10791 the person\'s words go into the free answer of the question they were sent to, or nowhere', async () => {
+  for (const v of GROKS) {
+    const ONE = grok('question', v), OPEN = grok('question-field-open', '1.0.41'), TYPED = grok('question-answer-typed', v), DONE = grok('after-answer', v);
+    const other = (x) => x.replace(/(┃ {2})Which colour should the header be\?/, '$1Which font should the header use?');
+    assert.notEqual(status.grokAskReading(other(TYPED)).evidence, status.grokAskReading(TYPED).evidence, 'PRECONDITION');
+    const { PLACED, UNCONFIRMED, COULD_NOT } = chat.DELIVERY;
+    for (const [why, before, atKey, atPaste, mayAnswer, keys, state] of [
+      ['into the open question', ONE, OPEN, TYPED, true, ['z', 'paste', 'Enter'], PLACED],
+      ['the field stands open and empty', OPEN, null, TYPED, true, ['paste', 'Enter'], PLACED],
+      ['it closed after the paste', ONE, OPEN, DONE, true, ['z', 'paste'], UNCONFIRMED],
+      ['the paste was dropped', ONE, OPEN, OPEN, true, ['z', 'paste'], UNCONFIRMED],
+      ['somebody typed there meanwhile', ONE, TYPED, TYPED, true, ['z'], COULD_NOT],
+      ['a draft was left there', grok('question-draft-kept', '1.0.41'), null, null, true, [], COULD_NOT],
+      ['the field does not open', ONE, ONE, ONE, true, ['z'], COULD_NOT],
+      ['another question opens at the key', ONE, other(OPEN), other(OPEN), true, ['z'], COULD_NOT],
+      ['the field shut again before the paste', ONE, OPEN, ONE, true, ['z', 'paste'], UNCONFIRMED],
+      ['another question took its place', ONE, OPEN, other(TYPED), true, ['z', 'paste'], UNCONFIRMED],
+      ['none was open, and one opened', DONE, DONE, ONE, true, ['paste'], UNCONFIRMED],
+      ['the same, from somebody else', DONE, DONE, ONE, false, ['paste'], UNCONFIRMED],
+    ]) {
+      chat.resetForTests();
+      let screen = before;
+      const board = fleet.install([fleet.agent('casey', { ...G, state: before === DONE ? 'unknown' : 'needs_you', screen: before })]);
+      const did = [];
+      chat.setRunner((args) => {
+        const ok = (out) => ({ ran: true, spawnFailed: false, status: 0, out, err: '' });
+        if (args[0] === 'display-message') return ok('node\t\t0\n');
+        if (args[0] === 'capture-pane') return ok(screen);
+        if (args[0] === 'paste-buffer') { did.push('paste'); screen = atPaste; }
+        if (args[0] === 'send-keys') { did.push(args[args.length - 1]); if (args[args.length - 1] === 'z') screen = atKey; }
+        return ok('');
+      });
+      chat.setDryRun(false);
+      chat.setPauser(() => {});
+      try {
+        const got = await chat.deliverAsync('casey', 'Green, like the logo', board.agents, FROM, undefined, mayAnswer ? { mayAnswer: true } : {});
+        assert.deepEqual(did, keys, v + ', ' + why + ': ' + JSON.stringify(got));
+        assert.equal(got.state, state, v + ', ' + why);
+        if (state === COULD_NOT && keys.length) assert.match(got.because, /^its question did not open its field for an answer in words, so yours were not typed; /);
+        if (state === UNCONFIRMED && before !== DONE) assert.match(got.because, why === 'the paste was dropped' ? /^your answer is not to be seen in the field it was typed into/ : /^its question closed or changed while your answer was being typed/);
+      } finally { board.restore(); }
+    }
+  }
+});
+
+test('#10791 a question that closes before the key gets no key, and the person hears that nothing was sent', async () => {
+  const board = fleet.install([fleet.agent('casey', { ...G, screen: GROK_ONE })]);
+  const calls = arm(GROK_ONE);
+  let looks = 0;
+  chat.setRunner((args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: 'node\t\t0\n', err: '' };
+    if (args[0] === 'capture-pane') { looks += 1; return { ran: true, spawnFailed: false, status: 0, out: looks === 1 ? GROK_ONE : grok('after-answer'), err: '' }; }
+    return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+  });
+  try {
+    const v = await chat.deliverAsync('casey', 'Purple', board.agents, FROM, undefined, { mayAnswer: true });
+    assert.equal(v.state, chat.DELIVERY.COULD_NOT);
+    assert.equal(v.because, 'its question closed or changed before your answer went, so nothing was sent; look at this page again');
+    assert.deepEqual(calls.typed(), []);
+  } finally { chat.resetForTests(); board.restore(); }
+});
+
+test('#10791 the person\'s number goes as that number, and words without their heading do not go', async () => {
+  await on(GROK_ONE, async (board, calls) => {
+    const v = await chat.deliverAsync('casey', 'a better idea', board.agents, undefined, undefined, { mayAnswer: true });
+    assert.match(v.because, /in This agent’s Terminal under AI Settings on its page in Kosmos, or write your answer as a new message in its own conversation$/);
+    assert.deepEqual(calls.typed(), []);
+    await chat.deliverAsync('casey', '2', board.agents, FROM, undefined, { mayAnswer: true });
+    assert.equal(calls.text(), '2');
+    assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0, 'no Enter: with a second question waiting it landed there (measured)');
+  }, G);
+});
+
+test('#10791 on the board: Grok files no report of it, so its screen says it, over the turn\'s own "working"', async () => {
+  await reported('grok', 'grok-native', GROK_ONE, 'needs_you', [{ state: 'working', because: 'a turn started', auto: true }], (name, agents, card) => {
+    assert.equal(card.state, 'needs_you', card.because);
+    assert.equal(card.because, 'Grok is asking you: Which colour should the header be?');
+    assert.equal(chat.menuHeld(name, agents), true);
+  });
+  await reported('grok', 'grok-native', grok('after-answer'), 'unknown', [{ state: 'working', because: 'a turn started', auto: true }], (name, agents, card) => {
+    assert.equal(card.state, 'working', card.because);
+    assert.equal(chat.menuHeld(name, agents), false);
+  });
 });

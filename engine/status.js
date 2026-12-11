@@ -2850,6 +2850,41 @@ function geminiAskReading(paneText, reportedOpen) {
     answers: !whole || several || cut || writing ? 0 : Math.max(0, last - 1),
   };
 }
+/* kosmos#10791: the question card of Grok's ask_user_question, which it may draw with every tool approved. Captured on the
+   real Grok 1.0.41, which Kosmos installs, and 1.0.106, 2026-12-11 (test-support/grok-screens). It stands where the prompt would be, every row behind a heavy
+   bar, with one row of keys under it, so it is only read as the LAST thing on the screen. Grok files no report of it.
+   Returns { evidence, from, answers, words, writing, filled }, or null. `answers`: the highest number that is one whole answer, 0 when none
+   is (several choices, several questions, or the keys on the conversation instead, as after Escape). `words`: the
+   free answer is empty, and open or to be opened with its key, z. `writing`: it is open. `filled`: it holds text. */
+const GROK_ASK_ROW = /^\s*┃\s+([1-9a-fz])\s+(?:([(])[ ○●]\)|\[[ xX✓]\])\s/;
+function grokAskReading(paneText) {
+  const lines = String(paneText || '').split('\n');
+  const full = lines.map((r, i) => ({ r, i })).filter((p) => p.r.trim());
+  const keys = full.pop();
+  if (!keys || /^\s*[┃│╰]/.test(keys.r) || !/\b(?:Tab(?:\/Space)?|Enter|Esc):/.test(keys.r)) return null;
+  let n = full.length;
+  while (n > 0 && /^\s*┃/.test(full[n - 1].r)) n -= 1;
+  const card = full.slice(n);
+  const rows = card.map((p) => GROK_ASK_ROW.exec(p.r));
+  const first = rows.findIndex((m) => m);
+  const nav = card.find((p) => /↑\/↓ navigate/.test(p.r));
+  if (first < 0 || !nav) return null;
+  const options = rows.filter((m) => m);
+  const single = !/\[\d+\/\d+\]/.test(nav.r) && options.every((m) => m[2] === '(') && options[options.length - 1][1] === 'z';
+  const listed = single && /\bTab:next answer\b/.test(keys.r);     // the keys go to the list of answers
+  const writing = single && /^\s*Enter:submit\b/.test(keys.r);     // they go into the free answer
+  const free = card.map((p) => /^\s*┃\s+z\s+\(●\)\s+❯(.*)$/.exec(p.r)).find((m) => m);
+  const filled = !!free && free[1].replace(/[▀-▟]\s*$/, '').trim() !== '';   // it holds text, also when left with Escape; the last sign may be the scroll bar
+  const evidence = card.slice(0, first).map((p) => p.r.replace(/^\s*┃/, '').trim()).filter((r) => r).join(' ').replace(/\s+/g, ' ').trim();
+  return {
+    evidence: evidence.slice(0, 300) || 'a question on its screen',
+    from: card[0].i,
+    answers: listed && options[0][1] === '1' ? options.filter((m) => /\d/.test(m[1])).length : 0,
+    words: (listed || writing) && !filled,
+    writing,
+    filled,
+  };
+}
 /* kosmos#10792: has the question behind Gemini's own report been closed? Its report does not say: Escape fires no hook
    (measured on 0.61.0), and an answer is followed by nothing until the turn ends. Its screen does: Gemini takes its prompt
    away while anything waits for the person, unless somebody turned that off (collapseDrawerDuringApproval), so the prompt
@@ -6365,6 +6400,13 @@ function classify(pane, paneText) {
         because: 'Gemini is waiting on a question: ' + other.evidence,
         evidence: other.evidence,
       };
+    }
+  }
+
+  if (grokPane) {
+    const ask = grokAskReading(paneText);   // kosmos#10791
+    if (ask) {
+      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'Grok is asking you: ' + ask.evidence, evidence: ask.evidence };
     }
   }
 
@@ -12206,6 +12248,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   NEEDS_YOU_MARKERS,
   CODEX_NEEDS_YOU_MARKERS, CODEX_LIMIT_MARKERS, geminiQuotaReading, geminiStopKey, capturePane,   // #4004: chat re-reads a pane before a key
   geminiAskReading, geminiAskEnded,   // kosmos#10792
+  grokAskReading,   // kosmos#10791
   geminiQuestionReading,   // #4034: chat finds Gemini's question box for the agent page
   ALL_NEEDS_YOU_MARKERS,
   /* #2456: the placeholder `because` string, so the routes can tell a real

@@ -1,0 +1,40 @@
+                                                                                
+  ~/proj/newsletter                                 1.4k / 128k │ [Dashboard]  
+                                                                                
+                                                                                
+     ❯ Please ASKM me about the header                               7:14 AM    
+                                                                                
+                                                                                
+     ◆ Ask Which colours should the header have?                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+    ◆ Waiting for answers: Which colours should the head…   0.1s ⇣1.36k [stop]  
+                                                                                
+  ┃                                                                             
+  ┃  Which colours should the header have?                                      
+  ┃                                                                             
+  ┃                                                                             
+  ┃  1 [ ] Green  Like the logo                                                 
+  ┃  2 [ ] Blue   Like the old page                                             
+  ┃  z [ ] Type your answer here                                                
+  ┃                                                                             
+  ┃  ↑/↓ navigate · y copy                                    Enter:submit      
+  ┃                                                                             
+                                                                                
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss                        
+                                                                                

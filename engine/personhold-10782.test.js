@@ -39,6 +39,7 @@ const CODEX_OPEN = {
 };
 /* kosmos#10792: and for Gemini's own question. */
 const gemini = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'gemini-screens', f + '-0.61.0.txt'), 'utf8');
+const grok = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'grok-screens', f + '-1.0.106.txt'), 'utf8');   // kosmos#10791
 const IDLE = '❯ \n';
 const PROJECT = 'henderson-lease';
 const MEMBERS = ['leo', 'april'];
@@ -82,7 +83,8 @@ test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); }
 
 for (const [kind, open, idle, spec] of [...Object.keys(OPEN).map((k) => [k, OPEN[k], IDLE, {}]),
   ...Object.keys(CODEX_OPEN).map((k) => [k, CODEX_OPEN[k], CODEX_IDLE, { runner: 'codex', command: 'codex' }]),
-  ['Gemini question', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }]]) {
+  ['Gemini question', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }],
+  ['Grok question', grok('question'), grok('after-answer'), { runner: 'grok', command: 'grok-native' }]]) {
   test('#10782: the person\'s post while a ' + kind + ' is open is kept, told once when it is closed, in the person\'s own form', async () => {
     const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
     try {
@@ -295,7 +297,8 @@ test('#10782: a room read gives the agent a post, but not its files: one with fi
 
 /* kosmos#10790: a colleague's post. No turn end follows Codex's startup question, so the minute's look must tell it. */
 for (const [whose, open, idle, spec] of [['Codex\'s hook', CODEX_OPEN['Codex hook question'], CODEX_IDLE, { runner: 'codex', command: 'codex' }],
-  ['Gemini\'s', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }]]) {
+  ['Gemini\'s', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }],
+  ['Grok\'s', grok('question'), grok('after-answer'), { runner: 'grok', command: 'grok-native' }]]) {
 test('#10790: a colleague\'s post held by ' + whose + ' question is told once by the minute\'s look, with no turn end', async () => {
   const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
   try {

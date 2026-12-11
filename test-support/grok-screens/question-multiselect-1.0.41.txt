@@ -1,0 +1,40 @@
+
+  /p/t/grok-cap/proj                                 2.4K / 128K │ [Dashboard]
+
+
+     ❯ Please ASKM me about the header                               8:52 AM
+
+
+     ◆ Ask Which colours should the header have?
+
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+                                                                               █
+
+    ◆ Waiting on answers for Which colours should the he…   0.2s ⇣2.38k [stop]
+
+  ┃
+  ┃  Which colours should the header have?
+  ┃
+  ┃
+  ┃  1 [ ] Green  Like the logo                                              █
+  ┃  2 [ ] Blue   Like the old page                                          █
+  ┃  z [ ] Type your answer here
+  ┃
+  ┃  ↑/↓ navigate · y copy                                    Enter:submit
+  ┃
+
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss
+

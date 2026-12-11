@@ -1,0 +1,40 @@
+
+  /p/t/grok-cap… 2.3K / 128K │ [Dashboard]
+
+
+     ❯ Please ASK1 me about      8:53 AM
+       the header
+
+
+     ◆ Ask Which colour should the head…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    ◆ Waiting on ans…   0.4s ⇣2.26k [stop]
+
+  ┃
+  ┃  Which colour should the header be?
+  ┃
+  ┃
+  ┃  1 (○) Green  Like the logo          █
+  ┃  2 (○) Blue   Like the old page      █
+  ┃  z (○) Type your answer here
+  ┃
+  ┃  ↑/↓ navigate · y cop Enter:submit
+  ┃
+
+  Tab:next answer  │  Esc:scrollback  │
+

@@ -47,13 +47,14 @@ test.after(() => { try { server.closeAllConnections(); server.close(); } catch {
 const PLACED = () => ({ state: chat.DELIVERY.PLACED, at: new Date().toISOString(), because: null, paneState: null, paneNote: null });
 const FAILED = (because) => ({ state: chat.DELIVERY.COULD_NOT, at: new Date().toISOString(), because, paneState: null, paneNote: null });
 
+let lastTrailer = null;
 let lastMayAnswer = null;   // kosmos#10792: whether the last line typed was allowed to answer an open question
 /** One POST to the thread route with deliverAsync recorded (answering `verdict()`), and the account hold as given. */
 async function post(body, { verdict = PLACED, hold = null, gate = null, agent = { state: 'idle' }, during = null, calls = [], screen = null } = {}) {
   const real = { p: chat.deliverAsync, h: chat.accountHeldVerdict, v: chat.viewport };
   const board = fleet.install([fleet.agent(NAME, agent)]);
   try {
-    chat.deliverAsync = async (...a) => { calls.push(a[1]); lastMayAnswer = !!(a[5] && a[5].mayAnswer === true); if (during) during(); if (gate) await gate; return verdict(); };
+    chat.deliverAsync = async (...a) => { calls.push(a[1]); lastTrailer = a[4] || ''; lastMayAnswer = !!(a[5] && a[5].mayAnswer === true); if (during) during(); if (gate) await gate; return verdict(); };
     chat.accountHeldVerdict = () => hold;
     if (screen !== null) chat.viewport = () => ({ text: screen });   // the route's own read of the agent's screen
     const res = await fetch(`${base}/api/agent/${NAME}/thread`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -109,6 +110,24 @@ test('#10792 review 3: a number sent again never goes as the answer to the quest
   // CONTROL: the same number sent new is the person answering what they see.
   await post({ text: '2' });
   assert.equal(lastMayAnswer, true);
+});
+
+test('#10791 an answer in words to a question on Grok\'s screen carries none of Kosmos\'s own notes; they wait', async () => {
+  const at = new Date(Date.now() - 30000).toISOString();
+  chat.appendMessage(chat.DIRECT, NAME, { from: NAME, text: 'The draft is ready.', wire: null, at });
+  assert.equal(chat.reactDirect(NAME, at, '\u{1F44D}').ok, true);
+  const screen = fs.readFileSync(path.join(__dirname, 'test-support', 'grok-screens', 'question-1.0.41.txt'), 'utf8');
+  await post({ text: 'Purple, please' }, { agent: { state: 'needs_you', runner: 'grok', command: 'grok-native', screen }, screen });
+  assert.equal(lastMayAnswer, true);
+  assert.equal(lastTrailer, '', 'it would be recorded as part of the answer');
+  // CONTROL: with no question card up the note goes along, also when Grok's own words on the screen read like a question.
+  const asks = fs.readFileSync(path.join(__dirname, 'test-support', 'grok-screens', 'after-answer-1.0.41.txt'), 'utf8').replace('Thank you, noted.', 'Would you like to see the draft?');
+  assert.ok(chat.questionIn(asks, 'grok'), 'PRECONDITION: the wider reader takes it for one');
+  const selfreport = require('./engine/selfreport');
+  assert.equal(selfreport.record(NAME, { state: 'needs_you', because: 'Is the draft all right?' }).recorded, true);   // its screen alone does not say so
+  await post({ text: 'Yes, show me' }, { agent: { state: 'needs_you', runner: 'grok', command: 'grok-native', screen: asks }, screen: asks });
+  assert.match(lastTrailer, /\[kosmos\] reactions from the person/);
+  assert.equal(selfreport.record(NAME, { state: 'idle' }).recorded, true);
 });
 
 test('#6720: a Try again that fails again leaves the one row failed, with the new reason', async () => {

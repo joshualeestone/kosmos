@@ -2761,32 +2761,56 @@ const startupDialogSentence = (dialog) => `${dialog.because}; a message typed no
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
 }
-/* kosmos#10792, #10793: the same rule for an agent whose own question is open in Gemini or Antigravity. Measured on
+/* kosmos#10791, #10792, #10793: the same rule for an agent whose own question is open in Gemini, Grok or Antigravity. Measured on
    gemini-cli 0.61.0: a message typed then can be taken as the person's answer. Kosmos's automatic senders hold on this and a room post is kept, as for Claude's menu.
    Gemini: its screen decides, read fresh, because its report does not end when the question is closed with Escape.
    Antigravity (read in its hook's contract, not seen on a screen): its own automatic report that a question is open, and
    only while its prompt ("? for shortcuts") is not back, so it lets go when either ends.
+   Grok: its screen too, since it files no report of a question. Measured on 1.0.106: a message starting with a number
+   picks that answer, any other is recorded as the person's free answer, whoever wrote it. So the person writing in the
+   agent's own conversation goes, whole (`words`), and everybody else waits.
    Returns the open question as { answers }, the highest number that is one whole answer (0: none is), or null. A screen
    that cannot be read is null, decided, as for Claude's menu. */
 function providerAskOpen(card, sessionName, roster) {
   if ((DRY_RUN && !runner) || !card || card.reachedByChannel === true) return null;
   const reported = card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto';
   const agy = card.runner === 'antigravity' && reported;
-  if (card.runner !== 'gemini' && !agy) return null;
+  if (card.runner !== 'gemini' && card.runner !== 'grok' && !agy) return null;
   const view = viewport(sessionName, roster);
   if (!view || typeof view.text !== 'string') return null;
   if (agy) return /\? for shortcuts/.test(view.text.split('\n').slice(-25).join('\n')) ? null : { answers: 99 };
-  return status.geminiAskReading(view.text, reported);
+  return card.runner === 'grok' ? status.grokAskReading(view.text) : status.geminiAskReading(view.text, reported);
 }
 const PROVIDER_ASK_SENTENCE = 'it is asking a question on its screen, and a message typed now would be taken as the answer, so we did not type anything; answer it first, in This agent\u2019s Terminal under AI Settings on its page in Kosmos';
 /* The sentence refusing what is about to be typed, or null. `answer` 'key': the person's answer by its number, on its way
    as that one key (answersProviderAsk). Only that goes into an open question; and only into one, or it would be left
-   standing in the prompt. A number from anybody else is words like any other. */
-function providerAskRefusal(card, sessionName, roster, raw, answer) {
+   standing in the prompt. A number from anybody else is words like any other. 'words': the person's own words, which only
+   Grok takes whole, and only behind Kosmos's own "[...]" (`envelope`): many a single letter at the start is a key there. `into` is told which question they go into. */
+function providerAskRefusal(card, sessionName, roster, raw, answer, envelope, into) {
   const ask = providerAskOpen(card, sessionName, roster);
   if (answer === 'key') return ask && Number(raw) <= ask.answers ? null : 'its question closed or changed before your answer went, so nothing was sent; look at this page again';
   if (!ask) return null;
-  return PROVIDER_ASK_SENTENCE + (ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
+  if (answer === 'words' && ask.words === true && /^\s*\[/.test(String(envelope || ''))) { if (into) into.evidence = ask.evidence; return null; }
+  return PROVIDER_ASK_SENTENCE + (ask.words === true ? ', or write your answer as a new message in its own conversation' : ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
+}
+/* kosmos#10791: the person's words for an open question of Grok's (`into`, from the gate). Measured on the real program:
+   1.0.41, which Kosmos installs, drops a paste while the free answer is shut, and an Enter then takes the first answer; an
+   Enter in the empty field answers with nothing; text left there stays. So the field is opened first, with its own key, and
+   must be empty, and the Enter needs to see text in it. Returns that question as it is now, or null. */
+function sameAsk(into, card, sessionName, roster) {
+  try { const ask = providerAskOpen(card, sessionName, roster); return ask && ask.evidence === into.evidence ? ask : null; } catch { return null; }
+}
+const GROK_FIELD_LOOKS = 6;
+/* null: open and empty. Otherwise the sentence that says why nothing was typed. */
+function openFreeAnswer(into, card, target, sessionName, roster) {
+  let ask = sameAsk(into, card, sessionName, roster);
+  if (!ask || ask.words !== true) return 'its question closed or changed before your answer went, so nothing was sent; look at this page again';
+  if (!ask.writing) {
+    const key = tmux(['send-keys', '-t', target, '-l', 'z']);
+    for (let i = 0; key.ran && key.status === 0 && i < GROK_FIELD_LOOKS && !(ask && ask.writing); i += 1) { submitGap(50); ask = sameAsk(into, card, sessionName, roster); }
+  }
+  return ask && ask.writing && !ask.filled ? null
+    : 'its question did not open its field for an answer in words, so yours were not typed; write them again, or answer it in This agent\u2019s Terminal under AI Settings on its page in Kosmos';
 }
 /* A number the person sends in a conversation of their own with an agent whose question is open goes as that number alone:
    with Kosmos's usual words in front of it, the answer recorded was not the person's. `trailer`: anything
@@ -2966,13 +2990,14 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at, answer) {
      answers the single-select form first (#5406); the forms it does not handle (multi-select, multi-question) reach
      here with the menu up and are refused. Automatic senders are held before this (menuHeldVerdict); this second read
      is deliberate, a last look right before the keystrokes. */
+  const into = {};   // kosmos#10791: the open question this line is the person's answer to, if it is one
   {
     let menu = null;
     try { menu = claudeMenuRefusal(allowed.card, sessionName, roster) 
-      || providerAskRefusal(allowed.card, sessionName, roster, raw, answer); } catch { menu = null; }   // deliver never throws
+      || providerAskRefusal(allowed.card, sessionName, roster, raw, answer, envelope, into); } catch { menu = null; }   // deliver never throws
     if (menu) return { state: DELIVERY.COULD_NOT, because: menu, menuOpen: true, at, paneState: null, paneNote: null };   // kosmos#10782: menuOpen, so a person's room post can be kept
   }
-  return { ok: true, allowed };
+  return { ok: true, allowed, into };
 }
 
 /**
@@ -3171,6 +3196,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     }
     emptyBefore = box.ok && !box.text;
   }
+  if (gate.into.evidence) {
+    const shut = openFreeAnswer(gate.into, allowed.card, target, sessionName, roster);
+    if (shut) return { state: DELIVERY.COULD_NOT, because: shut, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
+  }
   /* kosmos#6717: what may count as our own paste chip (since #6249, chips: several, or chips with runs of ours between
      them): only when the box was read empty just before our paste and our line is long enough to fold (or is two paste chunks or more, kosmos#8333), and only a chip
      seen BEFORE our Enter (our fold happens while we paste; the Enter then submits what is there). That chip is pinned
@@ -3306,15 +3335,22 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     if (answer === 'key' || boxHasText || !questionOpenedMeanwhile(allowed.card, sessionName, roster, at)) return null;
     /* UNCONFIRMED, not COULD_NOT: the text is in the pane, and COULD_NOT means none of it is. */
     const verdict = { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'question', because: OPENED_MEANWHILE_BECAUSE + OPENED_NOT_KEPT, at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED) };
-    if (!read) return { ...verdict, untold: true };   // a kept room post stays kept. Codex, Gemini, Antigravity: their box cannot be read, so Kosmos cannot send the line from it later
+    if (!read) return { ...verdict, untold: true };   // a kept room post stays kept. Codex, Gemini, Grok, Antigravity: their box cannot be read, so Kosmos cannot send the line from it later
     unsentSeq += 1;
     const seq = unsentSeq;
     rememberUnsent(target, { wire, at: Date.now(), seq, seen: '', ...(chip ? { chip, chipPid: panePidOf(target) } : {}) });   // pressed once the box is back and shows this line
     scheduleUnsentRetries(target, allowed.card);
     return { ...verdict, because: OPENED_MEANWHILE_BECAUSE + OPENED_KEPT, unsentSeq: seq };
   };
+  /* kosmos#10791: the person's answer in words gets its Enter only where it is seen standing in its question. */
+  const answering = gate.into.evidence ? sameAsk(gate.into, allowed.card, sessionName, roster) : null;
+  if (gate.into.evidence && !(answering && answering.writing && answering.filled)) {
+    return { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'question', at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED),
+      because: answering && answering.writing ? 'your answer is not to be seen in the field it was typed into, so Enter was not pressed; look at this page again, and write it again if the question is still open'
+        : 'its question closed or changed while your answer was being typed, so Enter was not pressed; your answer may be lost, or stand in its prompt and go along with the next message, so look at This agent\u2019s Terminal before you write it again' };
+  }
   const before = composerReadable(allowed.card) ? readComposer(target) : null;
-  const opened = openedMeanwhile(before);
+  const opened = answering ? null : openedMeanwhile(before);
   if (opened) return opened;
   /* #6249 round 2: the box was empty before the paste, but the gap is up to 2 s: if anything besides ours is in it
      now (the person started typing), the Enter would send it with ours. Never pressed then. */
@@ -3813,12 +3849,12 @@ async function deliverAsync(sessionName, raw, roster, envelope, trailer, opts) {
   // #5400: the note is worked out when this line's turn to be typed comes, so two queued lines cannot both carry it.
   const delivery = before.catch(() => {}).then(() => {
     if (opts && opts.mayAnswer === true && answersProviderAsk(card, sessionName, roster, raw, trailer)) {   // kosmos#10792
-      /* One key: Gemini takes the number by itself, and an Enter after it would answer whatever it asks next.
+      /* One key: Gemini and Grok take the number by itself, and an Enter after it would answer whatever it asks next.
          Antigravity's is not seen, so its Enter stays. */
       return deliverWithGap(sessionName, String(raw).trim(), roster, undefined, undefined, true, 'key');
     }
     const m = movedNoteFor(sessionName, raw, opts, card);
-    return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true));
+    return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true, opts && opts.mayAnswer === true ? 'words' : undefined));
   });
   deliveryQueues.set(target, delivery);
   try {
@@ -4162,6 +4198,10 @@ function questionIn(text, runner) {
      tool output can draw one. */
   if (runner === 'gemini') {
     const g = status.geminiAskReading(whole) || status.geminiQuestionReading(whole);   // kosmos#10792
+    if (g) return { text: lines.slice(g.from).join('\n').replace(/\s+$/, '') };
+  }
+  if (runner === 'grok') {   // kosmos#10791
+    const g = status.grokAskReading(whole);
     if (g) return { text: lines.slice(g.from).join('\n').replace(/\s+$/, '') };
   }
   /* #5406 part 2: Claude Code's question menu (status.claudeQuestionMenu) matches none of the markers; when it is the

@@ -1,0 +1,40 @@
+
+  /p/t/grok-cap/proj                                 2.3K / 128K │ [Dashboard]
+
+
+     ❯ Please ASK1 me about the header                               8:52 AM
+
+
+     ◆ Ask Which colour should the header be?
+
+     Thank you, noted.                                               8:52 AM
+
+     Worked for 0.7s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │ ❯ Thank you, noted.                                                      │
+  ╰─────────────────────────────────────────────────────────────────── Fake ─╯
+
+  Tab/→:accept suggestion  │  Shift+Tab:mode  │  Ctrl+x:shortcuts
+
