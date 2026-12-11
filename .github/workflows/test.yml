@@ -190,9 +190,9 @@ jobs:
           # #6791: otherwise, the variable unset included, shells 1/2 and 2/2 run on hosted ubuntu: they hold only the
           # test:shell commands measured to pass on Linux (every one not in tools/shell-macos-only.txt), and GitHub's
           # Linux pool is far larger than its macOS one. The macOS-only commands run in their own job (see suite).
-          # kosmos#10658: pinned to ubuntu-24.04, not ubuntu-latest: on the ubuntu-26.04 image (20261207.23) apt has no
-          # zsh candidate, so both shards failed before testing. Back to ubuntu-latest once 26.04 installs zsh.
-          s1='"ubuntu-24.04"'; s2='"ubuntu-24.04"'
+          # kosmos#10658: pinned to ubuntu-24.04 from 2026-12-09 to 2026-12-11, while some 26.04 runners could not install
+          # zsh; tools/ci-ubuntu-sources.sh cures that (run 48730350597), and both shards pass on 26.04 (run 48726070109).
+          s1='"ubuntu-latest"'; s2='"ubuntu-latest"'
           # kosmos#10214: the macOS-only shell job (shard name `mac` in the same variable) joins the node part on the
           # self-hosted Mac the same way, through the same switch; otherwise it stays on macos-latest. If that Mac is
           # offline, a routed job waits exactly as the node part already does there, until KOSMOS_CI_RUNNER is not `on`.
@@ -217,7 +217,7 @@ jobs:
           # Said in the log, so a misspelt value (one that routes nothing) is visible without echoing the value itself.
           echo "shell shards: 1/2 -> $s1, 2/2 -> $s2, macOS -> $sm (shard names read from KOSMOS_CI_SHELL_SHARDS: '${shards#,}')"
           if [ -n "${CI_SHELL_SHARDS//[[:space:],]/}" ] && [ -z "$shards" ]; then
-            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so 1/2 and 2/2 stay on ubuntu-24.04 and macOS on macos-latest"
+            echo "KOSMOS_CI_SHELL_SHARDS is set but names no shard (only 1/2, 2/2 and mac count), so 1/2 and 2/2 stay on ubuntu-latest and macOS on macos-latest"
           fi
           # kosmos#10135: the suite's matrix (tools/ci-suite-matrix.js). On a PULL REQUEST, while the repo variable
           # KOSMOS_CI_NODE_SPLIT is `on`, the node files that run anywhere go to hosted ubuntu in three jobs and only
@@ -304,7 +304,7 @@ jobs:
     # or skip more there (tools/node-macos-only.txt) stay on a Mac; the product's own Linux refusals are in that list.
     # #6791: test:shell is different, and MEASURED: originally each of its 264 commands run alone on ubuntu-latest
     # (probe run 39535595626), 238 passed, 8 of them only by skipping their macOS work (probe run 39538876370). The
-    # rest run on hosted ubuntu (ubuntu-24.04 since kosmos#10658) in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
+    # rest run on ubuntu-latest in shells 1/2 and 2/2; those that need macOS are listed, each with its reason, in
     # tools/shell-macos-only.txt (its header has how many it lists) and run in `shell macOS` on macos-latest. They can
     # reach the self-hosted Mac only when KOSMOS_CI_SHELL_SHARDS names `mac` AND the node part goes there (kosmos#10214),
     # under #4601's conditions at that variable (some shell tests touch launchd and sweep processes by pattern). `shell macOS` also runs
@@ -313,7 +313,7 @@ jobs:
     # instead of two (none when `mac` is named and routed).
     # #5488 part b: scope's choice (see there); for the node part, macos-latest whenever scope gave none (it failed or
     # timed out). #5488 part c: the node part takes scope's choice. #4601: a linux shell shard takes it too, only when
-    # named in KOSMOS_CI_SHELL_SHARDS (see scope); otherwise, and whenever scope gave none, ubuntu-24.04 (#6791, kosmos#10658). The
+    # named in KOSMOS_CI_SHELL_SHARDS (see scope); otherwise, and whenever scope gave none, ubuntu-latest (#6791). The
     # macOS-only shell job is macos-latest unless KOSMOS_CI_SHELL_SHARDS names `mac`, when it takes scope's choice too
     # (kosmos#10214), and macos-latest whenever scope gave none.
     # Measured 2026-10-07: the self-hosted Mac runs the node part in 4.3 min (GitHub: 22.2) but is ONE runner,
@@ -322,7 +322,7 @@ jobs:
     # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
-    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(matrix.node_platform == 'linux' && '"ubuntu-latest"' || matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && needs.scope.outputs.shellmac_runner || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
     # run-tests.sh boots boards and servers; bound a hung run rather than let it
     # sit on the 360-minute default. The suite now runs ~14m (#3499; it has grown well
     # past the old "~2-3 min"), so 15 left almost no margin -- a single slow run could
@@ -375,9 +375,9 @@ jobs:
       # macos-latest ships no tmux, so without this that test cannot start a server.
       # (The no-server path is covered in engine/status.test.js.)
       # #6791: a Linux job (a shell shard, or a split pull request's linux node share) gets the tools test:shell uses
-      # (as linux.yml installs them); the hosted image ships no tmux. kosmos#10658: the shell shards run on ubuntu-24.04;
-      # the linux node shares stay on ubuntu-latest (26.04), because their tests depend on it (tmux and more: on 24.04
-      # engine/sessionccd-6095.test.js and install.connect-pause-4676.test.js failed, PR #10660's run 48488285004).
+      # (as linux.yml installs them); the hosted image ships no tmux. Both run on ubuntu-latest (26.04). kosmos#10658: the
+      # node shares need it (on 24.04 engine/sessionccd-6095.test.js and install.connect-pause-4676.test.js failed, PR
+      # #10660's run 48488285004), so do not pin them to 24.04.
       # On image version 20261207.23 some runners start with no Ubuntu package source at all; tools/ci-ubuntu-sources.sh
       # writes the standard one then.
       - name: Linux tools for test:shell (#6791)

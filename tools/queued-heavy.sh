@@ -95,7 +95,7 @@ unset KOSMOS_LIGHT_SIDE_COOKIE KOSMOS_SIDE_CAPABLE KOSMOS_WAIT_LANE KOSMOS_SIDE_
 # Every waiter of this script knows about side turns (marker line 6 "aware", or "side" for one that takes them), so a
 # side turn waits only on waiters of an OLDER script, which would not wait for it.
 export KOSMOS_SIDE_AWARE=1
-# kosmos#9553: a bare mkdir is not a lock where the command is uutils' (Ubuntu 26.04, coreutils 0.10.0; CI's shell jobs ran there until kosmos#10658 pinned them to 24.04, a PR's linux node shares still do): it
+# kosmos#9553: a bare mkdir is not a lock where the command is uutils' (Ubuntu 26.04, coreutils 0.10.0, CI's ubuntu-latest): it
 # tells a loser of the race that it made the dir. Only there, perl makes it (the system call, one winner); the locks
 # themselves are unchanged, so an older copy still agrees with them. No perl: the plain mkdir, as before.
 _QH_MKDIR_UUTILS=""
