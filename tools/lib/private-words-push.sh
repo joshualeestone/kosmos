@@ -13,7 +13,8 @@
 #
 # Skip once, with a reason that is logged: FLEET_PRIVATE_WORDS_OK="<why, at least 10 characters>" git push ...
 # Seams for tests: FLEET_PRIVATE_WORDS_TOOL (the matcher), FLEET_PRIVATE_WORDS (the list, read by the matcher),
-# FLEET_PRIVATE_WORDS_LOG (the bypass log).
+# FLEET_PRIVATE_WORDS_LOG (the bypass log). Pointing them elsewhere on purpose skips the check, as --no-verify does;
+# the hook guards against a slip, not against the person pushing.
 #
 # kosmos_private_words_push <remote> reads the pushed refs on stdin, as git gives them to pre-push:
 #   <local ref> <local sha> <remote ref> <remote sha>
@@ -36,7 +37,7 @@ kosmos_private_words_push() {
     return 0
   }
   : > "$d/commits"; : > "$d/names"; : > "$d/tags"
-  local zero=0000000000000000000000000000000000000000 lref lsha rref rsha c n
+  local zero=0000000000000000000000000000000000000000 lref lsha rref rsha c n gitfail=0
   # The commits this push sends for the first time: those not on the remote's tracking refs. A remote with none (a
   # URL, or a remote never fetched) is measured against origin's, and with no origin either, against every remote's;
   # without that, a push to an unfetched remote would read the whole history.
@@ -50,9 +51,9 @@ kosmos_private_words_push() {
     [ "$(git cat-file -t "$lsha" 2>/dev/null)" = tag ] && printf '%s\n' "$lsha" >> "$d/tags"
     c=$(git rev-parse -q --verify "$lsha^{commit}" 2>/dev/null) || continue
     if [ -n "${rsha:-}" ] && [ "$rsha" != "$zero" ] && git rev-parse -q --verify "$rsha^{commit}" >/dev/null 2>&1; then
-      git rev-list "$c" "^$rsha" --not "$not" >> "$d/commits" 2>/dev/null
+      git rev-list "$c" "^$rsha" --not "$not" >> "$d/commits" 2>/dev/null || gitfail=1
     else
-      git rev-list "$c" --not "$not" >> "$d/commits" 2>/dev/null
+      git rev-list "$c" --not "$not" >> "$d/commits" 2>/dev/null || gitfail=1
     fi
   done
   sort -u "$d/commits" -o "$d/commits"
@@ -71,9 +72,11 @@ kosmos_private_words_push() {
   done < "$d/tags"
   local st fname old base hc nf
   if [ -s "$d/commits" ]; then
-    git log --no-walk=unsorted --stdin --format='@@commit %h%n%B' < "$d/commits" > "$d/msgs" 2>/dev/null
+    git log --no-walk=unsorted --stdin --format='@@commit %h%n%B' < "$d/commits" > "$d/msgs" 2>/dev/null || gitfail=1
     while IFS= read -r c; do
       base=$(wc -l < "$d/paths" | tr -d ' '); nf=0
+      git diff-tree -r -z --root --no-commit-id --name-status -M "$c" > "$d/z" 2>/dev/null || gitfail=1
+      git diff-tree -r --root --no-commit-id -p -U0 -M --no-color --no-ext-diff "$c" > "$d/patch" 2>/dev/null || gitfail=1
       while IFS= read -r -d '' st; do
         case "$st" in
           R*|C*) IFS= read -r -d '' old; IFS= read -r -d '' fname ;;
@@ -83,23 +86,26 @@ kosmos_private_words_push() {
         case "$st" in D*) fname='' ;; esac
         printf '%s' "$fname" | tr '\n\r' '  ' >> "$d/paths"; printf '\n' >> "$d/paths"
         printf '%s %s\n' "${c:0:10}" "${st:0:1}" >> "$d/files"
-      done < <(git diff-tree -r -z --root --no-commit-id --name-status -M "$c" 2>/dev/null)
+      done < "$d/z"
       # The same diff as a patch, in the same file order: the k-th "diff --git" header is file base+k. Content lines
       # always start with +, - or a space, so a line starting "diff --git " is always a header. Binary files, empty
       # files and mode changes add no lines. A merge commit shows no diff (its own resolution is not read).
-      hc=$(git diff-tree -r --root --no-commit-id -p -U0 -M --no-color --no-ext-diff "$c" 2>/dev/null \
-        | PW_A="$d/added" PW_M="$d/map" awk -v base="$base" '
+      hc=$(PW_A="$d/added" PW_M="$d/map" awk -v base="$base" '
             /^diff --git / { k++; hdr = 1; next }
             hdr && /^@@ / { hdr = 0 }
             hdr { next }
             /^@@ / { split($3, a, ","); ln = substr(a[1], 2) + 0; next }
             /^\+/ { print substr($0, 2) >> ENVIRON["PW_A"]; print (base + k) " " ln >> ENVIRON["PW_M"]; ln++; next }
-            END { print k + 0 }')
+            END { print k + 0 }' "$d/patch")
       # If the two listings disagree, the commit's lines are still read, but their file is never named.
       [ "$hc" = "$nf" ] || printf '%s\n' "${c:0:10}" >> "$d/unplaced"
     done < "$d/commits"
   fi
 
+  if [ "$gitfail" != 0 ]; then
+    echo "$p: git could not read what this push sends: this push was NOT checked for private words." >&2
+    rm -rf "$d"; return 0
+  fi
   local out rc
   out=$(bash "$tool" scan added "$d/added" message "$d/msgs" tagmessage "$d/tagmsg" path "$d/paths" name "$d/names" 2>"$d/err"); rc=$?
   case "$rc" in
@@ -116,10 +122,10 @@ kosmos_private_words_push() {
   # number can point past the hit. Each place is therefore confirmed by scanning that one line or that one message
   # alone; a hit that cannot be confirmed is still refused, without a place.
   confirm() {   # confirm <row> <file>: the matcher finds this row in this one text
-    bash "$tool" scan one "$2" > "$d/one.out" 2>/dev/null
+    bash "$tool" scan one "$2" > "$d/one.out" 2>/dev/null < /dev/null
     awk -v r="$1" '$4 == r { f = 1 } END { exit f ? 0 : 1 }' "$d/one.out"
   }
-  local hit name line row m g fline fl commit status where
+  local hit name line row m g fline fl commit status where prc
   : > "$d/where"
   while read -r hit name line row; do
     [ "$hit" = hit ] || continue
@@ -131,7 +137,11 @@ kosmos_private_words_push() {
         if [ -n "$m" ] && confirm "$row" "$d/one"; then
           g=${m%% *}; fline=${m#* }
           fl=$(sed -n "${g}p" "$d/files"); commit=${fl%% *}; status=${fl#* }
-          if [ -n "$(awk -v g="$g" '$2 == "path" && $3 == g' "$d/hits")" ] || grep -qx "$commit" "$d/unplaced"; then
+          # The path is printed only if a scan of that one path finds nothing (a path hit's line number can be shifted
+          # by the decoded copy, so the hit list alone cannot say which path held it).
+          sed -n "${g}p" "$d/paths" > "$d/onepath"
+          bash "$tool" scan one "$d/onepath" > /dev/null 2>&1 < /dev/null; prc=$?
+          if [ "$prc" != 0 ] || grep -qx "$commit" "$d/unplaced"; then
             where="a line added in commit $commit, in a file this message does not name"
           else
             # Control characters are shown as ? so a file name cannot move the terminal.

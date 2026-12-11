@@ -32,8 +32,11 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 - `FLEET_PRIVATE_WORDS_OK="<reason of 10 or more non-space characters>"` lets the push through and logs each hit to
   `~/.local/log/fleet-private-words.log` (the wrapper's log). A reason that holds a listed entry is not written. A
   bypass that cannot be logged is refused.
-- When the matcher is not installed, the list cannot be used, the matcher fails, or the library cannot be loaded: a
-  warning that the push was NOT checked, and the push goes (the wrapper's rule).
+- When the matcher is not installed, the list cannot be used, the matcher fails, a git read of what the push sends
+  fails, or the library cannot be loaded: a warning that the push was NOT checked, and the push goes (the wrapper's
+  rule). The seams that point at another matcher or list can be used to skip the check on purpose, as `--no-verify`
+  can; the hook guards against a slip, not against the person pushing.
+- A file's path is printed beside a line hit only if a scan of that one path finds nothing.
 - `.githooks/pre-push` reads stdin once, runs this first for every push (wip/ backups too, since the repo is public),
   then gives the same refs to the browser-check gates as before.
 
@@ -54,12 +57,15 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 ## Checks
 
 - `tools/test-prepush-private-words-10866.sh` (in `test:shell`): a throwaway repo and origin, the hook and the library
-  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty arms, each refusal with a
+  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty-two arms, each refusal with a
   passing twin where one exists, and no output or log ever holds the word. Its stand-in reads decoded copies and counts
   lines in them, as the real matcher does.
 - The same test run against the real matcher from Josh-Brain #114 (copied to a scratch folder): passes.
 - With the check disabled (function returns at once), the test fails 13 checks; against the library before review 1,
   it fails 11 (quoted paths, empty/binary/renamed paths, tag messages, a hit after a literal \\n, an unfetched remote).
+- Review 2: against the library before it, the new git-failure arm fails; the shifted-path arm passes there too,
+  because the matcher (real and stand-in) also reports a path hit at its raw line, which the old check caught. It
+  stays as a guard for the case where only a decoded-copy line is reported.
 - `tools/test-prepush-gates-7192.sh` and `tools/test-prepush-wait-6756.sh` still pass (that test copies only the gate
   libraries, so the new check is skipped there).
 
