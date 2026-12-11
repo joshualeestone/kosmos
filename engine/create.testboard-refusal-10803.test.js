@@ -50,4 +50,5 @@ test('CONTROL: the same create is not refused for this when the files are not th
   tbh.setForTests({ realHome: fs.mkdtempSync(nodePath.join(os.tmpdir(), 'kosmos-10803elsewhere-')), temp: '' });
   const r = create.createAgent({ ...BINS, name: 'tb-allowed', role: 'pm' });
   assert.doesNotMatch(String(r.because || ''), /test board/, JSON.stringify(r));
+  assert.ok(fs.existsSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG), 'the create reached its trust write: ' + JSON.stringify(r));
 });

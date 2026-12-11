@@ -17,12 +17,39 @@ const path = require('node:path');
 
 const OWN_ROOT_KEYS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_HOME'];
 
-/* How a tester still runs a Claude agent on a test board, in the refusal itself (Splinter 12-11 15:57). */
-const HOW = 'To run a Claude agent on a test board, start the board with its own home folder too (AGENT_WORKFORCE_HOME), '
-  + 'add a Claude account in that board\'s Settings, sign in there once with an account kept for testing, and create the '
-  + 'agent on that account. Never copy this computer\'s own sign-in into it.';
+/* How a tester still runs an agent on a test board, in the refusal itself (Splinter 12-11 15:57). */
+const HOW = {
+  claude: 'To run a Claude agent on a test board, start the board with its own home folder too (AGENT_WORKFORCE_HOME), '
+    + 'add a Claude account in that board\'s Settings, sign in there once with an account kept for testing, and create the '
+    + 'agent on that account. Never copy this computer\'s own sign-in into it.',
+  codex: 'To run a Codex agent on a test board, start the board with its own home folder too (AGENT_WORKFORCE_HOME), '
+    + 'add a Codex account in that board\'s Settings, sign in there once with an account kept for testing, and create the '
+    + 'agent on that account. Never copy this computer\'s own sign-in into it.',
+  agy: 'To run an Antigravity agent on a test board, start the board with its own home folder too (AGENT_WORKFORCE_HOME) '
+    + 'and sign agy in there once with an account kept for testing. Never copy this computer\'s own sign-in into it.',
+};
 
-function pre(env) { return require('./worlds').preWorldEnv(env || process.env); }
+function pre(env) {
+  const w = require('./worlds');
+  const src = env || process.env;
+  const out = w.preWorldEnv(src);
+  if (!out.AGENT_WORKFORCE_DATA || src.KOSMOS_PRE_WORLD_ROOTS !== undefined) return out;
+  let derived = null;
+  try {
+    const bare = Object.assign({}, src);
+    for (const k of w.WORLD_ROOT_ENV_VARS) delete bare[k];
+    w.applyAgentWorldEnv(bare);
+    if (bare.KOSMOS_PRE_WORLD_ROOTS !== undefined) derived = bare;
+  } catch { derived = null; }
+  if (derived && w.WORLD_ROOT_ENV_VARS.every((k) => samePath(derived[k], src[k]))) {
+    for (const k of w.WORLD_ROOT_ENV_VARS) delete out[k];
+  }
+  return out;
+}
+function samePath(a, b) {
+  if (!a || !b) return !a && !b;
+  return path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
+}
 function isTestBoard(env) { return Boolean(pre(env).AGENT_WORKFORCE_DATA); }
 
 /* For tests only: the folder that stands for the real home, and the temp folder, so the writers' backstops can be shown
@@ -31,10 +58,24 @@ let homeForTests;
 let tempForTests;
 function setForTests(o) { homeForTests = o ? o.realHome : undefined; tempForTests = o ? o.temp : undefined; }
 
+/* A path with its longest existing part resolved through links (and, on Windows, 8.3 short names), so a link inside a
+   board's own folder to the real ~/.claude, or a short spelling of the home, compares as what it is. */
+function real(p) {
+  let cur = path.resolve(String(p));
+  const rest = [];
+  for (;;) {
+    try { return path.join(require('node:fs').realpathSync.native(cur), ...rest); } catch { /* not there yet */ }
+    const up = path.dirname(cur);
+    if (up === cur) return path.join(cur, ...rest);
+    rest.unshift(path.basename(cur));
+    cur = up;
+  }
+}
+
 /* Is `p` the folder `root` or inside it? Case-blind, as Windows and the Mac's default disk are. */
 function inside(p, root) {
   if (!p || !root) return false;
-  const a = path.resolve(String(p)).toLowerCase(), b = path.resolve(String(root)).toLowerCase();
+  const a = real(p).toLowerCase(), b = real(root).toLowerCase();
   return a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
 }
 
@@ -47,26 +88,31 @@ function reachesRealHome(target, o) {
   const opts = o || {};
   const e = pre(opts.env);
   if (!e.AGENT_WORKFORCE_DATA) return false;
-  if (OWN_ROOT_KEYS.some((k) => e[k] && inside(target, e[k]))) return false;
-  /* The stand-in home a test names, with the temp folder it names. */
+  let own = null;
+  try { own = os.userInfo().homedir || null; } catch { own = null; }
+  if (!own) return true;   // a home that could not be read: fail closed
   const stand = opts.realHome !== undefined ? opts.realHome : homeForTests;
-  if (stand === null) return true;   // a home that could not be read: fail closed
+  if (stand === null) return true;
+  const homes = [own].concat(stand !== undefined ? [stand] : []);
+  /* A folder that holds a home (the home itself, or C:\Users) is never "the board's own" or "temp": a tester who sets
+     AGENT_WORKFORCE_HOME, TEMP or TMPDIR to the real home must not switch the rule off (review 1). */
+  const holdsAHome = (root) => homes.some((h) => inside(h, root));
+  const ownRoot = OWN_ROOT_KEYS.some((k) => e[k] && !holdsAHome(e[k]) && inside(target, e[k]));
+  if (ownRoot) return false;
+  const exempt = (temp) => Boolean(temp) && !holdsAHome(temp) && inside(target, temp);
   if (stand !== undefined) {
     const temp = opts.temp !== undefined ? opts.temp : tempForTests !== undefined ? tempForTests : os.tmpdir();
-    if (inside(target, stand) && !(temp && inside(target, temp))) return true;
+    if (inside(target, stand) && !exempt(temp)) return true;
   }
   /* This computer's own home is protected ALWAYS, even while a test names a stand-in (12-11: a test whose stand-in
      replaced it wrote one line into the real agy settings). Its temp exemption is always the real temp folder. */
-  let own = null;
-  try { own = os.userInfo().homedir || null; } catch { own = null; }
-  if (!own) return true;
-  return inside(target, own) && !inside(target, os.tmpdir());
+  return inside(target, own) && !exempt(os.tmpdir());
 }
 
-/* The sentence for a refusal; `what` names the file or folder in plain words ("this computer's own Claude settings"). */
-function refusal(what) {
-  return 'this is a test board (it has its own data folder), and ' + what + ' belong to this computer\'s own setup, '
-    + 'so it did not write them. ' + HOW;
+/* The sentence for a refusal: `what` names the files in plain words, `tool` picks the how-to (claude, codex or agy). */
+function refusal(what, tool) {
+  return 'this is a test board (it has its own data folder), and ' + what + ' are this computer\'s own, so it did not '
+    + 'write them. ' + (HOW[tool] || HOW.claude);
 }
 
 module.exports = { isTestBoard, reachesRealHome, refusal, HOW, OWN_ROOT_KEYS, inside, setForTests };

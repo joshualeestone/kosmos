@@ -262,11 +262,11 @@ function withWriteLock(target, inner) {
  * attempts). store.js passes no mode there; aligning the two is left for its own change.
  * Returns false on any failure; the callers turn that into their own refusal.
  */
-function saveConfig(target, data, prevMode) {
+function saveConfig(target, data, prevMode, forgetting) {
   /* kosmos#10803 slice 2: the backstop for every write this module makes (folder trust, bypass, onboarding, imports):
      a test board never writes this computer's own Claude config (engine/testboardhome.js). Create refuses such an agent
      first, with the sentence; this keeps any other path (an account move, a launch) from writing it either. */
-  try { if (require('./testboardhome').reachesRealHome(target)) return false; } catch { return false; }
+  if (!forgetting) { try { if (require('./testboardhome').reachesRealHome(target)) return false; } catch { return false; } }
   try {
     securewrite.writeSecret(target, JSON.stringify(data, null, 2) + '\n', prevMode, { atomicOnly: true, ownTempsOnly: true });
     return true;
@@ -720,7 +720,7 @@ function forgetFolderInner(dir, displaced, madeEntry, also, alsoOnly, file) {
   }
   if (!changed) return { ok: true, already: true };
 
-  if (!saveConfig(target, data, prevMode)) {   // #5434 slice 6: flushed; see saveConfig
+  if (!saveConfig(target, data, prevMode, true)) {   // #5434 slice 6; kosmos#10803: taking back our own line is allowed from a test board
     return { ok: false, because: 'we could not write to their config file' };
   }
   return { ok: true, already: false };

@@ -161,7 +161,7 @@ function trustAgyFolder(dir, opts) {
     try { target = fs.realpathSync(file); } catch { return { ok: false, because: 'agy settings are a link to a file that is gone, so they were left alone' }; }
   }
   // kosmos#10803 slice 2: a test board never writes this computer's own agy settings (engine/testboardhome.js).
-  if (require('./testboardhome').reachesRealHome(target)) return { ok: false, because: require('./testboardhome').refusal('this computer\'s own agy settings') };
+  if (require('./testboardhome').reachesRealHome(target)) return { ok: false, because: require('./testboardhome').refusal('agy\'s settings', 'agy') };
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const held = lock(target);
   if (!held.release) return { ok: false, because: held.because };
