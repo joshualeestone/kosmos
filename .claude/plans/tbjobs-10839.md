@@ -30,6 +30,12 @@ A board killed and never followed by another throwaway run on that Mac keeps its
 before this change (no `tb.owner`) whose folder still exists are only named, not unloaded; the ones whose folder is
 gone (the 6,031-start case) are unloaded.
 
+A killed gate kept with KEEP=1 has no `tb.swept` (tb_stop never ran), so if a person restarts that board by hand to
+look at the failure, the next throwaway run's sweep stops it. Only a cleanly stopped kept folder is protected.
+
+A dead run's tmux socket is named after its pid; when that pid is alive again (possibly a newer run with the same
+socket name), the sweep leaves the server and says so, rather than risk stopping a live run's.
+
 Bare labels are out of reach by design. The engine gives a throwaway board bare `com.kosmos.agent.<name>`
 labels when it cannot read the account record (create.js launchScopeFor, `!o.account`), or when its job folder
 already holds a bare job. A fresh `$WORK/launch` holds none, so in practice only the first case applies. Such a job
