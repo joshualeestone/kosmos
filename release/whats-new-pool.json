@@ -5116,6 +5116,34 @@
       "rank": 1,
       "since": "0.8.57",
       "status": "pending"
+    },
+    {
+      "title": "Agents can make and change pictures",
+      "line": "On a Mac, an agent can make a picture, or change one you give it, with your OpenAI account. It asks you before anything is sent.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 2,
+      "since": "0.8.57",
+      "status": "pending",
+      "restart": "agents"
+    },
+    {
+      "title": "Repeating tasks keep running once built",
+      "line": "A repeating task can be marked built and its runs go on. When a run looks missed, Kosmos first asks whether a room post was it.",
+      "icon": "tasks",
+      "rank": 3,
+      "since": "0.8.57",
+      "status": "pending"
+    },
+    {
+      "title": "A task keeps every built note",
+      "line": "A task built again lists its earlier notes on its page, and a check can carry a file, such as a screenshot, as its proof.",
+      "icon": "list",
+      "rank": 4,
+      "since": "0.8.57",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.56",
