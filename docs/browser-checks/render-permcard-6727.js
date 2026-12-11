@@ -13,6 +13,9 @@
  *   PRESENCE OFF  the card served while the composer is closed (no buttons): drawn as before, no card (review 1).
  *   CONTROL  the same question served WITHOUT `permission`: drawn as before (its text and numbered buttons), so the card
  *            comes from the field and nothing else.
+ *   NEWER LAYOUT (kosmos#10763)  the screens Claude Code 2.1.345 draws: its permission prompt is the same card with Allow
+ *            and Deny, and its question menu shows its choices as buttons that send their own number; beside it, as the
+ *            CONTROL, the older question menu still does.
  * Light and dark, at desktop and phone width. HEADLESS-safe (DOM-state assertions). SHOT=<file.png> saves the light card.
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-permcard-6727.js
  */
@@ -30,6 +33,19 @@ const RM = BASH.replace(' /usr/bin/uuidgen\n', ' rm -rf "$TARGET/build"\n')
   .replace('Generate a UUID with uuidgen', 'Remove the old build folder')
   .replace('This command requires approval', 'Dangerous rm operation on possibly-empty variable path');
 
+const NEWPERM = fs.readFileSync(path.join(SCREENS, 'permission-prompt-create-2.1.345.txt'), 'utf8');
+const ASKS = [['NEWER LAYOUT question menu', 'question-menu-2.1.345.txt', ['1Red', '2Blue', '3Green']],
+  ['NEWER LAYOUT long question', 'question-menu-long-2.1.345.txt', ['1Hand painted wooden board with warm cream lettering above door', '2Modern illuminated sign with clear letters that glow after dark']],
+  ['CONTROL the older question menu', 'question-menu-2.1.29x.txt', ['1Apple', '2Banana', '3Cherry']]]
+  .map(([name, file, want]) => ({ name, want, screen: fs.readFileSync(path.join(SCREENS, file), 'utf8') }));
+/* What it serves for a question menu: no card. */
+function servedAsk(screen) {
+  const q = chat.questionIn(screen, 'claude');
+  const options = q && chat.optionsIn(q.text);
+  return { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: true, question: q && { text: q.text }, questionBecause: null, codexHooks: null, answerNote: null,
+    options, asked: q && chat.questionAbove(q.text), messages: [{ id: 'needs-you-question:april', at: null, text: q ? q.text : '', from: 'april', delivery: null, kind: 'question', reported: false }] };
+}
 /* What the thread route serves for a screen: the question (questionIn), its options and identity, and the card. */
 function served(screen, withCard) {
   const q = chat.questionIn(screen, 'claude');
@@ -140,6 +156,27 @@ async function run() {
         await paint(page, served(RM, true));
         const d = await readCard(page);
         check(`${tag} DELETE the dangerous rm reads as a command that deletes files`, !!d && d.ask === 'Wants to run a command that deletes files.', JSON.stringify(d && d.ask));
+
+        // NEWER LAYOUT (kosmos#10763)
+        const nfx = served(NEWPERM, true);
+        await paint(page, nfx);
+        const n = await readCard(page);
+        check(`${tag} NEWER LAYOUT the permission prompt is the same card, Allow then Deny`, !!n && JSON.stringify(n.main) === '["Allow#1","Deny#3"]'
+          && /notes-b\.txt/.test(n.shown) && !/esc to cancel|tab to amend|─{4}/i.test(n.bubbleText), JSON.stringify(n && { main: n.main, shown: n.shown }));
+        await press(nfx.card.deny);
+        posted = await page.evaluate(() => window.__posted.slice());
+        check(`${tag} NEWER LAYOUT Deny sends the prompt's No, once`, posted.length === 1 && posted[0].text === '3' && posted[0].chose === 'No', JSON.stringify(posted));
+        for (const a of ASKS) {
+          await paint(page, servedAsk(a.screen));
+          const drawn = page.locator('#d-dmthread .msg .dmchoice');
+          const got = await drawn.evaluateAll((els) => els.map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
+          check(`${tag} ${a.name}: its choices are buttons`, JSON.stringify(got.map((x) => x.replace(/^(\d) /, '$1'))) === JSON.stringify(a.want), JSON.stringify(got));
+          const inside = await page.evaluate(() => [...document.querySelectorAll('#d-dmthread .msg .dmchoice')].every((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth; }));
+          check(`${tag} ${a.name}: no button runs off the screen`, inside, '');
+          if (await drawn.count() >= 2) { await drawn.nth(1).click(); await page.waitForTimeout(150); }
+          posted = await page.evaluate(() => window.__posted.slice());
+          check(`${tag} ${a.name}: choice 2 sends 2, once`, posted.length === 1 && posted[0].text === '2' && posted[0].chose === a.want[1].slice(1), JSON.stringify(posted));
+        }
 
         // PRESENCE OFF (review 1): the composer is closed, so no buttons are drawn, and so no card either: the old text.
         await paint(page, { ...served(BASH, true), presence: 'off' });

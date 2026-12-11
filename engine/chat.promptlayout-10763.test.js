@@ -1,0 +1,210 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10763: Claude Code 2.1.341 and 2.1.345 draw the question menu and the permission prompt another way (lower-case
+ * key hints in another order, an "Ask · <header>" line, "Type something else"). Kosmos read neither, so a person saw no
+ * choices and no Allow or Deny. Both layouts are read now. The screens are real captures (test-support/claude-screens);
+ * what is not read for certain gets no button, and a message is never typed at a form that is open.
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-promptlayout-10763-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const status = require('./status');
+const fleet = require('../test-support/fleet');
+
+const screen = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', f + '.txt'), 'utf8');
+const MENU = screen('question-menu-2.1.345');
+const PERM = screen('permission-prompt-sensitive-git-2.1.345');
+const IDLE = '⏺ Blue\n\n────────\n❯ \n────────\n  bypass permissions on (shift+tab to cycle)';
+// A native Claude pane (its command is the version), so classify takes the Claude path.
+const PANE = { command: '2.1.345', title: '✳ x', session: 'x', name: 'x' };
+const labels = (m) => m && m.options.map((o) => o.n + ' ' + o.label);
+
+function ok(out) { return { ran: true, spawnFailed: false, status: 0, out: out || '', err: '' }; }
+function arm(screens) {
+  const calls = [];
+  chat.setRunner((args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return ok('2.1.345\t\t0\n');
+    if (args[0] === 'capture-pane') return ok(screens.length > 1 ? screens.shift() : screens[0]);
+    return ok();
+  });
+  chat.setDryRun(false);
+  chat.setPauser(() => {});
+  return {
+    keys: () => calls.filter((a) => a[0] === 'send-keys').map((a) => a[a.length - 1]),
+    typed: () => calls.filter((a) => /^(send-keys|set-buffer|load-buffer|paste-buffer)$/.test(a[0])).length,
+  };
+}
+function withClaude(shown, fn) {
+  const board = fleet.install([fleet.agent('casey', { state: 'needs_you', runner: 'claude', command: 'claude', screen: shown })]);
+  return Promise.resolve().then(() => fn(board)).finally(() => board.restore());
+}
+test.beforeEach(() => { chat.resetForTests(); });
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+test('#10763 the question menu of the newer layout is read: question, choices, and not the free row', () => {
+  assert.deepEqual(status.claudeQuestionMenu(MENU), {
+    at: 5, question: 'Which colour would you like for the shop sign?', count: 4,
+    options: [{ n: 1, label: 'Red' }, { n: 2, label: 'Blue' }, { n: 3, label: 'Green' }],
+  });
+  assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-2.1.341'))), ['1 Red', '2 Blue', '3 Green']);
+  assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-44cols-2.1.345'))), ['1 Red', '2 Blue'], 'a narrow window cuts the footer');
+  assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-yes-no-2.1.345'))), ['1 Yes', '2 No']);
+  assert.equal(status.claudePermissionPrompt(screen('question-menu-yes-no-2.1.345')), null, 'a yes or no question is not a permission prompt');
+});
+
+test('#10763 a long question is read whole, without its frame, and long choices keep their numbers', () => {
+  const m = status.claudeQuestionMenu(screen('question-menu-long-2.1.345'));
+  assert.ok(m.question.startsWith('We have two ideas for the new sign above the bakery door, and they would give'), m.question);
+  assert.ok(m.question.endsWith('Which of these two shop signs would you like us to go ahead with?'), m.question);
+  assert.ok(!m.question.includes('│'));
+  assert.deepEqual(labels(m), ['1 Hand painted wooden board with warm cream lettering above door', '2 Modern illuminated sign with clear letters that glow after dark']);
+  assert.equal(status.claudeQuestionMenu(screen('question-menu-long-60cols-2.1.345')).options.length, 2);
+});
+
+test('#10763 chat serves the same question, choices and identity the key path checks', () => {
+  for (const f of ['question-menu-2.1.345', 'question-menu-long-2.1.345', 'question-menu-44cols-2.1.345', 'question-menu-2.1.29x']) {
+    const m = status.claudeQuestionMenu(screen(f));
+    const q = chat.questionIn(screen(f), 'claude');
+    assert.deepEqual(chat.optionsIn(q.text), m.options, f);
+    assert.equal(chat.questionAbove(q.text), m.question, f);
+  }
+});
+
+test('#10763 refused when it cannot be sure (each against the real screen, which is read)', () => {
+  const cases = {
+    'no footer': MENU.replace(/ {2}↑\/↓ to navigate.*\n/, ''),
+    'no header': MENU.replace('  Ask · Sign colour\n', ''),
+    'a header for several questions': MENU.replace('Ask · Sign colour', 'Ask  Sign colour   Opening day   Submit'),
+    'a gap in the numbers': MENU.replace('    2. Blue\n', ''),
+    'no highlighted choice': MENU.replace('❯ 1. Red', '  1. Red'),
+    'two highlighted choices': MENU.replace('    2. Blue', '  ❯ 2. Blue'),
+    'the free row highlighted': MENU.replace('❯ 1. Red', '  1. Red').replace('    4. Type', '  ❯ 4. Type'),
+    'no free row': MENU.replace('    4. Type something else\n', ''),
+    'a checkbox': MENU.replace('1. Red', '1. [ ] Red'),
+    'rows left out': MENU.replace('    4. Type something else\n', '    4. Type something else\n    ↓ 3 more lines\n'),
+    'a row this layout does not draw': MENU.replace('       A blue shop sign\n', 'A blue shop sign\n'),
+    'not the live screen': MENU + '\n⏺ Blue\n\nlater output\nmore output\nand more',
+  };
+  for (const [why, s] of Object.entries(cases)) {
+    assert.notEqual(s, MENU, 'premise: the screen was changed for "' + why + '"');
+    assert.equal(status.claudeQuestionMenu(s), null, why);
+  }
+  assert.ok(status.claudeQuestionMenu(MENU), 'CONTROL: the real screen is read');
+});
+
+test('#10763 a digit inside the question or a description is never taken for a choice', () => {
+  const s = MENU.replace('       A red shop sign\n', '       A red shop sign\n       2. not a choice, a line of the description\n')
+    .replace('  Which colour would you like for the shop sign?', '  │ Which colour would you like?\n  │ 1. think of the street');
+  assert.deepEqual(labels(status.claudeQuestionMenu(s)), ['1 Red', '2 Blue', '3 Green']);
+});
+
+const FORMS = ['question-menu-multiselect-2.1.345', 'question-menu-multiselect-submit-highlighted-2.1.345', 'question-menu-multiquestion-2.1.345',
+  'question-menu-multiquestion-review-2.1.345', 'question-menu-free-row-highlighted-2.1.345', 'question-menu-free-row-typed-2.1.345'];
+test('#10763 every other form: no buttons, but it is known to be up, so nothing is typed at it', async () => {
+  for (const f of FORMS) {
+    const s = screen(f);
+    assert.equal(status.claudeAnswerableMenu(s), null, f + ' was offered for a press');
+    assert.equal(status.claudeQuestionMenuUp(s), true, f + ' was not seen');
+    assert.equal(status.claudePermissionPromptKind(s), null, f + ' was taken for a permission prompt');
+    const q = chat.questionIn(s, 'claude');
+    assert.equal(q ? chat.optionsIn(q.text) : null, null, f + ' drew buttons that could only be refused');
+    assert.equal(status.classify(PANE, s).state, 'needs_you', f);
+    await withClaude(s, (board) => {
+      const t = arm([s]);
+      const r = chat.deliver('casey', 'hello', board.agents);
+      return Promise.resolve(r).then((d) => {
+        assert.equal(d.state, chat.DELIVERY.COULD_NOT, f + ': ' + JSON.stringify(d));
+        assert.equal(t.typed(), 0, f + ': something was typed into the form');
+      });
+    });
+  }
+});
+
+test('#10763 the permission prompt of the newer layout is read, with the same marks as before', () => {
+  const m = status.claudePermissionPrompt(PERM);
+  assert.equal(m.question, 'Do you want to proceed?');
+  assert.deepEqual(m.options.map((o) => [o.n, o.label.slice(0, 27), Boolean(o.lasting), Boolean(o.asksAgain)]),
+    [[1, 'Yes', false, false], [2, 'Yes, and always allow acces', true, true], [3, 'Yes, and switch to auto mod', true, false], [4, 'No', false, false]]);
+  for (const [f, n, kind] of [['permission-prompt-sensitive-git-2.1.341', 4, 'command'], ['permission-prompt-bash-2.1.345', 4, 'command'],
+    ['permission-prompt-bash-long-2.1.345', 3, 'command'], ['permission-prompt-create-2.1.345', 3, 'create'], ['permission-prompt-create-60cols-2.1.345', 3, 'create']]) {
+    const p = status.claudePermissionPrompt(screen(f));
+    assert.equal(p && p.options.length, n, f);
+    const c = chat.permissionCard(screen(f));
+    assert.deepEqual([c.kind, c.allow, c.deny], [kind, 1, n], f);
+  }
+  assert.equal(chat.permissionCard(screen('permission-prompt-create-2.1.345')).target, 'notes-b.txt');
+});
+
+test('#10763 the older layouts read as they did', () => {
+  assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-2.1.29x'))), ['1 Apple', '2 Banana', '3 Cherry']);
+  assert.equal(status.claudePermissionPrompt(screen('permission-prompt-bash-2.1.296')).options.length, 4);
+  assert.equal(status.claudePermissionPrompt(screen('permission-prompt-sensitive-git-2.1.337')).options[1].asksAgain, true);
+});
+
+test('#10763 the plan approval and the model picker: no buttons, and nothing typed', async () => {
+  for (const [f, kind] of [['plan-approval-2.1.345', 'wording'], ['model-picker-2.1.345', 'shape']]) {
+    const s = screen(f);
+    assert.equal(status.claudePermissionPromptKind(s), kind, f);
+    assert.equal(status.claudeAnswerableMenu(s), null, f);
+    await withClaude(s, async (board) => {
+      const t = arm([s]);
+      const d = await chat.deliver('casey', 'hello', board.agents);
+      assert.equal(d.state, chat.DELIVERY.COULD_NOT, f + ': ' + JSON.stringify(d));
+      assert.equal(t.typed(), 0, f);
+    });
+  }
+});
+
+test('#10763 words about "esc to cancel" in an agent\'s reply are not a prompt', () => {
+  const s = '⏺ Do you want to proceed?\n  1. Yes\n  2. No\n  press ↑/↓ to navigate · esc to cancel\n\n' + IDLE;
+  assert.equal(status.claudePermissionPromptKind(s), null);
+  assert.equal(status.claudeQuestionMenuUp(s), false);
+  assert.equal(status.claudePermissionPromptKind('❯ my last message\n\n⏺ Usage limit reached · continuing automatically at 3am · esc to cancel'), null);
+});
+
+test('#10763 the folder question with its lower-case footer is known', () => {
+  const d = status.startupDialogIn(screen('folder-trust-2.1.345'));
+  assert.ok(d && /trust its folder/.test(d.because), JSON.stringify(d));
+});
+
+test('#10763 choice 2 sends 2, Allow sends Yes, Deny sends No, and only at the prompt the person saw', async () => {
+  await withClaude(MENU, async (board) => {
+    const m = status.claudeQuestionMenu(MENU);
+    let t = arm([MENU, IDLE]);
+    let r = await chat.answerQuestionMenu('casey', 2, board.agents, { question: m.question, label: 'Blue' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['2']], JSON.stringify(r));
+    t = arm([screen('question-menu-long-2.1.345')]);
+    r = await chat.answerQuestionMenu('casey', 2, board.agents, { question: m.question, label: 'Blue' });
+    assert.deepEqual([r.ok, t.keys()], [false, []], 'another question was answered');
+    t = arm([screen('question-menu-free-row-typed-2.1.345')]);
+    r = await chat.answerQuestionMenu('casey', 2, board.agents, {});
+    assert.deepEqual([r.ok, t.keys()], [false, []], 'a digit was typed into a free answer');
+    t = arm([MENU, IDLE]);
+    r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.deepEqual([r.ok, r.closed, t.keys()], [true, true, ['Escape']]);
+  });
+  await withClaude(PERM, async (board) => {
+    const identity = chat.questionAbove(chat.questionIn(PERM, 'claude').text);
+    for (const [n, label] of [[1, 'Yes'], [4, 'No']]) {
+      const t = arm([PERM, IDLE]);
+      const r = await chat.answerQuestionMenu('casey', n, board.agents, { label, identity });
+      assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, [String(n)]], JSON.stringify(r));
+    }
+    const t = arm([PERM.replace('mkdir -p .git/zz-one\n╌', 'rm -rf .git\n╌')]);
+    const r = await chat.answerQuestionMenu('casey', 1, board.agents, { label: 'Yes', identity });
+    assert.deepEqual([r.ok, t.keys()], [false, []], 'another command was approved');
+  });
+});

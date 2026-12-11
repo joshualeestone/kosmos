@@ -1,0 +1,17 @@
+  colour for the shop sign, two choices whose labels are
+  each about fourteen words long, with short descriptions.
+  Do nothing else.
+
+────────────────────────────────────────────────────────────
+  Ask · Sign colour
+
+  Which colour should we use for the shop sign?
+  ❯ 1. A deep navy blue background with warm cream
+       lettering that reads clearly from afar
+       Classic and calm, with strong contrast.
+    2. A bright tomato red background with crisp white
+       lettering that catches every passing eye
+       Bold and lively, hard to miss.
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
