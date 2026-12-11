@@ -48254,7 +48254,7 @@ function dmRow(m, name, replyAdjacent) {
      silent on an ordinary success, so a message that worked shows only its time and
      matches the room; it speaks only on a real failure. */
   /* Matches pjRoomRow: the photo case is a plain .msg-av (the img fills it); only the
-     no-photo case wears .mine, whose --k-ink background/ink is what the disc needs. */
+     no-photo case wears .mine, the dark disc, with the person's initial when they gave a name (kosmos#10767). */
   const youAv = YOU_PIC
     ? '<div class="msg-av" aria-hidden="true"><img src="' + youPicUrl() + '" alt=""></div>'
     : '<div class="msg-av mine" aria-hidden="true">' + (typeof youInitial === 'function' ? youInitial() : '') + '</div>';
@@ -56865,12 +56865,6 @@ function youPicUrl() { return '/api/you/avatar?v=' + YOU_PIC_V; }
  * it in two of the three. A shared helper is what stops a fourth surface being
  * added wrong.
  */
-/* kosmos#10767: the letter alone, for the dark disc beside the person's own messages; empty with no name (the rule below). */
-function youInitial() {
-  const who = (YOU_NAME || '').trim();
-  return who ? esc(initials(who)) : '';
-}
-
 function youFaceHtml() {
   if (YOU_PIC) return '<img src="' + youPicUrl() + '" alt="">';
   const who = (YOU_NAME || '').trim();
@@ -56895,6 +56889,12 @@ function youFaceHtml() {
      for the ear, which is this file's own idiom. */
   if (!who) return '<span class="youtint" role="img" aria-label="You"></span>';
   return '<span class="youtint">' + esc(initials(who)) + '</span>';
+}
+
+/* kosmos#10767: the letter alone, for the dark disc beside the person's own messages; empty with no name (youFaceHtml's rule). */
+function youInitial() {
+  const who = (YOU_NAME || '').trim();
+  return who ? esc(initials(who)) : '';
 }
 
 function paintRailMe() {
@@ -80305,7 +80305,11 @@ function paintTaskPage() {
      does not yank the value out from under someone mid-edit (the same reason the
      Prompter interval paint checks it). Empty input means no due date. */
   const due = document.getElementById('tk-due');
-  if (due && document.activeElement !== due) due.value = t.dueDate || '';
+  /* kosmos#10766: a date half typed into THIS task's field (badInput) stays, reading "Not finished"; another task's goes. */
+  const dueTask = p.id + '#' + t.number;
+  const half = !!due && !!due.validity && due.validity.badInput === true && !!due.dataset && due.dataset.task === dueTask;
+  if (due && document.activeElement !== due && !half) due.value = t.dueDate || '';
+  if (due && due.dataset) due.dataset.task = dueTask;
   if (due && typeof dtEmptyPaint === 'function') dtEmptyPaint(due);   // kosmos#10766; typeof: tests lift this function alone
   /* kosmos#9436 item 2: an open task whose date has gone by says so under the field, as the Tasks row does. Closed is
      read as tkStateWord reads it (its parts' progress, else the task's own closedAt). */
