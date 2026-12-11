@@ -38,8 +38,13 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
   fails, or the library cannot be loaded: a warning that the push was NOT checked, and the push goes (the wrapper's
   rule). The seams that point at another matcher or list can be used to skip the check on purpose, as `--no-verify`
   can; the hook guards against a slip, not against the person pushing.
-- A file's path is printed beside a line hit only if a scan of that one path finds nothing.
-- Only the check's own refusal (return 1) refuses; any other stop of the check warns NOT checked and lets the push go.
+- A file's path is printed beside a line hit only if a scan of that one path finds nothing, and only if that file
+  entry belongs to the line's own commit and that commit's two git listings agree (a typechange gives one name and
+  two patch headers).
+- The refusal also says that a line from someone else's commit already on the remote may mean this clone has not
+  fetched it, and to fetch and push again.
+- Only the check's own refusal (return 10) refuses, so a shell slip in the library (which exits 1) is never read
+  as one; any other stop of the check warns NOT checked and lets the push go.
 - `.githooks/pre-push` reads stdin once, runs this first for every push (wip/ backups too, since the repo is public),
   then gives the same refs to the browser-check gates as before.
 
@@ -60,7 +65,7 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 ## Checks
 
 - `tools/test-prepush-private-words-10866.sh` (in `test:shell`): a throwaway repo and origin, the hook and the library
-  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty-eight arms, each refusal with a
+  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Forty-two arms, each refusal with a
   passing twin where one exists, and no output or log ever holds the word. Its stand-in reads decoded copies and counts
   lines in them, as the real matcher does.
 - The same test run against the real matcher from Josh-Brain #114 (copied to a scratch folder): passes.
@@ -73,6 +78,8 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
   a clone with no tracking refs).
 - Review 4: the scratch folder is removed by an EXIT trap (the hook runs the check in a subshell); the merge notice
   arm fails on the library before it; `bash -n` of the library is in `test:shell`.
+- Review 5: against the library before it, the stopped-check arm and the typechange arm fail; the load-failure,
+  unconfirmed-place and gates-after-the-check arms cover behaviour that was already right.
 - `tools/test-prepush-gates-7192.sh` and `tools/test-prepush-wait-6756.sh` still pass (that test copies only the gate
   libraries, so the new check is skipped there).
 

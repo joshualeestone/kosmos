@@ -1,8 +1,8 @@
 #!/bin/bash
 # kosmos#10866: before a push to this public repo, look for an entry of the private word list in what the push sends
 # for the first time: the lines its new commits add, their messages, the paths they add or change, their author and
-# committer names and emails, the messages and taggers of pushed annotated tags, and the pushed ref names. The second half of kosmos-relay#996: the fleet's gh wrapper checks
-# issues, pull requests and comments, and never sees `git push`.
+# committer names and emails, the messages and taggers of pushed annotated tags, and the pushed ref names. The second
+# half of kosmos-relay#996: the fleet's gh wrapper checks issues, pull requests and comments, and never sees `git push`.
 #
 # The matcher is the fleet's own (Josh-Brain Tools/fleet/fleet-private-words.sh, installed in ~/.local/bin), so the
 # hook and the wrapper ask the same question the same way. It prints `hit <name> <line> <row>` and never the entry;
@@ -18,7 +18,8 @@
 #
 # kosmos_private_words_push <remote> reads the pushed refs on stdin, as git gives them to pre-push:
 #   <local ref> <local sha> <remote ref> <remote sha>
-# and returns 1 to refuse the push, 0 to let it go.
+# and returns 10 to refuse the push, 0 to let it go; the hook reads any other status as a check that stopped.
+# Call it only inside a subshell: it sets EXIT, INT and TERM traps and defines _kpwp_ helpers.
 
 kosmos_private_words_push() {
   local remote="${1:-origin}"
@@ -79,7 +80,7 @@ kosmos_private_words_push() {
   #   tagmsg each pushed annotated tag's message
   #   paths  one line per file each new commit touches (blank for a deleted one), from git's -z listing, so a name
   #          git would quote is read as it is; files lists "<commit> <status>" for the same line number
-  #   added  each line the commits add; map gives "<file line in paths> <line in that file>" for the same line
+  #   added  each line the commits add; map gives "<file line in paths> <line in that file> <commit>" for the same line
   : > "$d/msgs"; : > "$d/who"; : > "$d/tagmsg"; : > "$d/added"; : > "$d/map"; : > "$d/paths"; : > "$d/files"; : > "$d/unplaced"
   while IFS= read -r t; do
     printf '@@tag %s\n' "${t:0:10}" >> "$d/tagmsg"
@@ -108,12 +109,12 @@ kosmos_private_words_push() {
       # always start with +, - or a space, so a line starting "diff --git " is always a header. Binary files, empty
       # files and mode changes add no lines. A merge commit shows no diff (its own resolution is not read).
       # Bytes, not characters: a file that is not UTF-8 would stop awk in a UTF-8 locale and cut the text short.
-      hc=$(LC_ALL=C PW_A="$d/added" PW_M="$d/map" awk -v base="$base" '
+      hc=$(LC_ALL=C PW_A="$d/added" PW_M="$d/map" awk -v base="$base" -v cm="${c:0:10}" '
             /^diff --git / { k++; hdr = 1; next }
             hdr && /^@@ / { hdr = 0 }
             hdr { next }
             /^@@ / { split($3, a, ","); ln = substr(a[1], 2) + 0; next }
-            /^\+/ { print substr($0, 2) >> ENVIRON["PW_A"]; print (base + k) " " ln >> ENVIRON["PW_M"]; ln++; next }
+            /^\+/ { print substr($0, 2) >> ENVIRON["PW_A"]; print (base + k) " " ln " " cm >> ENVIRON["PW_M"]; ln++; next }
             END { print k + 0 }' "$d/patch") || gitfail=1
       case "$hc" in ''|*[!0-9]*) gitfail=1 ;; esac
       # If the two listings disagree, the commit's lines are still read, but their file is never named.
@@ -132,7 +133,7 @@ kosmos_private_words_push() {
   case "$rc" in
     0) rm -rf "$d"; return 0 ;;
     3) ;;
-    4) echo "$p: $(sed 's/^fleet-private-words: //' "$d/err" | head -1): this push was NOT checked for private words." >&2
+    4) echo "$p: the private word list cannot be used: this push was NOT checked for private words." >&2
        rm -rf "$d"; return 0 ;;
     *) echo "$p: the private word check failed ($rc): this push was NOT checked for private words." >&2
        rm -rf "$d"; return 0 ;;
@@ -146,7 +147,7 @@ kosmos_private_words_push() {
     bash "$tool" scan one "$2" > "$d/one.out" 2>/dev/null < /dev/null
     awk -v r="$1" '$4 == r { f = 1 } END { exit f ? 0 : 1 }' "$d/one.out"
   }
-  local hit name line row m g fline fl commit status where prc
+  local hit name line row m g fline fl commit mcommit status where prc
   : > "$d/where"
   while read -r hit name line row; do
     [ "$hit" = hit ] || continue
@@ -156,14 +157,17 @@ kosmos_private_words_push() {
         m=$(sed -n "${line}p" "$d/map")
         sed -n "${line}p" "$d/added" > "$d/one"
         if [ -n "$m" ] && _kpwp_confirm "$row" "$d/one"; then
-          g=${m%% *}; fline=${m#* }
+          g=${m%% *}; fline=${m#* }; mcommit=${fline#* }; fline=${fline%% *}
           fl=$(sed -n "${g}p" "$d/files"); commit=${fl%% *}; status=${fl#* }
+          # The file line belongs to the line's own commit only when that commit's two listings agree; otherwise
+          # it can point into another commit's files, so no path is named.
+          [ "$commit" = "$mcommit" ] || commit=""
           # The path is printed only if a scan of that one path finds nothing (a path hit's line number can be shifted
           # by the decoded copy, so the hit list alone cannot say which path held it).
           sed -n "${g}p" "$d/paths" > "$d/onepath"
           bash "$tool" scan one "$d/onepath" > /dev/null 2>&1 < /dev/null; prc=$?
-          if [ "$prc" != 0 ] || grep -qx "$commit" "$d/unplaced"; then
-            where="a line added in commit $commit, in a file this message does not name"
+          if [ -z "$commit" ] || [ "$prc" != 0 ] || grep -qx "$commit" "$d/unplaced"; then
+            where="a line added in commit $mcommit, in a file this message does not name"
           else
             # Control characters are shown as ? so a file name cannot move the terminal.
             fl=$(sed -n "${g}p" "$d/paths"); fl=$(printf '%s' "$fl" | tr '\000-\037\177' '?')
@@ -204,14 +208,16 @@ kosmos_private_words_push() {
     fi
     # A bypass that leaves no record is not allowed.
     echo "$p: refused: FLEET_PRIVATE_WORDS_OK was given, but the bypass could not be written to its log ($log)." >&2
-    rm -rf "$d"; return 1
+    rm -rf "$d"; return 10
   fi
   while IFS="$(printf '\t')" read -r where row; do
     echo "$p: refused: $where holds entry $row of the private word list ($list)." >&2
   done < "$d/where"
   echo "    This repo is public. Write general words in its place, amend or rebase, and push again." >&2
+  echo "    If the line is in someone else's commit that is already on $remote, this clone may not have fetched it:" >&2
+  echo "    run git fetch $remote and push again." >&2
   if [ -n "$why" ]; then echo "    FLEET_PRIVATE_WORDS_OK is set, but a reason needs at least 10 characters." >&2
   else echo "    If the word is used in another sense here, push again with FLEET_PRIVATE_WORDS_OK=\"<why>\" (it is logged)." >&2; fi
   rm -rf "$d"
-  return 1
+  return 10
 }
