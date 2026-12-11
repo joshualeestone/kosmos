@@ -30,55 +30,55 @@ Origin (SELF/BRANCH) and the Self-generated counts were set by reading which rou
 **Reviewer model:** opus
 **New findings:** 1 BLOCKER, 6 WARNINGs
 **Self-generated:** 0 of the above
-- [BLOCKER] ios/Kosmos/ChatFiles.swift — the fullScreenCover content lacked .appTextSize() (ios.textsize-sheets-9832) --> FIXED (889bcab115)
-- [WARNING] ios/Kosmos/ChatView.swift — caption set after the file landed; a Send in between carried none --> FIXED (889bcab115, attach takes caption)
-- [WARNING] ios/Kosmos/ChatFiles.swift — offered at the ten-file limit, drawing lost --> FIXED (889bcab115)
-- [WARNING] ios/Kosmos/ChatFiles.swift — offered on a marked copy, caption would lie --> FIXED (889bcab115, isMarkedName)
-- [WARNING] ios/Kosmos/ChatFiles.swift — VoiceOver cannot draw a stroke --> FIXED (889bcab115, hidden with VoiceOver)
-- [WARNING] ios/Kosmos/ChatFiles.swift — cover and sheet dismissed in one update --> FIXED (889bcab115, onDismiss)
-- [WARNING] ios/Kosmos/ChatFiles.swift — the marked copy is drawn on the main thread --> DEFERRED: at most 1600 px, recorded in the plan
+- [BLOCKER] ios/Kosmos/ChatFiles.swift - the fullScreenCover content lacked .appTextSize() (ios.textsize-sheets-9832) --> FIXED (889bcab115)
+- [WARNING] ios/Kosmos/ChatView.swift - caption set after the file landed; a Send in between carried none --> FIXED (889bcab115, attach takes caption)
+- [WARNING] ios/Kosmos/ChatFiles.swift - offered at the ten-file limit, drawing lost --> FIXED (889bcab115)
+- [WARNING] ios/Kosmos/ChatFiles.swift - offered on a marked copy, caption would lie --> FIXED (889bcab115, isMarkedName)
+- [WARNING] ios/Kosmos/ChatFiles.swift - VoiceOver cannot draw a stroke --> FIXED (889bcab115, hidden with VoiceOver)
+- [WARNING] ios/Kosmos/ChatFiles.swift - cover and sheet dismissed in one update --> FIXED (889bcab115, onDismiss)
+- [WARNING] ios/Kosmos/ChatFiles.swift - the marked copy is drawn on the main thread --> DEFERRED: at most 1600 px, recorded in the plan
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 3 WARNINGs
 **Self-generated:** 0 of the above
-- [WARNING] ios/Kosmos/ChatFiles.swift:309 — Attach failed silently when no copy could be made --> FIXED (cac5699b2e)
-- [WARNING] ios/Kosmos/ChatView.swift:2784 — two marked copies of one picture shared a name --> FIXED (cac5699b2e, numbered)
-- [WARNING] ios/Kosmos/ChatFiles.swift:260 — hidden from VoiceOver entirely --> DEFERRED: decided and recorded in the plan; the caption field says it in words
+- [WARNING] ios/Kosmos/ChatFiles.swift:309 - Attach failed silently when no copy could be made --> FIXED (cac5699b2e)
+- [WARNING] ios/Kosmos/ChatView.swift:2784 - two marked copies of one picture shared a name --> FIXED (cac5699b2e, numbered)
+- [WARNING] ios/Kosmos/ChatFiles.swift:260 - hidden from VoiceOver entirely --> DEFERRED: decided and recorded in the plan; the caption field says it in words
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 6 WARNINGs
 **Self-generated:** 1 of the above (the failure line placed in the bottom bar by iteration 2)
-- [WARNING] ios/Kosmos/ChatFiles.swift:362 — failure line truncated in the one-line bottom bar --> FIXED (ed838b41d4, safeAreaInset above the bar)
-- [WARNING] ios/Kosmos/ChatFiles.swift:259 — a full-width row crowded the preview at large text sizes --> FIXED (ed838b41d4, icon beside the name)
-- [WARNING] ios/Kosmos/ChatFiles.swift:297 — the limit reached while drawing lost the drawing silently --> FIXED (ed838b41d4, add captured when the pen opens)
-- [WARNING] ios/Kosmos/ChatView.swift:2906 — numbering ignored copies still uploading --> FIXED (ed838b41d4, markedNames)
-- [WARNING] ios/LogicTests/main.swift:2165 — attach's caption parameter untested --> FIXED (ed838b41d4; mutation dropping the line reds this check alone)
-- [WARNING] ios/KosmosUITests/AttachedPreviewUITests.swift:13 — no UI test draws and attaches --> DEFERRED: no simulator on this Mac; the device check covers it
+- [WARNING] ios/Kosmos/ChatFiles.swift:362 - failure line truncated in the one-line bottom bar --> FIXED (ed838b41d4, safeAreaInset above the bar)
+- [WARNING] ios/Kosmos/ChatFiles.swift:259 - a full-width row crowded the preview at large text sizes --> FIXED (ed838b41d4, icon beside the name)
+- [WARNING] ios/Kosmos/ChatFiles.swift:297 - the limit reached while drawing lost the drawing silently --> FIXED (ed838b41d4, add captured when the pen opens)
+- [WARNING] ios/Kosmos/ChatView.swift:2906 - numbering ignored copies still uploading --> FIXED (ed838b41d4, markedNames)
+- [WARNING] ios/LogicTests/main.swift:2165 - attach's caption parameter untested --> FIXED (ed838b41d4; mutation dropping the line reds this check alone)
+- [WARNING] ios/KosmosUITests/AttachedPreviewUITests.swift:13 - no UI test draws and attaches --> DEFERRED: no simulator on this Mac; the device check covers it
 
 #### Iteration 4
 **Reviewer model:** sonnet
 **New findings:** 1 BLOCKER, 3 WARNINGs
 **Self-generated:** 2 of the above (isMarkedName and markedNames, both written by iteration 3)
-- [BLOCKER] ios/Kosmos/BoardLogic.swift:2800 — isMarkedName indexed an empty word list (a file named ".jpg" stopped the app) --> FIXED (213c56798a, tested with ".jpg", " .jpg", "", "2.jpg")
-- [WARNING] ios/Kosmos/ChatView.swift:2910 — markedNames only grew --> FIXED (213c56798a, removed when its add ends)
-- [WARNING] ios/Kosmos/ChatFiles.swift:386 — no size cap on the marked copy --> FIXED (213c56798a, 1600 px)
-- [WARNING] ios/Kosmos/BoardLogic.swift:2799 — a person's own "x marked.jpg" loses the pen --> FIXED (213c56798a, stated as by design in the comment)
+- [BLOCKER] ios/Kosmos/BoardLogic.swift:2800 - isMarkedName indexed an empty word list (a file named ".jpg" stopped the app) --> FIXED (213c56798a, tested with ".jpg", " .jpg", "", "2.jpg")
+- [WARNING] ios/Kosmos/ChatView.swift:2910 - markedNames only grew --> FIXED (213c56798a, removed when its add ends)
+- [WARNING] ios/Kosmos/ChatFiles.swift:386 - no size cap on the marked copy --> FIXED (213c56798a, 1600 px)
+- [WARNING] ios/Kosmos/BoardLogic.swift:2799 - a person's own "x marked.jpg" loses the pen --> FIXED (213c56798a, stated as by design in the comment)
 
 #### Iteration 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 3 WARNINGs
 **Self-generated:** 0 of the above
-- [WARNING] ios/Kosmos/ChatFiles.swift:367 — Attach could be tapped twice while the cover closed --> FIXED (bd9e6dd05e, sent)
-- [WARNING] ios/Kosmos/ChatFiles.swift:390 — the geometry had no test --> FIXED (bd9e6dd05e, Board.markGeometry, tested)
-- [WARNING] ios/Kosmos/ChatView.swift:2784 — the offer rule copied in two views, untested --> FIXED (bd9e6dd05e, Board.offersMark, tested)
+- [WARNING] ios/Kosmos/ChatFiles.swift:367 - Attach could be tapped twice while the cover closed --> FIXED (bd9e6dd05e, sent)
+- [WARNING] ios/Kosmos/ChatFiles.swift:390 - the geometry had no test --> FIXED (bd9e6dd05e, Board.markGeometry, tested)
+- [WARNING] ios/Kosmos/ChatView.swift:2784 - the offer rule copied in two views, untested --> FIXED (bd9e6dd05e, Board.offersMark, tested)
 
 #### Iteration 6
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
 **Self-generated:** 0 of the above
-**Converged** — no new actionable findings.
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
