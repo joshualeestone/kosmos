@@ -73,6 +73,17 @@ test('#10792 the reader: the question, its answers, and nothing once the prompt 
   assert.equal(status.geminiAskReading(tabs).evidence, 'Which colour should the header be?');
   for (const s of [PROMPT, PROMPT_NARROW, '', null]) assert.equal(status.geminiAskReading(s), null);
   assert.equal(status.geminiAskReading(QUESTION + '\n' + PROMPT), null, 'an old question above the prompt');
+  const queued = status.geminiAskReading(shot('question-1of2-0.61.0'));
+  assert.deepEqual({ evidence: queued.evidence, answers: queued.answers }, { evidence: 'Which colour should the header be?', answers: 0 }, 'one number answered both (measured)');
+  assert.equal(status.geminiAskReading(shot('question-1of2-0.61.0').replace('1 of 2', '2 of 2')).answers, 2, 'the last of them');
+  assert.equal(status.geminiAskReading(shot('question-free-field-0.61.0')).answers, 0, 'the number would land in the free answer (measured)');
+  const below = shot('question-prompt-below-0.61.0');
+  assert.equal(status.geminiAskReading(below), null, 'the prompt below it: a copy in a reply looks like this');
+  assert.equal(status.geminiAskReading(below, true).answers, 2, 'unless Gemini itself reports a question open');
+  const notice = QUESTION + '\n╭────────────────────╮\n│ Update available   │\n╰────────────────────╯\n';
+  assert.equal(status.geminiAskReading(notice).answers, 2, 'a notice under it');
+  const numbered = status.geminiAskReading(QUESTION.replace('│ Which colour should the header be?   ', '│ 1. Which colour should the header be?'));
+  assert.equal(numbered.evidence, '1. Which colour should the header be?');
   // The top of a long question scrolled out of the window: still a question, but no number can be vouched for.
   const cut = QUESTION.split('\n').slice(21).join('\n');
   assert.deepEqual(status.geminiAskReading(cut), { evidence: 'a question on its screen', from: 0, answers: 0 });
@@ -113,7 +124,9 @@ test('#10792 the person\'s own number answers, as that number alone', async () =
   await on(QUESTION, async (board, calls) => {
     const v = await chat.deliverAsync('casey', ' 2 ', board.agents, FROM, '', { mayAnswer: true });
     assert.notEqual(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
-    assert.equal(calls.text().trim(), '2');
+    assert.equal(calls.text(), '2');
+    assert.ok(calls.some((a) => a[0] === 'paste-buffer'), 'it was typed');
+    assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0, 'no Enter: it would answer the next question');
   });
 });
 
@@ -123,6 +136,8 @@ test('#10792 a number that is not the person\'s answer types nothing', async () 
     ['the row that opens a text field', QUESTION, ['3', FROM, undefined, { mayAnswer: true }]],
     ['no such answer', QUESTION, ['9', FROM, undefined, { mayAnswer: true }]],
     ['a file rides along', QUESTION, ['2', FROM, ' [file: plan.pdf]', { mayAnswer: true }]],
+    ['more questions wait behind it', shot('question-1of2-0.61.0'), ['2', FROM, undefined, { mayAnswer: true }]],
+    ['the free answer is being written', shot('question-free-field-0.61.0'), ['2', FROM, undefined, { mayAnswer: true }]],
     ['several answers at once', SEVERAL, ['1', FROM, undefined, { mayAnswer: true }]],
   ]) {
     await on(screen, async (board, calls) => {
@@ -188,6 +203,13 @@ test('#10792 on the board: a question closed with Escape stops showing as waitin
     assert.equal(card.because, 'Gemini is asking you: Which colour should the header be?', 'the question, not "Tool requires confirmation"');
     assert.equal(chat.menuHeld(name, agents), true);
   });
+  // Somebody turned off the setting that hides the prompt: the report stands while the question is in view, and messages wait.
+  await reported('gemini', 'node', shot('question-prompt-below-0.61.0'), 'unknown', [ASKING], async (name, agents, card, calls) => {
+    assert.equal(card.state, 'needs_you', card.because);
+    assert.equal(chat.menuHeld(name, agents), true);
+    assert.equal((await chat.deliverAsync(name, 'have a look', agents, FROM, undefined, { mayAnswer: true })).menuOpen, true);
+    assert.deepEqual(calls.typed(), []);
+  });
 });
 
 test('#10793 Antigravity: its own report holds messages, and lets go with the report or when its prompt is back', async () => {
@@ -207,6 +229,7 @@ test('#10793 Antigravity: its own report holds messages, and lets go with the re
       assert.deepEqual(calls.typed(), []);
       await chat.deliverAsync(name, '2', agents, FROM, undefined, { mayAnswer: true });
       assert.equal(calls.text(), '2');
+      assert.ok(calls.some((a) => a[0] === 'send-keys' && a.includes('Enter')), 'not seen, so its Enter stays');
     });
   }
 });
