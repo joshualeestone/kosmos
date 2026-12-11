@@ -270,23 +270,37 @@ test('slice 2 route: the Tasks view checks a closed task\'s commit now: kept whi
   git(r.dir, 'checkout', '-q', 'main');
   const n = newTask('Fix the search');
   assert.equal(tasks.setBuilt(projectId, n, { by: 'mona', commit: { sha, repo: r.repo, onRemote: false } }).ok, true);
-  const rowOf = async () => {
+  const rowFor = async (num) => {
     const list = await (await fetch(base + '/api/tasks?view=tasks', { headers: { origin: base } })).json();
-    return (list.tasks || []).find((x) => x.projectId === projectId && x.number === n);
+    return (list.tasks || []).find((x) => x.projectId === projectId && x.number === num);
   };
-  assert.equal((await rowOf()).landedCheck, undefined, 'an open task was checked');
+  /* kosmos#10734: the route answers after at most 1.5 s and a check still running then lands on the next read (by
+     design). On a slow runner a fresh check (up to three git runs) can outlast that, so a read with no answer waits on
+     that check itself (checkTask shares a running check, or returns the cached answer) and reads again. A failure says
+     what each read saw. */
+  const settled = async (num, commit) => {
+    const t0 = Date.now();
+    const first = await rowFor(num);
+    if (!first || first.landedCheck !== undefined) return { row: first, seen: 'first read: ' + (first ? first.landedCheck : 'no row') };
+    const waited = await landedcheck.checkTask({ landedCommit: commit, landedRepo: r.repo });
+    const again = await rowFor(num);
+    return { row: again, seen: 'first read (' + (Date.now() - t0) + ' ms in): no answer yet; the check then said ' + (waited ? waited.state : 'nothing (null)') + '; the read after it: ' + (again ? again.landedCheck : 'no row') };
+  };
+  assert.equal((await rowFor(n)).landedCheck, undefined, 'an open task was checked');
   tasks.close(projectId, n);
-  assert.equal((await rowOf()).landedCheck, 'kept', 'CONTROL: a commit the repository has did not read as kept');
+  const control = await settled(n, sha);
+  assert.equal(control.row.landedCheck, 'kept', 'CONTROL: a commit the repository has did not read as kept; ' + control.seen);
   // Review 3: its branch deleted after a merge, the object remains: still kept.
   git(r.dir, 'branch', '-q', '-D', 'fix');
   landedcheck.resetForTests();
-  assert.equal((await rowOf()).landedCheck, 'kept', 'a fix whose branch was cleaned up after its merge read as lost');
+  const cleaned = await settled(n, sha);
+  assert.equal(cleaned.row.landedCheck, 'kept', 'a fix whose branch was cleaned up after its merge read as lost; ' + cleaned.seen);
   // A commit this repository never had is what missing means.
   const m = newTask('Fix the toolbar again');
   assert.equal(tasks.setBuilt(projectId, m, { by: 'mona', commit: { sha: 'd'.repeat(40), repo: r.repo, onRemote: false } }).ok, true);
   tasks.close(projectId, m);
-  const list = await (await fetch(base + '/api/tasks?view=tasks', { headers: { origin: base } })).json();
-  assert.equal(list.tasks.find((x) => x.projectId === projectId && x.number === m).landedCheck, 'missing');
+  const never = await settled(m, 'd'.repeat(40));
+  assert.equal(never.row.landedCheck, 'missing', 'a commit the repository never had did not read as missing; ' + never.seen);
 });
 
 test('review 3: a task closed more than two weeks ago is not checked (git may have cleaned the object away)', async () => {
