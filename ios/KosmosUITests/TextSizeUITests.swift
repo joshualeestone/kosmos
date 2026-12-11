@@ -206,10 +206,33 @@ final class TextSizeUITests: XCTestCase {
     private func message(_ app: XCUIApplication, _ n: Int) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Message \(n) of 260")).firstMatch
     }
+    /* kosmos#10404: slow drags of at most a third of the screen, never a fling (on a slow runner a fling carried the
+       list ten messages past the one asked for). The row's own frame aims the drag once it has one. */
     private func height(_ app: XCUIApplication, _ n: Int) -> CGFloat? {
         let m = message(app, n)
-        for _ in 0..<20 where !m.isHittable { app.swipeDown() }
-        return m.isHittable ? m.frame.height : nil
+        let win = app.windows.firstMatch.frame
+        let step = win.height / 3
+        var seen: CGRect? = nil   // the row's last frame, for the side to look on if it is lost again
+        var passes = 0
+        while passes < 15 && !m.isHittable {   // stops at the first hittable look
+            passes += 1
+            let f = (try? m.snapshot())?.frame ?? .zero
+            if !f.isEmpty { seen = f }
+            let lost: CGFloat = (seen.map { $0.midY > win.midY } ?? false) ? -step : step
+            let dy = f.isEmpty ? lost : max(-step, min(step, win.midY - f.midY))
+            if abs(dy) < 20 { Thread.sleep(forTimeInterval: 0.5); continue }   // at the middle already: look again, no drag
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        guard m.isHittable else {
+            print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
+            return nil
+        }
+        guard let shot = try? m.snapshot() else {
+            print("TEXTSIZE message \(n) was hittable but could not be read a moment later")
+            return nil
+        }
+        return shot.frame.height
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
