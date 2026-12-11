@@ -2288,16 +2288,6 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
   return changed;
 }
 
-/**
- * #8464 item 2: an agent reports how one done-when check went. `check` is its number (1-based, as task list shows them),
- * `met` true or false, `how` one line of at most CHECK_HOW_MAX saying how it was checked. `by` is the reporting agent's
- * name, required: a report is an agent's word, and an unnamed one could be nobody's. The number is read inside the
- * write, against the checks as they are then. A closed task is refused (409), as is a task with no checks or no such
- * check. The same report again records nothing. Returns { task, changed }. Throws with a sentence and `err.status`.
- * #8668: `movedTo`, a task number, says an UNMET check's part went to that task (another task on this project); the task
- * page shows the link on both tasks. Refused with met (a met check went nowhere), for this task itself, and (409) for a
- * task number with no task on this project.
- */
 /* kosmos#10697: a met check's file (a screenshot, a reviewer's report), as the attachment store keeps it: its id, name,
    type, size and kind, never a path. The page opens it at /api/attachment/<id>. Null for anything else. */
 function checkFileOf(f) {
@@ -2308,6 +2298,17 @@ function checkFileOf(f) {
     ...(['image', 'pdf', 'text', 'other'].includes(f.kind) ? { kind: f.kind } : {}),
     ...(f.incomplete === true ? { incomplete: true } : {}) };   // kosmos#9016: shown beside the file, as in a message
 }
+/**
+ * #8464 item 2: an agent reports how one done-when check went. `check` is its number (1-based, as task list shows them),
+ * `met` true or false, `how` one line of at most CHECK_HOW_MAX saying how it was checked. `by` is the reporting agent's
+ * name, required: a report is an agent's word, and an unnamed one could be nobody's. The number is read inside the
+ * write, against the checks as they are then. A closed task is refused (409), as is a task with no checks or no such
+ * check. The same report again records nothing. Returns { task, changed }. Throws with a sentence and `err.status`.
+ * #8668: `movedTo`, a task number, says an UNMET check's part went to that task (another task on this project); the task
+ * page shows the link on both tasks. Refused with met (a met check went nowhere), for this task itself, and (409) for a
+ * task number with no task on this project.
+ * kosmos#10697: `file`, a met check's file as checkFileOf takes it; refused on an unmet check.
+ */
 function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = null, file = null } = {}) {
   const fail = (msg, status) => { const e = new Error(msg); if (status) e.status = status; return e; };
   if (typeof check !== 'number' || !Number.isInteger(check) || check < 1) throw fail('the check number has to be 1 or more, as kosmos task list shows them');
