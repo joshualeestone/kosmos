@@ -249,7 +249,7 @@ function lookFor(looks, group) {
  *  module.json `look`), checked by the same rule as a team heading's, so a module tile is not the plain square. */
 function lookOf(l) {
   const name = (v) => typeof v === 'string' && LOOK_NAME.test(v);   // test() would read undefined as the word "undefined"
-  return l && typeof l === 'object' && !Array.isArray(l) && name(l.icon) && name(l.colour) ? { icon: l.icon, colour: l.colour } : null;
+  return l && typeof l === 'object' && name(l.icon) && name(l.colour) ? { icon: l.icon, colour: l.colour } : null;
 }
 
 /** A team's workflow as { promise, featured, setup: [{ key, ask, help?, choices?, asked?, optional?, default? }] }, or
@@ -291,7 +291,7 @@ function moduleAsTeam(key, c) {
   const roles = require('./roles');
   const role = typeof m.agent.role === 'string' && roles.byKey(m.agent.role) ? m.agent.role : MODULE_ROLE;
   return { key: m.key, label: m.label, blurb: m.blurb, purpose: m.purpose, kind: 'module', rank: m.rank, project: m.project,
-    workflow: m.workflow, module: true, ...(m.look !== undefined ? { look: m.look } : {}),
+    workflow: m.workflow, module: true, ...(lookOf(m.look) ? { look: lookOf(m.look) } : {}),
     members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
 }
 
