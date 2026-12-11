@@ -78,8 +78,17 @@ tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
-  [ -z "$start" ] || [ "$(tb_started "$pid")" = "$start" ]
+  local now; now="$(tb_started "$pid")"
+  # No answer from ps for a live pid cannot tell either way either: alive, the safe direction.
+  [ -z "$start" ] || [ -z "$now" ] || [ "$now" = "$start" ]
 }
+
+# A newline-separated list with <line> added once: prints the new list.
+tb_add_line() { case "
+$1
+" in *"
+$2
+"*) printf '%s' "$1" ;; *) printf '%s\n%s' "$1" "$2" ;; esac; }
 
 # Whether a dead-owner folder is still the sweep's to stop: this user's, and not stopped cleanly already (tb.swept:
 # a kept folder whose board an operator may have started again by hand, or a tb_stop whose bootout failed). Otherwise
@@ -107,7 +116,7 @@ tb_kill_under_each() {
 # This run's own jobs: every <label>.plist in $WORK/launch, unloaded by that exact label.
 tb_bootout_own() {
   tb_darwin && [ -d "${WORK:-}/launch" ] || return 0
-  local f label own
+  local f label own stuck=0
   own="$(printf '%s' "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
   for f in "$WORK/launch"/*.plist; do
     [ -e "$f" ] || continue
@@ -120,9 +129,12 @@ tb_bootout_own() {
     # file seeded here from another folder's scope names another board's label, so it is left.
     if [ "${label##*+launch-}" != "$own" ]; then say "WARNING: left $f alone: its label is not this folder's (launch-$own)"; continue; fi
     "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1   # 0 unloaded; 3 or 113 it was not loaded
-    tb_loaded "$label" && say "WARNING: launchd job $label is still loaded after bootout"
+    if tb_loaded "$label"; then
+      say "WARNING: launchd job $label is still loaded after bootout; the next throwaway run's sweep tries it again"
+      stuck=1
+    fi
   done
-  return 0
+  return "$stuck"
 }
 
 # Jobs an earlier run left because it was killed (no EXIT trap, so no tb_stop). One is unloaded only when its job file
@@ -169,11 +181,7 @@ tb_sweep_orphans() {
     fi
     todo="$todo$label	$why
 "
-    if [ -n "$w" ]; then case "$dead" in *"
-$w
-"*) ;; *) dead="$dead
-$w
-" ;; esac; fi
+    [ -z "$w" ] || dead="$(tb_add_line "$dead" "$w")"
   done <<<"$list"
   local d s
   # A killed run with no job loaded still leaves its board, supervisors and tmux server: every run folder of this
@@ -182,11 +190,7 @@ $w
     for d in "$(tb_tmp_root)"/*.??????; do
       [ -d "$d" ] && [ -O "$d" ] && [ -f "$d/tb.owner" ] && [ ! -e "$d/tb.swept" ] || continue
       tb_owner_alive "$d" && continue
-      case "$dead" in *"
-$d
-"*) ;; *) dead="$dead
-$d
-" ;; esac
+      dead="$(tb_add_line "$dead" "$d")"
     done
   fi
   tb_kill_under_each "$dead"
@@ -224,7 +228,7 @@ tb_stop() {
   [ -n "${WORK:-}" ] || return 0
   # kosmos#10839: after the board (so it cannot load one again) and before the sweep (so launchd cannot restart what
   # the sweep stops).
-  tb_bootout_own
+  local all_out=0; tb_bootout_own || all_out=1
   for p in $(tb_under_work); do kill "$p" 2>/dev/null; done
   for _ in 1 2 3 4 5; do [ -z "$(tb_under_work)" ] && break; sleep 1; done
   for p in $(tb_under_work); do kill -9 "$p" 2>/dev/null; done
@@ -233,7 +237,9 @@ tb_stop() {
   # kosmos#10839: stopped cleanly, so a later sweep never takes a kept folder (KEEP=1) for a killed run's and stops
   # what an operator runs on it. tb_stop is a run's END: a caller that boots this folder's board again after it
   # must remove tb.swept first, or a later kill of that board would not be swept.
-  : > "$WORK/tb.swept" 2>/dev/null || true
+  # Not when a job of its own is still loaded: the next run's sweep must still see this folder as a dead run's. A failed
+  # write only means the next sweep visits the folder again.
+  [ "$all_out" = 1 ] || : > "$WORK/tb.swept" 2>/dev/null || true
 }
 
 tb_remove() {

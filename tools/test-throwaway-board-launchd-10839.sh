@@ -110,8 +110,9 @@ run_lib "$SANDBOX/a2.log" '
   tb_init; mkdir -p "$WORK/launch"
   l=com.kosmos.agent.stuck+launch-$(printf %s "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)
   : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; : > "$FAKE_DIR/stuck-$l"
-  tb_stop'
+  tb_stop; echo "WORK=$WORK"'
 check "a job still loaded after bootout is named in a WARNING" 'grep -q "WARNING: launchd job com.kosmos.agent.stuck+launch-[0-9a-f]* is still loaded" "$SANDBOX/a2.log"'
+check "with a job still loaded, tb_stop does not mark its folder swept (the next sweep retries it)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a2.log"); [ -n "$W" ] && [ ! -e "$W/tb.swept" ]'
 
 # --- 3. the sweep a new run makes: orphans out, everything else stays -----------------------------------------------
 reset_fake
@@ -241,6 +242,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=45; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=48
+EXPECTED=46; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=49
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
