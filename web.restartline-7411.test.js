@@ -10,7 +10,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 
-function page(cards = []) {
+// `doing`: what the board says of each agent by name; nobody listed is an agent the board has no card for.
+function page(doing = {}, stale = false) {
+  // The pill's words, as far as this test needs them; the real stateCopyOf runs in the browser check.
+  const stateCopyOf = (c) => ({ label: c.deliveryStall ? 'Messages stuck' : c.reportsMissing ? 'Not reporting' : 'Idle' });
   const slot = { innerHTML: '', dataset: {}, contains: () => false };
   const say = { textContent: '' };
   // The toast's words block, as the page reads it: its child elements' text (b and small; no nested blocks inside).
@@ -30,7 +33,7 @@ function page(cards = []) {
   // The page's own asSentence (with no cloudWords in this sandbox it uses the words as given).
   const at = PAGE.indexOf('function asSentence(s) {');
   const asSentence = new Function(PAGE.slice(at, PAGE.indexOf('\n}\n', at) + 2) + '\nreturn asSentence;')();
-  const api = new Function('document', 'esc', 'rebootFocusAway', 'asSentence', 'boardCardOf', 'agentStateOf', PAGE.slice(start, end) + '\nreturn { RLINE, rlineNames, rlineHead, paintRestartLine };')(document, esc, () => {}, asSentence, (n) => cards.find((c) => c.sessionName === n) || null, (c) => c);
+  const api = new Function('document', 'esc', 'rebootFocusAway', 'asSentence', 'boardCardOf', 'agentStateOf', 'boardReadingStale', 'stateCopyOf', PAGE.slice(start, end) + '\nreturn { RLINE, rlineNames, rlineHead, paintRestartLine };')(document, esc, () => {}, asSentence, (n) => doing[n] || null, (c) => c, () => stale, stateCopyOf);
   return { api, slot, say };
 }
 const agents = (...labels) => labels.map((l) => ({ name: l.toLowerCase(), label: l }));
@@ -52,7 +55,7 @@ test('#7411: the cost is said once; Restart all, Show who and Not now are on the
   api.RLINE.line = { version: '0.7.73', notes: [fix('A'), fix('B')], agents: agents('Ada', 'Kai', 'Lee', 'Mo') };
   api.paintRestartLine();
   const h = slot.innerHTML;
-  assert.equal((h.match(/Restarting stops what they are doing now\./g) || []).length, 1);
+  assert.equal((h.match(/Restarting stops whatever an agent is doing\./g) || []).length, 1);
   assert.match(h, /<small class="rlfix">A\.<\/small><small class="rlfix">B\.<\/small>/, 'two fixes are not listed under the line');
   assert.match(h, /<button type="button" data-rl-all>Restart all<\/button>/);
   assert.match(h, /<button type="button" data-rl-who aria-expanded="false" aria-controls="rl-who">Show who<\/button>/);
@@ -119,7 +122,7 @@ test('#7411: the words go to a live region that stays in place; the toast itself
   api.RLINE.line = { version: '0.7.73', notes: [fix('Hooks fix')], agents: agents('Ada') };
   api.paintRestartLine();
   assert.doesNotMatch(slot.innerHTML, /role="status"/, 'the toast is inserted filled, which a reader often does not announce');
-  assert.equal(say.textContent, 'Ada gets a fix at the next start: Hooks fix. You do not have to do anything: they keep working. Restarting stops what they are doing now.');
+  assert.equal(say.textContent, 'Ada gets a fix at the next start: Hooks fix. You do not have to do anything. Restarting stops whatever an agent is doing.');
   api.RLINE.line = null;
   api.paintRestartLine();
   assert.equal(say.textContent, '', 'the live region kept words for a line that has gone');
@@ -127,8 +130,8 @@ test('#7411: the words go to a live region that stays in place; the toast itself
 });
 
 test('#10843: Restart all is the main button only when every named agent is known to be free; otherwise Not now is', () => {
-  const main = (...states) => {
-    const { api, slot } = page(['ada', 'kai'].map((n, i) => ({ sessionName: n, state: states[i] })).filter((c) => c.state));
+  const main = (a, b, over = {}, stale = false) => {
+    const { api, slot } = page({ ada: { state: a }, ...(b ? { kai: { state: b, ...over } } : {}) }, stale);
     api.RLINE.line = { version: '0.7.73', notes: [fix('A')], agents: agents('Ada', 'Kai') };
     api.RLINE.open = true;
     api.paintRestartLine();
@@ -139,6 +142,10 @@ test('#10843: Restart all is the main button only when every named agent is know
   assert.equal(main('idle', 'working').button, 'data-rl-later');
   assert.equal(main('idle', 'unknown').button, 'data-rl-later', 'an unread agent was taken for free');
   assert.equal(main('idle', null).button, 'data-rl-later', 'an agent the board has not read was taken for free');
+  for (const over of [{ reportsMissing: true }, { deliveryStall: {} }, { unsentInput: { since: 'x' } }]) {
+    assert.equal(main('idle', 'idle', over).button, 'data-rl-later', JSON.stringify(over) + ' was taken for free');
+  }
+  assert.equal(main('idle', 'idle', {}, true).button, 'data-rl-later', 'an old board reading was taken for now');
   const { html } = main('idle', 'working');
   assert.match(html, /<span>Kai <small>working now<\/small><\/span>/);
   assert.match(html, /<span>Ada<\/span>/);
