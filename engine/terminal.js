@@ -111,7 +111,10 @@ function openTerminal(name) {
   // The command Terminal runs: attach a viewer to the running session. `exec`
   // so the window's shell becomes the tmux client and the window closes with
   // the session rather than dropping to a stray prompt.
-  const shellCmd = `exec ${shellSingleQuote(tmuxBin)} attach -t ${shellSingleQuote(session)}`;
+  // kosmos#10819: `=` makes the session exact. A bare name falls back to a PREFIX match (measured on tmux 3.7c: with
+  // "sam" gone, `attach -t sam` attached to "samantha"), so a window opened just as an agent's session closed would
+  // show another agent's. With `=`, tmux says "can't find session" and the window closes.
+  const shellCmd = `exec ${shellSingleQuote(tmuxBin)} attach -t ${shellSingleQuote('=' + session)}`;
   const appleScript = 'tell application "Terminal"\n'
     + '  activate\n'
     + `  do script ${appleScriptString(shellCmd)}\n`
