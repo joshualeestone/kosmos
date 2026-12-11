@@ -60,7 +60,9 @@ test('#10769 each tab is one question with its choices, and the Submit tab is Su
   assert.deepEqual(labels(status.claudeQuestionMenu(TAB1)), ['1 Red', '2 Blue']);
   assert.deepEqual(labels(status.claudeQuestionMenu(TAB2)), ['1 Friday', '2 Saturday']);
   const r = status.claudeQuestionMenu(REVIEW);
-  assert.deepEqual(labels(r), ['1 Submit answers', '2 Cancel']);
+  // Review 2: Cancel throws every answer away, so it is not a button; only Submit answers is offered.
+  assert.deepEqual(labels(r), ['1 Submit answers']);
+  assert.equal(r.count, 2);
   assert.match(r.question, /Sign colour: Red; Opening day: Saturday/);
   for (const s of [TAB1, TAB2, REVIEW]) {
     assert.equal(status.claudeQuestionMenuUp(s), true);
@@ -98,19 +100,24 @@ test('#10769 a digit answers the open tab, the next tab reads answered, and a st
   });
 });
 
-test('#10769 a typed reply closes the whole form first while nothing is answered on it, and is refused if it stays', async () => {
+test('#10769 a typed reply never closes a several-question form, answered or not: nothing is pressed', async () => {
   await withClaude(TAB1, async (board) => {
     const m = status.claudeQuestionMenu(TAB1);
-    let t = arm([TAB1, IDLE]);
-    let r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
-    assert.deepEqual([r.ok, r.closed, t.keys()], [true, true, ['Escape']]);
-    t = arm([TAB1, TAB1]);
-    r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
-    assert.equal(r.ok, false);
-    // Review 1: after Escape, any form of the question menu still up refuses, not only one with buttons.
-    t = arm([TAB1, FREE_HIGHLIGHTED]);
-    r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
-    assert.equal(r.ok, false, 'a form left up in a shape without buttons was taken for closed');
+    assert.equal(m.answered, 0);
+    const t = arm([TAB1, IDLE]);
+    const r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.deepEqual([r.ok, t.keys()], [false, []]);
+    assert.match(r.because, /several questions/);
+  });
+});
+
+test('#10769 review 1: after Escape on the one-question form, any form of the menu still up refuses', async () => {
+  const one = fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', 'question-menu-2.1.345.txt'), 'utf8');
+  await withClaude(one, async (board) => {
+    const m = status.claudeQuestionMenu(one);
+    const t = arm([one, FREE_HIGHLIGHTED]);
+    const r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.deepEqual([r.ok, t.keys()], [false, ['Escape']], 'a form left up in a shape without buttons was taken for closed');
   });
 });
 
@@ -159,11 +166,23 @@ test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highli
     // Review 1: a question left unanswered (its tab not ticked), or fewer answers than questions.
     REVIEW.replace('Opening day ✔', 'Opening day'),
     REVIEW.replace(/\n {2}Opening day: {2}Saturday\n/, '\n'),
+    // Review 2: an answer row that names no tab, or a tick an agent wrote into a tab's name.
+    REVIEW.replace('Opening day:  Saturday', 'Closing day:  Saturday'),
+    REVIEW.replace('Ask  Sign colour ✔   Opening day ✔   Submit', 'Ask  Sign ✔ colour ✔   Opening day   Submit'),
   ];
   for (const v of variants) {
     assert.notEqual(v, REVIEW, 'the variant changed nothing');
     assert.equal(status.claudeQuestionMenu(v), null, v);
   }
+});
+
+/* Review 2: the known limit, pinned. The open tab is drawn in colour only, so two UNANSWERED tabs with the same words and
+   the same choices read alike, and a press for one is accepted on the other. Nothing is final until the Submit tab, which
+   lists every answer under its tab's name and is the only place an answer is sent. */
+test('#10769 known limit: two unanswered tabs with the same words and choices read alike', () => {
+  const a = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Front   Back   Submit');
+  assert.equal(status.claudeQuestionMenu(a).question, status.claudeQuestionMenu(a).question);
+  assert.match(status.claudeQuestionMenu(a).question, /\[Ask Front Back Submit\]$/, 'the identity is the header, not the open tab');
 });
 
 test('#10769 the tick-several form still has no buttons and nothing is typed at it', () => {
