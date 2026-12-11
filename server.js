@@ -6075,7 +6075,7 @@ function idleRetireSweepDeps({ liveAllowed = () => liveExecution.liveExecutionAl
 
 /* #5406 slice C: may this screen's options be offered as buttons? Every condition must hold. kosmos#7017: one answer
    for the thread route (the board's buttons) and the phone's notification (its Allow and Deny), never two. `options` is
-   chat.optionsIn(question.text); `view` the fresh capture the question was read from. */
+   chat.optionsIn(question.text, question.cols); `view` the fresh capture the question was read from. */
 function dmPressable({ guideThread, card, options, question, view }) {
   const cqNow = view && view.text ? require('./engine/status').claudeAnswerableMenu(view.text) : null;   // #6054: a permission prompt too
   return !guideThread && Boolean(card) && String(card.runner || 'claude') === 'claude'
