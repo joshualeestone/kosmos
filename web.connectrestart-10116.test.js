@@ -48,7 +48,7 @@ function hold(speak, conv, whatsNewOpen, synth) {
   const doc = { getElementById: (id) => (id === 'whatsnew' && whatsNewOpen ? {} : null) };
   // eslint-disable-next-line no-new-func
   return new Function('window', 'document', 'SPEAK', 'CONV', 'VOICE', 'UPDATE_TYPED', 'RESTART_QUIET_MS', 'RESTART_WN_HOLD_MS', 'speechSynthesis',
-    page.liftAll(SCRIPT, ['restartHold', 'restartHoldWhy', 'updateNothingToLose']) + '\nfunction updateShowsOver() { return false; } function updateShowsOnce() { return false; }\n'
+    page.liftAll(SCRIPT, ['restartHold', 'restartHoldWhy', 'updateNothingToLose']) + '\nfunction updateShowsOver() { return false; } function updateShowsLoss() { return false; } function updateShowsOnce() { return false; }\n'
     + '\nreturn { hold: restartHold(), why: restartHoldWhy(), lose: !updateNothingToLose() };')(
     win, doc, speak, conv, undefined, new Set(), 30000, 3900000, synth || { speaking: true, pending: false });
 }

@@ -40,7 +40,7 @@ function ask({ visible = [], open = [], busy = null, active = null, threads = {}
   const names = Object.keys(flights);
   new Function('window', 'document', 'updateNothingToLose', 'tipMenuOpen', 'tipModalOpen', 'THREAD_BOTTOM_SLACK', ...names,
     page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n'
-    + page.liftAll(SCRIPT, ['threadAtBottom', 'updateShowsOver', 'updateShowsOnce', 'restartHold', 'restartHoldWhy'])
+    + page.liftAll(SCRIPT, ['threadAtBottom', 'updateShowsOver', 'updateShowsLoss', 'updateShowsOnce', 'restartHold', 'restartHoldWhy'])
     + '\n' + PUBS.join('\n'))(
     win, doc, () => nothingToLose, () => menu, () => modal, SLACK, ...names.map((n) => flights[n]));
   return { safe: win.kosmosSafeToRestart(), why: win.kosmosRestartHoldWhy() };
@@ -51,40 +51,38 @@ test('#10856: nothing on screen and nothing to lose: the window may restart', ()
   assert.equal(ask({ nothingToLose: false }).safe, false, 'CONTROL: words to lose still say false, as before');
 });
 
-test('#10856: the window holds its restart while the page shows something the restart would take away', () => {
-  assert.equal(ask({ visible: ['#panel-settings'] }).safe, 'hold', 'restarted under Settings and its one-time recovery code');
+test('#10856: the window holds its restart only while a restart would cut something off', () => {
+  assert.equal(ask({ visible: ['#pb-code'] }).safe, 'hold', 'restarted under the one-time recovery code');
   assert.equal(ask({ visible: ['.devcode'] }).safe, 'hold', 'restarted under a sign-in code');
-  assert.equal(ask({ visible: ['button[aria-label^="Undo"]'] }).safe, 'hold', 'took away an Undo');
   for (const b of ['RLINE', 'PLUS_ADMINKEY', 'PLUS_ORG', 'PB', 'PBP', 'PBF', 'TSK', 'WORK_ORG']) {
     assert.equal(ask({ busy: b }).safe, 'hold', 'cut off ' + b + ' while it was running');
   }
-  assert.equal(ask({ active: { tagName: 'TEXTAREA' } }).safe, 'hold', 'restarted with the cursor in a box');
-  assert.equal(ask({ threads: { dm: { clientHeight: 500, scrollHeight: 3000, scrollTop: 1000 } } }).safe, 'hold',
-    'lost the reader\'s place');
-  assert.equal(ask({ threads: { dm: { clientHeight: 500, scrollHeight: 3000, scrollTop: 2500 } } }).safe, true,
-    'CONTROL: a thread at its newest message holds nothing');
-  assert.equal(ask({ visible: ['#something-else'] }).safe, true, 'CONTROL: other things on the page hold nothing');
 });
 
-test('#10856: anything open over the page holds the restart', () => {
-  assert.equal(ask({ open: [true] }).safe, 'hold', 'restarted under an open dialog');
-  assert.equal(ask({ menu: true }).safe, 'hold', 'restarted under an open menu');
-  assert.equal(ask({ modal: true }).safe, 'hold', 'restarted under a cover');
-  assert.equal(ask({ open: [false] }).safe, true, 'CONTROL: a hidden dialog box holds nothing');
+test('#10856 review 1: what sits on an idle board all day does NOT hold the window (it waits two hours on a hold)', () => {
+  assert.equal(ask({ visible: ['#panel-settings'] }).safe, true, 'Settings left open kept the Mac off its update');
+  assert.equal(ask({ visible: ['button[aria-label^="Undo"]'] }).safe, true, 'a built task\'s Undo kept the Mac off its update');
+  assert.equal(ask({ active: { tagName: 'TEXTAREA' } }).safe, true, 'a focused empty box kept the Mac off its update');
+  assert.equal(ask({ threads: { dm: { clientHeight: 500, scrollHeight: 3000, scrollTop: 1000 } } }).safe, true,
+    'a thread left scrolled up kept the Mac off its update');
+  assert.equal(ask({ open: [true] }).safe, true, 'a dialog is updateNothingToLose\'s (stubbed true here), as before');
+  assert.equal(ask({ menu: true }).safe, true, 'a menu is not a loss');
+  assert.equal(ask({ active: { tagName: 'TEXTAREA' }, nothingToLose: false }).safe, false,
+    'CONTROL: words in a focused box still say false (the window asks after ten minutes), as before');
 });
 
 test('#10856: What\'s New is "all that holds it" only when nothing under it would be taken away', () => {
   assert.equal(ask({ whatsNewOpen: true }).why, 'whatsnew', 
     'CONTROL: with nothing to lose (stubbed true here; on a real page What\'s New itself makes it false, see the #9901 comment), What\'s New alone answers whatsnew');
-  assert.equal(ask({ whatsNewOpen: true, visible: ['#panel-settings'] }).why, 'other', 'Settings under What\'s New was treated as nothing');
+  assert.equal(ask({ whatsNewOpen: true, visible: ['#pb-code'] }).why, 'other', 'the recovery code under What\'s New was treated as nothing');
   assert.equal(ask({ whatsNewOpen: true, busy: 'PB' }).why, 'other', 'a backup turning on under What\'s New was treated as nothing');
 });
 
 test('#10856: a page-shows check that throws tells the window it cannot tell, never "would lose"', () => {
   const pub = PUBS.find((p) => p.includes('kosmosSafeToRestart'));
   const win = {};
-  new Function('window', 'updateNothingToLose', 'restartHold', 'updateShowsOver', 'updateShowsOnce', pub)(
-    win, () => true, () => false, () => false, () => { throw new Error('boom'); });
+  new Function('window', 'updateNothingToLose', 'restartHold', 'updateShowsLoss', pub)(
+    win, () => true, () => false, () => { throw new Error('boom'); });
   assert.equal(win.kosmosSafeToRestart(), 'unknown');
 });
 
@@ -134,7 +132,7 @@ function real(nodes) {
   const win = { kosmosLastActivity: 0, kosmosWhatsNewPending: false };
   const out = new Function('window', 'document', 'UPDATE_TYPED', 'THREAD_BOTTOM_SLACK',
     page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n'
-    + page.liftAll(SCRIPT, ['tipMenuOpen', 'tipModalOpen', 'threadAtBottom', 'updateNothingToLose', 'updateShowsOver',
+    + page.liftAll(SCRIPT, ['tipMenuOpen', 'tipModalOpen', 'threadAtBottom', 'updateNothingToLose', 'updateShowsOver', 'updateShowsLoss',
       'updateShowsOnce', 'restartHold', 'restartHoldWhy'])
     + '\n' + PUBS.join('\n') + '\nreturn { lose: !updateNothingToLose() };')(win, doc, new Set(), SLACK);
   return { safe: win.kosmosSafeToRestart(), why: win.kosmosRestartHoldWhy(), lose: out.lose };
@@ -152,5 +150,7 @@ test('#10856 (#9901): a second window open beside What\'s New keeps the restart 
   assert.equal(real([WHATSNEW, { id: 'del-modal', cls: ['rm-back'] }]).why, 'other', 'a second cover was left out with What\'s New');
   assert.equal(real([WHATSNEW, { attrs: { role: 'dialog' } }]).why, 'other', 'a dialog beside What\'s New was left out');
   assert.equal(real([WHATSNEW, { id: 'del-modal', cls: ['rm-back'], hidden: true }]).why, 'whatsnew', 'CONTROL: a closed cover holds nothing');
-  assert.equal(real([WHATSNEW, { id: 'panel-settings' }]).why, 'other', 'Settings under What\'s New was left out');
+  assert.equal(real([WHATSNEW, { id: 'pb-code' }]).why, 'other', 'the recovery code under What\'s New was left out');
+  assert.equal(real([WHATSNEW, { attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'true' } }]).why, 'other', 'a menu open beside What\'s New was left out');
+  assert.equal(real([WHATSNEW, { id: 'panel-settings' }]).why, 'whatsnew', 'CONTROL: Settings left open under What\'s New holds nothing');
 });
