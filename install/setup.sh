@@ -2458,9 +2458,9 @@ uninstall() {
       fi
     fi
     if [ "$_kt_self_owned" = yes ]; then
-      info "any running Kosmos agents will be stopped; this one ($_kt_self), the session this runs in, last"
+      info "any running Kosmos agents on this account will be stopped, a second install's or a test copy's too; this one ($_kt_self), the session this runs in, last"
     else
-      info "any running Kosmos agents will be stopped"
+      info "any running Kosmos agents on this account will be stopped, a second install's or a test copy's too"
     fi
   fi
   # #5896 slice 2: the sealed icon is proven against this install's shipped copy, which the removal below deletes
@@ -3972,7 +3972,9 @@ UNWIREEOF
 $_kt_left
 KOSMOS_LEFT_LIST
   if [ "$_kt_self_owned" = yes ]; then
-    info "stopping $_kt_self, the session this ran in, now"
+    # Nothing is left to report a failure to: this window closes with the stop. The copied tmux finds its libraries
+    # beside itself (tools/build-tmux-bundle.sh refuses any other load path), so it still runs once KOSMOS_HOME is gone.
+    info "stopping $_kt_self, the session this ran in, now; if this window stays open, close it to finish"
     # nohup: the call outlives this shell, which the kill hangs up. It removes the tmux copy it ran from.
     _kt_copy_kept=yes
     # The hang-up this stop sends is the expected end of this shell, not a failure to report.

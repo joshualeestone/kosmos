@@ -107,6 +107,15 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
 - The last stop's no-socket branch: reaching it needs a run with no sandbox variable, which acts on the real launchd
   domain. It is the same call as the socket branch with `-S` left out, and both unset TMUX as `_kt` does.
 
+## Decided, not changed
+
+- A Ctrl-C or TERM during the removal ends the run part way, after the other agents were stopped, as the installer
+  does elsewhere; the person sees the run end without its closing lines and can run the uninstall again.
+- The last stop cannot report a failure (its window closes with it). The line says "if this window stays open, close
+  it to finish". The copied tmux runs without KOSMOS_HOME because tools/build-tmux-bundle.sh refuses any library
+  load path that is not the system's or relative to the bundle (checked with otool on the installed 0.8.x bundle:
+  @executable_path/../lib, then @loader_path); THE COPY RUNS ALONE pins that refusal.
+
 ## Known uncovered shape
 
 - A run that is both cut off from its pane's process tree (daemonised, reparented to launchd) AND has TMUX scrubbed

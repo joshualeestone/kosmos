@@ -104,7 +104,7 @@ test('FROM TERMINAL: owned sessions stop; a prefix neighbour, a foreign session 
   assert.equal(r.status, 0, `the uninstall failed: ${out}`);
   assert.deepEqual(sb.sessions(), ['annabel', 'notes', 'samantha', 'samwise'],
     `the wrong sessions were stopped: ${out}`);
-  assert.match(out, /any running Kosmos agents will be stopped/, 'it did not say before it started that agents would be stopped');
+  assert.match(out, /any running Kosmos agents on this account will be stopped, a second install.s or a test copy.s too/, 'it did not say before it started that agents would be stopped');
   assert.match(out, /stopped 2 running agents/, `the count is wrong or missing: ${out}`);
   assert.match(out, /left notes running/, 'the session with an agent\'s name but no mark was not named');
   assert.doesNotMatch(out, /left (samantha|annabel|samwise) running/, 'a session that is not an agent\'s was named as one');
@@ -220,6 +220,14 @@ test('A FAILED STOP, THE ONLY ONE: it is named as left, and the run does not als
   assert.equal(r.status, 0, out);
   assert.match(out, /left stuck running/, out);
   assert.doesNotMatch(out, /found no running Kosmos agents/, `it said it found none while naming one left: ${out}`);
+});
+
+test('THE COPY RUNS ALONE: the tmux bundle build refuses any library path outside the bundle or the system', () => {
+  /* The last stop runs a copy of the bundled tmux after KOSMOS_HOME is removed; that only works because every library
+     it loads is found relative to the copy. The build is what guarantees it, so pin the build's refusal. */
+  const build = fs.readFileSync(path.join(__dirname, 'tools', 'build-tmux-bundle.sh'), 'utf8');
+  assert.match(build, /repoint "\$OUT\/bin\/tmux" "@executable_path\/\.\.\/lib"/, 'tmux no longer loads its libraries from beside itself');
+  assert.match(build, /grep -vE '\^\/usr\/lib\/\|\^\/System\/\|\^@executable_path\/\|\^@loader_path\/' \| grep -q \./, 'the build no longer refuses an absolute library path');
 });
 
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
