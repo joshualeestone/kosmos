@@ -173,3 +173,7 @@ content, the file is refused by name as text Kosmos cannot read back. No picking
 map, a resources object and a font dictionary object written again, and the same object written again unchanged
 (taken); it fails on the round 10 code; 7 of 7 mutants killed. Cost on the 610: no file changed result (same counts,
 none over 3 s), against Splinter's bar of about 2 percent.
+Renet read those lines once. Her three points, all taken: a descendant-font array written again, and a /Differences
+array written again, are now part of what the rule compares; and definitions are compared only for the objects the rule
+covers, not hashed for every stream (the 610 run went from 28.6 s to 24.8 s). A test covers both arrays; it fails on the
+code before; 5 of 5 mutants killed. 610: no file changed result.
