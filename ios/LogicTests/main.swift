@@ -6432,6 +6432,31 @@ do {
         let quietTone = Board.Agent(session: "z", name: "Z", role: nil, state: "idle", task: nil, needsYou: true, macTone: .quiet)
         check(Board.pillWord(quietTone) == "Issue" && Board.toneWord(quietTone) == "Idle" && Board.tone(quietTone) == .quiet,
               "review 2: a red pill (Issue) on the row, and the Mac's quiet tone (Idle, grey) on Today and the header: each word matches its own colour")
+        // kosmos#10800 (Josh 12-11): the chat's title is the name only, so a state the chat says nowhere else is a line
+        // where its banner is. Working (its own line), idle and a quiet blocked Waiting say nothing; a question or a
+        // permission says nothing while its card is in the chat and its word when it is not.
+        let line = { (x: Board.Agent, card: Bool) in Board.chatStateLine(x, cardShown: card) }
+        let question = q(a("needs_you")) { $0.reportedByAgent = true }, permission = q(a("needs_you")) { $0.awaitingApproval = true }
+        check(line(a("working"), false) == nil && line(a("idle"), false) == nil && line(a("blocked"), false) == nil,
+              "kosmos#10800: Working, Idle and a quiet Waiting get no line in the chat")
+        check(line(question, true) == nil && line(permission, true) == nil, "kosmos#10800: a question or permission with its card in the chat gets no line")
+        check(line(question, false) == "Status: Question" && line(permission, false) == "Status: Needs permission",
+              "kosmos#10800: a question or permission with no card in the chat is said")
+        check(line(a("idle", running: false), false) == "Status: Not running" && line(a("idle", running: true, trust: false, failed: false), true) == nil,
+              "kosmos#10800: not running is said (CONTROL: an idle agent is not, card or no card)")
+        let cantTell = q(a("idle", running: false)) { $0.jobRunningUnseen = true }
+        check(line(cantTell, false) == "Status: Can't tell", "kosmos#10800: can't tell is said")
+        check(line(a("idle", running: false, trust: true), true) == "Status: Waiting on a trust prompt", "kosmos#10800: a trust prompt is said, card or no card")
+        var looping = Board.Agent(session: "s", name: "S", role: nil, state: "working", task: nil, needsYou: true); looping.crashLooping = true
+        check(line(looping, false) == "Status: Keeps stopping" && line(q(a("working")) { $0.crashLooping = true }, false) == "Status: Keeps stopping",
+              "kosmos#10800: a crash loop is said, whether or not the board also counts it as needing the person")
+        check(line(a("needs_you"), true) == "Status: Issue", "kosmos#10800: a plain needs-you (Issue) is said even beside a card")
+        check(line(a("restarting", running: false), false)?.hasPrefix("Status: Restarting") == true, "kosmos#10800: a restart is said")
+        check(line(q(a("restarting")) { $0.macWord = "Switching to Opus"; $0.macTone = .quiet }, false) == "Status: Switching to Opus",
+              "kosmos#10800: a restart the Mac words its own way is said in its words")
+        check(line(q(a("idle")) { $0.macWord = "Compacting"; $0.macTone = .quiet }, false) == nil,
+              "kosmos#10800: CONTROL: another quiet word the Mac sends says nothing")
+        check(line(stuckWord, false) == "Status: Messages stuck", "kosmos#10800: a needs-you word the Mac sends is said as sent")
         check(Board.pill(a("working")) == .working, "working is the green pill with the Sweep")
         check(Board.pill(q(a("needs_you")) { $0.reportedByAgent = true }) == .asks, "an agent's question is blue")
         check(Board.pill(q(a("needs_you")) { $0.awaitingApproval = true }) == .asks, "a permission waiting is blue")

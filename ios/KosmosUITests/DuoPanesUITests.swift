@@ -177,11 +177,11 @@ final class DuoPanesUITests: DuoPanesCase {
     // list while that page is open shows that project's room, with the page gone.
     func testAProjectsPagesStayThroughAFoldAndAnotherProjectReplacesThem() throws {
         let app = try launch("fold:40", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
-        let info = app.buttons["room-info"]
+        let info = BarMenu.roomMore(app)   // kosmos#10800: the room's "..." button, Project info inside it
         XCTAssertTrue(info.waitForExistence(timeout: 30), "the room did not open")
         XCTAssertTrue(holds(8) { self.pastMiddle(app, app.buttons["Add a file to this conversation"]) }, "unfolded, the room is not beside the list")
         shot(app, "project, unfolded")
-        info.tap()
+        BarMenu.openProjectInfo(app)
         let about = words(app, "What it is for")
         XCTAssertTrue(about.waitForExistence(timeout: 10) && holds(5) { self.pastMiddle(app, about) }, "the project's page is not beside the list")
         XCTAssertTrue(holds(50) { self.atLeft(app, about) }, "folded, the project's page is gone (exists \(about.exists))")

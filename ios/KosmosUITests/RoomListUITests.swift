@@ -356,9 +356,7 @@ final class RoomListUITests: XCTestCase {
         for _ in 0..<4 { list.swipeDown(velocity: .fast) }
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertFalse(Self.read(newest, list, box).0, "the swipes did not take the reader away from the newest post")
-        let magnifier = app.buttons.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
-        XCTAssertTrue(magnifier.waitForExistence(timeout: 5), "no search button")
-        magnifier.tap()
+        BarMenu.choose(app, more: BarMenu.roomMore(app), item: "Search this room", timeout: 5)   // kosmos#10800: in the "..." menu
         let field = app.textFields.matching(NSPredicate(format: "label == 'Search this conversation'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field did not open")
         field.typeText("of 150.")

@@ -141,6 +141,9 @@ classes="$classes TextSizeUITests:4"
 # kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
 #   table, By agent and the history (1 check; plain arm only). Its own line, as above.
 classes="$classes UsageUITests:1"
+# kosmos#10800: TitleMenuUITests, the agent chat's bar as the name and one "..." menu (no star item before the stars are
+# known), the room's bar as the same menu, and a stopped agent's state as a line in its chat; its screenshots are the design shots.
+classes="$classes TitleMenuUITests:5"
 # kosmos#8959 slice D2a: ModelsUITests, Settings' AI Models row opening the native, read-only list: a section per
 #   provider, each row's pill in the page's words, and the footer that sends changes to the computer (1 check; plain
 #   arm only). Its own line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.

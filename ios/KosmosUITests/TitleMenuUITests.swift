@@ -1,0 +1,85 @@
+import XCTest
+
+// kosmos#10800 (Josh 12-11 07:59, option 2 of the drawing): the agent chat's bar has the name only (a gold star before it
+// when starred) and one "..." menu: Star or Unstar, Search this chat, Profile and AI settings. The project room's bar has
+// the same menu with Search this room and Project info. A state the title no longer says is a line in the chat.
+// Screenshots, closed and open, are the design shots (the simulator's appearance, light or dark, is set before the run).
+final class TitleMenuUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(_ env: [String: String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1"].merging(env) { $1 }
+        UIKitListArm.set(app)
+        app.launch()
+        return app
+    }
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let s = XCTAttachment(screenshot: app.screenshot()); s.name = "10800 " + name; s.lifetime = .keepAlways; add(s)
+    }
+    private func atLeast44(_ e: XCUIElement, _ what: String) {
+        XCTAssertGreaterThanOrEqual(e.frame.width, 44, "\(what) is narrower than 44 points")
+        XCTAssertGreaterThanOrEqual(e.frame.height, 44, "\(what) is shorter than 44 points")
+    }
+
+    func testTheChatBarIsTheNameAndOneMenu() throws {
+        let app = launch(["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_STARS": "dana"])
+        let more = BarMenu.chatMore(app), title = app.buttons["chat-title"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open with a \"...\" button")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "no title")
+        atLeast44(more, "the \"...\" button")
+        // The name only on screen; VoiceOver hears the status, and the star, with it.
+        XCTAssertEqual(title.label, "Dana")
+        XCTAssertTrue(title.value as? String == "Starred, Working", "the title's value is \(String(describing: title.value)), not the star and the status")
+        XCTAssertFalse(app.navigationBars.staticTexts["Working"].exists, "the status word still shows under the name")
+        XCTAssertFalse(app.buttons["Search this conversation"].exists, "a search button is still in the bar")
+        shot(app, "chat closed")
+        more.tap()
+        XCTAssertEqual(more.label, "More for Dana")
+        for item in ["Unstar", "Search this chat", "Profile and AI settings"] {
+            XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu has no \(item)")
+        }
+        shot(app, "chat open")
+        // (Its save is BoardClient.toggleStar, unchanged; the sample has no computer, so a press here saves nothing.)
+        app.buttons["Search this chat"].tap()
+        XCTAssertTrue(app.textFields["Search this conversation"].firstMatch.waitForExistence(timeout: 5), "Search this chat opened no field")
+    }
+    // Before this computer's stars are known there is no star item (and the menu still has the other two).
+    func testNoStarItemUntilTheStarsAreKnown() throws {
+        let app = launch(["KOSMOS_SAMPLE_OPEN": "dana"])
+        let more = BarMenu.chatMore(app)
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open")
+        more.tap()
+        XCTAssertTrue(app.buttons["Search this chat"].waitForExistence(timeout: 5), "CONTROL: the menu did not open")
+        XCTAssertFalse(app.buttons["Star"].exists || app.buttons["Unstar"].exists, "a star item before the stars are known")
+    }
+
+    // A state the title no longer says is a line in the chat; a working agent's is not (it has its own line).
+    func testANotRunningAgentSaysSoInTheChat() throws {
+        let app = launch(["KOSMOS_SAMPLE_OPEN": "gus"])
+        XCTAssertTrue(BarMenu.chatMore(app).waitForExistence(timeout: 30), "the sample chat did not open")
+        XCTAssertTrue(app.staticTexts["Status: Not running"].waitForExistence(timeout: 10), "a stopped agent's chat does not say it is not running")
+        shot(app, "not running")
+    }
+    func testAWorkingAgentHasNoStatusLine() throws {
+        let app = launch(["KOSMOS_SAMPLE_OPEN": "dana"])
+        XCTAssertTrue(BarMenu.chatMore(app).waitForExistence(timeout: 30), "the sample chat did not open")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Status: '")).firstMatch.exists, "a working agent has a status line")
+    }
+
+    func testTheRoomBarIsOneMenu() throws {
+        let app = launch(["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
+        let more = BarMenu.roomMore(app)
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample room did not open with a \"...\" button")
+        atLeast44(more, "the room's \"...\" button")
+        XCTAssertTrue(app.otherElements["room-title"].exists || app.staticTexts["Spring catalogue"].exists, "the room's title is gone")
+        shot(app, "room closed")
+        more.tap()
+        XCTAssertTrue(app.buttons["Search this room"].waitForExistence(timeout: 5) && app.buttons["Project info"].exists, "the room's menu is not search and Project info")
+        shot(app, "room open")
+        app.buttons["Project info"].tap()
+        XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "Project info did not open the project's page")
+    }
+
+}

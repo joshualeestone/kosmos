@@ -6,12 +6,12 @@ final class DuoFoldUITests: DuoPanesCase {
     // The page is opened while folded, then the phone unfolds: the list comes back beside it with the tabs.
     func testAPageOpenedFoldedHasTheTabsBackOnAnUnfold() throws {
         let app = try launch("tap", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
-        let info = app.buttons["room-info"], plus = app.buttons["Add a file to this conversation"]
+        let info = BarMenu.roomMore(app), plus = app.buttons["Add a file to this conversation"]
         XCTAssertTrue(info.waitForExistence(timeout: 30), "the room did not open")
         XCTAssertTrue(holds(8) { self.pastMiddle(app, plus) && self.tabsShow(app) }, "CONTROL: unfolded, the room is not beside its list with the tabs")
         fold(app, "sample folded")
         XCTAssertTrue(holds(10) { self.atLeft(app, plus) && !self.tabsShow(app) }, "folded, the room is not alone without the tabs")
-        info.tap()
+        BarMenu.openProjectInfo(app)   // kosmos#10800: Project info is in the room's "..." menu
         let about = words(app, "What it is for")
         XCTAssertTrue(about.waitForExistence(timeout: 10) && !tabsShow(app), "the page opened folded has the tab bar over it")
         fold(app, "sample unfolded")
@@ -41,9 +41,9 @@ final class DuoFoldUITests: DuoPanesCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"]
         app.launch()
-        XCTAssertTrue(app.buttons["room-info"].waitForExistence(timeout: 30), "the room did not open")
+        XCTAssertTrue(BarMenu.roomMore(app).waitForExistence(timeout: 30), "the room did not open")
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "an upright phone shows the tabs in a project's room")
-        app.buttons["room-info"].tap()
+        BarMenu.openProjectInfo(app)
         XCTAssertTrue(words(app, "What it is for").waitForExistence(timeout: 10) && stays(5) { !self.tabsShow(app) }, "an upright phone shows the tabs over a project's page")
         // A task opened from the project's page keeps the tabs hidden, as the rest of a project does (a change on purpose:
         // the task page used to bring them back; Josh 11-03, no nav inside a project).
@@ -55,7 +55,7 @@ final class DuoFoldUITests: DuoPanesCase {
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "the tabs show over a task opened inside a project")
         back(app)
         back(app)
-        XCTAssertTrue(app.buttons["room-info"].waitForExistence(timeout: 10), "CONTROL: back did not return to the room")
+        XCTAssertTrue(BarMenu.roomMore(app).waitForExistence(timeout: 10), "CONTROL: back did not return to the room")
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "the tabs show over the room on the way back")
         back(app)
         XCTAssertTrue(holds(8) { self.tabsShow(app) }, "the tabs did not come back with the list")

@@ -1385,6 +1385,27 @@ enum Board {
         return tone(a) == .needsYou && (word == "Idle" || word == "Working") ? "Issue" : word
     }
 
+    // kosmos#10800 (Josh 12-11 07:59): the chat's title shows the agent's name only, so a state the chat says nowhere
+    // else gets a line where its banner is. Working has its own line above the box; idle, and a blocked "Waiting" that
+    // does not need the person (#7342, Josh: it tells him nothing), say nothing, as before on the row. A Question or a
+    // permission says nothing while its card is in the chat (`cardShown`), and its word when it is not. Everything else
+    // that needs the person (not running, can't tell, a trust prompt, keeps stopping, a rate limit, a sign-in issue,
+    // a lost connection, Issue), and a restart, a reconnect or a crash loop, is said.
+    static func chatStateLine(_ a: Agent, cardShown: Bool) -> String? {
+        let word = toneWord(a)
+        switch tone(a) {
+        case .working: return nil
+        case .asked: return cardShown ? nil : "Status: \(word)"
+        case .needsYou:
+            if cardShown && (word == "Needs permission" || word == "Question") { return nil }
+            return "Status: \(word)"
+        case .quiet:
+            // Keyed on the state, not the word: the Mac words a restart its own way ("Switching to Opus"). Any other quiet
+            // word, including one the Mac adds later, stays unsaid, as calm as Idle.
+            return a.state == "restarting" || a.reconnecting || a.crashLooping ? "Status: \(word)" : nil
+        }
+    }
+
     static func pill(_ a: Agent) -> Pill? {
         let p = statePill(a)
         if p == .asks { return p }
