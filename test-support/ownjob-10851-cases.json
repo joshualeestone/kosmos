@@ -1,0 +1,25 @@
+{
+  "note": "kosmos#10851: inputs and the engine roles.withJob answer, so the iPhone copy (NewAgent.withJob) is pinned to the engine. Regenerate the expected values from the engine, never by hand.",
+  "cases": [
+    {
+      "text": "You are **your agent**, an assistant.\nYour job is whatever they describe below.\n\n## Make this yours\nRules.\n\n## How you work\nMore.\n",
+      "words": "Keep my books.",
+      "expected": "You are **your agent**, an assistant.\nYour job is whatever they describe below.\n\n## The job\n\nKeep my books.\n\n## Make this yours\nRules.\n\n## How you work\nMore.\n"
+    },
+    {
+      "text": "No headings here.\n\n\n",
+      "words": "  Read leases.  \n",
+      "expected": "No headings here.\n\n## The job\n\nRead leases.\n"
+    },
+    {
+      "text": "## Starts with a heading\nBody.",
+      "words": "Line one\nLine two",
+      "expected": "## Starts with a heading\nBody.\n\n## The job\n\nLine one\nLine two\n"
+    },
+    {
+      "text": "One line",
+      "words": "Café, naïve: ünïcode ✓",
+      "expected": "One line\n\n## The job\n\nCafé, naïve: ünïcode ✓\n"
+    }
+  ]
+}

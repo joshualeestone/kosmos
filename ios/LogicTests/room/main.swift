@@ -1647,11 +1647,54 @@ if let c = naCat {
     check(bodyOf(o)?["label"] as? String == "Researcher" && bodyOf(o)?["instructions"] == nil, "own: the label always travels; the untouched example does not")
     o.ownWords = "You are **your agent**, an assistant.\nRead leases."
     check(bodyOf(o)?["instructions"] as? String == "You are **Ada**, an assistant.\nRead leases.", "own: edited words travel, with the agent's name in place")
+    // kosmos#10851: this catalogue's own has no `job` flag (an older board): the full editor, never the short box.
+    check(c.own?.takesJob == false && !NewAgent.ownShort(o, c), "an older board keeps the full editor")
+    o.jobWords = "Keep my books."
+    check(bodyOf(o)?["job"] == nil, "an older board is never sent job (it would drop the words)")
     var s = NewAgent.Draft(kind: .swarm); s.roleKey = "writer"; s.name = "Hive"; s.label = "Writer"; s.maxHelpers = 99; s.capMillions = 6
     let sb = bodyOf(s)
     check(sb?["kind"] as? String == "swarm" && sb?["maxHelpers"] as? Int == 10 && sb?["dailyTokenLimit"] as? Int == 6_000_000
           && sb?["provider"] as? String == "anthropic", "swarm: kind, helpers (kept in range), the limit in tokens, Claude")
 }
+// kosmos#10851: a board that serves own.job: true (#10833) gets the short job box and `job`.
+let jobCat = NewAgent.parseCatalogue(Data(#"""
+{"own":{"key":"own","blurb":"b","instructions":"You are **{{NAME}}**.\nYour job is whatever they describe below.\n\n## Make this yours\nRules.","job":true},
+ "roles":[{"key":"pm","label":"Project Manager","blurb":"Runs","instructions":"y"}]}
+"""#.utf8), swarms: false)
+check(jobCat?.own?.takesJob == true, "own.job: true is read")
+check(NewAgent.parseCatalogue(Data(#"{"own":{"key":"own","instructions":"x","job":"yes"},"roles":[]}"#.utf8), swarms: false)?.own?.takesJob == false,
+      "CONTROL: only true counts, not a string")
+if let c = jobCat {
+    func bodyOf(_ d: NewAgent.Draft) -> [String: Any]? {
+        NewAgent.createRequest(mac: npMac, draft: d, catalogue: c).flatMap { $0.httpBody }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+    var j = NewAgent.Draft(); j.roleKey = "own"; j.name = "Ada"; j.label = "Bookkeeper"; j.ownWords = NewAgent.ownExample(c)
+    check(NewAgent.ownShort(j, c), "own on a job board opens on the short box")
+    check(NewAgent.canContinueRole(j, c), "an empty job box may continue, as the desktop (the agent asks)")
+    check(bodyOf(j)?["job"] == nil && bodyOf(j)?["instructions"] == nil, "an empty job sends nothing")
+    j.jobWords = "  Keep my books.\n"
+    check(bodyOf(j)?["job"] as? String == "Keep my books." && bodyOf(j)?["instructions"] == nil, "the job travels trimmed, never instructions beside it")
+    var p = j; p.roleKey = "pm"
+    check(bodyOf(p)?["job"] == nil, "CONTROL: another role never sends job")
+    var f = j
+    NewAgent.openFull(&f, c)
+    check(f.ownFull && !NewAgent.ownShort(f, c), "See the full instructions opens the full editor, one way")
+    check(f.ownWords == NewAgent.withJob(NewAgent.ownExample(c), "Keep my books.") && f.ownWords.contains("## The job\n\nKeep my books.\n\n## Make this yours"),
+          "the typed job moves into the full text, under ## The job")
+    check(bodyOf(f)?["job"] == nil && (bodyOf(f)?["instructions"] as? String)?.contains("You are **Ada**.") == true, "the full editor sends instructions, with the name in place, never job")
+    var e = j; e.ownWords = "My own full text."
+    NewAgent.openFull(&e, c)
+    check(e.ownWords == "My own full text.", "a full text already changed is kept, never overwritten")
+    var n = j; n.jobWords = ""
+    NewAgent.openFull(&n, c)
+    check(n.ownWords == NewAgent.ownExample(c), "no words: the full editor shows the untouched example")
+}
+// kosmos#10851: the phone's withJob equals the engine's roles.withJob, on cases the engine itself answered.
+if let data = try? Data(contentsOf: repo.appendingPathComponent("test-support/ownjob-10851-cases.json")),
+   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+   let cases = obj["cases"] as? [[String: String]], cases.count == 4 {
+    for k in cases { check(NewAgent.withJob(k["text"] ?? "", k["words"] ?? "") == k["expected"], "withJob as the engine: \(k["words"] ?? "")") }
+} else { check(false, "the engine's withJob cases are readable (test-support/ownjob-10851-cases.json)") }
 check(NewAgent.result(sent: true, status: 200, body: Data(#"{"outcome":"created","name":"ada-1","shownAs":"Ada"}"#.utf8)) == .made(session: "ada-1", shownAs: "Ada"), "created: the session and its shown name")
 check(NewAgent.result(sent: true, status: 400, body: Data(#"{"outcome":"refused","because":"There is already an agent called Ada."}"#.utf8)) == .refused("There is already an agent called Ada."), "refused: the board's own sentence")
 check(NewAgent.result(sent: true, status: 200, body: Data(#"{"outcome":"partial","because":"It could not start."}"#.utf8)) == .refused("It could not start."), "partial is rolled back by the engine: its sentence")

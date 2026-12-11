@@ -255,7 +255,28 @@ struct NewAgentView: View {
                             draft.roleKey = "own"
                             if NewProject.trimmed(draft.ownWords).isEmpty { draft.ownWords = NewAgent.ownExample(c) }
                         }
-                        if draft.roleKey == "own" {
+                        if NewAgent.ownShort(draft, c) {
+                            // kosmos#10851: one short box for the job, as the desktop (#10833); the board adds the rest.
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(NewAgent.Words.jobLabel).font(.subheadline.weight(.semibold))
+                                Text(NewAgent.Words.jobHint).font(.footnote).foregroundColor(Palette.secondary)
+                                ZStack(alignment: .topLeading) {
+                                    if draft.jobWords.isEmpty {
+                                        Text(NewAgent.Words.jobPlaceholder).font(.body).foregroundColor(Palette.secondary)
+                                            .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+                                    }
+                                    TextEditor(text: $draft.jobWords)
+                                        .frame(minHeight: 110)
+                                        .accessibilityLabel(NewAgent.Words.jobLabel)
+                                        .accessibilityHint(NewAgent.Words.jobHint)
+                                        .accessibilityIdentifier("newagent-job")
+                                }
+                                Text(NewAgent.Words.jobAdds).font(.footnote).foregroundColor(Palette.secondary)
+                                Button(NewAgent.Words.seeFull) { NewAgent.openFull(&draft, c) }
+                                    .font(.footnote)
+                                    .accessibilityIdentifier("newagent-job-full")
+                            }
+                        } else if draft.roleKey == "own" {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(NewAgent.Words.ownFull).font(.footnote).foregroundColor(Palette.secondary)
                                 TextEditor(text: $draft.ownWords)
