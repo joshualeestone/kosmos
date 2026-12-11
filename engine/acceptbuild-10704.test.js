@@ -116,3 +116,23 @@ test('#10704: after an accept, an agent can mark the next build and the person a
   assert.equal(taskchat.read(id, n).filter((e) => e.kind === 'build-accepted').length, 2);
   assert.ok(stored(id, n).repeat, 'still repeating');
 });
+
+test('#10704: a check met before the accept does not let the next bare mark through; a fresh report does', () => {
+  const p = projects.create({ name: 'Acc gate ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Sync the catalogue daily' }).number;
+  tasks.setRepeat(p.id, n, { every: 'day', at: '08:00' });
+  tasks.setDoneWhen(p.id, n, ['the import runs clean']);
+  assert.deepEqual(stored(p.id, n).doneWhen, ['the import runs clean']);
+  assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'node --test, 4 of 4', { by: 'ada' }).changed, true);
+  assert.equal(tasks.setBuilt(p.id, n, { by: 'ada' }).ok, true, 'CONTROL: every check met, so a bare mark goes through');
+  assert.equal(tasks.acceptBuilt(p.id, n, { person: true }).changed, true);
+  assert.equal(stored(p.id, n).doneWhenResults[0].met, true, 'the report stays on the task as its record');
+  assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 0, met: 0 }, 'but it was about the accepted build');
+  const bare = tasks.setBuilt(p.id, n, { by: 'ada' });
+  assert.equal(bare.ok, false, JSON.stringify(bare));
+  assert.equal(bare.needsNote, true);
+  assert.equal(tasks.setBuilt(p.id, n, { by: 'ada', note: 'ran it again, clean' }).ok, true, 'with a note it goes through');
+  tasks.acceptBuilt(p.id, n, { person: true });
+  assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'node --test, 4 of 4 again', { by: 'ada' }).changed, true);
+  assert.equal(tasks.setBuilt(p.id, n, { by: 'ada' }).ok, true, 'a report made after the accept counts');
+});
