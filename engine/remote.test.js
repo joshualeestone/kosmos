@@ -2259,7 +2259,7 @@ test('kosmos#5422: finishing an unfinished earlier sign-in keeps the device key 
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
     const before = fs.readFileSync(keyFile, 'utf8');
-    const beforeIno = fs.statSync(keyFile).ino;
+    const beforeIno = fs.statSync(keyFile, { bigint: true }).ino;   // kosmos#10757: exact, an NTFS id past 2^53 rounds
     assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture: the register died after writing the half identity (partial-register-now)');
     assert.ok(halfHere(), HALF_MSG);
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140
@@ -2268,7 +2268,7 @@ test('kosmos#5422: finishing an unfinished earlier sign-in keeps the device key 
     assert.equal((await remote.signinRegister('hers')).ok, true);
     assert.ok(recorded().some((c) => c[0] === 'retire'), 'precondition: the half identity was retired and wiped');
     assert.equal(fs.existsSync(keyFile) && fs.readFileSync(keyFile, 'utf8'), before, 'the wipe took the device key with it');
-    assert.equal(fs.statSync(keyFile).ino, beforeIno, 'the key file was rewritten (its protection would be lost on Windows)');
+    assert.equal(fs.statSync(keyFile, { bigint: true }).ino, beforeIno, 'the key file was rewritten (its protection would be lost on Windows)');
   } finally {
     delete process.env.FAKE_TUNNEL_MODE;
     delete process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS; delete process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS;
