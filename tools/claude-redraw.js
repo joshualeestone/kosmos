@@ -28,7 +28,7 @@
  *
  * WHAT IT CANNOT SEE: a screen Claude Code's server switches on for an account with no new version.
  *
- * The readers are those of the checkout it runs from. SEAMS (tests): CLAUDE_REDRAW_STATE, CLAUDE_REDRAW_MSG_CMD,
+ * The job judges with the readers of today's main (mainReaders), a run by hand with its own checkout's. SEAMS (tests): CLAUDE_REDRAW_STATE, CLAUDE_REDRAW_MSG_CMD,
  * CLAUDE_REDRAW_TO, and the arguments of the functions exported below. Under the test runner nothing is sent. */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -356,8 +356,8 @@ function writeState(s) {
 }
 
 /** Keep each drawing under its fixture name, and, for one that does not read, a file with the last one that did beside it. */
-function keep(run, state) {
-  const dir = path.join(stateDir(), 'captures', run.version);
+function keep(run, state, folder = 'captures') {
+  const dir = path.join(stateDir(), folder, run.version);
   fs.mkdirSync(dir, { recursive: true });
   const reads = state.reads = state.reads || {};          // screen and width -> the newest version that read
   for (const r of run.screens) {
@@ -410,7 +410,7 @@ function say(text) {
     return true;
   } catch (e) {
     if (e.status === 7) return true;   // pasted and not yet submitted: sending again would paste it twice
-    // Anything else is tried again next turn, 8 too: part of it may have arrived, and twice is better than not at all.
+    // Anything else is tried again later, 8 too, where part of it may have arrived: tick() spaces the tries for that.
     log('a message did not go: ' + String(e.message).split('\n')[0]);
     return false;
   }
@@ -438,8 +438,15 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   const began = Date.now();
   const state = readState();
   const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
+  // A try that failed may still have pasted the text, so the next ones are an hour apart, and 12 hours after the third.
   const send = () => {
-    while ((state.unsaid || []).length && sayFn(state.unsaid[0].text)) { state.unsaid.shift(); writeState(state); }
+    while ((state.unsaid || []).length && now >= (state.sendAfter || 0)) {
+      if (sayFn(state.unsaid[0].text)) { state.unsaid.shift(); delete state.sendAfter; delete state.sendFails; } else {
+        state.sendFails = (state.sendFails || 0) + 1;
+        state.sendAfter = now + (state.sendFails < 3 ? 1 : 12) * HOUR;
+      }
+      writeState(state);
+    }
     return !(state.unsaid || []).length;
   };
   state.lastTick = now;
@@ -495,7 +502,8 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     } catch (e) {
       delete rec.running;
       delete rec.result;
-      if (e.unserved && now - rec.first < UNSERVED) { rec.tries -= 1; log(`${v}: announced, not there to download yet`); } else failed(none(e.message));
+      if (e.unserved && (now - rec.first < UNSERVED || !Object.values(out).includes(v))) {   // a little early, or withdrawn before anybody got it
+        rec.tries -= 1; log(`${v}: announced, not there to download yet`); } else failed(none(e.message));
     }
     writeState(state);
   }
@@ -571,7 +579,7 @@ async function main(argv) {
     if (!argv.length) { sweep(); return await tick(); }
     const i = argv.indexOf('--binary');
     const run = await runVersion(argv[1], { binary: i > 0 ? argv[i + 1] : null, readersIn: () => readersOf() });
-    keep(run, readState({ look: true }));
+    keep(run, readState({ look: true }), 'by-hand');
     for (const r of run.screens) console.log(`${r.came ? (r.bad.length ? 'NOT READ' : 'reads   ') : 'NO SCREEN'}  ${String(r.width).padStart(3)}  ${r.title}${r.pressed ? `; pressed ${r.pressed.key}: ${r.pressed.ok ? 'right' : 'WRONG'}` : ''}${r.came ? '' : '; ' + r.why}`);
     if (run.result !== 'read') console.log('\n' + messageFor(run, 'run by hand'));
     return run.result === 'read' ? 0 : run.result === 'unread' ? 1 : 2;
