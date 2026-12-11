@@ -21,10 +21,12 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', 'test-support'
 const MSG = '[from bob] please read the two files and say which one is newer';
 const NEXT = '[from eve] a second line, about something else';
 const wrap = (text) => { const rows = ['']; for (const w of text.split(' ')) { if ((rows[rows.length - 1] + ' ' + w).length > 74) rows.push(w); else rows[rows.length - 1] += (rows[rows.length - 1] ? ' ' : '') + w; } return rows; };
+// Of a long text Codex and Gemini draw the end only; Codex says so with an arrow.
+const codexRows = (text) => { const all = wrap(text); const rows = all.slice(-12); return rows.map((r, i) => (i ? '  ' : '\x1b[1m›\x1b[0m ') + r + (i || all.length <= 12 ? '' : ' \x1b[2m\u2191\x1b[0m')); };
 const DRAW = {
-  codex: (text, sent) => [...sent.flatMap((l) => ['\x1b[1m›\x1b[0m ' + l, '', '• Noted.', '']), ...(text ? wrap(text).map((r, i) => (i ? '  ' : '\x1b[1m›\x1b[0m ') + r) : ['\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m']), '', '  \x1b[33mgpt-5.4 default\x1b[39m · /proj', ''].join('\n'),
+  codex: (text, sent) => [...sent.flatMap((l) => ['\x1b[1m›\x1b[0m ' + l, '', '• Noted.', '']), ...(text ? codexRows(text) : ['\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m']), '', '  \x1b[33mgpt-5.4 default\x1b[39m · /proj', ''].join('\n'),
   gemini: (text, sent) => [...sent.flatMap((l) => ['▄'.repeat(80), ' > ' + l, '▀'.repeat(80), '✦ Noted.', '']), ' YOLO Ctrl+Y', '▄'.repeat(80),
-    ...(text ? wrap(text).map((r, i) => (i ? '   ' : ' * ') + r) : [' *   Type your message or @path/to/file']), '▀'.repeat(80), ' workspace (/directory)', ' /proj', ''].join('\n'),
+    ...(text ? wrap(text).slice(-10).map((r, i) => (i ? '   ' : ' * ') + r) : [' *   Type your message or @path/to/file']), '▀'.repeat(80), ' workspace (/directory)', ' /proj', ''].join('\n'),
   // After a turn Grok offers a next message of its own in the empty box, in italics.
   grok: (text, sent) => [...sent.flatMap((l) => ['     \u276f ' + l, '     Noted.', '']), '  \u256d' + '\u2500'.repeat(78) + '\u256e',
     ...(text ? wrap(text) : [sent.length ? '\x1b[3mGo on, please.\x1b[0m' : '']).map((r, i) => '  \u2502 ' + (i ? '  ' : '\u276f ') + r + ' \u2502'), '  \u2570' + '\u2500'.repeat(70) + ' Grok \u2500\u256f', '  Shift+Tab:mode', ''].join('\n'),
@@ -35,7 +37,7 @@ const QUESTION = { codex: read('codex-screens', 'hook-review-table-trusted-80col
 async function on(runner, opts, fn) {
   chat.resetForTests();
   const pane = { text: '', sent: [], enters: 0, deaf: 0, asking: false, askAfterPaste: false, ...opts };
-  const screen = () => (pane.asking ? QUESTION[runner] : DRAW[runner](pane.text, pane.sent));
+  const screen = () => (pane.asking ? pane.drawn || QUESTION[runner] : DRAW[runner](pane.text, pane.sent));
   const board = fleet.install([fleet.agent('al', { state: runner === 'codex' ? 'idle' : 'unknown', runner, command: COMMAND[runner], screen: runner === 'codex' ? '\u203a Ask Codex to do anything\n  gpt-5.4\n' : DRAW[runner]('', []) })]);
   let buffer = '';
   chat.setRunner((args) => {
@@ -44,6 +46,7 @@ async function on(runner, opts, fn) {
     if (args[0] === 'capture-pane' && pane.onLook) pane.onLook(args.includes('-e'));
     if (args[0] === 'capture-pane') return ok(args.includes('-e') ? screen() : screen().replace(/\x1b\[[0-9;]*m/g, ''));
     if (args[0] === 'set-buffer') buffer = args[args.length - 1];
+    if (pane.answering && pane.answering(args)) return ok();
     if (args[0] === 'paste-buffer') { pane.pastes = (pane.pastes || 0) + 1; if (pane.asking) pane.into = true; else pane.text += buffer; if (pane.pastes === pane.askAfter) pane.asking = true; if (pane.askAfterPaste) { pane.asking = true; pane.askAfterPaste = false; } }
     if (args[0] === 'send-keys' && args[args.length - 1] === 'Enter') {
       pane.enters += 1;
@@ -187,6 +190,27 @@ for (const runner of ['codex', 'gemini', 'grok']) {
     for (const text of ['my own half written note', MSG + ' and something I added']) { pane.text = text; await retry(); assert.deepEqual([pane.enters, pane.text], [0, text]); }
   }));
 
+  test(`#10797 ${runner}: a question open when the second Enter is due gets no Enter`, () => on(runner, { deaf: 99 }, async ({ pane, roster }) => {
+    // The prompt still shows under the question, so only the question itself can stop the Enter.
+    pane.onLook = (colours) => { if (!colours && pane.enters) pane.asking = true; else if (colours) pane.asking = false; };
+    const w = await chat.deliverAsync('al', MSG, roster);
+    assert.deepEqual([w.state, pane.enters, pane.answered], [chat.DELIVERY.UNCONFIRMED, 1, undefined], JSON.stringify(w));
+  }));
+
+  test(`#10797 ${runner}: after a restart, what waits behind a kept line still gets it sent`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster, retries, retry }) => {
+    await chat.deliverAsync('al', MSG, roster);
+    pane.asking = false; retries.length = 0;
+    chat.restartUnsentForTests();
+    const { isReleased } = require('./limitqueue').sweepHooks({ chat, messages: {} });
+    const held = () => isReleased(roster[0], roster, [{ input: true }]);
+    assert.equal(held(), false);
+    const set = retries.length;
+    held();
+    assert.equal(retries.length, set, 'a second set of tries for the same line');
+    await retry();
+    assert.deepEqual([pane.sent, pane.text, held()], [[MSG], '', true]);
+  }));
+
   test(`#10797 ${runner}: a question that opens in the middle of a long text gets no more of it, and no Enter`, () => on(runner, { askAfter: 2 }, async ({ pane, roster }) => {
     const long = '[from bob] ' + 'some more words of a long text '.repeat(40);
     for (const how of ['deliverAsync', 'deliver']) {
@@ -200,3 +224,35 @@ for (const runner of ['codex', 'gemini', 'grok']) {
     assert.deepEqual([ok.state, pane.enters, pane.pastes > 4, pane.sent], [chat.DELIVERY.PLACED, 1, true, [long.trim()]], JSON.stringify(ok));
   }));
 }
+
+for (const runner of ['codex', 'gemini']) {
+  test(`#10797 ${runner}: a long kept line of which the prompt shows only the end goes by itself too`, () => on(runner, {}, async ({ pane, roster, retry }) => {
+    const long = '[from bob] ' + Array.from({ length: 300 }, (_, i) => 'word' + i).join(' ');
+    await chat.deliverAsync('al', long, roster);
+    Object.assign(pane, { askAfter: pane.pastes, pastes: 0, sent: [] });   // a question, after its last piece
+    const v = await chat.deliverAsync('al', long, roster);
+    assert.deepEqual([v.confirm, pane.text], ['question', long], JSON.stringify(v));
+    Object.assign(pane, { asking: false, enters: 0, text: long + ' and something I added' });
+    await retry();
+    assert.equal(pane.enters, 0, 'sent a person\'s words');
+    pane.text = long;
+    await retry();
+    assert.deepEqual([pane.sent, pane.text], [[long], '']);
+  }));
+}
+
+test('#10797 grok: an answer in words leaves the line kept behind its question alone, and that line goes by itself later', () => on('grok', { askAfterPaste: true }, async ({ pane, roster, retry }) => {
+  await chat.deliverAsync('al', MSG, roster);
+  assert.equal(pane.text, MSG, 'CONTROL: it stands behind the question');
+  pane.answering = (args) => {
+    if (!pane.asking) return false;
+    if (args[0] === 'send-keys' && args.includes('-l')) pane.drawn = read('grok-screens', 'question-field-open-1.0.41.txt');
+    else if (args[0] === 'paste-buffer') pane.drawn = read('grok-screens', 'question-answer-typed-1.0.41.txt');
+    else if (args[0] === 'send-keys') { pane.drawn = null; pane.asking = false; pane.given = true; } else return false;
+    return true;
+  };
+  const v = await chat.deliverAsync('al', 'the second one', roster, '[from Josh]', undefined, { mayAnswer: true });
+  assert.deepEqual([v.state, pane.given, pane.text], [chat.DELIVERY.PLACED, true, MSG], JSON.stringify(v));
+  await retry();
+  assert.deepEqual([pane.sent, pane.text], [[MSG], '']);
+}));
