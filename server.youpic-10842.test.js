@@ -101,7 +101,8 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   assert.ok(!/YOU_PIC_V \+= 1/.test(html), 'the page still counts its own version (0, 1, 2 on every page load), which a kept answer would serve stale on another window');
   assert.match(html, /setInterval\(\(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}, 60000\)/, 'another window does not learn a changed picture');
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
-  assert.match(ry, /if \(onlyIfChanged && !kept && \(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\)\) return;/, 'a check with no change (or a failed one) redraws anyway');
+  assert.match(ry, /const changed = !\(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\);/, 'a failed ask counts as a change');
+  assert.match(ry, /if \(!onlyIfChanged \|\| changed\) paintYou\(\);/, 'a check with no change (or a failed one) redraws anyway');
   assert.ok(ry.indexOf('await fetch') >= 0 && ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
 });
 
@@ -122,7 +123,7 @@ function youPicPage(answers) {
   const ctx = {
     fetch: async (u, o) => { calls.push(((o && o.method) || 'GET') + ' ' + u); return answers((o && o.method) || 'GET', u); },
     URL: { createObjectURL: () => { const u = 'blob:pic-' + made.length; made.push(u); return u; }, revokeObjectURL: (u) => revoked.push(u) },
-    setTimeout: (f) => f(),
+    AbortSignal: { timeout: () => undefined },
     paintYou: () => { paints += 1; },
   };
   vm.createContext(ctx);
@@ -130,32 +131,46 @@ function youPicPage(answers) {
   return { ctx, calls, made, revoked, paints: () => paints };
 }
 const picAnswer = (v, opts = {}) => (method, u) => {
+  if (method === 'HEAD' && opts.gone && opts.gone()) return { status: 204, ok: true, headers: { get: () => null } };
   if (method === 'HEAD') return { status: 200, ok: true, headers: { get: (h) => (h === 'x-picture-version' ? v() : null) } };
-  if (opts.fail) throw new Error('offline');
+  if (opts.fail && opts.fail()) throw new Error('offline');
   const asked = new URL(u, 'http://x').searchParams.get('v');
   return { status: 200, ok: true, headers: { get: (h) => (h === 'x-picture-version' ? (opts.answerV || v()) : null) }, blob: async () => ({ asked }) };
 };
 
-test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches a new one before the repaint; a failure falls back to the route', async () => {
+test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches a new one; a failure falls back to the route', async () => {
   let v = 'aaaaaaaaaaaaaaaaaaaa';
-  const p = youPicPage(picAnswer(() => v));
+  let failing = false;
+  let gone = false;
+  const p = youPicPage(picAnswer(() => v, { fail: () => failing, gone: () => gone }));
   await p.ctx.refreshYou();
   assert.equal(p.ctx.youPicUrl(), 'blob:pic-0', 'rows do not draw from the kept copy');
   assert.deepEqual(p.calls, ['HEAD /api/you/avatar', 'GET /api/you/avatar?v=' + v]);
-  assert.equal(p.paints(), 1);
+  assert.equal(p.paints(), 2, 'painted at once (review 4) and again from the copy');
   // A check with no change fetches nothing more and repaints nothing (the redraws are what blinked).
   await p.ctx.refreshYou(true);
   assert.equal(p.calls.length, 3, 'an unchanged check fetched the picture again');
-  assert.equal(p.paints(), 1, 'an unchanged check repainted');
-  assert.equal(p.ctx.youPicUrl(), 'blob:pic-0');
-  // A change elsewhere: the new copy is in hand before the repaint, and the old address is let go.
+  assert.equal(p.paints(), 2, 'an unchanged check repainted');
+  // A change elsewhere: painted at once from the route, then from the new copy. The old copy is not let go (review 4:
+  // rows of a conversation not being redrawn still point at it).
   v = 'bbbbbbbbbbbbbbbbbbbb';
   await p.ctx.refreshYou(true);
   assert.equal(p.ctx.youPicUrl(), 'blob:pic-1');
-  assert.equal(p.paints(), 2);
-  assert.deepEqual(p.revoked, ['blob:pic-0']);
-  // CONTROL: a fetch that fails, or answers another version, leaves rows on the board route for this version.
-  const off = youPicPage(picAnswer(() => v, { fail: true }));
+  assert.equal(p.paints(), 4);
+  assert.deepEqual(p.revoked, [], 'an old copy was let go while rows may still show it');
+  // Review 4: a change whose download fails draws the NEW version from the route, never the old copy under it.
+  v = 'dddddddddddddddddddd';
+  failing = true;
+  await p.ctx.refreshYou(true);
+  assert.equal(p.ctx.youPicUrl(), '/api/you/avatar?v=' + v, 'the old picture was drawn under the new version');
+  assert.equal(p.paints(), 5, 'a change whose download failed was not painted');
+  // Removed: the copy is dropped, so a picture set again later never shows the removed one.
+  failing = false;
+  gone = true;
+  await p.ctx.refreshYou(true);
+  assert.equal(vm.runInContext('YOU_PIC_BLOB', p.ctx), null, 'the removed picture is still held as the copy');
+  // CONTROLS: a fetch that fails, or answers another version, leaves rows on the board route.
+  const off = youPicPage(picAnswer(() => v, { fail: () => true }));
   await off.ctx.refreshYou();
   assert.equal(off.ctx.youPicUrl(), '/api/you/avatar?v=' + v, 'a failed fetch left no way to draw the picture');
   assert.equal(off.paints(), 1);
@@ -163,6 +178,10 @@ test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches
   await raced.ctx.refreshYou();
   assert.equal(raced.made.length, 0, 'a copy of another version was kept under this one');
   assert.equal(raced.ctx.youPicUrl(), '/api/you/avatar?v=' + v);
+  // Overlapping checks of one version keep one copy (review 4 nit: no second download is kept).
+  const two = youPicPage(picAnswer(() => v));
+  await Promise.all([two.ctx.refreshYou(), two.ctx.refreshYou()]);
+  assert.equal(two.made.length, 1, 'two overlapping checks kept two copies of one version');
 });
 
 test('kosmos#10842 review 1: two pictures of the same size saved at once are two versions; an empty or unreadable picture is no picture on HEAD as on GET', async () => {
