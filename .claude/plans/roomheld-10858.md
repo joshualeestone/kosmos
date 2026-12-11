@@ -27,8 +27,16 @@
 - The iPhone still shows no receipt for a post that held nobody (placed / not confirmed / could not be reached). Out of
   scope here; the card is the held line.
 
+## Review 1 changes
+- The @-word note follows the board's pjPostSend: dropped when said under the post (`noteIsHeld`), `pageNote`
+  preferred over `ambiguousNote`. This also changes the line for a post that held nobody, to match the board.
+- A held post whose answer names no post id still says the held line; only the following is skipped.
+- `Board.roomHeldStep` decides each read (drop on a newer line, follow its own, keep while waiting); RoomStore is a
+  three-line caller. `reset` clears the trackers.
+- The Debug sample room never shows a held line (its send keeps no answer), so it never follows one either.
+
 ## Tests
 - ios/LogicTests/room (run-room.sh): the held line, two held with a note, no id, still waiting, a read without the
   post, given, missed, off the record, a mixed post (one given, one held, one could not), the tracker going on, the
-  three wiring lines in ProjectsView, and parsing given/waiting/missed. 1347/1347.
+  roomHeldStep's four cases, the note rule, the store's call, and parsing given/waiting/missed. 1355/1355. Guards perturbed red: given, waiting parse, owner check, headline, noteIsHeld.
 - Whole app typechecked against the iOS 16 simulator SDK (control: a broken copy fails).
