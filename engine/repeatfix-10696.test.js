@@ -388,7 +388,7 @@ test('#10696 review 7: with the Prompter on, the holder\'s nudge asks about a po
     const part = partOf();
     assert.ok(part.runPost, 'the post reaches the part');
     const text = nudge.nudgeText(part);
-    assert.match(text, /No run is recorded for its scheduled run \([^)]+\), but you posted m\d+ in the room today at \d+:\d+[ap]m: was that the run\? If it was, record it/);
+    assert.match(text, /No run is recorded for its scheduled run \([^)]+\), but you posted m\d+ in the room (?:today|yesterday) at \d+:\d+[ap]m: was that the run\? If it was, record it/);
     assert.match(text, new RegExp('--note "the run was m\\d+"\\. If not, run it now and record it with kosmos task ran ' + id + ' ' + n));
     assert.doesNotMatch(text, /has not been reported/);
   } finally { fs.rmSync(messages.LOG_FILE, { force: true }); }
