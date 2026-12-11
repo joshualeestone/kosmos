@@ -550,14 +550,10 @@ async function preview(code, opts) {
      consent for a member. Moving the enrollment to this world is still a bind, so it gets the same consent first:
      `move: true` tells the page to enroll with no code. */
   if (!r.ok && codeOf(r.because) === 'org_already_member') {
-    const st = await signed('POST', ROUTES.status, {}, opts);
-    const d = st.ok && st.data;
-    const org = d && d.member === true ? cleanOrg(d.org) : null;
-    const role = d ? cleanRole(d.role) : null;
-    const consent = d ? cleanConsent(d.consent) : null;
-    if (org && role && consent) return { ok: true, move: true, org, role, consent, served: servedHash(d), salt: servedSalt(d) };
+    const m = await memberPreview(opts);
+    if (m.ok) return m;
     // kosmos#6251 board review 1: in the org's words when the status read named it; unknown reads as a company's.
-    return { ok: false, code: 'org_already_member', because: sayCode('org_already_member', org && org.kind) };
+    return { ok: false, code: 'org_already_member', because: sayCode('org_already_member', m.org && m.org.kind) };
   }
   if (!r.ok) return { ok: false, code: codeOf(r.because), because: sayFor(r.because, 'The code could not be checked through Kosmos+ just now. Nothing was joined; try again in a minute.', code.trim()) };
   const org = cleanOrg(r.data && r.data.org);
@@ -565,6 +561,29 @@ async function preview(code, opts) {
   const consent = cleanConsent(r.data && r.data.consent);
   if (!org || !role || !consent) return { ok: false, because: inKind(org && org.kind, 'Your company\'s answer was not complete, so nothing was joined.') };
   return { ok: true, org, role, consent, served: servedHash(r.data), salt: servedSalt(r.data) };
+}
+
+/* kosmos#10756: a member's move with no code. The status read says whether this account is in a company or family, and
+   carries the words; moving the enrollment to this world is a bind, so it gets the same consent as a join (preview's
+   org_already_member path uses this too). Binds nothing. A failed read, or a status without the org, role or words, is
+   no offer: `org` is returned when the read named one, so a refusal can be said in its words. */
+async function memberPreview(opts) {
+  const st = await signed('POST', ROUTES.status, {}, opts);
+  const d = st.ok && st.data;
+  const org = d && d.member === true ? cleanOrg(d.org) : null;
+  const role = d ? cleanRole(d.role) : null;
+  const consent = d ? cleanConsent(d.consent) : null;
+  if (org && role && consent) return { ok: true, move: true, org, role, consent, served: servedHash(d), salt: servedSalt(d) };
+  if (!st.ok) return { ok: false, org, because: 'Kosmos+ could not be asked just now. Nothing changed on this computer; try again in a minute.' };
+  return { ok: false, code: 'org_not_member', org, because: org ? inKind(org.kind, 'Your company\'s answer was not complete, so nothing was joined.') : SAY.org_not_member };
+}
+/* kosmos#10756: whether this account is in a company or family, for Settings to offer a move here (the name and kind
+   only, never the words). `member: null` when it could not be asked, so a page never reads a failed read as "not a member". */
+async function memberPeek(opts) {
+  const st = await signed('POST', ROUTES.status, {}, opts);
+  if (!st.ok || !st.data || typeof st.data !== 'object') return { member: null };
+  const org = st.data.member === true ? cleanOrg(st.data.org) : null;
+  return org ? { member: true, org: { name: org.name, slug: org.slug, kind: kindOf(org.kind) } } : { member: false };
 }
 
 /* #5531 follow-up: the consent words for the company this Kosmos is ALREADY the work Kosmos for, so a record with no
@@ -1299,6 +1318,6 @@ module.exports = {
   ROUTES, WORLD_ID_FILE, ENROLLMENT_FILE, LEAVE_PENDING_FILE, JOIN_UNKNOWN_FILE, CODE, SAY, FAMILY_SAY, inKind, kindHere, kindStrict, kindNow, kindOf, codeOf,
   cleanReviewerGrants, MAX_REVIEWER_GRANTS, // kosmos#6752
   cleanRecoveries, MAX_RECOVERIES, // kosmos#5536
-  worldId, siblingId, SIBLING_ID_FILE, STOPPED_FILE, holdsEnrollment, WORLD_ID, readEnrollment, leavePending, joinUnknown, joinUnknownAge, mayReport, SETTLE_AFTER_MS, stoppedFor, stoppedKind, clearStopped, leaveRefusedFor, leaveRefusedKind, clearLeaveRefused, consentHash, isEnrolledHere, cleanConsent, preview, enroll, leave, refresh, memberCheck, CONSENT_FILE, acceptedConsent, acceptedNever,
+  worldId, siblingId, SIBLING_ID_FILE, STOPPED_FILE, holdsEnrollment, WORLD_ID, readEnrollment, leavePending, joinUnknown, joinUnknownAge, mayReport, SETTLE_AFTER_MS, stoppedFor, stoppedKind, clearStopped, leaveRefusedFor, leaveRefusedKind, clearLeaveRefused, consentHash, isEnrolledHere, cleanConsent, preview, memberPreview, memberPeek, enroll, leave, refresh, memberCheck, CONSENT_FILE, acceptedConsent, acceptedNever,
   consentWithdrawn, reacceptWords, reportPrint, reviewHere,
 };

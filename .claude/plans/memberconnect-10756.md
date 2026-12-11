@@ -1,0 +1,28 @@
+# kosmos#10756: connect a member's new computer with no invite code
+
+Owner: April (handed by PigeonPete, m13731, 2026-12-11 01:35 CST). Branch `memberconnect-10756`.
+
+## Problem
+A member of a company or family signs in to Kosmos+ on a new computer. To make it their work Kosmos, Settings asks for a join code, though Kosmos+ already knows they are a member. The server and coordinator already move a member's enrollment with no code (enroll with no code; contract v1.3), and the coordinator's status answer says the account is a member and carries the words. Only the screen is missing.
+
+## Finished looks like (from the card)
+1. On a computer signed in as a member whose Kosmos is not the connected one, the company section says which company they are in and offers to connect this computer, with no code to fill.
+2. It says first that the other computer stops being the work Kosmos.
+3. A family still shows its words before anything is accepted.
+4. Somebody in no company sees the code field, as today.
+
+## Decisions
+1. **Engine (`engine/orgenroll.js`)**: `memberPreview(opts)` reads status and returns the move preview (`ok, move: true, org, role, consent, served, salt`) when status says member with org, role and consent; otherwise `{ ok: false, code: 'org_not_member' }`. `preview(code)`'s `org_already_member` branch calls it, so the two cannot drift. `memberPeek(opts)` returns `{ member: true, org: { name, slug, kind } }` or `{ member: false }`, and binds nothing.
+2. **Server (`POST /api/org/preview`)**: `{ member: true }` calls `memberPreview` and issues the one-time ticket with `code: null` (the move shape the enroll check already accepts). `{ member: true, peek: true }` calls `memberPeek` and issues no ticket, so the display check can never replace a ticket a code or a family's words are waiting on. Same isViaScreen gate as every org route.
+3. **Page**: when the section is shown and this Kosmos is not the work Kosmos, `plusOrgMaybe` peeks at most once every 10 minutes, and never while busy or while family words are open. A member gets a block above the code entry: who they are a member of, then the warning that the other computer stops being the work Kosmos, then **Connect this computer**. Pressing it takes a fresh `{ member: true }` preview (with a ticket): for a company it enrolls with no code (as `plusOrgConnect`'s move path does); for a family it opens the family's words (`plusOrgFamilyShow`), and Accept and join sends the codeless enroll with `wordsShown`, as today. The member block opens the section on its own (finished 1); the code field stays under it for a code from another company or family, and shows alone for a non-member (finished 4).
+
+## Rejected
+- Peeking inside `GET /api/org`: that read runs every minute and would make a coordinator call each time.
+- One `{ member: true }` call for both display and connect: its ticket would replace a code's or a family's ticket in flight.
+- Hiding the code field for a member: it would stop a member joining a different company or family from this screen.
+
+## Weakest premise
+The coordinator's status answers `member: true` with the org for an account whose enrollment is on another computer. The engine's existing move path already relies on this (contract v1.3, tested in engine/orgenroll-5531.test.js), but no test here talks to a real coordinator.
+
+## Tests
+Engine: memberPreview and memberPeek against a fake remote (member, non-member, status without consent), and preview's org_already_member path unchanged. Server: `{ member: true }` issues a codeless ticket that enroll accepts; `{ member: true, peek: true }` issues none and leaves an existing ticket alone. Page: the member block's words, order and wiring (web test), and a browser check rendering it for a company and a family member.
