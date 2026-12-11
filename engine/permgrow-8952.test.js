@@ -467,7 +467,8 @@ test('#10763 a cut question grows its window, grows again while still cut, is ke
   const kept = planOf({ windows: [grownWin()], grown: new Map([['@1', { at: 't1' }]]), screenOf: () => Q('tall-whole-44rows') });
   assert.deepEqual(acts(kept), []);
   const req = kept.grownNext[0][1].req;
-  assert.match(req, /^question:Your shop is getting a new sign/);
+  assert.match(req, /^question\u001fYour shop is getting a new sign/);
+  assert.ok(req.endsWith('\u001fFlat printed composite panel'), 'the choices are part of which question it is');
   const next = planOf({ windows: [grownWin()], grown: new Map([['@1', { at: 't1', req }]]), screenOf: () => Q('44cols') });
   assert.deepEqual(acts(next), ['restore'], 'another question puts it back');
   const gone = planOf({ windows: [grownWin()], grown: new Map([['@1', { at: 't1', req, misses: pg.MISSES - 1 }]]), screenOf: () => IDLE });
@@ -477,7 +478,14 @@ test('#10763 a cut question grows its window, grows again while still cut, is ke
 test('#10763 a form with no buttons at any height, or one that fits, is not grown', () => {
   const several = Q('multiquestion').replace('    3. Type something else\n', '    ↓ 2 more\n');
   const boxes = Q('multiselect').replace('    4. [ ] Type something else\n', '    ↓ 2 more\n').replace(/ {2}↑.*\n/, '  ↑/↓ to navigate · enter to select · esc to cancel\n');
-  for (const s of [several, boxes, Q('44cols'), Q('long')]) assert.deepEqual(acts(planOf({ screenOf: () => s })), []);
+  const severalNarrow = several.replace(' · ←/→ to switch', '');   // a footer that could be the one-question form's
+  for (const s of [several, severalNarrow, boxes, Q('44cols'), Q('long')]) assert.deepEqual(acts(planOf({ screenOf: () => s })), []);
   assert.match(several, /more/);
   assert.match(boxes, /more[\s\S]*enter to select/, 'premise: only its checkboxes tell it apart');
+});
+
+test('#10763 an estimate that fell short is grown again by the real count, even when the count is the larger number', () => {
+  const g = new Map([['@1', { at: 't1', hidden: 6, guess: true }]]);
+  const r = planOf({ windows: [grownWin({ size: { w: 80, h: 30 } })], grown: g, screenOf: () => Q('tall-cut-30rows') });
+  assert.deepEqual(r.acts.map((a) => [a.act, a.rows]), [['grow', 30 + 11 + pg.FIT_MARGIN]]);
 });
