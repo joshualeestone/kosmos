@@ -165,7 +165,9 @@ check(pageSource.contains("return who + ' allows only ' + list + ' for new agent
 let nullNames = A.providers(status: 200, data: json(#"{"state":"none","providers":{"names":null,"kind":"company"}}"#))
 check(nullNames == A.Providers(names: [], family: false) && A.lead(.none(company: nil), providers: nullNames) == nil, "a providers object with names null is a rule in force (none allowed), never No policies here yet")
 check(A.providers(status: 200, data: json(#"{"state":"none","providers":{"kind":"company"}}"#)) == A.Providers(names: [], family: false), "names missing: none allowed")
+// A blank-looking name is kept on purpose: the page keeps any non-empty string, and the two must say the same.
 check(A.providers(status: 200, data: json(#"{"providers":{"names":[" "],"kind":"company"}}"#))?.names == [" "], "a name is kept as the page keeps it (a non-empty string)")
+check(A.providers(status: 200, data: json(#"{"providers":{"names":"OpenAI","kind":"company"}}"#)) == nil, "names that is not a list is no rule, never allows none (review 2)")
 let noKind = A.providers(status: 200, data: json(#"{"state":"none","company":{"name":"Stone family","chars":10,"opening":"x","kind":"family"},"providers":{"names":["OpenAI"]}}"#))!
 check(noKind.family, "with no kind, the company's own kind decides the words")
 let co = A.Company(name: "Acme", chars: 10, opening: "x", family: false)
