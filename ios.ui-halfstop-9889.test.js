@@ -2,8 +2,8 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9889 fix 4: on a pull request, an iPhone UI half (ui tests and uikit list, both halves) stops in its first step
    when another job of the same run attempt has already failed, so a run that is red anyway stops asking for a hosted Mac.
-   It ends failed (so "Re-run failed jobs" runs it again), never on a push to main (ui-flaky-count.sh reads only main's
-   runs), and runs as before when the jobs cannot be read. The step's own `run:` block is taken from ios.yml and run here
+   It ends failed (so "Re-run failed jobs" runs it again), never on a push to main, where the
+   halves always run, and runs as before when the jobs cannot be read. The step's own `run:` block is taken from ios.yml and run here
    with a stand-in gh that answers from a job list shaped like the Actions API's, through the step's own --jq filter. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
