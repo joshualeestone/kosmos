@@ -110,12 +110,12 @@ test('could not look for a day is an alarm of its own, once a day, and a good lo
   assert.equal(w.readState().blindSaid, undefined);
 });
 
-test('a message that did not go is kept and sent on the next turn', async () => {
+test('a message that did not go is kept and sent an hour later', async () => {
   fresh();
   const bad = async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['no buttons'] })] });
   w.writeState(KNOWN);
   await turn({ runFn: bad, sayFn: () => false });
-  const next = await turn({ now: T0 + 900000 });
+  const next = await turn({ now: T0 + HOUR });
   assert.equal(next.said.length, 1);
   assert.match(next.said[0], /2\.1\.350 draws/);
   assert.deepEqual(next.state.unsaid, []);
@@ -409,7 +409,7 @@ test('a new watch whose first look failed is not called blind, and turns that be
   assert.match(w.alive(T0 + 4 * HOUR), /no turn of it has ended for 4 hours/);
 });
 
-test('the job reads with today\'s main, not with the checkout it runs from', () => {
+test('the job reads with today\'s main, not with the checkout it runs from', { skip: process.platform === 'win32' ? 'the watch runs on a Mac; it unpacks with /usr/bin/tar' : false }, () => {
   const { execFileSync } = require('node:child_process');
   const git = (at, ...a) => execFileSync('git', ['-C', at, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const up = fs.mkdtempSync(path.join(dir, 'up-'));
@@ -427,7 +427,7 @@ test('the job reads with today\'s main, not with the checkout it runs from', () 
   assert.throws(() => w.mainReaders(fs.mkdtempSync(path.join(dir, 'run-')), here), 'main that cannot be fetched is no run, not a run with old readers');
 });
 
-test('the readers of a commit of this repo load and read from the unpacked folder alone', () => {
+test('the readers of a commit of this repo load and read from the unpacked folder alone', { skip: process.platform === 'win32' ? 'the watch runs on a Mac; it unpacks with /usr/bin/tar' : false }, () => {
   const run = fs.mkdtempSync(path.join(dir, 'real-'));
   const r = w.mainReaders(run, __dirname, 'HEAD');
   assert.deepEqual(w.controls(r), []);
@@ -461,4 +461,26 @@ test('a run by hand leaves a damaged memory for the job to say', () => {
   assert.deepEqual(w.readState({ look: true }), { versions: {} });
   assert.equal(fs.readFileSync(file, 'utf8'), '{bad');
   assert.equal(w.readState().unsaid.length, 1);
+});
+
+test('a message that does not go is not pasted again and again', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  let tries = 0;
+  const bad = async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['no buttons'] })] });
+  for (let at = T0; at < T0 + 24 * HOUR; at += 900000) await turn({ now: at, runFn: bad, sayFn: () => { tries += 1; return false; } });
+  assert.equal(tries, 4, 'now, after 1 and 2 hours, then 12 hours on');
+  assert.match(w.alive(T0 + 24 * HOUR), /could not send/);
+  assert.equal((await turn({ now: T0 + 30 * HOUR })).said.length, 1);
+  assert.equal(w.alive(T0 + 30 * HOUR), null);
+});
+
+test('a version withdrawn before anybody could get it is not said', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  const runFn = (v) => w.download(v, dir, async () => ({ ok: false, status: 404 }));
+  await turn({ runFn });
+  const said = [];
+  for (let at = T0 + HOUR; at < T0 + 80 * HOUR; at += 900000) said.push(...(await turn({ now: at, runFn, lookFn: async () => ({ next: '2.1.345', latest: '2.1.341', installer: '2.1.345' }) })).said);
+  assert.deepEqual(said, []);
 });
