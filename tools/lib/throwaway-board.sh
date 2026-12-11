@@ -67,14 +67,17 @@ tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
 # A process's start time, spelled the same whatever TZ or locale the asking run has (ps prints local time), so a live
 # run is never read as dead by a run with another TZ.
 tb_started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
-# Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time. kill -0 is refused for
-# another user's pid, which would read as dead; gui/<uid> and the folder are this user's, so the owner always is too.
 # TMPDIR as the engine's job paths spell it (tb_init's WORK is canonical, pwd -P), without a trailing slash.
 tb_tmp_root() { (cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || printf '%s' "${TMPDIR:-/tmp}"; }
+# Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time. A record with no start
+# time (ps gave none when it was written) cannot tell a reused pid from the run, so a live pid then counts as the run:
+# a wrong "alive" leaves jobs for a later sweep, a wrong "dead" stops a running gate. kill -0 is refused for another
+# user's pid; the sweep reads only folders this user owns, so that case does not arise.
 tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(tb_started "$pid")" = "$start" ]
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  [ -z "$start" ] || [ "$(tb_started "$pid")" = "$start" ]
 }
 
 # Stop every process whose command line names one of the given folders (one per line): unique mktemp work folders.
@@ -165,7 +168,7 @@ $w
   # lib's in this TMPDIR whose owner is dead is stopped once (tb.swept marks it, so later runs do not repeat it).
   if [ -z "${TB_SWEEP_MATCH:-}" ]; then
     for d in "$(tb_tmp_root)"/*.??????; do
-      [ -d "$d" ] && [ -f "$d/tb.owner" ] && [ ! -e "$d/tb.swept" ] || continue
+      [ -d "$d" ] && [ -O "$d" ] && [ -f "$d/tb.owner" ] && [ ! -e "$d/tb.swept" ] || continue
       tb_owner_alive "$d" && continue
       case "$dead" in *"
 $d
@@ -215,6 +218,9 @@ tb_stop() {
   for p in $(tb_under_work); do kill -9 "$p" 2>/dev/null; done
   [ -z "$(tb_under_work)" ] || say "WARNING: processes from $WORK are still running: $(tb_under_work | tr '\n' ' ')"
   "$TMUX_REAL" -L "$SOCK" kill-server >/dev/null 2>&1 || true
+  # kosmos#10839: stopped cleanly, so a later sweep never takes a kept folder (KEEP=1) for a killed run's and stops
+  # what an operator runs on it.
+  : > "$WORK/tb.swept" 2>/dev/null || true
 }
 
 tb_remove() {

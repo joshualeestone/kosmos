@@ -132,8 +132,9 @@ function tokenAt(root) { try { return fs.readFileSync(path.join(root, 'board.tok
    (tools/plus-signin-auto.sh): every data root redirected and tmux stubbed, so it can never read or
    type into the fleet's terminals, and therefore it writes no token and enforces none
    (engine/boardauth.js). An agent made on it IS registered in the account's real launchd; the lib
-   (tools/lib/throwaway-board.sh) unloads those jobs, kosmos#10839. Asked for by name, never inferred from a missing token, and refused on a
-   board that has a token: the record names the kind, so the gate's reader can see which it was. */
+   (tools/lib/throwaway-board.sh) unloads those jobs, kosmos#10839. Asked for by name, never inferred
+   from a missing token, and refused on a board that has a token: the record names the kind, so the
+   gate's reader can see which it was. */
 function boardKind(a) {
   const k = String(a['board-kind'] || 'installed');
   if (k !== 'installed' && k !== 'sandboxed') setup('--board-kind is installed or sandboxed, not ' + JSON.stringify(k));
