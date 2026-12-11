@@ -33,9 +33,9 @@ enable record after the job is gone. Each run's labels are new, so the records g
 They are harmless (an enable for a label nothing loads) and launchctl has no command that deletes one, so this
 change does not try; a `disable` would only swap one record for another.
 
-The "job file gone" rule also reaches a `+launch-<hash>` job leaked by another harness that pointed a live
-board's AGENT_WORKFORCE_LAUNCH at a folder since removed. That is deliberate: such a job can only restart into
-nothing.
+The "job file gone" rule reaches only a job whose folder was a mktemp-shaped run folder directly in this TMPDIR,
+where this lib makes them. A `+launch-<hash>` job from another harness's removed folder elsewhere is named and
+left (it restarts into nothing, but it is not this lib's to remove).
 
 ## Tests
 

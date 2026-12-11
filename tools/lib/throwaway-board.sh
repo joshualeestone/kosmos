@@ -45,7 +45,7 @@ tb_init() {
 # com.kosmos.board, which are a real board's.
 # Test seams, read from the environment (tools/test-throwaway-board-launchd-10839.sh): TB_LAUNCHCTL_SEAM (a fake
 # launchctl), TB_TEST_UNAME (the platform), TB_SWEEP_MATCH (one exact label). Gates leave them unset; tb_init says so
-# when either of the first two is set.
+# when any of them is set.
 TB_LAUNCHCTL="${TB_LAUNCHCTL_SEAM:-/bin/launchctl}"
 tb_darwin() { [ "${TB_TEST_UNAME:-$(uname -s)}" = Darwin ]; }
 tb_is_scoped_label() { [[ "$1" =~ ^com\.kosmos\.agent\.[^/[:space:]+]+\+launch-[0-9a-f]{8}$ ]]; }
@@ -94,7 +94,8 @@ tb_kill_under_each() {
 # This run's own jobs: every <label>.plist in $WORK/launch, unloaded by that exact label.
 tb_bootout_own() {
   tb_darwin && [ -d "${WORK:-}/launch" ] || return 0
-  local f label
+  local f label own
+  own="$(printf '%s' "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
   for f in "$WORK/launch"/*.plist; do
     [ -e "$f" ] || continue
     label="$(basename "$f" .plist)"
@@ -102,6 +103,9 @@ tb_bootout_own() {
       say "WARNING: left $f alone: $label is not a throwaway board's label (+launch-<hash>), so it could be a real agent's job"
       continue
     fi
+    # The engine's hash for this folder (create.js launchScopeFor: sha256 of the canonical job folder, 8 hex). A job
+    # file seeded here from another folder's scope names another board's label, so it is left.
+    if [ "${label##*+launch-}" != "$own" ]; then say "WARNING: left $f alone: its label is not this folder's (launch-$own)"; continue; fi
     "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1   # 0 unloaded; 3 or 113 it was not loaded
     tb_loaded "$label" && say "WARNING: launchd job $label is still loaded after bootout"
   done
@@ -110,9 +114,9 @@ tb_bootout_own() {
 
 # Jobs an earlier run left because it was killed (no EXIT trap, so no tb_stop). One is unloaded only when its job file
 # is gone, or its work folder's tb.owner names a run that is no longer alive. A job whose folder has no tb.owner
-# (a board this lib did not boot, or one from before #10839) is named and left. The "job file gone" rule also reaches
-# a +launch-<hash> job leaked by any other harness that pointed a live board's AGENT_WORKFORCE_LAUNCH at a folder
-# since removed: such a job can only restart into nothing. TB_SWEEP_MATCH limits the sweep to one exact label (the
+# (a board this lib did not boot, or one from before #10839) is named and left. The "job file gone" rule reaches only
+# a job whose folder was a mktemp-shaped run folder directly in this TMPDIR (where this lib makes them); any other
+# +launch-<hash> job whose file is gone is named and left. TB_SWEEP_MATCH limits the sweep to one exact label (the
 # live test uses it so it can never reach anybody else's job).
 # Order, for a dead run: its processes first (a killed gate usually leaves its board running, and a live board can
 # load an agent's job again), then the bootouts, then its processes again (launchd may have restarted a supervisor in
@@ -132,8 +136,12 @@ tb_sweep_orphans() {
       # +launch- job from a board elsewhere (another harness's folder) is named and left.
       case "$plist" in "$(tb_tmp_root)"/*.??????/launch/"$label".plist) ;; *) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
       case "${plist#"$(tb_tmp_root)"/}" in */*/*/*) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
-      # The folder may still be there with only the job file gone: a live run's job is still that run's.
-      if [ -f "${plist%/launch/*}/tb.owner" ] && tb_owner_alive "${plist%/launch/*}"; then continue; fi
+      # The folder may still be there with only the job file gone: a live run's job is still that run's, and a dead
+      # run's gets the same stop, bootout, stop as when the file is there.
+      if [ -f "${plist%/launch/*}/tb.owner" ]; then
+        tb_owner_alive "${plist%/launch/*}" && continue
+        w="${plist%/launch/*}"
+      fi
       why="its job file $plist is gone"
     else
       case "$plist" in */launch/"$label".plist) w="${plist%/launch/*}" ;; *) continue ;; esac
