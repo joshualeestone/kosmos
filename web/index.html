@@ -1598,15 +1598,12 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .wn-badge img { height: 40px; width: auto; }
 .wn-badge:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
 .wn-badge .on-dark { display: none; }
-:root[data-theme="dark"] .wn-badge .on-light { display: none; }
-:root[data-theme="dark"] .wn-badge .on-dark { display: inline; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .wn-badge .on-light { display: none; }
   :root:not([data-theme="light"]) .wn-badge .on-dark { display: inline; }
 }
-/* A narrow window: the badge takes its own row, under the words (52px = the icon and its gap). */
-/* The words take the row beside the icon, so the badge wraps under them; the link stays the size of its artwork, so the
-   empty row beside it is not a link and the focus ring hugs the badge. */
+/* A narrow window: the words take the row beside the icon (52px = the icon and its gap), so the badge wraps under them;
+   the link stays the size of its artwork, so the empty row beside it is not a link and the focus ring hugs the badge. */
 @media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - 52px); } .wn-tile.wide .wn-badge { margin-left: 52px; } }
 /* ⚠️ THE `.dbox` HALVES ARE NOT DECORATION, and the button they save is the one
    Josh named. `#d-send` (Send, on an agent) is a `.btn.uprime` INSIDE a `.dbox`,
@@ -53504,7 +53501,8 @@ function wnCarry() {
   // Only what the app keeps (main.swift carriedWhatsNewJSON), or it refuses the lot and What's New is lost.
   const str = (v) => (typeof v === 'string' ? v : '');
   const highlights = (WN_SHOWING.highlights || []).filter((h) => h && str(h.title) && str(h.line)).slice(0, WN_MAX_TILES)
-    .map((h) => (str(h.icon) ? { icon: h.icon, title: h.title, line: h.line } : { title: h.title, line: h.line }));
+    .map((h) => Object.assign(str(h.icon) ? { icon: h.icon, title: h.title, line: h.line } : { title: h.title, line: h.line },
+      str(h.badge) ? { badge: h.badge } : {}));   // kosmos#10681: the App Store badge survives a restart too
   // 'nothing', not false: false means "wait", and an open What's New with nothing to show must not hold for ever.
   return highlights.length ? JSON.stringify({ version: WN_SHOWING.version, highlights }) : 'nothing';
 }
@@ -53549,12 +53547,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wnClose(); return; }
   if (e.key !== 'Tab') return;
   e.stopPropagation();
-  // Two things to press (the X and the link); Tab stays between them while the window is up.
-  const f = [back.querySelector('#wn-x'), back.querySelector('#wn-more')];
+  // The things to press, in tab order (the X, an App Store badge, kosmos#10681, then the link); Tab stays among them.
+  // Moved here every time, never left to the browser: WebKit (Safari, the iPhone) skips links on Tab by default.
+  const f = [back.querySelector('#wn-x'), ...back.querySelectorAll('.wn-badge'), back.querySelector('#wn-more')].filter(Boolean);
+  if (!f.length) return;
+  e.preventDefault();
   const at = f.indexOf(document.activeElement);
-  if (at === -1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); return; }   // round 11: Shift+Tab goes back
-  if (e.shiftKey && at === 0) { e.preventDefault(); f[f.length - 1].focus(); }
-  else if (!e.shiftKey && at === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  if (at === -1) { f[e.shiftKey ? f.length - 1 : 0].focus(); return; }   // round 11: Shift+Tab goes back
+  f[(at + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
 }, true);
 document.addEventListener('focusin', (e) => {
   const back = document.getElementById('whatsnew');

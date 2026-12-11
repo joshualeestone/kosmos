@@ -7455,7 +7455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               let list = obj["highlights"] as? [[String: Any]], !list.isEmpty, list.count <= 5 else { return nil }
         let kept: [[String: String]] = list.map { h in
             var out: [String: String] = [:]
-            for k in ["icon", "title", "line"] { if let v = h[k] as? String { out[k] = v } }
+            for k in ["icon", "title", "line", "badge"] { if let v = h[k] as? String { out[k] = v } }   // badge: kosmos#10681
             return out
         }
         guard kept.allSatisfy({ !($0["title"] ?? "").isEmpty && !($0["line"] ?? "").isEmpty }) else { return nil }   // no empty tiles
