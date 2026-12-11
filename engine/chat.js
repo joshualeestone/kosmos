@@ -2440,6 +2440,11 @@ async function answerQuestionMenuHeld(sessionName, n, roster, expect, allowed) {
   if (!opt || (e.question && e.question !== menu.question) || (e.label && cleanMessage(e.label) !== cleanMessage(opt.label))) {
     return { ok: false, because: 'its question changed on its screen, so nothing was sent. What is on this page now is current' };
   }
+  /* kosmos#10769: the tick-several form's Submit has no number and a digit does nothing on it: walk the highlight down
+     to it, one Down at a time, reading the screen after each, and press Enter only on a screen whose highlight is on
+     Submit under the same boxes. Down never wraps (measured), so the walk ends at Submit within the form's rows. A Down
+     only moves the highlight, so a walk stopped part way answers nothing. */
+  if (opt.submit) return submitTickForm(t, look, menu, opt);
   const got = tmux(['send-keys', '-t', t, String(opt.n)]);
   if (got.spawnFailed || !got.ran || got.status !== 0) return { ok: false, because: 'we could not answer its question; look at its window' };
   await qmenuWait(QMENU_SETTLE_MS);
@@ -2454,6 +2459,27 @@ async function answerQuestionMenuHeld(sessionName, n, roster, expect, allowed) {
   const same = still && (menu.permission ? (still.permission && idOf(after) === idBefore && (!reqBefore || reqOf(after) === reqBefore))
     : still.question === menu.question);
   return { ok: true, key: String(opt.n), label: opt.label, answered: !!after && !same, screen: after };
+}
+const QMENU_STEP_MS = 400;
+async function submitTickForm(t, look, menu, opt) {
+  const changed = { ok: false, because: 'its question changed on its screen, so nothing was submitted. What is on this page now is current' };
+  for (let step = 0; step <= menu.count; step += 1) {
+    const screen = step === 0 ? look() : (await qmenuWait(QMENU_STEP_MS), look());
+    if (!screen) return { ok: false, because: 'we could not see its screen, so nothing was submitted; try again' };
+    const w = status.claudeAskMultiWhere(screen);
+    if (!w || w.question !== menu.question) return changed;
+    if (w.where === 'submit') {
+      const got = tmux(['send-keys', '-t', t, 'Enter']);
+      if (got.spawnFailed || !got.ran || got.status !== 0) return { ok: false, because: 'we could not answer its question; look at its window' };
+      await qmenuWait(QMENU_SETTLE_MS);
+      const after = look();
+      const still = after ? status.claudeAskMultiWhere(after) : null;
+      return { ok: true, key: 'Enter', label: opt.label, answered: !!after && !(still && still.question === menu.question), screen: after };
+    }
+    const got = tmux(['send-keys', '-t', t, 'Down']);
+    if (got.spawnFailed || !got.ran || got.status !== 0) return { ok: false, because: 'we could not answer its question; look at its window' };
+  }
+  return { ok: false, because: 'we could not reach its Submit row, so nothing was submitted; look at its window' };
 }
 /* Close the live question menu with Escape before a message goes (the person answered in their own words). Resolves
    { ok: true, closed } (closed: there was a menu and it went) or { ok: false, because }. No menu: { ok: true, closed: false }. */
@@ -2481,6 +2507,11 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   /* kosmos#10769 reviews 1 and 2: a typed reply never closes a form with several questions. Escape there would throw
      away answers already given on its tabs (perhaps by somebody at the computer), and what Escape does on it is not
      measured (it could step back a tab into another answerable screen). Its buttons answer it; nothing is pressed. */
+  /* kosmos#10769: nor on the tick-several form: what Escape does there is not measured, and it would throw away the
+     ticks already made. Its buttons answer it. */
+  if (shown.multi) {
+    return { ok: false, because: 'it is asking you to tick from a list, and a typed reply cannot answer that from here, so this was not sent: its buttons on this page tick and submit, and one that needs your own words still needs its computer' };
+  }
   if (shown.many) {
     return { ok: false, because: shown.answered > 0
       ? 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent: a question with buttons on this page is answered by its buttons, and one that needs your own words still needs its computer'
@@ -2769,7 +2800,7 @@ function claudeMenuRefusal(card, sessionName, roster) {
     const qm = status.claudeQuestionMenu(view.text);
     const single = Boolean(qm);
     return (single && labelsPressable(qm) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_MENU_SENTENCE) : CLAUDE_MENU_SENTENCE)
-      + (card.state === status.STATE.NEEDS_YOU && single && !qm.many ? CLAUDE_MENU_DM_CLAUSE : '');
+      + (card.state === status.STATE.NEEDS_YOU && single && !qm.many && !qm.multi ? CLAUDE_MENU_DM_CLAUSE : '');
   }
   // kosmos#9001: Claude Code's self-declining safety check: typing would answer it, and nobody needs to.
   if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
