@@ -555,6 +555,12 @@ const screen = (page) => page.evaluate(() => {
       const modModel = await model();
       chk(modModel === 'Model (you can change it later)', `${name}: #10715 a module's Model line speaks of one agent`, JSON.stringify(modModel));
       chk(tc.title === 'CSV Cleaner' && tc.rows === 1 && tc.leads === 0 && tc.go === 'Create 1 agent', `${name}: #10432 its one row leads nobody, and Create says 1 agent`, JSON.stringify(tc));
+      const plural = await mp.evaluate(() => {
+        GS = { key: 'csv-cleaner', back: null, answers: {}, workflow: { setup: [{ key: 'a', ask: 'A?' }, { key: 'b', asked: 'later' }, { key: 'c', asked: 'later' }] } };
+        gsPaint();
+        return document.getElementById('gs-later').textContent;
+      });
+      chk(plural === 'The agent will ask you 2 more questions once it is working, one at a time.', `${name}: #10715 and says how many when there are more`, JSON.stringify(plural));
       await mp.evaluate(() => { window.__gsReal('books', () => {}); });
       await mp.waitForTimeout(300);
       const teamWords = await words();
