@@ -27396,14 +27396,23 @@ function updateShowsOver(besides) {
   return [...document.querySelectorAll('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')]
     .some((m) => !!m.getClientRects && m.getClientRects().length > 0 && !(besides === 'whatsnew' && m.closest && m.closest('#whatsnew')));
 }
-function updateShowsOnce() {
+/* kosmos#10856 review 1: the part of updateShowsOnce that a restart would really cut off, and the only part the Mac
+   window's own restart holds for: a sign-in code being typed elsewhere, the recovery code on screen, an action running.
+   The window waits on 'hold' until two hours without input (#9901), so a hold that sits on an idle board all day (a
+   focused box, an Undo, a thread left scrolled up, Settings left open) would keep a Mac in daily use off every update. */
+function updateShowsLoss() {
   const running = [typeof RLINE !== 'undefined' && RLINE, typeof PLUS_ADMINKEY !== 'undefined' && PLUS_ADMINKEY,
     typeof PLUS_ORG !== 'undefined' && PLUS_ORG, typeof PB !== 'undefined' && PB, typeof PBP !== 'undefined' && PBP,
     typeof PBF !== 'undefined' && PBF, typeof TSK !== 'undefined' && TSK, typeof WORK_ORG !== 'undefined' && WORK_ORG];
   if (running.some((o) => !!o && !!o.busy)) return true;
   if (!document.querySelectorAll) return true;
   const shown = (sel) => [...document.querySelectorAll(sel)].some((m) => !!m.getClientRects && m.getClientRects().length > 0);
-  if (shown('#panel-settings') || shown('.devcode') || shown('button[aria-label^="Undo"]')) return true;
+  return shown('#pb-code') || shown('.devcode');
+}
+function updateShowsOnce() {
+  if (updateShowsLoss()) return true;
+  const shown = (sel) => [...document.querySelectorAll(sel)].some((m) => !!m.getClientRects && m.getClientRects().length > 0);
+  if (shown('#panel-settings') || shown('button[aria-label^="Undo"]')) return true;
   const a = document.activeElement;
   if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName || '')
     || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|range|color|file)$/i.test(a.type || '')))) return true;
@@ -27454,8 +27463,9 @@ function restartHold() {
   return Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS;
 }
 if (typeof window !== 'undefined') window.kosmosSafeToRestart = () => {
-  /* kosmos#10856: and 'hold' while the page shows something a restart would take away, or anything open over it. */
-  try { return restartHold() || updateShowsOver() || updateShowsOnce() ? 'hold' : updateNothingToLose(); } catch { return 'unknown'; }
+  /* kosmos#10856: and 'hold' while a restart would cut something off (updateShowsLoss). Covers over the page are
+     updateNothingToLose's, as before (false: the window asks after ten minutes). */
+  try { return restartHold() || updateShowsLoss() ? 'hold' : updateNothingToLose(); } catch { return 'unknown'; }
 };
 /* kosmos#9901: why the page holds, for the Mac window's relaunch question ('whatsnew' or 'other').
    Tested in native-app.whatsnew-hold-9901.test.js. */
@@ -27466,8 +27476,8 @@ function restartHoldWhy() {
   if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
   if (!document.getElementById('whatsnew')) return 'other';
   /* kosmos#10856: What's New is the only thing open (nothing else over the page, What's New itself left out) and nothing
-     under it would be taken away or lost. */
-  if (updateShowsOver('whatsnew') || updateShowsOnce()) return 'other';
+     under it would be cut off (updateShowsLoss, as kosmosSafeToRestart asks). */
+  if (updateShowsOver('whatsnew') || updateShowsLoss()) return 'other';
   return updateNothingToLose('whatsnew') === true ? 'whatsnew' : 'other';
 }
 if (typeof window !== 'undefined') window.kosmosRestartHoldWhy = () => {

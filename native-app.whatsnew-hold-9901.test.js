@@ -37,7 +37,7 @@ function ask({ whatsNewOpen = false, pending = false, lastActivityAgo = 10 * 60 
   assert.ok(pubs.some((p) => p.includes('kosmosSafeToRestart')), 'CONTROL: the page no longer publishes kosmosSafeToRestart');
   const lifted = page.liftAll(SCRIPT, ['restartHold'].concat(SCRIPT.includes('function restartHoldWhy(') ? ['restartHoldWhy'] : []));
   new Function('window', 'document', 'updateNothingToLose',
-    page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n' + lifted + '\nfunction updateShowsOver() { return false; } function updateShowsOnce() { return false; }\n' + pubs.join('\n'))(win, doc, () => nothingToLose);
+    page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n' + lifted + '\nfunction updateShowsOver() { return false; } function updateShowsLoss() { return false; } function updateShowsOnce() { return false; }\n' + pubs.join('\n'))(win, doc, () => nothingToLose);
   return new Function('window', 'document', 'return ' + appQuestion() + ';')(win, doc);
 }
 
@@ -64,7 +64,7 @@ function carryPage({ open = false, carried, session = new Map(), activeAgo = 10 
   const sessionStorage = { getItem: (k) => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)) };
   const src = ['WN_CARRIED_SHOWN', 'RESTART_QUIET_MS', 'RESTART_WN_HOLD_MS', 'WN_MAX_TILES'].map((n) => page.liftConst(SCRIPT, n)).join('\n')
     + '\nlet WN_SHOWING = null;\n'
-    + page.liftAll(SCRIPT, ['restartHoldWhy', 'wnCarry', 'wnTakeCarried', 'wnCarriedShown']) + '\nfunction updateShowsOver() { return false; } function updateShowsOnce() { return false; }\n';
+    + page.liftAll(SCRIPT, ['restartHoldWhy', 'wnCarry', 'wnTakeCarried', 'wnCarriedShown']) + '\nfunction updateShowsOver() { return false; } function updateShowsLoss() { return false; } function updateShowsOnce() { return false; }\n';
   const api = new Function('window', 'sessionStorage', 'document', 'updateNothingToLose', src
     + '\nreturn { wnCarry, wnTakeCarried, wnCarriedShown, show(v, h) { WN_SHOWING = { version: v, highlights: h }; } };')(
     win, sessionStorage, { getElementById: (id) => (id === 'whatsnew' && open ? {} : null) }, () => nothingToLose);
