@@ -79,3 +79,35 @@ test('#10784: compressed XMP gets the picture\'s XMP rule (an xmpDM:key attribut
   taken(png([iTXt('XML:com.adobe.xmp', xmp('keywordExt_123e4567'), true)]));   // as the media test in backupscan.test.js
   refused(png([iTXt('XML:com.adobe.xmp', xmp(GH), true)]));
 });
+
+test('#10784 review 1: compressed text gets the same views as plain text: UTF-16, and a key split by a NUL or a control byte (CONTROL: the same in tEXt is refused; clean UTF-16 is taken)', () => {
+  const z = (k, buf) => chunk('zTXt', Buffer.concat([kw(k), Buffer.from([0]), zlib.deflateSync(buf)]));
+  const k16 = Buffer.from('token ' + GH, 'utf16le');
+  const nul = Buffer.from('token ' + GH.slice(0, 12) + '\0' + GH.slice(12), 'latin1');
+  const ctl = Buffer.from('token ' + GH.slice(0, 12) + '\x01' + GH.slice(12), 'latin1');
+  for (const b of [k16, nul, ctl]) {
+    refused(png([z('Comment', b)]));
+    refused(png([chunk('tEXt', Buffer.concat([kw('Comment'), b]))]));
+  }
+  taken(png([z('Comment', Buffer.from('A sunset over the lake, taken in the evening', 'utf16le'))]));
+});
+
+test('#10784 review 1: a second deflate stream after the first is refused (CONTROL: one stream is taken)', () => {
+  const two = Buffer.concat([zlib.deflateSync(Buffer.from('a clean note')), zlib.deflateSync(Buffer.from('token ' + GH))]);
+  refused(png([chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([0]), two]))]));
+  refused(png([chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([0]), zlib.deflateSync(Buffer.from('a clean note')), zlib.deflateSync(Buffer.from('another'))]))]));
+  taken(png([zTXt('Comment', 'a clean note')]));
+});
+
+test('#10784 review 1: an iTXt compression flag other than 0 or 1 is refused, and so is a length that runs past the end (CONTROL: flag 0 taken)', () => {
+  const it = (flag) => chunk('iTXt', Buffer.concat([kw('Description'), Buffer.from([flag, 0]), Buffer.from('en\0\0', 'latin1'), zlib.deflateSync(Buffer.from('token ' + GH))]));
+  refused(png([it(2)]));
+  taken(png([iTXt('Description', 'A sunset over the lake', false)]));
+  const cut = Buffer.concat([Buffer.from('00100000', 'hex'), Buffer.from('zTXt', 'latin1'), Buffer.from('Comment\0\0', 'latin1')]);
+  refused(Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), IHDR, IDAT, cut]));
+});
+
+test('#10784 review 1: compressed text holding the masking placeholder is refused (CONTROL: the same words without it are taken)', () => {
+  refused(png([zTXt('Comment', 'password = ••••Hunter2Secret99xq')]));
+  taken(png([zTXt('Comment', 'password = (none set)')]));
+});
