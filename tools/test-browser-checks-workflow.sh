@@ -163,6 +163,8 @@ if command -v ruby >/dev/null 2>&1; then
     # runner and prunes them.
     kri = gs.index { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
     abort "the kept Ubuntu packages must be restored before the install step (#10732)" unless kri && kri < gti
+    abort "the restore must never fail the job, and must have its own short limit (#10732)" unless gs[kri]["continue-on-error"] == true && gs[kri]["timeout-minutes"].to_i.between?(1, 10)
+    abort "the install must be told which kept set was restored (#10732)" unless (gs[gti]["env"] || {})["KEPT_SET"].to_s.gsub(/\s+/, "") == "${{steps.aptkeep.outputs.cache-matched-key}}"
     abort "a pull request must not save its own kept packages (#10732: it would be visible to it alone)" if (d["jobs"] || {}).values.flat_map { |jb| jb["steps"] || [] }.any? { |st| st["uses"].to_s.start_with?("actions/cache/save@") }
     abort "the restore must take the newest set for this image family by prefix (#10732)" unless gs[kri]["with"]["restore-keys"].to_s.include?("steps.aptkeep-name.outputs.prefix")
     abort "the install script must point apt at the kept folder (#10732)" unless deps.include?(%q{Dir::Cache::Archives "%s/"}) && deps.include?(%q{keep="$HOME/apt-keep"})
