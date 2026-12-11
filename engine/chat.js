@@ -1973,7 +1973,7 @@ function addressable(sessionName, roster) {
     // differs. 🔑 THIS CHANGES ONLY THE REASON SHOWN, NEVER THE GATE: isAgentPane
     // is already false above; nothing here enables the composer or the send path.
     if (card.isAgentSession === true) {
-      return { ok: false, because: 'its window is scrolled back right now, so anything we typed would go to the scrollback instead of to the agent' };
+      return { ok: false, because: 'its window is scrolled back right now, so anything we typed would go to the scrollback instead of to the agent', scrolled: true };   // kosmos#10782: as menuOpen, a person's room post is kept
     }
     const runnerName = card.runner === 'codex' ? 'Codex' : card.runner === 'gemini' ? 'Gemini' : card.runner === 'grok' ? 'Grok' : card.runner === 'antigravity' ? 'Antigravity' : card.runner === 'muse' ? 'Muse Code' : 'Claude';   // #3939
     return { ok: false, because: 'there is no ' + runnerName + ' running in its window right now, so anything we typed would be run as a command instead of read' };
@@ -2110,6 +2110,7 @@ function verifyAtSend(card) {
   // scrolling, the other is an agent that has stopped since we looked.
   return {
     ok: false,
+    ...(status.isAgentSession(pane) ? { scrolled: true } : {}),
     because: status.isAgentSession(pane)
       ? 'its window was scrolled back by the time we went to type, so we did not type anything'
       : 'it stopped being an agent’s window between us checking and us typing, so we did not type anything: '
@@ -2771,7 +2772,7 @@ function claudeMenuRefusal(card, sessionName, roster) {
 function typingGate(sessionName, raw, roster, envelope, trailer, at) {
   const allowed = addressable(sessionName, roster);
   if (!allowed.ok) {
-    return { state: DELIVERY.COULD_NOT, because: allowed.because, at, paneState: null, paneNote: null };
+    return { state: DELIVERY.COULD_NOT, because: allowed.because, at, paneState: null, paneNote: null, ...(allowed.scrolled === true ? { scrolled: true } : {}) };
   }
   /* #5406 slice C review 19: a key answer to its question is settling (QMENU_BUSY); a line pasted now would land on
      whatever the screen shows mid-redraw. Nothing typed; busy, like a pane another message is being placed in. */

@@ -86695,7 +86695,7 @@ function pjWaitingTag(m, p) {
   const asking = w.filter(asks);
   const soon = w.filter((n) => !asks(n));   // closed a moment ago, or the agent is not running
   const missed = m && Array.isArray(m.missed) ? m.missed : [];
-  return (asking.length ? line('Waiting: ' + names(asking) + (asking.length === 1 ? ' has a question open and gets this once it is closed.' : ' have a question open and get this once it is closed.')) : '')
+  return (asking.length ? line('Waiting: ' + names(asking) + (asking.length === 1 ? ' needs an answer from you first, then gets this.' : ' need an answer from you first, then get this.')) : '')
     + (soon.length ? line('Waiting to reach ' + names(soon) + '.') : '')
     + (missed.length ? line('This did not reach ' + names(missed) + ' within a day. Post it again if it still matters.') : '');
 }
@@ -90603,7 +90603,7 @@ async function pjPostSend(attachment) {
     if (replying && PJ_REPLY[sentProject] && PJ_REPLY[sentProject].id === replying.id) { delete PJ_REPLY[sentProject]; if (PJ_CURRENT === sentProject) pjReplyPaint(sentProject); }
     /* #4653: an @-word that named two agents reached neither as a request; the engine's sentence
        stays under the composer (and is announced), so the person can re-send with the exact name. */
-    const ambig = typeof d.ambiguousNote === 'string' && d.noteIsHeld !== true ? d.ambiguousNote : '';   // noteIsHeld: said under the post (kosmos#10782)
+    const ambig = typeof d.ambiguousNote === 'string' && d.noteIsHeld !== true ? (typeof d.pageNote === 'string' ? d.pageNote : d.ambiguousNote) : '';   // noteIsHeld: said under the post (kosmos#10782)
     if (PJ_CURRENT === sentProject) { msg.textContent = ambig; PJ_AMBIG_NOTE = ambig; }
     /* The headline carries the aggregate: "Posted." over a partial
        delivery would say more on the audio channel than the engine did. */
