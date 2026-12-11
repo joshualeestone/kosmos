@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: replyfiles-10699
-diff_hash: 2d7ebeddd94941d4755a9ca5aa79607abd922ceb9e4022f6f8a885ff61c9ad9d
+diff_hash: 35ea4899b62fe1634691cc7b26f18ef64f2071c6cd1e7b56df321089fd5b3bf9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T07:11:40Z
+timestamp: 2026-12-11T15:00:43Z
 iterations: 5
 converged: true
 ---
@@ -97,3 +97,6 @@ the help fails the pin (1dcc09ec86).
 - All or nothing on both routes; each post copy judged against the stored row, so a download never breaks
 - One-file reply and post answer byte for byte as before; older boards and older commands handled and pinned
 - Mac and Windows commands agree, pinned word for word; the cap has one source
+
+### Rebase onto main, 2026-12-11T15:00:43Z
+One conflict, docs/browser-checks/mobile-shots.js: main's two GIF screens and this branch's reply-files screen were added at the same place; all three kept. Changed tests 390/391 pass (1 skip), both browser-check gates clean. Hash restamped.
