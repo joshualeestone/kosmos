@@ -396,6 +396,32 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         return { after };
       });
       chk(other.after === before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify({ before, ...other }));
+      /* The bare lines are measured by their words, not their box: the working line spans the column, so with a short
+         sentence (at its left) its box runs under the bubble while its words do not, and the bubble stays; with a long
+         one that runs under the bubble, it rises. */
+      const busy = (text) => page.evaluate((t) => {
+        const off = document.getElementById('d-dmoff'); off.hidden = true; off.textContent = '';
+        const el = document.getElementById('d-busy'); const was = { html: el.innerHTML, hidden: el.hidden };
+        el.textContent = t; el.hidden = false; asbPaint();
+        const a = document.getElementById('asb').getBoundingClientRect(), b = el.getBoundingClientRect();
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        const words = Array.from(rg.getClientRects()).filter((x) => x.width >= 1);
+        const res = { lifted: document.getElementById('asb').style.bottom, boxUnder: b.right > a.left && b.left < a.right,
+          wordsUnder: words.some((w) => w.right > a.left && w.left < a.right && w.top < a.bottom && w.bottom > a.top) };
+        el.innerHTML = was.html; el.hidden = was.hidden; asbPaint();
+        return res;
+      }, text);
+      const bs = await busy('Beatrix is working.');
+      chk(bs.boxUnder && !bs.wordsUnder && bs.lifted === before, 'B15n a short working line whose box (not its words) runs under the bubble does not lift it', JSON.stringify({ before, ...bs }));
+      const bl = await busy(REASON + ' ' + REASON);
+      chk(parseFloat(bl.lifted) > (parseFloat(before) || 16) && !bl.wordsUnder, 'B15n a working line whose words run under the bubble lifts it clear', JSON.stringify({ before, ...bl }));
+      /* A short window with the notice and the nudge up: the lift is capped so both stay wholly on screen. */
+      await page.setViewportSize({ width: 1280, height: 420 });
+      await page.waitForTimeout(300);
+      const sh = await show(REASON);
+      chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= 420 && sh.nudge.b <= 420,
+        'B15n on a short window with the notice up, the bubble and "Need help?" stay wholly on screen', JSON.stringify(sh));
+      await page.setViewportSize({ width: 1280, height: 860 });
       /* Narrow: below 40rem the stylesheet hides the nudge while its hidden flag stays false. */
       await page.setViewportSize({ width: 500, height: 860 });
       await page.waitForTimeout(300);
