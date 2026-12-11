@@ -78,3 +78,53 @@ test('a page row leaves out the kept paths, as it does for builtFiles', () => {
   for (const e of row.deliveredFiles) assert.equal('path' in e, false);
   assert.equal(typeof get(n).deliveredFiles[0].path, 'string', 'the stored task keeps it');
 });
+
+test('a file mark on a closed task records the file as delivered, keeps the earlier one, and leaves it closed', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const closedAt = get(n).closedAt;
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }], note: 'fixed a typo after it closed' });
+  assert.equal(r.ok, true, r.because);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.closedFiles, { sent: ['report.md'], recorded: ['report.md'] });
+  const t = get(n);
+  assert.equal(t.closedAt, closedAt, 'still closed, same close time');
+  assert.equal(t.builtAt, undefined, 'not marked built');
+  assert.deepEqual(t.deliveredFiles.map((e) => [e.fingerprint, e.by, e.note || null]),
+    [[A, 'mona', null], [C, 'mona', 'fixed a typo after it closed']]);
+});
+
+test('the same file again on a closed task records nothing', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
+  assert.equal(r.ok, true, r.because);
+  assert.equal(r.changed, false);
+  assert.deepEqual(r.closedFiles, { sent: ['report.md'], recorded: [] });
+  assert.equal(get(n).deliveredFiles.length, 1);
+});
+
+test('a closed task with no kept files takes a first file mark', () => {
+  const n = freshTask();
+  tasks.close(pid, n, { closedBy: 'person' });
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B }] });
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(get(n).deliveredFiles.map((e) => [e.name, e.fingerprint]), [['data.csv', B]]);
+});
+
+test('other marks on a closed task are still refused: no file, a check, the person, an unnamed sender', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const words = 'that task is closed already, so it is not waiting on anything';
+  for (const opts of [{ by: 'mona', note: 'done' }, { by: 'zed', check: ['report.md'] },
+    { person: true, files: [{ name: 'report.md', fingerprint: C }] }, { files: [{ name: 'report.md', fingerprint: C }] }]) {
+    const r = tasks.setBuilt(pid, n, opts);
+    assert.equal(r.ok, false, JSON.stringify(opts));
+    assert.equal(r.closed, true, JSON.stringify(opts) + ': ' + r.because);
+    assert.equal(r.because, words);
+  }
+  assert.equal(get(n).deliveredFiles.length, 1, 'nothing recorded');
+});

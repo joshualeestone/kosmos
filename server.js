@@ -32003,7 +32003,7 @@ const server = http.createServer(async (req, res) => {
          mark (`sameAgain`): it restamps the mark, which clears the row's "New input", and is told like a wait-only
          correction, to nobody. Everything a wait-only mark still does (the breaker's count and the holders' instruction
          re-sync above, the answer below) it does too. */
-      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && out.sameAgain !== true) {
+      if (!viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && out.sameAgain !== true && !out.closedFiles) {   // kosmos#10880: a closed task's file mark is not new work
         // tellBuiltMark can throw only before any line goes (each line's own step catches), so its throw alone is "nobody was told".
         let told = null;
         try {
@@ -32076,7 +32076,7 @@ const server = http.createServer(async (req, res) => {
          mark covers nobody, and a checker has no part of its own. Before `summary`, which the CLI reads as the last key;
          the words carry no double quote, backslash or control character, which the CLI's sed could not read. */
       let stillToFinish = null;
-      if (body.clear !== true && by && out.task && tasks.partsOf(out.task).some((x) => x && x.who === by)) {
+      if (body.clear !== true && by && out.task && !out.closedFiles && tasks.partsOf(out.task).some((x) => x && x.who === by)) {
         try {
           const stored = projects.readAll().find((x) => x && x.id === id);   // the stored record: agents are names
           const w = tasks.whoIsLeft(out.task, new Set(stored && Array.isArray(stored.agents) ? stored.agents : []));
@@ -32087,9 +32087,20 @@ const server = http.createServer(async (req, res) => {
       // kosmos#8307 review 3: the page's own mark gets the task without this computer's file paths, as its list views do.
       // (A copy, made here so the answer below stays written as server.communitytaskdone-5313.test.js finds it.)
       if (viaScreen) out.task = pageTask(out.task);   // kosmos#8318: the repository path too
+      /* kosmos#10880: a file mark on a closed task records the files as delivered and leaves the task closed, so the answer
+         says that in place of a built mark's words (the CLI prints `summary`). No double quote, backslash or control
+         character in it: a file name is kept to its plain form. */
+      if (out.closedFiles) {
+        const plain = (xs) => xs.map((x) => String(x).replace(/["\\\u0000-\u001f\u007f]/g, '')).join(', ');
+        const rec = out.closedFiles.recorded || [];
+        const same = (out.closedFiles.sent || []).filter((x) => !rec.includes(x));
+        summary = 'Task ' + out.task.number + ' is closed, so it stays closed and is not marked built.'
+          + (rec.length ? ' Recorded as delivered: ' + plain(rec) + ' (each earlier mark is kept).' : '')
+          + (same.length ? ' Unchanged since its last mark, so not recorded again: ' + plain(same) + '.' : '');
+      }
       // Review 6: the summary goes whenever there is one (the withdrawal sentence must not hang on `delivered` being set); still the last key.
       // kosmos#8934 review 8: waitingKnown tells a CLI this board keeps --waiting, so it names the option only to one that does.
-      sendJson(res, 200, { task: out.task, changed: out.changed === true, waitingKnown: true, ...(stillToFinish ? { stillToFinish } : {}), ...(delivered ? { delivered } : {}), ...(summary ? { summary } : {}) });
+      sendJson(res, 200, { task: out.task, changed: out.changed === true, waitingKnown: true, ...(out.closedFiles ? { filesOnClosed: true } : {}), ...(stillToFinish ? { stillToFinish } : {}), ...(delivered ? { delivered } : {}), ...(summary ? { summary } : {}) });
       // #5313: the same agent, between tasks, gets one community prompt (reaches busy agents the idle
       // sweep never sees). After the response, and (kosmos#7649) awaited on its own chain, so it never holds the event loop; the
       // mark is already recorded, and the per-task dedup book makes a second built mark on the same

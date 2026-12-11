@@ -2797,6 +2797,8 @@ async function taskBuilt(ctx, args) {
   if (r.json && r.json.task) {
     // #6330: the board's own sentence about who was told of the mark (none from an older board).
     const told = typeof r.json.summary === 'string' && r.json.summary.trim() ? ' ' + r.json.summary.trim() : '';
+    // kosmos#10880, as install/kosmos: a file mark on a closed task leaves it closed; the summary says what was recorded.
+    if (r.json.filesOnClosed === true) { ctx.out((told.trim() || 'Task ' + num + ' is closed, so it stays closed.')); return 0; }
     // kosmos#8137, as install/kosmos: marking covers only the marker, so say who else still has their part open.
     const left = typeof r.json.stillToFinish === 'string' && r.json.stillToFinish.trim() ? ' Your part only. ' + r.json.stillToFinish.trim() : '';
     // kosmos#8934: what it waits on, only when the board's answer carries it.
