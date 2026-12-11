@@ -46,15 +46,19 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
   assert.match(fn('function plusOrgMaybe('), /if \(j && j\.enrolled === true\) PLUS_ORG\.member = null; else if \(j && typeof j === 'object'\) plusOrgMemberMaybe\(\);/);
   // A peek asked before a sign-out (and maybe a sign-in as someone else) is dropped.
   assert.match(k, /const gen = PLUS_ORG\.memberGen;[\s\S]*if \(PLUS_ORG\.memberGen !== gen\) return;/);
-  assert.match(PAGE, /PLUS_ORG\.memberDismissed = null; PLUS_ORG\.memberGen = \(PLUS_ORG\.memberGen \|\| 0\) \+ 1;/);
+  // ...bumped in paintPlus's not-enrolled branch, the one a sign-out reaches (it returns before #plus-org is painted).
+  const pp = fn('async function paintPlus()');
+  const notEnrolled = pp.indexOf('if (!r || r.enrolled !== true) {');
+  const reset = pp.indexOf("Object.assign(PLUS_ORG, { member: null, memberAt: 0, memberDismissed: null, memberGen: (PLUS_ORG.memberGen || 0) + 1 })");
+  assert.ok(notEnrolled > 0 && reset > notEnrolled && reset < pp.indexOf('state1.hidden = false;', notEnrolled), 'the sign-out reset is not in the not-enrolled branch');
+  assert.ok(reset < pp.indexOf("getElementById('plus-org')"), 'the sign-out reset sits after #plus-org is painted, which a sign-out never reaches');
+  assert.match(k, /if \(PLUS_ENROLLED !== true\) return;/);
   // A peek that could not ask is asked again in a minute, not in 10.
   assert.match(k, /else PLUS_ORG\.memberAt = Date\.now\(\) - PLUS_ORG_MEMBER_EVERY_MS \+ 60 \* 1000;/);
   // A peek that lands while something is being joined is dropped and asked again.
-  assert.match(k, /if \(PLUS_ORG\.busy\) \{ PLUS_ORG\.memberAt = 0; return; \}/);
+  assert.match(k, /if \(PLUS_ORG\.busy \|\| PLUS_ORG_FAMILY\) \{ PLUS_ORG\.memberAt = 0; return; \}/);
   // A real leave is not offered back at once.
   assert.match(fn('async function plusOrgLeave()'), /if \(changed\) \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = Date\.now\(\); PLUS_ORG\.memberDismissed = \(st0 && st0\.org && st0\.org\.slug\) \|\| '\*'; \}/);
-  // A signed-out computer forgets the account's membership.
-  assert.match(PAGE, /og\.hidden = r\.enrolled !== true; if \(!og\.hidden\) plusOrgMaybe\(\); else \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = 0;/);
 });
 
 test('#10756: the offer opens the block until Cancel, and only while this Kosmos is not the connected one', () => {

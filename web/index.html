@@ -61849,6 +61849,8 @@ async function paintPlus() {
     if (r && typeof plusJoinReset === 'function') plusJoinReset();
     // kosmos#6239 reviews 14-15: so does a family's words on screen, and words held back (both belong to that sign-in).
     if (r && typeof plusOrgFamilyHide === 'function') { plusOrgFamilyHide(); Object.assign(PLUS_ORG, { wordsRefused: false, carried: null, reviewAccepted: 0, at: 0 }); }
+    // kosmos#10756: and the account's membership, what it set aside, and any peek still in flight for it (memberGen).
+    if (r && typeof PLUS_ORG !== 'undefined') Object.assign(PLUS_ORG, { member: null, memberAt: 0, memberDismissed: null, memberGen: (PLUS_ORG.memberGen || 0) + 1 });
     state1.hidden = false;
     state2.hidden = true;
     flow.hidden = true;
@@ -62000,7 +62002,7 @@ async function paintPlus() {
       if (go) go.hidden = true;
       for (const id of ['plus-forget-ask', 'plus-forget-kept']) { const e = document.getElementById(id); if (e) e.hidden = true; }   // review 1
     } }
-  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); else { PLUS_ORG.member = null; PLUS_ORG.memberAt = 0; PLUS_ORG.memberDismissed = null; PLUS_ORG.memberGen = (PLUS_ORG.memberGen || 0) + 1; } } }   // #5531; kosmos#10756: a signed-out computer forgets the account's membership
+  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); } }   // #5531
   { const pb = document.getElementById('pb'); if (pb) { if (r.enrolled === true) pbMaybe(); else if (!pb.hidden) { PB.st = null; pbPaint(); } } }   // kosmos#7404: hidden, and the code dropped
   paintDevices();
 }
@@ -62586,10 +62588,9 @@ function plusOrgMemberMaybe() {
   plusOrgPost('preview', { member: true, peek: true }).then((k) => {
     if (PLUS_ORG.memberGen !== gen) return;   // signed out since (and maybe in as someone else): about an account no longer here
     if (askedAt < (PLUS_ORG.wroteAt || 0)) return;   // a join or leave since: its own read says what is true
-    if (PLUS_ORG.busy) { PLUS_ORG.memberAt = 0; return; }   // something is being joined: asked again at the next read
+    if (PLUS_ORG.busy || PLUS_ORG_FAMILY) { PLUS_ORG.memberAt = 0; return; }   // something is being joined, or words read: asked again at the next read
     if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
-    const og = document.getElementById('plus-org');
-    if (!og || og.hidden) return;   // signed out now
+    if (PLUS_ENROLLED !== true) return;   // signed out now
     if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
     else if (k && k.member === false) PLUS_ORG.member = null;
     else PLUS_ORG.memberAt = Date.now() - PLUS_ORG_MEMBER_EVERY_MS + 60 * 1000;   // could not ask: again in a minute
