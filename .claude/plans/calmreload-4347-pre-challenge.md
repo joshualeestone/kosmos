@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: calmreload-4347
-diff_hash: d98bd7825f9941762492b4f63a9a6affefb6b417dd604469c7fa02f0f6ccd2f8
+diff_hash: dc32afe0697dcda3846aacfe768bf3ccb96a0d2b0771b7661772b881d036afbf
 validation: passed (focused: web.calmreload-4347 9 tests, web.reload-toast, web.noise2-6533, web.manualtoast-7938, 58 of 58; mutants 7 + 11 + review-3 boundary, all killed. tools/pre-pr.sh and a browser check of the scroll place run in the heavy slot after 13:30 and are recorded here before the PR)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-11T18:23:35Z
