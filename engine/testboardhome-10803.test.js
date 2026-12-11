@@ -80,12 +80,12 @@ test('a test board whose own home, or temp folder, is the real home does not swi
   assert.equal(tbh.reachesRealHome(path.join(mine, '.claude.json'), { env, realHome: home, temp: '' }), false);
 });
 
-test('a link inside the board\'s own home to the real ~/.claude is the real one', () => {
+test('a link inside the board\'s own home to the real ~/.claude is the real one', (t) => {
   const home = tmp('kosmos-10803real-');
   const mine = tmp('kosmos-10803mine-');
   fs.mkdirSync(path.join(home, '.claude'));
   try { fs.symlinkSync(path.join(home, '.claude'), path.join(mine, '.claude-x'), 'junction'); }
-  catch (e) { return test.skip ? undefined : undefined; }
+  catch (e) { t.skip('this machine would not make the link: ' + (e && e.code)); return; }
   const env = { AGENT_WORKFORCE_DATA: path.join(os.tmpdir(), 'kosmos-10803-data'), AGENT_WORKFORCE_HOME: mine };
   assert.equal(tbh.reachesRealHome(path.join(mine, '.claude-x', 'settings.json'), { env, realHome: home, temp: '' }), true);
   assert.equal(tbh.reachesRealHome(path.join(mine, '.claude-y', 'settings.json'), { env, realHome: home, temp: '' }), false, 'CONTROL');
@@ -176,7 +176,7 @@ test('Codex and agy trust write nothing into the real home from a test board', (
   assert.ok(!fs.existsSync(agy.settingsPath(home)), 'agy settings written');
 });
 
-test('a Windows launch records the folder-trust line it newly wrote, replacing a record of a line that is gone', () => {
+test('a Windows launch records the folder-trust line it newly wrote, replacing a record of the same line only', async () => {
   const trust = require('./trust');
   const data = tmp('kosmos-10803store-');
   process.env.AGENT_WORKFORCE_DATA = data;
@@ -190,8 +190,16 @@ test('a Windows launch records the folder-trust line it newly wrote, replacing a
   trust.dropRecord('zz10803');
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: false, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803').key, path.join(data, 'w', 'zz10803'));
+  const first = trust.recordedWrite('zz10803').at;
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: false, key: path.join(data, 'w', 'other') });
-  assert.equal(trust.recordedWrite('zz10803').key, path.join(data, 'w', 'other'), 'a newly written line replaces the stale record');
+  assert.equal(trust.recordedWrite('zz10803').key, path.join(data, 'w', 'zz10803'), 'a record of another key was replaced');
+  await new Promise((r) => setTimeout(r, 5));
+  launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: false, key: path.join(data, 'w', 'zz10803'), madeEntry: true });
+  assert.ok(trust.recordedWrite('zz10803').at > first, 'a newly written same line did not replace the stale record');
+  assert.equal(trust.recordedWrite('zz10803').madeEntry, true);
+  trust.dropRecord('zz10803');
+  launch._recordShortTrustForTests({ name: 'zz10803', configDir: path.join(data, 'acct') }, { ok: true, already: false, key: path.join(data, 'w', 'zz10803') });
+  assert.equal(trust.recordedWrite('zz10803'), null, 'a line in an account\'s file, which removal never edits, was recorded');
   trust.dropRecord('zz10803');
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: true, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803'), null, 'a line that was already there is not ours to take back');

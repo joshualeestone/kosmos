@@ -1364,8 +1364,15 @@ function importsAnswerOf(dir, opts) {
 
 /* kosmos#10803 slice 2: the two files a Claude agent's create writes for this account (folder trust, bypass), by the
    same derivation the writers use, so create's test-board refusal asks about exactly the files they would write. */
+/* kosmos#10803 slice 2: would a removal's forgetFolder (which edits CONFIG()) edit the same file a write for this
+   account went to? A record is only worth keeping for a line removal can reach. */
+function forgetReaches(configDir) {
+  const wrote = configTarget({ configDir: configDir || null, agentDefaultAccount: !configDir });
+  return path.resolve(wrote).toLowerCase() === path.resolve(CONFIG()).toLowerCase();
+}
+
 function claudeTargets(configDir) {
   return [configTarget({ configDir: configDir || null, agentDefaultAccount: !configDir }), settingsTarget(configDir || null, !configDir)];
 }
 
-module.exports = { claudeTargets, trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
+module.exports = { forgetReaches, claudeTargets, trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };

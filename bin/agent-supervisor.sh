@@ -766,9 +766,7 @@ if [ -z "$adopt" ]; then
         try {
           const w = require(process.argv[1]);
           w.applyAgentWorldEnv(process.env);   // KOSMOS_WORLD -> the world roots
-          // KOSMOS_PRE_WORLD_ROOTS too (kosmos#10803): it is how a child (the trust writes) tells these roots, a
-          // world's, from a test board's own data folder. One line of JSON with no newline, so the read keeps it whole.
-          for (const k of ["AGENT_WORKFORCE_DATA","AGENT_WORKFORCE_PROJECTS","AGENT_WORKFORCE_WORKERS","KOSMOS_PRE_WORLD_ROOTS"]) {
+          for (const k of ["AGENT_WORKFORCE_DATA","AGENT_WORKFORCE_PROJECTS","AGENT_WORKFORCE_WORKERS"]) {
             if (process.env[k]) process.stdout.write(k + "=" + process.env[k] + "\n");
           }
         } catch (e) { /* an unenterable world must not fail the launch: nothing is
