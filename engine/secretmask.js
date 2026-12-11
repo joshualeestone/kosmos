@@ -1275,14 +1275,14 @@ function isPlainPath(run) {
    hide text from view keep the old rule: hiding a link there costs nothing. Every named key rule still runs first.
    A run is plain when, split at / and then at - and _, every piece is one of:
      a word (3 to 20 letters, a sixth of them vowels, no 4 consonants in a row, no q without u), or Capitalized words
-       run together (GardenTools); or, not counted as words, one or two lowercase letters (b, as, ai) or an acronym of
-       2 to 5 capitals (PDF); a word with a number of up to 3 digits after it (erc20, counted as a word), or one or two
-       lowercase letters with one (r03, v2);
-     a number of up to 8 digits, or one with a unit of up to 3 letters (500mi, 38m, 16th); a year (19xx, 20xx), a date
-       or timestamp (as isPlainPath reads one);
-     a commit id (7 to 40 lowercase hex) right after a piece named tree, commit, commits or blob;
-   with at least two words, at least four pieces in a slug with no /, and at most 8 digits (those after a word too) outside
-   years, dates and commit ids. Residual: a secret cut into dictionary words with - or / between them. */
+       run together (GardenTools), or a word with a number of up to 3 digits after it (erc20);
+     a mark, at most 2 in a run and fewer than its words: one or two lowercase letters (as, ai), an acronym of 2 to 5
+       capitals (PDF), one or two letters with a number (r03, v2), or a number with a unit of up to 3 letters (500mi);
+     a number of up to 8 digits; a year (19xx, 20xx), a date or a timestamp (as isPlainPath reads one);
+     tree, commit, commits or blob (not counted as words), and one commit id (7 to 40 lowercase hex) right after one;
+   with at least two words, at least four pieces in a slug with no /, and at most 8 digits, counting every digit but
+   those of the first date and the commit id (review: Renet's attack on kosmos#10787). Residual: a secret cut into
+   pronounceable lowercase pieces with - or / between them. */
 
 function plainShape(run) {
   const longWord = (w) => {
@@ -1295,23 +1295,26 @@ function plainShape(run) {
   const body = run.replace(/=+$/, '');
   const segs = body.split('/').filter(Boolean);
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
-  let words = 0; let digits = 0; let pieces = 0; let prev = '';
+  const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
+  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false;
+  const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
   for (const seg of segs) {
-    if (/^[0-9a-f]{7,40}$/.test(seg) && /^(?:tree|commit|commits|blob)$/.test(prev)) { prev = seg; pieces++; continue; }
+    if (!commitSeen && /^[0-9a-f]{7,40}$/.test(seg) && GIT_WORD.test(prev)) { commitSeen = true; prev = seg; pieces++; continue; }
     for (const p of seg.split(/[-_]/).filter(Boolean)) {
       pieces++;
       const wn = /^([A-Za-z]{3,20})([0-9]{1,3})$/.exec(p);
-      if (word(p)) words++;
+      if (GIT_WORD.test(p)) { /* allowed, not counted as a word */ }
+      else if (word(p)) words++;
       else if (wn && word(wn[1])) { words++; digits += wn[2].length; }
-      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z]{2,5}$/.test(p)) { /* allowed, not counted as a word */ }
-      else if (/^[a-z]{1,2}[0-9]{1,3}$/.test(p)) digits += (p.match(/[0-9]/g) || []).length;
-      else if (isDate(p)) { /* allowed, digits not counted */ }
-      else if (/^[0-9]{1,8}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p)) digits += (p.match(/[0-9]/g) || []).length;
+      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z]{2,5}$/.test(p)) marks++;
+      else if (/^[a-z]{1,2}[0-9]{1,3}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p)) { marks++; digits += digitsOf(p); }
+      else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); dateSeen = true; }
+      else if (/^[0-9]{1,8}$/.test(p)) digits += p.length;
       else return false;
     }
     prev = seg;
   }
-  if (digits > 8) return false;
+  if (digits > 8 || marks > 2 || marks >= words) return false;
   return words >= 2 && (segs.length >= 2 || pieces >= 4);
 }
 
