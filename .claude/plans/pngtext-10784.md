@@ -22,6 +22,8 @@ was taken whole (Renet's finding while attacking #10780). Plain `tEXt` and uncom
 
 ## What it does not do
 
+A file that has bytes after IEND, or past a length the walk cannot follow, is refused if those bytes contain the letters `zTXt` or `iTXt`, even when they are not a chunk (an appended archive, or a trailer that names them). That is deliberate: the walk did not read those bytes, so it cannot call them clean. None of the 2,413 measured PNGs was refused this way.
+
 Other formats with deflated metadata were not measured, and other deflated PNG chunks were left as they are:
 - `iCCP` holds a colour profile, which is binary;
 - `IDAT` holds the pixels.
