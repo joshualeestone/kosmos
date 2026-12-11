@@ -17,7 +17,8 @@ built. So the board did not see them, and a message was typed into them.
 
 - While the question, the list or a page is open, a person's room post is kept and told once when it has closed, and automatic
   lines are held (the keeping of kosmos#10782). A colleague's post held there is told by the minute's look once it has closed,
-  since no turn end follows a question at startup (the look kosmos#9735 added for paused swarms). Found by a colleague's run on the real program; before, the post was lost.
+  since no turn end follows a question at startup (the look kosmos#9735 added for paused swarms). A swarm that is switched off with such a question open keeps the
+  post too, until it is on again, as at Claude's menus. Found by a colleague's run on the real program; before, the post was lost.
 - When Codex says it could not write the trust down, the person is told so and can still continue without the hooks.
 
 Not changed: the web page, the 0.149.1 readings. The server only names an open hook page where it said no question was found.

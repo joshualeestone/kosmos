@@ -4427,6 +4427,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       if (sent && sent.state === chat.DELIVERY.COULD_NOT && (sent.menuOpen === true || sent.scrolled === true) && operator === true
         && !roomhold.off(process.env) && personhold.keep(name, projectId, id, keptMore(name))) {
         restoreHeld(name, projectId, heldIds);
+        if (roomhold.noWakeAfterMenu(sent, chat.resolveCard(roster, name))) for (const x of heldIds) roomhold.notePaused(name, projectId, x);   // kosmos#10790
         unspill(spilled[name]);
         outcomes[name] = roomhold.HELD;
         reached += 1;

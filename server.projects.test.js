@@ -1169,6 +1169,14 @@ test('kosmos#10790 a Codex member with a hook page open says which screen it is,
       assert.equal(body.question, null);
       assert.equal(body.questionBecause, 'one of Codex\u2019s hook pages is open there; press Escape in its Terminal until it closes');
     });
+  // The waiting list has its own buttons, and Escape there means going on without the hooks.
+  reset();
+  const list = require('node:fs').readFileSync(require('node:path').join(__dirname, 'test-support', 'codex-screens', 'hook-review-table-80cols-0.169.0.txt'), 'utf8');
+  await withThread(fleet.agent('zeta', { state: 'needs_you', runner: 'codex', command: 'codex', screen: list }), [said(list)],
+    async ({ project }) => {
+      const body = json(await req(`/api/project/${project.id}/thread/zeta`));
+      assert.doesNotMatch(String(body.questionBecause), /Escape/);
+    });
 });
 
 test('a card that says "Needs you" over a screen we cannot read SAYS so, rather than showing nothing', async () => {

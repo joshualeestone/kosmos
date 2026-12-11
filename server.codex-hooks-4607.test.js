@@ -168,3 +168,19 @@ test('kosmos#10790 the thread names an open hook page that carries no choice, an
     chat.resetForTests();
   }
 });
+
+for (const name of ['hook-review-table-80cols-0.169.0', 'hook-review-hook-80cols-0.169.0', 'hook-review-table-trusted-80cols-0.169.0', 'hook-review-table-0.149.1']) {
+  test('kosmos#10790 ' + name + ': a page with its buttons drawn does not send the person to press Escape', async () => {
+    const page = fs.readFileSync(path.join(__dirname, 'test-support', 'codex-screens', name + '.txt'), 'utf8');
+    const board = fleet.install([fleet.agent('sam', { state: 'needs_you', runner: 'codex', command: 'node', screen: page })]);
+    try {
+      scriptedCodex([page, page, page]);
+      const body = await (await fetch(base + '/api/agent/sam/thread', { headers: PAGE(), signal: AbortSignal.timeout(10000) })).json();
+      assert.ok(body.codexHooks, 'CONTROL: no buttons, so this shows nothing');
+      assert.doesNotMatch(String(body.questionBecause), /Escape/);
+    } finally {
+      board.restore();
+      chat.resetForTests();
+    }
+  });
+}

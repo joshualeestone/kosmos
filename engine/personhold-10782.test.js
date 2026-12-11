@@ -300,6 +300,10 @@ test('#10790: a colleague\'s post held by Codex\'s hook question is told once by
     assert.equal(sent.outcomes.april, roomhold.HELD, JSON.stringify(sent));
     assert.deepEqual(await look(), [], 'told with the question still open');
     assert.deepEqual(typed(), []);
+    // The person's own post while the colleague's still waits: the older one keeps its place and its note.
+    fs.rmSync(path.join(roomhold.dir(), 'april.paused'));
+    assert.equal(say(board, '@april and the oven').outcomes.april, roomhold.HELD);
+    assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'the older post lost its note');
     at.screen = CODEX_IDLE;
     await look();
     assert.deepEqual(await look(), [], 'told twice');
@@ -315,6 +319,7 @@ test('#10790 CONTROL: at Claude\'s menu a colleague\'s post waits for the turn e
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, {}), false);
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'cap' }, { runner: 'codex' }), false);
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, { runner: 'codex' }), true);
+  assert.equal(roomhold.noWakeAfterMenu({ state: 'could_not', menuOpen: true }, { runner: 'claude' }), false);
 });
 
 test('#10782: a window scrolled back keeps the post, and a later one joins an earlier one whatever is in the way', async () => {

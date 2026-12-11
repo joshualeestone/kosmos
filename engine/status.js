@@ -2486,7 +2486,7 @@ const CODEX_HOOK_DIALOG_SENTENCE = 'it is waiting on a Codex hook approval: Code
   + 'so nothing was typed. It is answered on its agent page in Kosmos (the box above the conversation), by the person; then send this again.';
 /* #4607 (review round 3): the trusted-but-open list. Its hooks are trusted already; Codex waits for the list to close. */
 const CODEX_HOOK_PAGE_EVIDENCE = 'a Codex hook page is open';
-const CODEX_HOOK_PAGE_SENTENCE = 'one of Codex\u2019s hook pages is open on its screen, and a message typed there would change its hooks, so nothing '
+const CODEX_HOOK_PAGE_SENTENCE = 'one of Codex\u2019s hook pages is open on its screen, and a message typed there could be taken as keys that change them, so nothing '
   + 'was typed. Press Escape until it closes, in This agent\u2019s Terminal, under AI Settings on its page in Kosmos; then send this again.';
 const CODEX_HOOK_LIST_SENTENCE = 'its Codex hook list is open on its screen, so nothing was typed: Codex waits for it to be '
   + 'closed. It is closed on its agent page in Kosmos (the box above the conversation), by the person; then send this again.';
@@ -2554,6 +2554,11 @@ function codexHookPageOpen(paneText) {
   /* Cut at the window's edge: what is left is still the start of a footer. */
   if (!CODEX_HOOK_PAGE_FOOTERS.some((f) => ends.includes(f) || (last.length >= 8 && f.startsWith(last)))) return false;
   return CODEX_HOOK_PAGE_LINE.test(rows.slice(0, -1).join(''));
+}
+/* One of those pages with no buttons drawn for it: the person is sent to the window to close it. Never on the waiting list,
+   where Escape means going on without the hooks and the buttons offer that choice. */
+function codexHookPageBare(paneText) {
+  return codexHookPageOpen(paneText) && codexHookReview(paneText) === null && !codexHookTrustedTable(paneText);
 }
 /* #4607 (review round 1): the menu key is the number Codex prints beside the exact option, never its position (a
    Codex that reorders the menu would otherwise get "Trust all" when the person chose to continue without). Rows are
@@ -12140,7 +12145,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   isCodexHookEvidence,
   CODEX_HOOK_DIALOG_SENTENCE,
   CODEX_HOOK_LIST_SENTENCE, // #4607
-  codexHookPageOpen, CODEX_HOOK_PAGE_SENTENCE, // kosmos#10790
+  codexHookPageOpen, codexHookPageBare, CODEX_HOOK_PAGE_SENTENCE, // kosmos#10790
   CODEX_STARTING_SENTENCE,
   CODEX_UNSEEN_SENTENCE,
   SELECTOR_GLYPHS,
