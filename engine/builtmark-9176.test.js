@@ -94,7 +94,7 @@ test('#10696 part 3 review 1: a built repeating task is listed as "its runs go o
   const rep = { number: 1, sentence: 'Import then sync hourly', parts: [{ id: 1, who: 'ada' }], builtAt: at, builtWho: ['ada'], repeat: { every: 'hour' }, repeatSetAt: at };
   const one = { number: 2, sentence: 'A one-off', parts: [{ id: 1, who: 'ada' }], builtAt: at, builtWho: ['ada'] };
   const body = projects.blockBody([{ id: 'live', name: 'Live', folder: '/tmp/live', tasks: [rep, one] }], 'ada');
-  assert.match(lineOf(body, 'Live', 1), /\[built: its one-off part waits for the person; its runs go on, record each with \S+ task ran\]$/, body);
+  assert.match(lineOf(body, 'Live', 1), /\[built: its one-off part waits for the person; its runs go on, record each with `[^`]*task ran live 1`\]$/, body);
   assert.doesNotMatch(lineOf(body, 'Live', 1), /done and waiting/);
   assert.match(lineOf(body, 'Live', 2), /\[built: done and waiting; /, 'control');
 });

@@ -178,7 +178,8 @@ function waitsWords(x, now = Date.now()) {
   // kosmos#10696 part 3: on a repeating task the mark is its one-off part's; the runs go on, so the next run is said.
   /* Review 4: what the mark waits on and since when, as builtWaitPhrase says it; never "and close", since closing a
      repeating task ends its runs (kosmos#10704 is the person's way to accept the build without that). */
-  if (typeof x.builtAt === 'string' && x.builtAt && (x.repeat || x.repeatWords)) return 'its one-off part is built and ' + builtWaitPhrase(x).replace(' and close', '') + '; its runs go on' + (x.repeatNextWords ? ', next run ' + one(x.repeatNextWords) : '');
+  if (typeof x.builtAt === 'string' && x.builtAt && (x.repeat || x.repeatWords)) return 'its one-off part is built and ' + builtWaitPhrase(x).replace(' and close', '') + (x.projectPaused === true ? '; its project is paused, so no run is due'   // review 5: the Prompter skips a paused project
+    : '; its runs go on' + (x.repeatNextWords ? ', next run ' + one(x.repeatNextWords) : ''));
   if (typeof x.builtAt === 'string' && x.builtAt) return builtWaitPhrase(x);
   if (x.projectPaused === true) return 'waits on its project being resumed';
   if (x.repeatNextWords) return 'next run ' + one(x.repeatNextWords);
