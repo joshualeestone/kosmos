@@ -24,4 +24,4 @@ sudo apt-get install -y -qq tmux
 "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit
 sudo apt-get autoclean -qq   # drops kept files that can no longer be downloaded (the seed saves the folder; a pull request does not)
 sudo chown -R "$(id -u):$(id -g)" "$keep"   # apt wrote as root and _apt; the cache save runs as the runner
-echo "kosmos#10732: $before kept packages before the install, $(find "$keep" -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ') after"
+echo "kosmos#10732: $before kept packages before the install, $(find "$keep" -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ') after ($(du -sh "$keep" | cut -f1))"
