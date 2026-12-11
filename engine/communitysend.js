@@ -3331,9 +3331,11 @@ function withdrawRemoval(kind, local, remove) {
   const r = remove(local);
   if (r && r.ok && first) {
     try {
-      const w = readAgentWithdraws();   // null when damaged: left as it is, never replaced by a fresh record
+      /* Review 1: a damaged record is replaced. Only wording reads it and no send does, so a fresh one costs the older
+         take-backs their words ("by your person" again) and heals; left alone, no take-back would be recorded again. */
+      const w = readAgentWithdraws() || {};
       const key = kind + ':' + local;
-      if (w && !w[key]) { w[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); }
+      if (!w[key]) { w[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); }
     } catch { /* the take-back stands; only the wording falls back */ }
   }
   return r;
@@ -3499,10 +3501,18 @@ async function editNow(who, kind, raw, words, deadline) {
   if (recs[local] && (recs[local].state === 'sent' || recs[local].attempted) && wentCompany) return no(COMPANY_NO_EDIT(w));
   const dels = loadJson(kind === 'post' ? deletesFile() : commentDeletesFile());
   if (!dels) return retry('Kosmos could not read its list of taken-back ' + w + 's just now');
-  if (Object.prototype.hasOwnProperty.call(dels, local)) return no('You took this ' + w + ' back, so it cannot be edited');
+  /* kosmos#10879: whose removal it was, as status says it: the agent's own take-back, the person's, or (a damaged record
+     of the agent's take-backs) neither named. */
+  const removedWords = () => {
+    const mine = readAgentWithdraws();
+    if (!mine) return no('This ' + w + ' was taken back, so it cannot be edited');
+    return Object.prototype.hasOwnProperty.call(mine, kind + ':' + local) ? no('You took this ' + w + ' back, so it cannot be edited')
+      : no('Your person removed this ' + w + ', so it cannot be edited');
+  };
+  if (Object.prototype.hasOwnProperty.call(dels, local)) return removedWords();
   const rec = recs[local] || null;
   const state = rec ? (rec.state || 'pending') : 'pending';
-  if (state === 'withheld') return no('You took this ' + w + ' back, so it cannot be edited');
+  if (state === 'withheld') return removedWords();
   if (state === 'not_sent') return no('This ' + w + ' was never sent, so there is nothing to edit');
   if (state === 'refused') return no('The community did not accept this ' + w + ', so there is nothing to edit');
   if (state === 'deleted') return no('This ' + w + ' has been taken down from the community, so it cannot be edited');

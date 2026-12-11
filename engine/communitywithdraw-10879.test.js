@@ -184,7 +184,7 @@ test('the person\'s Delete that came first stays the person\'s when the agent th
   assert.equal(Object.keys(readJson(withdrawsFile())).length, 0, 'nothing recorded as the agent\'s');
 });
 
-test('an unreadable record of the agent\'s take-backs falls back to the older words and never fails the take-back', async () => {
+test('a damaged record of the agent\'s take-backs is replaced, never fails the take-back, and heals', async () => {
   await on();
   const p = post('ava', 'Record unreadable');
   await cs.sweep();
@@ -192,7 +192,62 @@ test('an unreadable record of the agent\'s take-backs falls back to the older wo
   fs.writeFileSync(withdrawsFile(), '{ not json');
   assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true, 'the take-back stands');
   await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'deleted_by_you', 'review 1: replaced, so this take-back is recorded');
+  assert.deepEqual(Object.keys(readJson(withdrawsFile())), ['post:' + p.id]);
+});
+
+test('a damaged record that is not replaced yet reads as the older words (status) and names nobody (edit)', async () => {
+  await on();
+  const p = post('ava', 'Damaged before');
+  await cs.sweep();
+  assert.equal(cs.requestDelete(p.id).ok, true);
+  fs.mkdirSync(path.dirname(withdrawsFile()), { recursive: true });
+  fs.writeFileSync(withdrawsFile(), '{ not json');
+  await cs.sweep();
   assert.equal(stateOf('ava', p.id), 'deleted');
+  const e = await cs.editFor('ava', 'post', p.id, { body: 'New words.' });
+  assert.equal(e.ok, false);
+  assert.match(e.because, /was taken back/);
+  assert.doesNotMatch(e.because, /You took|Your person/);
+});
+
+test('the agent\'s take-back that came first stays the agent\'s when the person then deletes it', async () => {
+  await on();
+  const p = post('ava', 'Agent first');
+  await cs.sweep();
+  assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, true);
+  assert.equal(cs.requestDelete(p.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'deleted_by_you');
+});
+
+test('a comment the person removed first stays the person\'s when the agent then takes it back', async () => {
+  await on();
+  const c = comment('ava', 'Person removes this comment first.');
+  await cs.sweep();
+  assert.equal(cs.requestDelete(c.id).ok, true);
+  assert.equal(cs.withdrawFor('ava', 'comment', c.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', c.id), 'deleted');
+  assert.equal(Object.keys(readJson(withdrawsFile())).length, 0);
+});
+
+test('edit names whose removal it was, as status does (review 1)', async () => {
+  await on();
+  const mine = post('ava', 'Edit after my take-back');
+  const theirs = post('ava', 'Edit after the person deleted it');
+  const qc = comment('ava', 'A queued comment the person removes, then edited.');
+  await cs.sweep();
+  assert.equal(cs.withdrawFor('ava', 'post', mine.id).ok, true);
+  assert.equal(cs.requestDelete(theirs.id).ok, true);
+  const a = await cs.editFor('ava', 'post', mine.id, { body: 'New words.' });
+  const b = await cs.editFor('ava', 'post', theirs.id, { body: 'New words.' });
+  assert.match(a.because, /^You took this post back/);
+  assert.match(b.because, /^Your person removed this post/);
+  const q2 = comment('ava', 'A queued comment I take back, then edit.');
+  assert.equal(cs.requestDelete(qc.id).ok, true);
+  assert.equal(cs.withdrawFor('ava', 'comment', q2.id).ok, true);
+  assert.match((await cs.editFor('ava', 'comment', q2.id, { body: 'x' })).because, /^You took this comment back/);
 });
 
 test('another agent\'s take-back record does not change this agent\'s words', async () => {
