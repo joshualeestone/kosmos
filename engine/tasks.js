@@ -1246,6 +1246,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let personMark = false;
   let unsaid = 0;
   let unmetSaid = false;   // #8464: every check reported, some not met
+  let acceptedSaid = false;   // kosmos#10704: a report made by the time the person accepted the last build
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
   let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
   let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
@@ -1285,6 +1286,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const counts = checkCounts(t);
       if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
         unsaid = counts.total;
+        acceptedSaid = typeof t.buildAcceptedAt === 'string' && t.buildAcceptedAt !== ''
+          && (checkResultsOf(t) || []).some((r) => r && !(typeof r.at === 'string' && r.at > t.buildAcceptedAt));
         // Review 8: a withdrawn file counts too; a different file sent after it is a replacement (setBuilt's `withdrawn`).
         heldFile = filesOf(t).some((e) => e && e.fingerprint) || !!(t.builtReplaces && typeof t.builtReplaces === 'object' && FINGERPRINT_RE.test(t.builtReplaces.fingerprint || ''));
         // kosmos#9803 review 1: a report made before a file was replaced was not said "not met"; it needs reporting again.
@@ -1607,6 +1610,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   }
   if (unsaid) {
     return { ok: false, needsNote: true, because: 'this task has ' + (unsaid === 1 ? 'a done-when check' : unsaid + ' done-when checks')
+      + (acceptedSaid ? ' and the reports on it were about the build the person accepted' : '')   // kosmos#10704
       + ', so report ' + (unsaid === 1 ? 'it' : 'each one') + ' first (kosmos task check ' + projectId + ' ' + n + " 1 met '<how you checked it>'"
       + '), or mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went (kosmos task built ' + projectId + ' ' + n + (unsaid === 1 ? " '1 met.'" : " '1 met. 2 not met: <why>'") + ')' };   // #8464 item 2   // review 3: in brackets, so a full stop after it is not copied into the command   // review 1: single quotes, which the Mac command's error reader keeps
   }

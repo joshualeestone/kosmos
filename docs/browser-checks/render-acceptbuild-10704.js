@@ -120,6 +120,7 @@ function chk(ok, label, extra) {
       chk(!geo.hidden && geo.text === 'Accept the build' && geo.inside && geo.same && Math.abs(geo.ah - geo.dh) <= 1,
         `${tag} a built repeating task shows Accept the build beside Mark as done, inside the window, the same height`, JSON.stringify(geo));
       chk(/ends its runs/.test(await page.textContent('#tk-note')), `${tag} and its note says Mark as done ends its runs`);
+      chk(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), `${tag} no sideways scroll with both buttons shown`);
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `acceptbuild-before-${theme}-${width}.png`), fullPage: true }); }
 
       /* Accept. */

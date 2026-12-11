@@ -131,8 +131,23 @@ test('#10704: a check met before the accept does not let the next bare mark thro
   const bare = tasks.setBuilt(p.id, n, { by: 'ada' });
   assert.equal(bare.ok, false, JSON.stringify(bare));
   assert.equal(bare.needsNote, true);
+  assert.match(bare.because, /the reports on it were about the build the person accepted/, 'the refusal says why');
   assert.equal(tasks.setBuilt(p.id, n, { by: 'ada', note: 'ran it again, clean' }).ok, true, 'with a note it goes through');
   tasks.acceptBuilt(p.id, n, { person: true });
   assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'node --test, 4 of 4', { by: 'ada' }).changed, true, 'the same words again are a new report');
   assert.equal(tasks.setBuilt(p.id, n, { by: 'ada' }).ok, true, 'a report made after the accept counts');
+});
+
+test('#10704: a report with no time counts as the accepted build\'s', () => {
+  const p = projects.create({ name: 'Acc notime ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Sync the feed daily' }).number;
+  tasks.setRepeat(p.id, n, { every: 'day', at: '08:00' });
+  tasks.setDoneWhen(p.id, n, ['the feed syncs']);
+  tasks.setBuilt(p.id, n, { by: 'ada', note: 'built' });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, doneWhenResults: [{ met: true, how: 'ran it', by: 'ada' }] } : t)) }));
+  assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 1, met: 1 }, 'CONTROL: before the accept it counts');
+  tasks.acceptBuilt(p.id, n, { person: true });
+  assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 0, met: 0 });
+  assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'ran it', { by: 'ada' }).changed, true, 'the same words again are written');
+  assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 1, met: 1 });
 });

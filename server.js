@@ -31958,7 +31958,7 @@ const server = http.createServer(async (req, res) => {
           // kosmos#9105: the files a checker's mark checks, by name (without it, every one).
           check: !viaScreen && body.check != null ? body.check : null });
       if (!out.ok) {
-        const code = out.person ? 403 : out.closed ? 409 : out.code === 'UNREADABLE' ? 500
+        const code = out.person || out.notPerson ? 403 : out.closed ? 409 : out.code === 'UNREADABLE' ? 500
           : (/no project by that name|no task by that number/.test(out.because) ? 404 : 400);
         sendJson(res, code, { error: out.because });
         return;
