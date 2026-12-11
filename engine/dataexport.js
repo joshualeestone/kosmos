@@ -35,7 +35,8 @@ const zipwrite = require('./zipwrite');
    about 3 s (measured, review 3), and the person is watching that board while the download runs. Smaller ones are
    scanned here, where a worker's copy would cost more than the scan. */
 const OFF_THREAD_BYTES = 1024 * 1024;
-const OFFICE_NAME = new RegExp(`\\.(${require('./backupoffice').OFFICE_EXTS.join('|')})$`, 'i');
+// Office files and PDFs (kosmos#10780) are read inside, so they go to the scan worker off the board's thread.
+const OFFICE_NAME = new RegExp(`\\.(${[...require('./backupoffice').OFFICE_EXTS, 'pdf'].join('|')})$`, 'i');
 // The worker's own heap is bounded (a whole-file scan of MAX_FILE needs a few hundred MB; see backupsnapshot MAX_FILE).
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
 
