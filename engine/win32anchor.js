@@ -96,8 +96,10 @@ const ROOTS_NAME = 'sandbox-roots.json';
 /* The roots a sandbox moves (engine/sandbox.js) that an agent's own processes read, and the home many of them derive
    from (accounts, known secrets, the default workers root; review 4). AGENT_WORKFORCE_LAUNCH is the board's alone
    (where it registers tasks), so it is not carried. */
-const BOOT_READS_PORT = 'kosmos-boot-reads-port-field-9';   // kosmos#10803, see ownBoardPort
 const ROOTS_KEYS = Object.freeze(['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_HOME']);
+/* kosmos#10803 review 2: the marker a shim carries when it reads field 9 (the port). win32job asks for it before it puts
+   a port on a line, so a renamed variable inside the shim cannot make every sandbox agent look "too old". */
+const BOOT_READS_PORT = 'kosmos-boot-reads-port-field-9';
 /* kosmos#9764: a Windows full path that names its drive (`C:\x`, `C:/x`) or a share (`\\srv\s`). A bare `\data`
    would resolve against whatever drive the task starts on. ONE pattern, emitted into BOOT_JS and used by
    win32job.lineDataRoot, so the board and the shim cannot disagree and a Mac can test the Windows arm. */
@@ -264,15 +266,13 @@ const BOOT_JS = [
   '',
 ].join('\n');
 
+const DEFAULT_BOARD_PORT = 16180;
 /**
  * kosmos#10803: the port a board serves when it is not the default one, as a string of digits, else ''. Read exactly as
  * server.js reads it (`Number(process.env.PORT || 16180)`), so a PORT the server accepts (`+8080`, `1e4`) is the port
  * named here too. Absent means the default, as for the Mac's plist (#577). PORT=0 (a port the system picks) is not
- * known here, so it names none.
+ * known here, so it names none; win32job refuses such a sandbox's agents rather than start them half-connected.
  */
-const DEFAULT_BOARD_PORT = 16180;
-/* kosmos#10803 review 2: the marker a shim carries when it reads field 9 (the port). win32job asks for it before it
-   puts a port on a line, so a renamed variable inside the shim cannot make every sandbox agent look "too old". */
 function ownBoardPort(env) {
   const n = Number((env && env.PORT) || DEFAULT_BOARD_PORT);
   return Number.isInteger(n) && n >= 1 && n <= 65535 && n !== DEFAULT_BOARD_PORT ? String(n) : '';

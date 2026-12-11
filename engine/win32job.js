@@ -562,7 +562,13 @@ function installPlan(spec) {
   /* kosmos#10803: a port on the line is read only by a shim that knows field 9. The anchor keeps an older shim when this
      app runs from the updater's folder or a newer build is pointed at, and such a shim would start the agent with its
      reports going to the default board: refused with a sentence instead of a half-connected agent. */
-  const portLine = lineDataRoot(s.dataRoot !== undefined ? s.dataRoot : sandboxDataRoot(s.env)) ? linePort(s, s.env) : '';
+  const onOwnStore = Boolean(lineDataRoot(s.dataRoot !== undefined ? s.dataRoot : sandboxDataRoot(s.env)));
+  /* Review 3: PORT=0 has the system pick the board's port, which this process cannot name, so the agent could not be
+     told it: refused, as below, rather than registered with its reports going to the default board. */
+  if (onOwnStore && s.port === undefined && Number((s.env || process.env).PORT) === 0 && String((s.env || process.env).PORT).trim() !== '') {
+    return { ok: false, refused: 'port', because: 'this board runs on a port the computer picked, which Kosmos cannot tell its agents, so it did not start ' + s.name };
+  }
+  const portLine = onOwnStore ? linePort(s, s.env) : '';
   if (portLine && !shimReadsPort(anchor.boot)) {
     return {
       ok: false, refused: 'port',
