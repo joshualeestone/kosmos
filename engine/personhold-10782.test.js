@@ -286,16 +286,18 @@ test('#10782: a window scrolled back keeps the post, and a later one joins an ea
     const a = say(board, '@april the flour is late');
     const card = board.agents.find((c) => c.sessionName === 'april');
     const was = card.isAgentPane;
-    card.isAgentPane = false; card.isAgentSession = true;   // scrolled back, as status reads copy-mode
-    assert.equal(chat.addressable('april', board.agents).scrolled, true);
+    card.isAgentPane = false; card.isAgentSession = false;   // stopped since
     const b = say(board, '@april and the oven');
     assert.equal(b.outcomes.april, roomhold.HELD);
+    assert.deepEqual(personhold.waiting('april', PROJECT).map((e) => e.id), [a.id, b.id]);
     personhold.forget('april');
+    assert.equal(say(board, '@april one more').outcomes.april, chat.DELIVERY.COULD_NOT, 'stopped, with nothing kept before it: said at once, as ever');
+    card.isAgentSession = true;   // scrolled back, as status reads copy-mode
+    assert.equal(chat.addressable('april', board.agents).scrolled, true);
     const c = say(board, '@april and the tables');   // nothing kept before it: the scroll alone
     assert.equal(c.outcomes.april, roomhold.HELD, JSON.stringify(c));
     assert.deepEqual(typed(), []);
     card.isAgentPane = was;
-    assert.ok(a.id);
   } finally { board.restore(); }
 });
 
