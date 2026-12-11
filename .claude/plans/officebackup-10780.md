@@ -29,6 +29,9 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
 - Mutant on the local-offset check survives: the position walk refuses the same gap via the signature read.
 - Over-refusal: a long random-looking run in ordinary text (a link with an id in it) refuses the whole file,
   where a text file would be redacted. Safe direction.
+- Review 1: compressed bytes inside a part (zip, gzip, zlib, xz, zstd, 7z, bzip2, a deflated PDF: backupscan's
+  compressed()) are refused as embedded. Text parts are capped like text files (4 MB each, 16 MB in all), and all parts
+  together may unpack to at most 100 times the file (1 MB floor). Real-file counts unchanged by this.
 
 ## 2. Everything still left out is named, with its reason in plain words
 - Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown
