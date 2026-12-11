@@ -38,9 +38,23 @@ final class RealBoardUITests: XCTestCase {
         // #7840's own line: on a working board neither part may say it cannot be read. Asserted after the shot, so a
         // failure still leaves the picture of it.
         XCTAssertEqual(cannot.count, 0, "the profile says 'We cannot read this right now' on a working board (#7840)")
-        for i in 0..<6 { app.swipeUp(); shot(app, "4-profile-scroll-\(i)") }   // instructions, skills, provider, files
+        // Ada's own instructions and skill, seeded by real-board.js: the words themselves, not only no error.
+        app.swipeUp()
+        shot(app, "4-profile-instructions-skills")
+        XCTAssertTrue(shows(app, "Keep every caption under twelve words"), "Ada's instructions are not on her Profile (#7840)")
+        XCTAssertTrue(shows(app, "caption-check"), "Ada's skill is not on her Profile (#7840)")
 
-        // #7842: the board goes away with Files on screen; its list should stay, marked as not answering.
+        // #8626: where the provider and model are switched.
+        part(app, "AI Settings")
+        sleep(3)
+        shot(app, "5-ai-settings")
+        app.swipeUp()
+        shot(app, "5-ai-settings-scrolled")
+
+        // #7842: Files on screen first, then the board goes away; the list should stay.
+        part(app, "Files")
+        XCTAssertTrue(shows(app, "captions.md"), "Ada's files are not listed while the board answers")
+        shot(app, "6-files")
         if let control = env["KOSMOS_TEST_CONTROL_URL"], let url = URL(string: control + "/stop") {
             var req = URLRequest(url: url); req.httpMethod = "POST"
             let done = expectation(description: "board stopped")
@@ -51,9 +65,21 @@ final class RealBoardUITests: XCTestCase {
             wait(for: [done], timeout: 20)
             sleep(20)   // more than one refresh (5 s) and a read's timeout
             print("REAL-BOARD #7842: after the stop, 'We cannot read this right now' shown \(cannot.count) times")
-            shot(app, "5-after-stop")
-            app.swipeDown(); shot(app, "6-after-stop-up")
+            shot(app, "7-files-after-stop")
+            XCTAssertTrue(shows(app, "captions.md"), "the file list went away with the board (#7842)")
         }
+    }
+
+    /// The segmented control is at the top of the page, and may be scrolled under the bar.
+    private func part(_ app: XCUIApplication, _ name: String) {
+        app.swipeDown()
+        let b = app.segmentedControls.buttons[name]
+        XCTAssertTrue(b.waitForExistence(timeout: 10), "no \(name) segment")
+        b.tap()
+    }
+
+    private func shows(_ app: XCUIApplication, _ text: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 15)
     }
 
     /// Nobody is signed in to Kosmos+ here, so the app's web page lands on the sign-in and is shown over the tabs, some

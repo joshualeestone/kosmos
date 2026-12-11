@@ -8,6 +8,8 @@
  *   NODE_PATH=<playwright> node ios/tools/real-board.js
  * Never run it on a person's computer: it is for a CI runner (mobile-shots.js shoots with Playwright first).
  */
+const fs = require('fs');
+const os = require('os');
 const http = require('http');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -16,6 +18,19 @@ const REPO = path.resolve(__dirname, '..', '..');
 const shots = spawn(process.execPath, [path.join(REPO, 'docs', 'browser-checks', 'mobile-shots.js'),
   '--keep', '--screens', 'home', '--sizes', 'iphone15', '--themes', 'light', '--engines', 'chromium'],
 { cwd: REPO, stdio: ['ignore', 'pipe', 'inherit'] });
+
+// The seeded team has no instructions and no skills, so the phone would truthfully say there are none, which is not what
+// #7840 asks to see. Ada gets one of each, at the path the board itself names, and only inside this run's temp folder.
+async function giveAda(board) {
+  const r = await (await fetch(board + '/api/agent/ada/instructions')).json();
+  const root = path.join(fs.realpathSync(os.tmpdir()), 'mshots-workers-');
+  const file = path.join(fs.realpathSync(path.dirname(path.dirname(r.path))), 'ada', 'CLAUDE.md');
+  if (!file.startsWith(root)) throw new Error('the board keeps Ada outside this run: ' + r.path);
+  const skill = path.join(path.dirname(file), '.claude', 'skills', 'caption-check');
+  fs.mkdirSync(skill, { recursive: true });
+  fs.writeFileSync(file, '# Ada\n\nYou are Ada, the writer. Keep every caption under twelve words.\n');
+  fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: caption-check\ndescription: Check a caption before it is sent\n---\n\nCount the words.\n');
+}
 
 let printed = false;
 let buf = '';
@@ -34,7 +49,8 @@ shots.stdout.on('data', (d) => {
       }
       res.writeHead(404); res.end();
     });
-    control.listen(0, '127.0.0.1', () => {
+    control.listen(0, '127.0.0.1', async () => {
+      try { await giveAda(m[1]); } catch (e) { console.error('seeding Ada failed: ' + e.message); stop(); return; }
       console.log('BOARD ' + m[1] + '/');
       console.log('CONTROL http://127.0.0.1:' + control.address().port);
     });
