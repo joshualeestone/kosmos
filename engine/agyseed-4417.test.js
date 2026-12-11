@@ -170,8 +170,8 @@ test('#4417: the supervisor seeds idle AFTER claiming the session, only for an a
   assert.ok(reset > -1 && reset < sh.indexOf('\nadopt='), 'the gate values are not reset before any path runs, so an inherited value could pass the gate on the adopt path');
   assert.ok(!arm.includes('KosmosLaunch'), 'the seed is inside the launch arm again, BEFORE the session is claimed: the board drops it');
   /* The seed itself: after the claim, because the board ties a report to an agent only through @kosmos_agent. */
-  const claim = sh.indexOf('"$TMUX_BIN" set-option -t "$SESSION" @kosmos_agent "$SESSION"');
-  const runner = sh.indexOf('"$TMUX_BIN" set-option -t "$SESSION" @kosmos_runner "$RUNNER"');
+  const claim = sh.indexOf('"$TMUX_BIN" set-option -t "$TARGET:" @kosmos_agent "$SESSION"');
+  const runner = sh.indexOf('"$TMUX_BIN" set-option -t "$TARGET:" @kosmos_runner "$RUNNER"');
   const seed = sh.indexOf('"$NODE_BIN" "$_AGY_BRIDGE" KosmosLaunch </dev/null >/dev/null 2>&1');
   assert.ok(claim > -1 && runner > -1 && seed > -1, 'the claim, the runner record or the seed is gone: re-anchor this pin');
   assert.ok(seed > claim && seed > runner, 'the seed is sent before the session is claimed, so the board cannot tie it to the agent');

@@ -99,7 +99,7 @@ test('#4417: a launched, hooked, trusted, signed-in agy agent sends one idle, as
   assert.equal(body.auto, true);
   assert.equal(body.from_pane, '%91', 'the report is not sent as the pane new-session printed');
   assert.ok(/^[0-9a-f]+$/.test(String(out.reports[0].token || '')), 'the launch token the supervisor minted did not reach the board, so an enforcing board refuses the seed');
-  assert.match(out.reports[0].callsBefore, new RegExp('^set-option -t ' + out.session + ' @kosmos_agent ' + out.session + '$', 'm'),
+  assert.match(out.reports[0].callsBefore, new RegExp('^set-option -t =' + out.session + ': @kosmos_agent ' + out.session + '$', 'm'),
     'the report arrived before the session was claimed, so a real board could not tie it to the agent');
   assert.match(out.reports[0].callsBefore, /^set-option -t \S+ @kosmos_runner antigravity$/m, 'the report arrived before the runner was recorded');
 });
