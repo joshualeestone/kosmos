@@ -40,3 +40,16 @@ were kseed names.
 ## Not done
 - The seed list itself (adding seeds) is an operations change to the runbook, done after Splinter names the accounts.
 - The shared name pool ledger for hand-made walks (test-name.sh) is a separate change.
+
+## Review round 1 (opus)
+- WARNING: one name per seed turns a leftover registration (a run whose retire did not finish, the board-only remove
+  of kosmos#6389) into a FAIL on every later build of that seed, which refuses the promote. Fixed: the coordinator's
+  "already in use by a computer on this account" for a seed's own throwaway name is setup (exit 2, nothing recorded,
+  an earlier record stands), naming the name to retire or another seed to use. A seed that owns its address refused
+  that way is still a FAIL (control). A retry under a second name was rejected: whether the board accepts a second
+  register after a refused one is not measured.
+- WARNING: --seeds-only reads this computer's ledger. Fixed: the usage says to run it on the computer that runs the gate.
+- NITs taken: no "seed for this run" line in --seeds-only; counts printed before the all-used-up stop too; the
+  used-up test asserts no mailbox, download, record or ledger change; pick and status share one counting helper.
+- NIT left: --seeds-only ignores --pointer and the other run flags (harmless).
+- Both files: 50 of 50. Mutants on the new match and on its owned-address guard: red.

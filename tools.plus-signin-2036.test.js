@@ -140,6 +140,8 @@ function fakeBoard(opts = {}) {
         if (opts.registerFails) { state.enrolled = true; return send(400, { error: 'register broke half way' }); }   // the files were written
         if (opts.registerCertLimited) return send(400, { error: 'Error: Kosmos+ refused this computer: This address has had too many certificates issued for it recently, so the certificate authority is refusing another one for now. (HTTP 429 on /v1/mac/cert)' });
         if (opts.registerRefusedClean) return send(400, { error: 'finish the code steps first' });   // nothing written
+        /* kosmos-relay#988 review 1: the coordinator's words for a name still registered on this account, as the board relays them. */
+        if (opts.registerNameHeld) return send(400, { error: 'Error: Kosmos+ refused this computer: The name ' + calls[calls.length - 1].body.name + ' is already in use by a computer on this account, at ' + calls[calls.length - 1].body.name + '.kosmosplus.com. If that is this computer, it is already set up. (HTTP 409 on /v1/signin/register)' });
         if (opts.registerHangs) { state.enrolled = true; return; }   // it finishes on the board, but never answers
         state.enrolled = true; state.on = opts.switchOn !== false; state.up = state.on;
         return send(200, { ok: true, name: 'x' });
@@ -547,6 +549,29 @@ test('#9018: a sandboxed run with no checked sha256, or another build\'s, is ref
     }
     assert.ok(!b.calls.some((c) => c.url === '/api/remote/signin-start'), 'a code was sent');
   } finally { b.server.close(); }
+});
+
+test('kosmos-relay#988 review 1: a seed\'s own test name still registered by an earlier run is setup (nothing recorded), never a FAIL', async () => {
+  const dir = tmp(); const e = env(dir); const ptr = pointerFile(dir);
+  record.write(good(), e);   // an earlier pass for this build
+  const b = await fakeBoard({ registerNameHeld: true });
+  try {
+    const r = await both(b, e, ptr, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 2, r.out);
+    assert.match(r.out, /this seed's test name kseed-0177ae is still registered on the seed's account/);
+    assert.match(r.out, /says nothing about the build: nothing recorded\. Retire kseed-0177ae on the seed's account/);
+    assert.ok(b.calls.some((c) => c.url === '/api/remote/forget'), 'the forget did not run');
+    assert.strictEqual(rec(e).result, 'pass', 'the earlier record was replaced');
+    assert.strictEqual(runGate(e.KOSMOS_PLUS_VERIFY_DIR, ptr).status, 0, 'the earlier pass no longer reads as a pass (a progress file left behind reads as in flight)');
+  } finally { b.server.close(); }
+  // CONTROL: a seed that OWNS its address refused the same way is still a FAIL: its name is not a throwaway.
+  const dir2 = tmp(); const e2 = env(dir2); const ptr2 = pointerFile(dir2);
+  const b2 = await fakeBoard({ registerNameHeld: true, verifyAddress: 'seedhome.kosmosplus.com' });
+  try {
+    const r = await both(b2, e2, ptr2, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(step(rec(e2), 'register').result, 'fail');
+  } finally { b2.server.close(); }
 });
 
 test('#9018: a register the certificate authority rate-limits is setup (nothing recorded, an earlier record stands), after the forget', async () => {

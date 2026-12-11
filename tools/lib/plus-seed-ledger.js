@@ -44,14 +44,20 @@ function rows(file) {
   return out;
 }
 
+/* Each seed given (lowercased, first of any repeat kept) with the times of its runs inside the window, oldest first.
+   One place for both pick and status, so the two never count differently. */
+function usesOf(file, seeds, nowMs, windowMs) {
+  const given = seeds.map((s) => String(s).toLowerCase()).filter((s, i, all) => s && all.indexOf(s) === i);
+  const recent = rows(file).filter((r) => r.atMs <= nowMs && nowMs - r.atMs < windowMs);
+  return given.map((seed, i) => ({ seed, i, at: recent.filter((r) => r.seed === seed).map((r) => r.atMs).sort((a, b) => a - b) }));
+}
+
 /* { seed } to use, or { none: true, freesAtMs } when every seed has LIMIT runs in the window. Least used first; a tie
    goes to the order given. */
 function pick(file, seeds, nowMs = Date.now(), o = {}) {
   const limit = Number.isInteger(o.limit) ? o.limit : LIMIT;
   const windowMs = Number.isFinite(o.windowMs) ? o.windowMs : WINDOW_MS;
-  const given = seeds.map((s) => String(s).toLowerCase()).filter((s, i, all) => s && all.indexOf(s) === i);
-  const recent = rows(file).filter((r) => r.atMs <= nowMs && nowMs - r.atMs < windowMs);
-  const uses = given.map((seed, i) => ({ seed, i, at: recent.filter((r) => r.seed === seed).map((r) => r.atMs).sort((a, b) => a - b) }));
+  const uses = usesOf(file, seeds, nowMs, windowMs);
   const open = uses.filter((u) => u.at.length < limit).sort((a, b) => a.at.length - b.at.length || a.i - b.i);
   if (open.length) return { seed: open[0].seed, used: open[0].at.length };
   /* A full seed frees when the run that keeps it at the limit (its LIMIT-th newest) leaves the window. */
@@ -63,9 +69,7 @@ function pick(file, seeds, nowMs = Date.now(), o = {}) {
    answer (plus-signin-auto.sh --seeds-only). */
 function status(file, seeds, nowMs = Date.now(), o = {}) {
   const windowMs = Number.isFinite(o.windowMs) ? o.windowMs : WINDOW_MS;
-  const given = seeds.map((s) => String(s).toLowerCase()).filter((s, i, all) => s && all.indexOf(s) === i);
-  const recent = rows(file).filter((r) => r.atMs <= nowMs && nowMs - r.atMs < windowMs);
-  return given.map((seed) => ({ seed, used: recent.filter((r) => r.seed === seed).length }));
+  return usesOf(file, seeds, nowMs, windowMs).map((u) => ({ seed: u.seed, used: u.at.length }));
 }
 
 function record(file, seed, nowMs = Date.now()) {
