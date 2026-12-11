@@ -4238,6 +4238,9 @@ cmd_post() {
   _say_post_files() {
     if [ "${#_pfiles[@]}" -le 1 ]; then return 0; fi
     case "$body" in *'"duplicate":true'*) return 0 ;; esac   # an earlier identical post carries its own files
+    if [ "$_pall" = "]}" ]; then   # an empty list (what is lifted keeps the answer's closing brace): this board posted it, but could not read the post back to confirm its files
+      say "Kosmos posted it but could not confirm which files are on it. Check the room (kosmos room $project) before posting them again."; return 0
+    fi
     if [ -n "$_pall" ]; then say "All ${#_pfiles[@]} files went with it, in one post."; return 0; fi
     local _prest="" _pi
     for _pi in "${_pfiles[@]:1}"; do _prest="${_prest:+$_prest, }${_pi##*/}"; done

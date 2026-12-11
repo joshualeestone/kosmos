@@ -109,3 +109,10 @@ test('kosmos#10699: an older board took only the first, and the command names th
   const dup = await run(['post', 'room', '--file', ABS, '--file', abs('x', 'b.png'), 'x'], () => ({ body: { delivery: { state: 'placed', id: 'm1', duplicate: true, outcomes: { Ana: 'placed' } } } }));
   assert.doesNotMatch(dup.out + dup.err, /went with it/);
 });
+
+test('kosmos#10699 review 2: an empty attachedAll (posted, files not confirmed) says so, never "older"', async () => {
+  const r = await run(['post', 'room', '--file', ABS, '--file', abs('x', 'b.png'), 'x'], () => ({ body: { delivery: { state: 'placed', id: 'm1', outcomes: { Ana: 'placed' } }, attachedAll: [] } }));
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Kosmos posted it but could not confirm which files are on it\. Check the room \(kosmos room room\)/);
+  assert.doesNotMatch(r.out, /older|All 2 files/);
+});

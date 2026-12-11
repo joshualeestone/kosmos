@@ -1209,6 +1209,7 @@ async function verbPost(ctx, args) {
      first only). Not after a duplicate: an earlier identical post carries its own files. */
   const sayPostFiles = (r, d, say) => {
     if (files.length <= 1 || d.duplicate === true) return;
+    if (r.json && Array.isArray(r.json.attachedAll) && !r.json.attachedAll.length) { say('Kosmos posted it but could not confirm which files are on it. Check the room (kosmos room ' + project + ') before posting them again.'); return; }
     if (r.json && Array.isArray(r.json.attachedAll)) { say('All ' + files.length + ' files went with it, in one post.'); return; }
     say('Only ' + ctx.pathRules.basename(file) + ' went with it: this Kosmos is older and takes one file per post, so ' + files.slice(1).map((f) => ctx.pathRules.basename(f)).join(', ') + ' did not go. Post them again, or update Kosmos.');
   };
