@@ -98,7 +98,7 @@ test('FROM TERMINAL: owned sessions stop; a prefix neighbour, a foreign session 
   assert.equal(r.status, 0, `the uninstall failed: ${out}`);
   assert.deepEqual(sb.sessions(), ['annabel', 'notes', 'samantha', 'samwise'],
     `the wrong sessions were stopped: ${out}`);
-  assert.match(out, /running Kosmos agents will be stopped/, 'it did not say before it started that agents would be stopped');
+  assert.match(out, /any running Kosmos agents will be stopped/, 'it did not say before it started that agents would be stopped');
   assert.match(out, /stopped 2 running agents/, `the count is wrong or missing: ${out}`);
   assert.match(out, /left notes running/, 'the session with an agent\'s name but no mark was not named');
   assert.doesNotMatch(out, /left (samantha|annabel|samwise) running/, 'a session that is not an agent\'s was named as one');
@@ -212,7 +212,7 @@ test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothin
   /* kosmos#10846: on Linux each agent's systemd unit would start a stopped agent again, so the real kill is Mac only. */
   assert.match(gate, /elif \[ "\$\(uname -s\)" != Darwin \]; then\n\s+info "running agents are not stopped on Linux yet/, 'the real kill is no longer Mac only');
   assert.ok(gate.indexOf('!= Darwin') < gate.indexOf('"$KOSMOS_HOME" = "$_kt_default_home"'), 'the Linux arm must come before the arm that switches the kill on');
-  assert.match(gate, /if \[ "\$KOSMOS_HOME" = "\$_kt_default_home" \]; then\n\s+_kt_kill=yes/, 'outside the default folder the kill is switched on');
+  assert.match(gate, /if \[ -n "\$_kt_real_home" \] && \[ "\$HOME" = "\$_kt_real_home" \] && \[ "\$KOSMOS_HOME" = "\$_kt_default_home" \]; then\n\s+_kt_kill=yes/, 'outside the default folder, or with HOME not the real home, the kill is switched on');
   assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
 });
 
@@ -264,8 +264,10 @@ test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the def
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-')));
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
-  const run = (os_, home, khome, extra = {}) => {
+  const run = (os_, home, khome, extra = {}, realHome = home) => {
     fs.writeFileSync(path.join(bin, 'uname'), `#!/bin/sh\necho ${os_}\n`, { mode: 0o755 });
+    /* The account's real home comes from the user database; the stub answers with this test's home. */
+    fs.writeFileSync(path.join(bin, 'dscl'), `#!/bin/sh\necho "NFSHomeDirectory: ${realHome}"\n`, { mode: 0o755 });
     fs.mkdirSync(path.join(khome, 'tmux', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(khome, 'tmux', 'bin', 'tmux'), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
     const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, KOSMOS_HOME: khome, ...extra };
@@ -279,4 +281,9 @@ test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the def
   assert.match(run('Darwin', home, path.join(root, 'other')), /KILL=no/, 'a second install\'s folder: the kill is on');
   assert.match(run('Darwin', home, def, { AGENT_WORKFORCE_LAUNCH: path.join(root, 'l') }), /KILL=no/, 'a sandbox: the kill is on');
   assert.match(run('Darwin', home, def, { KOSMOS_APP_DIR: path.join(root, 'a') }), /KILL=no/, 'a sandbox by app folder: the kill is on');
+  /* A walk sandboxed by HOME alone: its KOSMOS_HOME is its own HOME's default, but the tmux server is the real one. */
+  assert.match(run('Darwin', home, def, {}, path.join(root, 'real')), /KILL=no/, 'a HOME-only sandbox: the kill is on, and would stop real agents');
+  /* No answer from the user database: no kill. The stub is rewritten inside run(), so this case gets its own. */
+  const noDscl = run('Darwin', home, def, {}, '');
+  assert.match(noDscl, /KILL=no/, 'with no real home known, the kill is on');
 });

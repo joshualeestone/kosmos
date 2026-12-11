@@ -39,8 +39,9 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
 3. The job loop: an owned session is stopped and counted; a session with the job's name but no mark is left and named.
 4. Nothing is stopped on Linux yet: each agent's systemd unit (Restart=always) is not removed by the uninstall and
    would start a stopped agent again in 10 seconds. Filed as kosmos#10846; the uninstall says so.
-   Nothing is stopped unless KOSMOS_HOME is the default folder (`$HOME/.local/share/kosmos`) or a private socket is
-   named. The mark is only the agent's name and every install on the account shares one tmux server, so it cannot
+   Nothing is stopped unless KOSMOS_HOME is the default folder of the account's REAL home (from the user database,
+   `dscl`, with `$HOME` equal to it) or a private socket is named. A run sandboxed by HOME alone still reaches the real
+   tmux server, which is keyed on the user id. No answer from the user database means no stop. The mark is only the agent's name and every install on the account shares one tmux server, so it cannot
    tell this install's agent from another's of the same name, or from a real agent when a walk sandboxes KOSMOS_HOME
    alone. A job's supervisor path proves the job is this install's, not the session. Outside the default folder the
    uninstall says its agents were not stopped.
@@ -62,6 +63,11 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
   sessions by name (a same-named session can be the default install's, or real while a walk sandboxes KOSMOS_HOME
   alone, review 2), and a per-install mark (the supervisor would have to write a second option, a wider change than
   this card). Would change my mind: a per-install mark landing, which would let the gate be the mark instead.
+- The default install's uninstall stops every session on the agents' server that carries a self-naming mark,
+  including a second install's or a dev checkout's. Accepted: the person is removing Kosmos from this Mac, and the
+  mark cannot tell installs apart (a per-install mark is the fix, see above). The message says "any running Kosmos
+  agents", and when it finds none it says so and how to stop one by hand (a different TMUX_TMPDIR reaches another
+  server, which fails safe: nothing is stopped, and the person is told).
 - Linux is left as it is today (no stop) until kosmos#10846 removes the agent units. Rejected: stopping sessions
   that systemd restarts 10 seconds later while the closing line says they were stopped.
 - The private socket variable is the one way a sandboxed run may stop a session; that is how the proof runs without
@@ -84,7 +90,8 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
   default-folder arm. Not run end to end, because a run with no sandbox variable acts on the real launchd domain.
 - TMUX SCRUBBED: TMUX unset, TMUX_PANE kept: its own session is kept for last, not stopped by the job loop.
 - A NAME WITH A SPACE: a left session is named whole, once (the list is newline separated).
-- THE GATE, RUN: the gate block run with a stub uname: on only for a Mac, no sandbox, the default folder.
+- THE GATE, RUN: the gate block run with a stub uname and dscl: on only for a Mac, no sandbox, the default folder of
+  the real home; off for a HOME-only sandbox and when the real home cannot be read.
 - SANDBOX: without the socket variable, no tmux call at all.
 
 The first four fail against origin/main's setup.sh (measured) and all pass on this branch.
