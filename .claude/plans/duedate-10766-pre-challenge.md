@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: duedate-10766
-diff_hash: 0f43cfa2c4f9cdf88368924107361500ca32caf95799631c4e71d3e632c8b3b6
+diff_hash: 7ff7d42670b4843457fa19d5d9f3180ca80cafd44b688bd74bc969d728ba0838
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T11:06:16Z
+timestamp: 2026-12-11T14:28:02Z
 iterations: 3
 converged: true
 ---
 
 # Challenge loop proof: duedate-10766
-diff_base: 16295a7906438d5289d6b4ae36da4c1805996b1f
-reviewed_head: ffe63681babe5f442b552d941eb4b96d34ba4746
+diff_base: f23211e97f565a401bd35ca7e765796cf83614c0
+reviewed_head: e89f849e7a2022e9ea3cda6385127ff0343c854b
 
 Three blind rounds (Sonnet 5.5, Opus 5.5, Sonnet 5.5), each a fresh agent reading the whole branch. No round found a blocker.
 
@@ -46,4 +46,5 @@ After the pull request's first CI run: the hold field's name in the page's sourc
 ## Runs
 - docs/browser-checks/render-empty-date-10766.js: 68 passed on a Mac, Chromium and WebKit, light and dark.
 - The eight other page checks this change touches (named in this commit), run on the final head: passed.
+- After the rebase onto 0.8.58 (one clash, two rows added to the same table, both kept): this check again, the 664 test files that read the page (8279 pass, 0 fail) and the 144 root guard files (1928 pass, 0 fail). The eight other page checks were not run again here; CI runs them.
 - tools/pre-pr.sh, a chosen part of the suite, not the whole of it: see the pull request.
