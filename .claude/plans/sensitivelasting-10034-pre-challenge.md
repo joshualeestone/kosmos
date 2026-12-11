@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: sensitivelasting-10034
-diff_hash: 40657423a1315fdd8c024a83243e5f657f41b442eb457804a25984b5f355515f
+diff_hash: bfe08173fd0ec85969f05d4148bb17713908ffc687e067ea90e86ef15ff33570
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-05T11:04:08Z
@@ -92,3 +92,13 @@ converged: true
 - Full option list kept in the reader, so dmPressable still compares both menu readers whole; filtered only where served (iterations 2-5)
 - Press route refuses before any key, asserted with calls.keys() empty; refusal order pinned (iterations 4-5)
 - Each fix has a control that reds without it: frame strip, guard order, outside-folder capture (iterations 2-5)
+
+## Re-stamp after rebase (2026-12-10, no code change)
+
+The branch was rebased from main 11fc6d6485 onto 4c414f56f0 at Baron's old-PR pass. Only `diff_hash` above changed, from
+40657423a1315fdd8c024a83243e5f657f41b442eb457804a25984b5f355515f (the reviewed diff against 11fc6d6485) to the
+hash of the same changes against 4c414f56f0. No review was re-run because no line of code changed:
+- `git range-diff 11fc6d6485..839887ffbe 4c414f56f0..82b649fbc2`: all 6 commits `=` (identical patches).
+- The total diff of the code files (engine/chat.js, engine/status.js, server.js, the test file, the screen captures),
+  old base against new, is identical once `index` and `@@` lines are dropped: only the base's context moved.
+- Permission-prompt suites at 82b649fbc2 through queued-heavy: tests 1002, pass 1001, fail 0, skipped 1; CI 21/21 green.
