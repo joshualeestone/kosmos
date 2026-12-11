@@ -36,7 +36,7 @@ design-shot-9863-room-cannot-be-read-light.png, -dark.png. The first two cards t
 - ios/tools/ui-sample.sh: UI_SAMPLE_SHOTS=<folder> runs that after the run, whatever the verdict, and never changes
   it; DesignShotsUITests:3 joins the UIKit arm's classes, named for the 1/2 half.
 - .github/workflows/ios.yml: the UIKit job sets UI_SAMPLE_SHOTS and uploads the folder always, ignoring an empty one; ui-sample.sh
-  prints a warning on the run page when nothing was copied (review 7).
+  prints a warning on the run page when nothing was copied (review 7). A failed upload does not turn the job red.
 
 ## Decided
 
@@ -52,6 +52,8 @@ design-shot-9863-room-cannot-be-read-light.png, -dark.png. The first two cards t
 - The export script on an existing result bundle: 6 copied with a matching prefix, 0 with the default prefix
   (control), exit 1 on a missing bundle.
 - The new Swift file type-checks against the simulator SDK with UIKitListArm.swift.
+- ios.export-design-shots-7348.test.js runs the export script against a stand-in xcrun: names, -2 and -3, skipped files,
+  exit codes, and that the export folder is removed.
 - The guard tests that read ui-sample.sh, ios.yml and the iPhone tree pass (nine files).
 - The workflow file parses, and the new step reads if: always(), if-no-files-found: ignore.
 

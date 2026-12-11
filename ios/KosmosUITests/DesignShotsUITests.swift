@@ -50,8 +50,8 @@ final class DesignShotsUITests: XCTestCase {
         let a = XCTAttachment(screenshot: shot); a.name = "design-shot-" + name + (dark ? "-dark" : "-light"); a.lifetime = .keepAlways; add(a)
         guard let b = brightness(shot.image) else { return XCTFail("\(name): the picture could not be read") }
         print("UI-NOTE design shot \(a.name ?? name): mean brightness of the top half \(b)")
-        // One cut at the middle, not two limits with a gap between them: no value has been measured on CI yet, and a
-        // picture is either on the side its name says or it is not.
+        // One cut at the middle, not two limits with a gap between them: only a light room has been measured on CI
+        // (0.964), and a picture is either on the side its name says or it is not.
         if dark { XCTAssertLessThan(b, 0.5, "\(name): the picture named dark is not dark (mean brightness \(b))") }
         else { XCTAssertGreaterThan(b, 0.5, "\(name): the picture named light is not light (mean brightness \(b))") }
     }
@@ -87,6 +87,7 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Dictate a message"].waitForExistence(timeout: 5), "the box did not empty after the send")
             Thread.sleep(forTimeInterval: 1.0)   // any move the settle makes has finished
             XCTAssertTrue(sent.exists && sent.isHittable, "the sent message is not on screen after the send settled")
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard went with the send, so this would be a shot without it")
             keep(app, "7348-sent-dm", dark: dark)
             app.terminate()
         }

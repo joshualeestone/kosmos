@@ -868,8 +868,10 @@ jobs:
 
       # kosmos#7348, kosmos#8058: the design shots (DesignShotsUITests), for a person to look at without a simulator on a
       # fleet Mac. Sample data only. Kept whatever the job's result; the half that runs no such test uploads nothing.
+      # A failed upload never turns a passed half red.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: design-shots-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/design-shots

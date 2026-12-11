@@ -48,6 +48,6 @@ for test in json.load(open(os.path.join(tmp, "manifest.json"))):
         copied += 1
 print(copied)
 PY
-)" || { echo "export-design-shots: could not read the manifest" >&2; exit 1; }
+)" || { echo "export-design-shots: could not copy the shots out (the reason is above)" >&2; exit 1; }
 echo "design shots: $n copied to $out (names starting \"$prefix\")"
 exit 0
