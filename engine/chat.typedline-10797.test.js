@@ -43,6 +43,8 @@ async function on(runner, opts, fn) {
   chat.setRunner((args) => {
     const ok = (out) => ({ ran: true, spawnFailed: false, status: 0, out: out || '', err: '' });
     if (args[0] === 'display-message') return ok((pane.shell ? 'zsh' : COMMAND[runner]) + '\t\t0\n');
+    // The real ones draw that they took a line some milliseconds after the Enter: `slow` looks still see it.
+    if (args[0] === 'capture-pane' && args.includes('-e') && pane.due !== undefined) { if (pane.due > 0) pane.due -= 1; else { pane.sent.push(pane.text); pane.text = ''; pane.due = undefined; } }
     if (args[0] === 'capture-pane' && pane.onLook) pane.onLook(args.includes('-e'));
     if (args[0] === 'capture-pane') return ok(args.includes('-e') ? screen() : screen().replace(/\x1b\[[0-9;]*m/g, ''));
     if (args[0] === 'set-buffer') buffer = args[args.length - 1];
@@ -51,7 +53,7 @@ async function on(runner, opts, fn) {
     if (args[0] === 'send-keys' && args[args.length - 1] === 'Enter') {
       pane.enters += 1;
       if (pane.askOnEnter) { pane.asking = true; pane.askOnEnter = false; if (!pane.deaf) { pane.sent.push(pane.text); pane.text = ''; } return ok(); }
-      if (pane.asking) pane.answered = true; else if (pane.deaf > 0) pane.deaf -= 1; else if (pane.text) { pane.sent.push(pane.text); pane.text = ''; }
+      if (pane.asking) pane.answered = true; else if (pane.deaf > 0) pane.deaf -= 1; else if (pane.slow) pane.due = pane.slow; else if (pane.text) { pane.sent.push(pane.text); pane.text = ''; }
     }
     return ok();
   });
@@ -98,10 +100,15 @@ for (const runner of ['codex', 'gemini', 'grok']) {
   }));
 
   test(`#10797 ${runner}: the next line never goes behind a kept one: the kept one is sent first, by itself`, () => on(runner, { askAfterPaste: true }, async ({ pane, roster }) => {
-    await chat.deliverAsync('al', MSG, roster);
+    const kept = await chat.deliverAsync('al', MSG, roster);
     pane.asking = false;
-    const v = await chat.deliverAsync('al', NEXT, roster);
+    const told = [];
+    chat.setEarlierSubmittedHook((seq) => told.push(seq));
+    let v;
+    try { v = await chat.deliverAsync('al', NEXT, roster); } finally { chat.setEarlierSubmittedHook(null); }
     assert.deepEqual(pane.sent, [MSG, NEXT]);
+    assert.ok(kept.unsentSeq != null);
+    assert.deepEqual(told, [kept.unsentSeq], 'the one who sent the kept line is not told that it went');
     assert.deepEqual([v.state, v.earlierSubmitted], [chat.DELIVERY.PLACED, true], JSON.stringify(v));
     // And when it cannot be sent, the next is refused with nothing typed.
     pane.askAfterPaste = true;
@@ -190,6 +197,19 @@ for (const runner of ['codex', 'gemini', 'grok']) {
     for (const text of ['my own half written note', MSG + ' and something I added']) { pane.text = text; await retry(); assert.deepEqual([pane.enters, pane.text], [0, text]); }
   }));
 
+  test(`#10797 ${runner}: a line taken together with other text in the prompt is not called unsent`, () => on(runner, { slow: 1 }, async ({ pane, roster }) => {
+    pane.text = 'my own half written note ';
+    for (const how of ['deliverAsync', 'deliver']) {
+      const v = await chat[how]('al', MSG, roster);
+      assert.deepEqual([v.state, v.confirm, pane.enters, pane.sent.pop().endsWith(MSG)], [chat.DELIVERY.PLACED, 'sent', 1, true], how + ' ' + JSON.stringify(v));
+      Object.assign(pane, { text: 'another note ', enters: 0 });
+    }
+    // CONTROL: when both really stay there, it is said, and Enter is not pressed again on a person's words.
+    Object.assign(pane, { slow: 0, deaf: 99 });
+    const w = await chat.deliverAsync('al', MSG, roster);
+    assert.deepEqual([w.state, w.confirm, pane.enters], [chat.DELIVERY.UNCONFIRMED, 'other', 1], JSON.stringify(w));
+  }));
+
   test(`#10797 ${runner}: a question open when the second Enter is due gets no Enter`, () => on(runner, { deaf: 99 }, async ({ pane, roster }) => {
     // The prompt still shows under the question, so only the question itself can stop the Enter.
     pane.onLook = (colours) => { if (!colours && pane.enters) pane.asking = true; else if (colours) pane.asking = false; };
@@ -217,6 +237,7 @@ for (const runner of ['codex', 'gemini', 'grok']) {
       Object.assign(pane, { text: '', pastes: 0, asking: false, into: false });
       const v = await chat[how]('al', long, roster);
       assert.deepEqual([v.state, v.confirm, v.unsubmitted, pane.pastes, pane.into, pane.enters], [chat.DELIVERY.UNCONFIRMED, 'question', true, 2, false, 0], how + ' ' + JSON.stringify(v));
+      assert.equal(v.untold, true, 'a kept room post would count as told');
       assert.match(v.because, /the rest was not typed and it was not sent/);
     }
     Object.assign(pane, { text: '', pastes: 0, asking: false, askAfter: 0 });   // CONTROL: with no question all of it goes
@@ -255,6 +276,21 @@ test('#10797 grok: an answer in words leaves the line kept behind its question a
   assert.deepEqual([v.state, pane.given, pane.text], [chat.DELIVERY.PLACED, true, MSG], JSON.stringify(v));
   await retry();
   assert.deepEqual([pane.sent, pane.text], [[MSG], '']);
+}));
+
+test('#10797 grok: an answer by its number is not followed, whatever stands there next', () => on('grok', { asking: true }, async ({ pane, roster }) => {
+  const v = await chat.deliverAsync('al', '1', roster, '[from Josh]', undefined, { mayAnswer: true });
+  assert.deepEqual([v.state, v.confirm, pane.pastes, pane.enters], [chat.DELIVERY.PLACED, undefined, 1, 0], JSON.stringify(v));   // another question stands there
+}));
+
+test('#10797 codex: a line read as sent to an agent that never took a turn is not remembered', () => on('codex', {}, async ({ pane, roster, retries }) => {
+  const selfreport = require('./selfreport');
+  const real = selfreport.turnTakenOf;
+  selfreport.turnTakenOf = () => false;
+  try {
+    const v = await chat.deliverAsync('al', MSG, roster);
+    assert.deepEqual([v.confirm, pane.sent, retries.length], ['sent', [MSG], 0], JSON.stringify(v));
+  } finally { selfreport.turnTakenOf = real; }
 }));
 
 test('#10797: the board hands its minute sweep the way to set those tries again', () => {

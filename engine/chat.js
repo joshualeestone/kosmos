@@ -1569,6 +1569,9 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
       const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2);   // the tie's own test (kosmos#8333: two chunks too)
       if (isLoneChip(box.text) || couldBeOurFold || pinned.some((c) => shownChips.has(c))) return { outcome: 'other', retried };
       if (!stillHoldsOurEnd(box.text, wire)) return { outcome: 'sent', retried };
+      /* kosmos#10797: these boxes are not checked before the Enter, so a person's own words may stand there beside ours, and the
+         first look can come before the program has drawn that it took both. */
+      if (promptReadable(card) && waited < settleMs) { yield { wait: SUBMIT_LOOK_MS }; waited += SUBMIT_LOOK_MS; continue; }
       return { outcome: 'other', retried, ...(seesOurs(box.text, wire) ? { ours: true } : {}) };   // #6249: `ours` is kept by settle
     }
     if (waited < settleMs) {
@@ -1714,7 +1717,8 @@ async function pressRememberedNow(target, card, wide = false) {
 }
 /* kosmos#10797: before a line is typed to Codex, Gemini or Grok: an earlier line of ours still standing in the prompt (a question
    opened before its Enter) is sent first, by itself, so the two never go as one. 'sent'; 'stands' (it could not be sent: the
-   new line is not typed behind it); or 'none': nothing of ours is there, and what else may be is left as it was. `asks`: a
+   new line is not typed behind it); or 'none': nothing of ours is there (or, rarely, it went and the box could not be read
+   after it: then its sender is not told), and what else may be is left as it was. `asks`: a
    question is open after our Enter, so nothing may be typed now. */
 function earlierInPrompt(target, card, sessionName, roster, at) {
   const kept = recallUnsent(target);
