@@ -182,12 +182,19 @@ function platformWord(platform = process.platform, cloud) {
 
 /** kosmos#9924: the header's version and platform lines, stamped when the report is WRITTEN (and on every later
  *  write), so a report written on 0.8.46 and sent after an overnight update still says 0.8.46. */
-function versionLines() { return ['version: ' + appVersion(), 'platform: ' + platformWord()]; }
+function versionLines() { return ['version: ' + appVersion(), 'platform: ' + platformWord(), ...heldLines()]; }
+/** kosmos#10781: how many agents started on Kosmos's held Claude Code and how many on the person's own, and why (Splinter
+ *  12-11: falling back must not be silent). No line at all on a board that never held. Counts only, never a name. */
+function heldLines() {
+  let line = null;
+  try { line = require('./heldclaude').summaryLine(); } catch { line = null; }
+  return line ? [line] : [];
+}
 /** kosmos#9924: a kept header (`---\n...\n---\n`) with its version and platform lines replaced by this install's,
  *  in one step: before generated_at, which stays last, or before the closing `---` when a header has none. A header
  *  written before #9924 gains the lines; one that had them keeps exactly one of each. */
 function restampVersion(head) {
-  const lines = head.replace(/\n$/, '').split('\n').filter((l) => !/^(?:version|platform): /.test(l));
+  const lines = head.replace(/\n$/, '').split('\n').filter((l) => !/^(?:version|platform|claude_copies): /.test(l));
   const gen = lines.findIndex((l) => /^generated_at: /.test(l));
   const at = gen > 0 ? gen : lines.length - 1;   // the closing '---' is the last line
   lines.splice(at, 0, ...versionLines());

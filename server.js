@@ -11112,7 +11112,12 @@ const server = http.createServer(async (req, res) => {
         for (const n of (u && Array.isArray(u.agents) ? u.agents : [])) if (!updateOf.has(n)) updateOf.set(n, u);
       }
       const updateFor = (a) => (typeof a.sessionName === 'string' && a.sessionName ? updateOf.get(a.sessionName) || null : null);
-      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a), undefined, updateFor(a)));
+      /* kosmos#10781: which Claude Code each of our agents last started on, as the supervisor recorded it. */
+      const copyFor = (a) => {
+        if (a.isNamedOurs !== true || typeof a.sessionName !== 'string' || !a.sessionName) return null;
+        try { return require('./engine/heldclaude').read(a.sessionName); } catch { return null; }
+      };
+      const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a), undefined, updateFor(a), copyFor(a)));
       /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
          (`kosmos agent list` sends look=1; review 2: `kosmos agent model` reads this route too and must not spend the
          look) by an agent token: a request without one may be the person or any token-less agent or script, so it

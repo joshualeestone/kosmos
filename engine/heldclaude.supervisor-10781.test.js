@@ -137,3 +137,39 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });
   assert.equal(noEng, OWN);
 });
+
+test('#10781: kosmos agent list carries which copy an agent started on, and says nothing while the hold is off', () => {
+  const clilists = require('./clilists');
+  const ours = { name: 'Ann', cardWord: 'Working', isNamedOurs: true };
+  const row = (copy) => clilists.rosterRow(ours, null, null, Date.now(), null, copy);
+  const heldRow = row({ copy: 'held', version: '2.1.341', why: 'held' });
+  assert.equal(heldRow.claudeCopy, 'held');
+  assert.equal(heldRow.claudeCopyVersion, '2.1.341');
+  assert.ok(clilists.agentLines([heldRow]).lines.some((l) => /held Claude Code 2\.1\.341/.test(l)), 'the held copy is not said');
+  // Falling back while the hold is on is said, with its reason.
+  const lost = row({ copy: 'own', version: '2.1.341', why: 'held-copy-missing' });
+  assert.equal(lost.claudeCopy, 'own');
+  assert.ok(clilists.agentLines([lost]).lines.some((l) => /its own Claude Code, not Kosmos's held copy \(held-copy-missing\)/.test(l)), 'a fallback was silent');
+  // The hold off, no record, or a stranger's card: nothing at all (a board that never held is unchanged).
+  for (const [what, r] of [['hold off', row({ copy: 'own', version: null, why: 'hold-off' })], ['no record', row(null)],
+    ['not ours', clilists.rosterRow({ ...ours, isNamedOurs: false }, null, null, Date.now(), null, { copy: 'held', version: '2.1.341', why: 'held' })]]) {
+    assert.equal(r.claudeCopy, undefined, `${what}: a copy was said`);
+    assert.ok(!clilists.agentLines([r]).lines.some((l) => /Claude Code/.test(l)), `${what}: a line was added`);
+  }
+});
+
+test('#10781: the feedback report header carries the count when the hold matters, and nothing otherwise', () => {
+  const data = path.join(SANDBOX, 'report-data');
+  const env = { AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: path.join(SANDBOX, 'report-home') };
+  const r = held.root(env, process.platform);
+  // restampVersion is the exported path that writes the header's stamped lines (versionLines) into a kept header.
+  const script = 'process.stdout.write(require(process.argv[1]).restampVersion("---\\ndate: 2026-12-11\\nclaude_copies: held 9, own 9\\ngenerated_at: x\\n---\\n"))';
+  const lines = () => execFileSync(process.execPath, ['-e', script, path.join(__dirname, 'feedback.js')], { encoding: 'utf8', env: { ...process.env, ...env } }).split('\n');
+  assert.ok(lines().some((l) => /^version: /.test(l)), 'CONTROL: the header was not restamped at all');
+  assert.ok(!lines().some((l) => /^claude_copies: /.test(l)), 'a board that never held got a line (or a stale one was kept)');
+  fs.mkdirSync(r, { recursive: true });
+  fs.writeFileSync(path.join(r, 'settings.json'), '{"on":true}');
+  held.record('ann', { copy: 'own', version: null, why: 'no-version-chosen' }, { root: r });
+  assert.ok(lines().includes('claude_copies: held 0, own 1 (no-version-chosen 1)'), 'the count is not in the header: ' + JSON.stringify(lines()));
+  assert.equal(lines().filter((l) => /^claude_copies: /.test(l)).length, 1, 'the header holds more than one count');
+});
