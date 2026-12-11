@@ -2822,8 +2822,11 @@ do {
           "the held line, in the board's words: \(one?.said ?? "nil")")
     check(Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: "Note.", names: nm)?.said
           == "Posted. Eli and Gus have not got it yet; Kosmos passes it on as soon as it can. Note.", "two held, with the @-word note")
-    check(Board.roomHeldSay(body: Data(#"{"delivery":{"state":"placed","outcomes":{"eli":"held"}}}"#.utf8), note: nil, names: nm) == nil,
-          "an answer with no post id cannot be followed, so no tracker")
+    let noId = Board.roomHeldSay(body: Data(#"{"delivery":{"state":"placed","outcomes":{"eli":"held"}}}"#.utf8), note: nil, names: nm)
+    check(noId?.said == "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can." && noId?.id == nil,
+          "an answer with no post id still says the held line")
+    let noIdStep = Board.roomHeldStep(noId, shown: noId?.said, rows: row(["eli"], [], []), names: nm)
+    check(noIdStep.track == nil && !noIdStep.changed && noIdStep.line == noId?.said, "and it is not followed: the line stays as said")
     if let t = one {
         check(Board.roomHeldNext(t, rows: row([], ["eli"], []), names: nm) == nil, "still waiting: nothing changes")
         check(Board.roomHeldNext(t, rows: row(["eli"], [], [], id: "m8"), names: nm) == nil, "a read without the post changes nothing")
@@ -2841,8 +2844,25 @@ do {
               "one given, one still held, the failure kept: \(half?.text ?? "nil")")
         check(half?.track?.held == ["gus"] && half?.track?.said == half?.text, "the watching goes on for the one still held")
     }
+    if let t = one {
+        let newer = Board.roomHeldStep(t, shown: "Not posted. Something else.", rows: row(["eli"], [], []), names: nm)
+        check(newer.track == nil && !newer.changed && newer.line == "Not posted. Something else.", "a newer line under the box is never replaced by an older post's news")
+        let same = Board.roomHeldStep(t, shown: t.said, rows: row(["eli"], [], []), names: nm)
+        check(same.changed && same.line == "Eli has it now." && same.track == nil, "its own line follows the post")
+        let notYet = Board.roomHeldStep(t, shown: t.said, rows: row([], ["eli"], []), names: nm)
+        check(!notYet.changed && notYet.track == t && notYet.line == t.said, "still waiting: the line and the watching stay")
+        let cleared = Board.roomHeldStep(t, shown: t.said, rows: row([], [], []), names: nm)
+        check(cleared.changed && cleared.line == nil, "nothing true left to say: the line goes")
+    }
+    let none = Board.roomHeldStep(nil, shown: "x", rows: [], names: nm)
+    check(none.track == nil && none.line == "x" && !none.changed, "no tracker: nothing happens")
+    func posted(_ json: String) -> Board.RoomPostResult { Board.roomPostResult(status: 200, body: Data(json.utf8)) }
+    check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","noteIsHeld":true}}"#) == .posted(note: nil),
+          "a note said under the post is not said again under the box (noteIsHeld)")
+    check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","pageNote":"B."}}"#) == .posted(note: "B."),
+          "the page's own wording is preferred (pageNote)")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
-    check(store.contains("guard notes[project] == track.said else { heldSay[project] = nil; return }"), "a newer line under the box is never replaced by an older post's news")
+    check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
     check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
     check(store.contains("notes[project] = held?.said ?? note"), "a kept post's held line goes under the box")
     let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"#.utf8), names: nm)

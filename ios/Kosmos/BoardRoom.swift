@@ -1329,7 +1329,8 @@ extension Board {
     // line under the box says so, and each later read of the room takes it back as the post reaches them (the board's
     // pjHeldSayFrom/pjHeldSayNext, #10827). `said` is the line as last written, so a newer line is never replaced.
     struct HeldSay: Equatable {
-        let id: String
+        // nil: the answer named no post, so the line is said and not followed (the board's pjHeldSayFrom returns null then).
+        let id: String?
         var held: [String]
         let outcomes: [String: String]
         let note: String
@@ -1339,7 +1340,8 @@ extension Board {
     // The line and its tracker for a kept post's answer, or nil when it held nobody (the line stays as before then).
     static func roomHeldSay(body: Data?, note: String?, names: [String: String]) -> HeldSay? {
         guard let obj = body.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
-              let d = obj["delivery"] as? [String: Any], let id = d["id"] as? String, !id.isEmpty else { return nil }
+              let d = obj["delivery"] as? [String: Any] else { return nil }
+        let id = (d["id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         var outcomes: [String: String] = [:]
         for (k, v) in d["outcomes"] as? [String: Any] ?? [:] { outcomes[k] = v as? String ?? "" }
         let held = outcomes.keys.filter { outcomes[$0] == "held" }.sorted()
@@ -1350,11 +1352,21 @@ extension Board {
         return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: said)
     }
 
+    // One read of the room, for the line under the box: the tracker to keep, the line to show, and whether it changed.
+    // A tracker whose line is no longer the one shown (a newer post, a refusal, a delete note) is dropped, never replaces
+    // it; a tracker with no post id is not followed.
+    static func roomHeldStep(_ track: HeldSay?, shown: String?, rows: [RoomRow], names: [String: String]) -> (track: HeldSay?, line: String?, changed: Bool) {
+        guard let track, track.id != nil else { return (nil, shown, false) }
+        guard shown == track.said else { return (nil, shown, false) }
+        guard let next = roomHeldNext(track, rows: rows, names: names) else { return (track, shown, false) }
+        return (next.track, next.text.isEmpty ? nil : next.text, true)
+    }
+
     // What the line becomes after a read of `rows`, or nil when nothing changed. `text` "" clears the line; `track` nil
     // ends the watching. A read that does not hold the post changes nothing. An agent in `given` has it now; in `missed`,
     // it is said as the post says it; in none of the three (taken off the record), only its clause goes.
     static func roomHeldNext(_ track: HeldSay, rows: [RoomRow], names: [String: String]) -> (text: String, track: HeldSay?)? {
-        guard let row = rows.first(where: { $0.kind == .post && $0.id == track.id }) else { return nil }
+        guard let id = track.id, let row = rows.first(where: { $0.kind == .post && $0.id == id }) else { return nil }
         let still = track.held.filter { row.waiting.contains($0) }
         if still.count == track.held.count { return nil }
         let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
@@ -1392,7 +1404,10 @@ extension Board {
             return .refused(sentence(error ?? "we could not post that"))
         }
         if state == "could_not" { return .refused(sentence((d?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "we could not post that")) }
-        return .posted(note: (d?["ambiguousNote"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+        // kosmos#10858: as the board's pjPostSend: a note said under the post (noteIsHeld, #10782) is not said again here,
+        // and the page's own wording (pageNote) is preferred when the computer sends one.
+        guard let ambiguous = d?["ambiguousNote"] as? String, !ambiguous.isEmpty, d?["noteIsHeld"] as? Bool != true else { return .posted(note: nil) }
+        return .posted(note: (d?["pageNote"] as? String) ?? ambiguous)
     }
 
     // What a post that did not go says under its bubble, in the board's words (the longer roomUnsureLine goes under the
