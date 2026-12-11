@@ -59,23 +59,17 @@ test('kosmos#10695: the guide says where to look, asks before a picture is sent,
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'imagesguide.js'), 'utf8'), /require\(/);
   const g = guide.guideText();
   const flat = g.replace(/\s+/g, ' ');
-  assert.match(flat, /Ask the person first, unless they already agreed for this picture:\*\* say which company the picture will be sent to/);
-  assert.ok(flat.indexOf('Ask the person first') < flat.indexOf('codex exec'), 'the command comes before the question');
-  // `-i` takes several files, so the `--` ends them. The request comes from a file on stdin: in the command, a shell can
-  // change it, and Codex can wait on an open stdin forever.
-  assert.match(g, /^    codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<picture>" -- - < "<request file>"$/m);
-  assert.match(g, /^    Get-Content -Raw "<request file>" \| codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<picture>" -- -$/m);
-  assert.match(flat, /Make a new, empty folder for <folder>: Codex can change anything in the folder you give it/);
-  assert.match(flat, /ask them first whether they have an image tool/);
-  assert.match(flat, /never sign it in yourself/);
-  assert.match(flat, /If it is smaller, say so\./);
+  assert.match(g, /^    kosmos images make --request-file "<request file>" --picture "<picture>" --to "<new file>\.png"$/m);
+  assert.doesNotMatch(g, /codex exec/, 'a bare codex is on no stock agent\'s PATH and reads ~/.codex: the command finds both');
+  assert.match(flat, /Ask the person before it is sent, unless they already agreed for this picture/);
+  assert.match(flat, /Never add --agreed on your own/);
+  assert.match(flat, /Say so if it came back smaller/);
   assert.match(flat, /Do not install image software/);
-  assert.match(flat, /sips -s format jpeg "photo\.heic" --out "photo\.jpg"/);
   assert.doesNotMatch(g, /\u2014|&mdash;|&#8212;|&#x2014;/i, 'an em dash in the guide');
 });
 
 test('kosmos#10695: every agent\'s instructions say when to read it, and do not carry it', () => {
   const block = require('./connections').blockBody();
   assert.match(block.replace(/\s+/g, ' '), /Asked to make or change a picture\? Run `kosmos images --how` first\./);
-  assert.ok(!block.includes('codex exec'), 'the guide is in the standing instructions');
+  assert.ok(!block.includes('images make'), 'the guide is in the standing instructions');
 });
