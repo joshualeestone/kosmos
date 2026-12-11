@@ -91,8 +91,9 @@ final class RealBoardUITests: XCTestCase {
     /// board here restarts nothing (real-board.js says why), so it answers "saved, but could not start it again", and
     /// /come-back stands in for the restart, from that saved job; the next switch is then offered from the new provider.
     private func switchProvider(_ app: XCUIApplication, _ control: String, to label: String, runs: String, note: String, shots: String) {
-        let picker = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Switch to")).firstMatch
-        for _ in 0..<4 where !(picker.exists && picker.isHittable) { app.swipeUp() }
+        // The button, not the row's own words: those are a label of their own, and a tap on them is refused.
+        let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Switch to")).firstMatch
+        bring(app, picker)
         guard picker.waitForExistence(timeout: 15) else { shot(app, shots + "-no-picker"); return XCTFail("no 'Switch to' on AI Settings (#8626)") }
         picker.tap()
         let choice = app.buttons[label]
@@ -100,7 +101,7 @@ final class RealBoardUITests: XCTestCase {
         shot(app, shots + "-1-menu")
         choice.tap()
         let go = app.buttons["Switch and restart"].firstMatch
-        for _ in 0..<4 where !(go.exists && go.isHittable) { app.swipeUp() }
+        bring(app, go)
         XCTAssertTrue(go.waitForExistence(timeout: 15), "no 'Switch and restart' after picking \(label) (#8626)")
         XCTAssertTrue(shows(app, note), "the screen does not say the conversation stays behind (#8626)")
         shot(app, shots + "-2-picked")
@@ -119,6 +120,19 @@ final class RealBoardUITests: XCTestCase {
         app.swipeDown(); app.swipeDown()
         pull(app)
         shot(app, shots + "-5-runs-on")
+    }
+
+    /// Scrolls, either way, until the element is clear of the top bar and the bottom edge: a row half under the bar
+    /// still counts as hittable, and one above the page is never reached by scrolling down.
+    private func bring(_ app: XCUIApplication, _ e: XCUIElement) {
+        let page = app.frame
+        for i in 0..<10 {
+            // A row far off the page is not in the tree at all: look down the page first, then back up it.
+            guard e.exists else { if i < 4 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }; continue }
+            if e.frame.midY < page.height * 0.2 { app.swipeDown(velocity: .slow) }
+            else if e.frame.midY > page.height * 0.85 { app.swipeUp(velocity: .slow) }
+            else { return }
+        }
     }
 
     /// Scrolls until the words are on the page.
