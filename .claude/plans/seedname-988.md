@@ -80,3 +80,12 @@ were kseed names.
 - NITs left: the unused build argument (the "new build, same name" test arm uses it); a comment about
   explainStranded's rewrite (a sandboxed throwaway board never holds a half identity).
 - Both files: 50 of 50.
+
+## Review round 4 (sonnet): converged
+- WARNING, DEFERRED as already verified: confirm the still-held wording against the real coordinator. Checked:
+  kosmos-relay origin/main coordinator/src/signin.rs:1235 and :3014 both say "is already in use by a computer on this
+  account", and the connector relays it behind crates/tunnel/src/words.rs REFUSED_PREFIX ("Kosmos+ refused this
+  computer: "). A test here cannot pin text that lives in the relay repo.
+- NITs left: an `&&` chain where an `if` reads better; the --seeds-only usage block's place in the header; the two
+  ledger reads; the unused build argument.
+- No new BLOCKER, WARNING or CONVENTION: converged after 4 rounds (opus, sonnet, opus, sonnet).
