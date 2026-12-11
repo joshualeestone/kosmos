@@ -153,15 +153,16 @@ function parseValue(s, i, ctx, depth) {
 }
 
 /* ---------- decoding ---------- */
-function ascii85(b) {
+function ascii85(b, limit = MAX_STREAM) {
   const s = b.toString('latin1').replace(/[\0\t\n\f\r ]/g, '');
   const end = s.indexOf('~>');
   const body = (end >= 0 ? s.slice(0, end) : s).replace(/^<~/, '');
   if (end >= 0 && s.slice(end + 2) !== '') no(WHY.damaged);
   // Output is bounded as it is written (a z is four bytes from one character), never after the whole stream (review 3).
-  const out = Buffer.alloc(Math.min(MAX_STREAM + 4, body.length * 4 + 4));
+  const cap = Math.min(MAX_STREAM, limit);   // the stream limit, or the file's remaining budget (review 5)
+  const out = Buffer.alloc(Math.min(cap + 4, body.length * 4 + 4));
   let o = 0;
-  const put = (x) => { if (o >= MAX_STREAM) no(WHY.tooBig); out[o++] = x; };
+  const put = (x) => { if (o >= cap) no(WHY.tooBig); out[o++] = x; };
   let group = [];
   for (const ch of body) {
     if (ch === 'z' && group.length === 0) { put(0); put(0); put(0); put(0); continue; }
@@ -191,17 +192,23 @@ function asciiHex(b) {
   if ((end >= 0 && s.slice(end + 1) !== '') || !/^[0-9A-Fa-f]*$/.test(hex)) no(WHY.damaged);
   return Buffer.from(hex.length % 2 ? hex + '0' : hex, 'hex');
 }
-function runLength(b) {
-  const out = [];
+/* Output is written into a Buffer and bounded as it grows, by the stream limit or the file's remaining budget, never
+   after the whole stream (review 5, as for ASCII85). */
+function runLength(b, limit = MAX_STREAM) {
+  const cap = Math.min(MAX_STREAM, limit);
+  const out = Buffer.alloc(Math.min(cap + 128, b.length * 128 + 128));
+  let o = 0;
   let i = 0;
   while (i < b.length) {
     const n = b[i];
     if (n === 128) { i++; if (i !== b.length) no(WHY.damaged); break; }
-    if (n < 128) { if (i + 1 + n + 1 > b.length) no(WHY.damaged); for (let k = 0; k <= n; k++) out.push(b[i + 1 + k]); i += n + 2; }
-    else { if (i + 1 >= b.length) no(WHY.damaged); for (let k = 0; k < 257 - n; k++) out.push(b[i + 1]); i += 2; }
-    if (out.length > MAX_STREAM) no(WHY.tooBig);
+    const k = n < 128 ? n + 1 : 257 - n;
+    if (o + k > cap) no(WHY.tooBig);
+    if (n < 128) { if (i + 1 + n + 1 > b.length) no(WHY.damaged); b.copy(out, o, i + 1, i + 2 + n); i += n + 2; }
+    else { if (i + 1 >= b.length) no(WHY.damaged); out.fill(b[i + 1], o, o + k); i += 2; }
+    o += k;
   }
-  return Buffer.from(out);
+  return out.subarray(0, o);
 }
 /* Flate: every byte of the body must be the deflate stream, its checksum, or end-of-line padding; leftovers are
    returned so they are checked too. */
@@ -372,13 +379,15 @@ function scan(buf, binaryClean) {
     return t;
   };
   const ctx = { str: (t) => { const d = decodeString(t); strings.push(t); if (d !== t) strings.push(d); stringBytes += t.length + (d !== t ? d.length : 0); if (stringBytes > MAX_TEXT) no(WHY.tooBig); } };
-  const readText = (raw) => {
+  /* names: the text is PDF syntax (the skeleton, or a decoded stream), where WeasyPrint writes its image names. */
+  const readText = (raw, names = false) => {
     textRead += raw.length;
     if (textRead > MAX_TEXT) no(WHY.tooBig);
     /* Two exact values apps write that read as random runs (measured on 610 real PDFs, kosmos#10780): WeasyPrint's image
-       names (/i + 32 hex + a digit) are blanked; an XMP thumbnail is checked as the JPEG it decodes to, and blanked only
-       when it is one. Anything else is read under every rule. */
-    const t = raw.replace(WEASY_NAME, '/i').replace(XMP_THUMB, (m, open, b64, close) => {
+       names (/i + 32 hex + a digit) are blanked in PDF syntax only, never in strings or page text (review 5); an XMP
+       thumbnail is checked as the JPEG it decodes to, and blanked only when it is one. Anything else is read under every
+       rule. */
+    const t = (names ? raw.replace(WEASY_NAME, '/i') : raw).replace(XMP_THUMB, (m, open, b64, close) => {
       const jpeg = Buffer.from(b64.replace(/&#xA;|\s/g, ''), 'base64');
       if (!(jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg[2] === 0xff)) return m;
       if (!binaryClean(jpeg)) no(WHY.secret);
@@ -391,6 +400,7 @@ function scan(buf, binaryClean) {
   };
   const readTight = (t) => {
     if ((textRead += t.length) > MAX_TEXT) no(WHY.tooBig);
+    if (t.includes('••••')) no(WHY.unchecked);       // as readText: joining runs can make the placeholder (review 5)
     const m = mask(t);
     if (m.text === WITHHELD || m.text === UNCHECKED) no(WHY.unchecked);
     if (m.fired.some((f) => f.kind !== 'long_token') || /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/.test(t)) no(WHY.secret);
@@ -398,7 +408,7 @@ function scan(buf, binaryClean) {
   const readBytes = (b) => {
     if (!b.length) return;
     const t = b.includes(0) ? null : b.toString('utf8');
-    if (t !== null && Buffer.from(t, 'utf8').equals(b)) { readText(t); return; }
+    if (t !== null && Buffer.from(t, 'utf8').equals(b)) { readText(t, true); return; }
     if (!binaryClean(b)) no(WHY.secret);
   };
 
@@ -515,9 +525,9 @@ function scan(buf, binaryClean) {
         const r = flate(b, Math.min(MAX_STREAM, decodedCap - decoded) + 1);
         if (r.rest.length && !/^[\0\t\n\f\r ]*$/.test(r.rest.toString('latin1'))) readBytes(r.rest);
         b = unpredict(r.out, p);
-      } else if (name === 'ASCII85Decode' || name === 'A85') b = ascii85(b);
+      } else if (name === 'ASCII85Decode' || name === 'A85') b = ascii85(b, decodedCap - decoded);
       else if (name === 'ASCIIHexDecode' || name === 'AHx') b = asciiHex(b);
-      else if (name === 'RunLengthDecode' || name === 'RL') b = runLength(b);
+      else if (name === 'RunLengthDecode' || name === 'RL') b = runLength(b, decodedCap - decoded);
       else if ((name === 'DCTDecode' || name === 'DCT' || name === 'JPXDecode') && k === filters.length - 1) return { image: b };
       else return no(WHY.damaged);
       if (b.length > MAX_STREAM) no(WHY.tooBig);
@@ -753,6 +763,25 @@ function scan(buf, binaryClean) {
     else if (v.dict) for (const x of Object.values(v.dict)) markIccRefs(x, depth + 1);
   };
   for (const [, o] of objects) markIccRefs(o.v, 0);
+  /* The document's font maps, each distinct one once (pages often repeat one map in their own Resources), indexed by
+     font name. Content no page draws is read through the maps that name every font it uses, found from its rarest name,
+     and the work of finding them is bounded across the file (review 5: comparing every stream with every page's map
+     was quadratic). */
+  const fontMaps = [];
+  const byName = new Map();
+  { const seen = new Set();
+    for (const r of resSets) {
+      const f = resolve(r.dict.Font);
+      if (!f || !f.dict) continue;
+      const key = JSON.stringify(Object.keys(f.dict).sort().map((n) => [n, f.dict[n]]));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const at = fontMaps.push(f.dict) - 1;
+      for (const n of Object.keys(f.dict)) { if (!byName.has(n)) byName.set(n, []); byName.get(n).push(at); }
+    } }
+  const mapsFor = new Map();
+  let lookups = 0;
+  const MAX_FONT_LOOKUPS = 200000;
   for (const st of streamsInOrder) {
     if (ran.has(st) || fontFiles.has(st)) continue;
     const d = decodedSt.get(st);
@@ -762,14 +791,21 @@ function scan(buf, binaryClean) {
     if (sub === 'Form' || resolve(st.dict.PatternType) === 1) { ran.add(st); runContent(d.bytes, st.dict.Resources, 1); continue; }
     const cs = d.bytes.toString('latin1');
     if (!showsText(cs)) continue;
-    const used = [...new Set([...cs.matchAll(TF_NAME)].map((m) => m[1]))];
-    const maps = new Map();
-    for (const r of resSets) {
-      const f = resolve(r.dict.Font);
-      if (!f || !f.dict) continue;
-      const mp = Object.create(null);
-      if (!used.every((n) => f.dict[n] !== undefined && (mp[n] = f.dict[n]))) continue;
-      maps.set(JSON.stringify(used.map((n) => [n, mp[n]])), mp);
+    const used = [...new Set([...cs.matchAll(TF_NAME)].map((m) => m[1]))].sort();
+    const usedKey = JSON.stringify(used);
+    let maps = mapsFor.get(usedKey);
+    if (!maps) {
+      maps = new Map();
+      const lists = used.map((n) => byName.get(n) || []);
+      const rarest = lists.reduce((a, b) => (b.length < a.length ? b : a), lists[0] || []);
+      if ((lookups += rarest.length * Math.max(1, used.length)) > MAX_FONT_LOOKUPS) no(WHY.tooBig);
+      for (const at of rarest) {
+        const fd = fontMaps[at];
+        const mp = Object.create(null);
+        if (!used.every((n) => fd[n] !== undefined && (mp[n] = fd[n]))) continue;
+        maps.set(JSON.stringify(used.map((n) => [n, mp[n]])), mp);
+      }
+      mapsFor.set(usedKey, maps);
     }
     if (!maps.size) no(WHY.fontText);
     if (maps.size > 16) no(WHY.tooBig);
@@ -778,7 +814,7 @@ function scan(buf, binaryClean) {
 
   /* 5. Read it all: the skeleton (everything outside stream bodies), every decoded string, the page text, and every
         decoded stream (text by its bytes, else the binary check; images get the binary check as stored). */
-  readText(skeleton.join(''));
+  readText(skeleton.join(''), true);
   readText(strings.join('\n'));
   readText(pageText.join('\n'));
   readTight(pageTight.join('\n'));
@@ -807,4 +843,4 @@ function scan(buf, binaryClean) {
   return { action: 'store', data: buf, redacted: [] };
 }
 
-module.exports = { pdfScan, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85 };   // ascii85 for its own bound's test
+module.exports = { pdfScan, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85, runLength };   // the two decoders for their bounds' tests

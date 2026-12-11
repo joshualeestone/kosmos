@@ -422,6 +422,8 @@ test('#10780 review 3: ASCII85 stops at the stream limit while it decodes, not a
   const zs = (n) => Buffer.from('z'.repeat(n) + '~>', 'latin1');
   assert.throws(() => bp.ascii85(zs(bp.MAX_STREAM / 4 + 1)), (e) => e.why === bp.WHY.tooBig);
   assert.equal(bp.ascii85(zs(bp.MAX_STREAM / 4)).length, bp.MAX_STREAM, 'CONTROL: exactly the limit');
+  assert.throws(() => bp.ascii85(zs(10), 39), (e) => e.why === bp.WHY.tooBig, 'the remaining budget of the file bounds it too (review 5)');
+  assert.equal(bp.ascii85(zs(10), 40).length, 40);
   const chain = (n) => page(words('cover'), { more: [PAD200K, { dict: '/Type /XObject /Subtype /Form /BBox [0 0 1 1]', data: zlib.deflateSync(zs(n)), filter: '/Filter [/FlateDecode /ASCII85Decode]' }] });
   refused(scan(chain(17 * 1024 * 1024)), bp.WHY.tooBig);
   const ok = chain(64);
@@ -433,4 +435,78 @@ test('#10780 review 3: an inline image is image data, not text: ASCII85 noise is
   const ok = page(`q BI /W 20 /H 20 /CS /G /BPC 8 /F /A85 ID ${noise}~> EI Q ` + words('cover'));
   taken(scan(ok), ok);
   refused(scan(page(`q BI /W 20 /H 20 /CS /G /BPC 8 /F /A85 ID ${noise}${GH}~> EI Q ` + words('cover'))), bp.WHY.secret);
+});
+
+test('#10780 review 5: content no page draws is matched to the fonts in linear time when many pages repeat one font map (CONTROL: taken)', () => {
+  const N = 6000;
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${Array.from({ length: N }, (_, k) => `${4 + k} 0 R`).join(' ')}] /Count ${N} >>`, HELV];
+  for (let k = 0; k < N; k++) objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> >>');
+  for (let k = 0; k < N; k++) objs.push({ data: 'BT /F1 1 Tf (a) Tj ET' });
+  const f = pdf(objs);
+  const t0 = Date.now();
+  taken(scan(f), f);
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms (quadratic took about 8 s)');
+});
+
+test('#10780 review 5: RunLength content is read (CONTROL: clean is taken), and its output is bounded while it decodes', () => {
+  const rle = (t) => Buffer.concat([Buffer.from([t.length - 1]), Buffer.from(t, 'latin1'), Buffer.from([128])]);
+  const withRle = (t) => page(words('cover'), { more: [{ dict: '/Type /XObject /Subtype /Form /BBox [0 0 1 1]', data: rle(t), filter: '/Filter /RunLengthDecode' }] });
+  refused(scan(withRle('token ' + GH)), bp.WHY.secret);
+  const ok = withRle('A plain note');
+  taken(scan(ok), ok);
+  const run = Buffer.from([0x81, 0x41, 128]);   // one byte repeated 128 times
+  assert.throws(() => bp.runLength(run, 127), (e) => e.why === bp.WHY.tooBig);
+  assert.equal(bp.runLength(run, 128).length, 128, 'CONTROL: exactly the limit');
+  assert.deepEqual(bp.runLength(Buffer.from([2, 65, 66, 67, 0x81, 68, 128])), Buffer.from('ABC' + 'D'.repeat(128)), 'literal and repeated runs, byte for byte');
+  // under deflate: 80 MB from a small file is refused as too big, quickly
+  const bomb = Buffer.alloc(2 * 640000, 0x81); for (let i = 1; i < bomb.length; i += 2) bomb[i] = 0x41;
+  const t0 = Date.now();
+  refused(scan(page(words('cover'), { more: [PAD200K, { dict: '/Type /XObject /Subtype /Form /BBox [0 0 1 1]', data: zlib.deflateSync(Buffer.concat([bomb, Buffer.from([128])])), filter: '/Filter [/FlateDecode /RunLengthDecode]' }] })), bp.WHY.tooBig);
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+});
+
+test('#10780 review 5: runs on one baseline that join into the masking placeholder are refused (CONTROL: on two lines, taken)', () => {
+  refused(scan(page('BT /F1 12 Tf 72 720 Td (\x95\x95) Tj 30 0 Td (\x95\x95 note) Tj ET')), bp.WHY.unchecked);
+  const ok = page('BT /F1 12 Tf 72 720 Td (\x95\x95) Tj 0 -20 Td (\x95\x95 note) Tj ET');
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 5: matching unreached content to fonts has a work budget across the file (CONTROL: fewer streams are taken)', () => {
+  // 2000 pages, each map naming the same 20 fonts plus one of its own (so no two are equal), and streams no page draws
+  // each using a different pair of the 20: every pair has 2000 maps to look through.
+  const N = 2000;
+  const common = Array.from({ length: 20 }, (_, i) => `/A${i} 3 0 R`).join(' ');
+  const build = (pairs) => {
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${Array.from({ length: N }, (_, k) => `${4 + k} 0 R`).join(' ')}] /Count ${N} >>`, HELV];
+    for (let k = 0; k < N; k++) objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << ${common} /U${k} 3 0 R >> >> >>`);
+    let n = 0;
+    for (let i = 0; i < 20 && n < pairs; i++) for (let j = i + 1; j < 20 && n < pairs; j++, n++) objs.push({ data: `BT /A${i} 1 Tf (a) Tj /A${j} 1 Tf (b) Tj ET` });
+    return pdf(objs);
+  };
+  const t0 = Date.now();
+  refused(scan(build(190)), bp.WHY.tooBig);
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+  const ok = build(20);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 5: the budget is charged per distinct font map and from the rarest name (CONTROL: such files are taken, quickly)', () => {
+  const N = 3000;
+  const head = () => ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${Array.from({ length: N }, (_, k) => `${4 + k} 0 R`).join(' ')}] /Count ${N} >>`, HELV];
+  const pg = (fonts) => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << ${fonts} >> >> >>`;
+  // every page repeats one map of ten fonts; 45 streams use different pairs of them (one map, not 3000, to look through)
+  const same = head();
+  const ten = Array.from({ length: 10 }, (_, i) => `/A${i} 3 0 R`).join(' ');
+  for (let k = 0; k < N; k++) same.push(pg(ten));
+  for (let i = 0; i < 10; i++) for (let j = i + 1; j < 10; j++) same.push({ data: `BT /A${i} 1 Tf (a) Tj /A${j} 1 Tf (b) Tj ET` });
+  // every page has a common font and one of its own; each stream uses the common one and one page's own
+  const rare = head();
+  for (let k = 0; k < N; k++) rare.push(pg(`/A 3 0 R /U${k} 3 0 R`));
+  for (let k = 0; k < N; k++) rare.push({ data: `BT /A 1 Tf (a) Tj /U${k} 1 Tf (b) Tj ET` });
+  for (const objs of [same, rare]) {
+    const f = pdf(objs);
+    const t0 = Date.now();
+    taken(scan(f), f);
+    assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+  }
 });
