@@ -35,7 +35,12 @@ change does not try; a `disable` would only swap one record for another.
 
 The "job file gone" rule reaches only a job whose folder was a mktemp-shaped run folder directly in this TMPDIR,
 where this lib makes them. A `+launch-<hash>` job from another harness's removed folder elsewhere is named and
-left (it restarts into nothing, but it is not this lib's to remove).
+left (it restarts into nothing, but it is not this lib's to remove). The one exception to "a folder with no owner
+record is left": a TMPDIR run folder that still exists, has no `tb.owner`, and whose job file is gone. That job
+can only restart into nothing, so it is unloaded.
+
+A folder marked `tb.swept` (tb_stop finished, or a kept folder) is never stopped by a sweep, even with a dead
+owner and a loaded job: an operator may have started its board again by hand. Its job is named and left.
 
 ## Tests
 

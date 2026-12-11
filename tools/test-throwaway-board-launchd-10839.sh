@@ -128,6 +128,8 @@ mkdir -p "$SANDBOX/tmp/tblive.Ab12Ce/launch"; owner tmp/tblive.Ab12Ce $$ "$MYSTA
 mkdir -p "$SANDBOX/tmp/tbkept.Ab12Ch/bin"; owner tmp/tbkept.Ab12Ch "$DEADPID" "$MYSTART"; : > "$SANDBOX/tmp/tbkept.Ab12Ch/tb.swept"
 sup "$SANDBOX/tmp/tbkept.Ab12Ch/bin/loop.sh" kept; sh "$SANDBOX/tmp/tbkept.Ab12Ch/bin/loop.sh" & SUP5=$!; BG="$BG $SUP5"
 mk_w tmp/tbnostart.Ab12Ci com.kosmos.agent.nostart+launch-afafafaf; owner tmp/tbnostart.Ab12Ci $$ ""
+mk_w tmp/tbkeptjob.Ab12Cj com.kosmos.agent.keptjob+launch-a0a0a0a0; owner tmp/tbkeptjob.Ab12Cj "$DEADPID" "$MYSTART"; : > "$SANDBOX/tmp/tbkeptjob.Ab12Cj/tb.swept"
+mkdir -p "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin"; sup "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" keptjob; sh "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" & SUP6=$!; BG="$BG $SUP6"
 mkdir -p "$SANDBOX/tmp/tbnojob.Ab12Cg/bin"; owner tmp/tbnojob.Ab12Cg "$DEADPID" "$MYSTART"
 sup "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" nojob; sh "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" & SUP4=$!; BG="$BG $SUP4"
 mkdir -p "$SANDBOX/tmp/tbdead.Ab12Cf/launch" "$SANDBOX/tmp/tbdead.Ab12Cf/bin"; owner tmp/tbdead.Ab12Cf "$DEADPID" "$MYSTART"
@@ -154,6 +156,7 @@ check "a job file gone from a LIVE run's folder: the job stays (it is that run's
 check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$$ kill-server" "$FAKE/calls"'
 check "a killed run with no job loaded still has its processes stopped and is marked swept" 'for _ in 1 2 3 4 5; do kill -0 $SUP4 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP4 2>/dev/null && [ -e "$SANDBOX/tmp/tbnojob.Ab12Cg/tb.swept" ]'
 check "a run stopped cleanly and kept (tb.swept) is not taken for a killed one: what runs on its folder stays" 'kill -0 $SUP5 2>/dev/null && ! grep -q "tbkept.Ab12Ch" "$SANDBOX/a3.log"'
+check "a kept (swept) folder with a loaded job, owner dead: job and processes are left, and it is named" 'loaded com.kosmos.agent.keptjob+launch-a0a0a0a0 && kill -0 $SUP6 2>/dev/null && grep -q "left launchd job com.kosmos.agent.keptjob+launch-a0a0a0a0: .* was stopped cleanly" "$SANDBOX/a3.log"'
 check "an owner record with no start time and a live pid reads as alive: its job stays" 'loaded com.kosmos.agent.nostart+launch-afafafaf'
 check "a gone job file not directly in a TMPDIR run folder is left" 'loaded com.kosmos.agent.deep+launch-acacacac'
 check "the decoy in the domain's endpoints block is never read as a job" '! booted com.kosmos.agent.decoy+launch-99999999'
@@ -209,6 +212,7 @@ check "only com.kosmos.agent.<name>+launch-<8 lower hex> is a throwaway label" '
 
 # --- 8. the header no longer promises the board cannot arm launchd ------------------------------------------------
 # Every file under tools/ (this test excluded, since it names the phrase), not a list, so a copy elsewhere is caught.
+check "control: the same search finds a phrase known to be under tools/ (so the absence below is a real search)" '[ -n "$(grep -rl --include=*.sh --include=*.js "launch-<8 hex>" "$ROOT/tools" | grep -v "test-throwaway-board-launchd-10839.sh")" ]'
 check "nothing under tools/ still says the board cannot arm launchd" '[ -z "$(grep -rl --include=*.sh --include=*.js "arm launchd" "$ROOT/tools" | grep -v "test-throwaway-board-launchd-10839.sh")" ]'
 
 # --- 9. opt-in: the real launchd, one exact test label, owner killed -----------------------------------------------
@@ -237,6 +241,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=43; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=46
+EXPECTED=45; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=48
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
