@@ -96,7 +96,8 @@ improvement it gained would have died with the session that wrote it.
    it the cut stops before it starts. The LAST line of a finished cut (and of a step 8 rerun) then reads `THIS RELEASE SHIPS WITH NO
    WHAT'S NEW WINDOW`, with the reason; a cut that shows the window ends `What's New: X.Y.Z
    shows ...`, and a cut whose check could not run ends `WHETHER THIS RELEASE SHOWS A WHAT'S NEW
-   WINDOW IS NOT KNOWN`: read the list at the cut's commit before any promote. Whoever gives a promote its go reads that last line first. The check runs again on the frozen tree (`2b-ii`), since the
+   WINDOW IS NOT KNOWN`: read the list at the cut's commit before any promote. Whoever gives a promote its go reads that last line first. On one computer the window opens at most once a week
+   (kosmos#10848): a version in between keeps its list for the next window, which holds five items of all of them, each version's first item first. The check runs again on the frozen tree (`2b-ii`), since the
    shared checkout can move during a cut. **A Windows build checks the same file for its own
    version (#4928)**, so when Windows is cut on another number for the same release, add that
    number to the file's `"also"` list (`{"version":"0.7.16","also":["0.7.13"],...}`) and both

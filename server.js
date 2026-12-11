@@ -26249,22 +26249,22 @@ const server = http.createServer(async (req, res) => {
     // env var unset (every real install), it is exactly the condition a
     // sandboxed install gate sets -- and exactly why that gate caught this
     // file surviving an uninstall that swept the correct directory.
-    let seenFor = null;   // #4928: the highlights last dismissed, by the file's main version
+    let rec = null;
     try {
-      const rec = JSON.parse(fs.readFileSync(path.join(store.ROOT, 'seen-version.json'), 'utf8'));
+      rec = JSON.parse(fs.readFileSync(path.join(store.ROOT, 'seen-version.json'), 'utf8'));
       seen = rec.version || null;
-      seenFor = typeof rec.highlightsFor === 'string' ? rec.highlightsFor : null;
-    } catch { seen = null; }
+    } catch { rec = null; seen = null; }
     /* #3955: the release's highlights for the "Kosmos has been updated" window, from web/whats-new.json,
        ONLY when that file is for the version running now (engine/whatsnew.read): last release's text
        can never appear, and a file the window could not draw is served as none (then no window opens).
        #5224: only the highlights for this platform; none left is served as none too. */
     let highlights = null;
     /* #4928: and for a number in its "also" list; the same words under another number (Windows on 0.7.13, then
-       0.7.16) are not opened twice: dismissing records which words (highlightsFor, the file's main version). */
+       0.7.16) are not opened twice: dismissing records which words (highlightsFor, the file's main version).
+       kosmos#10848: at most one window a week, with what the versions in between had (engine/whatsnew.offer). */
     try {
-      const got = require('./engine/whatsnew').readFull(version);
-      highlights = got && !(seenFor && got.key === seenFor) ? got.highlights : null;
+      const whatsnew = require('./engine/whatsnew');
+      highlights = whatsnew.offer({ rec, got: whatsnew.readFull(version), version, now: Date.now(), newer: updates.newer });
     } catch { highlights = null; }
     /* kosmos#9980: the running version is where a rollback landed (Windows, update-status.json): the page records it
        quietly instead of announcing "Kosmos has been updated to" the version the person chose to go back to. */
@@ -26297,13 +26297,16 @@ const server = http.createServer(async (req, res) => {
           /* #4928: also which highlights this dismissed (the file's main version), kept from before when
              this version has none (#5224: or none for this platform), so the same words are not opened again under
              another number. */
-          let highlightsFor = null;
-          try { highlightsFor = require('./engine/whatsnew').key(v); } catch { highlightsFor = null; }
-          if (!highlightsFor) {
-            try { highlightsFor = JSON.parse(fs.readFileSync(path.join(store.ROOT, 'seen-version.json'), 'utf8')).highlightsFor || null; } catch { highlightsFor = null; }
-          }
+          const whatsnew = require('./engine/whatsnew');
+          const quiet = (read) => { try { return read(); } catch { return null; } };
+          // kosmos#10848: `shown` when the window opened; else its highlights are kept for the next one.
+          const next = whatsnew.seenNext({
+            rec: quiet(() => JSON.parse(fs.readFileSync(path.join(store.ROOT, 'seen-version.json'), 'utf8'))),
+            got: quiet(() => whatsnew.readFull(v)), version: v, shown: body.shown === true,
+            rolledBack: quiet(() => require('./engine/update').rolledBackTo(v)) === true, now: Date.now(), newer: updates.newer,
+          });
           // #5434 slice 23: flushed before the rename
-          store.saveFlushed(path.join(store.ROOT, 'seen-version.json'), JSON.stringify(highlightsFor ? { version: v, highlightsFor } : { version: v }) + '\n');
+          store.saveFlushed(path.join(store.ROOT, 'seen-version.json'), JSON.stringify(next) + '\n');
           // kosmos#9901: which kind of window recorded it, in fixed words (no address, no user agent text).
           try { process.stderr.write('whats-new: ' + v + ' recorded as seen by ' + require('./engine/whatsnew').seenBy(isLoopbackPeer(req) && !isRemoteRequest(req), req.headers['user-agent']) + '\n'); } catch { /* the record stands */ }
           sendJson(res, 200, { seen: v });

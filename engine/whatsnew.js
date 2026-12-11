@@ -209,8 +209,62 @@ function seenAfterRollback(rec, to, newer) {
   /* Review 3: no record at all is left alone. A page with none records its version quietly as a fresh install, and a
      record written here for a rollback that then did not start would turn that into "updated to" the newer version. */
   if (!seen || !newer(to, seen)) return null;
-  const highlightsFor = (rec && typeof rec.highlightsFor === 'string') ? rec.highlightsFor : null;
-  return highlightsFor ? { version: to, highlightsFor } : { version: to };
+  return recordOf(to, rec.highlightsFor, rec.shownAt, keptOf(rec, to, newer));
 }
 
-module.exports = { seenAfterRollback, FILE, ICONS, BADGES, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };
+/* kosmos#10848: the window opens at most once a week. Kosmos can update every day, and a window every day is one people
+   close unread. A version that arrives within the week opens nothing: its highlights are kept in seen-version.json, and
+   the next window shows them together with its own. Versions no page was opened on are not in it, as before. */
+const WINDOW_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+const KEPT_MAX = 14;
+const str = (v) => (typeof v === 'string' ? v : '');
+/* The kept entries of a record, oldest first, each { version, key, highlights }. Read from a file on disk, so anything the
+   window cannot draw is left out; and nothing from a version newer than `version` (Kosmos was rolled back since). */
+function keptOf(rec, version, newer) {
+  const list = rec && Array.isArray(rec.kept) ? rec.kept : [];
+  return list.filter((e) => e && VERSION_RE.test(str(e.version)) && VERSION_RE.test(str(e.key)) && newer(e.version, version) !== true && Array.isArray(e.highlights))
+    .map((e) => ({ version: e.version, key: e.key, highlights: e.highlights.filter((h) => h && ICONS.includes(h.icon)
+      && str(h.title).trim() && h.title.length <= MAX_TITLE && str(h.line).trim() && h.line.length <= MAX_LINE && (h.badge === undefined || BADGES.includes(h.badge))) }))
+    .filter((e) => e.highlights.length).slice(-KEPT_MAX);
+}
+function recordOf(version, highlightsFor, shownAt, kept) {
+  return { version, ...(str(highlightsFor) ? { highlightsFor } : {}), ...(str(shownAt) ? { shownAt } : {}), ...(kept && kept.length ? { kept } : {}) };
+}
+/* Every version's first highlight, newest version first, then every second one, and so on, up to what the window holds. A
+   title once; one badge, the newest (the page draws it across both columns). */
+function together(lists) {
+  const out = [];
+  for (let i = 0; i < MAX_HIGHLIGHTS; i += 1) {
+    for (const l of lists) {
+      const h = l[i];
+      if (h && out.length < MAX_HIGHLIGHTS && !out.some((x) => x.title === h.title || (x.badge && h.badge))) out.push(h);
+    }
+  }
+  return out;
+}
+/**
+ * kosmos#10848: what the window shows now, or null for no window. `rec`: the parsed seen-version.json (or null); `got`:
+ * readFull(version); `newer(a, b)`: update.js's compare. A version with no highlights opens nothing, whatever is kept.
+ */
+function offer({ rec, got, version, now, newer }) {
+  if (!got) return null;
+  const last = Date.parse(str(rec && rec.shownAt));
+  if (last <= now && now - last < WINDOW_EVERY_MS) return null;   // no date, or one in the future, holds nothing back
+  const kept = keptOf(rec, version, newer);
+  const own = got.key === (rec && rec.highlightsFor) || kept.some((e) => e.key === got.key) ? [] : [got.highlights];
+  const all = together([...own, ...kept.map((e) => e.highlights).reverse()]);
+  return all.length ? all : null;
+}
+/** The record after a page has seen `version`: `shown` when its window opened. Else an update's highlights are kept for the next one. */
+function seenNext({ rec, got, version, shown, rolledBack, now, newer }) {
+  const before = rec && str(rec.version) ? rec : null;
+  const key = got ? got.key : before && before.highlightsFor;
+  if (shown) return recordOf(version, key, new Date(now).toISOString());
+  if (!before) return recordOf(version, key);   // a fresh install: installed, not updated
+  const kept = keptOf(before, version, newer);
+  const update = !rolledBack && newer(version, before.version) === true;
+  if (update && got && got.key !== before.highlightsFor) kept.push({ version, key: got.key, highlights: got.highlights });
+  return recordOf(version, key, before.shownAt, kept.slice(-KEPT_MAX));
+}
+
+module.exports = { seenAfterRollback, offer, seenNext, WINDOW_EVERY_MS, FILE, ICONS, BADGES, MAX_HIGHLIGHTS, MAX_TITLE, MAX_LINE, VERSION_RE, PLATFORMS, PLATFORM_WORDS, platformsNamed, platformOf, countsByPlatform, problems, read, readFull, key, seenBy, setFileForTests };

@@ -33,8 +33,9 @@ test('#3955: a new version on a fresh page opens the window, with the board\'s h
   const h = [{ icon: 'swarm', title: 'Swarms', line: 'Helpers.' }];
   const r = await check({ highlights: h });
   assert.deepEqual(r.opened, [['0.6.98', h]]);
-  // Recorded when it opens (round 6), so a second tab reloaded by the same update does not show it again.
-  assert.deepEqual(r.posts, [['/api/whats-new/seen', JSON.stringify({ version: '0.6.98' })]]);
+  // Recorded when it opens (round 6), so a second tab reloaded by the same update does not show it again; and as shown
+  // (kosmos#10848), which is what holds the next one back for a week.
+  assert.deepEqual(r.posts, [['/api/whats-new/seen', JSON.stringify({ version: '0.6.98', shown: true })]]);
 });
 
 test('#3955: a fresh install records its version silently (installed, not updated)', async () => {
@@ -58,7 +59,7 @@ test('#3955: the lingering "Kosmos updated to X" line and the "Updated." note ar
 
 test('#3955: the window records the version as seen when it opens (not on close), and is the pack\'s dialog shape', () => {
   const check = page.liftAll(SCRIPT, ['whatsNewCheck']);
-  assert.ok(check.indexOf('record();\n    wnOpen(') !== -1, 'seen is not recorded as the window opens');
+  assert.ok(check.indexOf('record(true);\n    wnOpen(') !== -1, 'seen is not recorded as the window opens');
   assert.doesNotMatch(page.liftAll(SCRIPT, ['wnClose']), /whats-new\/seen/, 'closing records seen a second time');
   assert.match(PAGE, /role="dialog" aria-modal="true" aria-labelledby="wn-title"/);
   assert.match(PAGE, /target="_blank" rel="noreferrer noopener">See everything that changed/);

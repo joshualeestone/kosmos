@@ -54312,9 +54312,10 @@ async function whatsNewCheck() {
     /* ⚠️ THE RESPONSE IS READ, AND NOT AS TIDINESS (#39, measured): a fetch whose body nobody
        consumes leaves the connection counted as in-flight, and the browser checks' networkidle
        waited on it (the seen POST below reads its body for the same reason). */
-    const record = () => fetch('/api/whats-new/seen', {
+    // kosmos#10848: `shown` only when the window opens; else the board keeps the highlights for the next one (at most one a week).
+    const record = (shown) => fetch('/api/whats-new/seen', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ version: got.current }),
+      body: JSON.stringify(shown === true ? { version: got.current, shown: true } : { version: got.current }),
     }).then((r) => r.text()).catch(() => { /* tried again next load */ });
     if (!carried && !got.seen) { record(); return; }          // a fresh install: installed, not updated
     if (!carried && got.seen === got.current) return;
@@ -54349,7 +54350,7 @@ async function whatsNewCheck() {
        nothing opens and nothing is recorded; the new page announces the new version. */
     if (typeof SERVED_VERSION !== 'undefined' && SERVED_VERSION && SERVED_VERSION !== got.current) return;
     if (carried && typeof wnCarriedShown === 'function') wnCarriedShown();
-    record();
+    record(true);
     wnOpen(got.current, got.highlights);
   } catch { /* news can wait */ } finally {
     if (typeof window !== 'undefined') window.kosmosWhatsNewPending = false;

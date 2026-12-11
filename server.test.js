@@ -15455,7 +15455,7 @@ test('#4928: a platform number in "also" shows the highlights once; the same wor
   const h = [{ icon: 'spark', title: 'A thing', line: 'It does a thing.' }];
   fs2.writeFileSync(file, JSON.stringify({ version: '0.0.9', also: [current], highlights: h }));
   assert.deepEqual(JSON.parse((await req('/api/whats-new')).body).highlights, h, 'a version in "also" was shown nothing');
-  const r = await req('/api/whats-new/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version: current }) });
+  const r = await req('/api/whats-new/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version: current, shown: true }) });
   assert.equal(r.status, 200);
   assert.equal(JSON.parse(fs2.readFileSync(seenFile, 'utf8')).highlightsFor, '0.0.9', 'which highlights were dismissed was not recorded');
   assert.equal(JSON.parse((await req('/api/whats-new')).body).highlights, null, 'the same words were offered again after they were dismissed');
@@ -15463,8 +15463,11 @@ test('#4928: a platform number in "also" shows the highlights once; the same wor
   fs2.writeFileSync(file, JSON.stringify({ version: '0.0.7', highlights: h }));
   await req('/api/whats-new/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version: current }) });
   assert.equal(JSON.parse(fs2.readFileSync(seenFile, 'utf8')).highlightsFor, '0.0.9', 'a version with no highlights erased the record');
-  // CONTROL: new words (another main version) are offered.
+  // CONTROL: new words (another main version) are offered, once a week has gone by since the window (kosmos#10848).
   fs2.writeFileSync(file, JSON.stringify({ version: '0.0.8', also: [current], highlights: h }));
+  assert.equal(JSON.parse((await req('/api/whats-new')).body).highlights, null, 'a second window within the week');
+  const rec = JSON.parse(fs2.readFileSync(seenFile, 'utf8'));
+  fs2.writeFileSync(seenFile, JSON.stringify({ ...rec, shownAt: new Date(Date.parse(rec.shownAt) - whatsnew.WINDOW_EVERY_MS).toISOString() }));
   assert.deepEqual(JSON.parse((await req('/api/whats-new')).body).highlights, h, 'new highlights were held back');
 });
 
