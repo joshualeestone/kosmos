@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # linux-check-runs.sh - kosmos#7942: did BOTH Linux check workflows pass for this exact Linux build?
 #
-#   bash tools/linux-check-runs.sh <version> <linux sha256>
+#   bash tools/linux-check-runs.sh <version> <linux sha256> [<the commit the build's signed manifest names>]
 #
 # tools/promote-channel.sh runs this before a promote moves latest-linux.json. A Mac board cannot boot the Linux build,
 # so the Linux legs run on GitHub's stock ubuntu-24.04 runners:
@@ -24,9 +24,13 @@
 # version commit of this version on a main commit: one parent, the parent on main, and the whole change against it
 # one line of package.json setting "version" to this version (GitHub's commit record). So the code the run used is
 # a main commit's (that parent, perhaps behind main's tip, as on the main arm) plus the version line: the same trust
-# as the main arm. It does NOT prove the parent is the pin the served build was cut from (after a re-cut of one
-# version, the bare tag name can still name the earlier cut's commit), only that no code outside main ran. A pin cut
-# before #10232 has the old workflows, whose record needs refs/heads/main: such a run goes green and records
+# as the main arm.
+# kosmos#10371: and the commit it ran must be the very commit this build was cut from, which the build's signed
+# manifest names (app.commit: the version commit, the one the archive tag keeps). promote-channel.sh reads it from the
+# manifest it has just verified and gives it as the third argument. Without that, any older main commit plus a version
+# line, tagged and dispatched, would vouch for this version, as would the earlier cut's tag after a re-cut of one
+# version. Called without the commit, no tag run counts; a run on main counts as before.
+# A pin cut before #10232 has the old workflows, whose record needs refs/heads/main: such a run goes green and records
 # nothing, so that release still needs --skip-linux-check.
 # A BRANCH named archive/<version>-app-commit reaches the tag arm too (head_branch is the bare name for both); it
 # cannot count, since main's workflows record only at refs/tags/archive/ and the commit check is the same.
@@ -37,10 +41,11 @@
 #       2 cannot tell (no gh, not signed in, or GitHub did not answer): the promote HOLDS, as for a gate's cannot-tell.
 # Overrides (for the test): KOSMOS_GH (the gh command, default gh), KOSMOS_GH_REPO (default joshualeestone/kosmos).
 set -uo pipefail
-V="${1:-}"; SHA="${2:-}"
-case "$V" in ''|*[!0-9.]*) echo "linux-check-runs: usage: $0 <version> <linux sha256>" >&2; exit 2 ;; esac
+V="${1:-}"; SHA="${2:-}"; CUT="${3:-}"
+case "$V" in ''|*[!0-9.]*) echo "linux-check-runs: usage: $0 <version> <linux sha256> [<commit>]" >&2; exit 2 ;; esac
 case "$SHA" in *[!0-9a-f]*|'') echo "linux-check-runs: the sha256 must be 64 lowercase hex characters" >&2; exit 2 ;; esac
 [ "${#SHA}" = 64 ] || { echo "linux-check-runs: the sha256 must be 64 lowercase hex characters" >&2; exit 2; }
+[ -z "$CUT" ] || [[ "$CUT" =~ ^[0-9a-f]{40}$ ]] || { echo "linux-check-runs: the commit must be 40 lowercase hex characters" >&2; exit 2; }
 GH="${KOSMOS_GH:-gh}"; REPO="${KOSMOS_GH_REPO:-joshualeestone/kosmos}"
 command -v "$GH" >/dev/null 2>&1 || { echo "linux-check-runs: $GH is not installed, so the Linux check runs cannot be read" >&2; exit 2; }
 
@@ -75,6 +80,9 @@ one() {
         # The -<12 hex> name is the cut's own (tools/release.sh: ${_BUMP_SHA:0:12}): it must name this commit.
         case "$branch" in "archive/$V-app-commit-"*) [ "${branch##*-}" = "${hsha:0:12}" ] \
           || { why="$why (run $id, at $branch: the tag's 12 hex are not the start of its commit $hsha)"; continue; } ;; esac
+        # kosmos#10371: the run must have run the commit this build was cut from.
+        [ -n "$CUT" ] || { why="$why (run $id, at $branch: the build's signed manifest gave no commit to compare it with)"; continue; }
+        [ "$hsha" = "$CUT" ] || { why="$why (run $id, at $branch: it ran $hsha, but this build was cut from $CUT)"; continue; }
         # The tag's commit (tools/release.sh pushes an archive tag only with a version commit): one parent on main, and
         # one package.json line that sets "version" to this version.
         # The record lists each changed file with its patch; jq prints: parents, files, then for the one file its
@@ -97,7 +105,7 @@ one() {
         || { echo "linux-check-runs: GitHub did not answer whether $hsha is on main" >&2; unknown=1; continue; }
       case "$cmp" in
         identical|ahead)
-          if [ "$arm" = tag ]; then echo "ok $file run $id (pinned cut: dispatched at $branch, a version commit on main's $hsha)"
+          if [ "$arm" = tag ]; then echo "ok $file run $id (pinned cut: dispatched at $branch, the commit this build was cut from, a version commit on main's $hsha)"
           else echo "ok $file run $id"; fi
           return 0 ;;
         *) [ "$arm" = main ] || why="$why (run $id, at $branch: its parent $hsha is not on main: $cmp)" ;;

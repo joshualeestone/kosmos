@@ -390,7 +390,11 @@ if [ "$FAMILY" = mac ] && [ "$PROMOTE_LINUX" = yes ]; then
     # The override exists for the tests; anywhere else it replaces the lookup, so it is said as loudly as a skip.
     [ -z "${KOSMOS_PROMOTE_LINUX_CHECK_CMD:-}" ] || echo "promote-channel: !!! KOSMOS_PROMOTE_LINUX_CHECK_CMD is set: the Linux check runs are asked of '$KOSMOS_PROMOTE_LINUX_CHECK_CMD', not tools/linux-check-runs.sh." >&2
     echo "promote-channel: checking the Linux check runs for $V ($_lc_sha): $LINUX_CHECK_CMD"
-    $LINUX_CHECK_CMD "$V" "$_lc_sha"; _lc_rc=$?
+    # kosmos#10371: the commit this build was cut from, from its manifest (promote_linux_prepare has just verified the
+    # signature), and only when that manifest describes these bytes. A check run at a pinned cut's archive tag counts
+    # only for that commit. Nothing read (an odd or dirty manifest) means no tag run counts; a run on main still does.
+    _lc_commit="$(node -e 'try{const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));const a=m.app||{};if(m.version===process.argv[2]&&m.sha256===process.argv[3]&&a.dirty===false&&/^[0-9a-f]{40}$/.test(String(a.commit)))process.stdout.write(a.commit)}catch{}' "$SITE/dist/$(printf '%s' "$PROMOTE_LINUX_ARTS" | awk '{print $3}')" "$V" "$_lc_sha" 2>/dev/null || true)"
+    $LINUX_CHECK_CMD "$V" "$_lc_sha" ${_lc_commit:+"$_lc_commit"}; _lc_rc=$?
     case "$_lc_rc" in
       0) LINUX_CHECK_SAID="linux check runs green for $_lc_sha" ;;
       1) echo "promote-channel: REFUSED: the Linux check runs are not both green for $V ($_lc_sha). Nothing was written. (--skip-linux-check overrides, loudly.)" >&2
