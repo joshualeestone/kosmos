@@ -1,0 +1,44 @@
+  shop sign decision, with four choices, each description about 50 words long.
+  Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Sign style
+
+  │ Your shop is getting a new sign above the front door, and the sign maker
+  │ needs a decision on the style before work can begin. The sign has already
+  │ been set to dark green, so this choice is about materials and
+  │ construction. It will be the first thing people notice from the pavement,
+  │ and it needs to cope with rain, sun, and winter frost for several years.
+  │ You also want it to be readable from across the street, to suit the
+  │ character of the building, and to stay within a sensible budget without
+  │ needing constant upkeep. There may be rules from your landlord or council
+  │ about lighting and fixings too. Which of these four sign styles would you
+  │ like the maker to prepare?
+  ❯ 1. Hand-painted wooden board
+       A solid timber board in dark green with hand-painted lettering, giving
+       the shop a warm and traditional character. It is fairly affordable and
+       needs no wiring, though the paint and wood will need attention every
+       few years, and it will be hard to read after dark without a separate
+       lamp.
+    2. Illuminated lightbox sign
+       A dark green box with a translucent face lit from inside, so the shop
+       name stands out clearly in the evening and in gloomy weather. It costs
+       more to buy and install, uses electricity, needs occasional repairs,
+       and may require permission from your landlord or council before
+       fitting.
+    3. Raised metal lettering
+       Individual metal letters fixed to a dark green backing panel, creating
+       a smart, durable look with a pleasing sense of depth. It resists
+       weather very well and needs little care beyond cleaning, but it is
+       usually pricier than painted wood and the letters are harder to change
+       later.
+    4. Flat printed composite panel
+       A lightweight aluminium composite panel with a printed dark green
+       design, which is quick to make and the easiest on your budget. It
+       handles rain well and is simple to replace if your branding changes,
+       although it looks plainer than the other styles and colours may slowly
+       fade.
+    5. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
+
