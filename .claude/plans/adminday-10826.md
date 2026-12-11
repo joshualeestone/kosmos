@@ -31,7 +31,13 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
 - Item 5 adds the ids (`allowedProviders`) to /api/org beside the names, through one server helper
   (orgAllowedProviders) now shared with /api/policy. Options are not disabled: several painters own their enabled
   state (vendor switches, Swarm gate, Antigravity, Muse), and a second gate on top of them is a larger change than the
-  card asks for. A deliberate pick of a forbidden provider is left; create still refuses it saying why.
+  card asks for. A deliberate pick of a forbidden provider is left; create still refuses it saying why. A provider
+  restored from the saved preferences (#3081) is a default, not a pick (CREATE_PROVIDER_TOUCHED stays false), so a
+  saved forbidden provider is moved too: the move runs after every other default, and applyCreateProviderUI refills
+  the account and model menus for the provider it lands on. The move's test runs it on the value alone, however the
+  value got there.
+- New agent reads /api/org once per open of the form, beside its accounts read. Not cached like the member-told reader
+  (which polls): one small local read per open, and a cached answer could say a list that has since changed.
 - The iPhone app's AI Policies (ios/Kosmos/AIPoliciesLogic.swift) has the same "No policies here yet" and is not
   changed here. It is raised with Liu Kang in the hand-off for a card of its own.
 - /api/policy sends the list to the screen only (isViaScreen), as /api/org does.
