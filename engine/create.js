@@ -6678,7 +6678,7 @@ function createAgentInner(opts) {
     // Its own bound, as a team brief has: well under the cap, so the blocks spliced in after it always still fit.
     if (Buffer.byteLength(wantJob, 'utf8') > JOB_MAX
         || Buffer.byteLength(ownJobText(shown, wantJob), 'utf8') > require('./instructions').MAX_BYTES) {
-      return { outcome: OUTCOME.REFUSED, because: 'this job is too long to fit in its instructions, trim it a little', steps };
+      return { outcome: OUTCOME.REFUSED, because: 'this job is too long, keep it under 32KB (about 5,000 words)', steps };
     }
   }
   if (wantInstructions !== undefined

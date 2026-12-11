@@ -75743,11 +75743,15 @@ document.getElementById('create-go').addEventListener('click', async () => {
         // menu roles only a changed one does.
         if (PICKED === 'own' ? label : (LABEL_DIRTY && label && role2 && label !== role2.label)) b.label = label;
         const instr = document.getElementById('create-instr').value;
+        const job = document.getElementById('create-job').value.trim();
         if (ownShort()) {
           // kosmos#10833: only the job travels; the engine puts it into the own template. Empty sends nothing (the
           // agent then asks what its job is, as an untouched editor always did).
-          const job = document.getElementById('create-job').value.trim();
           if (job) b.job = job;
+        } else if (PICKED === 'own' && job && instr === ownWithJob(instrTemplate(), job)) {
+          // The full instructions opened but not changed: still the job, so the engine adds everything it adds to the
+          // template (instructions a person edited skip some of it, create.js `wantInstructions === undefined`).
+          b.job = job;
         } else if (INSTR_DIRTY && instr.trim() && instr !== instrTemplate()) b.instructions = instr;
         /* #245: the provider travels only when it is not the default, the
            same only-what-changed rule as everything else here. On OpenAI
