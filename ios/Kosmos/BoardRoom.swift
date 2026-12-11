@@ -40,6 +40,9 @@ extension Board {
         var unverified = false
         // #8625: an outside row from the person's own other computer (the board's sameAccount); never reported or blocked.
         var ownAccount = false
+        // kosmos#10515: the OWNER's own label for the outside account that posted (the room route's invited_as), trimmed;
+        // nil when there is none. Drawn by externalWho, as the board's xWho.
+        var invitedAs: String? = nil
         var replyTo: String? = nil
         // kosmos#9424: the OTHER posts a combined reply answers (kosmos#9422's alsoAnswers), message ids, never replyTo.
         var alsoAnswers: [String] = []
@@ -57,7 +60,9 @@ extension Board {
         var sender: String {
             switch kind {
             case .kosmos: return "kosmos|" + id
-            case .external: return "external|" + (from ?? "")
+            // kosmos#10515: the owner's label too, so two guests who share the joining fallback but carry different labels
+            // are never one run under the first one's name (the board never runs outside rows together at all).
+            case .external: return "external|" + (from ?? "") + "|" + (invitedAs ?? "")
             case .post: return byPerson ? "person" : "agent|" + (from ?? "")
             }
         }
@@ -333,6 +338,7 @@ extension Board {
                 row.externalAgent = (r["fromKind"] as? String) == "agent"
                 row.unverified = isTrue(r["unverified"])
                 row.ownAccount = isTrue(r["sameAccount"])
+                row.invitedAs = (r["invited_as"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
                 rows.append(row)
             case "note":
                 guard let text = r["text"] as? String, !text.isEmpty else { continue }
@@ -1313,11 +1319,31 @@ extension Board {
     }
 }
 
+// kosmos#10515: the name an outside row is shown under, and the line that says when it is the owner's label, as the
+// board's xWho (web/index.html). The label stands in for a person who gave no name or posts as the joining side's
+// fallback, never for an agent; otherwise it goes on the line beside the name.
+extension Board {
+    static let joinedFallback = "someone who joined"
+    static func externalWho(_ row: RoomRow, fallback: String? = nil) -> (who: String, line: String) {
+        let label = row.invitedAs ?? ""
+        let own = (row.from ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let standIn = !label.isEmpty && !row.externalAgent && (own.isEmpty || own == joinedFallback)
+        let who = standIn ? label : (own.isEmpty ? (fallback.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone outside") : own)
+        let line = label.isEmpty ? "" : standIn ? "the name you gave them"
+            : (row.externalAgent ? "on the Kosmos you invited as " + label : "invited as " + label)
+        return (who, line)
+    }
+    // The block toast's name, as the board's: the name the dialog showed, with its own lower-case stand-ins sentence-cased.
+    static func blockedToastName(_ who: String) -> String {
+        who == "this person" ? "This person" : who == joinedFallback ? "Someone who joined" : who
+    }
+}
+
 // kosmos#7096: the room's search, as the board's pjRoomFilterRows (web/index.html). It filters the rows already loaded,
 // before refusals fold (roomItems), as the board filters before its own fold. A row stays when the words, trimmed and in
-// any case, are in who wrote it or in what it says. Who: the person's post is "you"; an agent's post, an outside
-// message and a refusal are their writer's name as the board's pjNameOf gives it, else the id (an outside sender
-// is shown by its id, and rarely has a name); any other Kosmos line (a note, a valve band) has none. What it says:
+// any case, are in who wrote it or in what it says. Who: the person's post is "you"; an agent's post and a refusal are
+// their writer's name as the board's pjNameOf gives it, else the id; an outside message is externalWriter's (below);
+// any other Kosmos line (a note, a valve band) has none. What it says:
 // a refusal is what it tried and why, not the sentence drawn for it; any other row its text (a valve band's text is
 // already its reason).
 extension Board {
@@ -1326,10 +1352,22 @@ extension Board {
         if needle.isEmpty { return rows }
         return rows.filter { r in
             let writer: String? = r.refusal.map { $0.who ?? $0.key ?? "" }
-                ?? (r.kind == .kosmos ? nil : r.byPerson ? "you" : r.from.map { name($0) ?? $0 })
+                ?? (r.kind == .kosmos ? nil : r.byPerson ? "you" : r.kind == .external ? externalWriter(r, name: name)
+                    : r.from.map { name($0) ?? $0 })
             let words = r.refusal.map { ($0.doing.map { $0 + " " } ?? "") + ($0.because ?? "") } ?? r.text
             return (writer ?? "").lowercased().contains(needle) || words.lowercased().contains(needle)
         }
+    }
+    // kosmos#10515: an outside row is found by the name it shows and by the owner's label, never by the words of the
+    // line that explains the label (the board's external arm of pjRoomFilterRows). A name the sender gave still goes
+    // through `name`, as the board's pjNameOf.
+    private static func externalWriter(_ r: RoomRow, name: (String) -> String?) -> String {
+        let label = r.invitedAs ?? ""
+        let who = externalWho(r).who
+        let own = (r.from ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = !label.isEmpty && who == label && own != label ? label
+            : (r.from.flatMap { f in name(f).flatMap { $0.isEmpty ? nil : $0 } ?? f } ?? "")
+        return shown + (label.isEmpty ? "" : " " + label)
     }
 }
 

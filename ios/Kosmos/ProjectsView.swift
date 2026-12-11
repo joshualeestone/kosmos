@@ -689,9 +689,10 @@ final class RoomStore: ObservableObject {
     // under the composer says it was done, or why not.
     func block(_ row: Board.RoomRow, in project: String) async {
         guard row.kind == .external else { return }
-        let name = row.from ?? "this person"
+        // kosmos#10515: the name the Block dialog showed (the owner's label for a guest with none), as the board's toast.
+        let name = Board.blockedToastName(Board.externalWho(row, fallback: "this person").who)
         #if DEBUG
-        if Self.sample { rows[project]?.removeAll { $0.kind == .external && $0.from == row.from }; notes[project] = Board.blockedNote(name); return }
+        if Self.sample { rows[project]?.removeAll { $0.kind == .external && $0.sender == row.sender }; notes[project] = Board.blockedNote(name); return }
         #endif
         let epoch = client.chatEpoch
         let answer = await client.throughMac { Board.roomBlockRequest(mac: $0, project: project, message: row.id) }

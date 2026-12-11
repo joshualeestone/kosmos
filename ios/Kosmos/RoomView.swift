@@ -2029,8 +2029,9 @@ struct RoomView: View {
 
     private func displayName(_ row: Board.RoomRow) -> String {
         if row.byPerson { return "You" }
-        // An outside sender's own words, never mapped to a local agent's name (the board's pjRoomRow, #3851).
-        if row.kind == .external { return row.from.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone outside" }
+        // An outside sender is never mapped to a local agent's name (the board's pjRoomRow, #3851); kosmos#10515: its name
+        // is externalWho's, as the board's xWho.
+        if row.kind == .external { return Board.externalWho(row).who }
         return row.from.map { store.names[$0] ?? $0 } ?? "Kosmos"
     }
 
@@ -2604,6 +2605,12 @@ struct RoomBubble: View {
                         Text(row.externalAgent ? "External agent" : "External").font(.caption2).foregroundColor(Palette.secondary)
                     }
                 }
+                // kosmos#10515: the line that says when the name, or the account, is the owner's own label (the board's
+                // .msg-ext-as), on its own row so a long label wraps rather than being cut off.
+                let line = row.kind == .external ? Board.externalWho(row).line : ""
+                if !line.isEmpty {
+                    Text(line).font(.caption2).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let replied {
                 // kosmos#7101: a button, as the board's .msg-replyto: a tap goes to the post it answers. A 44 pt place to
@@ -2700,7 +2707,9 @@ struct RoomBubble: View {
                         // Never on the person's own post from another of their computers (ownAccount). In the archive view
                         // too: a message the person can read there can be reported (guideline 1.2).
                         report: row.kind == .external && !row.ownAccount ? report : nil,
-                        block: row.kind == .external && !row.ownAccount ? block : nil, blockName: name)
+                        // kosmos#10515: the dialog names what the toast will (ProjectsView.block), as the board's xWho(row, 'this person').
+                        block: row.kind == .external && !row.ownAccount ? block : nil,
+                        blockName: row.kind == .external ? Board.externalWho(row, fallback: "this person").who : name)
         .frame(maxWidth: paneWidth * CGFloat(Board.bubbleShare), alignment: mine ? .trailing : .leading)
     }
 
