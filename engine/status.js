@@ -3469,6 +3469,9 @@ function claudePermissionPrompt(text) {
      wait in `wrap` and join that option's label, so the label is the whole option as drawn (review 1: a long Bash
      command wraps option 2, and a first line alone would be a different label from the one the page shows). */
   let wrap = [];
+  /* kosmos#10763: a long file name wraps the question itself ("Do you want to create" / " quarterly-...-2028.txt?"). Its
+     next rows are met above option 1: at most five, drawn as the question is (one space in), the last one ending in "?". */
+  const asked = [];
   for (let i = foot - 1; i >= Math.max(0, foot - 30); i -= 1) {
     const l = lines[i];
     if (!l.trim() || CLAUDE_SCROLL_HINT.test(l)) continue;
@@ -3483,11 +3486,14 @@ function claudePermissionPrompt(text) {
       continue;
     }
     if (CLAUDE_PERMISSION_QUESTION.test(l)) { q = i; break; }
+    if (opts.length && opts[0].n === 1 && !wrap.length && asked.length < 5 && /^ [^\s⏺●∷✻⎿❯│─╌]/.test(l) && (asked.length || /\?\s*$/.test(l))) { asked.unshift(l.trim()); continue; }
     if (/^\s{3,}\S/.test(l)) { wrap.unshift(l); continue; }   // a wrapped option label's next line
     return null;   // anything else between the options and the question: not the prompt as measured
   }
   if (wrap.length) return null;   // indented text directly under the question, above the first option
   if (q < 0 || opts.length < 2 || opts.length > 9 || selected !== 1) return null;
+  // Those rows are the question's own only straight under it, and only when its first row does not end it already.
+  if (asked.length && (/\?\s*$/.test(lines[q]) || asked.some((l, k) => lines[q + 1 + k].trim() !== l))) return null;
   if (opts.some((o, k) => o.n !== k + 1)) return null;
   /* kosmos#10763, measured on 2.1.345: after Tab the highlighted option is a text field ("Yes, and tell Claude what to do
      next", "No, and tell Claude what to do differently", then the words), and a digit is typed into it. Only a web fetch's
@@ -3506,7 +3512,8 @@ function claudePermissionPrompt(text) {
   const sensitive = claudeSensitiveFileBox(lines, q);
   const options = opts.map((o) => (o.label === 'Yes' || /^No\b/.test(o.label) ? o
     : { ...o, lasting: true, ...(sensitive && CLAUDE_SAVED_RULE_OPTION.test(o.label) ? { asksAgain: true } : {}) }));
-  return { at: q, question: lines[q].trim(), options, count: opts.length, permission: true };
+  return { at: q, question: [lines[q].trim(), ...asked].join(' '), options, count: opts.length, permission: true,
+    ...(asked.length ? { more: asked.length } : {}) };   // how many rows below `at` the question goes on for
 }
 /* #6054: a menu the agent page may answer by key: the question menu, or a permission prompt. Only for answering by a
    pressed number. Closing with Escape stays the question menu's alone: on a permission prompt Escape means No. */

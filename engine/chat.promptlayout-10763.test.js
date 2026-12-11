@@ -181,6 +181,39 @@ test('#10763 a permission prompt is known by any footer it draws: another option
   }
 });
 
+test('#10763 a file name long enough to wrap the question still gets Allow and Deny', async () => {
+  for (const w of [80, 60, 44]) {
+    const s = screen(`permission-prompt-create-longname-${w}cols-2.1.345`);
+    const p = status.claudePermissionPrompt(s);
+    assert.ok(p, w + ' columns');
+    assert.match(p.question, /^Do you want to create quarterly-.*2028\.txt\?$/);
+    const c = chat.permissionCard(s);
+    assert.deepEqual([c.kind, c.allow, c.deny, p.options.length], ['create', 1, 3, 3], w + ' columns');
+    await withClaude(s, async (board) => {
+      const identity = chat.questionAbove(chat.questionIn(s).text);
+      assert.match(identity, /2028\.txt\?$/, 'the whole question is part of what is answered');
+      const t = arm([s, s, IDLE]);
+      const r = await chat.answerQuestionMenu('casey', 3, board.agents, { label: 'No', identity });
+      assert.deepEqual([r.ok, t.keys()], [true, ['3']], w + ' columns: ' + JSON.stringify(r));
+    });
+  }
+  const s = screen('permission-prompt-create-longname-80cols-2.1.345');
+  const name = ' quarterly-bakery-price-list-for-the-new-shop-in-the-old-town-square-2028.txt?';
+  assert.ok(s.includes('Do you want to create\n' + name));
+  for (const [why, other] of [
+    ['a row that does not end the question', s.replace(name, name.slice(0, -1))],
+    ['a blank row between them', s.replace('create\n' + name, 'create\n\n' + name)],
+    ['a question that was already whole', s.replace('to create\n', 'to create it?\n')],
+    ['a transcript row', s.replace(name, ' ⏺ Shall I?')],
+    ['a row that reads as a choice', s.replace(name, ' 2. prices.txt?')],
+    ['more rows than a name takes', s.replace(name, ' part\n'.repeat(5) + name)],
+  ]) {
+    assert.notEqual(other, s, why);
+    assert.equal(status.claudePermissionPrompt(other), null, why);
+    assert.ok(status.claudePermissionPromptKind(other), why + ': still held');
+  }
+});
+
 test('#10763 a startup dialog with the web fetch footer is never offered as a permission prompt', () => {
   const fetch = screen('permission-prompt-fetch-2.1.345');
   const key = fetch.replace('Do you want to allow Claude to fetch this content?', 'Do you want to use this API key?');
