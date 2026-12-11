@@ -43,7 +43,9 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
   assert.match(PAGE, /var PLUS_ORG_MEMBER_EVERY_MS = 10 \* 60 \* 1000;/);
   assert.match(k, /else if \(k && k\.member === false\) PLUS_ORG\.member = null;/, 'an answer of not a member does not clear the offer');
   // It runs from the read, and a joined Kosmos drops it.
-  assert.match(fn('function plusOrgMaybe('), /if \(j && j\.enrolled === true\) PLUS_ORG\.member = null; else plusOrgMemberMaybe\(\);/);
+  assert.match(fn('function plusOrgMaybe('), /if \(j && j\.enrolled === true\) PLUS_ORG\.member = null; else if \(j && typeof j === 'object'\) plusOrgMemberMaybe\(\);/);
+  // A peek that could not ask is asked again in a minute, not in 10.
+  assert.match(k, /else PLUS_ORG\.memberAt = Date\.now\(\) - PLUS_ORG_MEMBER_EVERY_MS \+ 60 \* 1000;/);
   // A peek that lands while something is being joined is dropped and asked again.
   assert.match(k, /if \(PLUS_ORG\.busy\) \{ PLUS_ORG\.memberAt = 0; return; \}/);
   // A real leave is not offered back at once.

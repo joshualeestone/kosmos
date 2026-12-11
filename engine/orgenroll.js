@@ -575,7 +575,8 @@ async function memberPreview(opts) {
   const consent = d ? cleanConsent(d.consent) : null;
   if (org && role && consent) return { ok: true, move: true, org, role, consent, served: servedHash(d), salt: servedSalt(d) };
   if (!st.ok) return { ok: false, org, because: 'Kosmos+ could not be asked just now. Nothing changed on this computer; try again in a minute.' };
-  return { ok: false, code: 'org_not_member', org, because: org ? inKind(org.kind, 'Your company\'s answer was not complete, so nothing was joined.') : SAY.org_not_member };
+  if (org) return { ok: false, org, because: inKind(org.kind, 'Your company\'s answer was not complete, so nothing was joined.') };
+  return { ok: false, code: 'org_not_member', org: null, because: SAY.org_not_member };
 }
 /* kosmos#10756: whether this account is in a company or family, for Settings to offer a move here (the name and kind
    only, never the words). `member: null` when it could not be asked, so a page never reads a failed read as "not a member". */
