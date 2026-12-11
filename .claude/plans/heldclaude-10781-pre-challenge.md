@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldclaude-10781
-diff_hash: 2eaecf55bbad9e17ffe8918c112708140d933499f32728aa3adde722718f9a2a
+diff_hash: f2ce92469c3a9d06bbfa827df678949ab23bd2ee389fe22d81e4c3dca70bdada
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T15:56:14Z
@@ -51,3 +51,6 @@ converged: true
   - held: the launcher was unchanged after 5 minutes; off: it moved to 2.1.345;
   - the person's env "0" or "" and the project's env "0": unchanged;
   - with the agent's own chat-config settings file and the person's ask rule for Bash: Bash ran without stopping, and the launcher was unchanged. Control without the merged file: the ask rule stopped it.
+
+### After the PR (CI)
+- [BLOCKER] repo-wide lints red: a raw writeFileSync (#8718), accessSync X_OK and existsSync on the program path (#1616), a constant read as a frozen root (#1432). Fixed with store/securewrite writeSecret, runners.isRunnable, an lstat, and NAME moved. Held-copy, supervisor and feedback tests 482/0; engine.* and ci.* lints 359/0 (2 skipped); check-frozen-roots clean.
