@@ -2958,7 +2958,7 @@ body.filter-attn #orgview .onode:not([data-attn]) { opacity: .26; }
   overflow-wrap: anywhere; text-align: start; }
 .biw-go:hover { text-decoration-color: var(--k-ink); }
 .biw-go:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; border-radius: 4px; }
-@media (hover: none) { .biw-go { min-height: 44px; } }
+@media (hover: none) { .biw-go { min-height: 44px; min-width: 44px; } }
 /* kosmos#8592: the Projects tab's Issue tile, the same control look as #st-attn-tile above. With several projects
    needing the person it filters #pj-list to the rows marked data-attn (the tile's own count, written beside it in
    paintProjects). A sub-project shown without its parent is laid flat with its "under <parent>" chip, so it never
@@ -45784,8 +45784,10 @@ function paintBoardIssueWhy() {
   setIfChanged(box, html);
   if (!had || box.contains(document.activeElement)) return;
   const names = [...box.querySelectorAll('[data-biw]')];
-  const back = names.find((b) => b.dataset.biw === had) || names[0] || document.getElementById('st-attn-tile');
-  if (back && !back.hidden) back.focus();
+  const tile = document.getElementById('st-attn-tile');
+  const back = names.find((b) => b.dataset.biw === had) || names[0] || (tile && !tile.hidden ? tile : null)
+    || document.querySelector('.viewtoggle[data-scope="agents"] .vt[aria-pressed="true"]');   // the last issue cleared, and the tile went with it
+  if (back) back.focus();
 }
 /* Kept as a thin wrapper so the existing message auto-exit callers (dmTotal <= 0,
    and the status-unreadable path) are unchanged: turning messages OFF clears the
