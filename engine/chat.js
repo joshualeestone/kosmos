@@ -2472,6 +2472,11 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   if (!before) return { ok: false, because: 'we could not see its screen to close its question, so this was not sent; try again' };
   const shown = status.claudeQuestionMenu(before);
   if (!shown) return { ok: true, closed: false };
+  /* kosmos#10769 review 1: Escape closes a several-question form WHOLE, so answers already given on its tabs (perhaps by
+     somebody at the computer) would be lost with no word. Closed for a typed reply only while none is given. */
+  if (shown.many && shown.answered > 0) {
+    return { ok: false, because: 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent; finish it with the buttons on this page' };
+  }
   // Review round 1: only the question the person saw; a menu that redrew into another one is not closed for them.
   if (expect && expect.question && expect.question !== shown.question) {
     return { ok: false, because: 'its question changed on its screen, so this was not sent. What is on this page now is current' };
@@ -2482,7 +2487,9 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   const after = look();
   // Review 3: an unreadable screen is not a closed menu; a paste into a menu that stayed takes its highlighted option.
   if (!after) return { ok: false, because: 'we could not see its screen after closing its question, so this was not sent; try again' };
-  if (status.claudeQuestionMenu(after)) return { ok: false, because: 'its question is still on its screen, so this was not sent; answer it there or press a choice' };
+  // kosmos#10769 review 1: any form of the question menu still up, not only one with buttons (Escape on a step of several
+  // was not measured: a form left in a state this reader refuses must not take the message's Enter as a choice).
+  if (status.claudeQuestionMenu(after) || status.claudeQuestionMenuUp(after)) return { ok: false, because: 'its question is still on its screen, so this was not sent; answer it there or press a choice' };
   return { ok: true, closed: true };
 }
 

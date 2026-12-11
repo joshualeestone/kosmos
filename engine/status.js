@@ -3130,7 +3130,10 @@ const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switc
    "Ask  Sign colour   Opening day   Submit", a tick after each answered name, and "←/→ to switch" in its footer
    (test-support/claude-screens/question-menu-multiquestion*-2.1.345.txt). A digit answers the open question and opens the
    next; the Submit tab lists the answers over "1. Submit answers" / "2. Cancel". The open tab is drawn in colour only, so
-   its name is not read: the form's identity is its header row (which ticks are drawn) with the question. */
+   its name is not read: the form's identity is its header row (which ticks are drawn) with the question. So two
+   UNANSWERED tabs with the same words and the same choices read alike (review 1): a press meant for one could land on the
+   other if somebody at the computer switched tabs between the page's read and the press. Nothing is final until the
+   Submit tab, which lists every answer under its tab's name before "Submit answers" is pressed. */
 const CLAUDE_ASK_HEADER_MANY = /^\s*Ask {2,}\S.*\S {2,}Submit\s*$/;
 const CLAUDE_ASK_REVIEW_ROW = /^ {2}\S[^:]{0,80}: {1,}\S/;
 const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
@@ -3147,13 +3150,18 @@ function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
   while (end >= 0 && !lines[end].trim()) end -= 1;
+  /* kosmos#10769 review 1: the HIGHEST row that starts a footer and joins into one: a footer wrapped over three rows
+     ("↑/↓ to navigate ·" / "←/→ to switch · enter to select ·" / "esc to cancel") has a start on two of them, and
+     joining from the lower one left the top row behind, so the form was refused. */
+  let from = -1;
   for (let i = end - 1; i >= Math.max(0, end - 3) && lines[i].trim(); i -= 1) {
     if (!CLAUDE_FOOTER_START.test(lines[i])) continue;
-    const joined = lines.slice(i, end + 1).map((l) => l.trim()).join(' ');
-    if (!/· esc to cancel$/.test(joined)) continue;
-    lines.fill('', i + 1, end + 1);
-    lines[i] = '  ' + joined;
-    break;
+    if (/· esc to cancel$/.test(lines.slice(i, end + 1).map((l) => l.trim()).join(' '))) from = i;
+  }
+  if (from >= 0) {
+    const joined = lines.slice(from, end + 1).map((l) => l.trim()).join(' ');
+    lines.fill('', from + 1, end + 1);
+    lines[from] = '  ' + joined;
   }
   return lines;
 }
@@ -3219,14 +3227,16 @@ function claudeAskMenu(lines, foot) {
 }
 /* kosmos#10769: one step of the several-question form, its header at row `at`: a question tab, read by the one-question
    rules, or its Submit tab, whose rows above the choices are the answers ("Sign colour:  Red") and whose only choices are
-   "Submit answers" and "Cancel", the first highlighted. `question` carries the header row, so two tabs that ask the same
-   words, or the same tab before and after a tick, are never one question to the press that checks it. `many` marks it. */
+   "Submit answers" and "Cancel", the first highlighted, one answer row per tab and every tab ticked. `question` carries
+   the header row, so the same tab before and after a tick is never one question to the press that checks it (two
+   unanswered tabs with the same words are: see above). `many` marks it; `answered` counts the ticked tabs. */
 function claudeAskManyStep(lines, at, foot) {
   const header = lines[at].trim().replace(/\s+/g, ' ');
   const one = lines.slice();
   one[at] = '  Ask · ' + header;   // read the tab by the one-question rules, under a header they accept
   const tab = claudeAskMenu(one, foot);
-  if (tab) return { ...tab, question: tab.question + ' [' + header + ']', many: true };
+  const ticked = (header.match(/✔/g) || []).length;
+  if (tab) return { ...tab, question: tab.question + ' [' + header + ']', many: true, answered: ticked };
   const rows = [];
   const opts = [];
   let selected = null;
@@ -3245,9 +3255,12 @@ function claudeAskManyStep(lines, at, foot) {
   }
   if (!rows.length || opts.length !== 2 || opts[0].n !== 1 || opts[0].label !== 'Submit answers'
     || opts[1].n !== 2 || opts[1].label !== 'Cancel' || selected !== 1) return null;
-  return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: opts, count: 2, many: true, review: true };
+  // Review 1: one answer row per tab, and every tab ticked, so a Submit tab with a question unanswered is not offered.
+  const questionTabs = header.replace(/^Ask\s+/, '').replace(/\s+Submit$/, '').split(/\s*✔\s*/).filter(Boolean);
+  if (ticked !== rows.length || questionTabs.length !== rows.length) return null;
+  return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: opts, count: 2, many: true, answered: ticked };
 }
-/* kosmos#10763: the same one-question form when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
+/* kosmos#10763: the same one-question form (or one step of several, kosmos#10769) when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
    or the top of the form ("↑ 11 more lines"), just above its footer. Returns about how many rows are missing (a left-out
    choice is counted as ASK_CHOICE_ROWS, and then `guess` is true), or null for anything else: engine/permgrow.js makes the
    window taller by it. */
