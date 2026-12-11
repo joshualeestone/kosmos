@@ -25,6 +25,10 @@ Follow-up to kosmos#10696 part 3 (#10706, on main 4c414f56f0): a repeating task 
    - A non-boolean `accept` is refused (400) rather than falling through to a mark.
    - After the press the button is hidden, so focus goes to the page's top (tk-back), as the close does.
 
+7. **Where else the accept shows** (challenge-loop round 3):
+   - The web row and check lines count a report made by the time of the accept apart ("reported before the build was accepted"), as the gate does. The gate's refusal says the reports were about the build the person accepted.
+   - Left for follow-up cards, not this PR: the iPhone control, its runs note and its counts (kosmos#10724); both CLIs' counts, the holder's words after an accept, and the kept commit's "Saved as change" line on the next build's row (kosmos#10725). The commit is kept because the card asks for it.
+
 ## Weakest premise
 After an accept the task has no builtAt, so a later close reads closedHow 'unbuilt' ("without being marked built") unless its commit is on a remote. That is true of the current mark and not of the history. It is left for a follow-up card, not changed here: closedHow is read from the mark at close (kosmos#8552), and changing what it reads is its own decision.
 
