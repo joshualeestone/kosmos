@@ -44,6 +44,10 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
   written. The fixed header fields (times, attributes, about 20 bytes a part) are not scanned. The download no longer
   counts office files on a Files page among #10157's waived files, so they are not the first dropped to fit. The
   iPhone room gets `gone` with `preview: null` but still draws its ordinary card (not built here).
+- Review 4: the plain-text view also joins across deleted text, field codes, hyperlinks, content controls, moves,
+  ODF links and DrawingML fields. The generated labels are blanked only in their own parts (bookmark names in word/,
+  the app name in docProps/app.xml, the generator in meta.xml). Real-file counts unchanged. Parts named .html, .js and
+  the like inside a package are checked as binary (printable runs), as the backup checks a binary file.
 
 ## 2. Everything still left out is named, with its reason in plain words
 - Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown
