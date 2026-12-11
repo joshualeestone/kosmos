@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: filesortui-8632
-diff_hash: 07cff207d6f9270ea97984edcbfe472e3783873e7561a46bcc09f14b3a5ed4a9
+diff_hash: 279ebe7cc8d49128a5bd292d8cfeafc651f8f7937273c60c81f46b368f46d4e9
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-06T03:42:48Z
@@ -80,3 +80,7 @@ Validation is focused (`yarn test:pre-pr`: guards plus the tests of what changed
 - Each pick is read two ways, by the file on top and by the sort button's label, so a pick that does not take fails (iterations 1-4)
 - The per-screen claim has a real control in both directions (iterations 1, 3)
 - A wrong sort cannot be polled away: top() waits only for the expected file and otherwise returns what it saw (iteration 4)
+
+## Rebase onto main 16e19b5ec4 (2026-12-10 21:35 CST)
+
+Rebased clean, no line changed: git patch-id --stable is the same before and after (c08db65c77e9). Only the blob ids on the diff index lines changed, so diff_hash is restamped. The red `ios-tested-tree` check was a run on an older tree; this push is its fresh run.
