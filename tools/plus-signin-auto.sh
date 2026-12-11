@@ -30,6 +30,8 @@
 #   no pointer, downloads nothing and records nothing. Run it before the cut starts, so a full week of seeds is known
 #   then, never found at the promote. Run it ON THE COMPUTER THAT RUNS THE GATE: the ledger is per machine, so
 #   anywhere else it answers from another computer's ledger.
+#   It counts certificates only: it cannot see a seed whose test name is still registered by an earlier run whose
+#   retire did not finish. Such a run stops at register as setup (exit 2), naming the name to retire.
 #   kosmos#9026: --seed may be given more than once. Each run registers under the seed's own address and Let's Encrypt
 #   issues at most 5 certificates for one name a week, so one seed runs the gate about five times a week. The run uses
 #   the seed used least in the last week (tools/lib/plus-seed-ledger.js, a ledger beside the records), and with every

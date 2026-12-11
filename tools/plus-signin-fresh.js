@@ -161,8 +161,8 @@ async function boardFor(a, ptr) {
 /* kosmos-relay#988: the name a seed with no Kosmos+ address registers under: kseed-<seed6>, ONE NAME PER SEED, the same
    on every build. Each new name takes one of the 50 certificates a week the whole kosmosplus.com domain shares with
    paying customers (Let's Encrypt's per-registered-domain limit), and the old kseed-<sha8>-<seed6> made a new name
-   for every build: 13 of the 32 first-time names in the busiest week (12-05 to 12-11, the live coordinator's journal)
-   were these. A name that already had a certificate is a renewal and takes none of the 50; it takes one of its own
+   for every build (13 certificates for such names in the 7 days to 2026-12-11, read from the live coordinator's
+   journal). A name that already had a certificate is a renewal and takes none of the 50; it takes one of its own
    5 a week instead, which tools/lib/plus-seed-ledger.js counts per seed, now exactly per name.
    kosmos#9993 still holds: six hex characters of the seed's own hash, so two seeds never share a name (the coordinator
    holds a retired name a day against any OTHER account), and one seed takes its own retired name back at once
@@ -279,8 +279,9 @@ async function finish(a) {
       if (reg.status !== 0 && /HTTP 429 on \/v1\/mac\/cert|too many certificates/i.test(why)) certRateLimited = why;
       /* kosmos-relay#988 review 1: a seed's one throwaway name, still registered on its account by an earlier run whose
          retire did not finish (the board-only remove of kosmos#6389). The coordinator refuses it as in use on this
-         account, which says nothing about the build, so it is setup below, never a FAIL that refuses the promote. */
-      else if (reg.status !== 0 && !owned && /already in use by a computer on this account/i.test(why)) nameStillHeld = name;
+         account, which says nothing about the build, so it is setup below, never a FAIL that refuses the promote.
+         "Mac" or "computer": the coordinator has used both (kosmos#4645; engine/remote.js explainStranded reads both). */
+      else if (reg.status !== 0 && !owned && /already in use by a (?:Mac|computer) on this account/i.test(why)) nameStillHeld = name;
       await fail('register', reg); throw new Error('register');
     }
     steps.push({ id: 'register', result: 'pass' });
