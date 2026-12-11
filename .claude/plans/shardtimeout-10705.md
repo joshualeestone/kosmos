@@ -12,9 +12,12 @@ spawnSync blocks the event loop, so the timer never runs. The run held the machi
   block, the 70% warning script, the two run-tests.sh tests, which keep their own 30 s and 120 s). The ruby parse
   (execFileSync) gets the same bound; a timeout there reads as "ruby cannot parse test.yml", which skips off CI and
   fails on CI, as any ruby problem does.
-- A guard test: no raw spawnSync left in the file, the ruby parse bounded, and the bound acts (a 5 s child under a
-  0.3 s bound fails with the message; a child that exits returns its status). Each arm proven by mutation: a raw
-  spawnSync put back, and the ETIMEDOUT branch disabled.
+- The failure message keeps the child's last 400 characters of stderr (what it printed before it hung) and shortens
+  each argument to its first line.
+- A guard test: child_process is required only by the two imports at the top, `cp` is used only inside spawnBounded,
+  the ruby parse is bounded, and the bound acts (a 5 s child under a 0.3 s bound fails with the message and its
+  stderr; a child that exits returns its status). Each arm proven by mutation: a raw cp.spawnSync put back, the old
+  destructured `{ spawnSync }` import put back, a stray cp.execSync, the ETIMEDOUT branch disabled, the stderr dropped.
 
 ## Decisions
 - 60 s per child: each one takes well under a second (the #9526 test alone runs in about 1 s); 60 s leaves room
