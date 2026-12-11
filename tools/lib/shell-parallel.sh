@@ -62,6 +62,28 @@ kosmos_shell_parallel() {
     i=$((i + 1))
   done
   local all="$KOSMOS_SHELL_PARALLEL_PIDS"
+  # kosmos#9889: KOSMOS_SHARDS_LIVE=1 (CI's one Linux shell job) prints each command's "start:" line as it is
+  # written, so a run that is cut off (a hung test, the job's time limit) has named the command each shard was on.
+  # Without it nothing is printed until the shards end, and a caller whose traps cannot reach this shell (the
+  # cut's shape runs this in a subshell) would leave a log that names no command. Only the shard tool's own line
+  # counts (shell-shard i/n [k/m] start: ...), never a test's output that happens to say "start:". The follower
+  # reads the logs once a second, takes one last look when it is stopped (here, and by kosmos_shell_parallel_stop),
+  # and ends within a second of this shell going. The caller sets the switch as a plain shell variable: exported,
+  # every test the shards run would inherit it.
+  local live=""
+  if [ "${KOSMOS_SHARDS_LIVE:-0}" = 1 ]; then
+    perl -e '$| = 1; my ($pp, $dir, $n) = @ARGV; my (%pos, $stop); $SIG{TERM} = sub { $stop = 1 };
+      while (1) {
+        my $last = $stop || getppid() != $pp;
+        for my $i (1 .. $n) {
+          open(my $h, "<", "$dir/shard-$i.log") or next; seek($h, $pos{$i} // 0, 0);
+          while (my $l = <$h>) { last unless $l =~ /\n\z/; $pos{$i} = tell($h); print "live: $l" if $l =~ m{^shell-shard \d+/\d+ \[\d+/\d+\] start: } }
+          close $h;
+        }
+        last if $last; select(undef, undef, undef, 1);
+      }' "$me" "$dir" "$n" &
+    live=$!; _KOSMOS_SHARDS_LIVE_PID=$live
+  fi
   # Nothing else prints until shard 1 has been waited on; each shard's own log has a line per command meanwhile.
   echo "run-tests: test:shell runs as $n shards at once; each one's progress is in $dir/shard-<i>.log (#7100)"
   i=1
@@ -78,6 +100,7 @@ kosmos_shell_parallel() {
     i=$((i + 1))
   done
   KOSMOS_SHELL_PARALLEL_PIDS=""; KOSMOS_SHELL_PARALLEL_DONE=""; KOSMOS_SHELL_PARALLEL_DIR=""
+  if [ -n "$live" ]; then kill "$live" 2>/dev/null; wait "$live" 2>/dev/null; _KOSMOS_SHARDS_LIVE_PID=""; fi
   i=1
   while [ "$i" -le "$n" ]; do cat "$dir/shard-$i.log"; i=$((i + 1)); done
   if [ -n "$red" ]; then
@@ -98,6 +121,10 @@ kosmos_shell_parallel() {
 # caller removes the logs next). A process that left its shard's group (setsid) is not reached.
 kosmos_shell_parallel_stop() {
   local p k live targets="" f
+  # kosmos#9889: the live follower, when one is still running (its last look prints what the shards had started).
+  if [ -n "${_KOSMOS_SHARDS_LIVE_PID:-}" ]; then
+    kill "$_KOSMOS_SHARDS_LIVE_PID" 2>/dev/null; wait "$_KOSMOS_SHARDS_LIVE_PID" 2>/dev/null; _KOSMOS_SHARDS_LIVE_PID=""
+  fi
   # A shard not yet waited on may still have ended: bash reaps a child as it exits, so its pid can be free. It is
   # signalled only while this shell is its parent, which a process that took the pid since cannot be.
   # A shard that ended unwaited fails that check (its pid has no process), yet its group can still hold something it
@@ -128,6 +155,27 @@ kosmos_shell_parallel_stop() {
   fi
   KOSMOS_SHELL_PARALLEL_PIDS=""; KOSMOS_SHELL_PARALLEL_DONE=""; KOSMOS_SHELL_PARALLEL_DIR=""
   return 0
+}
+
+# kosmos_shell_parallel_cmd <shard tool> [platform] [own home]
+#   Sets the array KOSMOS_SHARDS_AT_ONCE_CMD to the command kosmos_shell_parallel is given for tools/shell-shard.js
+#   (kosmos#9889). kosmos_shell_parallel appends "<i> <n>" to its command, and the tool takes a platform share
+#   (linux or mac) as its LAST argument, after the shard. So with a platform a small sh puts them in the tool's
+#   order: $0 is the tool, $1 the platform, $2 the own-home flag, $3 and $4 the shard.
+#   [own home] not empty: when AGENT_WORKFORCE_HOME is set where the shard starts (a cut's shape exports one for the
+#   whole shell part), each shard gets a folder of its own inside it, shard-<i>, made here. One at a time, the tests
+#   of a part take turns in that home; at once, two tests that write there would race each other, which no cut
+#   does. State one test leaves there for a later one in another shard is not reproduced.
+#   With neither, the tool is run as it always was.
+kosmos_shell_parallel_cmd() {
+  if [ -n "${2:-}" ] || [ -n "${3:-}" ]; then
+    KOSMOS_SHARDS_AT_ONCE_CMD=(/bin/sh -c 'if [ -n "$2" ] && [ -n "${AGENT_WORKFORCE_HOME:-}" ]; then
+  AGENT_WORKFORCE_HOME="$AGENT_WORKFORCE_HOME/shard-$3"; mkdir -p "$AGENT_WORKFORCE_HOME" || exit 2; export AGENT_WORKFORCE_HOME
+fi
+if [ -n "$1" ]; then exec node "$0" run "$3" "$4" "$1"; else exec node "$0" run "$3" "$4"; fi' "$1" "${2:-}" "${3:-}")
+  else
+    KOSMOS_SHARDS_AT_ONCE_CMD=(node "$1" run)
+  fi
 }
 
 # kosmos_shell_parallel_default

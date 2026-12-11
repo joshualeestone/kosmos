@@ -169,17 +169,32 @@ test('the matrix: main and the kill switch get every node file on a Mac; the spl
   assert.deepEqual(on.filter((x) => x.node_platform === 'linux').map((x) => x.node_shard), Array.from({ length: ns.NODE_SHARDS }, (_, k) => `${k + 1}/${ns.NODE_SHARDS}`));
   assert.deepEqual(on.filter((x) => x.node_platform === 'mac').map((x) => x.node_shard), ['1/1']);
   assert.deepEqual(matrix('on').filter((x) => x.part === 'shell'), matrix('off').filter((x) => x.part === 'shell'), 'the shell jobs are the same in both shapes');
+  // kosmos#9889: with the shell switch on (the THIRD argument), each shape has ONE Linux shell job (no shard, four at
+  // once) and the same Mac one; with the macOS shell job left out too, only that one Linux job.
+  const ONE = { part: 'shell', shard: '', platform: 'linux', parallel: String(require('./tools/ci-suite-matrix').SHELL_AT_ONCE) };
+  for (const split of ['on', 'off']) {
+    assert.deepEqual(matrix(split, 'run', 'on').filter((x) => x.part === 'shell'), [ONE, { part: 'shell', shard: '1/1', platform: 'mac' }], split);
+    assert.deepEqual(matrix(split, 'skip', 'on').filter((x) => x.part === 'shell'), [ONE], split + ', macOS shell job left out');
+    assert.deepEqual(matrix(split, 'run', 'on').filter((x) => x.part === 'node'), matrix(split).filter((x) => x.part === 'node'), 'the node jobs do not move');
+  }
+  for (const v of [undefined, '', 'off', 'ON', true, 1]) assert.deepEqual(matrix('on', 'run', v), matrix('on'), 'anything but exactly `on` is the two shell jobs (' + String(v) + ')');
   const cli = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'on'], { encoding: 'utf8', ...LIMIT });
   assert.equal(cli.status, 0, said(cli));
+  const cli3 = cp.spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'off', 'skip', 'on'], { encoding: 'utf8', ...LIMIT });
+  assert.deepEqual(JSON.parse(cli3.stdout), matrix('off', 'skip', 'on'), 'the command line passes the third argument');
   assert.deepEqual(JSON.parse(cli.stdout), matrix('on'));
   assert.equal(cli.stdout.trim().split('\n').length, 1, 'one line: it is written to GITHUB_OUTPUT as name=value');
 });
 
 test('test.yml: the split is asked for only on a pull request with the variable on, and the fallback is the full shape', () => {
-  const lit = WF.match(/\n        include: \$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| '(\[.*\])'\) \}\}\n/);
-  assert.ok(lit, 'the suite matrix is scope\'s, with a literal beside it');
-  assert.deepEqual(JSON.parse(lit[1]), matrix('off'), 'the literal used when scope gave no matrix must be the full Mac shape');
-  assert.match(WF, /\n          split=off\n          if \[ "\$EVENT_NAME" = pull_request \] && \[ "\$NODE_SPLIT" = on \]; then split=on; fi\n[\s\S]*?\n          m=""\n          if \[ "\$split" = on \] \|\| \[ "\$macshell" = skip \]; then m="\$\(node tools\/ci-suite-matrix\.js "\$split" "\$macshell" 2>\/dev\/null\)" \|\| m=""; fi\n/);
+  // kosmos#9889: two literals. The first is used only when scope said shell_at_once is `on`; the LAST is the full shape.
+  const lit = WF.match(/\n        include: \$\{\{ fromJSON\(needs\.scope\.outputs\.suite_matrix \|\| needs\.scope\.outputs\.shell_at_once == 'on' && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}\n/);
+  assert.ok(lit, 'the suite matrix is scope\'s, with two literals beside it');
+  assert.deepEqual(JSON.parse(lit[2]), matrix('off'), 'the literal used when scope gave no matrix must be the full Mac shape');
+  assert.deepEqual(JSON.parse(lit[1]), matrix('off', 'run', 'on'), 'the literal used when scope said only shell_at_once must be the full Mac shape with the one Linux shell job');
+  assert.match(WF, /\n          split=off\n          if \[ "\$EVENT_NAME" = pull_request \] && \[ "\$NODE_SPLIT" = on \]; then split=on; fi\n/);
+  assert.match(WF, /\n          shell=off\n          if \[ "\$SHELL_AT_ONCE" = on \]; then shell=on; echo "shell_at_once=on" >> "\$GITHUB_OUTPUT"; fi\n/);
+  assert.match(WF, /\n          m=""\n          if \[ "\$split" = on \] \|\| \[ "\$macshell" = skip \]; then m="\$\(node tools\/ci-suite-matrix\.js "\$split" "\$macshell" "\$shell" 2>\/dev\/null\)" \|\| m=""; fi\n/);
   // The lines that decide and write the matrix, run for real: split only for a pull request with the variable on, a
   // matrix of more than one line or of another shape is not written, and nothing written is the full Mac shape.
   const from = WF.indexOf('\n          split=off\n');
@@ -193,7 +208,7 @@ test('test.yml: the split is asked for only on a pull request with the variable 
       fs.writeFileSync(path.join(dir, 'tools', 'ci-suite-matrix.js'), fake === undefined ? fs.readFileSync(path.join(ROOT, 'tools', 'ci-suite-matrix.js'), 'utf8').replace("require('./node-shard')", `require(${JSON.stringify(path.join(ROOT, 'tools', 'node-shard.js'))})`) : fake);
       const r = cp.spawnSync('bash', ['-e', '-c', block], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, ...env }, ...LIMIT });
       assert.equal(r.status, 0, said(r));
-      const m = fs.readFileSync(out, 'utf8').match(/^suite_matrix=(.*)\n$/);
+      const m = fs.readFileSync(out, 'utf8').match(/^suite_matrix=(.*)$/m);
       return { written: fs.readFileSync(out, 'utf8'), matrix: m ? JSON.parse(m[1]) : null, said: r.stdout };
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   };
@@ -203,6 +218,27 @@ test('test.yml: the split is asked for only on a pull request with the variable 
     assert.equal(r.written, '', JSON.stringify(env) + ' must write no matrix, so the suite job uses its own full Mac copy: ' + r.written);
     assert.match(r.said, /node split: off, no matrix written, so the suite takes its full Mac shape/);
   }
+  // kosmos#9889: the one Linux shell job, on a push and a pull request alike, and only for exactly `on`.
+  const both = decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on', SHELL_AT_ONCE: 'on' });
+  assert.deepEqual(both.matrix, matrix('on', 'run', 'on'));
+  assert.match(both.written, /^shell_at_once=on\nsuite_matrix=\[.*\]\n$/, both.written);
+  assert.match(both.said, /shell at once: on /);
+  for (const env of [{ EVENT_NAME: 'push', SHELL_AT_ONCE: 'on' }, { EVENT_NAME: 'pull_request', SHELL_AT_ONCE: 'on' }, { EVENT_NAME: 'push', NODE_SPLIT: 'on', SHELL_AT_ONCE: 'on' }]) {
+    assert.equal(decide(env).written, 'shell_at_once=on\n', JSON.stringify(env) + ' writes the shell switch alone: the suite job then takes its own one-job literal');
+  }
+  for (const v of ['', 'off', 'ON', 'On', '1', 'true', ' on']) {
+    const r = decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on', SHELL_AT_ONCE: v });
+    assert.ok(!/shell_at_once/.test(r.written), JSON.stringify(v) + ' is the off switch: ' + r.written);
+    assert.deepEqual(r.matrix, matrix('on'), JSON.stringify(v));
+    assert.match(r.said, /shell at once: off /);
+  }
+  // A generator whose shell rows are not the shape that was asked for is not written, each way.
+  const two = `console.log(${JSON.stringify(JSON.stringify(matrix('on')))})`, one = `console.log(${JSON.stringify(JSON.stringify(matrix('on', 'run', 'on')))})`;
+  assert.ok(!/suite_matrix/.test(decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on', SHELL_AT_ONCE: 'on' }, two).written), 'three shell rows when one job was asked for');
+  assert.ok(!/suite_matrix/.test(decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on' }, one).written), 'two shell rows when the two jobs were asked for');
+  assert.match(WF, /\n          SHELL_AT_ONCE: \$\{\{ vars\.KOSMOS_CI_SHELL_AT_ONCE \}\}\n/);
+  assert.match(WF, /\n      shell_at_once: \$\{\{ steps\.decide\.outputs\.shell_at_once \}\}\n/);
+  assert.match(WF, /\n          KOSMOS_SHELL_PARALLEL: \$\{\{ matrix\.parallel \}\}\n/);
   // A generator that prints a valid list with no split node rows (a regression in it) is not written either.
   for (const fake of ["console.log(JSON.stringify([{part:'node',node_shard:'1/3',node_platform:''}]))", "console.log(JSON.stringify([{part:'node',node_shard:'1/3',node_platform:'linux'}]))", "console.log(JSON.stringify([{part:'shell',shard:'1/2'}]))"]) {
     assert.equal(decide({ EVENT_NAME: 'pull_request', NODE_SPLIT: 'on' }, fake).written, '', fake);
@@ -217,6 +253,6 @@ test('test.yml: the split is asked for only on a pull request with the variable 
   assert.match(WF, /\n    runs-on: \$\{\{ fromJSON\(matrix\.node_platform == 'linux' && '"ubuntu-latest"' \|\| matrix\.part == 'node' && needs\.scope\.outputs\.mac_runner \|\| /, 'only the Linux share leaves the Mac');
   assert.match(WF, /\n          KOSMOS_NODE_PLATFORM: \$\{\{ matrix\.node_platform \}\}/);
   // Two jobs must never share a name: node 1/3 on a Mac, node linux 1/3, node macOS.
-  const name = /\$\{\{ matrix\.part \}\}\$\{\{ matrix\.node_platform == 'linux' && format\(' linux \{0\}', matrix\.node_shard\) \|\| \(matrix\.platform == 'mac' \|\| matrix\.node_platform == 'mac'\) && ' macOS' \|\| /g;
+  const name = /\$\{\{ matrix\.part \}\}\$\{\{ matrix\.parallel && format\(' linux, \{0\} at once', matrix\.parallel\) \|\| matrix\.node_platform == 'linux' && format\(' linux \{0\}', matrix\.node_shard\) \|\| \(matrix\.platform == 'mac' \|\| matrix\.node_platform == 'mac'\) && ' macOS' \|\| /g;
   assert.equal((WF.match(name) || []).length, 2, 'the job name and the limit step name the job the same way');
 });

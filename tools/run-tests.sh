@@ -43,7 +43,8 @@ if [ -n "$_RT_FAILURES_REPORT" ]; then rm -f "${_RT_FAILURES_REPORT:?}" "${_RT_F
 #   all   (the default, and what `yarn test` runs): the node suite, then test:shell, as before;
 #   node  the node suite only, or with KOSMOS_NODE_SHARD=i/n just shard i of n (tools/node-shard.js, kosmos#9526);
 #   shell test:shell only, or with KOSMOS_SHELL_SHARD=i/n just shard i of n (tools/shell-shard.js), and with
-#         KOSMOS_SHELL_PLATFORM=linux|mac as well (only with a shard, #6791) just that platform's share of it.
+#         KOSMOS_SHELL_PLATFORM=linux|mac as well (with a shard, #6791, or with KOSMOS_SHELL_PARALLEL of 2 or more,
+#         kosmos#9889) just that platform's share of it.
 #         KOSMOS_SHELL_PARALLEL=n (#7100, 1 to 8) runs all of test:shell as n shards at once on this computer;
 #         unset is 4 locally and 1 in CI, a CI shard or platform share, or the cut-env shape
 #         (kosmos_shell_parallel_default); set but empty is 1, and a release cut sets 1
@@ -193,12 +194,10 @@ case "$KOSMOS_SHELL_PARALLEL" in
            echo "run-tests: KOSMOS_SHELL_PARALLEL and KOSMOS_SHELL_SHARD do not combine (got parallel '$KOSMOS_SHELL_PARALLEL', shard '$KOSMOS_SHELL_SHARD')" >&2
            exit 2
          fi
-         # The cut's shape is one stand-in cut for one shell part, and its wrapper is a shell function that a shard
-         # (started through exec) cannot run.
-         if [ "${KOSMOS_SHELL_CUT_ENV:-0}" = 1 ]; then
-           echo "run-tests: KOSMOS_SHELL_PARALLEL and KOSMOS_SHELL_CUT_ENV=1 do not combine (got parallel '$KOSMOS_SHELL_PARALLEL')" >&2
-           exit 2
-         fi ;;
+         # kosmos#9889: with KOSMOS_SHELL_CUT_ENV=1 the cut's shape goes round the WHOLE parallel run (one stand-in cut
+         # and one AGENT_WORKFORCE_HOME for the shell part, as one at a time has), never round a shard: its wrapper is
+         # a shell function, which a shard (started through exec) cannot run.
+         ;;
   *) echo "run-tests: KOSMOS_SHELL_PARALLEL must be a whole number from 1 to 8 (got '$KOSMOS_SHELL_PARALLEL')" >&2
      exit 2 ;;
 esac
@@ -206,6 +205,10 @@ esac
 # run-tests.sh itself runs its shell part one at a time rather than 4 shards inside a shard. A test that scrubs the
 # environment (env -i, or dropping KOSMOS_ variables) gets the unset default instead, as any run with no value does.
 _RT_SHELL_PARALLEL="$KOSMOS_SHELL_PARALLEL"; export KOSMOS_SHELL_PARALLEL=1
+# kosmos#9889: KOSMOS_SHARDS_LIVE=1 (CI's one Linux shell job) has the at-once run print each command's start line as
+# it happens. Read once and unset, so no test this run starts inherits it (tools/test-shell-parallel-7100.sh calls the
+# same runner and compares what it prints); given back to the runner below as a plain shell variable, never exported.
+_RT_SHARDS_LIVE="${KOSMOS_SHARDS_LIVE:-0}"; unset KOSMOS_SHARDS_LIVE
 # #7247: on a Windows computer (Git Bash, MSYS, Cygwin), every node this run starts loads tools/no-schtasks-preload.cjs
 # unless CI is set or KOSMOS_TESTS_REAL_SCHTASKS=1, so the suite cannot reach the computer's real Task Scheduler,
 # where one test that reaches it could end the board's own task. The rule and the NODE_OPTIONS it builds are
@@ -231,9 +234,10 @@ case "$(uname -s 2>/dev/null)" in
     fi ;;
 esac
 # #6791: which platform's share of test:shell a shard runs (tools/shell-macos-only.txt): linux or mac, only with a shard.
+# kosmos#9889: or with KOSMOS_SHELL_PARALLEL of 2 or more, where every one of the shards run at once takes that share.
 if [ -n "${KOSMOS_SHELL_PLATFORM:-}" ]; then
-  if [ -z "${KOSMOS_SHELL_SHARD:-}" ] || { [ "$KOSMOS_SHELL_PLATFORM" != linux ] && [ "$KOSMOS_SHELL_PLATFORM" != mac ]; }; then
-    echo "run-tests: KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD (got platform '$KOSMOS_SHELL_PLATFORM', shard '${KOSMOS_SHELL_SHARD:-}')" >&2
+  if { [ -z "${KOSMOS_SHELL_SHARD:-}" ] && [ "$_RT_SHELL_PARALLEL" = 1 ]; } || { [ "$KOSMOS_SHELL_PLATFORM" != linux ] && [ "$KOSMOS_SHELL_PLATFORM" != mac ]; }; then
+    echo "run-tests: KOSMOS_SHELL_PLATFORM must be linux or mac and only with KOSMOS_SHELL_SHARD, or with 2 or more shards at once (got platform '$KOSMOS_SHELL_PLATFORM', shard '${KOSMOS_SHELL_SHARD:-}', at once '$_RT_SHELL_PARALLEL')" >&2
     exit 2
   fi
 fi
@@ -1422,9 +1426,18 @@ elif [ "$NODE_STATUS" -eq 0 ] && [ "$KOSMOS_TEST_PART" != node ]; then
       (exit 2)   # the status NODE_STATUS=$? reads below the fi
     else
       # tools/lib/shell-parallel.sh was loaded where the switch is read, above.
-      # No cut-shape wrapper here: KOSMOS_SHELL_CUT_ENV=1 is refused with this switch, and its wrapper is a shell
-      # function that a shard started through exec could not run.
-      kosmos_shell_parallel "$_RT_SHELL_PARALLEL" "$_rt_ps_dir" node "$REPO/tools/shell-shard.js" run
+      # kosmos#9889: the shard command, with the platform share (KOSMOS_SHELL_PLATFORM) when one is asked for, and a
+      # home of its own for each shard when the cut's shape is in use (the shape exports one home for the whole part,
+      # and tests run at once would share it, which the tests of a cut never do).
+      kosmos_shell_parallel_cmd "$REPO/tools/shell-shard.js" "${KOSMOS_SHELL_PLATFORM:-}" "${_rt_shell_wrap[@]+own-home}"
+      # The cut's shape, when asked for (a hosted runner only, above), goes round the whole parallel run: the wrapper
+      # runs kosmos_shell_parallel in a subshell of this shell. On an interruption this shell's EXIT trap then holds no
+      # shard pids (they are the subshell's) and prints no log ends, and a shard's supervisor watches that subshell,
+      # not this shell, so a KILL of this shell alone leaves the shards running. That is accepted because the wrap is
+      # used only on a GitHub-hosted runner, which ends every process of the job with the job. For the log, CI sets
+      # KOSMOS_SHARDS_LIVE=1: each command's start line is printed as it happens, so a cut-off job names where it was.
+      KOSMOS_SHARDS_LIVE="$_RT_SHARDS_LIVE"   # a shell variable (unset above, so not exported): the shards do not see it
+      ${_rt_shell_wrap[@]+"${_rt_shell_wrap[@]}"} kosmos_shell_parallel "$_RT_SHELL_PARALLEL" "$_rt_ps_dir" "${KOSMOS_SHARDS_AT_ONCE_CMD[@]}"
       _rt_ps_rc=$?
       rm -rf "$_rt_ps_dir"; _rt_ps_dir=""
       (exit "$_rt_ps_rc")   # the status NODE_STATUS=$? reads below the fi
