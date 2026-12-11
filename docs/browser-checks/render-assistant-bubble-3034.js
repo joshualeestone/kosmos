@@ -403,14 +403,19 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       /* CONTROL: a form message elsewhere (not one of the message-box lines), right under the bubble, keeps the old
          behaviour: the bubble floats over it rather than climbing. */
       const other = await page.evaluate(() => {
+        const off = document.getElementById('d-dmoff'), busy = document.getElementById('d-busy');
+        off.hidden = true; off.textContent = ''; busy.hidden = true; busy.textContent = ''; asbPaint();   // back over Send alone
         const asb = document.getElementById('asb'), before = asb.style.bottom, a = asb.getBoundingClientRect();
         const p = document.createElement('p'); p.className = 'fmsg'; p.dataset.check = 'b15n'; p.textContent = 'Saved. This line is somewhere else on the page.';
         p.style.cssText = 'position:fixed;right:0;width:320px;margin:0;top:' + Math.round(a.top + 10) + 'px';
-        document.body.appendChild(p); asbPaint();
+        document.body.appendChild(p);
+        const pb = p.getBoundingClientRect();
+        const preHit = pb.left < a.right && pb.right > a.left && pb.top < a.bottom && pb.bottom > a.top;
+        asbPaint();
         const after = asb.style.bottom; p.remove(); asbPaint();
-        return { before, after };
+        return { before, after, preHit };
       });
-      chk(other.after === other.before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify(other));
+      chk(other.preHit && other.after === other.before, 'B15n CONTROL: a form message elsewhere under the bubble does not lift it', JSON.stringify(other));
       /* A short window: the notice asks for more lift than the window allows, so the cap decides, and the bubble and
          "Need help?" stay wholly on screen. */
       await page.setViewportSize({ width: 1280, height: 300 });
@@ -427,6 +432,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       chk(w.vw === 500 && !w.nudge && w.pre.boxHit && w.pre.inView && w.send, 'B15n precondition: on a narrow window the notice is in view and in the bubble\'s way, the nudge hidden', JSON.stringify(w));
       chk(up(w) && parseFloat(w.lifted) > 16 && !w.over && !w.sendOver, 'B15n on a narrow window the bubble still rises clear of the notice and Send', JSON.stringify(w));
       await page.setViewportSize({ width: 1280, height: 860 });
+      await page.waitForTimeout(300);
       const back = await page.evaluate((v) => {
         const off = document.getElementById('d-dmoff'), busy = document.getElementById('d-busy');
         off.textContent = v.offText; off.hidden = v.offHidden; busy.innerHTML = v.busyHtml; busy.hidden = v.busyHidden;

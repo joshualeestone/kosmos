@@ -19,6 +19,7 @@ Addresses #10837.
 ## Decided
 - The bubble follows these lines as they come and go (the working line each turn), on the next tick, as it already follows Send. Deliberate: a line it covers is the worse outcome.
 - Deferred (pre-existing): `asbLift` stops after three passes without re-checking the last; a chain of a control, a line and another control could still leave one covered. Unchanged by this card and not seen on the agent page.
+- Looked at (review round 7): a bubble lifted above the notice sits at the foot of the thread, and the existing control rule can lift it further over a link or button there (a quarter covered), up to the three passes. That is the bubble's own rule for controls, unchanged here; this card only adds the lines it must not cover. The "Replying to" strip between the notice and the box is protected by its close button's quarter rule, as before.
 - The plan file keeps this repo's `<branch>.md` naming, as the other plans here do.
 
 ## Rejected
