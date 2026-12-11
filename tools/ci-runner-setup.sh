@@ -1402,6 +1402,36 @@ daemon() {
   echo "note:   to go back, then log in as $CI_USER: sudo launchctl bootout system/$label; $back_cmd"
 }
 
+# kosmos#8993: ios.yml sends a routed iPhone logic build to the label KOSMOS_CI_IOS_LABEL names, instead of kosmos-ci.
+# The state to catch is that variable naming a label NO online runner carries: every routed build then waits in the
+# queue with no runner. $1 the variable's value as repo_variable gives it, $2 the kosmos-ci-<name> labels this runner carries.
+jq_ios_carriers() { printf '[.runners[] | select(.status == "online") | select([.labels[].name | ascii_downcase] | index("%s"))] | length' "$1"; }
+ios_label_check() {
+  local v="$1" extra="$2" n
+  # repo_variable answers "<unset>" for a variable that does not exist; one set to nothing asks for nothing either.
+  if [ -z "$v" ] || [ "$v" = "<unset>" ]; then
+    if [ -n "$extra" ]; then ok "KOSMOS_CI_IOS_LABEL is unset, so nothing asks for $extra: routed iPhone builds go to kosmos-ci"; else ok "KOSMOS_CI_IOS_LABEL unset"; fi
+    return 0
+  fi
+  # The same rule as ios.yml's decide step, written the same way: the letters spelled out (a range also takes capitals
+  # in most locales) and no pipe (a pipe into grep -q under pipefail can fail on a match, kosmos#8195). A newline
+  # inside the value is not in the list, so it is refused, as there.
+  local shape=bad
+  case "$v" in
+    kosmos-ci-*) case "${v#kosmos-ci-}" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) ;; *) shape=ok ;; esac ;;
+  esac
+  if [ "$shape" = bad ]; then
+    problem "KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: ios.yml ignores it and asks for kosmos-ci"; return 0
+  fi
+  n="$(gh api --paginate "repos/$REPO/actions/runners" --jq "$(jq_ios_carriers "$v")" 2>/dev/null | awk '{s += $1} END {print s + 0}')" \
+    || { problem "could not read the runners API for KOSMOS_CI_IOS_LABEL"; return 0; }
+  case "$n" in
+    0) problem "KOSMOS_CI_IOS_LABEL names $v and no online runner carries it: routed iPhone logic builds wait in the queue with no runner. Put the label on one runner, or delete the variable" ;;
+    1) ok "KOSMOS_CI_IOS_LABEL names $v and one online runner carries it: routed iPhone logic builds run one at a time" ;;
+    *) ok "KOSMOS_CI_IOS_LABEL names $v and $n online runners carry it: $n routed iPhone logic builds can run at once" ;;
+  esac
+}
+
 verify() {
   need_user "$OWNER"
   say "the runner, from the API"
@@ -1410,7 +1440,7 @@ verify() {
     || { problem "could not read the runners API"; row="?"; }
   local want_labels
   want_labels="$(printf '%s\n' "$LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort | paste -sd, -)"
-  local busy=false
+  local busy=false extra=""
   if [ "$row" = "?" ]; then row=""
   elif [ -z "$row" ]; then problem "no runner named $NAME"
   else
@@ -1419,7 +1449,14 @@ verify() {
 $row
 EOF
     if [ "$status" = online ]; then ok "$NAME online (busy=$busy)"; else problem "$NAME is $status"; fi
-    if [ "${labels:-}" = "$want_labels" ]; then ok "labels exactly $want_labels"; else problem "labels are '${labels:-}', not $want_labels"; fi
+    # kosmos#8993: a runner may carry extra labels named kosmos-ci-<lower-case letters, digits, dashes> (the kind ios.yml's
+    # KOSMOS_CI_IOS_LABEL asks for, put on ONE runner so routed iPhone builds run one at a time). They are named, not
+    # counted as a problem; the four own labels must still all be there, and any other extra label is still a problem.
+    # Whether the variable names one of them, and whether any runner carries the one it names, is ios_label_check below.
+    local plain
+    plain="$(printf '%s\n' "${labels:-}" | tr ',' '\n' | { LC_ALL=C grep -v -x -E 'kosmos-ci-[a-z0-9-]+' || true; } | paste -sd, -)"
+    extra="$(printf '%s\n' "${labels:-}" | tr ',' '\n' | { LC_ALL=C grep -x -E 'kosmos-ci-[a-z0-9-]+' || true; } | paste -sd, -)"   # grep finding nothing is rc 1, and this script runs with pipefail and -e
+    if [ "$plain" = "$want_labels" ]; then ok "labels exactly $want_labels${extra:+, plus $extra}"; else problem "labels are '${labels:-}', not $want_labels"; fi
   fi
   say "repo variables"
   local v
@@ -1429,6 +1466,9 @@ EOF
   if v="$(repo_variable KOSMOS_CI_SHELL_SHARDS)"; then
     shards_check "$v"
   else problem "could not read KOSMOS_CI_SHELL_SHARDS"; fi
+  if v="$(repo_variable KOSMOS_CI_IOS_LABEL)"; then
+    ios_label_check "$v" "$extra"
+  else problem "could not read KOSMOS_CI_IOS_LABEL"; fi
   say "the job guard and the runner's .env (a KOSMOS_ key there would turn the suite lock off for every job)"
   local k f
   # -e cannot see into a home the caller may not traverse, so a hidden .env is "cannot read", not "missing".
@@ -1577,6 +1617,6 @@ case "$STAGE" in
   keepalive) keepalive ;;
   daemon) daemon ;;
   machine-settings) machine_settings ;;
-  jq-programs) printf '%s\n' "$JQ_VAR" "$(jq_busy)" "$(jq_row)" ;;   # changes nothing; for the test
+  jq-programs) printf '%s\n' "$JQ_VAR" "$(jq_busy)" "$(jq_row)" "$(jq_ios_carriers kosmos-ci-ios)" ;;   # changes nothing; for the test
   *) echo "usage: tools/ci-runner-setup.sh [--apply] preflight | create-user | install <commit> <sha256> | register | keepalive | daemon | verify | machine-settings | jq-programs" >&2; exit 2 ;;
 esac
