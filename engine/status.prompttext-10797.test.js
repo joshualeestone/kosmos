@@ -30,9 +30,16 @@ test('#10797: no prompt is read where a question covers it, nor a line that was 
   assert.ok(menus.length > 15, 'CONTROL: the recorded questions were found');
   for (const [runner, f] of menus) { const r = read(runner, f); assert.ok(!r.ok || r.text === '', f + ': ' + JSON.stringify(r).slice(0, 200)); }
   // The line stands higher up as a sent one, and the program is at work: no prompt of its own below.
-  assert.deepEqual(status.promptText('codex', '› ' + LINE + '\n\n• Working (3s)\n\n  gpt-5.4 default · ~/proj\n'), { ok: false });
-  assert.equal(status.promptText('codex', '› ' + LINE + '\n\n• Done.\n\n› \x1b[2mAsk Codex to do anything\x1b[0m\n\n  gpt-5.4 default · ~/proj\n').text, '');
+  assert.deepEqual(status.promptText('codex', '› ' + LINE + '\n\n• Working (3s)\n\n  \x1b[2mgpt-5.4 default\x1b[0m · ~/proj\n'), { ok: false });
+  assert.equal(status.promptText('codex', '› ' + LINE + '\n\n• Done.\n\n› \x1b[2mAsk Codex to do anything\x1b[0m\n\n  \x1b[2mgpt-5.4 default\x1b[0m · ~/proj\n').text, '');
   assert.deepEqual(status.promptText('antigravity', '› ' + LINE), { ok: false }, 'a provider with no reader');
+});
+
+test('#10797: codex: words added under an empty row are read too, in a narrow window as well; a prompt without its last rows is unknown', () => {
+  assert.equal(read('codex', screen('codex', '44x40-empty')).text, '');
+  assert.equal(read('codex', screen('codex', '44x40-line')).text, LINE);
+  for (const size of ['80x40', '44x40']) assert.equal(read('codex', screen('codex', size + '-added')).text, LINE + ' my own words here', size);
+  assert.deepEqual(status.promptText('codex', '\u203a ' + LINE + '\n\n  my own words here\n'), { ok: false });
 });
 
 test('#10797: grok: an empty prompt, a line and a long one; its own suggestion is not a typed line; no prompt under a question', () => {

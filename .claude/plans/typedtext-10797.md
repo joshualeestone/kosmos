@@ -17,7 +17,8 @@ Not covered: Antigravity and Muse (their boxes were not measured). A very small 
 press after it; no look can close it. A long text of which the box shows only the end is not sent by itself: it goes, as a
 message of its own, just before the next one. If a question opens in the middle of a long text, the part already typed stays in
 the box and goes along with the next message. The later tries end when the board restarts; the line then goes before the next
-message. A room post held back by a question can be told twice: it only points to the post, and never being told is worse.
+message. A text the program draws as a pasted mark
+is not followed: its words cannot be seen (pieces this small were never drawn so). A room post held back by a question can be told twice: it only points to the post, and never being told is worse.
 
 Checked on the real programs, shut off from the internet: plain and long messages, at rest and at work, and a question
 opening between the text and its Enter (Gemini, Grok).
