@@ -2296,20 +2296,22 @@ uninstall() {
   # kosmos#10841: which sessions this run may stop, and which one it runs in, decided BEFORE anything is removed.
   # ⚠️ IN A SANDBOX NOTHING IS STOPPED, gated as the launchctl calls are: a sandbox redirects files, but tmux has no
   # sandbox, and a session sharing a name with a sandbox agent may be a real one. Only a named private socket lifts it.
-  _kt_bin=""; _kt_kill=no; _kt_sweep=no; _kt_self=""; _kt_self_owned=no; _kt_copy=""; _kt_stopped=0; _kt_left=""
+  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_self_owned=no; _kt_copy=""; _kt_stopped=0; _kt_left=""
   if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
     _kt_bin="$KOSMOS_HOME/tmux/bin/tmux"
-    if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ] \
-      || [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
+    # ⚠️ AND ONLY FOR THE DEFAULT INSTALL. The mark is only the agent's name, and every install on this account shares
+    # one tmux server, so it cannot tell this install's "angel" from another's, or from a real agent when a walk
+    # sandboxes KOSMOS_HOME alone. A job's supervisor path proves the JOB is this install's, not the session.
+    _kt_default_home="$(printf '%s' "$HOME/.local/share/kosmos" | /usr/bin/tr -s '/')"
+    if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
       _kt_kill=yes
+    elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
+      if [ "$KOSMOS_HOME" = "$_kt_default_home" ]; then
+        _kt_kill=yes
+      else
+        info "agents this install started are not stopped: it is not in the default folder, and its agents cannot be told from another install's; stop them from Kosmos first if they still run"
+      fi
     fi
-  fi
-  # The sweep (sessions with no job left, #156) cannot tell one install's agents from another's: the mark is only the
-  # agent's name. So it runs for the default install only (or on a named private server); a second install's
-  # uninstall stops only the sessions of its own jobs, which the job loop proves by the job's supervisor path.
-  if [ "$_kt_kill" = yes ] \
-    && { [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ] || [ "$KOSMOS_HOME" = "$(printf '%s' "$HOME/.local/share/kosmos" | /usr/bin/tr -s '/')" ]; }; then
-    _kt_sweep=yes
   fi
   if [ "$_kt_kill" = yes ]; then
     # Inside tmux, this run's own session is stopped LAST, after everything else is gone: skipping it would leave
@@ -2338,9 +2340,11 @@ uninstall() {
       if _kt_owned "$_kt_self"; then
         # The tmux it stops this session with must outlive the folder it lives in, libraries and all (the bundled
         # tmux loads ../lib), so a copy is kept for that one call and removed by it.
-        _kt_copy="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-uninstall.XXXXXX" 2>/dev/null)" \
-          && cp -RL "$KOSMOS_HOME/tmux" "$_kt_copy/tmux" 2>/dev/null \
-          || die "could not keep a copy of tmux to stop this session last, so nothing was removed. Run this from Terminal, outside tmux."
+        _kt_copy="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-uninstall.XXXXXX" 2>/dev/null)" || _kt_copy=""
+        if [ -z "$_kt_copy" ] || ! cp -RL "$KOSMOS_HOME/tmux" "$_kt_copy/tmux" 2>/dev/null; then
+          [ -z "$_kt_copy" ] || rm -rf "${_kt_copy:?}/tmux" 2>/dev/null; [ -z "$_kt_copy" ] || rmdir "${_kt_copy:?}" 2>/dev/null || true
+          die "could not keep a copy of tmux to stop this session last, so nothing was removed. Run this from Terminal, outside tmux."
+        fi
         _kt_self_owned=yes
       fi
     fi
@@ -2931,7 +2935,7 @@ BOARDEOF
   # uninstall also asks tmux directly, and kills only sessions that name
   # THEMSELVES ours -- a user's `tmux new -s notes` carries no option and a
   # borrowed name fails the equality, the same two gates as above.
-  if [ "$_kt_sweep" = yes ]; then
+  if [ "$_kt_kill" = yes ]; then
     # 🛑 THE PIPELINE IS GUARDED, and the guard is load-bearing on EVERY
     # clean Mac: with no agents ever created there is no tmux server, so
     # `list-sessions` exits non-zero -- and under this script's pipefail
@@ -2958,7 +2962,7 @@ BOARDEOF
       [ "$_sname" != "$_kt_self" ] || continue
       if _kt_owned "$_sname"; then
         _agents_stopped=yes
-        info "stopping $_sname (a Kosmos agent still running with no background job)"
+        info "stopping $_sname (a session marked as a Kosmos agent, with no background job)"
         if _kt kill-session -t "=$_sname" 2>/dev/null; then _kt_stopped=$((_kt_stopped + 1)); else _kt_left="$_kt_left $_sname"; fi
       fi
     done <<KOSMOS_SWEEP_LIST

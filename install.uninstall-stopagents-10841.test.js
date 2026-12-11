@@ -181,3 +181,17 @@ test('SANDBOX: without a named private socket nothing is asked of tmux and nothi
   assert.deepEqual(sb.sessions(), ['zed'], 'a sandboxed uninstall stopped a session');
   assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, 'a sandboxed uninstall said it stops agents');
 });
+
+test('A SECOND INSTALL: outside the default folder nothing is stopped (SOURCE pin)', () => {
+  /* Not run end to end: a run with no sandbox variable acts on the real launchd domain. The gate is held by its text:
+     with no private socket, a kill needs no sandbox signal AND KOSMOS_HOME to be the default folder, because the mark
+     cannot tell one install's agent from another's of the same name on the one shared server. */
+  const sh = fs.readFileSync(SETUP, 'utf8');
+  const at = sh.indexOf('_kt_default_home="$(printf');
+  const gate = sh.slice(at, sh.indexOf('\n  fi\n', at));
+  assert.ok(at > -1, 'the default-folder gate is gone');
+  assert.equal((gate.match(/_kt_kill=yes/g) || []).length, 2, 'a new way to switch the kill on was added; check it here');
+  assert.match(gate, /if \[ -n "\$\{KOSMOS_UNINSTALL_TMUX_SOCKET:-\}" \]; then\n\s+_kt_kill=yes/, 'the private-socket arm changed');
+  assert.match(gate, /if \[ "\$KOSMOS_HOME" = "\$_kt_default_home" \]; then\n\s+_kt_kill=yes/, 'outside the default folder the kill is switched on');
+  assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
+});

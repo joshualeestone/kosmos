@@ -34,9 +34,11 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
      in a mktemp folder for the last call; a failed copy also dies before anything is removed.
    - It says "running Kosmos agents will be stopped".
 3. The job loop: an owned session is stopped and counted; a session with the job's name but no mark is left and named.
-4. The sweep runs for the default install only (KOSMOS_HOME is `$HOME/.local/share/kosmos`) or on a named private
-   socket: the mark is only the agent's name, so it cannot tell a second install's agents from this one's. The job
-   loop, which proves a session is this install's by its job's supervisor path, runs for any install.
+4. Nothing is stopped unless KOSMOS_HOME is the default folder (`$HOME/.local/share/kosmos`) or a private socket is
+   named. The mark is only the agent's name and every install on the account shares one tmux server, so it cannot
+   tell this install's agent from another's of the same name, or from a real agent when a walk sandboxes KOSMOS_HOME
+   alone. A job's supervisor path proves the job is this install's, not the session. Outside the default folder the
+   uninstall says its agents were not stopped.
    The sweep: owned sessions are stopped and counted; a session without a mark is the person's own and is passed over
    silently. Both loops skip the run's own session.
 5. At the very end (after `sealed_icon_unmark`): the count of stops that happened (the last one is said as about to
@@ -51,10 +53,10 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
 - The sweep does not name unmarked sessions. Rejected: naming every session without a mark, which lists the person's
   own `notes` session as if it were Kosmos's. The ruling's "name it at the end" is applied where a session has an
   agent's name (a job) but no mark.
-- A second install's uninstall stops only its own jobs' sessions. Rejected: a per-install mark (it would need the
-  supervisor to write a second option, a wider change than this card), and stopping every marked session (it would
-  stop the default install's agents). Would change my mind: a ruling that a second install on one account is not
-  supported.
+- A second install's uninstall (KOSMOS_HOME not the default) stops nothing and says so. Rejected: stopping its jobs'
+  sessions by name (a same-named session can be the default install's, or real while a walk sandboxes KOSMOS_HOME
+  alone, review 2), and a per-install mark (the supervisor would have to write a second option, a wider change than
+  this card). Would change my mind: a per-install mark landing, which would let the gate be the mark instead.
 - The private socket variable is the one way a sandboxed run may stop a session; that is how the proof runs without
   ever touching a real server.
 - Weakest point: the last stop relies on `nohup` surviving the hang-up of the session it ends. The FROM INSIDE test
@@ -71,6 +73,8 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
   copy is removed.
 - CANNOT TELL: a stale TMUX_PANE dies before removing anything.
 - ANOTHER SERVER: TMUX names a different server: no refusal, the agent on the agents' server is stopped.
+- A SECOND INSTALL (source pin): `_kt_kill=yes` is set in exactly two places, the private-socket arm and the
+  default-folder arm. Not run end to end, because a run with no sandbox variable acts on the real launchd domain.
 - SANDBOX: without the socket variable, no tmux call at all.
 
 The first four fail against origin/main's setup.sh (measured) and all pass on this branch.
