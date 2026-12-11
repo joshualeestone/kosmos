@@ -7849,5 +7849,22 @@ do {
     check(Board.chatDiagBody(id: "x", report: "r", rebuilt: false, uikit: true, app: "1", ios: "1", model: "m")["list"] as? String == "uikit", "kosmos#9644: a chat's report still names its list")
     check(!Board.roomDiagWords.contains("\u{2014}") && Board.roomDiagWords.hasSuffix("."), "kosmos#9644: the room's words")
 }
+// kosmos#10699: answer buttons an agent offered on its reply (kosmos reply --option), as the board draws them.
+do {
+    let json = #"{"messages":[{"at":"A1","text":"Ready?","from":null},{"at":"A2","text":"Send it tonight?","from":"dana","options":["Yes","Not yet"]},{"at":"A3","text":"Q","from":"dana","kind":"question","options":["x"]},{"at":"A4","text":"bad","from":"dana","options":["Yes","yes"]},{"at":"A5","text":"long","from":"dana","options":["\#(String(repeating: "x", count: 81))"]},{"at":"A6","text":"mine","from":null,"options":["Yes"]}]}"#
+    let r = Board.parseThread(Data(json.utf8))?.rows ?? []
+    check(r.count == 6 && r[1].options == ["Yes", "Not yet"], "kosmos#10699: an agent reply's answers are read, in order")
+    check(r[2].options.isEmpty && r[5].options.isEmpty, "kosmos#10699: never on a question row or the person's row")
+    check(r[3].options.isEmpty && r[4].options.isEmpty, "kosmos#10699: a list the Mac would not keep (twice, over 80) draws none")
+    check(Board.parseReplyOptions(Array(repeating: "a", count: 7).enumerated().map { "\($0.offset)" }).isEmpty && Board.parseReplyOptions(["a", 1]).isEmpty && Board.parseReplyOptions(nil).isEmpty,
+          "kosmos#10699: over 6, a non-word or none draws none")
+    let open = Board.parseThread(Data(#"{"messages":[{"at":"B1","text":"Ready?","from":null},{"at":"B2","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"B3","text":"Also this","from":"dana"},{"at":"B4","text":"Paused","from":null,"kind":"kosmos"},{"at":"B5","text":"hello","from":null,"automatic":true}]}"#.utf8))?.rows ?? []
+    check(Board.openOptionsRow(open) == open[1].id, "kosmos#10699: the newest reply with answers stays open past the agent's own follow-up, Kosmos's line and an automatic row")
+    let answered = Board.parseThread(Data(#"{"messages":[{"at":"C1","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"C2","text":"Yes","from":null}]}"#.utf8))?.rows ?? []
+    check(Board.openOptionsRow(answered) == nil, "kosmos#10699: once the person writes after it, the buttons go")
+    let two = Board.parseThread(Data(#"{"messages":[{"at":"D1","text":"A?","from":"dana","options":["1"]},{"at":"D2","text":"B?","from":"dana","options":["2"]}]}"#.utf8))?.rows ?? []
+    check(Board.openOptionsRow(two) == two[1].id, "kosmos#10699: only the newest question's buttons")
+    check(Board.openOptionsRow([]) == nil, "kosmos#10699: CONTROL: nothing open in an empty conversation")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

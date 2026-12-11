@@ -2255,6 +2255,27 @@ struct ChatView: View {
                     .padding(.top, first ? 10 : 2)
                     .task(id: previewTaskKey(row)) { if let p = row.preview { await client.loadPreviewImage(p) } }
             }
+            // kosmos#10699: the answers the agent offered, on its newest such reply until the person writes after it.
+            if !row.options.isEmpty, !searching, row.id == openOptionsRowId {
+                ReplyOptionsView(options: row.options,
+                                 off: client.isSending(agent.session) || client.pressing.contains(agent.session),
+                                 tap: { answerWith($0) })
+                    .padding(.top, 6)
+            }
+        }
+    }
+
+    // kosmos#10699: worked out from the latest read (the open row is always its newest agent reply).
+    private var openOptionsRowId: String? { thread.map { Board.openOptionsRow($0.rows) } ?? nil }
+
+    // kosmos#10699: a tapped answer goes as the person's own message, with no files and not as a reply to a message;
+    // what is typed in the box and the files waiting there stay.
+    private func answerWith(_ words: String) {
+        guard !client.isSending(agent.session), !client.pressing.contains(agent.session) else { return }
+        Haptics.sent()
+        Task {
+            if !(await client.post(words, files: [], replyTo: nil, to: agent)) { Haptics.failed() }
+            await read()
         }
     }
 
@@ -3279,6 +3300,36 @@ struct ChatView: View {
 }
 
 // kosmos#7083: the line over a message that answers another (the board's dmReplyHead), and its words for VoiceOver.
+/* kosmos#10699: the answers an agent offered under its reply, as buttons that wrap, each at least 44 points tall (the
+   board's .dmopts). A tap sends its words; while a send is in the air they are drawn off. */
+struct ReplyOptionsView: View {
+    let options: [String]
+    let off: Bool
+    let tap: (String) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(options, id: \.self) { o in
+                Button { tap(o) } label: {
+                    Text(o).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .frame(minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Palette.card))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Palette.separator, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(off)
+                .opacity(off ? 0.5 : 1)
+                .accessibilityHint("Sends this answer")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Answers")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 40)
+    }
+}
+
 struct ReplyHeadLine: View {
     let head: Board.ReplyHead
     static func words(_ head: Board.ReplyHead) -> String {
