@@ -1,0 +1,130 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10769: Claude Code's question form with several questions (one tab per question, then a Submit tab) had no
+ * buttons in Kosmos, and a typed reply was refused, so a person away from the computer could not answer it. Each tab is
+ * now read as one question with its choices, and the Submit tab as "Submit answers" / "Cancel". The screens are real
+ * captures (test-support/claude-screens, Claude Code 2.1.345); the second tab is the first one as Claude Code redraws it
+ * after an answer (its name ticked, the next question), built from the capture.
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-multiquestion-10769-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const status = require('./status');
+const fleet = require('../test-support/fleet');
+
+const screen = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', f + '.txt'), 'utf8');
+const TAB1 = screen('question-menu-multiquestion-2.1.345');
+const REVIEW = screen('question-menu-multiquestion-review-2.1.345');
+const TAB2 = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Sign colour ✔   Opening day   Submit')
+  .replace('Which colour would you like for the sign?', 'Which day would you like to open?')
+  .replace('1. Red', '1. Friday').replace('A red sign', 'Open on Friday')
+  .replace('2. Blue', '2. Saturday').replace('A blue sign', 'Open on Saturday');
+const IDLE = '⏺ Done\n\n────────\n❯ \n────────\n  bypass permissions on (shift+tab to cycle)';
+const PANE = { command: '2.1.345', title: '✳ x', session: 'x', name: 'x' };
+const labels = (m) => m && m.options.map((o) => o.n + ' ' + o.label);
+
+function ok(out) { return { ran: true, spawnFailed: false, status: 0, out: out || '', err: '' }; }
+function arm(screens) {
+  const calls = [];
+  chat.setRunner((args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return ok('2.1.345\t\t0\n');
+    if (args[0] === 'capture-pane') return ok(screens.length > 1 ? screens.shift() : screens[0]);
+    return ok();
+  });
+  chat.setDryRun(false);
+  chat.setPauser(() => {});
+  return { keys: () => calls.filter((a) => a[0] === 'send-keys').map((a) => a[a.length - 1]) };
+}
+function withClaude(shown, fn) {
+  const board = fleet.install([fleet.agent('casey', { state: 'needs_you', runner: 'claude', command: 'claude', screen: shown })]);
+  return Promise.resolve().then(() => fn(board)).finally(() => board.restore());
+}
+test.beforeEach(() => { chat.resetForTests(); });
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+test('#10769 each tab is one question with its choices, and the Submit tab is Submit answers or Cancel', () => {
+  assert.deepEqual(labels(status.claudeQuestionMenu(TAB1)), ['1 Red', '2 Blue']);
+  assert.deepEqual(labels(status.claudeQuestionMenu(TAB2)), ['1 Friday', '2 Saturday']);
+  const r = status.claudeQuestionMenu(REVIEW);
+  assert.deepEqual(labels(r), ['1 Submit answers', '2 Cancel']);
+  assert.match(r.question, /Sign colour: Red; Opening day: Saturday/);
+  for (const s of [TAB1, TAB2, REVIEW]) {
+    assert.equal(status.claudeQuestionMenuUp(s), true);
+    assert.equal(status.classify(PANE, s).state, 'needs_you');
+    const q = chat.questionIn(s, 'claude');
+    assert.ok(q && /Ask {2}Sign colour/.test(q.text), 'the page shows the form from its header');
+    assert.deepEqual(chat.optionsIn(q.text), status.claudeQuestionMenu(s).options.map((o) => ({ n: o.n, label: o.label })));
+  }
+});
+
+test('#10769 the same words on another tab, or after a tick, are another question to a press', () => {
+  const same = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Sign colour ✔   Opening day   Submit');
+  assert.notEqual(status.claudeQuestionMenu(same).question, status.claudeQuestionMenu(TAB1).question);
+  assert.notEqual(status.claudeQuestionMenu(TAB1).question, status.claudeQuestionMenu(TAB2).question);
+});
+
+test('#10769 a digit answers the open tab, the next tab reads answered, and a stale press is refused', async () => {
+  await withClaude(TAB1, async (board) => {
+    const m1 = status.claudeQuestionMenu(TAB1);
+    let t = arm([TAB1, TAB2]);
+    let r = await chat.answerQuestionMenu('casey', 2, board.agents, { question: m1.question, label: 'Blue' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['2']], JSON.stringify(r));
+    // The page still shows tab 1, the screen has moved on to tab 2: nothing is pressed.
+    t = arm([TAB2]);
+    r = await chat.answerQuestionMenu('casey', 2, board.agents, { question: m1.question, label: 'Blue' });
+    assert.deepEqual([r.ok, t.keys()], [false, []]);
+    const rv = status.claudeQuestionMenu(REVIEW);
+    t = arm([REVIEW, IDLE]);
+    r = await chat.answerQuestionMenu('casey', 1, board.agents, { question: rv.question, label: 'Submit answers' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['1']], JSON.stringify(r));
+    // A press that stays on the same tab is reported as not confirmed.
+    t = arm([TAB1, TAB1]);
+    r = await chat.answerQuestionMenu('casey', 1, board.agents, { question: m1.question, label: 'Red' });
+    assert.deepEqual([r.ok, r.answered], [true, false]);
+  });
+});
+
+test('#10769 a typed reply closes the whole form first, and is refused if it stays', async () => {
+  await withClaude(TAB2, async (board) => {
+    const m = status.claudeQuestionMenu(TAB2);
+    let t = arm([TAB2, IDLE]);
+    let r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.deepEqual([r.ok, r.closed, t.keys()], [true, true, ['Escape']]);
+    t = arm([TAB2, TAB2]);
+    r = await chat.closeQuestionMenu('casey', board.agents, { question: m.question });
+    assert.equal(r.ok, false);
+  });
+});
+
+test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highlighted on Submit, is not answered', () => {
+  const variants = [
+    REVIEW.replace('❯ 1. Submit answers', '  1. Submit answers').replace('    2. Cancel', '  ❯ 2. Cancel'),
+    REVIEW.replace('2. Cancel', '2. Go back'),
+    REVIEW.replace(/\n {2}Sign colour: {2}Red\n {2}Opening day: {2}Saturday\n/, '\n'),
+    REVIEW.replace('    2. Cancel', '    2. Cancel\n    3. Type something else'),
+  ];
+  for (const v of variants) {
+    assert.notEqual(v, REVIEW, 'the variant changed nothing');
+    assert.equal(status.claudeQuestionMenu(v), null, v);
+  }
+});
+
+test('#10769 the tick-several form still has no buttons and nothing is typed at it', () => {
+  for (const f of ['question-menu-multiselect-2.1.345', 'question-menu-multiselect-submit-highlighted-2.1.345']) {
+    assert.equal(status.claudeQuestionMenu(screen(f)), null, f);
+    assert.equal(status.claudeQuestionMenuUp(screen(f)), true, f);
+  }
+});

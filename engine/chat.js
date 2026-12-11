@@ -2748,7 +2748,8 @@ function claudeMenuRefusal(card, sessionName, roster) {
   if (status.claudeSafeguardsMenuUp(view.text)) return CLAUDE_SAFEGUARDS_SENTENCE;   // its own reading (#5051), never pressed
   if (status.claudeQuestionMenuUp(view.text)) {   // first: its free-answer row is the stricter signal
     /* The direct-message route answers by number only when the card reads needs_you (it reads the screen only then). */
-    // #6054: the page draws buttons for the single-select form (status.claudeQuestionMenu) only.
+    // #6054: the page draws buttons for the single-select form (status.claudeQuestionMenu) only, a step of several
+    // questions included (kosmos#10769); never the tick-several form.
     const qm = status.claudeQuestionMenu(view.text);
     const single = Boolean(qm);
     return (single && labelsPressable(qm) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_MENU_SENTENCE) : CLAUDE_MENU_SENTENCE)
