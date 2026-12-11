@@ -39,6 +39,7 @@ const WHY = {
   MISSING: 'held-copy-missing',       // the chosen version's program is not on disk
   NOT_RUNNABLE: 'held-copy-not-runnable',   // it is there, but not a runnable file
   FAILED: 'could-not-pick',           // the pick itself failed; the person's own copy started
+  NO_SETTINGS: 'held-settings-not-written',  // the settings file that keeps the updater off could not be written
   UNRECORDED: 'not-recorded',         // the board's reading: the hold is on and this agent's start left no record
 };
 
@@ -85,6 +86,23 @@ function pick(own, opts = {}) {
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;   // a named world's session is name+world
 function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
+
+/* kosmos#10781: the settings file every held start is given (--settings, after any other). Measured on hosted Linux
+   (run 48813995651): the environment's DISABLE_AUTOUPDATER=1 alone loses to a settings file's env block, so the
+   person's own ~/.claude/settings.json (or the agent's project settings) holding "DISABLE_AUTOUPDATER": "0" let the held
+   copy update the person's install; this file, passed last on the command line, kept it off. Rewritten at every held
+   start, inside the held folder that a token-only agent may not write. Returns its path, or null if it cannot be made. */
+const NO_UPDATE = 'no-update-settings.json';
+function noUpdateSettings(r) {
+  try {
+    const f = path.join(r || root(), NO_UPDATE);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const tmp = f + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1' } }) + '\n');
+    fs.renameSync(tmp, f);
+    return f;
+  } catch { return null; }
+}
 
 /* Written at each start. Best effort: a start never fails over it. */
 function forget(name, opts = {}) {
@@ -153,11 +171,12 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { WHY, DIR, root, isOn, currentVersion, pick, record, read, forget, shown, summary, summaryLine };
+module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, pick, record, read, forget, shown, summary, summaryLine };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder>
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
    AGENT_WORKFORCE_DATA, so resolving it here could read another board's folder. Prints `BIN <path>` for the program
+   (and, for a held copy, `SETTINGS <path>` on the next line: the settings file that keeps its updater off)
    to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
    the supervisor then starts the person's own copy as before. */
 if (require.main === module && process.argv[2] === 'pick') {
@@ -167,6 +186,9 @@ if (require.main === module && process.argv[2] === 'pick') {
   let got;
   // Review 3: the person's own program is still named, so the supervisor keeps this record rather than clearing it.
   try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.stdout.write('BIN ' + own + '\n'); process.exit(0); }
+  // A held start without its settings file would let the person's own settings turn the updater on: own copy instead.
+  const settings = got.copy === 'held' ? noUpdateSettings(opts.root) : null;
+  if (got.copy === 'held' && !settings) got = { bin: own, copy: 'own', version: got.version, why: WHY.NO_SETTINGS };
   if (got.why === WHY.OFF) forget(name, opts); else record(name, got, opts);
-  process.stdout.write('BIN ' + got.bin + '\n');
+  process.stdout.write('BIN ' + got.bin + '\n' + (settings ? 'SETTINGS ' + settings + '\n' : ''));
 }
