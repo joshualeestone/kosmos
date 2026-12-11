@@ -5962,3 +5962,27 @@ test('#6599: the notice with its Undo still lasts 10 minutes, past the 3-minute 
   // CONTROL: 11 minutes after, it has ended, so the 10-minute bound is real.
   assert.equal(remote.recentlyVouchedForTests(at(11)), null, 'the notice outlived 10 minutes');
 });
+
+/* kosmos#10710: enrolled() passes the join latch's answer (engine/cloudmachine.js latchCoversIdentity) to the enrolment
+   rule, so a Kosmos Cloud box whose one certificate request failed at its join counts as set up and its tunnel starts
+   (the tunnel fetches the certificate). Linux is stubbed; the state dir is set aside so no other test's files count. */
+test('#10710: a cloud box with its identity and join latch and no certificate is enrolled; without the latch it is not', (t) => {
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  const dir = remote.stateDir();
+  const aside = dir + '.aside-10710';
+  const had = fs.existsSync(dir);
+  if (had) fs.renameSync(dir, aside);
+  t.after(() => {
+    Object.defineProperty(process, 'platform', real);
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (had) fs.renameSync(aside, dir);
+  });
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  fs.mkdirSync(dir, { recursive: true });
+  const T = 1796940000;
+  for (const f of ['mac_identity', 'mac_id', 'mac_key', 'address']) { fs.writeFileSync(nodePath.join(dir, f), 'x'); fs.utimesSync(nodePath.join(dir, f), T, T); }
+  assert.equal(remote.enrolled(), false, 'control: identity alone, no certificate and no latch');
+  fs.writeFileSync(nodePath.join(dir, 'hosted'), '');
+  fs.utimesSync(nodePath.join(dir, 'hosted'), T + 1, T + 1);
+  assert.equal(remote.enrolled(), true, 'the join latch did not stand in for the certificate');
+});
