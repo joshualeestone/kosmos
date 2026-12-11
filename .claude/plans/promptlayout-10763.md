@@ -14,6 +14,9 @@ choices, no Allow or Deny, and a typed message was not held back from an open fo
   picker's footer is the 'shape' kind only: held, never offered.
 - The folder question's footer is matched in either case.
 - `chat.optionsIn`: no buttons for a form that is open but not answered by key.
+- `engine/permgrow.js` (#8952) makes a short window taller for a cut one-question form too. At the 80x24 an agent starts at,
+  this layout leaves choices out ("↓ 4 more"), where the older one drew everything; without this a long question would have
+  no buttons and a typed reply would be refused.
 - The answer path (`answerQuestionMenu`, `closeQuestionMenu`, the route) is not changed.
 
 ## Not in scope
@@ -24,4 +27,5 @@ Several questions in one form, and checkbox forms, still have no buttons, as wit
 - engine/chat.promptlayout-10763.test.js; docs/browser-checks/render-permcard-6727.js (both screens, phone and desktop,
   with the older layouts beside them).
 - On a throwaway board with real 2.1.345 agents, pressed from a 390-pixel page: Allow ran the command, Deny did not, choice
-  2 picked choice 2 for a short and a long question, a typed reply closed the question and arrived.
+  2 picked choice 2 for a short and a long question, a typed reply closed the question and arrived. A question cut at 80x24 grew to 52 rows, choice 2
+  was picked, and the window went back to 24; a 60-line command likewise showed Allow and Deny.
