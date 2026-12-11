@@ -251,13 +251,19 @@ _kosmos_linux_remove_cloud_update() {
 # behind, each restarts every 10 seconds against a supervisor this uninstall deletes, forever, and it would bring back
 # any session the sweep below stops. Each unit proves it is ours the way a plist does: its ExecStart names this
 # install's supervisor ("/bin/bash" "<supervisor>", the form linuxjob writes); a unit naming another supervisor
-# belongs to another install and is left alone, by name. systemctl runs only when linuxboard's runner would (the
-# board's own gate above: no AGENT_WORKFORCE_LAUNCH, or a units folder of the run's own), so a sandboxed uninstall
-# never disables a real agent sharing a name; the files it removes are in the sandboxed folder either way.
+# belongs to another install and is left alone, by name. The units folder is linuxjob.defaultSystemdDir's, in the
+# same order (AGENT_WORKFORCE_SYSTEMD_DIR, then a sandbox's AGENT_WORKFORCE_LAUNCH/systemd/user, then
+# ~/.config/systemd/user), so a sandboxed uninstall reads only the sandbox's folder. systemctl runs only when
+# linuxjob's would (sandboxedWithoutSystemdFor: no AGENT_WORKFORCE_LAUNCH, or a units folder of the run's own), so a
+# sandboxed uninstall never disables a real agent sharing a name. A unit whose stop FAILED (no user bus: su, cron, a
+# container) is kept and named, as linuxjob's stop does (#4918 review 2): deleting the file would leave the loaded
+# unit restarting from memory with nothing on disk for a later uninstall to find (review 1).
 # $1 is this install's supervisor path. Sets _agents_stopped=yes when it removes one, as the plist loop does.
 _kosmos_linux_remove_agent_units() {
   _au_sup="$1"
-  _au_dir="${AGENT_WORKFORCE_SYSTEMD_DIR:-$HOME/.config/systemd/user}"
+  if [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; then _au_dir="$AGENT_WORKFORCE_SYSTEMD_DIR"
+  elif [ -n "${AGENT_WORKFORCE_LAUNCH:-}" ]; then _au_dir="$AGENT_WORKFORCE_LAUNCH/systemd/user"
+  else _au_dir="$HOME/.config/systemd/user"; fi
   _au_systemd=""
   if command -v systemctl >/dev/null 2>&1 && { [ -z "${AGENT_WORKFORCE_LAUNCH:-}" ] || [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; }; then
     _au_systemd=yes
@@ -268,13 +274,22 @@ _kosmos_linux_remove_agent_units() {
     _uname="$(basename "$_unit")"
     _name="${_uname#kosmos-agent-}"; _name="${_name%.service}"
     if ! grep -qF "ExecStart=\"/bin/bash\" \"$_au_sup\" " "$_unit" 2>/dev/null; then
-      info "leaving the background service for $_name: it belongs to a different Kosmos install ($_unit names another supervisor)"
+      info "leaving the background service for $_name: it does not run this install's supervisor ($_unit)"
       continue
     fi
     _agents_stopped=yes
+    # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link. A failure
+    # other than systemd not having the unit (exit 5, or its "not loaded / does not exist / not found" wording, the
+    # same test as linuxjob's notLoaded) keeps the file, so the unit stays findable.
+    if [ -n "$_au_systemd" ]; then
+      # An AND-OR list, so a failing stop cannot abort the uninstall under this file's set -eu.
+      _au_rc=0; _au_err="$(systemctl --user disable --now "$_uname" 2>&1 >/dev/null)" || _au_rc=$?
+      if [ "$_au_rc" -ne 0 ] && [ "$_au_rc" -ne 5 ] && ! printf '%s' "$_au_err" | grep -qiE 'Unit (file )?[^ ]+ (not loaded|does not exist|not found)'; then
+        info "could not stop the background service for $_name, so it is kept: run systemctl --user disable --now $_uname as this user, then remove $_unit"
+        continue
+      fi
+    fi
     info "removing the background service for $_name"
-    # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link.
-    if [ -n "$_au_systemd" ]; then systemctl --user disable --now "$_uname" 2>/dev/null || true; fi
     rm -f "$_unit" "$_au_dir/default.target.wants/$_uname"
     _au_removed=yes
   done
