@@ -1275,12 +1275,13 @@ function isPlainPath(run) {
    hide text from view keep the old rule: hiding a link there costs nothing. Every named key rule still runs first.
    A run is plain when, split at / and then at - and _, every piece is one of:
      a word (3 to 20 letters, a sixth of them vowels, no 4 consonants in a row, no q without u), or Capitalized words
-       run together (OpenZeppelin); or, not counted as words, one or two lowercase letters (b, as, ai) or an acronym of
-       2 to 5 capitals (PCH);
+       run together (GardenTools); or, not counted as words, one or two lowercase letters (b, as, ai) or an acronym of
+       2 to 5 capitals (PDF); a word with a number of up to 3 digits after it (erc20, counted as a word), or one or two
+       lowercase letters with one (r03, v2);
      a number of up to 8 digits, or one with a unit of up to 3 letters (500mi, 38m, 16th); a year (19xx, 20xx), a date
        or timestamp (as isPlainPath reads one);
      a commit id (7 to 40 lowercase hex) right after a piece named tree, commit, commits or blob;
-   with at least two words, at least four pieces in a slug with no /, and at most 8 digits outside
+   with at least two words, at least four pieces in a slug with no /, and at most 8 digits (those after a word too) outside
    years, dates and commit ids. Residual: a secret cut into dictionary words with - or / between them. */
 
 function plainShape(run) {
@@ -1299,8 +1300,11 @@ function plainShape(run) {
     if (/^[0-9a-f]{7,40}$/.test(seg) && /^(?:tree|commit|commits|blob)$/.test(prev)) { prev = seg; pieces++; continue; }
     for (const p of seg.split(/[-_]/).filter(Boolean)) {
       pieces++;
+      const wn = /^([A-Za-z]{3,20})([0-9]{1,3})$/.exec(p);
       if (word(p)) words++;
+      else if (wn && word(wn[1])) { words++; digits += wn[2].length; }
       else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z]{2,5}$/.test(p)) { /* allowed, not counted as a word */ }
+      else if (/^[a-z]{1,2}[0-9]{1,3}$/.test(p)) digits += (p.match(/[0-9]/g) || []).length;
       else if (isDate(p)) { /* allowed, digits not counted */ }
       else if (/^[0-9]{1,8}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p)) digits += (p.match(/[0-9]/g) || []).length;
       else return false;
