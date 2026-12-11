@@ -140,7 +140,7 @@ mk_w w1 com.kosmos.agent.dead+launch-bbbbbbbb; owner w1 "$DEADPID" "$MYSTART"
 mk_w w2 com.kosmos.agent.alive+launch-cccccccc; owner w2 $$ "$MYSTART"
 mk_w w3 com.kosmos.agent.noowner+launch-dddddddd
 mk_w w4 com.kosmos.agent.reused+launch-eeeeeeee; owner w4 $$ "Thu Jan  1 00:00:00 1970"
-printf 'sock=default\n' >> "$SANDBOX/w4/tb.owner"; sed -i.bak '/^sock=tbsweep/d' "$SANDBOX/w4/tb.owner"
+printf 'pid=%s\nstart=%s\nsock=default\n' $$ "Thu Jan  1 00:00:00 1970" > "$SANDBOX/w4/tb.owner"   # a damaged socket name
 mkdir -p "$SANDBOX/elsewhere"; : > "$SANDBOX/elsewhere/odd.plist"; load com.kosmos.agent.odd+launch-ffffffff "$SANDBOX/elsewhere/odd.plist"
 mkdir -p "$SANDBOX/w1/bin" "$SANDBOX/w2/bin"; sup "$SANDBOX/w1/bin/loop.sh" w1; sup "$SANDBOX/w2/bin/loop.sh" w2
 sh "$SANDBOX/w1/bin/loop.sh" & SUP1=$!; BG="$BG $SUP1"
