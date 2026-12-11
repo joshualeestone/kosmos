@@ -19,6 +19,12 @@ Follow-up to kosmos#10696 part 3 (#10706, on main 4c414f56f0): a repeating task 
 4. **Page:** on the task page, an open, built, repeating task shows "Accept the build" beside "Mark as done" (.tkstate). On any open repeating task, the note under the head says that marking it done ends its runs.
 5. **Tests:** an engine test that accept keeps the repeat, the commit and the results, with clearBuilt (which drops them) as the control; the refusals; and the route's screen-only refusal. A browser check for the page control, with a control: a built one-off task shows no Accept, and the button is gone after the press.
 
+6. **What the accept keeps and what it lets go** (challenge-loop round 1):
+   - The delivered files and their fingerprints are in BUILT_FIELDS, so they go with the mark, as clearBuilt drops them. The next build sends its own files. Rejected: keeping them, which would make the next mark's file logic (replaced, withdrawn) read the accepted build's files as this one's.
+   - The check results stay as the task's record, but the accept stamps `buildAcceptedAt`, and checkCounts counts a report made at or before it as not reported. Without this, the next run's agent could mark built with no note on checks that were met against the accepted build, past the #5705/#8464 gate. A report with no time counts as the earlier build's. The page and the CLI still show the old reports with their dates.
+   - A non-boolean `accept` is refused (400) rather than falling through to a mark.
+   - After the press the button is hidden, so focus goes to the page's top (tk-back), as the close does.
+
 ## Weakest premise
 After an accept the task has no builtAt, so a later close reads closedHow 'unbuilt' ("without being marked built") unless its commit is on a remote. That is true of the current mark and not of the history. It is left for a follow-up card, not changed here: closedHow is read from the mark at close (kosmos#8552), and changing what it reads is its own decision.
 

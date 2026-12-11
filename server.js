@@ -31929,7 +31929,12 @@ const server = http.createServer(async (req, res) => {
       const as = { by, person: viaScreen, refusePersonMark: !viaScreen };
       /* #4733: the note is masked when `by` is the setup guide. From the screen `by` is null, so the person's is kept. */
       /* kosmos#10704: the person accepts a built repeating task's build and its runs go on. The screen's only (advisory, as
-         every screen check here), and not with a clear in the same request. */
+         every screen check here), and not with a clear in the same request. An `accept` that is not true or false is
+         refused rather than read as a mark. */
+      if (body.accept !== undefined && body.accept !== null && typeof body.accept !== 'boolean') {
+        sendJson(res, 400, { error: 'accept is true or false' });
+        return;
+      }
       if (body.accept === true && (!viaScreen || body.clear === true)) {
         sendJson(res, viaScreen ? 400 : 403, { error: viaScreen ? 'accept and clear are two different things; send one' : "only the person accepts a build, from the task's page" });
         return;
