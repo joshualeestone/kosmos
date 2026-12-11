@@ -1,0 +1,34 @@
+# tbjobs-10839: a throwaway board's launchd jobs outlive it
+
+Card: kosmos#10839 (claimed:scorpion). Addresses #10839.
+
+## Finished means
+
+- `tb_stop` unloads, by exact label, every launchd job its own board registered (`$WORK/launch/<label>.plist`,
+  label `com.kosmos.agent.<name>+launch-<8 hex>`), after the board is stopped and before the process sweep.
+- A run that was KILLED (no EXIT trap, so no `tb_stop`) leaves jobs; the next `tb_init` unloads them. A job is
+  unloaded only when its job file is gone, or its work folder's `tb.owner` names a run that is no longer alive
+  (pid AND start time). That run's supervisors and tmux server are stopped too, matched on its work folder.
+- Never touched: a bare `com.kosmos.agent.<name>`, a named world's `+<world>`, `com.kosmos.board`, a live run's
+  jobs, a scoped job whose folder has no owner record (named, left).
+- The lib's header no longer says the board cannot arm launchd.
+
+## Decided
+
+- **Clean up, not prevent.** Rejected: keeping the board from arming launchd. The engine has no switch that stops
+  launchctl but keeps tmux (AGENT_WORKFORCE_DRY_RUN stops both), so agents made on the board would never start and
+  a walk that creates one would test nothing; adding such a switch is an engine change shipped to every user for a
+  test harness. Would change my mind: an engine-side "no launchd" mode wanted for other reasons.
+- **The sweep runs in tb_init**, the first thing every later gate does, plus `tb_sweep_orphans` on its own.
+- **Owner record with start time** so a reused pid does not keep a dead run's jobs alive.
+
+## Weakest part
+
+A board killed and never followed by another throwaway run on that Mac keeps its jobs until one runs. Boards from
+before this change (no `tb.owner`) whose folder still exists are only named, not unloaded; the ones whose folder is
+gone (the 6,031-start case) are unloaded.
+
+## Tests
+
+`tools/test-throwaway-board-launchd-10839.sh`: fake launchctl arms, plus an opt-in real launchd arm
+(`KOSMOS_TB_LIVE_10839=1`, one exact test label, owner killed with -9, next tb_init unloads it).
