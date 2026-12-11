@@ -172,6 +172,7 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   // Review 4: the file the pick named is gone by launch (a fake node that names a held copy and a missing file):
   // the own copy starts, and the record says why instead of vanishing.
   fs.writeFileSync(perm, JSON.stringify(hook));
+  held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });   // what the pick itself wrote
   const fakeNode = path.join(SANDBOX, 'fake-node.sh');
   fs.writeFileSync(fakeNode, '#!/bin/sh\nprintf "BIN %s\\nSETTINGS %s\\n" "' + path.join(app, '2.1.341', 'claude') + '" "' + path.join(SANDBOX, 'gone.json') + '"\n', { mode: 0o755 });
   const gone = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4")\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, fakeNode, perm],
