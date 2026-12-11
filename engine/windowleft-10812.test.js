@@ -96,7 +96,8 @@ test('#10812: closing an agent ends its program and the program\'s helper, and l
   try {
     t.tmux('new-session', '-d', '-s', 'other', 'sleep 60');   // the server stays, as it does with other agents on it
     const p = await program(t, 'gem');
-    const r = await close(t, 'gem');
+    /* the second look waits for the TERM to have worked, however busy this computer is */
+    const r = await close(t, 'gem', async (n) => { if (n === 2) await gone(p.main, 'the program to end').then(() => gone(p.helper, 'its helper to end')); });
     assert.equal(r.closed, true);
     assert.equal(r.left.killed, 0, 'something had to be forced: ' + JSON.stringify(r.left));
     await gone(p.main, 'the program to end');
@@ -163,6 +164,8 @@ test('#10812: the window\'s own group is read, and only for a window the tmux se
   assert.deepEqual(windowleft.panesOf(ok('900001')), []);
   assert.deepEqual(windowleft.panesOf(ok('900001 900000 gem-two'), 'gem'), [], 'another session\'s window was taken for this one\'s');
   assert.deepEqual(windowleft.membersOf([{ pid: 900001, server: 900000 }], null), []);
+  const ours = windowleft.tableOf(ok(line(900000, 1, 900000), line(900001, 900000, 900001), line(process.pid, 900001, 900001)));
+  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900000 gem')), ours), [], 'a board in that window would have ended the programs beside it');
 });
 
 test('#10812: a number given to another program since is not signalled', async () => {
