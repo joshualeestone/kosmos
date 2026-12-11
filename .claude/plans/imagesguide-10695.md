@@ -21,7 +21,7 @@ per provider; the guide may be enough. Another report like this one after it shi
 
 - The request goes to Codex from a file, on stdin. In the command, a shell can change the person's words (a price with a
   $ in it, quotes), and Codex can wait on an open stdin forever (seen here: no answer in 150 seconds).
-- The pointer had to fit under create.brief-size-8735.test.js's ceiling (never raised), so the connections block lost
+- The pointer had to fit under engine/create.brief-size-8735.test.js's ceiling (never raised), so the connections block lost
   "It is not repeated here because it rarely applies, and it is long."
 
 **Not measured:** the Codex command on Windows or Linux; an OpenAI account on an API key; a phone's own HEIC (the one

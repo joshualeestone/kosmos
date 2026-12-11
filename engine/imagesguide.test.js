@@ -65,6 +65,7 @@ test('kosmos#10695: the guide says where to look, asks before a picture is sent,
   // change it, and Codex can wait on an open stdin forever.
   assert.match(g, /^    codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<picture>" -- - < "<request file>"$/m);
   assert.match(g, /^    Get-Content -Raw "<request file>" \| codex exec --skip-git-repo-check --ephemeral -s workspace-write -C "<folder>" -i "<picture>" -- -$/m);
+  assert.match(flat, /Make a new, empty folder for <folder>: Codex can change anything in the folder you give it/);
   assert.match(flat, /ask them first whether they have an image tool/);
   assert.match(flat, /never sign it in yourself/);
   assert.match(flat, /If it is smaller, say so\./);
