@@ -74,7 +74,8 @@ test('win32swap exports exactly the primitives the anchor and the updater share'
 
 test('win32anchor keeps the surface it had, and its swap constants come from win32swap', () => {
   assert.deepEqual(Object.keys(anchor).sort(), [
-    'APP', 'BOOT_JS', 'BOOT_NAME', 'NODE_NAME', 'POINTER_NAME', 'RETIRED_INFIX',
+    /* BOOT_READS_PORT (kosmos#10803): the marker a shim carries when it reads the port on the task line. */
+    'APP', 'BOOT_JS', 'BOOT_NAME', 'BOOT_READS_PORT', 'NODE_NAME', 'POINTER_NAME', 'RETIRED_INFIX',
     /* interpreterSizeDiffers: the anchor's own size rule, which the Windows updater
        (win32update.js runtimeChanged) starts from, so the two share one derivation. */
     'RETIRED_SWEEP_MIN_AGE_MS',
@@ -86,7 +87,8 @@ test('win32anchor keeps the surface it had, and its swap constants come from win
     'UPDATE_HELD_NAME', 'UPDATE_JOURNAL_NAME', 'UPDATE_STATUS_NAME',
     /* The updater's working folder, and the one test of whether a bundle sits inside it. */
     'UPDATE_WORK_DIRNAME', 'WIN_FULL_PATH',
-    'anchorDir', 'bundleIsInUpdateWork', 'ensureAnchored', 'interpreterSizeDiffers', 'readPointer', 'refreshSandboxRoots',
+    /* ownBoardPort (kosmos#10803): the board's own port, read as server.js reads PORT, for the task line. */
+    'anchorDir', 'bundleIsInUpdateWork', 'ensureAnchored', 'interpreterSizeDiffers', 'ownBoardPort', 'readPointer', 'refreshSandboxRoots',
   ]);
   assert.equal(anchor.STAGED_INFIX, swap.STAGED_INFIX);
   assert.equal(anchor.RETIRED_INFIX, swap.RETIRED_INFIX);
