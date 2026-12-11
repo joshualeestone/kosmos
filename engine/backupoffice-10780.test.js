@@ -285,11 +285,6 @@ test('#10780 review 3: a password-protected Office file (an OLE container) and a
   assert.equal(bs.scanFile('a/q3.odt', odtWith(manifest(''))).why, bo.WHY.unchecked, 'CONTROL: unreadable bytes without the manifest saying so');
 });
 
-test('#10780 review 3: the page names a PDF in its own words from the scanner\'s exact reason', () => {
-  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.ok(page.includes("if (s === " + JSON.stringify(bs.PDF_WHY).replace(/"/g, "'") + ") return 'a PDF: Kosmos did not back up PDFs when this backup was made';"));
-});
-
 test('#10780 review 4: a key split by deleted text, a field code, a hyperlink, a content control or a link is joined and refuses the file (CONTROL: the same words in two paragraphs are not joined)', () => {
   const half = ['password: hunter', '2xyz9qv'];
   const wrap = (open, close) => '<w:document><w:body><w:p>' + `<w:r><w:t>${half[0]}</w:t></w:r>${open}<w:r><w:t>${half[1]}</w:t></w:r>${close}` + '</w:p></w:body></w:document>';

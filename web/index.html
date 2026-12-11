@@ -63769,7 +63769,6 @@ const PB_WHY_PLAIN = [
 function pbWhyWords(why) {
   const s = typeof why === 'string' ? why : '';
   if (PB_WHY_PLAIN.includes(s)) return s;
-  if (s === 'a PDF (Kosmos does not check inside PDFs yet)') return 'a PDF: Kosmos did not back up PDFs when this backup was made';   // an older backup's reason
   for (const [re, words] of PB_WHY_OPENING) if (re.test(s)) return words;
   for (const [re, words] of PB_WHY) if (re.test(s)) return words;
   return 'Kosmos could not check it';
