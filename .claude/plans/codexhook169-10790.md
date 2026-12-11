@@ -32,4 +32,6 @@ decided, because the agent takes no message until it is closed.
 ## Left, stated
 - In a narrow window the buttons press nothing (they say so): the menu's options wrap under about 60 columns, and the list
   has another layout under about 76. Messages are still refused there. Kosmos opens windows at 80.
+- Codex writes its footers from the person's own key settings, so with other keys for "accept" or "cancel" these screens are
+  not recognised, as before this change.
 - A question with a free answer, and the usage-limit banner, are separate work.

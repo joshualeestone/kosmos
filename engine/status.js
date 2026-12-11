@@ -2448,10 +2448,11 @@ function codexHookReview(paneText) {
     return title ? { screen: 'menu', evidence: title.trim() } : null;
   }
   /* kosmos#10790: while 0.169.0 writes the trust down it draws the same menu with no numbers and no footer (from Codex's
-     own recorded screen, startup_hooks_picker_progress; too short to catch live). Still not a prompt to type into. */
-  const working = tail.findIndex((r) => /^\s*Trusting hooks\.\.\.\s*$/.test(r));
+     own recorded screen, startup_hooks_picker_progress; too short to catch live). On a second try the reason the first
+     one failed stands where "Trusting hooks..." would (its source). Still not a prompt to type into. */
+  const working = tail.findIndex((r) => /^\s*(?:Trusting hooks\.\.\.\s*$|Failed to trust hooks:)/.test(r));
   if (working > 0 && tail.slice(0, working).some((r) => CODEX_HOOK_MENU_TITLE.test(r))
-    && /^\s*(?:›\s*)?Review hooks\s*$/.test(tail.slice(working + 1).find((r) => r) || '')
+    && tail.slice(working + 1).some((r) => /^\s*(?:›\s*)?Review hooks\s*$/.test(r))
     && /Continuewithouttrusting\(hookswon'trun\)$/.test(lastJoined)) {
     return { screen: 'menu', evidence: 'Hooks need review' };
   }
@@ -2690,7 +2691,7 @@ function codexHookSummary(paneText) {
       }
       /* One line, capped: it is shown beside the Trust button, and it is text from the screen, not ours. */
       source = source.replace(/\s+/g, ' ').trim();
-      source = cutUnits(source, 160) || null;   // #7108
+      source = (source.length > 160 ? cutUnits(source, 159) + '\u2026' : source) || null;   // #7108; kosmos#10790: a cut one says so
     }
     /* Round 6: the one page that shows what the hook RUNS. Capped and one line, like the source. */
     let ci = -1;
