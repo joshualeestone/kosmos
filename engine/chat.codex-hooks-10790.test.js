@@ -137,7 +137,7 @@ for (const [name, screen] of OPEN) {
     });
     const board = fleet.install([fleet.agent('sam', { state: 'needs_you', runner: 'codex', command: 'node', screen })]);
     try {
-      assert.equal(board.agents[0].because, 'one of Codex\u2019s hook pages is open on its screen');
+      assert.equal(board.agents[0].because, 'one of Codex\u2019s hook pages is open on its screen; press Escape in its Terminal until it closes');
       const t = arm([screen]);
       const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(MENU));
       assert.equal(r.ok, false);
@@ -209,6 +209,27 @@ test('#10790 answer: Enter is pressed only when Trust is the marked row of the s
       assert.deepEqual(t.keys(), ['2'], name + ': no Enter');
       if (name === 'the prompt') assert.match(r.because, /may already have taken effect/, 'somebody may have answered it at the window');
       else assert.doesNotMatch(r.because, /already have taken effect/, name + ': nothing was trusted yet');
+    });
+  }
+});
+
+/* Codex's own recorded screens of a trust it could not write down. */
+test('#10790 answer: a trust Codex could not save is said, and the person can still continue without the hooks', async () => {
+  for (const [v, trusting] of [['0.169.0', ['2', 'Enter']], ['0.149.1', ['2']]]) {
+    const failed = fs.readFileSync(path.join(SCREENS, `hook-review-menu-trust-failed-${v}.txt`), 'utf8');
+    const open = v === '0.169.0' ? MENU : fs.readFileSync(path.join(SCREENS, 'hook-review-menu-0.149.1.txt'), 'utf8');
+    await withCodex(open, async (board) => {
+      const t = arm(v === '0.169.0' ? [open, open, PICKED, failed] : [open, open, failed]);
+      const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(open));
+      assert.equal(r.ok, false);
+      assert.match(r.because, /^Codex says on its screen that it could not trust the hooks; continue without them/, v);
+      assert.deepEqual(t.keys(), trusting);
+    });
+    await withCodex(failed, async (board) => {
+      const t = arm([failed, failed, IDLE]);
+      const r = await chat.answerCodexHooks('sam', 'skip', board.agents, status.codexHookSummary(failed));
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual(t.keys(), ['3']);
     });
   }
 });

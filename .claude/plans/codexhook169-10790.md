@@ -15,7 +15,11 @@ built. So the board did not see them, and a message was typed into them.
 - A test ties each provider Kosmos pins to the version its screens were last looked at on. For Gemini and Grok it only
   holds the version: no screen of theirs is recorded as a file, and the test says so.
 
-Not changed: web page, server, the 0.149.1 readings.
+- When Codex says it could not write the trust down, the person is told so and can still continue without the hooks.
+
+Not changed: the web page, the 0.149.1 readings. The server only names an open hook page where it said no question was found.
+An open hook page counts as waiting for the person, so it can send the usual notice, also when somebody opened it on purpose:
+decided, because the agent takes no message until it is closed.
 
 ## Proof
 - 14 real captures of 0.169.0 at 44, 80 and 110 columns, made in a sealed folder with no account.

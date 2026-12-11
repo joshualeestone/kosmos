@@ -2627,7 +2627,7 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
         || !sameCodexHooks(seen, status.codexHookSummary(after.text))) {
         /* The question gone, or out of sight, without our Enter: somebody at the window may have answered it. */
         if (after.screen !== 'menu') return no('we chose Trust, and its screen changed before we could confirm it, so Trust may already have taken effect; look at This agent\u2019s Terminal under AI Settings on this page');
-        return no('its screen did not mark Trust the way we know it, so nothing was confirmed; look at This agent\u2019s Terminal under AI Settings on this page');
+        return no('its screen did not mark Trust the way we know it, so nothing was confirmed; Trust is the marked row there now, so Enter in its window would choose it; look at This agent\u2019s Terminal under AI Settings on this page');
       }
       if (!press('Enter')) return no('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
       trustPressed = true;
@@ -2636,6 +2636,9 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
     }
     if (after.unseen) return noAfter('we answered, and then could not see its screen to check it; look at This agent\u2019s Terminal under AI Settings on this page');
     if (after.screen === 'blank') return noAfter('we answered, and its screen was blank when we checked; look at This agent\u2019s Terminal under AI Settings on this page');
+    if (trustPressed && after.screen === 'menu' && status.codexHookMenuKeys(after.text).failed === true) {   // kosmos#10790
+      return Object.assign(no('Codex says on its screen that it could not trust the hooks; continue without them, or read the reason in This agent\u2019s Terminal under AI Settings on this page'), { screen: readFirst });
+    }
     if (after.screen !== step[1]) {
       if (after.screen === now.screen) {
         /* A slow redraw is not proof the key failed (review round 11): after a Trust key it may still have landed. */
