@@ -364,12 +364,12 @@ function install() {
 
 /* kosmos#10779: the watch for new Claude Code screens is a job of its own, and a job that died says nothing. This one runs
    every hour, so it asks: claude-redraw.js --check-alive says what is wrong itself, to its own readers. Only where that job
-   was installed; whatever it answers, the gap alarm goes on. */
+   was installed, and after the gap alarm's own work: it may take 5 minutes when no window answers. */
 function askRedrawWatch() {
   const script = env.GAP_ALARM_REDRAW || (env.NODE_TEST_CONTEXT ? null : path.join(__dirname, 'claude-redraw.js'));
   const job = path.join(env.AGENT_WORKFORCE_LAUNCH || path.join(os.homedir(), 'Library', 'LaunchAgents'), 'com.kosmos.claude-redraw.plist');
   if (!script || !fs.existsSync(job)) return;
-  try { execFileSync(process.execPath, [script, '--check-alive'], { encoding: 'utf8', timeout: 4 * 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
+  try { execFileSync(process.execPath, [script, '--check-alive'], { encoding: 'utf8', timeout: 6 * 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
     process.stderr.write(new Date().toISOString() + ' the Claude Code screen watch: ' + (String(e.stdout || '').trim() || String(e.stderr || '').trim().split('\n')[0] || String(e.message).split('\n')[0]) + '\n');
   }
 }
@@ -377,7 +377,6 @@ function askRedrawWatch() {
 async function main(argv) {
   if (argv.includes('--plist')) { process.stdout.write(plist()); return 0; }
   if (argv.includes('--install')) { process.stdout.write('installed ' + install() + '\n'); return 0; }
-  if (!argv.includes('--check')) askRedrawWatch();
   const v = await gather();
   const code = v.unknown ? 2 : v.alarm ? 1 : 0;
   if (argv.includes('--check')) { process.stdout.write(JSON.stringify(v) + '\n'); return code; }
@@ -456,7 +455,7 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (err) => {
     process.stderr.write('gap-alarm: ' + ((err && err.stack) || err) + '\n');
     process.exitCode = 2;
-  });
+  }).then(() => { if (process.argv.length === 2) askRedrawWatch(); });
 }
 
 module.exports = { verdict, decidePost, message, plist, waiting, gather, main, THRESHOLDS, LABEL };
