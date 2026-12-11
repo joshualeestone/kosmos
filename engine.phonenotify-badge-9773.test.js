@@ -590,3 +590,23 @@ test('an ack that waited for its event goes with the token as it is then', async
   } finally { fs.writeFileSync(file, on); pn.setSender((url, headers, body) => { sent.push({ route: new URL(url).pathname, body: JSON.parse(body) }); }); }
   assert.deepEqual(heads.map((h) => h[1]), ['knt1_newtoken9773abcdef', 'knt1_newtoken9773abcdef'], JSON.stringify(heads));
 });
+
+test('kosmos#10847: a reply gathered behind another still moves the icon number, also while that one was counting', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const during of [false, true]) {
+    pn.resetBadgeForTests(); pn.resetCooldownForTests(); sent = [];
+    now += 60 * 1000;
+    let asks = 0;
+    let answer;
+    pn.setBadgeSource(() => { asks += 1; return asks === 1 ? new Promise((r) => { answer = r; }) : Promise.resolve(2); });
+    pn.happened(event(30));
+    if (!during) { answer(1); await settle(); await settle(); }
+    pn.happened(event(30));   // gathered: the same agent, inside the window
+    if (during) { answer(1); await settle(); await settle(); }
+    await settle();
+    now += pn.BADGE_SETTLE_MS + 10;
+    t.mock.timers.tick(pn.BADGE_SETTLE_MS + 10);
+    await settle(); await settle();
+    assert.deepEqual(sent.map((m) => [m.body.kind || 'number', m.body.badge]), [['replied', 1], ['number', 2]], 'gathered ' + (during ? 'while counting' : 'after'));
+  }
+});
