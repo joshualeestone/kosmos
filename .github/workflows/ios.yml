@@ -783,7 +783,7 @@ jobs:
   # failed, so its result bundle is never uploaded and its TIMED OUT lines never print, and one hung test costs up to 14
   # minutes. Lower it once runs show the room. A half that fails does not cancel the other (fail-fast off).
   # On a pull request, a half that has not started yet stops at its first step once a job of the run has failed, the
-  # lazy list's included (kosmos#9889 fix 4).
+  # plain job's included (kosmos#9889 fix 4).
   uikit:
     name: uikit list (sample board) ${{ matrix.shard }}
     needs: uibuild
