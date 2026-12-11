@@ -30,7 +30,30 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
 - Over-refusal: a long random-looking run in ordinary text (a link with an id in it) refuses the whole file,
   where a text file would be redacted. Safe direction.
 
-## 2 and 3: see below (added as built)
+## 2. Everything still left out is named, with its reason in plain words
+- Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown
+  as is (PB_WHY_PLAIN; engine/backupoffice-10780.test.js holds the list equal to WHY). A PDF is left out under its
+  own reason (backupscan.PDF_WHY), shown as "a PDF: Kosmos does not back up PDFs yet". Zip and other compressed
+  files now read "a zip or other compressed file: Kosmos cannot check inside it for passwords and keys".
+- Restore: personalrestore detailsOf carries `leftOut` (path and why from the backup's manifest.skipped, first 200),
+  personalrestorejob sanitizes it like `failed` and drops it for a remote session (counts only). The page lists
+  "path: plain reason" under "N files were not in this backup (...)" in #pb-files-leftout, like #pb-files-failed;
+  with no names it keeps the count sentence it always said.
+
+## 3. A room says the file is gone instead of a button that leads nowhere
+- attachments.withPresence(field, projectId): one or two stats in that project's own store folder. File there:
+  unchanged. Record there, file not (a restore whose backup refused the file): `gone: 'backup'`. Neither:
+  `gone: 'removed'`. Never throws; anything odd comes back as it came.
+- server.js room route (JSON arm) runs it on each post's attachment(s). The card (pjAttachmentCard) for a gone
+  file is a span, not a link, with "This file was not in the backup" or "This file is no longer here", and is not
+  put in PV_ATTS, so no preview, Open in Finder or Download is offered for it.
+- Not covered in this slice: DM attachments, task files and the iPhone room. They draw from the same field, so
+  marking them is the same call at their routes; named here, not built.
+
+## Weakest premise, parts 2 and 3
+That a missing file whose record.json survived means "left out of the backup". The other way to get that state
+(the file deleted by hand while the record stays) also gets "not in the backup", which is wrong words for a rare
+case and never a dead button.
 
 ## Weakest premise
 That 98% on one Mac's files is representative; the files here lean to xlsx from one source.
