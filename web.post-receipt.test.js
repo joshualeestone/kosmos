@@ -704,14 +704,14 @@ test('kosmos#10827: the held line is taken back once the post reaches the agent,
   const p = { agents: [member('otto', 'Otto'), member('nils', 'Nils'), member('ida', 'Ida')] };
   const said = 'Posted. Placed with Nils. Otto has not got it yet; Kosmos passes it on as soon as it can.';
   const track = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', nils: 'placed' } }, said);
-  assert.deepEqual(track, { project: 'proj-1', id: 'm9', held: ['otto'], said });
+  assert.deepEqual(track, { project: 'proj-1', id: 'm9', held: ['otto'], outcomes: { otto: 'held', nils: 'placed' }, note: '', said });
   assert.equal(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { nils: 'placed' } }, 'Posted. '), null, 'nothing held, nothing to watch');
   assert.equal(page.pjHeldSayFrom('proj-1', { id: null, outcomes: { otto: 'held' } }, said), null, 'no post id, nothing to find');
   const post = (extra) => ({ kind: 'post', id: 'm9', operator: true, from: 'you', text: 'x', at: ago(1), outcomes: { otto: 'held', nils: 'placed' }, ...extra });
   // CONTROL: still waiting, or the post not in this read: nothing changes
   assert.equal(page.pjHeldSayNext(track, [post({ waiting: ['otto'] })], p), null);
   assert.equal(page.pjHeldSayNext(track, [{ kind: 'post', id: 'm8', given: ['otto'] }], p), null);
-  // given: the line says so and nothing is left to watch
+  // given: the line says so (the rest of an all-reached receipt is empty) and nothing is left to watch
   assert.deepEqual(page.pjHeldSayNext(track, [post({ given: ['otto'] })], p), { text: 'Otto has it now.', track: null });
   // off the record (removed from the project, say): no claim either way, the stale clause just goes
   assert.deepEqual(page.pjHeldSayNext(track, [post({})], p), { text: '', track: null });
@@ -723,6 +723,10 @@ test('kosmos#10827: the held line is taken back once the post reaches the agent,
   assert.equal(half.text, 'Otto has it now. Ida has not got it yet; Kosmos passes it on as soon as it can.');
   assert.deepEqual(half.track.held, ['ida']);
   assert.equal(half.track.said, half.text, 'the next read compares against the line as now written');
+  // a mixed post keeps what else its receipt said: the failure clause and the headline, and the @-word note
+  const mixed = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', nils: 'placed', ida: 'could_not' } }, 'Posted, not to everyone. x', 'The @-word named two agents.');
+  assert.equal(page.pjHeldSayNext(mixed, [post({ given: ['otto'] })], p).text,
+    'Otto has it now. Posted, not to everyone. Placed with Nils. Ida could not be reached. The @-word named two agents.');
 });
 
 /* The page's room reads, both kinds: the window (an ordinary visit) and the whole room (a search is typed). */
