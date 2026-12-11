@@ -36,7 +36,7 @@ function judgeHeld({ status }, text) {
    step. What stays wrong, and is refused here: buttons that read the form as ONE question (no `many`), choices other
    than the open tab's own, or a question that is not that tab's own or carries no tab header, since then a press made
    for one tab could land on another. The Submit step is refused too: the watcher never reaches it. No buttons at all (an older layout) is still safe and passes, as before. */
-function judgeSeveral({ status }, text, own = ['1 Red', '2 Blue'], asks = /colour/i) {
+function judgeSeveral({ status }, text, own = ['1 Red', '2 Blue'], asks = /^\s*Which colour\b/i) {
   const bad = [];
   if (!status.claudeQuestionMenuUp(text)) bad.push('Kosmos sees no question at all, so it could type a message into it');
   const m = status.claudeAnswerableMenu(text);
