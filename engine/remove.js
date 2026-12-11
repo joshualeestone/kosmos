@@ -268,7 +268,7 @@ function run(file, args, opts) {
     return { ok: true, stdout: '', dryRun: true };
   }
   try {
-    return { ok: true, stdout: execFileSync(file, args, { encoding: 'utf8', timeout: (opts && opts.timeout) || 20000, stdio: ['ignore', 'pipe', 'pipe'] }) };
+    return { ok: true, stdout: execFileSync(file, args, { encoding: 'utf8', timeout: (opts && opts.timeout) || 20000, stdio: ['ignore', 'pipe', 'pipe'], ...(opts && opts.env ? { env: opts.env } : {}) }) };
   } catch (err) {
     // ⚠️ THE EXIT CODE IS CARRIED. "Already gone" and "it failed" are both
     // non-zero here and mean opposite things: `bootout` answers 3 for a job that
@@ -360,7 +360,7 @@ function execAsync(file, args, opts) {
     const answer = (v) => { if (answered) return; answered = true; clearTimeout(hard); resolve(v); };
     let child;
     try {
-      child = execFile(file, args, { encoding: 'utf8', timeout: limit, killSignal: 'SIGKILL' }, (err, stdout, stderr) => {
+      child = execFile(file, args, { encoding: 'utf8', timeout: limit, killSignal: 'SIGKILL', ...(opts && opts.env ? { env: opts.env } : {}) }, (err, stdout, stderr) => {
         if (!err) { answer({ ok: true, stdout }); return; }
         /* Killed at its limit: no exit code, on every platform (Windows reports a terminated process as exit 1, which
            would read as a real answer; review 7). */
@@ -957,15 +957,18 @@ function closeWhy(sops) {
    processes are read before the close and what is left of them is ended some seconds after it: see windowleft.js for
    which, and why not the background jobs an agent started. Only where the commands are real: a test's injected runner
    scripts the calls it expects, and its answers describe no process that could be signalled. */
-function windowsAreReal() { return !runner && !DRY_RUN && liveExec.liveExecutionAllowed(); }
+function windowsAreReal() { return !runner && !asyncRunner && !DRY_RUN && liveExec.liveExecutionAllowed(); }
+const PS_OPTS = Object.freeze({ timeout: 5000, env: require('./tmuxsignin').PS_ENV });   // one zone and locale for both reads
 function* windowBefore(tmux, session) {
   if (!windowsAreReal()) return [];
-  const panes = windowleft.panesOf(yield { exec: [tmux, ['list-panes', '-s', '-t', `=${session}`, '-F', windowleft.PANE_FORMAT], { timeout: 5000 }] });
+  // `=name:` and not `=name`, which list-panes also takes for another session's (see panesOf).
+  const panes = windowleft.panesOf(yield { exec: [tmux, ['list-panes', '-s', '-t', `=${session}:`, '-F', windowleft.PANE_FORMAT], { timeout: 5000 }] }, session);
   if (!panes.length) return [];
-  return windowleft.membersOf(panes, windowleft.tableOf(yield { exec: ['/bin/ps', [...windowleft.PS_ARGS], { timeout: 5000 }] }));
+  return windowleft.membersOf(panes, windowleft.tableOf(yield { exec: ['/bin/ps', [...windowleft.TABLE_ARGS], PS_OPTS] }));
 }
 /* Not waited for: a stop answers as soon as the window is gone, as before, and a restart's new session needs nothing of
-   the old program's. The board's log says it when something was left. A board that quits within those seconds leaves it. */
+   the old program's. The board's log says it when something was left. KNOWN LIMIT: a board that ends within those seconds
+   leaves it, and switching to another Kosmos ends the board right after it closed the agents' windows. */
 let windowWait = (ms) => new Promise((resolve) => { const t = setTimeout(resolve, ms); if (t.unref) t.unref(); });
 function setWindowWait(fn) { windowWait = fn; }   // test seam
 let windowLeftWork = Promise.resolve();   // the last one started, for a test to wait on
@@ -973,12 +976,13 @@ function windowLeftDone() { return windowLeftWork; }
 function endWindowLeft(tmux, session, members) {
   if (!members.length) return;
   windowLeftWork = windowleft.endLeft(members, {
-    ps: () => execAsync('/bin/ps', [...windowleft.PS_ARGS], { timeout: 5000 }),
+    ps: () => execAsync('/bin/ps', [...windowleft.TABLE_ARGS], PS_OPTS),
     panes: () => execAsync(tmux, ['list-panes', '-a', '-F', windowleft.PANE_FORMAT], { timeout: 5000 }),
     kill: (pid, sig) => process.kill(pid, sig),
     wait: (ms) => windowWait(ms),
   }).then((r) => {
-    if (r.ended) console.error(`stop: ${session}'s program was still running after its window closed; ended ${r.ended} process${r.ended === 1 ? '' : 'es'}${r.killed ? ` (${r.killed} by force)` : ''}`);
+    const how = r.unsure ? ' (whether they ended could not be read)' : r.killed ? ` (${r.killed} by force)` : '';
+    if (r.ended) console.error(`stop: ${session}'s program was still running after its window closed; ended ${r.ended} process${r.ended === 1 ? '' : 'es'}${how}`);
     else if (r.why) console.error(`stop: ${session}: nothing it ran was ended after its window closed: ${r.why}`);
     return r;
   });
@@ -1047,15 +1051,16 @@ function sessionOps(platform, tmuxBin) {
     const before = yield* windowBefore(tmux, session);   // kosmos#10812
     // ⚠️ `=`-anchored, and the exit code carried: tmux answers 1 for a session
     // that is not there, which is success for our purposes.
-    const r = yield { exec: [tmux, ['kill-session', '-t', `=${session}`]] };
+    /* `finally`, so a restart given up on while its close was under way (driveAsync returns the generator) is followed up
+       too: what is still in an open window is left alone, so a close that did not happen ends nothing. */
+    let r;
+    try { r = yield { exec: [tmux, ['kill-session', '-t', `=${session}`]] }; } finally { endWindowLeft(tmux, session, before); }   // kosmos#10812
     if (!(r && (r.ok !== false || r.code === 1))) return false;
     // ⚠️ Look again. The kill's own answer is not evidence the session has
     // gone, and this is the check that stops a removal or a restart being
     // reported over a live agent.
     const still = yield { exec: [tmux, ['has-session', '-t', `=${session}`]] };
-    const gone = Boolean(still && still.ok === false && still.code === 1);
-    if (gone) endWindowLeft(tmux, session, before);   // kosmos#10812
-    return gone;
+    return Boolean(still && still.ok === false && still.code === 1);
   }
   return {
     win32: false,

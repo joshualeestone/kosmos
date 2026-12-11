@@ -87,13 +87,18 @@ function ps(owner, args) {
 }
 /* Every process's parent and start time, in ONE ps (one call per process ran on the board's event loop).
    null when ps could not run: "ps failed" is not "the process is gone", and only the second may drop a record. */
+const TABLE_ARGS = Object.freeze(['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'lstart=']);
 function table(owner) {
-  const rows = new Map();
   let out;
-  try { out = ps(owner, ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'lstart=']); } catch (e) {
+  try { out = ps(owner, [...TABLE_ARGS]); } catch (e) {
     note(owner, 'could not read the process table (' + ((e && (e.code || e.message)) || 'unknown') + ')');
     return null;
   }
+  return parseTable(out);
+}
+/* The same table from its text, for windowleft.js (kosmos#10812), which runs ps off the board's thread. */
+function parseTable(out) {
+  const rows = new Map();
   for (const line of out.split('\n')) {
     const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*?)\s*$/);
     if (m) rows.set(Number(m[1]), { ppid: Number(m[2]), pgid: Number(m[3]), started: m[4] });
@@ -234,4 +239,4 @@ function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }
 function resetForTests() { killAfterMs = KILL_AFTER_MS; }
 
 module.exports = { homeSocket, tmuxBin, forgetTmuxBin, live, runTmux, deliveryUnknown, shq,
-  endSession, recordPane, endLeftover, RECORD, sameStart, isPid, setForTests, resetForTests };
+  endSession, recordPane, endLeftover, RECORD, TABLE_ARGS, PS_ENV, parseTable, sameStart, isPid, setForTests, resetForTests };

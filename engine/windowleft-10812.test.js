@@ -98,7 +98,7 @@ test('#10812: closing an agent ends its program and the program\'s helper, and l
     const p = await program(t, 'gem');
     const r = await close(t, 'gem');
     assert.equal(r.closed, true);
-    assert.deepEqual(r.left, { ended: 2, killed: 0 });
+    assert.equal(r.left.killed, 0, 'something had to be forced: ' + JSON.stringify(r.left));
     await gone(p.main, 'the program to end');
     await gone(p.helper, 'its helper to end');
     assert.equal(alive(p.job), true, 'a job the agent started in a group of its own was ended with it');
@@ -122,7 +122,7 @@ test('#10812: a program that ignores TERM too is ended by force', { skip }, asyn
   try {
     const p = await program(t, 'gem', { ignoreTerm: true });
     const r = await close(t, 'gem');
-    assert.deepEqual(r.left, { ended: 2, killed: 2 });
+    assert.ok(r.left.killed >= 2, 'nothing was forced: ' + JSON.stringify(r.left));   // a sleep of the stand-in's may count too
     await gone(p.main, 'the program to end');
   } finally { t.close(); }
 });
@@ -134,7 +134,7 @@ test('#10812: an agent whose window is also open in another session goes on ther
     t.tmux('new-session', '-d', '-s', 'looking', '-t', 'gem');   // a grouped session shares the window
     const r = await close(t, 'gem');
     assert.equal(r.closed, true);
-    assert.deepEqual(r.left, { why: 'its window is still open in another session' });
+    assert.deepEqual(r.left, { why: 'its window is still open' });
     assert.deepEqual([alive(p.main), alive(p.helper)], [true, true]);
   } finally { t.close(); }
 });
@@ -148,34 +148,90 @@ function io(tables, panes) {
   let n = 0;
   return { sent, ps: async () => tables[Math.min(n++, tables.length - 1)], panes: async () => panes, kill: (pid, sig) => sent.push([pid, sig]), wait: async () => {} };
 }
-const M = [{ pane: 900001, pid: 900001, started: START }, { pane: 900001, pid: 900002, started: START }];
-const LEFT = ok(line(900001, 1, 900001), line(900002, 900001, 900001));
+const SERVER = { pid: 900000, started: START };
+const M = [{ pane: 900001, pid: 900001, started: START, server: SERVER }, { pane: 900001, pid: 900002, started: START, server: SERVER }];
+const SERVES = line(900000, 1, 900000);
+const LEFT = ok(SERVES, line(900001, 1, 900001), line(900002, 900001, 900001));
+const LEFT_ALONE = ok(line(900001, 1, 900001), line(900002, 900001, 900001));   // their tmux server has gone
 
 test('#10812: the window\'s own group is read, and only for a window the tmux server itself started', () => {
   const rows = windowleft.tableOf(ok(line(900000, 1, 900000), line(900001, 900000, 900001), line(900002, 900001, 900001), line(900003, 900001, 900003)));
-  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900000')), rows), M);
-  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900009')), rows), [], 'a number that is not that server\'s window was taken for one');
-  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900003 900001')), rows).map((m) => m.pid), [900003], 'control: the server is what decides');
+  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900000 gem')), rows), M);
+  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900009 gem')), rows), [], 'a number that is not that server\'s window was taken for one');
+  assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900003 900001 gem')), rows).map((m) => m.pid), [900003], 'control: the server is what decides');
   assert.deepEqual(windowleft.panesOf({ ok: true, stdout: '', dryRun: true }), []);
   assert.deepEqual(windowleft.panesOf(ok('900001')), []);
+  assert.deepEqual(windowleft.panesOf(ok('900001 900000 gem-two'), 'gem'), [], 'another session\'s window was taken for this one\'s');
   assert.deepEqual(windowleft.membersOf([{ pid: 900001, server: 900000 }], null), []);
 });
 
 test('#10812: a number given to another program since is not signalled', async () => {
-  const a = io([ok(line(900001, 1, 900001, 'Fri Dec 11 10:05:00 2026'), line(900002, 900001, 900001))], ok('900005 900000'));
+  const a = io([ok(line(900001, 1, 900001, 'Fri Dec 11 10:05:00 2026'), line(900002, 900001, 900001))], ok('900005 900000 other'));
   await windowleft.endLeft(M, a);
   assert.deepEqual(a.sent, [[900002, 'SIGTERM'], [900002, 'SIGKILL']]);
 });
 
 test('#10812: what cannot be read is left alone', async () => {
-  const noPs = io([{ ok: false, code: null, stdout: '' }], ok('900005 900000'));
+  const noPs = io([{ ok: false, code: null, stdout: '' }], ok('900005 900000 other'));
   assert.match((await windowleft.endLeft(M, noPs)).why, /processes could not be read/);
   const noPanes = io([LEFT], { ok: false, code: null, stdout: '' });
   assert.match((await windowleft.endLeft(M, noPanes)).why, /windows could not be read/);
   assert.deepEqual([noPs.sent, noPanes.sent], [[], []]);
-  const serverGone = io([LEFT, ok(line(900005, 1, 900005))], { ok: false, code: 1, stdout: '' });
+  const unreached = io([LEFT], { ok: false, code: 1, stdout: '' });   // the server runs, and tmux could not reach it
+  assert.match((await windowleft.endLeft(M, unreached)).why, /windows could not be read/);
+  assert.deepEqual(unreached.sent, []);
+  const serverGone = io([LEFT_ALONE, ok(line(900005, 1, 900005))], { ok: false, code: 1, stdout: '' });
   assert.deepEqual(await windowleft.endLeft(M, serverGone), { ended: 2, killed: 0 });
   assert.equal(serverGone.sent.length, 2, 'tmux answers 1 when its server went with the last session: no window is left');
+});
+
+test('#10812: when the second look fails nothing is forced, and the answer says so', async () => {
+  const a = io([LEFT, { ok: false, code: null, stdout: '' }], ok('900005 900000 other'));
+  assert.deepEqual(await windowleft.endLeft(M, a), { ended: 2, killed: 0, unsure: true });
+  assert.deepEqual(a.sent.map((x) => x[1]), ['SIGTERM', 'SIGTERM']);
+});
+
+test('#10812: an agent that is already gone never has another agent\'s window read for its own', { skip }, async () => {
+  const t = ownTmux();
+  try {
+    const p = await program(t, 'gem-two');
+    t.tmux('rename-window', '-t', '=gem-two:', 'node');
+    const loose = (name) => { try { return t.tmux('list-panes', '-s', '-t', '=' + name, '-F', '#{session_name}').trim(); } catch { return ''; } };
+    assert.deepEqual([loose('gem'), loose('node')], ['gem-two', 'gem-two'], 'CONTROL: tmux no longer answers a loose name, so this proves nothing');
+    for (const name of ['gem', 'node']) {
+      await close(t, 'gem-two-none');   // a close that read nothing, so `left` below is this close's own
+      const before = remove.windowLeftDone();
+      const r = await close(t, name);
+      assert.equal(r.closed, true, 'a session that is not there counts as closed, as before');
+      assert.equal(remove.windowLeftDone(), before, `${name}: another agent's processes were read for it`);
+      assert.deepEqual(r.waits, []);
+    }
+    assert.deepEqual([alive(p.main), alive(p.helper)], [true, true]);
+  } finally { t.close(); }
+});
+
+test('#10812: a restart\'s own close, and one given up on half way, are followed up as well', { skip }, async () => {
+  const t = ownTmux();
+  try {
+    t.tmux('new-session', '-d', '-s', 'other', 'sleep 60');
+    for (const how of ['finished', 'given up']) {
+      const p = await program(t, 'gem');
+      gate.allowLiveExecution(); remove.resetForTests(); remove.setWindowWait(() => new Promise((r) => setTimeout(r, 300)));
+      try {
+        const steps = remove.sessionOps(process.platform, t.bin).endSteps('gem');
+        let s = steps.next();
+        while (!s.done) {
+          const out = { ok: true, stdout: '' };
+          try { out.stdout = execFileSync(s.value.exec[0], s.value.exec[1], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], ...(s.value.exec[2] && s.value.exec[2].env ? { env: s.value.exec[2].env } : {}) }); } catch (e) { out.ok = false; out.code = e.status; }
+          s = how === 'given up' && s.value.exec[1][0] === 'kill-session' ? steps.return() : steps.next(out);
+        }
+        assert.equal(s.value, how === 'finished' ? true : undefined);
+        await remove.windowLeftDone();
+      } finally { gate.resetForTests(); }
+      await gone(p.main, `the program to end (${how})`);
+      await gone(p.helper, `its helper to end (${how})`);
+    }
+  } finally { t.close(); }
 });
 
 test('#10812: with a test\'s injected runner the close sends the two commands it always did', () => {
