@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: msgscale-9637
-diff_hash: 7a1167fd436f594e47c9bf7cc931e775560ba5e3a28c71088a515ac7eab7e728
+diff_hash: f7ffff95c1753528500dbac85a3d8e71156790c1382b2fa4d15d25a025f979fc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-02T03:27:42Z
+timestamp: 2026-12-11T03:19:10Z
 iterations: 1
 converged: true
 ---
@@ -36,3 +36,6 @@ Final validation (6j): test:pre-pr on b29ac19166, on origin/main 62afbc0d24: 65 
 
 Rebased onto main 2026-12-01 for Baron's 0.8.42 wave (files it changes moved on main); clean, no conflicts.
 Validation after the rebase: test:pre-pr on afb31cbd24: 487 tests, 486 pass, 0 fail (queued turn, rc=0). Proof refreshed 21:27 CST.
+
+### Rebased 2026-12-10 onto current main
+Clean rebase, patch unchanged. On the new base: server.agent-sort-9637 2/2, server.agent-sort-4428 4/4, server.test.js 370/370 and the 8 other test files naming the room record or the agent sort, all green.
