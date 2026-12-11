@@ -106,7 +106,6 @@ function chk(ok, label, extra) {
           /* A date picked is saved and drawn as a date; cleared, the words come back. */
           const saved = page.waitForResponse((r) => /\/task\/1\/due$/.test(r.url()));
           await page.fill('#tk-due', '2031-05-06');
-          await page.evaluate(() => document.getElementById('tk-due').dispatchEvent(new Event('change', { bubbles: true })));
           await saved;
           await page.evaluate(() => document.activeElement.blur());
           s = await state('#tk-due');
@@ -120,6 +119,16 @@ function chk(ok, label, extra) {
           await page.waitForFunction(() => document.getElementById('tk-due').value === '', null, { timeout: 8000 });
           s = await state('#tk-due');
           chk(s.words === '"No date"' && /no date$/.test(s.label), tag + 'cleared, it says "No date" again', JSON.stringify(s));
+
+          /* Half typed: it stays through the page's own repaint of this task, and is never called "No date". */
+          if (engineName === 'chromium') {
+            await page.focus('#tk-due');
+            await page.keyboard.type('0506');
+            await page.evaluate(async () => { document.activeElement.blur(); await pjReload(); });
+            s = await state('#tk-due');
+            chk(s.words === '"Not finished"' && /not finished$/.test(s.label), tag + 'a half-typed due date reads "Not finished", after a repaint too', JSON.stringify(s));
+            await page.evaluate(() => { const d = document.getElementById('tk-due'); d.value = ''; dtEmptyPaint(d); });
+          }
 
           /* The hold's date and time, the page's only other optional date: empty until somebody picks one. */
           await page.click('#tk-hold');
