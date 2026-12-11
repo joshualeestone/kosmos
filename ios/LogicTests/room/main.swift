@@ -570,10 +570,25 @@ check(Board.quickReactions == ["👍", "❤️", "🔥", "😂", "👀", "✅", 
 let composerLogicSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerLogic.swift"), encoding: .utf8)) ?? ""
 check(!composerLogicSrc.isEmpty && Board.quickReactions.allSatisfy { composerLogicSrc.contains("\"\($0)\"") }, "kosmos#7419: each quick reaction is one of the board's 80 (More offers the same list)")
 let sheetChat = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
-// kosmos#7034 build 11 (Mona Lisa): a visible star in the chat header, outline or gold, the same save as the row swipe.
-check(sheetChat.contains("if starred { StarredStar(place: \"header\", burst: client.burst(for: agent.session)) } else { Image(systemName: \"star\")")
-      && sheetChat.contains(".allowsHitTesting(!client.starring.contains(agent.session))") && !sheetChat.contains(".disabled(client.starring.contains(agent.session))") && sheetChat.contains("await client.toggleStar(agent.session)") && sheetChat.contains("await client.readStarsIfUnknown()") && sheetChat.contains("starred ? \"Unstar \\(shown.name)\" : \"Star \\(shown.name)\""),
-      "kosmos#7034: the chat header has a star, gold when starred, saved as the row swipe saves it")
+// kosmos#7034 build 11 (Mona Lisa), as kosmos#10800 (Josh 12-11) folded it: the chat's "..." menu has Star or Unstar, the
+// same save as the row swipe, only once the stars are known; a starred agent's name has the gold star (the header burst on
+// it). Search and the profile are the menu's other two items; the room's menu has search and Project info.
+if let bar = sheetChat.range(of: "ToolbarItem(placement: .navigationBarTrailing) {\n                Menu {"),
+   let end = sheetChat.range(of: ".accessibilityIdentifier(\"chat-more\")", range: bar.upperBound..<sheetChat.endIndex) {
+    let menu = String(sheetChat[bar.upperBound..<end.lowerBound])
+    let order = ["if client.canStar {", "Search this chat", "Profile and AI settings"].compactMap { menu.range(of: $0)?.lowerBound }
+    check(order.count == 3 && order == order.sorted() && menu.contains("await client.toggleStar(agent.session)")
+          && menu.contains("UIAccessibility.post(notification: .announcement, argument: note)")
+          && menu.contains("(starred ? \"Unstar\" : \"Star\")") && sheetChat.contains(".accessibilityLabel(\"More for \\(shown.name)\")")
+          && !menu.contains(".disabled(") && sheetChat.contains("await client.readStarsIfUnknown()")
+          && sheetChat.contains("if starred { StarredStar(place: \"header\", burst: client.burst(for: agent.session))")
+          && sheetChat.components(separatedBy: "ToolbarItem(placement: .navigationBarTrailing)").count == 2,
+          "kosmos#10800: one \"...\" menu in the chat's bar (Star only once the stars are known, then Search, then Profile), its failed save said, the gold star before the name")
+} else { check(false, "kosmos#10800: the chat's \"...\" menu (not found)") }
+let barRoom = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+check(barRoom.contains("Label(\"Search this room\", systemImage: \"magnifyingglass\")") && barRoom.contains("Label(\"Project info\", systemImage: \"info.circle\")")
+      && barRoom.contains(".accessibilityIdentifier(\"room-more\")") && barRoom.components(separatedBy: "ToolbarItem(placement: .navigationBarTrailing)").count == 2,
+      "kosmos#10800: the room's bar has one \"...\" menu with search and Project info")
 let sheetRoom = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 let sheetSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
 // kosmos#7530: the keyboard goes down before the sheet is set to open (a sheet opened with it up sat behind it).

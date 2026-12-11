@@ -335,63 +335,56 @@ struct ChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .kosmosSolidTopBar(fade: false, ground: Palette.chatGround)   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar; its fade is on the conversation
         .toolbar {
-            // kosmos#7424 (Josh 10-27 20:49): the name and status open the same page as the info button.
+            // kosmos#7424 (Josh 10-27 20:49): the name opens the same page as the menu's Profile and AI settings.
             ToolbarItem(placement: .principal) {
                 // Review 3: the whole title is the tap target, at least 44 pt tall, gaps included.
                 Button { infoOpen = true } label: { title.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+                    .accessibilityLabel(shown.name)
+                    .accessibilityValue(titleValue)
                     .accessibilityHint("Opens \(shown.name)\u{2019}s profile and AI settings")
+                    .accessibilityIdentifier("chat-title")
             }
-            // kosmos#7034 (Mona Lisa, build 11): a star you can see, answering Josh's "where do I star them": an outline
-            // that turns gold when the agent is starred, the same save as the Agents row's swipe (BoardClient.toggleStar).
-            // Review 2-4: no star (and no empty slot) until this computer's stars are known, never a greyed control; the
-            // item itself is conditional, so on iOS 16 it is never built at zero width and grown later.
-            if client.canStar {
+            // kosmos#10800 (Josh 12-11 07:59, option 2 of the drawing: "... Is perfect"): the star, search and info buttons
+            // are one "..." menu in words, so the title has the bar's room. The standard menu, its items in this order.
             ToolbarItem(placement: .navigationBarTrailing) {
-                let starred = client.isStarred(agent.session)
-                Button {
-                    Task {
-                        await client.toggleStar(agent.session)
-                        // Review 1: a save that failed is said here, where it was pressed (the banner above the chat
-                        // shows the same words), not only later on the Agents list.
-                        if let note = client.starNote { UIAccessibility.post(notification: .announcement, argument: note) }
+                Menu {
+                    // kosmos#7034 (Mona Lisa, build 11), kept: no star item until this computer's stars are known, never a
+                    // greyed one. The same save as the Agents row's swipe (BoardClient.toggleStar), whose own guard drops a
+                    // second press however it arrives; a save still out is said in words, as the header star said it.
+                    if client.canStar {
+                        let starred = client.isStarred(agent.session)
+                        Button {
+                            Task {
+                                await client.toggleStar(agent.session)
+                                // Review 1 (#7034): a save that failed is said here, where it was pressed (the banner above
+                                // the chat shows the same words), not only later on the Agents list.
+                                if let note = client.starNote { UIAccessibility.post(notification: .announcement, argument: note) }
+                            }
+                        } label: {
+                            Label(client.starring.contains(agent.session) ? "Saving\u{2026}" : (starred ? "Unstar" : "Star"),
+                                  systemImage: starred ? "star.slash" : "star")
+                        }
                     }
+                    Button {
+                        // With the row already open it only puts the cursor back in the field.
+                        let opening = !searchOpen
+                        if opening { openedAtNewest = atBottom }
+                        searchOpen = true
+                        DispatchQueue.main.async {
+                            searchFocused = true
+                            if opening && openedAtNewest { NotificationCenter.default.post(name: .chatScrollToEnd, object: nil) }
+                        }
+                    } label: { Label("Search this chat", systemImage: "magnifyingglass") }
+                    Button { infoOpen = true } label: { Label("Profile and AI settings", systemImage: "info.circle") }
                 } label: {
-                    Group {
-                        if starred { StarredStar(place: "header", burst: client.burst(for: agent.session)) } else { Image(systemName: "star").foregroundColor(Palette.secondary) }
-                    }
-                    .font(.system(size: 20))
-                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }
-                // kosmos#8706: not .disabled, which dims the toolbar star during exactly the burst its tap plays. What
-                // keeps one save at a time is toggleStar's own guard, which drops a second press however it arrives
-                // (a tap, VoiceOver); this hit-test block is best effort and is not proven to reach a toolbar item.
-                .allowsHitTesting(!client.starring.contains(agent.session))
-                // What .disabled told VoiceOver ("dimmed") while the save is out, said in words instead.
-                .accessibilityValue(client.starring.contains(agent.session) ? "Saving" : "")
-                .accessibilityLabel(starred ? "Unstar \(shown.name)" : "Star \(shown.name)")
-            }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    // With the row already open it only puts the cursor back in the field.
-                    let opening = !searchOpen
-                    if opening { openedAtNewest = atBottom }
-                    searchOpen = true
-                    DispatchQueue.main.async {
-                        searchFocused = true
-                        if opening && openedAtNewest { NotificationCenter.default.post(name: .chatScrollToEnd, object: nil) }
-                    }
-                } label: {
-                    Image(systemName: "magnifyingglass").font(.system(size: 20)).foregroundColor(Palette.secondary)
+                    Image(systemName: ChatView.moreSymbol).font(.system(size: 20)).foregroundColor(Palette.primary)
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
-                .accessibilityLabel("Search this conversation")
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button { infoOpen = true } label: {
-                    Image(systemName: "info.circle").font(.system(size: 22)).foregroundColor(Palette.secondary)
-                }
-                .accessibilityLabel("\(shown.name)\u{2019}s profile and AI settings")
+                .menuOrder(.fixed)
+                // The menu's items are drawn by the system, which reads each item's own title (Unstar, Search this chat,
+                // Profile and AI settings); the agent they are about is this button's own words.
+                .accessibilityLabel("More for \(shown.name)")
+                .accessibilityIdentifier("chat-more")
             }
         }
         // kosmos#7267: on the chat itself, not inside the toolbar item (a link there is outside the navigation and
@@ -557,32 +550,39 @@ struct ChatView: View {
     }
 
     private var title: some View {
-        let tone = Board.tone(shown)
-        let strong = tone == .asked || tone == .needsYou
-        return VStack(spacing: 1) {
+        let starred = client.canStar && client.isStarred(agent.session)
+        // kosmos#10800 (Josh 12-11 08:00): the name only, centred; no status word under it. A starred agent keeps a small
+        // gold star before its name (the drawing he picked), so the state shows with the star item folded into the menu.
+        // The header's burst plays on it when a star is saved (StarredStar place "header", as the old header star did).
+        // A state the chat says nowhere else is a line where the banner is (Board.chatStateLine).
+        return HStack(spacing: 4) {
+            if starred { StarredStar(place: "header", burst: client.burst(for: agent.session)).font(.caption).accessibilityHidden(true) }
             Text(shown.name).font(.headline).foregroundColor(Palette.primary).lineLimit(1)
-            // Lost while open: the word goes quiet, since it is no longer current (spec, state 4).
-            Text(lost ? Board.statusWord(shown) : Board.toneWord(shown))   // kosmos#7342: never a red Idle or Working (keyed on the tone it is drawn in)
-                .font(.caption.weight(strong && !lost ? .semibold : .regular))
-                .foregroundColor(lost ? Palette.secondary : Palette.word(tone))
-                .lineLimit(1)
         }
-        // kosmos#7034 (Mona Lisa's long-name check, iPhone SE): with the star the trailing capsule holds three buttons,
-        // and a title whose full width does not fit beside it is dropped by the system, not shortened. Capped at what is
-        // left between the back button and the capsule, a long name ends in an ellipsis and the capsule keeps its size.
-        // Measured (shots run 4): width - 250 fitted on an iPhone 17 (402 pt, "Maximilia...") but not on the SE (375 pt),
-        // where the title was still dropped; width - 300 leaves the SE about 75 pt. Review 1: that is the room beside
-        // THREE buttons; with no star (two buttons) width - 250 is enough. Review 2: the chat's own measured width, not
-        // the screen's, so landscape margins count and a rotation is read after it happens.
-        .frame(maxWidth: max(60, contentWidth - (client.canStar ? 300 : 250)))
-        .accessibilityElement(children: .combine)
+        // kosmos#7034 (Mona Lisa's long-name check, iPhone SE): a title whose full width does not fit beside the bar's
+        // buttons is dropped by the system, not shortened, so it is capped at what is left and a long name ends in an
+        // ellipsis. kosmos#10800: one button now on each side (back, and "..."), each about 44 pt plus its margins, so
+        // the title is centred with about 68 pt taken from each side; 150 leaves a few points spare. Review 2 (#7034): the
+        // chat's own measured width, not the screen's, so landscape margins count and a rotation is read after it happens.
+        .frame(maxWidth: max(60, contentWidth - 150))
+    }
+
+    // kosmos#10800 (Josh 12-11, point 2): the title shows the name only, and VoiceOver still hears the status with it, and
+    // that the agent is starred. Set on the title's button (a value on the view inside a button's label does not reach it).
+    private var titleValue: String {
+        [client.canStar && client.isStarred(agent.session) ? "Starred" : nil, lost ? Board.statusWord(shown) : Board.toneWord(shown)]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     // Above a conversation already shown: the Mac's own reason, or that it stopped answering.
     private var bannerText: String? {
         if let refusal { return refusal }
         // kosmos#7034 build 11 reviews 1-2: a star of THIS agent that did not save, said here too.
-        guard lost else { return client.starNoteAgent == agent.session ? client.starNote : nil }
+        // kosmos#10800: then a state the title no longer says (Board.chatStateLine), when a star note is not showing.
+        guard lost else {
+            if client.starNoteAgent == agent.session, let note = client.starNote { return note }
+            return Board.chatStateLine(shown, cardShown: thread.flatMap { Board.liveChoices($0) } != nil)
+        }
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
         // kosmos#8055 review 5: in a state where the computer is not the reason, the state's own line.
@@ -872,6 +872,9 @@ struct ChatView: View {
     // kosmos#7346: how far above the solid strip messages fade into it. The end marker and the New messages button
     // are both set from it, so changing it can never hide the newest message under the fade.
     static let fadeHeight: CGFloat = 18
+    // kosmos#10800: the "..." button of the chat's and the room's bar. On iOS 26 the bar draws each button in its own glass
+    // circle, so the bare dots; before it, the standard circled dots, which is the button's only outline there.
+    static var moreSymbol: String { if #available(iOS 26.0, *) { return "ellipsis" } else { return "ellipsis.circle" } }
     // The list's padding above its first row and below the end marker (#7420).
     static let listPadV: CGFloat = 12
     // TestFlight 37 review 1: how long the blank check waits to confirm a blank before it reports.
