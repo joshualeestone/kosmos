@@ -130,6 +130,42 @@ test('#10783: an @word in its instructions is a warning only when it names a fil
   assert.match((await runs('@gone'))[0], /load gone/, 'a link to nothing yet is named: it may not stay that way');
   assert.match((await runs('@my\\ file.md'))[0], /may load other files/);
   assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /\) load \//, 'a whole path, cut short for the screen');
+  assert.match((await runs('see @../outside.md'))[0], /load \.\.\/outside\.md/, 'outside its folder: named without a look');
+  assert.match((await runs('see @~/x.md'))[0], /load ~\/x\.md/);
+  // A name with an @ or a # in it.
+  fs.writeFileSync(path.join(dir, 'a@b.md'), 'x');
+  assert.match((await runs('Read @a@b.md'))[0], /load a@b\.md/);
+  assert.match((await runs('Read @notes.md#part'))[0], /load notes\.md/);
+  assert.match((await runs(Array.from({ length: 3000 }, (_, i) => '@w' + i).join(' ')))[0], /may load other files/, 'more than it looks up is a warning, never none');
   fs.rmSync(path.join(dir, 'CLAUDE.md'));
   assert.match((await ra.list(restored({ agents: [row('ada', { dir, runs: ['CLAUDE.md imports'] })] }).deps)).agents[0].runs[0], /may load other files/);
+});
+
+test('#10783: what came is compared again after the sign-in check, by the listing\'s own lines', async () => {
+  const r = restored((n) => ({ shared: [], more: false, agents: [row('ada', { runs: n > 2 ? ['.claude', '.mcp.json'] : ['.claude'] })] }));
+  const shown = (await ra.list(r.deps)).agents[0];
+  const out = await ra.start('ada', { accepted: shown.sign }, r.deps);   // it appeared while the sign-in was checked
+  assert.deepEqual([out.ok, out.changed, r.calls.connected.length], [false, true, 0]);
+  assert.notEqual(ra.sign({ runs: ['x'], raw: ['a'] }, []), ra.sign({ runs: ['x'], raw: ['b'] }, []), 'a change the words do not show counts too');
+});
+
+test('#10783: an agent whose start failed is still on the list; one with a record is not', () => {
+  const store = require('./store');
+  assert.equal(ra.known('bea'), false);
+  store.writeProfile('bea', { dir: '/x/bea', displayName: 'Bea', connectedAs: 'bea' });
+  assert.equal(ra.known('bea'), true);
+  store.writeProfile('bea', { dir: null, displayName: null, provider: null, connectedAs: null });   // discover.connect's put-back
+  assert.equal(ra.known('bea'), false);
+});
+
+test('#10783: another job that starts it is said with words for this window, and only a second press goes on', async () => {
+  const r = restored({ agents: [row('ada')] });
+  const asked = [];
+  const deps = { ...r.deps, connect: (d, o) => { asked.push(o.anyway === true); return o.anyway ? { ok: true, name: 'ada', started: false } : { ok: false, otherJob: true, because: 'close the agent it started, then add it again. If that job is something else, press Add again' }; } };
+  const shown = (await ra.list(deps)).agents[0];
+  const no = await ra.start('ada', { accepted: shown.sign }, deps);
+  assert.deepEqual([no.otherJob, no.because], [true, 'close the agent it started, then start it again. If that job is something else, press Start anyway']);
+  const yes = await ra.start('ada', { accepted: shown.sign, anyway: true }, deps);
+  assert.deepEqual([yes.ok, yes.started, asked], [true, false, [false, true]]);
+  assert.match(fs.readFileSync(path.join(__dirname, 'discover.js'), 'utf8'), /then add it again\. If that job is something else, press Add again/, 'connect changed its words: change them here too');
 });

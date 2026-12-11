@@ -20471,6 +20471,9 @@ const server = http.createServer(async (req, res) => {
    */
   /* kosmos#10783: the agents a restore brought into this Kosmos, and starting one of them (engine/restoredagents.js). */
   if (pathname === '/api/restored-agents' && (req.method === 'GET' || req.method === 'HEAD')) {
+    /* ?quick=1: only whether this Kosmos was made by a restore, at once. The listing looks through every folder, which can
+       take up to a minute, and the page says so meanwhile. */
+    if (new URL(req.url, ROUTING_BASE).searchParams.get('quick') === '1') { sendJson(res, 200, { restored: require('./engine/restoredagents').isHere() }); return; }
     require('./engine/restoredagents').list()
       .then((out) => sendJson(res, 200, out))
       .catch(() => sendJson(res, 200, { restored: true, agents: [], shared: [], more: true, because: 'The restored agents could not be listed just now.' }));
@@ -20483,7 +20486,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { ok: false, because: 'we could not read that request' }); return; }
         let out;
-        try { out = await require('./engine/restoredagents').start(body.key, { accepted: body.accepted, provider: body.provider }); }
+        try { out = await require('./engine/restoredagents').start(body.key, { accepted: body.accepted, provider: body.provider, anyway: body.anyway === true }); }
         catch { out = { ok: false, because: 'It could not be started just now. Nothing was changed.' }; }
         if (out.ok) {
           scanCacheInvalidate();

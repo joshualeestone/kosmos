@@ -29271,6 +29271,7 @@ function paintAgentList() {
    compare MY_AGENTS_HTML uses). null means "write whole next time" (kosmos#9094: patchBoardHtml patches only from a known last write): the
    empty-board branch and the failed-poll path write the list behind this memo, so they clear it. */
 let ALIST_HTML = null;
+let ALIST_EMPTY = null;   // kosmos#10783: what the empty list last drew, and its first node
 let ALIST_PARTS = null;   // kosmos#9094: its top-level pieces as last written (patchBoardHtml)
 /* kosmos#9094: write a board container's new markup, touching only the top-level pieces (rows, cards, headers) whose
    markup changed since the last write. A rewrite of the whole container replaced every row when one agent's state or
@@ -29372,7 +29373,12 @@ function paintAgentListNow() {
     const fedOwnE = (layoutConsolidated() && PJ_CURRENT && typeof fedOwnHtml === 'function') ? fedOwnHtml() : '';
     ALIST_PARTS = null;   // kosmos#9094: with its memo, so the two never disagree
     ALIST_HTML = null;
-    alist.innerHTML = boardEmpty();
+    /* kosmos#10783: every poll comes here, and a Start button for a restored agent may be held or focused: the same words
+       are not written again over the ones still there. */
+    const emptyHtml = boardEmpty();
+    if (!fedOutE && !fedOwnE && ALIST_EMPTY && ALIST_EMPTY.html === emptyHtml && alist.firstChild && alist.firstChild === ALIST_EMPTY.node && alist.childNodes.length === ALIST_EMPTY.n) return;
+    alist.innerHTML = emptyHtml;
+    ALIST_EMPTY = fedOutE || fedOwnE ? null : { html: emptyHtml, node: alist.firstChild, n: alist.childNodes.length };
     if (fedOutE) alist.insertAdjacentHTML('beforeend', '<div id="alist-fed-outside" class="fedout">' + fedOutE + '</div>');
     if (fedOwnE) alist.insertAdjacentHTML('beforeend', '<div id="alist-fed-own" class="fedout">' + fedOwnE + '</div>');
     fedRefocusRail();
@@ -46441,13 +46447,19 @@ function restoredHtml() {
     + (RA.because && !rows.length ? '<button class="btn" type="button" data-ra-again>Try again</button>' : '')
     + '</section>';
 }
-async function raLoad() {
-  if (RA && RA.restored === true) { RA = { ...RA, loading: true, because: null }; repaintAgentOrder(); }
-  let j = null;
-  try { const res = await fetch('/api/restored-agents'); j = res.ok ? await res.json() : null; } catch { j = null; }
+async function raLoad(tries = 0, quiet = false) {   // quiet: after a start, when the list on screen is right already
+  const ask = async (q) => { try { const res = await fetch('/api/restored-agents' + q); return res.ok ? await res.json() : null; } catch { return null; } };
+  if (!RA || RA.restored !== true) {
+    const here = await ask('?quick=1');
+    if (!here) { if (tries < 5) setTimeout(() => raLoad(tries + 1), 4000); return; }   // the board may still be starting
+    RA = { restored: here.restored === true, agents: [], shared: [] };
+    if (!RA.restored) return;
+  }
+  if (!quiet) { RA = { ...RA, loading: true, because: null }; repaintAgentOrder(); }
+  const j = await ask('');
   if (j && typeof j === 'object') RA = j;
-  else if (RA) RA = { ...RA, loading: false, because: 'The restored agents could not be listed just now' };
-  if (RA && RA.restored === true) repaintAgentOrder();
+  else RA = { ...RA, loading: false, because: 'The restored agents could not be listed just now' };
+  if (RA.restored === true) repaintAgentOrder();
 }
 /* Made on first use, as the What's new window is: the body's direct children are counted against the consolidated grid's
    rows (web.consolidated-980). What came with the backup and runs then is shown here before the start. */
@@ -46457,6 +46469,7 @@ const RA_HTML = '<div class="rm-back" id="ra-modal" hidden>'
   + '<p class="rm-small" id="ra-modal-say">It goes back to work in this Kosmos, with its files, its rooms and your earlier messages. It needs a sign-in to its AI provider on this computer.</p>'
   + '<div id="ra-on-row"><label class="flabel" for="ra-on">Runs on</label>'
   + '<select class="tk-inp" id="ra-on"></select></div>'
+  + '<p class="rm-small" id="ra-unchecked" hidden></p>'
   + '<div id="ra-runs-row"><p class="rm-small" id="ra-runs-say"></p><ul class="ra-runs" id="ra-runs"></ul></div>'
   + '<p class="rm-small">Kosmos does not check repositories inside a project’s subfolders, .gitattributes files, or files that a shell tool such as direnv or mise runs.</p>'
   + '<div class="rm-acts">'
@@ -46473,79 +46486,112 @@ function raModal() {
   m = document.getElementById('ra-modal');
   document.getElementById('ra-cancel').addEventListener('click', raClose);
   document.getElementById('ra-go').addEventListener('click', raStart);
+  document.getElementById('ra-on').addEventListener('change', () => { if (RA_OPEN) raOn(RA_OPEN); });
   m.addEventListener('click', (e) => { if (e.target === m) raClose(); });
   return m;
 }
 /* What runs for this agent, in lines. Two git settings every repository made on a Mac or Windows carries say only how the
-   disk spells names, so they are one quiet line. */
+   disk spells names, so they are one quiet line. Matched whole: no file name can be one, since none holds a slash. */
 function raRunLines(a) {
-  const lines = [...(a.runs || [])];
-  for (const s of (RA && RA.shared) || []) for (const r of (s.runs && s.runs.length ? s.runs : ['a file every agent can read'])) lines.push(s.label + ': ' + r);
-  const quiet = lines.filter((l) => / sets core\.(ignorecase|precomposeunicode)$/i.test(l));
-  const rest = lines.filter((l) => !quiet.includes(l));
-  if (quiet.length) rest.push('Git settings for how this disk spells file names (' + quiet.length + ')');
-  return rest;
+  const all = (a.runs || []).map((r) => ['', r]);
+  for (const s of (RA && RA.shared) || []) for (const r of (s.runs && s.runs.length ? s.runs : ['a file every agent can read'])) all.push([s.label + ': ', r]);
+  const isQuiet = ([, r]) => /^\.git\/config(\.worktree)? sets core\.(ignorecase|precomposeunicode)$/i.test(r);
+  const quiet = all.filter(isQuiet).length;
+  return all.filter((x) => !isQuiet(x)).map(([l, r]) => l + r).concat(quiet ? ['Git settings for how this disk spells file names (' + quiet + ')'] : []);
+}
+function raProvider(a) {
+  return a.providers.length > 1 ? a.providers.find((p) => p.id === document.getElementById('ra-on').value) || null : a.providers[0];
 }
 function raFill(a) {
   document.getElementById('ra-modal-title').textContent = 'Start ' + a.label + '?';
   const on = document.getElementById('ra-on'), many = a.providers.length > 1;
   document.getElementById('ra-on-row').hidden = !many;
   on.innerHTML = (many ? '<option value="">Choose its AI provider</option>' : '') + a.providers.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  raOn(a);
   const lines = raRunLines(a);
   document.getElementById('ra-runs-row').hidden = !lines.length;
   document.getElementById('ra-runs-say').textContent = 'These came with the backup, and run or load when it starts. Start it only if you know them:';
   document.getElementById('ra-runs').innerHTML = lines.map((l) => '<li>' + esc(l) + '</li>').join('');
-  document.getElementById('ra-go').textContent = lines.length ? 'Accept and start' : 'Start';
+  raGo(lines.length ? 'Accept and start' : 'Start');
+}
+function raOn(a) {   // a sign-in Kosmos cannot always look at is said before the start, not found out after
+  const p = raProvider(a), say = document.getElementById('ra-unchecked');
+  say.hidden = !(p && p.unchecked);
+  say.textContent = p && p.unchecked ? 'Kosmos cannot always check a ' + p.name + ' sign-in. Make sure ' + p.name + ' is signed in on this computer first.' : '';
+}
+let RA_ANYWAY = false;   // the next press starts it although another job seems to start it too
+function raGo(words, off) {
+  const go = document.getElementById('ra-go');
+  RA_ANYWAY = false;
+  go.textContent = words;
+  go.hidden = !!off;
 }
 function raAsk(key) {
   const a = RA && (RA.agents || []).find((x) => x.key === key);
-  if (!a || RA_BUSY) return;
+  if (!a) return;
+  if (RA_BUSY) { msgToast('Another agent is still being started. Press Start again in a moment.'); return; }
   RA_OPEN = a;
   raModal();
   raFill(a);
   document.getElementById('ra-msg').textContent = '';
-  document.getElementById('ra-go').disabled = false;
   document.getElementById('ra-modal').hidden = false;
   document.getElementById(a.providers.length > 1 ? 'ra-on' : 'ra-cancel').focus();
+}
+function raBack(key) {   // back to its button, or with that gone to the next one, or to the page's tab
+  const all = [...document.querySelectorAll('[data-ra-start]')].filter((b) => b.getClientRects().length);
+  const to = all.find((b) => b.dataset.raStart === key) || all[0] || [...document.querySelectorAll('#tabs [data-tab="agents"]')].find((b) => b.getClientRects().length);
+  if (to) to.focus({ preventScroll: true });
 }
 function raClose() {
   document.getElementById('ra-modal').hidden = true;
   const key = RA_OPEN && RA_OPEN.key;
   RA_OPEN = null;
-  const back = key && [...document.querySelectorAll('[data-ra-start]')].find((b) => b.dataset.raStart === key && b.getClientRects().length);
-  if (back) back.focus({ preventScroll: true });
+  raBack(key);
 }
 async function raStart() {
-  const a = RA_OPEN, go = document.getElementById('ra-go'), say = document.getElementById('ra-msg');
+  const a = RA_OPEN, say = document.getElementById('ra-msg');
   if (!a || RA_BUSY) return;
-  const provider = a.providers.length > 1 ? document.getElementById('ra-on').value : a.providers[0].id;
-  if (!provider) { say.textContent = 'Choose what it runs on first.'; document.getElementById('ra-on').focus(); return; }
-  RA_BUSY = true; go.disabled = true; say.textContent = 'Starting. This can take a minute.';
+  const p = raProvider(a);
+  if (!p) { say.textContent = 'Choose what it runs on first.'; document.getElementById('ra-on').focus(); return; }
+  RA_BUSY = true; say.textContent = 'Starting. This can take a minute.';
   let out = null;
   try {
     const res = await fetch('/api/restored-agents/start', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key: a.key, accepted: a.sign, provider }) });
+      body: JSON.stringify({ key: a.key, accepted: a.sign, provider: p.id, ...(RA_ANYWAY ? { anyway: true } : {}) }) });
     out = await res.json().catch(() => null);
   } catch { out = null; }
-  RA_BUSY = false; go.disabled = false;
+  RA_BUSY = false;
   if (out && out.ok) {
-    if (RA_OPEN === a) raClose();
-    msgToast(a.label + ' is starting.' + (out.unknownLastRun ? ' ' + asSentence(out.unknownLastRun) : ''));
+    const open = RA_OPEN === a;
     RA = { ...RA, agents: RA.agents.filter((x) => x.key !== a.key) };
     repaintAgentOrder();
-    raLoad();
+    if (open) raClose();
+    msgToast((out.started === false ? a.label + ' is set up, but this computer did not start it just now. Open it and press Restart.' : a.label + ' is starting.')
+      + (out.unknownLastRun ? ' ' + asSentence(out.unknownLastRun) : ''));
+    raLoad(0, true);
     return;
   }
   const why = asSentence((out && (out.because || out.error)) || 'Kosmos did not answer, so it may not have started. Look at the list before you try again');
   if (RA_OPEN !== a) { msgToast(a.label + ' was not started. ' + why); return; }
   say.textContent = why;
+  if (out && out.otherJob) { raGo('Start anyway'); RA_ANYWAY = true; }
   if (out && out.changed) {   // what was shown is not what is there: show what is, and ask again
     await raLoad();
     if (RA_OPEN !== a) return;
     const now = RA && (RA.agents || []).find((x) => x.key === a.key);
-    if (now) { RA_OPEN = now; raFill(now); } else go.disabled = true;
+    if (now) { RA_OPEN = now; raFill(now); } else { raGo('Start', true); document.getElementById('ra-cancel').focus(); }
   }
 }
+/* Tab stays among the window's own controls, as the What's new window keeps it. */
+document.addEventListener('keydown', (e) => {
+  const m = document.getElementById('ra-modal');
+  if (e.key !== 'Tab' || !m || m.hidden) return;
+  const f = [...m.querySelectorAll('select, button')].filter((b) => b.getClientRects().length);
+  if (!f.length) return;
+  e.preventDefault();
+  const at = f.indexOf(document.activeElement);
+  f[at === -1 ? (e.shiftKey ? f.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+});
 raLoad();
 // Ordering guard for the folder browser, the same shape `PJ_GEN` gives the
 // projects reads: two in-flight looks must not paint out of order.
