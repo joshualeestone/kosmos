@@ -279,6 +279,74 @@ check(boardPage.contains("'Opening the archive\\u2026'") && Board.Archive.openin
 check(Board.roomRequest(mac: mac, project: "../x", n: 50) == nil && Board.roomRequest(mac: mac, project: "Spring", n: 50) == nil, "a project id the board cannot have is refused")
 check(Board.roomRequest(mac: mac, project: "p", n: 0) == nil && Board.roomRequest(mac: mac, project: "p", n: 201) == nil, "n outside 1 to 200 is refused")
 
+section("kosmos#10664: a row the newest page no longer carries goes from an open room")
+// Rows m1 to m6 shown (an earlier page m1 to m2 read before, the newest m3 to m6); the newest page now starts at m3,
+// with 2 earlier live rows. The board deleted m4, and hides m6 now (#8625).
+let goneShown = archPg([1, 2, 3, 4, 5, 6], archived: 0).rows
+let goneRead = Board.refreshRoom(goneShown, older: (0, nil), page: archPg([3, 5], archived: 0, older: 2, cursor: "c"))
+check(goneRead.rows.map(\.id) == ["m1", "m2", "m3", "m5"],
+      "a row inside the newest page's span but absent from it goes (deleted m4, hidden m6, the newest); older rows stay: \(goneRead.rows.map(\.id))")
+check(Board.refreshRoom(goneShown, older: (0, nil), page: archPg([3, 4, 5, 6], archived: 0, older: 2, cursor: "c")).rows.map(\.id) == goneShown.map(\.id),
+      "CONTROL: a page carrying every row from its start drops nothing")
+// A row at the page's oldest time exactly, not on it (rows sharing a time can fall either side of a page's edge): kept.
+let edgeTwin = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"t3","text":"twin","at":"2026-10-22T15:03:00.000Z"}],"olderCount":0}"#.utf8))!.rows
+let edgeRead = Board.refreshRoom(edgeTwin + archPg([3, 4], archived: 0).rows, older: (0, nil), page: archPg([3, 4], archived: 0, older: 2, cursor: "c"))
+check(edgeRead.rows.map(\.id).contains("t3"), "a row at the page's oldest time exactly stays: \(edgeRead.rows.map(\.id))")
+// Review 1 and 4: the computer orders by the stored time as text, so a page edge at a time kept without milliseconds
+// ("…:03:00Z", after "…:03:00.300Z" as text) leaves an earlier-DATED row that sorts before it off the page: kept, by
+// the computer's own text order, not the parsed date.
+let secEdge = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"s1","text":"a","at":"2026-10-22T15:03:00.300Z"},{"kind":"post","id":"s2","text":"b","at":"2026-10-22T15:03:00Z"},{"kind":"post","id":"s3","text":"c","at":"2026-10-22T15:03:01.000Z"},{"kind":"post","id":"s4","text":"d","at":"2026-10-22T15:04:00.000Z"}],"olderCount":0}"#.utf8))!.rows
+let secPage = Board.RoomPage(rows: [secEdge[1], secEdge[3]], olderCount: 3, olderCursor: "c", held: false)
+check(Board.withoutGone(secEdge, page: secPage).map(\.id) == ["s1", "s2", "s4"],
+      "a row sorting before the page edge as text stays (s1, dated later); one sorting after it that the page lacks goes (s3): \(Board.withoutGone(secEdge, page: secPage).map(\.id))")
+// A row with no time of its own cannot be placed against the span: kept.
+let untimedGone = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"mz","text":"z","at":null}],"olderCount":0}"#.utf8))!.rows
+check(Board.refreshRoom(archPg([3, 4], archived: 0).rows + untimedGone, older: (0, nil), page: archPg([3], archived: 0, older: 2, cursor: "c")).rows.map(\.id) == ["m3", "mz"],
+      "a row with no time stays; the timed m4 the page dropped goes")
+// The page reaches the start of the live part (olderCount 0): it carries every live row, so an older row it lacks goes too.
+check(Board.refreshRoom(archPg([1, 2, 3], archived: 0).rows, older: (0, nil), page: archPg([2, 3], archived: 0)).rows.map(\.id) == ["m2", "m3"],
+      "a page from the live start: the deleted first row goes")
+// Review 6: a stored time not in Z (an offset) is compared by neither order safely: kept, never dropped.
+let offsetRow = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"o1","text":"o","at":"2026-10-22T16:30:00+01:00"}],"olderCount":0}"#.utf8))!.rows
+check(Board.withoutGone(offsetRow + archPg([4], archived: 0).rows, page: archPg([3], archived: 0, older: 2, cursor: "c")).map(\.id) == ["o1"],
+      "a row whose stored time is not in Z stays; the Z row past the edge that the page lacks (m4) goes")
+// Review 7: only the plain ISO-in-Z shape is compared as text.
+check(Board.isoZ("2026-10-22T15:03:00Z") && Board.isoZ("2026-10-22T15:03:00.300Z"), "ISO in Z, with or without milliseconds")
+check(!Board.isoZ("2026-10-22t15:03:00Z") && !Board.isoZ("+12026-10-22T15:03:00Z") && !Board.isoZ("2026-10-22T15:03:00+01:00")
+      && !Board.isoZ("2026-10-22T15:03:00.3Z") && !Board.isoZ(""), "CONTROL: a lowercase t, a long year, an offset, short ms, nothing: not compared")
+// Review 4: an empty page at the live start is an empty room (the last post deleted): every timed row goes.
+let emptyRoom = Board.RoomPage(rows: [], olderCount: 0, olderCursor: nil, held: false)
+check(Board.withoutGone(archPg([1, 2], archived: 0).rows + untimedGone, page: emptyRoom).map(\.id) == ["mz"],
+      "an empty page at the live start empties the room of timed rows; an untimed row stays")
+// Review 4: a page sharing no row with what is shown replaces it; that is still a drop for the list.
+check(Board.roomRowsDropped(before: rows, after: gap.rows, merged: away), "a replace is still a drop for the list when the page is passed")
+// Review 8: a replace where every row shown sorts after the page's edge and is not on it: still a drop.
+let lateShown = archPg([5, 6], archived: 0).rows
+let farPage = archPg([3], archived: 0, older: 2, cursor: "c")
+check(Board.refreshRoom(lateShown, older: (0, nil), page: farPage).rows.map(\.id) == ["m3"], "premise: the page shares no row, so it replaces")
+check(Board.roomRowsDropped(before: lateShown, after: farPage.rows, merged: farPage), "a replace of rows all past the edge is still a drop")
+// The computer could not read the room's log (unread): nothing goes.
+var unreadPage = archPg([3], archived: 0)
+unreadPage.unread = true
+check(Board.withoutGone(archPg([1, 2, 3], archived: 0).rows, page: unreadPage).count == 3, "a page the computer could not read takes nothing away")
+// A paged page with no timed row has no span: nothing goes.
+let noSpan = Board.RoomPage(rows: untimedGone, olderCount: 4, olderCursor: "c", held: false)
+check(Board.withoutGone(archPg([1, 2], archived: 0).rows, page: noSpan).count == 2, "a paged page with no time to measure from takes nothing away")
+// Review 3: a post gone from the middle is not the earlier pages dropped, so the list does not send the reader to the top.
+let goneLast = archPg([3, 5], archived: 0, older: 2, cursor: "c")
+check(!Board.roomRowsDropped(before: goneShown, after: goneRead.rows, merged: goneLast), "posts gone from a plain re-read are not a drop for the list")
+check(Board.roomRowsDropped(before: goneShown, after: goneRead.rows), "CONTROL: compared without the page, they would be")
+check(Board.roomRowsDropped(before: goneShown, after: Array(goneRead.rows.dropFirst()), merged: goneLast),
+      "a row older than the page missing after the read is still a drop")
+// Review 3: a Kosmos line (its id from the computer's key, "k|...") goes like a post when the page no longer carries it.
+let noteRows = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m3","text":"a","at":"2026-10-22T15:03:00.000Z"},{"kind":"note","text":"Dana joined","key":"2026-10-22T15:04:00.000Z|0","at":"2026-10-22T15:04:00.000Z"}],"olderCount":0}"#.utf8))!.rows
+check(noteRows.count == 2 && noteRows[1].id.hasPrefix("k|"), "premise: the note's id is its key")
+check(Board.withoutGone(noteRows, page: archPg([3], archived: 0, older: 2, cursor: "c")).map(\.id) == ["m3"], "a Kosmos line the page no longer carries goes")
+// Review 2: a re-read after an archive move reaches the merge through refreshRoom, so a gone row goes there too. m1 and
+// m2 archived (10 to 12), m4 deleted on the board, m5 new.
+let movedGone = Board.archiveMoved(archPg([1, 2, 3, 4], archived: 10).rows, older: (0, nil), was: 10, page: archPg([3, 5], archived: 12))
+check(movedGone?.rows.map(\.id) == ["m3", "m5"], "an archive move with a row deleted: the archived and the deleted both go: \(movedGone?.rows.map(\.id) ?? [])")
+
 section("the Projects list: the real route's answer")
 let projData = (try? Data(contentsOf: here.appendingPathComponent("projects.json"))) ?? Data()
 let plist = Board.parseProjects(projData)
@@ -2792,6 +2860,11 @@ do {
     check(room.contains(".onChange(of: roomScrolling) { s in if s { endJumps &+= 1; personScrolls &+= 1 } }"), "kosmos#9644: the person's scroll ends the pull")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("if let s = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_ROOM_SLOW\"].flatMap(Double.init), s > 0 {"), "kosmos#9644: the slow sample room does nothing unless it is asked for")
+    // kosmos#10664 review 5: RoomStore is not in this build, so its wiring is pinned by its text: the page goes to the
+    // drop check only on a plain re-read (no archive move), and the archive move is kept apart to say which.
+    check(store.contains("let moved = newest ? Board.archiveMoved(") && store.contains("let fresh = moved ?? Board.refreshRoom(")
+          && store.contains("Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil)"),
+          "kosmos#10664: a post gone from a plain re-read is not a drop for the list; an archive move still is")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

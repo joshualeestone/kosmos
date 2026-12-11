@@ -287,15 +287,16 @@ final class RoomStore: ObservableObject {
         // Review 7: a read a newer one has overtaken, at another count than the rows shown, writes nothing (its rows and
         // its cursor are of another archive); the newer read will say.
         if !newest, let was = archivedCount[project], was != page.archivedCount { return true }
-        let fresh = (newest ? Board.archiveMoved(rows[project], older: older[project], was: archivedCount[project], page: page) : nil)
-            ?? Board.refreshRoom(rows[project], older: older[project], page: page)
+        let moved = newest ? Board.archiveMoved(rows[project], older: older[project], was: archivedCount[project], page: page) : nil
+        let fresh = moved ?? Board.refreshRoom(rows[project], older: older[project], page: page)
         // Stamped before the rows are replaced: `before` must be what the room held until this read. The phone's clock,
         // as BoardClient.updatedAt is (its env.now() is Date() outside the tests).
         let stamped = Board.stampSpeakers(spokeAt[project] ?? [:], baselined: spokeBaseline.contains(project), before: rows[project],
                                           fresh: fresh.rows, unread: page.unread, at: Date())
         spokeAt[project] = stamped.spokeAt
         if stamped.baselined { spokeBaseline.insert(project) }
-        if Board.roomRowsDropped(before: rows[project], after: fresh.rows) { dropped[project, default: 0] &+= 1 }
+        // kosmos#10664 review 3: a post gone from the middle (deleted, or now hidden) is not a drop of earlier pages.
+        if Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil) { dropped[project, default: 0] &+= 1 }
         rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
         older[project] = fresh.older
         if newest { archivedCount[project] = page.archivedCount }

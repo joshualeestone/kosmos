@@ -462,8 +462,17 @@ extension Board {
     // kosmos#9644 slice 2: a read took away rows the room had loaded (a page sharing none of them replaced them, or posts
     // were archived), so the new list puts a reader who was in them at the top of what remains, as the chat's list does
     // when its earlier pages are dropped (ChatList.dropped). Rows only added, or nothing shown before, are not a drop.
-    static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow]) -> Bool {
-        guard let before, !before.isEmpty else { return false }
+    // kosmos#10664 review 3: on a plain re-read (`merged`, the newest page merged, no archive move), a row the page no
+    // longer carries (Board.withoutGone) is one post gone from the middle, not the earlier pages dropped: counted as a
+    // drop, it sent a reader whose screen held only that post to the top of what was loaded. So those rows are left
+    // out of the comparison, and the list keeps the reader where the rows around it are.
+    static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow], merged page: RoomPage? = nil) -> Bool {
+        guard var before, !before.isEmpty else { return false }
+        // Review 8: only on the merge path. A page sharing no row with what was shown (refreshRoom's replace) swaps the
+        // list out, which is a drop whatever withoutGone would say of the rows it replaced.
+        let ids = Set(before.map(\.id))
+        let replaced = page.map { $0.olderCount > 0 && !$0.rows.contains { ids.contains($0.id) } } ?? false
+        if let page, !replaced { before = withoutGone(before, page: page) }
         let now = Set(after.map { $0.id })
         return before.contains { !now.contains($0.id) }
     }
@@ -478,7 +487,55 @@ extension Board {
         if page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
             return (page.rows, (page.olderCount, page.olderCursor))
         }
-        return (withSilence(mergeRoom(shown, with: page.rows), page.silent), older)
+        return (withSilence(mergeRoom(withoutGone(shown, page: page), with: page.rows), page.silent), older)
+    }
+
+    // kosmos#10664: a merge only adds or replaces, so a row the computer stopped sending (a post deleted on the board, a
+    // row the board now hides from this person, #8625) stayed until the room was opened again. The computer sorts the
+    // room by each row's stored time AS TEXT (server.js room route, localeCompare on `at`) and serves its last rows as the
+    // newest page, so that page carries every row whose stored time sorts after its own oldest (as text), and every live
+    // row when it reaches the start of the live part (olderCount 0). A row shown there which the page does not carry has
+    // gone, and is taken out before the merge. The comparison is on the stored text (atRaw), never the parsed date:
+    // review 1 and 4 found the two orders disagree ("...:00Z" sorts after "...:00.300Z"; another zone suffix), and only
+    // the computer's own order says which side of the edge a row is on.
+    // Kept: a row whose time sorts at or before the page's oldest (an earlier page, or a row sharing the edge's time,
+    // which can fall either side; a Kosmos line whose key moved there stays beside its new copy, as before
+    // kosmos#10664); a row with no stored time (the computer sorts it first, so never past the edge); a row whose
+    // stored time is not plain ISO in Z (isoZ); and every row when a paged page carries no timed row. An empty page at the live start is an empty room: every timed
+    // row goes. `unread` (ok:false) is kept out too, as a defence only: the paged route answers an unreadable log with a
+    // 503 (roomFailed), so such a page does not reach a refresh today. A send on its way or failed is never in these
+    // rows: it lives in the store's pending list until a read shows it kept (RoomStore.settle), so this cannot take it.
+    static func withoutGone(_ shown: [RoomRow], page: RoomPage) -> [RoomRow] {
+        guard !page.unread else { return shown }
+        let carried = Set(page.rows.map(\.id))
+        var edge: String? = nil   // rows sorting after this are the page's to carry; nil: all of them
+        if page.olderCount > 0 {
+            // The page arrives in the computer's order, so its first timed row is the edge by that order itself. Rows the
+            // phone cannot parse (an unknown kind, an empty note) are counted by the computer and skipped here, so the
+            // edge can only move LATER than the computer's: that keeps more rows, never drops a live one. Keep it so.
+            guard let oldest = page.rows.first(where: { !($0.atRaw ?? "").isEmpty })?.atRaw else { return shown }
+            edge = oldest
+        }
+        return shown.filter { r in
+            if carried.contains(r.id) { return true }
+            guard let t = r.atRaw, !t.isEmpty else { return true }
+            guard let edge else { return false }
+            // Text order matches the computer's localeCompare for ISO times in Z (with or without milliseconds), the
+            // forms Kosmos stores; any other form could order differently, so such a row is kept rather than dropped.
+            guard isoZ(t), isoZ(edge) else { return true }
+            return t <= edge
+        }
+    }
+
+    // kosmos#10664 review 7: a stored time in the one shape whose text order is the computer's order: ISO in Z, with
+    // or without milliseconds ("2026-10-22T15:03:00Z", "2026-10-22T15:03:00.300Z"), ASCII only.
+    static func isoZ(_ s: String) -> Bool {
+        let u = Array(s.utf8)
+        guard u.count == 20 || u.count == 24, u[4] == 0x2D, u[7] == 0x2D, u[10] == 0x54, u[13] == 0x3A, u[16] == 0x3A,
+              u.last == 0x5A else { return false }
+        if u.count == 24 && u[19] != 0x2E { return false }
+        let digits = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18] + (u.count == 24 ? [20, 21, 22] : [])
+        return digits.allSatisfy { (0x30...0x39).contains(u[$0]) }
     }
 
     // The room's silence lines, from a whole-room `unanswered` map, on every post shown: a post above the newest page
