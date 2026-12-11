@@ -143,7 +143,9 @@ test('#10769 review 1: Submit is where the highlight is, whatever the footer say
   assert.equal(status.claudeAskMultiWhere(FREE_NO_EDITOR).where, 'free', 'passed on the walk, never Submit');
   assert.equal(status.claudeAskMultiWhere(CHOICE_UNDER_SUBMIT_FOOT), null);
   assert.equal(status.claudeAskMultiWhere(form(['Rye'], 'submit').replace('  ❯    Submit', '       Submit')), null, 'no highlight');
-  for (const s of [FREE_NO_EDITOR, CHOICE_UNDER_SUBMIT_FOOT]) assert.equal(status.claudeQuestionMenu(s), null);
+  assert.equal(status.claudeQuestionMenu(CHOICE_UNDER_SUBMIT_FOOT), null);
+  // Review 2: on the free row only Submit is offered (a digit there is not measured), with either footer.
+  for (const s of [FREE_NO_EDITOR, form(['Rye'], 4)]) assert.deepEqual(labels(status.claudeQuestionMenu(s)), ['5 Submit: Rye']);
 });
 
 test('#10769 review 1: the walk passes a free row with no editor hint, and never presses Enter on a row', async () => {
@@ -211,8 +213,9 @@ test('#10769 no refusal offers a typed number on the tick-several form', async (
 
 test('#10769 shapes that are not this form exactly are refused', () => {
   const base = form(['Rye'], 2);
+  assert.notEqual(form([], 4), form([], 1));
   const variants = [
-    ['the free row highlighted', form(['Rye'], 4)],
+    ['the free row highlighted with nothing ticked', form([], 4)],
     ['a footer that disagrees with the highlight', base.replace(FOOT, '↑/↓ to navigate · enter to confirm · esc to cancel')],
     ['Submit highlighted under the choice footer', SUB.replace('enter to confirm', 'space to toggle')],
     ['two highlights', base.replace('    1. [✔] Rye', '  ❯ 1. [✔] Rye')],
@@ -222,7 +225,7 @@ test('#10769 shapes that are not this form exactly are refused', () => {
     ['a row after Submit', base.replace('       Submit\n', '       Submit\n    5. [ ] Oat\n')],
     ['a label holding the separator', base.replace('3. [ ] Spelt', '3. [ ] Spelt; Rye')],
     ['a tab of a several-question form', base.replace('Ask · Breads', 'Ask  Breads   Size   Submit')],
-    ['a cut form', base.replace('    3. [ ] Spelt\n           Show spelt bread\n', '    ↓ 1 more\n')],
+    ['a cut form (refused by the cut rule and by the row rules alike)', base.replace('    3. [ ] Spelt\n           Show spelt bread\n', '    ↓ 1 more\n')],
     ['two rows with the same words', base.replace('3. [ ] Spelt', '3. [ ] Wheat')],
   ];
   for (const [name, v] of variants) {
@@ -235,4 +238,30 @@ test('#10769 shapes that are not this form exactly are refused', () => {
   assert.equal(status.claudeQuestionMenu(many(8)).options.length, 7, 'seven choices, nothing ticked');
   assert.equal(status.claudeQuestionMenu(many(8)).count, 9);
   assert.equal(status.claudeQuestionMenu(many(9)), null);
+});
+
+test('#10769 review 2: a walk stopped on the free row leaves Submit to press, and Submit from there walks on', async () => {
+  const start = form(['Rye'], 1);
+  await withClaude(start, async (board) => {
+    const m = status.claudeQuestionMenu(start);
+    let t = arm([start, start, form(['Rye'], 2), form(['Rye'], 3), IDLE]);   // the third Down put the highlight on the free row; then a screen that is not the form stops the walk
+    let r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: m.question, label: 'Submit: Rye' });
+    assert.deepEqual([r.ok, t.keys()], [false, ['Down', 'Down', 'Down']], JSON.stringify(r));
+    const left = form(['Rye'], 4);
+    const again = status.claudeQuestionMenu(left);
+    assert.deepEqual(labels(again), ['5 Submit: Rye'], 'the form is not left without buttons');
+    assert.equal(again.question, m.question, 'the same form to a press');
+    t = arm([left, left, SUB, IDLE]);
+    r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: again.question, label: 'Submit: Rye' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['Down', 'Enter']]);
+  });
+});
+
+test('#10769 review 2: an Enter on Submit that leaves the form up reads as not confirmed', async () => {
+  await withClaude(SUB, async (board) => {
+    const m = status.claudeQuestionMenu(SUB);
+    const t = arm([SUB, SUB, SUB]);
+    const r = await chat.answerQuestionMenu('casey', 5, board.agents, { question: m.question, label: 'Submit: Rye' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, false, ['Enter']]);
+  });
 });

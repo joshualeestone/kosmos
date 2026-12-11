@@ -25044,7 +25044,7 @@ const server = http.createServer(async (req, res) => {
          the setup guide's thread: everything served there is masked (#3769), and this is unmasked screen text. Claude
          cards only: the key-answer path a press relies on is Claude's (the runner half of questionMenuKeysAllowed; the
          page draws no buttons where the composer is closed, and the POST refuses what a key cannot reach).
-         And only for a menu that path answers by key (status.claudeAnswerableMenu): the single-select question menu, or
+         And only for a menu that path answers by key (status.claudeAnswerableMenu): a question menu it reads (one question, a step of several, a tick-several form), or
          (#6054) Claude Code's permission prompt, whose press must carry this identity (its question line repeats). */
       asked: pressable ? chat.questionAbove(question.text) : null,
     });

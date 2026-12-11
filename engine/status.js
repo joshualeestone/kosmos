@@ -3291,21 +3291,23 @@ function claudeAskManyStep(lines, at, foot) {
      `count` is still 2: a press of 2 names no offered option and is refused before any key. */
   return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: [opts[0]], count: 2, many: true, answered: ticked };
 }
-/* kosmos#10769: the tick-several form (CLAUDE_ASK_MULTI_FOOTER above), its footer at row `foot`; `onSubmit` when the
-   footer is Submit's. Every row from the header to the footer must be one this form draws, else null: one question only
+/* kosmos#10769: the tick-several form (CLAUDE_ASK_MULTI_FOOTER above), its footer at row `foot`; `allowed` names the
+   places of the highlight that footer can go with ('choice' for "space to toggle"; 'submit' or 'free' for "enter to
+   confirm", since the free row's "ctrl+g to edit" hint is missing when no editor is found; 'free' for the footer with
+   that hint). Every row from the header to the footer must be one this form draws, else null: one question only
    ("Ask · ", never a tab of a several-question form, whose keys there are not measured), 2 to 8 numbered rows counting
-   1, 2, 3 (the free row among them), each with a box, the free row last and once, then Submit once, and exactly one highlight, which agrees with
-   the footer: on a choice for "space to toggle", on Submit for "enter to confirm" (the free row's footer has more hints,
-   so a highlight there is never read). Nothing cut. Its buttons:
+   1, 2, 3 (the free row among them), each with a box, the free row last and once, then Submit once, and exactly one
+   highlight, in a place its footer allows. Nothing cut. Its buttons:
    - with the highlight on a choice: "Tick <label>" or "Untick <label>" for each choice, answered by its digit, and
      "Submit: <ticked labels>" once at least one is ticked (nothing ticked opens a review step instead, so it is not
      offered);
-   - with the highlight on Submit: only that Submit (a digit does nothing there).
+   - with the highlight on Submit, or on the free row (where a digit's effect is not measured; a Submit walk stopped part
+     way can leave it there, review 2): only that Submit, so the form is never left without a way to answer it.
    The Submit button's `n` is the count plus one, a number no row has; it is never typed: `submit` marks it, and
    chat.answerQuestionMenu moves the highlight down to Submit and presses Enter only on a screen that shows it there.
    `question` carries every box, so a press made before somebody ticked or unticked a row is refused; it leaves the
    highlight out, so the Downs that walk to Submit do not change it. `multi` marks the form, `ticked` names its ticks. */
-function claudeAskMulti(lines, foot, onSubmit, walk) {
+function claudeAskMulti(lines, foot, allowed, walk) {
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
   if (at < 0) return null;
   const opts = [];
@@ -3342,7 +3344,7 @@ function claudeAskMulti(lines, foot, onSubmit, walk) {
   if (free.label !== CLAUDE_ASK_FREE || free.ticked || choices.some((o) => o.label === CLAUDE_ASK_FREE)) return null;
   const where = selected === 'submit' ? 'submit' : selected === opts.length ? 'free' : typeof selected === 'number' ? 'choice' : null;
   // The footer must agree with the highlight; for the walk to Submit (`walk`), the free row's own footer too.
-  if (!where || (walk ? !walk.includes(where) : (onSubmit ? where !== 'submit' : where !== 'choice'))) return null;
+  if (!where || !allowed.includes(where)) return null;
   if (new Set(choices.map((o) => o.label)).size !== choices.length) return null;
   if (asked.length > 1 && !asked.every((l) => /^\s*│/.test(l))) return null;
   const question = asked.map((l) => l.replace(/^\s*│/, '').trim()).filter(Boolean).join(' ');
@@ -3353,9 +3355,9 @@ function claudeAskMulti(lines, foot, onSubmit, walk) {
   const boxes = choices.map((o) => (o.ticked ? '[✔] ' : '[ ] ') + o.label).join('; ');
   if (walk) return { question: question + ' [' + boxes + ']', where };
   const submit = ticked.length ? [{ n: opts.length + 1, label: 'Submit: ' + ticked.join('; '), submit: true }] : [];
-  const options = onSubmit ? submit : choices.map((o) => ({ n: o.n, label: (o.ticked ? 'Untick ' : 'Tick ') + o.label })).concat(submit);
+  const options = where !== 'choice' ? submit : choices.map((o) => ({ n: o.n, label: (o.ticked ? 'Untick ' : 'Tick ') + o.label })).concat(submit);
   if (!options.length) return null;
-  return { at, question: question + ' [' + boxes + ']', options, count: opts.length + 1, multi: true, ticked, onSubmit: Boolean(onSubmit) };
+  return { at, question: question + ' [' + boxes + ']', options, count: opts.length + 1, multi: true, ticked, where };
 }
 /* kosmos#10769: for chat.answerQuestionMenu's walk down to Submit: where the tick-several form's highlight is ('choice',
    'free' or 'submit', each only with its own footer) and the form's identity (claudeAskMulti's `question`), or null for
@@ -3371,8 +3373,8 @@ function claudeAskMultiWhere(text) {
     if (!lines[i].trim()) continue;
     seen += 1;
     const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]);
-    if (mf) return claudeAskMulti(lines, i, false, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice']);
-    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, false, ['free']);
+    if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice'], true);
+    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, ['free'], true);
   }
   return null;
 }
@@ -3415,7 +3417,8 @@ function claudeQuestionMenu(text) {
     if (!lines[i].trim()) continue;
     seen += 1;
     if (CLAUDE_ASK_FOOTER.test(lines[i])) return claudeAskMenu(lines, i);   // kosmos#10763
-    { const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]); if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm'); }   // kosmos#10769
+    { const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]); if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice']); }   // kosmos#10769
+    if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, ['free']);   // kosmos#10769 review 2
     if (CLAUDE_QMENU_FOOTER.test(lines[i])) { foot = i; break; }
   }
   if (foot < 0) return null;
@@ -3481,7 +3484,8 @@ function claudeQuestionMenu(text) {
 }
 
 /* #5743: is ANY form of Claude Code's question menu on screen (single-select, multi-select, multi-question)? Wider than
-   claudeQuestionMenu, which answers only the single-select form by key (a step of several too, kosmos#10769): this one
+   claudeQuestionMenu, which answers by key the single-select form, a step of several, and the tick-several form drawn
+   whole (kosmos#10769): this one
    decides whether a message may be typed at all, and every form takes a pasted line's Enter as a choice. The menu's
    footer within the last three non-blank lines, and its own free-answer entry ("Type something" / "Chat about this")
    among the rows above it, which is what tells it from a permission prompt drawn with the same footer. */
