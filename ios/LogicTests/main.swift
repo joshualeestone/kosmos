@@ -7855,9 +7855,9 @@ do {
     let r = Board.parseThread(Data(json.utf8))?.rows ?? []
     check(r.count == 6 && r[1].options == ["Yes", "Not yet"], "kosmos#10699: an agent reply's answers are read, in order")
     check(r[2].options.isEmpty && r[5].options.isEmpty, "kosmos#10699: never on a question row or the person's row")
-    check(r[3].options.isEmpty && r[4].options.isEmpty, "kosmos#10699: a list the Mac would not keep (twice, over 80) draws none")
-    check(Board.parseReplyOptions(Array(repeating: "a", count: 7).enumerated().map { "\($0.offset)" }).isEmpty && Board.parseReplyOptions(["a", 1]).isEmpty && Board.parseReplyOptions(nil).isEmpty,
-          "kosmos#10699: over 6, a non-word or none draws none")
+    check(r[3].options == ["Yes", "yes"] && r[4].options.count == 1, "kosmos#10699: drawn as the row carries them, as the page draws them (the Mac checks the list before keeping it)")
+    check(Board.parseReplyOptions(["a", 1, "", "b"]) == ["a", "b"] && Board.parseReplyOptions(nil).isEmpty && Board.parseReplyOptions("a").isEmpty,
+          "kosmos#10699: a non-word or empty entry is left out, as on the page; no list draws none")
     let open = Board.parseThread(Data(#"{"messages":[{"at":"B1","text":"Ready?","from":null},{"at":"B2","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"B3","text":"Also this","from":"dana"},{"at":"B4","text":"Paused","from":null,"kind":"kosmos"},{"at":"B5","text":"hello","from":null,"automatic":true}]}"#.utf8))?.rows ?? []
     check(Board.openOptionsRow(open) == open[1].id, "kosmos#10699: the newest reply with answers stays open past the agent's own follow-up, Kosmos's line and an automatic row")
     let answered = Board.parseThread(Data(#"{"messages":[{"at":"C1","text":"Tonight?","from":"dana","options":["Yes","No"]},{"at":"C2","text":"Yes","from":null}]}"#.utf8))?.rows ?? []

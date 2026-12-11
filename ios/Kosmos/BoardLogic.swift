@@ -3533,19 +3533,12 @@ enum Board {
         }
     }
 
-    /* kosmos#10699: the answers on an agent's reply, as the Mac keeps them (engine/chat.js replyOptionsProblem: 1 to 6, each
-       1 to 80 characters, none twice); anything else draws none, so a row the phone cannot read safely shows no buttons. */
-    static let replyOptionsMax = 6
-    static let replyOptionMaxChars = 80
+    /* kosmos#10699: the answers on an agent's reply, read as the board page reads them (dmReplyOptionsHtml): every
+       non-empty string, in order. The Mac checks the list before it keeps it (engine/chat.js replyOptionsProblem), so
+       the phone does not check it again by rules of its own, which could disagree with the page on the same row. */
     static func parseReplyOptions(_ raw: Any?) -> [String] {
-        guard let list = raw as? [Any], !list.isEmpty, list.count <= replyOptionsMax else { return [] }
-        var out: [String] = []
-        for item in list {
-            guard let o = item as? String, !o.isEmpty, o.count <= replyOptionMaxChars,
-                  !out.contains(where: { $0.caseInsensitiveCompare(o) == .orderedSame }) else { return [] }
-            out.append(o)
-        }
-        return out
+        guard let list = raw as? [Any] else { return [] }
+        return list.compactMap { ($0 as? String).flatMap { $0.isEmpty ? nil : $0 } }
     }
 
     /* kosmos#10699, the board's dmOpenOptionsAt: the one row whose answer buttons are drawn, the newest agent reply with
