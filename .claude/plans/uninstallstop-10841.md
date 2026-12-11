@@ -116,6 +116,19 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
   load path that is not the system's or relative to the bundle (checked with otool on the installed 0.8.x bundle:
   @executable_path/../lib, then @loader_path); THE COPY RUNS ALONE pins that refusal.
 
+- A window the person started by hand and then linked to an agent (engine/linkwindow.js sets the same mark) is an
+  agent by Kosmos's own record, so the default uninstall stops it too. Rejected: a second mark for linked windows
+  (that is #10850's per-install mark, not this card). Would change my mind: a person who keeps work in a linked
+  window they expect to outlive Kosmos.
+- When the agents' server will not answer the bundled tmux (another tmux started it: "protocol version mismatch",
+  #2955), nothing is stopped and the run says the server did not answer, never that it found none. Only the
+  no-server words engine/status.js accepts read as "none" (NOT ANSWERED).
+- KOSMOS_UNINSTALL_TMUX_SOCKET naming this account's default server (compared as files) is refused before anything
+  is removed (THE REAL SERVER, NAMED). Matching the socket in $TMUX is not refused: a run inside a private test
+  server legitimately names it.
+- The "will be stopped" line is printed after the last refusal that can end the run, just before the stops.
+- The ancestry walk skips dead panes (remain-on-exit), whose pid may since be another process's.
+
 ## Known uncovered shape
 
 - A run that is both cut off from its pane's process tree (daemonised, reparented to launchd) AND has TMUX scrubbed
