@@ -65,8 +65,8 @@ test('every reason the scanner and walker give reads as plain words, never as th
     'environment file': 'may hold a password or key',
     'git internals (objects and packs carry every committed secret; config carries remote tokens)': 'part of a Git history',
     'git internals': 'part of a Git history',
-    'compressed content (cannot be scanned)': 'a zip or other compressed file: Kosmos cannot check inside it for passwords and keys',
-    'compressed container (contents cannot be scanned)': 'a zip or other compressed file: Kosmos cannot check inside it for passwords and keys',
+    'compressed content (cannot be scanned)': 'a zip or other compressed file: Kosmos does not look inside it',
+    'compressed container (contents cannot be scanned)': 'a zip or other compressed file: Kosmos does not look inside it',
     'a PDF (Kosmos does not check inside PDFs yet)': 'a PDF: Kosmos does not back up PDFs yet',   // kosmos#10780
     'something inside it looks like a password or key': 'something inside it looks like a password or key',
     'it is password protected, so Kosmos cannot check inside it': 'it is password protected, so Kosmos cannot check inside it',
