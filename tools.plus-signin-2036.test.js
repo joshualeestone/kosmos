@@ -195,7 +195,7 @@ test('#2036: a first sign-in on the staged board records a pass: enrolled, switc
     assert.strictEqual(got.board_kind, 'installed', 'kosmos#9018: the default kind was not recorded');
     assert.deepStrictEqual(record.validate(got, { version: VER, sha256: SHA }), { ok: true });
     assert.deepStrictEqual(b.calls.find((c) => c.url === '/api/remote/signin-start').body, { email: 'seed+kosmos@example.com' });
-    assert.strictEqual(b.calls.find((c) => c.url === '/api/remote/signin-register').body.name, 'kseed-aaaaaaaa-0177ae', 'kosmos#9993: a seed with no address registers under a name of its own for this build');
+    assert.strictEqual(b.calls.find((c) => c.url === '/api/remote/signin-register').body.name, 'kseed-0177ae', 'kosmos-relay#988: a seed with no address registers under its own name, the same on every build');
     assert.strictEqual(b.state.enrolled, false, 'the board was left enrolled');
   } finally { b.server.close(); }
 });
@@ -595,16 +595,18 @@ test('#9018: a finish given another kind than its start is setup: nothing record
   } finally { b.server.close(); }
 });
 
-test('kosmos#9993: a seed with no address gets a throwaway name per build AND per seed, so two seeds never collide', () => {
+test('kosmos-relay#988: a seed with no address gets ONE throwaway name for every build, and two seeds never collide (kosmos#9993)', () => {
   // Measured 12-04: one shared kseed-<sha8> per build meant a second seed's run, inside the coordinator's day-long
   // hold on another account's retired name, was refused "409: that name is taken".
+  // kosmos-relay#988: a new name per build took one of the 50 certificates a week the whole domain shares with customers;
+  // one name per seed is a renewal on every run after its first.
   const a = throwawayName(SHA, 'seed+kosmos@example.com');
-  assert.strictEqual(a, 'kseed-aaaaaaaa-0177ae', 'the name is pinned: a change moves every no-address seed onto new names');
+  assert.strictEqual(a, 'kseed-0177ae', 'the name is pinned: a change moves every no-address seed onto new names');
   assert.notStrictEqual(throwawayName(SHA, 'other+kosmos@example.com'), a, 'two seeds of one build share a name');
   assert.strictEqual(throwawayName(SHA, '  Seed+Kosmos@Example.COM '), a, 'case or spaces in the seed changed its name');
-  assert.notStrictEqual(throwawayName('b'.repeat(64), 'seed+kosmos@example.com'), a, 'two builds of one seed share a name');
+  assert.strictEqual(throwawayName('b'.repeat(64), 'seed+kosmos@example.com'), a, 'a new build moved the seed onto a new name, which takes one of the domain-wide 50');
   // The coordinator's name rule (valid_name): 3 to 32 of lowercase letters, digits and hyphens. The length is fixed by
-  // construction (21); what could break the rule is a character, so these shas use every hex digit.
+  // construction (12); what could break the rule is a character, so these seeds and shas vary every input.
   for (const [sha, s] of [['0123456789abcdef'.repeat(4), 'seed+kosmos@example.com'], ['fedcba9876543210'.repeat(4), 'x@y'],
     [SHA, 'A.Very.Long+Tag.Name@some-long-domain.example.com']]) {
     const n = throwawayName(sha, s);

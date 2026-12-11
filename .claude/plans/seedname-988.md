@@ -1,0 +1,42 @@
+# seedname-988: one test name per seed, and a before-the-cut seed check (kosmos-relay#988)
+
+Splinter, 2026-12-11 01:34: yes to the kseed fix, but count first; add seeds before the change if it is tight; a
+release must never wait a week for a certificate, and when all seeds are full it says so in plain words before the
+cut, not at the promote. Merge after 0.8.57 is out.
+
+## Why
+Let's Encrypt allows 50 NEW certificates a week for the whole registered domain kosmosplus.com, shared by every
+customer (letsencrypt.org/docs/rate-limits, updated 2026-08-05). A renewal (the exact same set of names as an earlier
+certificate) is exempt from the 50, and counts instead against that name's own 5 a week. `tools/plus-signin-fresh.js`
+registered a seed with no Kosmos+ address as `kseed-<build sha8>-<seed6>`: a new name for every build, so every
+release gate run took one of the 50. On the live coordinator journal, 12-05 to 12-11, 13 of the 32 first-time names
+were kseed names.
+
+## The count Splinter asked for (live journal, last 7 days to 2026-12-11 07:40Z)
+- Release gate certificates: 21. kgate1-9053 4, kgate2-9053 4 (seeds that own an address), and 13 kseed names: the
+  demoops seed (`-2bd70a`) 6, cloudwalk1030b (`-741ca8`) 2, test-b (`-68c942`) 1, and 4 in the old pre-#9993 format.
+- Under one name per seed, demoops alone (6) would have passed its 5.
+- The runbook's three seeds (cloudwalk1030b, gate1, gate2) times 4 is 12, against 21 runs: TIGHT.
+- So the seed list must grow BEFORE this merges: at least 6 seeds (24 a week); 8 for reruns (32). That list lives in
+  the cut runbook (Josh-Brain Runbooks/mortals-staging-cut-wrapper.md), not in this repo.
+
+## Change
+1. `tools/plus-signin-fresh.js throwawayName`: `kseed-<seed6>`, one name per seed for every build. The build argument
+   stays (callers unchanged) and is unused. The ledger's per-seed count of 5 a week is now exactly the per-name limit.
+   Residual, stated in the comment: a run whose retire failed leaves the name in use, and that seed's next run is
+   refused at register until it is retired, as a seed that owns an address always has been.
+2. `tools/lib/plus-seed-ledger.js status`: each seed's certificates in the last 7 days.
+3. `tools/plus-signin-auto.sh --seeds-only`: run before a cut, with the same --seed list. It answers which seed the
+   next run takes (exit 0), or that every seed is used up and when the next frees (exit 2, the existing sentence). No
+   pointer, no download, no board, no mailbox, no ledger row, no record.
+
+## Tests
+- `tools.plus-signin-2036.test.js`: the pinned name is `kseed-0177ae`; a second build of one seed now gets the SAME
+  name (the old assertion inverted). Mutant: put the build sha back in the name: red.
+- `tools.plus-signin-auto-9018.test.js`: two new tests for --seeds-only (one seed free; all used up, with no board
+  started). Mutant: disable the --seeds-only branch: the free-seed test goes red.
+- Both files: 49 of 49 pass, 0 skipped.
+
+## Not done
+- The seed list itself (adding seeds) is an operations change to the runbook, done after Splinter names the accounts.
+- The shared name pool ledger for hand-made walks (test-name.sh) is a separate change.

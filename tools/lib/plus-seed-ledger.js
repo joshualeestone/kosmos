@@ -14,14 +14,13 @@
  * empty (the worst case is the 429 the gate already reads as "cannot tell"), and a run recorded here that then failed
  * before the certificate is counted anyway (the safe side). The ledger is per machine: runs from two machines with one
  * seed are not seen by each other, nor are two runs that pick at the same moment (each may take the same seed).
- * ⚠️ It counts by SEED, which is right only for a seed that owns its Kosmos+ address (the certificate is for that
- * address). A seed with no address registers as kseed-<sha8>-<seed6>, a name per build and per seed (kosmos#9993), so
- * each new build or new seed gets a certificate for a new name (one seed rerunning one build reuses its own): it
- * spends the shared weekly budget for the whole domain, which this ledger does not count. Prefer seeds that own an
- * address.
+ * It counts by SEED, and a seed's certificate is always for one name: its own Kosmos+ address, or, for a seed with
+ * none, kseed-<seed6>, the same on every build (kosmos-relay#988; before it, kseed-<sha8>-<seed6> made a new name per
+ * build, which spent the 50 a week the whole domain shares with customers and which this ledger could not count).
  *
  *   node tools/lib/plus-seed-ledger.js pick <ledger> <seed>...   prints the seed to use, or exits 3 with the reason
  *   node tools/lib/plus-seed-ledger.js record <ledger> <seed>     appends a row for now
+ *   node tools/lib/plus-seed-ledger.js status <ledger> <seed>...  prints each seed's count this week (kosmos-relay#988)
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -60,6 +59,15 @@ function pick(file, seeds, nowMs = Date.now(), o = {}) {
   return { none: true, freesAtMs };
 }
 
+/* kosmos-relay#988: each seed given and its certificates in the window, in the order given, for the before-the-cut
+   answer (plus-signin-auto.sh --seeds-only). */
+function status(file, seeds, nowMs = Date.now(), o = {}) {
+  const windowMs = Number.isFinite(o.windowMs) ? o.windowMs : WINDOW_MS;
+  const given = seeds.map((s) => String(s).toLowerCase()).filter((s, i, all) => s && all.indexOf(s) === i);
+  const recent = rows(file).filter((r) => r.atMs <= nowMs && nowMs - r.atMs < windowMs);
+  return given.map((seed) => ({ seed, used: recent.filter((r) => r.seed === seed).length }));
+}
+
 function record(file, seed, nowMs = Date.now()) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify({ seed: String(seed).toLowerCase(), at: new Date(nowMs).toISOString() }) + '\n');
@@ -75,8 +83,12 @@ if (require.main === module) {
     process.exit(3);
   }
   if (cmd === 'record' && file && seeds.length === 1) { record(file, seeds[0]); process.exit(0); }
-  process.stderr.write('usage: plus-seed-ledger.js pick <ledger> <seed>... | record <ledger> <seed>\n');
+  if (cmd === 'status' && file && seeds.length) {
+    for (const s of status(file, seeds)) process.stdout.write('  ' + s.seed + ': ' + s.used + ' of ' + LIMIT + ' certificates in the last 7 days' + (s.used >= LIMIT ? ' (used up)' : '') + '\n');
+    process.exit(0);
+  }
+  process.stderr.write('usage: plus-seed-ledger.js pick <ledger> <seed>... | record <ledger> <seed> | status <ledger> <seed>...\n');
   process.exit(2);
 }
 
-module.exports = { pick, record, rows, LIMIT, WINDOW_MS };
+module.exports = { pick, record, rows, status, LIMIT, WINDOW_MS };
