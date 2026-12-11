@@ -3299,7 +3299,6 @@ struct ChatView: View {
     }
 }
 
-// kosmos#7083: the line over a message that answers another (the board's dmReplyHead), and its words for VoiceOver.
 /* kosmos#10699: the answers an agent offered under its reply, as buttons that wrap, each at least 44 points tall (the
    board's .dmopts). A tap sends its words; while a send is in the air they are drawn off. */
 struct ReplyOptionsView: View {
@@ -3330,6 +3329,7 @@ struct ReplyOptionsView: View {
     }
 }
 
+// kosmos#7083: the line over a message that answers another (the board's dmReplyHead), and its words for VoiceOver.
 struct ReplyHeadLine: View {
     let head: Board.ReplyHead
     static func words(_ head: Board.ReplyHead) -> String {

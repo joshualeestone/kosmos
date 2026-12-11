@@ -79,11 +79,12 @@ test('kosmos#10699: a bad answer list is a 400 and nothing is kept', () => withL
   const before = rows().length;
   for (const [options, why] of [
     [[], /1 to 6/], ['Yes', /1 to 6/], [['a', 'b', 'c', 'd', 'e', 'f', 'g'], /at most 6/], [['Yes', 7], /each answer is words/],
-    [['Yes', '   '], /empty/], [['Yes', 'x'.repeat(81)], /at most 80 characters/], [['Yes', 'yes'], /offered twice/],
+    [['Yes', '   '], /empty/], [['Yes', 'x'.repeat(81)], /answer 2 is longer than 80 characters/], [['Yes', 'yes'], /answer 2 repeats an earlier one/],
   ]) {
     const r = await reply({ text: 'Q?', options });
     assert.equal(r.code, 400, JSON.stringify(options) + ' ' + r.text);
     assert.match(r.text, why, JSON.stringify(options));
+    assert.doesNotMatch(r.text.replace(/^\{"error":"/, '').replace(/"\}$/, ''), /\\"/, 'a refusal quotes an answer, which the Mac command cuts at the quote');
   }
   const none = await reply({ text: '', options: ['Yes', 'No'] });
   assert.equal(none.code, 400, none.text);

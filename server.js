@@ -6211,7 +6211,10 @@ function dmServedText(text, name, card) {
 }
 function dmServeRows(rows, name, card) {
   if (!Array.isArray(rows)) return rows;
-  const masked = rows.map((m) => (m && typeof m.text === 'string' ? { ...m, text: dmServedText(m.text, name, card) } : m));
+  const masked = rows.map((m) => (m && typeof m.text === 'string' ? {
+    ...m, text: dmServedText(m.text, name, card),
+    ...(Array.isArray(m.options) ? { options: m.options.map((o) => dmServedText(o, name, card)) } : {}),   // kosmos#10699
+  } : m));
   const reacted = masked.map((m) => {
     if (!m || m.from !== name) return m;
     const { reactionsTold, ...rest } = m;
@@ -6253,7 +6256,9 @@ function guideMaskedRows(rows, wholeThread) {
     if (!wholeThread && !isGuide(m.from)) return m;
     const out = require('./engine/secretmask').mask(m.text);
     if (out.fired.length) console.error(`#3769: caught ${require('./engine/secretmask').describeFired(out.fired)} in the setup guide's words`);
-    return { ...m, text: out.text };
+    // kosmos#10699: a row's answer buttons are its words too
+    const options = Array.isArray(m.options) ? m.options.map((o) => (typeof o === 'string' ? require('./engine/secretmask').mask(o).text : o)) : null;
+    return { ...m, text: out.text, ...(options ? { options } : {}) };
   });
 }
 
@@ -6331,8 +6336,9 @@ function keepAgentReply(who, text, at, opts) {
     ...(opts && opts.kosmos === true ? { kosmos: true } : {}),
     // #6726: a file the agent attached, as the same record a person's upload rides its row with
     ...(opts && Array.isArray(opts.files) ? attachments.rowFields(opts.files) : {}),
-    // kosmos#10699: answer buttons, already checked by the route (chat.appendMessage checks them again)
-    ...(opts && Array.isArray(opts.options) ? { options: opts.options } : {}),
+    // kosmos#10699: answer buttons, already checked by the route (chat.appendMessage checks them again), masked as the
+    // words are (#3769): a tap sends an answer back as the person's own message
+    ...(opts && Array.isArray(opts.options) ? { options: opts.options.map((o) => guideMasked(who, o)) } : {}),
   });
   /* kosmos#8259: a reply that names one of this agent's for-you holds has told the person about it. Only a reply the
      thread kept, and never Kosmos's own words in the agent's name. Best-effort: holdtold never throws. */

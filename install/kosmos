@@ -3619,6 +3619,10 @@ cmd_reply() {
               exit 2 ;;
           esac
           _ropts+=("$_ro")
+          if [ "${#_ropts[@]}" -gt 6 ]; then   # kosmos#10699: the board's cap (engine/chat.js OPTIONS_MAX), said before a reply is kept for later
+            say "More than 6 answers, so nothing was sent. A reply offers up to 6."
+            exit 2
+          fi
           shift; continue ;;
         --file|--file=*)
           _rfile=""
@@ -3760,6 +3764,8 @@ cmd_reply() {
         _keep_piped
         exit 1
       fi
+      # kosmos#10699: the answers are checked when the kept reply goes; ones Kosmos refuses then are left off, the words still go.
+      [ "${#_ropts[@]}" -gt 0 ] && say "Your answers go with it. If Kosmos refuses them when it goes (each up to 80 characters, none twice), the question goes without buttons."
       keep_in_outbox reply "$_data" ;;
   esac
   case "$body" in
