@@ -9,7 +9,7 @@ was taken whole (Renet's finding while attacking #10780). Plain `tEXt` and uncom
 ## Change
 
 - `pngTexts(bytes)`: for a file with the PNG signature, walk the chunks; inflate each `zTXt` and compressed `iTXt`
-  with an output cap of 4 MB across the file (the bound a text file gets on the board's thread).
+  with an output budget across the file of 100 times its size, at least 1 MB and at most 4 MB.
 - It returns null for a file that is not a PNG.
 - It returns false, and the file is refused, in any of these cases:
   - a chunk will not inflate;
@@ -43,7 +43,7 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - a key in `zTXt` or in compressed `iTXt` is refused, and clean text is taken;
 - compressed XMP is read: its ids and an `xmpDM:key` value are taken, and a key in it is refused;
 - unreadable deflate data or a bad method byte is refused;
-- the 4 MB bound is exact, and it applies across chunks;
+- the budget is exact at its 4 MB ceiling and its 1 MB floor, scales between them, and applies across chunks;
 - chunks after `IEND` or past a broken length are refused, and clean trailing bytes are taken;
 - a file with no PNG signature is read as before.
 
@@ -57,17 +57,23 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - The check for the masking placeholder in the inflated text mirrors the one on the raw bytes. A mutant shows the masker already refuses that input, so it is defence in depth.
 - A test now covers a length that runs past the end of the file but is under the 2 GB limit.
 
+## Review round 2
+
+- No code change. The case where bytes after IEND merely contain the letters zTXt or iTXt was raised, and was kept as a deliberate refusal. It is written under "What it does not do".
+
 ## Review round 3
 
 - A PNG whose chunks would pass for UTF-16 text (a crafted chunk in its first 8 KB) was decoded as UTF-16, so its deflated text was never read. A file with the PNG signature is now always read as a PNG. A test builds such a file: it was taken before this change and is refused now.
 - The random-run rule is set aside for inflated text, as it is for plain tEXt. This is now listed under "What it does not do".
 - The file's header comment now names the PNG exception to "deflated bytes cannot be read".
 
-## Review round 2
-
-- No code change. The case where bytes after IEND merely contain the letters zTXt or iTXt was raised, and was kept as a deliberate refusal. It is written under "What it does not do".
-
 ## Review round 4
 
 - scanFile now decides "this is a PNG" from the 8-byte signature alone, so the text is inflated once, in binaryClean, not twice.
 - The placeholder check compares strings, so 4 MB of text is not copied into a buffer first.
+
+## Review round 5
+
+- The text budget was 4 MB per file whatever its size, so a 4 KB picture could make the scan read about 1,000 times more text than it has bytes. The budget is now 100 times the file's size, at least 1 MB and at most 4 MB, as for the PDF reader's decoding.
+- Empty text chunks add nothing to the text that is read, so 20,000 of them stay quick.
+- A shared `isPng` check replaces two copies of the signature test.

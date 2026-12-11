@@ -68,10 +68,11 @@ test('#10784: a file that is not a PNG is read as before (CONTROL: deflated byte
   assert.equal(r.action, 'store', 'no PNG signature: the deflated key is not read, as before this change');
 });
 
-test('#10784: the bound is exact: 4 MB of text is read, one byte more is refused', () => {
-  taken(png([zTXt('Comment', 'a'.repeat(4 * 1024 * 1024))]));
-  refused(png([zTXt('Comment', 'a'.repeat(4 * 1024 * 1024 + 1))]));
-  refused(png([zTXt('Comment', 'a'.repeat(3 * 1024 * 1024)), zTXt('Comment', 'a'.repeat(1024 * 1024 + 1))]));   // across chunks
+test('#10784: the bound is exact: in a file of 42 KB or more, 4 MB of text is read and one byte more is refused', () => {
+  const big = chunk('prVt', Buffer.alloc(42 * 1024));   // 100 times this passes 4 MB, so the 4 MB ceiling applies
+  taken(png([big, zTXt('Comment', 'a'.repeat(4 * 1024 * 1024))]));
+  refused(png([big, zTXt('Comment', 'a'.repeat(4 * 1024 * 1024 + 1))]));
+  refused(png([big, zTXt('Comment', 'a'.repeat(3 * 1024 * 1024)), zTXt('Comment', 'a'.repeat(1024 * 1024 + 1))]));   // across chunks
 });
 
 test('#10784: compressed XMP gets the picture\'s XMP rule (an xmpDM:key attribute name is not a key; CONTROL: a key as its value is)', () => {
@@ -118,4 +119,18 @@ test('#10784 review 3: a PNG whose chunks would pass for UTF-16 text still has i
   refused(even(png([pad, zTXt('Comment', 'token ' + GH)])));
   const ok = even(png([pad, zTXt('Comment', 'a clean note')]));
   taken(ok);
+});
+
+test('#10784 review 5: the text budget scales with the file: a small file gets 1 MB, a 20 KB file 100 times its size (CONTROL: at the budget, taken)', () => {
+  refused(png([zTXt('Comment', 'a'.repeat(1024 * 1024 + 1))]));    // a few KB: the 1 MB floor
+  taken(png([zTXt('Comment', 'a'.repeat(1024 * 1024))]));
+  const mid = (n) => { const f = png([chunk('prVt', Buffer.alloc(20 * 1024)), zTXt('Comment', 'a'.repeat(n))]); return f; };
+  const cap = 100 * mid(2 * 1024 * 1024).length;                    // between the floor and the ceiling
+  assert.ok(cap > 1024 * 1024 && cap < 4 * 1024 * 1024);
+  taken(mid(2 * 1024 * 1024));
+  refused(mid(3 * 1024 * 1024));
+  // many empty chunks add no text, and stay quick
+  const t0 = Date.now();
+  taken(png(Array.from({ length: 20000 }, () => zTXt('Comment', ''))));
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
 });
