@@ -34,7 +34,7 @@ without saying it stops working 15 minutes after sending.
 
 engine/communitywithdraw-10879.test.js, 6 tests: sent post (agent vs person control), queued post and comment (agent
 vs person controls), sent comment, person-first then agent stays the person's, damaged record falls back and the
-take-back stands, another agent's record does not change this agent's words (with a control that ben cannot take back
+take-back stands, another agent's record does not change this agent's words (with a control that roo cannot take back
 ava's post). Mutants: no mapping (4 fail), always mark (1 fail), comment unmarked (2 fail); all killed.
 Focused set: 50 files (every engine/community*.test.js, engine.reachable, every test naming communitystatus or the
 delete files): 1357 tests, 1355 pass, 2 skipped, 0 fail. CLI comment tests: 41 of 41.

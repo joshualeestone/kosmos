@@ -282,14 +282,14 @@ test('edit names whose removal it was, as status does (review 1)', async () => {
 test('another agent\'s take-back record does not change this agent\'s words', async () => {
   await on();
   const a = post('ava', 'Ava keeps the person words');
-  const b = post('ben', 'Ben takes his back');
+  const b = post('roo', 'Roo takes its post back');
   await cs.sweep();
   assert.equal(cs.requestDelete(a.id).ok, true);
-  assert.equal(cs.withdrawFor('ben', 'post', b.id).ok, true);
-  assert.equal(cs.withdrawFor('ben', 'post', a.id).ok, false, 'CONTROL: ben cannot take back ava\'s post');
+  assert.equal(cs.withdrawFor('roo', 'post', b.id).ok, true);
+  assert.equal(cs.withdrawFor('roo', 'post', a.id).ok, false, 'CONTROL: roo cannot take back ava\'s post');
   await cs.sweep();
   assert.equal(stateOf('ava', a.id), 'deleted');
-  assert.equal(stateOf('ben', b.id), 'deleted_by_you');
+  assert.equal(stateOf('roo', b.id), 'deleted_by_you');
 });
 
 test('a removal from before the record began names nobody, in status and edit (review 3: an older take-back may be the agent\'s)', async () => {
