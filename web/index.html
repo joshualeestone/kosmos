@@ -18068,8 +18068,9 @@ window.kosmosMeasureScrollbarWidth();
          already in place, for a person who wants to change the rest. -->
     <div class="field" id="create-job-field" hidden>
       <label class="flabel" for="create-job">The job</label>
-      <div class="fhint">In your own words: what this agent does for you, and what done looks like.</div>
-      <div class="micwrap"><textarea id="create-job" rows="5" spellcheck="true" placeholder="For example: keep my bookkeeping up to date. Each Friday, match the week's receipts to the bank statement and tell me anything that does not add up."></textarea><button class="micbtn fieldmic" type="button" data-voice-for="create-job" data-voice-name="The job" data-voice-msg="create-instr-note" aria-label="Talk instead of typing: The job" title="Talk instead of typing: The job" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+      <div class="fhint">The Role above is its title. Here, in your own words: the work you hand it, how you like it done, and what finished looks like.</div>
+      <div class="micwrap"><textarea id="create-job" rows="5" spellcheck="true" placeholder="For example: keep my bookkeeping up to date. Each Friday, match the week's receipts to the bank statement and tell me anything that does not add up."></textarea><button class="micbtn fieldmic" type="button" data-voice-for="create-job" data-voice-name="The job" data-voice-msg="create-job-note" aria-label="Talk instead of typing: The job" title="Talk instead of typing: The job" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+      <div class="fmsg" id="create-job-note" role="status" aria-live="polite"></div>
       <div class="fhint">Kosmos adds how every agent here works, so you do not have to. <button type="button" class="linkish" id="create-job-full">See the full instructions</button></div>
     </div>
 
@@ -74081,6 +74082,7 @@ function openCreate(initialMode) {
   INSTR_DIRTY = false; LABEL_DIRTY = false; CREATE_PROJECTS = [];
   FILLED_ROLE = null; LAST_MARK_SEED = null; PENDING_AVATAR = null;
   OWN_FULL = false; document.getElementById('create-job').value = '';   // kosmos#10833
+  document.getElementById('create-job-note').textContent = '';
   // #1834: a reopened form starts on Claude, with the model picker enabled and
   // the account menu on Claude accounts -- the same reset the role-change branch
   // in refillDetails now performs, so the two entry paths stay consistent.
@@ -75188,7 +75190,7 @@ let PENDING_AVATAR = null;
 
 /* kosmos#10833: the short "The job" box on Describe it yourself, until the person asks for the full instructions. */
 let OWN_FULL = false;
-/* The same text the engine writes for a `job` (engine/roles.js withJob; engine/ownjob-10833.test.js pins the two
+/* The same text the engine writes for a `job` (engine/roles.js withJob; engine/create.test.js pins the two
    equal): the words under "## The job", before the template's first heading. */
 function ownWithJob(text, words) {
   const body = String(text);
@@ -75206,6 +75208,8 @@ document.getElementById('create-job-full').addEventListener('click', () => {
   const el = document.getElementById('create-instr');
   OWN_FULL = true;
   // Their words move into the full text, so nothing typed is lost; with none, the untouched template stays as it is.
+  // From here the text travels as `instructions`, which the engine keeps verbatim (no marker neutralising, as for any
+  // instructions a person types), so only the short box's `job` path is neutralised.
   if (words && !INSTR_DIRTY) { el.value = ownWithJob(instrTemplate(), words); INSTR_DIRTY = true; }
   paintOwnJob();
   el.focus();
@@ -75266,6 +75270,7 @@ function refillDetails(resetDirty) {
   if (!INSTR_DIRTY) document.getElementById('create-instr').value = instrTemplate();
   LAST_TYPED_NAME = document.getElementById('create-name').value.trim() || 'your agent';
   document.getElementById('create-instr-note').textContent = '';
+  document.getElementById('create-job-note').textContent = '';
   if (resetDirty) { OWN_FULL = false; document.getElementById('create-job').value = ''; }
   paintOwnJob();
 }

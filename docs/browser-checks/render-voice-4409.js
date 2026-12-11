@@ -1,4 +1,4 @@
-// Browser-check-surface: micbtn d-mic pj-mic asp-mic rxn-speak asp-speak d-say d-send d-dmthread has-voice has-speak voice-who fieldmic micwrap pj-name pj-add-desc pj-add-done pj-add-msg nt-detail create-instr d-instr pjs-name pjs-desc
+// Browser-check-surface: micbtn d-mic pj-mic asp-mic rxn-speak asp-speak d-say d-send d-dmthread has-voice has-speak voice-who fieldmic micwrap pj-name pj-add-desc pj-add-done pj-add-msg nt-detail create-instr create-job d-instr pjs-name pjs-desc
 'use strict';
 
 /**
@@ -277,7 +277,7 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
 
     // V12: the dialogs' text boxes carry a mic, and the New project description's takes a held dictation.
     const wired = await page.evaluate(() => [...document.querySelectorAll('.micbtn.fieldmic')].map((b) => b.getAttribute('data-voice-for')).sort());
-    const want = ['create-instr', 'd-instr', 'nt-detail', 'pj-add-desc', 'pj-add-done', 'pj-name', 'pjs-desc', 'pjs-name'];
+    const want = ['create-instr', 'create-job', 'd-instr', 'nt-detail', 'pj-add-desc', 'pj-add-done', 'pj-name', 'pjs-desc', 'pjs-name'];
     chk(JSON.stringify(wired) === JSON.stringify(want), 'V12 every dialog text box in scope carries its own mic', JSON.stringify(wired));
     await page.evaluate(() => {
       document.getElementById('panel-detail').hidden = true;

@@ -38,6 +38,7 @@ function run(resetDirty, seed) {
     'genav-hint': { textContent: seed.hint },
     'create-instr-note': { textContent: 'stale' },
     'create-job': { value: seed.job },   // kosmos#10833: Describe it yourself's short job box
+    'create-job-note': { textContent: 'stale' },
   };
   const document = { getElementById: (id) => els[id] };
   const wrap = `
