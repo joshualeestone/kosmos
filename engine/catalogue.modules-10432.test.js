@@ -114,7 +114,8 @@ test('#9738: a module carries its own look onto its tile; a malformed or missing
   assert.deepEqual(tile().look, { icon: 'book', colour: 'purple' }, 'the module\'s own look reaches its tile');
   hold([mod({ look: { icon: 'book', colour: 'purple', extra: 'x' } })]);
   assert.deepEqual(tile().look, { icon: 'book', colour: 'purple' }, 'only icon and colour are copied');
-  for (const bad of [{ icon: 'book' }, { icon: 'Book!', colour: 'purple' }, { icon: 'book', colour: 7 }, ['book', 'purple'], 'book', null]) {
+  for (const bad of [{ icon: 'book' }, { icon: 'Book!', colour: 'purple' }, { icon: 'book', colour: 7 }, ['book', 'purple'], 'book', null,
+    { icon: 'b'.repeat(41), colour: 'purple' }]) {
     hold([mod({ look: bad })]);
     const t = tile();
     assert.ok(t, 'a malformed look (no marker in it) never drops the module: ' + JSON.stringify(bad));
@@ -126,6 +127,8 @@ test('#9738: a module carries its own look onto its tile; a malformed or missing
   // out, as it is for a marker anywhere else in its entry (the safe direction; review 1)
   hold([mod({ look: { icon: '{{x}}', colour: 'red' } })]);
   assert.equal(tile(), undefined, 'a marker in the look leaves the module out, like a marker anywhere in it');
+  hold([mod({ look: { icon: 'book', colour: '<!-- x -->' } })]);
+  assert.equal(tile(), undefined, 'the same for a marker in the colour');
 });
 
 test('#10432: a module whose key is a team\'s is left out, so a key always means one thing', () => {
