@@ -165,7 +165,7 @@ function endTree(owner, members) {
 function panePid(tmux, session) {
   let out;
   // '=': this session by its exact name, never a prefix or pattern match.
-  try { out = tmux(['list-panes', '-t', '=' + session, '-F', '#{pane_pid}']); } catch { return null; }
+  try { out = tmux(['list-panes', '-t', '=' + session + ':', '-F', '#{pane_pid}']); } catch { return null; }
   const first = String(out == null ? '' : out).split('\n')[0].trim();
   return /^\d+$/.test(first) ? Number(first) : null;
 }

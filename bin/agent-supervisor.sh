@@ -250,11 +250,13 @@ _AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""
 # MEASURED on tmux 3.6a rather than assumed, because assuming it broke the claim
 # on a real agent:
 #
-#   has-session, kill-session,
-#   list-panes                : accept "=name" (exact) -- USE IT. Their default
+#   has-session, kill-session : accept "=name" (exact) -- USE IT. Their default
 #                               resolution falls back to a PREFIX match, so
 #                               "kill-session -t sam" will happily kill
 #                               samantha-discord. Measured, by killing one.
+#   list-panes                : "=name:", WITH the colon. Without it tmux also
+#                               takes a longer name, or any session's window of
+#                               that name, once "name" is gone (kosmos#10819).
 #   set-option, show-options  : REJECT "=name" outright ("no such session:
 #                               =name"). They take the plain name.
 #
@@ -343,7 +345,7 @@ agent_dead() {
     # end_dead_session ends what a person's other panes leave.
     for _look in 1 2; do
       for _where in here all; do
-        if [ "$_where" = here ]; then _s="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_dead}' 2>/dev/null)" || return 1
+        if [ "$_where" = here ]; then _s="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_id} #{pane_dead}' 2>/dev/null)" || return 1
         else _s="$("$TMUX_BIN" list-panes -a -F '#{pane_id} #{pane_dead}' 2>/dev/null)" || return 1; fi
         [ -n "$_s" ] || return 1
         while IFS= read -r _l; do
@@ -377,7 +379,7 @@ end_dead_agent() {
 # Every pane of this session is dead (see agent_dead).
 session_all_dead() {
   local _d _l
-  _d="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_dead}' 2>/dev/null)" || return 1
+  _d="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_dead}' 2>/dev/null)" || return 1
   [ -n "$_d" ] || return 1
   while IFS= read -r _l; do [ "$_l" = 1 ] || return 1; done <<EOF
 $_d
@@ -390,7 +392,7 @@ record_dead_pane() {
   local _f _line _p _all _l
   _f="$(died_file)"; [ -n "$_f" ] || return 0
   _p="$(agent_pane_id)"
-  _all="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_dead} #{pane_dead_time} #{?pane_dead_signal,signal,status} #{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' 2>/dev/null)"
+  _all="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_id} #{pane_dead} #{pane_dead_time} #{?pane_dead_signal,signal,status} #{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' 2>/dev/null)"
   _line=""
   while IFS= read -r _l; do
     if [ -n "$_p" ]; then case "$_l" in "$_p 1 "*) _line="${_l#"$_p 1 "}"; break ;; esac
@@ -469,7 +471,7 @@ while "$TMUX_BIN" has-session -t "$TARGET" 2>/dev/null; do
       end_dead_agent
       break
     fi
-    panes=$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_current_command}' 2>/dev/null)
+    panes=$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_current_command}' 2>/dev/null)
     if [ -z "$panes" ]; then
       say "could not read what is running in $SESSION -- leaving it alone"
       adopt=1
@@ -531,7 +533,7 @@ EOF
   # because a silent timeout is the same defect with a shorter duration.
   waited=$((waited + POLL_SECS))
   if [ "$ESCALATE_SECS" -gt 0 ] 2>/dev/null && [ "$waited" -ge "$ESCALATE_SECS" ] && [ $((waited % ESCALATE_SECS)) -lt "$POLL_SECS" ]; then
-    holder=$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_current_command}' 2>/dev/null | tr '\n' ' ')
+    holder=$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_current_command}' 2>/dev/null | tr '\n' ' ')
     say "STILL WAITING after $((waited / 60)) minutes: the session name $SESSION is held by a session we did not create (running: ${holder:-unreadable}). $SESSION cannot start until that session ends. If it is a leftover, close or kill it by hand; we will not, because it may be somebody's real work."
   fi
 done
@@ -986,7 +988,7 @@ if [ -z "$adopt" ]; then
       say "$SESSION: how it stops will not be recorded, since its session's id could not be read (a launch without a UTF-8 LANG reads none)"
       return 0
     fi
-    _p="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_id}' 2>/dev/null)"
+    _p="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_id}' 2>/dev/null)"
     case "$_p" in %[0-9]*) ;; *) return 0 ;; esac
     case "$_p" in *[!%0-9]*) return 0 ;; esac   # exactly one pane at launch, or nothing is armed
     "$TMUX_BIN" set-option -t "$_sid" @kosmos_agent_pane "$_p" 2>/dev/null || return 0
