@@ -233,7 +233,7 @@ function pausedByLimit(card) {
    closing it wakes nobody. flushReleased's paused path then tells it once no menu is up. `sent`: the hold, or the floor's
    refusal there (a person's post), after which the older held posts are put back and noted again. */
 function noWakeAfterMenu(sent, card) {
-  return Boolean(sent && ((sent.held === true && sent.heldBy === 'menu') || sent.menuOpen === true || sent.scrolled === true) && card && String(card.runner || 'claude') !== 'claude');
+  return Boolean(sent && ((sent.held === true && sent.heldBy === 'menu') || sent.menuOpen === true || sent.scrolled === true || sent.untold === true) && card && String(card.runner || 'claude') !== 'claude');
 }
 function notePaused(name, projectId, id) {
   if (!name || !projectId || !id) return false;
@@ -709,7 +709,7 @@ async function flushOnIdle(name, { deliver, roster, shownOf, DELIVERY, env, stal
       // kosmos#7406: telling a member the posts kept for it is a burst source (a turn end, a digest, the retry): it asks
       // for the per-account cap. These are other agents' posts; a person's post is never held, so never here.
       const sent = await deliver(name, clauseFor(projectId, shown, ids, { digest: due }), roster, undefined, undefined, { workCap: true });
-      state = sent && sent.state;
+      state = sent && (sent.untold === true ? DELIVERY.COULD_NOT : sent.state);   // kosmos#10797: typed, but a question opened before its Enter
       refused = sent;
       capped = !!(sent && sent.held === true && sent.heldBy === 'cap');
       if (sent && sent.held === true && sent.heldBy === 'limit') limitUntil = sent.limitReset;

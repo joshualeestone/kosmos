@@ -108,6 +108,9 @@ function fakeTmux(answers, opts) {
        script too, as the probe is, and by default with a blank screen: no box to read, so the verdict is the one
        these tests were written for. engine/chat.composer-6249.test.js drives the box itself. */
     if (args[0] === 'capture-pane' && args.includes('-e')) return { ran: true, spawnFailed: false, status: 0, out: (opts && opts.box) || '', err: '' };
+    // kosmos#10797: and so is the look for a question between the text and its Enter.
+    const last = calls.slice(0, -1).reverse().find((c) => c[0] === 'paste-buffer' || c[0] === 'send-keys');
+    if (args[0] === 'capture-pane' && last && last[0] === 'paste-buffer') return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
     return answers.length ? answers.shift() : { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
   };
   fn.calls = calls;

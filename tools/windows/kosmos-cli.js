@@ -834,6 +834,8 @@ async function verbMsg(ctx, args) {
     sayMsgId(ctx, d);
     return 0;
   }
+  // kosmos#10797: typed, not sent, and perhaps lost: waiting for an answer may be waiting for ever (install/kosmos says the same).
+  if (d.state === 'unconfirmed' && /ask whether it arrived before you send it again/.test(String(d.because || ''))) { const code = maybe(ctx.err, 'Not told: ' + clause(d.because) + '.'); sayMsgId(ctx, d); return code; }
   if (d.state === 'unconfirmed') { const code = maybe(ctx.err, 'Not confirmed: ' + (clause(d.because) || 'the text may already be in their composer') + (noReply ? '. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it.' : '. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it; if not, wait for their answer.')); sayMsgId(ctx, d); return code; }
   // #5805 slice 2a: kept for an agent out of usage, typed after its reset. Accepted, so 0, as Queued is.
   if (d.held === true && d.heldBy === 'limit' && d.behind === true && d.behindFor === 'input') {   // #6774
