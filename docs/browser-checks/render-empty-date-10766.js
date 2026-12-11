@@ -91,13 +91,17 @@ function chk(ok, label, extra) {
             return { value: el.value, label: el.getAttribute('aria-label'), words: getComputedStyle(el.parentElement, '::after').content };
           }, sel);
 
+          /* Linux's WebKit (CI) has no date field of its own: it draws a narrow plain text box, narrower than the words, so
+             what is painted there and how wide it is says nothing about the Mac's, the one at issue. Its words and its
+             names are still checked; the paint and the width only where the engine draws a real date field. */
+          const draws = engineName === 'chromium' || process.platform === 'darwin';
+          if (!draws) console.log('SKIP  ' + tag + 'what the empty fields paint and how wide they are: this WebKit draws no date field');
           let s = await state('#tk-due');
           chk(s.value === '' && s.words === '"No date"' && /no date$/.test(s.label), tag + 'a task with no due date says "No date"', JSON.stringify(s));
           const blank = await ink('#tk-due');
-          chk(blank < 12, tag + 'and the field paints no date of its own', 'spread ' + blank);
+          if (draws) chk(blank < 12, tag + 'and the field paints no date of its own', 'spread ' + blank);
           const control = await page.evaluate(() => { document.getElementById('tk-due').classList.remove('dt-empty'); return true; }) && await ink('#tk-due');
-          // Linux's WebKit may draw a date field as a plain text box, which is blank when empty: the Mac's is the one at issue.
-          if (engineName === 'chromium' || process.platform === 'darwin') chk(control > 60, tag + 'CONTROL: without .dt-empty the same read sees the field\'s own text', 'spread ' + control);
+          if (draws) chk(control > 60, tag + 'CONTROL: without .dt-empty the same read sees the field\'s own text', 'spread ' + control);
           await page.evaluate(() => dtEmptyPaint(document.getElementById('tk-due')));
 
           await page.focus('#tk-due');
@@ -138,7 +142,7 @@ function chk(ok, label, extra) {
           s = await state('#tk-hold-at');
           chk(s.value === '' && s.words === '"No date yet"' && /no date yet$/.test(s.label), tag + 'a hold with no time picked says "No date yet"', JSON.stringify(s));
           const h = await ink('#tk-hold-at');
-          chk(h < 12, tag + 'and paints no time of its own', 'spread ' + h);
+          if (draws) chk(h < 12, tag + 'and paints no time of its own', 'spread ' + h);
           /* A date half filled in: the words say so, never "No date", and never a time the engine made up. */
           if (engineName === 'chromium') {
             await page.focus('#tk-hold-at');
@@ -150,7 +154,7 @@ function chk(ok, label, extra) {
           /* On the narrowest phone, the field stays inside its row. */
           await page.setViewportSize({ width: 320, height: 800 });
           const fit = await page.evaluate(() => { const f = document.getElementById('tk-hold-at').getBoundingClientRect(), w = document.getElementById('tk-hold-for-when').getBoundingClientRect(); return [Math.round(f.left), Math.round(f.right), Math.round(w.left), Math.round(w.right)]; });
-          chk(fit[0] >= fit[2] - 1 && fit[1] <= fit[3] + 1 && fit[1] - fit[0] > 60, tag + 'at 320px the hold\'s field stays inside its row', fit.join(' '));
+          chk(fit[0] >= fit[2] - 1 && fit[1] <= fit[3] + 1 && (!draws || fit[1] - fit[0] > 60), tag + 'at 320px the hold\'s field stays inside its row', fit.join(' '));
           await page.setViewportSize({ width: 1360, height: 1000 });
           await page.selectOption('#tk-hold-for', '');
           const gone = await page.evaluate(() => getComputedStyle(document.getElementById('tk-hold-at').parentElement, '::after').content);
