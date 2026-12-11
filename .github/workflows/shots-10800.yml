@@ -1,0 +1,62 @@
+# Throwaway (kosmos#10800): design shots of the iPhone chat and room bars on a hosted Mac, light and dark, and the UI test
+# classes this change touched that no CI job runs. Lives only on branch shots-10800, deleted after.
+name: shots-10800
+on:
+  push:
+    branches: [shots-10800]
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [light, dark]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build for testing
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          echo built
+      - name: simulator (the smallest current iPhone, as ui-sample.sh picks)
+        run: |
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"; cap="$(printf '%s' "$sdk" | tr . -)"
+          runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' | sort -V | awk -v cap="$cap" '{ v=$0; sub(/.*iOS-/, "", v); if (v <= cap) last=$0 } END { print last }')"
+          types="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]*e\{0,1\}\))$/\1/p' | sort -V)"
+          dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | tail -1)"; [ -n "$dtype" ] || dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | tail -1)"
+          echo "runtime $runtime device $dtype"
+          udid="$(xcrun simctl create shots-10800 "$dtype" "$runtime")"
+          xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null
+          xcrun simctl ui "$udid" appearance ${{ matrix.look }}
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - name: UI tests (TitleMenu, AgentActions, ProjectInfo)
+        working-directory: ios
+        run: |
+          run_file="$(ls "$RUNNER_TEMP"/dd/Build/Products/*.xctestrun | head -1)"
+          TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 xcodebuild test-without-building -xctestrun "$run_file" \
+            -destination "id=$UDID" -only-testing:KosmosUITests/TitleMenuUITests -only-testing:KosmosUITests/AgentActionsUITests \
+            -only-testing:KosmosUITests/ProjectInfoUITests -resultBundlePath "$RUNNER_TEMP/r-${{ matrix.look }}.xcresult" \
+            > "$RUNNER_TEMP/test.log" 2>&1; rc=$?
+          grep -E "Test Case .*(passed|failed|skipped)|error:|Executed" "$RUNNER_TEMP/test.log" | tail -60
+          echo "xcodebuild rc=$rc"
+          echo "RC=$rc" >> "$GITHUB_ENV"
+      - name: export screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/r-${{ matrix.look }}.xcresult" --output-path "$RUNNER_TEMP/shots" || true
+          ls -la "$RUNNER_TEMP/shots" | head -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-10800-${{ matrix.look }}
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/test.log
+          retention-days: 3
+      - name: verdict
+        run: exit "${RC:-1}"
