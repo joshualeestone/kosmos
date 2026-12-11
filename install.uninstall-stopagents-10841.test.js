@@ -52,7 +52,13 @@ function sandbox(t, jobs, tmuxMode) {
   /* failkill: as guard, but a stop of "stuck" fails and leaves it, and a stop of "vanish" ends it and still fails
      (a session that ended between the ownership read and the stop). */
   /* mismatch: a tmux the agents' server will not talk to (another tmux started it). */
-  const wrapper = tmuxMode === 'mismatch'
+  /* flaky: the first stop of "flaky" fails and leaves it; a second would succeed. */
+  const flag = path.join(root, 'flaky-once');
+  const wrapper = tmuxMode === 'flaky'
+    ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
+      + `case " $* " in *" kill-session "*" =flaky "*) [ -e '${flag}' ] || { : > '${flag}'; exit 1; } ;; esac\n`
+      + `exec '${REAL_TMUX}' "$@"\n`
+    : tmuxMode === 'mismatch'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
       + `echo "protocol version mismatch (client 8, server 9)" >&2\nexit 1\n`
     : tmuxMode === 'failkill'
@@ -266,6 +272,20 @@ test('THE REAL SERVER, NAMED: a socket setting that is the account\'s default se
   assert.match(out, /names this account's own tmux server/, out);
   assert.ok(fs.existsSync(sb.home), `something was removed: ${out}`);
   assert.equal(spawnSync(REAL_TMUX, ['-S', def, 'has-session', '-t', '=sam'], { env: sb.env }).status, 0, `sam was stopped: ${out}`);
+});
+
+test('A FAILED STOP IS NOT TRIED TWICE: an agent the job loop left is not stopped by the sweep and then called left', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['flaky'], 'flaky');
+  sb.start('flaky', 'flaky');
+  sb.start('bystander', null);
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /left flaky running/, out);
+  assert.doesNotMatch(out, /stopped 1 running agent/, `a session named as left was also counted as stopped: ${out}`);
+  assert.deepEqual(sb.sessions(), ['bystander', 'flaky'], out);
 });
 
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {

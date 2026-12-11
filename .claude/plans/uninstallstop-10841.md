@@ -91,7 +91,7 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
 - A SECOND INSTALL (source pin): `_kt_kill=yes` is set in exactly two places, the private-socket arm and the
   default-folder arm. Not run end to end, because a run with no sandbox variable acts on the real launchd domain.
 - TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE removed: found by ancestry, stopped last.
-- A FAILED STOP (a tmux wrapper fails two stops): one still there is named as left, once (the sweep tries it again);
+- A FAILED STOP (a tmux wrapper fails two stops): one still there is named as left, once, and the sweep does not try it again (A FAILED STOP IS NOT TRIED TWICE);
   one gone anyway counts as stopped. THE ONLY ONE: with none stopped, it does not also say it found none.
 - A PANE ID FROM ANOTHER SERVER: TMUX_PANE naming a pane the agents' server also has does not make that session
   "this run"; it is stopped by the job loop like any other.

@@ -3107,17 +3107,19 @@ BOARDEOF
     while IFS= read -r _sname; do
       [ -n "$_sname" ] || continue
       [ "$_sname" != "$_kt_self" ] || continue
+      # Already tried by the job loop above and left: not tried again, so it is never both "stopped" and "left".
+      case "
+$_kt_left" in *"
+$_sname
+"*) continue ;; esac
       if _kt_owned "$_sname"; then
         _agents_stopped=yes
         info "stopping $_sname (a session marked as a Kosmos agent, with no background job)"
         if _kt kill-session -t "=$_sname" 2>/dev/null || ! _kt has-session -t "=$_sname" 2>/dev/null; then
           _kt_stopped=$((_kt_stopped + 1))
         else
-          case "
-$_kt_left" in *"
-$_sname
-"*) ;; *) _kt_left="$_kt_left$_sname
-" ;; esac
+          _kt_left="$_kt_left$_sname
+"
         fi
       fi
     done <<KOSMOS_SWEEP_LIST
