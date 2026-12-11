@@ -15,6 +15,8 @@ built. So the board did not see them, and a message was typed into them.
 - A test ties each provider Kosmos pins to the version its screens were last looked at on. For Gemini and Grok it only
   holds the version: no screen of theirs is recorded as a file, and the test says so.
 
+- While the question, the list or a page is open, a person's room post is kept and told once when it has closed, and automatic
+  lines are held (the keeping of kosmos#10782). Found by a colleague's run on the real program; before, the post was lost.
 - When Codex says it could not write the trust down, the person is told so and can still continue without the hooks.
 
 Not changed: the web page, the 0.149.1 readings. The server only names an open hook page where it said no question was found.

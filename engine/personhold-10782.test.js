@@ -29,6 +29,14 @@ const OPEN = {
   question: fs.readFileSync(path.join(SCREENS, 'question-menu-2.1.29x.txt'), 'utf8'),
   'permission prompt': fs.readFileSync(path.join(SCREENS, 'permission-prompt-bash-2.1.345.txt'), 'utf8'),
 };
+/* kosmos#10790: the same for Codex's hook screens (its question, its list left open, one of its other pages). */
+const CODEX = path.join(__dirname, '..', 'test-support', 'codex-screens');
+const CODEX_IDLE = '› Ask Codex to do anything\n  gpt-5.4\n';
+const CODEX_OPEN = {
+  'Codex hook question': fs.readFileSync(path.join(CODEX, 'hook-review-menu-80cols-0.169.0.txt'), 'utf8'),
+  'Codex hook list': fs.readFileSync(path.join(CODEX, 'hook-review-table-trusted-80cols-0.169.0.txt'), 'utf8'),
+  'Codex hook page': '  SubagentStop hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n› [x]  1  Unnamed hook\n\n  Trust     Trusted\n\n  space/enter toggle · esc back',
+};
 const IDLE = '❯ \n';
 const PROJECT = 'henderson-lease';
 const MEMBERS = ['leo', 'april'];
@@ -69,9 +77,10 @@ test.beforeEach(() => {
 });
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-for (const kind of Object.keys(OPEN)) {
+for (const [kind, open, idle, spec] of [...Object.keys(OPEN).map((k) => [k, OPEN[k], IDLE, {}]),
+  ...Object.keys(CODEX_OPEN).map((k) => [k, CODEX_OPEN[k], CODEX_IDLE, { runner: 'codex', command: 'codex' }])]) {
   test('#10782: the person\'s post while a ' + kind + ' is open is kept, told once when it is closed, in the person\'s own form', async () => {
-    const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN[kind] });
+    const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
     try {
       const sent = say(board, '@april the flour is late');
       assert.equal(sent.outcomes.april, roomhold.HELD, JSON.stringify(sent));
@@ -83,7 +92,7 @@ for (const kind of Object.keys(OPEN)) {
       assert.deepEqual(typed(), []);
       assert.equal(personhold.stateOf('april', PROJECT, sent.id), 'waiting');
 
-      at.screen = IDLE;
+      at.screen = idle;
       await Promise.all([tell(board), tell(board)]);   // a turn end and the minute's look, at once
       await tell(board);
       const got = typed();

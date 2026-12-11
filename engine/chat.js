@@ -2690,6 +2690,15 @@ function codexScreenRefusal(card, sessionName, roster) {
   return status.codexHookPageOpen(view.text) ? status.CODEX_HOOK_PAGE_SENTENCE : null;   // kosmos#10790
 }
 
+/* kosmos#10790: the refusals that are a question or a list standing on its screen until somebody closes it: an automatic line
+   is held and a person's room post kept, as at Claude's menu. Not a screen we could not read, nor one still starting: those
+   pass by themselves, and nothing says a question is open. */
+const CODEX_OPEN_SCREENS = [status.CODEX_HOOK_DIALOG_SENTENCE, status.CODEX_HOOK_LIST_SENTENCE, status.CODEX_HOOK_PAGE_SENTENCE];
+function codexOpenScreen(card, sessionName, roster) {
+  const codex = codexScreenRefusal(card, sessionName, roster);
+  return CODEX_OPEN_SCREENS.includes(codex) ? codex : null;
+}
+
 /* #5743: a Claude agent showing its question menu (any form, status.claudeQuestionMenuUp) is not typed at: the menu
    ignores a paste and the Enter after it takes the HIGHLIGHTED answer (measured on 2.1.29x, #5406), so the agent gets a
    default nobody chose and nothing says so. Read fresh, when the snapshot says needs_you, working or unknown (see
@@ -2876,7 +2885,7 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
      the choice is made in the agent's terminal. A channel-reached (Windows) agent has no tmux pane. */
   {
     const codex = codexScreenRefusal(allowed.card, sessionName, roster);
-    if (codex) return { state: DELIVERY.COULD_NOT, because: codex, at, paneState: null, paneNote: null };
+    if (codex) return { state: DELIVERY.COULD_NOT, because: codex, ...(CODEX_OPEN_SCREENS.includes(codex) ? { menuOpen: true } : {}), at, paneState: null, paneNote: null };
   }
   /* #5743/#5754: the floor under every sender (question menu, permission prompt, safeguards menu), read fresh here, right before typing. The direct-message route closes or
      answers the single-select form first (#5406); the forms it does not handle (multi-select, multi-question) reach
@@ -3527,7 +3536,7 @@ function quotaHeldVerdict(sessionName, roster, opts = {}) {
 function menuHeldVerdict(sessionName, roster) {
   const card = Array.isArray(roster) ? resolveCard(roster, sessionName) : null;
   if (!card || card.isNamedOurs !== true || addressable(sessionName, roster).ok !== true) return null;
-  const menu = claudeMenuRefusal(card, sessionName, roster);
+  const menu = claudeMenuRefusal(card, sessionName, roster) || codexOpenScreen(card, sessionName, roster);   // kosmos#10790
   if (!menu) return null;
   return {
     state: DELIVERY.COULD_NOT, held: true, heldBy: 'menu', because: 'held: ' + menu,
