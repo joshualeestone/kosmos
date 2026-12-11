@@ -149,3 +149,13 @@ test('#10787 review 3: only one site id is free, and a random id stays a key (CO
     'see https://app.example.com/projects/3f2a9c1e-7b4d-4e2a-9c1e-7b4d4e2a9c1e/tasks',
   ]) assert.ok(kinds(t, PLAIN).includes('long_token'), t);
 });
+
+test('#10787 review 4: digit-heavy marks cannot stack, nor sit beside a free site id (CONTROL: one heavy mark alone is plain)', () => {
+  assert.deepEqual(kinds('see https://www.dallasnews.com/news/politics/2024/03/15/texas-house-passes-bill-hb1234/', PLAIN), []);
+  for (const t of [
+    'see river-backup-ocean/859498934/uu0714',
+    'see tools-ocean-tools-number/WHQB0179-PEUY7667',
+    'see number-access-private-account/ko5091-zq5358',
+    'see cloud-storage-share/ocean/859498934/20261201/48291736/uu0714',
+  ]) { assert.ok(kinds(t, PLAIN).includes('long_token'), t); assert.ok(kinds(t).includes('long_token'), 'control: ' + t); }
+});

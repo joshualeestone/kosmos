@@ -110,3 +110,14 @@ option as on main. Two MAJORs, ordinary links still refused, fixed:
 The reviewer's 360,000 keys, and rounds 1 and 2's probes, rerun after the fix: 0 through. 7 of 8 mutants killed (the survivor is the lone-segment narrowing above). Known cost, added: links whose id is random (an Amazon
 ASIN, Figma, LinkedIn, Spotify, a UUID, a Zillow id) are refused, as a random-looking credential is. NITs: the comment
 now says what the word and mark rules do.
+
+## Review round 4 (Sonnet)
+
+No BLOCKER. One MAJOR, in round 3's own allowances: marks that carry 4 to 8 digits could stack (two `ab1234` or
+`WHQB0179` pieces after a few words) or sit beside a free site id, so a random tail of about 50 to 64 bits passed where
+main refused it (3,000 of 3,000, 1,632 of 1,632 and 643 of 643 in its three shapes). Fixed: a mark with 3 or more digits
+is heavy; a run holds at most one, and none beside a free site id. The MINOR on stacking the free id, the free date and
+a mark is closed by the same rule. A capitals-with-few-digits term was tried and taken out: main never refuses those,
+so it changed no result. Tests fail on the code before; 5 of 5 mutants killed. Rounds 3 and 4's probes rerun: 0
+through; the six random-id links stay the known cost; the round 3 ordinary links still pass. NIT: the comment names
+every git word and says a mark's digits count toward the cap.

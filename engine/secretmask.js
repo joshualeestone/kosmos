@@ -1279,10 +1279,13 @@ function isPlainPath(run) {
        run together (GardenTools), or a word with a number of up to 3 digits after it (erc20);
      a mark, fewer than its words, and at most 2 (or up to 4 when words outnumber them 3 to 2): one or two lowercase
        letters (as, ai) or a capital with one (St, Dr), three lowercase letters standing alone between slashes (pmc), an acronym of 2 to 5 capitals (PDF), one or two letters with a number of up to 4 digits (r03,
-       hb1234), capitals with a number (PMC1234567), or a number with a unit of up to 3 letters (500mi);
+       hb1234), capitals with a number (PMC1234567), or a number with a unit of up to 3 letters (500mi); a mark's digits
+       count toward the cap, and a run holds at most one mark with 3 or more digits, none beside
+       a free site id;
      a number of up to 8 digits; a year (19xx, 20xx), a date or a timestamp (as isPlainPath reads one), /YYYY/MM/DD/ read
        as one date; one whole segment of 5 to 9 digits (a site's id: questions/78123456), not counted;
-     tree, commit, commits or blob (not counted as words), and one commit id (7 to 40 lowercase hex) right after one;
+     tree, commit, commits or blob (not counted as words), and one commit id (7 to 40 lowercase hex) right after any of
+       them;
    with at least two words, at least four pieces in a slug with no /, and at most 8 digits, counting every digit but
    those of the first date and the commit id (review: Renet's attack on kosmos#10787). Residual: a secret cut into
    pronounceable lowercase pieces with - or / between them. */
@@ -1301,7 +1304,7 @@ function plainShape(run) {
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
   const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
-  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false;
+  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false; let heavy = 0;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
   for (const seg of segs) {
     if (!commitSeen && /^[0-9a-f]{7,40}$/.test(seg) && GIT_WORD.test(prev)) { commitSeen = true; prev = seg; pieces++; continue; }
@@ -1313,13 +1316,19 @@ function plainShape(run) {
       else if (word(p)) words++;
       else if (wn && word(wn[1])) { words++; digits += wn[2].length; }
       else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z][a-z]?$/.test(p) || /^[A-Z]{2,5}$/.test(p) || (p === seg && /^[a-z]{3}$/.test(p))) marks++;
-      else if (/^[a-z]{1,2}[0-9]{1,4}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p) || /^[A-Z]{2,5}[0-9]{1,8}$/.test(p)) { marks++; digits += digitsOf(p); }
+      else if (/^[a-z]{1,2}[0-9]{1,4}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p) || /^[A-Z]{2,5}[0-9]{1,8}$/.test(p)) {
+        marks++; digits += digitsOf(p);
+        if (digitsOf(p) >= 3) heavy++;
+      }
       else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); dateSeen = true; }
       else if (/^[0-9]{1,8}$/.test(p)) digits += p.length;
       else return false;
     }
     prev = seg;
   }
+  // Round 4: a mark with 3 or more digits holds as much as a short key: one per run, and
+  // none beside a free site id, so they cannot stack into one.
+  if (heavy > 1 || (heavy && idSeen)) return false;
   if (digits > 8 || marks >= words || (marks > 2 && (marks > 4 || marks * 3 > words * 2))) return false;
   return words >= 2 && (segs.length >= 2 || pieces >= 4);
 }
