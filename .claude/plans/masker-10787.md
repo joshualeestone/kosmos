@@ -136,3 +136,12 @@ digits stays light, for a ZIP code). Left as known costs: a commit-sized hex aft
 to carry a key); a few words fail the word test (strengths, rhythms; 279 of 210,483 dictionary words); 8x7B, an Amazon
 id and a hex error code (0x80070005) still refuse their link. Every earlier probe reran: 0 keys through. Tests fail on
 the code before; 9 of 9 mutants killed, including the two wider shapes.
+
+## Review round 6 (Sonnet): converged
+
+No BLOCKER, no MAJOR. About half a million generated keys (base62 and base58 split at random by -, _ or /, keys printed
+in groups, ABBR entries used as key prefixes, the new mark shapes as carriers): 0 through, except lowercase base36 keys
+cut by hand at letter and digit boundaries (about 0.01 to 0.1 percent), the residual named above. Callers without plain:
+20,000 random texts masked the same as on main. Two MINORs, both left as known costs: an ordinary slug with two years
+and another number (a tax folder for 2023 with 1099 in it) or with many product versions goes over the digit cap or the
+mark limit and is refused; the ABBR list had three entries twice, now once each.
