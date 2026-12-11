@@ -10,6 +10,8 @@
  *  - Tab goes X, badge, "See everything", X, in WebKit too (which skips links on Tab unless the page moves focus);
  *    Shift+Tab from the X goes to "See everything";
  *  - at 393 px the badge sits under the words and the link is no wider than its artwork (the empty row is not a link);
+ *  - dark, by the system or by a forced Dark on a light system, at 1280: the white badge shows and the black one does
+ *    not (and the reverse on a light window);
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-whatsnew-badge-10681.js
@@ -83,6 +85,28 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       const back = await page.evaluate(() => document.activeElement.id);
       say(back === 'wn-more', tag + ' Shift+Tab from the X goes round to See everything', back);
       say(errs.length === 0, tag + ' no page error', errs.join(' | '));
+      await ctx.close();
+    }
+    // Light and dark: the visible image is the one for the window's colour, whether the system or Settings chose it.
+    for (const [label, scheme, forced, want] of [['light', 'light', null, 'on-light'], ['dark system', 'dark', null, 'on-dark'],
+      ['forced Dark on a light system', 'light', 'dark', 'on-dark'], ['forced Light on a dark system', 'dark', 'light', 'on-light']]) {
+      const tag = '[' + engine + ' ' + label + ']';
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 850 }, colorScheme: scheme });
+      await ctx.route(ORIGIN + '/**', (r) => {
+        const p = new URL(r.request().url()).pathname;
+        if (p === '/') return r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(PAGE) });
+        const m = p.match(/^\/icons\/(app-store-(?:black|white)\.svg)$/);
+        if (m) return r.fulfill({ status: 200, contentType: 'image/svg+xml', body: fs.readFileSync(nodePath.join(ROOT, 'web', 'icons', m[1])) });
+        return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+      });
+      const page = await ctx.newPage();
+      await page.goto(ORIGIN + '/');
+      const shown = await page.evaluate(([f, s]) => {
+        if (f) document.documentElement.setAttribute('data-theme', f);
+        wnOpen(s.version, s.highlights);
+        return [...document.querySelectorAll('#whatsnew .wn-badge img')].filter((i) => getComputedStyle(i).display !== 'none').map((i) => i.className);
+      }, [forced, { version: VERSION, highlights: SERVED.highlights }]);
+      say(shown.length === 1 && shown[0] === want, tag + ' only the ' + want + ' badge shows', JSON.stringify(shown));
       await ctx.close();
     }
     await browser.close();

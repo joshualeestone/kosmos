@@ -111,6 +111,8 @@ function problems(obj, version) {
         + ': take the other platform out of its "platforms", or name it in the line');
     }
   });
+  // kosmos#10681: one badge a file; the page draws it first, across both columns.
+  if (Array.isArray(obj && obj.highlights) && obj.highlights.filter((x) => x && x.badge !== undefined).length > 1) out.push('more than one highlight carries a badge (one a file)');
   return out;
 }
 

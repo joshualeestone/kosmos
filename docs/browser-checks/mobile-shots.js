@@ -1521,25 +1521,25 @@ const UNREAD_DOCS_10274 = {
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
-  /* #5018: the login-expiry notice floating over the page under the header, with its account line, the agents'
-     given names and its X. The advisory is stubbed onto this screen's own /api/status reads (gone with it). */
-  /* #6320: the restart notice naming agents whose login job could not be checked, alone and beside one that can be
-     fixed (#6714: compact notices in the floating stack). /api/register is stubbed on this screen's own page with
-     made-up names from the sample fleet. */
   // kosmos#10681: What's New as a Mac board serves this checkout's web/whats-new.json (its "Now available on iPhone"
   // item carries Apple's App Store badge), opened through wnOpen, the window's own renderer.
   { name: 'whatsnew-iphone-10681', owner: 'Angel', go: async (page) => {
     await at(page, '');
     await page.waitForFunction(() => typeof wnOpen === 'function', null, { timeout: 15000 });
     // Through engine/whatsnew.js readFull, what the board's /api/whats-new serves, so a key it drops is dropped here too.
-    const file = require('node:path').join(REPO, 'web', 'whats-new.json');
+    const file = path.join(REPO, 'web', 'whats-new.json');
     const version = JSON.parse(require('node:fs').readFileSync(file, 'utf8')).version;
-    const got = require(require('node:path').join(REPO, 'engine', 'whatsnew.js')).readFull(version, file, 'darwin');
+    const got = require(path.join(REPO, 'engine', 'whatsnew.js')).readFull(version, file, 'darwin');
     if (!got) throw new Error('web/whats-new.json is not a file the window can show');
     await page.evaluate(([v, h]) => wnOpen(v, h), [version, got.highlights]);
     await page.waitForSelector('#whatsnew .wn-badge', { state: 'visible', timeout: 15000 });
     await page.waitForFunction(() => [...document.querySelectorAll('#whatsnew .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   } },
+  /* #5018: the login-expiry notice floating over the page under the header, with its account line, the agents'
+     given names and its X. The advisory is stubbed onto this screen's own /api/status reads (gone with it). */
+  /* #6320: the restart notice naming agents whose login job could not be checked, alone and beside one that can be
+     fixed (#6714: compact notices in the floating stack). /api/register is stubbed on this screen's own page with
+     made-up names from the sample fleet. */
   { name: 'restart-unknown', owner: 'Angel', noServiceWorker: true, go: async (page) => {
     await page.route('**/api/register', (route) => route.request().method() === 'GET'
       ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, missing: [], unknown: ['pixel-moss', 'cleo-park'],

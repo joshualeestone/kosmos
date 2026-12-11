@@ -53480,6 +53480,9 @@ function wnOpen(version, highlights) {
   document.getElementById('wn-title').textContent = 'Kosmos has been updated to ' + version;
   const tiles = document.getElementById('wn-tiles');
   const list = Array.isArray(highlights) ? highlights.filter((h) => h && typeof h === 'object').slice(0, WN_MAX_TILES) : [];
+  // kosmos#10681: an item with a badge is drawn first, whatever its place in the file: the grid's rules pair the rest
+  // after a wide FIRST tile (engine/whatsnew.js allows one badge a file). A stable sort keeps the others in order.
+  list.sort((x, y) => (wnBadge(y) ? 1 : 0) - (wnBadge(x) ? 1 : 0));
   tiles.innerHTML = list.map((h) => '<li class="wn-tile' + (wnBadge(h) ? ' wide' : '') + '"><span class="wn-ico">' + wnIcon(h.icon) + '</span>'
     + '<span class="wn-words"><b>' + esc(h.title) + '</b><span>' + esc(h.line) + '</span></span>' + wnBadge(h) + '</li>').join('');
   tiles.hidden = list.length === 0;   // defensive: whatsNewCheck opens the window only with highlights
