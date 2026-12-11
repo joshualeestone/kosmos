@@ -91,9 +91,10 @@ test('kosmos#10699: a tapped answer in sendTalk carries no files and no reply-to
 test('kosmos#10699: a failed tap never says the answer is in the box; its line says to tap it again', () => {
   const src = page.lift(SCRIPT, 'sendTalk');
   assert.match(src, /const restoreUnsent = \(\) => \{\s*if \(answer\) return false;/);
-  assert.match(src, /answer \? dmNotSentWhere\(unsure, false\) \+ ' Tap the answer again to send it\.'/);
+  assert.match(src, /dmNotSentWhere\(unsure, false\) \+ \(unsure \|\| kept \? '' : ' Tap the answer again to send it\.'\)/);
   assert.equal((src.match(/dmNotSentWhere\(/g) || []).length, 2, 'every failure line goes through notSentWhere, which knows a tap');
-  assert.equal((src.match(/notSentWhere\((true|false)\)/g) || []).length, 3, 'CONTROL: the three failure lines');
+  assert.equal((src.match(/notSentWhere\((true|false), (false|inThread)\)/g) || []).length, 3, 'CONTROL: the three failure lines');
+  assert.match(src, /notSentWhere\(false, inThread\)/, 'a failed send that was kept closes the question: no tap-again line');
 });
 
 test('kosmos#10699: the open row is read from the whole thread, and none while searching', () => {

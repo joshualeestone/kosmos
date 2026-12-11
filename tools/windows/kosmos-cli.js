@@ -1096,7 +1096,7 @@ async function verbReply(ctx, args) {
     /* kosmos#10699, as install/kosmos: an older board ignores the answers, and says nothing of them. */
     if (options.length) {
       if (r.json.optionsKept === undefined) ctx.out('This Kosmos is older and shows no answer buttons, so they will see the question only: they can still answer by typing. Update Kosmos to offer buttons.');
-      else if (!file) { ctx.out('Sent, with ' + options.length + ' answers to tap. It is in their conversation with you.'); return 0; }
+      else if (!file) { ctx.out('Sent, with ' + (options.length === 1 ? 'one answer' : options.length + ' answers') + ' to tap. It is in their conversation with you.'); return 0; }
     }
     /* #6726: the name the board saved it under (a link's target's name), else the given one. */
     if (files.length > 1) {   // kosmos#10699

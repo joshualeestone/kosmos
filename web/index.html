@@ -50354,9 +50354,11 @@ async function sendTalk(text, attachment, opts) {
   let rawBox = '';        // what the box held when the press emptied it, put back as it was
   let delivered = false;  // placed, or kept and not refused: from then on a throw must not re-arm the words
   let sendGen = -1;       // this send's TALK_SEND_GEN, once it has said "Sending…"
-  /* kosmos#10699: a tapped answer was never in the box, so a failed one never reads as "in the box below": its line
-     says the bubble stays and the answer can be tapped again. */
-  const notSentWhere = (unsure) => (answer ? dmNotSentWhere(unsure, false) + ' Tap the answer again to send it.'
+  /* kosmos#10699: a tapped answer was never in the box, so a failed one never reads as "in the box below". It is told
+     to tap again only when it surely did not go and was not kept: a maybe may have arrived (a second tap would send it
+     twice), and a kept row closes the question, so its buttons are gone. */
+  const notSentWhere = (unsure, kept) => (answer
+    ? dmNotSentWhere(unsure, false) + (unsure || kept ? '' : ' Tap the answer again to send it.')
     : dmNotSentWhere(unsure, !attachment && pendingIds.length > 0));
   const restoreUnsent = () => {
     if (answer) return false;
@@ -50515,7 +50517,7 @@ async function sendTalk(text, attachment, opts) {
         + pjSentence(d.because || 'we typed it and could not tell whether it arrived')
         + (inThread ? ' Your message is kept above.'
           : inBox ? (tookBox ? ' Your message is in the box below.' : ' Your message is still in the box below.')
-          : ' ' + notSentWhere(true)
+          : ' ' + notSentWhere(true, false)
             // It may have arrived, so a GIF is looked for before it is sent again, never simply sent twice.
             + (attachment ? ' Look at the conversation before sending that GIF again.' : ''));
     } else if (d.duplicateOf && inThread) {
@@ -50542,7 +50544,7 @@ async function sendTalk(text, attachment, opts) {
          promise. The row in the thread carries the time. */
       line = 'We could not get that to ' + name + ': '
         + pjSentence(d.because || 'we could not reach them')
-        + (inBox || flightMoved() ? '' : ' ' + notSentWhere(false) + notSentTail());
+        + (inBox || flightMoved() ? '' : ' ' + notSentWhere(false, inThread) + notSentTail());
     }
     // Delivering and keeping are two acts and two sentences. Said whenever the
     // record failed, on every verdict — a message that went through and could
@@ -50563,7 +50565,7 @@ async function sendTalk(text, attachment, opts) {
        rule, whether or not a verdict had arrived. */
     const inBox = delivered ? true : restoreUnsent();
     if (!flightMoved()) msg.textContent = pjSentence((err && err.message) || 'we could not send that')
-      + (inBox ? '' : ' ' + notSentWhere(false) + notSentTail());
+      + (inBox ? '' : ' ' + notSentWhere(false, false) + notSentTail());
   } finally {
     TALK_SENDING = false;
     TALK_FLIGHT = null;
