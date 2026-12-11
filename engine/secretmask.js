@@ -1303,6 +1303,7 @@ function plainShape(run) {
   const segs = body.split('/').filter(Boolean);
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
   const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
+  const ABBR = /^(?:llm|llms|gpt|sql|ssh|http|https|html|npm|vpn|dns|tls|ssl|csv|tsv|jwt|sdk|crm|rss|cms|ssd|hdd|cpu|gpu|tpu|ram|url|urls|xml|json|yaml|toml|mvp|kpi|seo|ux|qa|cdn|dll|exe|vm|vms|nlp|cli|gui|ide|orm|smtp|imap|tcp|udp|ssr|spa|pwa|cms|erp|b2b|b2c|k8s|i18n|a11y|l10n|p2p|mp3|mp4|hdr|nft|nfts|lgtm|tldr|wip|eta|ceo|cto|cfo|hr|pr|prs|ci|cd|rss|vs|diy|faq|faqs|css|js|ts|grpc|gpg|gcc|llvm|zsh|bbc|cnn|nfl|nba)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
   let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false; let heavy = 0;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
@@ -1315,13 +1316,21 @@ function plainShape(run) {
       if (GIT_WORD.test(p) || PATH_NAME.test(p)) { /* allowed, not counted as a word */ }
       else if (word(p)) words++;
       else if (wn && word(wn[1])) { words++; digits += wn[2].length; }
-      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z][a-z]?$/.test(p) || /^[A-Z]{2,5}$/.test(p) || (p === seg && /^[a-z]{3}$/.test(p))) marks++;
-      else if (/^[a-z]{1,2}[0-9]{1,4}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p) || /^[A-Z]{2,5}[0-9]{1,8}$/.test(p)) {
+      // Round 5: a common abbreviation (llm, html, k8s; ABBR), and a mixed-case name whose letters read as a word
+      // (macOS, iPhone, eBay), are marks too: bounded like every mark, by the words around them. A list, not a shape:
+      // any lowercase shape wide enough for these also matched random chunks of keys.
+      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z][a-z]?$/.test(p) || /^[A-Z]{2,5}$/.test(p) || (p === seg && /^[a-z]{3}$/.test(p))
+        || ABBR.test(p) || (/[a-z]/.test(p) && /[A-Z]/.test(p) && /^[A-Za-z]{3,12}$/.test(p) && longWord(p.toLowerCase()))) marks++;
+      // with a number: r03, hb1234, html5 and gpt4o (ABBR), PMC1234567, a unit (500mi, 4K, 512GB), M3, OAuth2
+      else if (/^[a-z]{1,2}[0-9]{1,4}$/.test(p) || /^[0-9]{1,4}[A-Za-z]{1,3}$/.test(p) || /^[A-Z]{1,5}[0-9]{1,8}$/.test(p)
+        || ((m) => !!m && ABBR.test(m[1]))(/^([a-z]{2,5})[0-9]{1,2}o?$/.exec(p))
+        || ((m) => !!m && /[a-z]/.test(m[1]) && /[A-Z]/.test(m[1]) && longWord(m[1].toLowerCase()))(/^([A-Za-z]{3,12})[0-9]{1,2}$/.exec(p))) {
         marks++; digits += digitsOf(p);
         if (digitsOf(p) >= 3) heavy++;
       }
       else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); dateSeen = true; }
-      else if (/^[0-9]{1,8}$/.test(p)) digits += p.length;
+      // a plain number of 6 or more digits holds as much as a heavy mark (round 5): it counts as one (a ZIP code does not)
+      else if (/^[0-9]{1,8}$/.test(p)) { digits += p.length; if (p.length >= 6) heavy++; }
       else return false;
     }
     prev = seg;

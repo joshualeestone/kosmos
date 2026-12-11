@@ -159,3 +159,21 @@ test('#10787 review 4: digit-heavy marks cannot stack, nor sit beside a free sit
     'see cloud-storage-share/ocean/859498934/20261201/48291736/uu0714',
   ]) { assert.ok(kinds(t, PLAIN).includes('long_token'), t); assert.ok(kinds(t).includes('long_token'), 'control: ' + t); }
 });
+
+test('#10787 review 5: common abbreviations, numeronyms and mixed-case product names in a slug are plain (CONTROL: the old rule reads each as a key)', () => {
+  for (const t of [
+    'see https://example.com/articles/building-llm-apps-with-langchain-2024-part2',
+    'see https://example.com/guides/setting-up-k8s-clusters-on-aws-eks-2024-v2',
+    'see https://example.com/products/apple-macbook-pro-14-inch-M3-512GB-space-black',
+    'see https://example.com/blog/2024/06/10/introducing-macOS-sequoia-15',
+    'see https://example.com/tutorials/learn-html5-css3-javascript-es6-fundamentals',
+  ]) { assert.deepEqual(kinds(t, PLAIN), [], t); assert.ok(kinds(t).includes('long_token'), 'control: ' + t); }
+});
+
+test('#10787 review 5: random lowercase chunks are not abbreviations, and a long number cannot stack with a site id (CONTROL: the old rule reads each as a key)', () => {
+  for (const t of [
+    'see bmlpt82/mycp09/sawiivueg6/bobazz5',
+    'see 2020/05/15/irybll-nmqvs-jhmjo-30546771',
+    'see com/questions/123456789/answers-for-question-20240315T102030Z-12345678',
+  ]) { assert.ok(kinds(t, PLAIN).includes('long_token'), t); assert.ok(kinds(t).includes('long_token'), 'control: ' + t); }
+});

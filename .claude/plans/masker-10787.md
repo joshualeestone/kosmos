@@ -121,3 +121,18 @@ a mark is closed by the same rule. A capitals-with-few-digits term was tried and
 so it changed no result. Tests fail on the code before; 5 of 5 mutants killed. Rounds 3 and 4's probes rerun: 0
 through; the six random-id links stay the known cost; the round 3 ordinary links still pass. NIT: the comment names
 every git word and says a mark's digits count toward the cap.
+
+## Review round 5 (Opus), the code read as a whole
+
+No BLOCKER. Wiring (all three backupscan.js calls pass plain, nothing else does), the cache under eviction, edge cases and
+speed (linear; 1 MB inputs in 38 to 120 ms) are clean. Two MAJORs, ordinary slugs still refused, fixed:
+- Common tech abbreviations and numeronyms (llm, html, sql, k8s, i18n, html5, gpt4o): a fixed list (ABBR), alone or
+  with a 1 or 2 digit number. A shape wide enough for these (any 3 to 5 lowercase letters, or up to 5 letters before
+  digits) was tried first and let 1,381 of round 3's random keys through; the list lets none.
+- Mixed-case product and unit names (macOS, iPhone, eBay, OAuth2, 4K, 512GB, M3): a mixed-case piece whose letters
+  read as a word, a unit in either case, and one capital with a number are marks.
+MINOR, fixed: a plain number of 6 or more digits now counts as a heavy mark, so it cannot stack with a free site id (5
+digits stays light, for a ZIP code). Left as known costs: a commit-sized hex after tree/commit/blob is free (hand-built
+to carry a key); a few words fail the word test (strengths, rhythms; 279 of 210,483 dictionary words); 8x7B, an Amazon
+id and a hex error code (0x80070005) still refuse their link. Every earlier probe reran: 0 keys through. Tests fail on
+the code before; 9 of 9 mutants killed, including the two wider shapes.
