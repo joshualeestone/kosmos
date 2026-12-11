@@ -716,7 +716,7 @@ test('kosmos#10827: the held line is taken back once the post reaches the agent,
   // off the record (removed from the project, say): no claim either way, the stale clause just goes
   assert.deepEqual(page.pjHeldSayNext(track, [post({})], p), { text: '', track: null });
   // missed: said as the post says it, never "has it now", and no longer "passes it on"
-  assert.deepEqual(page.pjHeldSayNext(track, [post({ missed: ['otto'] })], p), { text: 'This did not reach Otto within a day.', track: null });
+  assert.deepEqual(page.pjHeldSayNext(track, [post({ missed: ['otto'] })], p), { text: 'Posted, not to everyone. This did not reach Otto within a day.', track: null });
   // two held, one given: says who has it, keeps saying who still waits, keeps watching
   const two = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', ida: 'held' } }, 'Posted. x');
   const half = page.pjHeldSayNext(two, [post({ waiting: ['ida'], given: ['otto'] })], p);

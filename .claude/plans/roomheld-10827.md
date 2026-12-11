@@ -3,7 +3,7 @@
 Addresses #10827.
 
 ## Finished looks like
-- After a room post whose receipt says "<agent> has not got it yet", the room's status line changes within one room read (5 s) of the agent being given the post: "<agent> has it now." (plus the still-waiting clause if others still wait).
+- After a room post whose receipt says "<agent> has not got it yet", the room's status line changes within two room reads (about 5 to 10 s) of the agent being given the post: "<agent> has it now." (plus the still-waiting clause if others still wait).
 - A newer line in that status region (another post, a reply strip) is never replaced by an older post's news.
 - A post that was missed (dropped after a day) never reads as "has it now"; the post itself says it was missed (kosmos#10782).
 
@@ -23,6 +23,7 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 - Server push of a delivery event: the room already re-reads every 5 s, and the row's `waiting` list is the single source of truth already shown under the post.
 
 ## Known limits
+- A post that missed an agent leads with "Posted, not to everyone." again, since it did not reach everyone.
 - An agent can settle a held post by answering it by id before it is told (personhold's `tellOnce` then drops the entry instead of marking it told). Between two room reads that leaves the agent in none of the three lists, so the line is cleared quietly rather than saying "has it now". True, and rare; marking that path as told would change kosmos#10782's engine and is left out here.
 - A post that scrolls out of the newest page of a busy room is not in the room's reads, so the line is not updated until the reader scrolls back to it or something else is said.
 - Switching to another room leaves the status line as the last room wrote it (unchanged behaviour); the tracking waits for the person to come back and resumes, and ends at once if anything else was said meanwhile.

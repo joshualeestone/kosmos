@@ -91239,7 +91239,8 @@ function pjHeldSayNext(track, rows, p) {
   const whole = Object.values(outcomes).every((v) => v === 'placed' || v === 'held');
   const rest = pjReceiptSentence(outcomes, p);
   const bits = [];
-  if (rest && !whole) bits.push('Posted, not to everyone.');   // the headline leads, as it did in the receipt
+  /* The headline leads, as it did in the receipt; a post that missed an agent did not reach everyone either. */
+  if ((rest && !whole) || lost.length) bits.push('Posted, not to everyone.');
   if (got.length) bits.push(names(got) + (got.length === 1 ? ' has it now.' : ' have it now.'));
   if (lost.length) bits.push('This did not reach ' + names(lost) + ' within a day.');
   if (rest) bits.push(rest);
@@ -91273,6 +91274,8 @@ function pjHeldSayCheck(rows) {
    "nothing happened"), on the room's own live region. */
 let PJ_ROOM_SAY_TIMER = null;
 let PJ_ROOM_SAY_LAST = null;   // kosmos#10827: what the announcer was last given, so a later line is never overwritten
+/* kosmos#10827: pjHeldSayCheck tells its own line from a newer one by PJ_ROOM_SAY_LAST, so anything that writes
+   #pj-room-say goes through here, or sets PJ_ROOM_SAY_LAST itself as pjHeldSayCheck's quiet clear does. */
 function pjRoomAnnounce(text) {
   const say = document.getElementById('pj-room-say');
   if (!say) return;
