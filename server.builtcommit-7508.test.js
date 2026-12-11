@@ -276,17 +276,20 @@ test('slice 2 route: the Tasks view checks a closed task\'s commit now: kept whi
   };
   /* kosmos#10734: the route answers after at most 1.5 s and a check still running then lands on the next read (by
      design). On a slow runner a fresh check (up to three git runs) can outlast that, so a read with no answer waits on
-     the check THAT READ started and reads again. The wait has no budget ({ left: 0 }), so it only joins a running check
-     or reads a cached answer, and never starts one: a route that never checks still has no answer to find. A failure
-     says what each read saw. */
+     a check for this commit, running or cached, and reads again. The wait has no budget ({ left: 0 }), so it only joins
+     a running check or reads a cached answer, and never starts one: a route that never checks still has no answer to
+     find. A read with no answer must also have waited the route's 1.5 s (a slower machine only makes it longer), so a
+     route that stops waiting for its checks still fails. A failure says what each read saw. */
   const settled = async (num, commit) => {
     const t0 = Date.now();
     const first = await rowFor(num);
+    const firstMs = Date.now() - t0;
     if (!first || first.landedCheck !== undefined) return { row: first, seen: 'first read: ' + (first ? first.landedCheck : 'no row') };
+    assert.ok(firstMs >= 1400, 'the route answered with no answer after only ' + firstMs + ' ms: it did not wait for its check');
     const waited = await landedcheck.checkTask({ landedCommit: commit, landedRepo: r.repo }, { budget: { left: 0 } });
-    if (!waited) return { row: first, seen: 'first read (' + (Date.now() - t0) + ' ms in): no answer, and no check for it was running or cached' };
+    if (!waited) return { row: first, seen: 'first read (' + firstMs + ' ms): no answer, and no check for it was running or cached' };
     const again = await rowFor(num);
-    return { row: again, seen: 'first read (' + (Date.now() - t0) + ' ms in): no answer yet; the route\'s check then said ' + waited.state + '; the read after it: ' + (again ? again.landedCheck : 'no row') };
+    return { row: again, seen: 'first read (' + firstMs + ' ms): no answer yet; the route\'s check then said ' + waited.state + '; the read after it: ' + (again ? again.landedCheck : 'no row') };
   };
   assert.equal((await rowFor(n)).landedCheck, undefined, 'an open task was checked');
   tasks.close(projectId, n);

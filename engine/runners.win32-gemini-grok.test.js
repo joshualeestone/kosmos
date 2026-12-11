@@ -203,10 +203,10 @@ function timeline() {
   const watch = (job) => {
     const look = setInterval(() => { if (job.phase !== phase) { phase = job.phase; mark('phase ' + phase); } }, 50);
     look.unref();
-    job.settled.then(() => { clearInterval(look); phase = job.phase; mark('settled: ' + job.phase); }, () => { clearInterval(look); mark('settled with an error'); });
+    Promise.resolve(job.settled).then(() => { clearInterval(look); phase = job.phase; mark('settled: ' + job.phase); }, () => { clearInterval(look); mark('settled with an error'); });
   };
   const stop = () => clearInterval(beat);
-  const said = () => steps.join(' | ') + (phase ? ' | phase at this reading: ' + phase : '');
+  const said = () => steps.join(' | ') + (phase ? ' | last phase seen: ' + phase : '');
   let told = false;
   const tell = (how) => { if (told) return; told = true; mark(how); console.log('MEASURED: kosmos#10735 Grok install test ' + how + ': ' + said()); };
   return { mark, watch, stop, said, tell };
