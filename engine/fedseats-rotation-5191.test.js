@@ -26,6 +26,10 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  *    record (fedseal.forgetRoom). It holds no key and advances no epoch.
  *    Slice 2 also has noteOwnSealed and sayHello write the keyless record's pendingClear variant (no key either), and
  *    adoptOwnShare drop pendingClear while writing the key the owner shared (no rotation).
+ *    kosmos-relay#998 adds federation.js makeRoomKey: the owner's FIRST key, made when the project is first shared
+ *    with the person's own computers (or made again when this computer lost it), and ownCode, which forgets the old
+ *    room's state when a project shared before sealing is shared again in a new room. makeRoomKey writes only where no
+ *    key is, sets no rotatedAt (no grace), and numbers the key by the time rather than advancing an epoch.
  * 2. HOW THE EPOCH ADVANCES. Exactly one advance spelled "epoch + 1" / "+= 1" / "++", inside revokeCheck. Exactly
  *    one, not "at least one": zero means that spelling is gone and this guard went blind.
  */
@@ -38,6 +42,7 @@ const ENGINE = __dirname;
 const WRITERS = {
   'fedseats.js': ['revokeCheck', 'ownerHello', 'onKeyFrame', 'noteOwnSealed', 'allowOwn', 'adoptOwnShare', 'ownRejoin', 'sayHello', 'adoptOwnClear'],
   'fedmembers.js': ['inviteNow', 'ownerLinkOf'],
+  'federation.js': ['makeRoomKey', 'ownCode'],
 };
 const FED_FILES = ['fedseats.js', 'fedseal.js', 'federation.js', 'fedmembers.js'];
 const ADVANCE = /\bepoch\s*\+\s*1\b|\bepoch\s*\+=\s*1\b|\bepoch\+\+/;

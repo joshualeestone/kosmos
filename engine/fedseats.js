@@ -843,7 +843,8 @@ function sayHello(projectId, s) {
 }
 /** Owner: the current epoch's key to every pinned member, sealed to each one's key.
     Sent on each connect as well as on a rotation, so a member that missed one catches
-    up; a member ignores an epoch it already holds. Epoch 0 travels in the key-share. */
+    up; a member ignores an epoch it already holds. Epoch 0 travels in the key-share. A first key an own code made
+    (numbered by the time, kosmos-relay#998) is sent here too, which a member that holds it ignores. */
 function sendRotates(projectId, s) {
   const st = roomSeal(projectId);
   if (!hasKey(st) || st.role !== 'owner' || st.epoch < 1 || !s.room) return;
@@ -1856,10 +1857,10 @@ function post(projectId, msg) {
   return sendPost(projectId, { from: m.from, kind: m.kind, text: m.text, files: m.files }, 0);
 }
 /** Whether a post could ever go out: its line, sealed, within the connector's limit. Sealed
-    with a throwaway key, so the measure is the real one (the key changes no length; a large
-    epoch stands in for any epoch). */
+    with a throwaway key, so the measure is the real one (the key changes no length; the largest
+    epoch stands in for any epoch: a first key is numbered by the time, kosmos-relay#998). */
 function fitsSealed(payload) {
-  try { return Buffer.byteLength(JSON.stringify(fedseal.seal(fedseal.randomSecret(), 999999, 'room', payload))) <= MAX_POST_LINE; } catch { return false; }
+  try { return Buffer.byteLength(JSON.stringify(fedseal.seal(fedseal.randomSecret(), Number.MAX_SAFE_INTEGER, 'room', payload))) <= MAX_POST_LINE; } catch { return false; }
 }
 /** Hold one post until the room's key arrives. `why` finishes "That message is held on
     this computer: ..."; `when` says when it goes. `heldAt`: when a post being flushed was

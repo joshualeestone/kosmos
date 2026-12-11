@@ -19,11 +19,39 @@ test('an own code round-trips the project ref and name, and makes the owner link
   const link = federation.linkFor('proj-a');
   assert.equal(link.role, 'owner', 'a project never shared becomes the owner of its room');
   assert.equal(link.selfShared, true, 'and is marked shared with this account\'s other computers');
-  // An owner that already had a guest link keeps its ref and gains the mark.
+  // An owner of a sealed guest room keeps its ref and gains the mark.
   federation.recordLink('proj-g', { role: 'owner', ref: 'ref-g' });
+  require('./fedseal').stashInvite('ref-g', { s: 'G'.repeat(43), code: 'CODEG', invite: 'inv-g' });
+  require('./fedseal').setRoomState('proj-g', { role: 'owner', peers: {}, epoch: 0, keys: { 0: 'g'.repeat(43) } });
   assert.equal(federation.parseOwnCode(federation.ownCode('proj-g', 'G', 'study')).ref, 'ref-g');
   assert.equal(federation.linkFor('proj-g').selfShared, true);
-  assert.deepEqual(federation.parseOwnCode('  ' + code + '\n'), { ref: link.ref, name: 'Weekend plans', from: 'study', sealed: false, v: 3 });
+  // kosmos-relay#998: an owner room with guests invited before invites were sealed is not shared with own computers:
+  // sealing it would lock the guests out, sharing it again would leave them behind.
+  federation.recordLink('proj-g-old', { role: 'owner', ref: 'ref-g-old' });
+  assert.equal(federation.ownCodeRefusal('proj-g-old'), 'guests-before-sealing');
+  assert.equal(federation.ownCode('proj-g-old', 'G', 'study'), null);
+  assert.equal(federation.ownCode('proj-g-old', 'G', 'study', { again: true }), null);
+  assert.deepEqual(federation.linkFor('proj-g-old'), { role: 'owner', ref: 'ref-g-old' }, 'nothing changed');
+  assert.equal(require('./fedseal').roomState('proj-g-old'), null, 'and no key was made under the guests');
+  // A room sealed by its first invite (the seal is stashed before the owner link is written, fedmembers inviteNow)
+  // carries no sealed flag on the link: it is sealed by its ref, and makes a code.
+  const fedseal = require('./fedseal');
+  federation.recordLink('proj-inv-order', { role: 'owner', ref: 'ref-inv-order' });
+  fedseal.stashInvite('ref-inv-order', { s: 'H'.repeat(43), code: 'CODEH', invite: 'inv-h' });
+  assert.equal(federation.ownCodeRefusal('proj-inv-order'), 'sealed-waiting', 'sealed, by its ref alone, and keyless here');
+  fedseal.setRoomState('proj-inv-order', { role: 'owner', peers: {}, epoch: 0, keys: { 0: fedseal.randomSecret() } });
+  assert.equal(federation.ownCodeRefusal('proj-inv-order'), null);
+  assert.equal(federation.parseOwnCode(federation.ownCode('proj-inv-order', 'H', 'study')).ref, 'ref-inv-order');
+  // A sealed room with guests seated whose key this computer lost: no new key under them.
+  federation.recordLink('proj-lostkey', { role: 'owner', ref: 'ref-lostkey', sealed: true });
+  fedseal.setRoomState('proj-lostkey', { role: 'owner', peers: { guest1: { pub: 'x' } }, epoch: 3, keys: {} });
+  assert.equal(federation.ownCodeRefusal('proj-lostkey'), 'sealed-waiting');
+  assert.equal(federation.ownCode('proj-lostkey', 'L', 'study'), null);
+  assert.deepEqual(fedseal.roomState('proj-lostkey').keys, {}, 'no key was made');
+  assert.deepEqual(federation.parseOwnCode('  ' + code + '\n'), { ref: link.ref, name: 'Weekend plans', from: 'study', sealed: true, v: 2 });
+  // kosmos-relay#998: sealed from the first share, its key on this computer before the link says shared.
+  assert.deepEqual([link.sealedOwn, link.sealed], [true, true]);
+  assert.ok(require('./fedseal').roomState('proj-a').keys[require('./fedseal').roomState('proj-a').epoch], 'the room has its key');
   // Asking again gives the same ref: one room per project.
   assert.equal(federation.parseOwnCode(federation.ownCode('proj-a', 'Weekend plans', 'study')).ref, link.ref);
 });
@@ -45,10 +73,10 @@ test('anything that is not a well-formed own code is refused', () => {
   // A code made before #4699 named no computer: it still parses (so verify can say why it is refused), with from null.
   assert.deepEqual(federation.parseOwnCode(enc({ v: 1, ref: 'r1', name: 'N' })), { ref: 'r1', name: 'N', from: null, sealed: false, v: 1 });
   assert.deepEqual(federation.parseOwnCode(enc({ v: 1, ref: 'r1', name: 'N', from: 'study' })), { ref: 'r1', name: 'N', from: 'study', sealed: false, v: 1 });
-  // Slice 2: an unsealed room's code is version 3 (its joiner waits for the owner's answer); version 1 is never made.
-  federation.recordLink('proj-fmt', { role: 'owner', ref: 'ref-fmt' });
+  // kosmos-relay#998: every code made is a sealed room's (version 2); versions 1 and 3 are never made.
+  federation.recordLink('proj-fmt', { role: 'owner', ref: 'ref-fmt', selfShared: true, sealedOwn: true, sealed: true });
   const made = federation.ownCode('proj-fmt', 'Format', 'study');
-  assert.equal(JSON.parse(Buffer.from(made.slice(federation.OWN_PREFIX.length), 'base64url').toString('utf8')).v, 3);
+  assert.deepEqual(JSON.parse(Buffer.from(made.slice(federation.OWN_PREFIX.length), 'base64url').toString('utf8')), { v: 2, ref: 'ref-fmt', from: 'study', name: 'Format', sealed: true });
 });
 
 test('the seat arguments: --own-project for an own room, --edge otherwise, never both', () => {
@@ -61,40 +89,52 @@ test('the seat arguments: --own-project for an own room, --edge otherwise, never
   assert.equal(own[0], 'fed-room');
 });
 
-test('#4658: an owner project that handed out a sealing invite gets a version 2 code that says it is sealed, once it holds the room key', () => {
+test('kosmos-relay#998: a room sealed for guests makes a code only while this computer holds its key, never a key of its own', () => {
   const fedseal = require('./fedseal');
   federation.recordLink('proj-s', { role: 'owner', ref: 'ref-s' });
   fedseal.stashInvite('ref-s', { s: 'A'.repeat(43), code: 'CODE1', invite: 'inv-1' });
-  // No guest has joined: the owner has no key to give, so a computer let in could never be let in. Refused.
-  assert.equal(federation.ownCodeRefusal('proj-s'), 'sealed-waiting');
+  assert.equal(federation.ownCodeRefusal('proj-s'), 'sealed-waiting', 'no guest has brought the key yet: no key is made here');
   assert.equal(federation.ownCode('proj-s', 'Sealed', 'study'), null);
-  assert.notEqual(federation.linkFor('proj-s').selfShared, true, 'a refused project is not marked shared');
-  // The first guest's hello gave the owner its key (fedseats ownerHello): now a version 2 code.
+  assert.equal(fedseal.roomState('proj-s'), null, 'nothing was made');
   fedseal.setRoomState('proj-s', { role: 'owner', peers: {}, epoch: 0, keys: { 0: fedseal.randomSecret() } });
-  assert.equal(federation.ownCodeRefusal('proj-s'), null);
   const code = federation.ownCode('proj-s', 'Sealed', 'study');
-  const raw = JSON.parse(Buffer.from(code.slice(federation.OWN_PREFIX.length), 'base64url').toString('utf8'));
-  assert.deepEqual([raw.v, raw.sealed], [2, true], 'version 2, sealed');
   assert.deepEqual(federation.parseOwnCode(code), { ref: 'ref-s', name: 'Sealed', from: 'study', sealed: true, v: 2 });
-  assert.deepEqual([federation.linkFor('proj-s').selfShared, federation.linkFor('proj-s').sealedOwn], [true, true],
-    'shared with this account\'s computers, every one by a sealed code');
+  assert.equal(fedseal.roomState('proj-s').epoch, 0, 'the guests\' key is the one shared, not a new one');
+  assert.deepEqual([federation.linkFor('proj-s').selfShared, federation.linkFor('proj-s').sealedOwn], [true, true]);
+  // The room record lost: the link (marked by the invite) still says guests hold the key, so still no key is made.
+  federation.recordLink('proj-s2', { role: 'owner', ref: 'ref-s2', sealed: true, guestsSealed: true });
+  assert.equal(federation.ownCodeRefusal('proj-s2'), 'sealed-waiting');
+  // Each sign of guests alone, on a room first shared with own computers (sealedOwn), its seal file lost.
+  const realRef = fedseal.isSealedRef;
+  fedseal.isSealedRef = () => false;
+  try {
+    federation.recordLink('proj-own-g', { role: 'owner', ref: 'ref-own-g', selfShared: true, sealedOwn: true, sealed: true, guestsSealed: true });
+    assert.equal(federation.ownCodeRefusal('proj-own-g'), 'sealed-waiting', 'an invite was made: its guests hold the key');
+    federation.recordLink('proj-own-p', { role: 'owner', ref: 'ref-own-p', selfShared: true, sealedOwn: true, sealed: true });
+    fedseal.setRoomState('proj-own-p', { role: 'owner', peers: { guest1: { pub: 'x' } }, epoch: 7, keys: {} });
+    assert.equal(federation.ownCodeRefusal('proj-own-p'), 'sealed-waiting', 'a guest is seated');
+    federation.recordLink('proj-own-n', { role: 'owner', ref: 'ref-own-n', selfShared: true, sealedOwn: true, sealed: true });
+    assert.equal(federation.ownCodeRefusal('proj-own-n'), null, 'CONTROL: no sign of guests, so the key may be made again');
+  } finally { fedseal.isSealedRef = realRef; }
   assert.equal(federation.ownCodeRefusal('proj-m'), 'guest');
   assert.equal(federation.ownCodeRefusal('proj-new'), null);
 });
 
 test('#4658: a computer joined by own code makes a sealed code once it was let in, none before, and none when its record cannot be read', () => {
   const fedseal = require('./fedseal');
-  federation.recordLink('proj-self-s', { role: 'self', ref: 'ref-self-s' });
+  federation.recordLink('proj-self-s', { role: 'self', ref: 'ref-self-s', sealed: true });
   fedseal.setRoomState('proj-self-s', { role: 'member', ownComputer: true, keys: {} });
   assert.equal(federation.ownCodeRefusal('proj-self-s'), 'sealed-not-in', 'not let in yet: it holds no key');
   assert.equal(federation.ownCode('proj-self-s', 'S', 'laptop'), null);
   fedseal.setRoomState('proj-self-s', { role: 'member', ownComputer: true, epoch: 0, keys: { 0: fedseal.randomSecret() } });
   assert.equal(federation.parseOwnCode(federation.ownCode('proj-self-s', 'S', 'laptop')).sealed, true);
-  federation.recordLink('proj-self-u', { role: 'self', ref: 'ref-self-u' });
-  assert.equal(federation.parseOwnCode(federation.ownCode('proj-self-u', 'U', 'laptop')).sealed, false, 'an unsealed own room keeps version 1');
+  // kosmos-relay#998: one that joined a room shared before sealing makes no code at all.
+  federation.recordLink('proj-self-u', { role: 'self', ref: 'ref-self-u', letIn: true });
+  assert.equal(federation.ownCodeRefusal('proj-self-u'), 'before-sealing-other');
+  assert.equal(federation.ownCode('proj-self-u', 'U', 'laptop'), null);
   const real = fedseal.roomState;
   fedseal.roomState = () => { throw new Error('unreadable'); };
-  try { assert.throws(() => federation.ownCode('proj-self-u', 'U', 'laptop'), /unreadable/, 'no code rather than one that might be wrong'); }
+  try { assert.throws(() => federation.ownCode('proj-self-s', 'S', 'laptop'), /unreadable/, 'no code rather than one that might be wrong'); }
   finally { fedseal.roomState = real; }
 });
 
@@ -106,7 +146,7 @@ test('an own code always fits under the parse cap, cutting a long name by whole 
   assert.ok(got.name.startsWith('A') && got.name.length < 200, 'the name was cut to fit: ' + got.name.length);
 });
 
-test('an invite is refused for a project shared with this account\'s other computers (sealing would lock them out; #4658)', async () => {
+test('an invite is refused for a project shared with this account\'s other computers BEFORE sealing (sealing would lock them out; #4658)', async () => {
   federation.recordLink('proj-ss', { role: 'owner', ref: 'ref-ss', selfShared: true });
   let called = 0;
   const stub = { macRequest: async () => { called += 1; return { ok: true, data: { code: 'C', expires_at: 1, invite_id: 'i' } }; } };
@@ -117,25 +157,33 @@ test('an invite is refused for a project shared with this account\'s other compu
   assert.equal(require('./fedseal').isSealedRef('ref-ss'), false, 'the room was not sealed');
 });
 
-test('#4658: a lost seal file still reads as sealed from the links (owner sealedOwn, self sealed): no version 1 code', () => {
+test('#4658: a lost seal file still reads as sealed from the links: the owner makes a NEWER key, never a version 1 code', () => {
+  const fedseal = require('./fedseal');
   federation.recordLink('proj-lost-o', { role: 'owner', ref: 'ref-lost-o', selfShared: true, sealedOwn: true });
-  assert.equal(federation.ownCodeRefusal('proj-lost-o'), 'sealed-waiting', 'the owner link says sealed; with no key there, no code');
+  const before = Math.floor(Date.now() / 1000);
+  const code = federation.ownCode('proj-lost-o', 'L', 'study');
+  assert.equal(federation.parseOwnCode(code).sealed, true);
+  // Numbered by the time, so the computers holding the lost key see a newer one and ask again (fedseats ownRejoin).
+  assert.ok(fedseal.roomState('proj-lost-o').epoch >= before, 'the new key is numbered after every earlier one');
   federation.recordLink('proj-lost-s', { role: 'self', ref: 'ref-lost-s', sealed: true });
   assert.equal(federation.ownCodeRefusal('proj-lost-s'), 'sealed-not-in');
   assert.equal(federation.ownCode('proj-lost-s', 'L', 'laptop'), null);
 });
 
-test('#4658: a sealing invite marks the owner link sealed, so a lost seal file still refuses a version 1 code', async () => {
+test('#4658: a sealing invite marks the owner link sealed, so a lost seal file still never makes a version 1 code', async () => {
   federation.recordLink('proj-inv-s', { role: 'owner', ref: 'ref-inv-s' });
   const stub = { macRequest: async () => ({ ok: true, data: { code: 'C8', expires_at: 1, invite_id: 'inv-8' } }) };
   const out = await federation.invite(stub, { project_ref: 'ref-inv-s', project_name: 'Mine', invited_kind: 'person' });
   assert.equal(out.status, 200, JSON.stringify(out.body));
   assert.equal(federation.linkFor('proj-inv-s').sealed, true, 'the link remembers the seal');
-  // The seal file is lost: the link alone says sealed, and there is no key, so no code (never a v 1 one).
   const fedseal = require('./fedseal');
   const realSealed = fedseal.isSealedRef;
   fedseal.isSealedRef = () => false;
-  try { assert.equal(federation.ownCodeRefusal('proj-inv-s'), 'sealed-waiting'); }
+  try {
+    assert.equal(federation.ownCodeRefusal('proj-inv-s'), 'sealed-waiting', 'the link alone says guests hold the key');
+    fedseal.setRoomState('proj-inv-s', { role: 'owner', peers: {}, epoch: 0, keys: { 0: fedseal.randomSecret() } });
+    assert.equal(federation.parseOwnCode(federation.ownCode('proj-inv-s', 'Mine', 'study')).v, 2);
+  }
   finally { fedseal.isSealedRef = realSealed; }
 });
 
@@ -152,16 +200,24 @@ test('#4658: a room whose own computers all came in by a sealed code can still i
   assert.deepEqual([no.status, no.body.reason, calls.length], [409, 'self-shared', 1]);
 });
 
-test('#4658: an unsealed room shared by own code is not marked sealedOwn, even if it is sealed later by some other path', () => {
-  federation.recordLink('proj-u1', { role: 'owner', ref: 'ref-u1' });
-  federation.ownCode('proj-u1', 'U1', 'study');
-  assert.deepEqual([federation.linkFor('proj-u1').selfShared, federation.linkFor('proj-u1').sealedOwn], [true, undefined]);
+test('kosmos-relay#998: a room shared before sealing makes no code; shared again it gets a NEW room, sealed, and may invite people', async () => {
   const fedseal = require('./fedseal');
-  fedseal.stashInvite('ref-u1', { s: 'B'.repeat(43), code: 'CODE9', invite: 'inv-9' });
-  fedseal.setRoomState('proj-u1', { role: 'owner', peers: {}, epoch: 0, keys: { 0: fedseal.randomSecret() } });
-  // Reached the recordLink branch for real: a sealed, keyed room makes a version 2 code here.
-  assert.equal(federation.parseOwnCode(federation.ownCode('proj-u1', 'U1', 'study')).sealed, true);
-  assert.equal(federation.linkFor('proj-u1').sealedOwn, undefined, 'a v 1 computer may be in it: guests stay refused');
+  federation.recordLink('proj-old', { role: 'owner', ref: 'ref-old', selfShared: true, project_created: '2026-11-01T00:00:00.000Z' });
+  assert.equal(federation.ownCodeRefusal('proj-old'), 'before-sealing');
+  assert.equal(federation.ownCode('proj-old', 'Old', 'study'), null, 'no code into the old, unsealed room');
+  assert.equal(federation.linkFor('proj-old').ref, 'ref-old', 'and nothing changed');
+  const code = federation.ownCode('proj-old', 'Old', 'study', { again: true });
+  const got = federation.parseOwnCode(code);
+  assert.equal(got.sealed, true);
+  assert.notEqual(got.ref, 'ref-old', 'a new room: nothing in the old one can follow');
+  const link = federation.linkFor('proj-old');
+  assert.deepEqual([link.ref, link.selfShared, link.sealedOwn, link.sealed, link.project_created], [got.ref, true, true, true, '2026-11-01T00:00:00.000Z']);
+  assert.ok(fedseal.roomState('proj-old').keys[fedseal.roomState('proj-old').epoch], 'with its key');
+  assert.equal(federation.ownCodeRefusal('proj-old'), null);
+  // `again` on a room that is already sealed changes nothing.
+  assert.equal(federation.parseOwnCode(federation.ownCode('proj-old', 'Old', 'study', { again: true })).ref, got.ref);
+  const stub = { macRequest: async () => ({ ok: true, data: { code: 'C', expires_at: 1, invite_id: 'i-old' } }) };
+  assert.equal((await federation.invite(stub, { project_ref: got.ref, project_name: 'Old', invited_kind: 'person' })).status, 200, 'people can be invited to the new room');
 });
 
 test('an invite takes a project name over 128 bytes (the byte bound is for refs only)', async () => {
@@ -191,12 +247,19 @@ test('an invite is refused for a project this computer joined by own code (the s
   assert.equal(called, 0);
 });
 
-test('an own code made while an invite waits on the coordinator stops that invite before it seals', async () => {
+test('kosmos-relay#998: no own code while a room\'s first invite is still unsealed; once a guest brings the key, one is made', async () => {
   federation.recordLink('proj-race', { role: 'owner', ref: 'ref-race' });
-  const stub = { macRequest: async () => { federation.ownCode('proj-race', 'Race', 'study'); return { ok: true, data: { code: 'C', expires_at: 1, invite_id: 'i' } }; } };
+  let during;
+  const stub = { macRequest: async () => { during = federation.ownCode('proj-race', 'Race', 'study'); return { ok: true, data: { code: 'C', expires_at: 1, invite_id: 'i' } }; } };
   const out = await federation.invite(stub, { project_ref: 'ref-race', project_name: 'Race', invited_kind: 'person' });
-  assert.equal(out.status, 409, JSON.stringify(out.body));
-  assert.equal(require('./fedseal').isSealedRef('ref-race'), false, 'the room was not sealed under the other computers');
+  assert.equal(during, null, 'no code while nothing seals the room yet');
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  const fedseal = require('./fedseal');
+  assert.equal(fedseal.isSealedRef('ref-race'), true);
+  assert.equal(federation.ownCodeRefusal('proj-race'), 'sealed-waiting', 'the guests\' key comes with the first guest');
+  fedseal.setRoomState('proj-race', { role: 'owner', peers: {}, epoch: 0, keys: { 0: fedseal.randomSecret() } });
+  assert.equal(federation.parseOwnCode(federation.ownCode('proj-race', 'Race', 'study')).sealed, true);
+  assert.equal(federation.linkFor('proj-race').sealedOwn, true);
 });
 
 test('an own-code verify with no way to ask about Kosmos Plus is refused (fails closed, like the own-code route)', async () => {
@@ -208,7 +271,7 @@ test('an own-code verify with no way to ask about Kosmos Plus is refused (fails 
 
 /* kosmos#4699: an own code names the computer that made it, and verify accepts it only when that
    computer is on THIS computer's account. */
-const ownCodeFrom = (from, ref) => federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 3, ref: ref || 'ref-4699', name: 'Shared', from })).toString('base64url');
+const ownCodeFrom = (from, ref) => federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 2, ref: ref || 'ref-4699', name: 'Shared', from, sealed: true })).toString('base64url');
 const plusRemote = (answer) => {
   const calls = [];
   return { calls, kosmosPlus: () => true, COORDINATOR: () => 'https://login.kosmos.test', macRequest: async (method, route, body) => { calls.push([method, route, body]); return typeof answer === 'function' ? answer() : answer; } };
@@ -225,16 +288,18 @@ test('#4699: a code without a maker is never made, and nothing is recorded for i
   assert.equal(federation.ownFromOf('-bad.kosmosplus.com'), null);
 });
 
-test('#4658 slice 2: a version 1 code (an older Kosmos\'s) is refused at verify, even from this account; version 3 is the CONTROL', async () => {
+test('kosmos-relay#998: a code from an older Kosmos (version 1 or 3, an unsealed room) is refused at verify; version 2 is the CONTROL', async () => {
   const remoteOk = plusRemote(LIST('attic', 'study'));
-  const v1 = federation.OWN_PREFIX + Buffer.from(JSON.stringify({ v: 1, ref: 'ref-v1old', name: 'Shared', from: 'study' })).toString('base64url');
-  const out = await federation.verify(remoteOk, { code: v1 });
-  assert.deepEqual([out.status, out.body.reason], [409, 'old-code'], JSON.stringify(out.body));
-  assert.match(out.body.error, /Update Kosmos on the computer that has the project/);
-  assert.equal(federation.joinSnapshot('own:ref-v1old'), null, 'nothing is held to join with');
-  const v3 = await federation.verify(remoteOk, { code: ownCodeFrom('study', 'ref-v3ok') });
-  assert.equal(v3.status, 200, JSON.stringify(v3.body));
-  assert.equal(federation.joinSnapshot('own:ref-v3ok').pendingClear, true, 'a version 3 join waits to be let in');
+  const enc = (o) => federation.OWN_PREFIX + Buffer.from(JSON.stringify(o)).toString('base64url');
+  for (const [v, ref] of [[1, 'ref-v1old'], [3, 'ref-v3old']]) {
+    const out = await federation.verify(remoteOk, { code: enc({ v, ref, name: 'Shared', from: 'study' }) });
+    assert.deepEqual([out.status, out.body.reason], [409, 'old-code'], 'version ' + v + ': ' + JSON.stringify(out.body));
+    assert.match(out.body.error, /Update Kosmos on the computer that has the project/);
+    assert.equal(federation.joinSnapshot('own:' + ref), null, 'nothing is held to join with');
+  }
+  const v2 = await federation.verify(remoteOk, { code: ownCodeFrom('study', 'ref-v2ok') });
+  assert.equal(v2.status, 200, JSON.stringify(v2.body));
+  assert.equal(federation.joinSnapshot('own:ref-v2ok').sealed, true, 'a version 2 join holds the room as sealed');
 });
 
 test('#4699: a code made on one of this account\'s computers is accepted, and the account list is what was asked', async () => {

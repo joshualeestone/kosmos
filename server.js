@@ -30220,15 +30220,19 @@ const server = http.createServer(async (req, res) => {
         if (!proj) { sendJson(res, 404, { error: 'There is no such project on this computer.' }); return; }
         // The engine reads and writes this computer's link and seal records; a failure there is
         // ours, not the request's.
-        let refusal, code, wasShared;
+        let refusal, code, wasShared, sharedAgain;
         try {
           // A link left by an earlier project with this id (#3851's stamp) is not this project's:
           // forget it first, so the code names a room this project will actually sit in.
           if (federation.linkFor(proj.id) && !fedseats.linkFor(proj.id)) federation.forgetLink(proj.id);
           refusal = federation.ownCodeRefusal(proj.id);
           if (refusal === 'guest') { sendJson(res, 409, { reason: 'guest', error: 'This project was shared with you from someone else, so it cannot be added to your other computers from here.' }); return; }
-          if (refusal === 'sealed-waiting') { sendJson(res, 409, { reason: refusal, error: 'This project is sealed for the people you invited, and this computer does not hold its key right now (none of them has connected to it yet, or the key was lost), so it has nothing to give your other computers. Add them once someone has connected.' }); return; }
-          if (refusal === 'not-in') { sendJson(res, 409, { reason: refusal, error: 'This computer has not been let into this project yet, so it cannot add other computers. Add them from the computer that first shared the project.' }); return; }
+          // kosmos-relay#998: a project shared with own computers before such rooms were sealed. `again` (the person
+          // pressed Share again) shares it in a new, sealed room; without it nothing is made and nothing changes.
+          if (refusal === 'before-sealing' && body.again !== true) { sendJson(res, 409, { reason: refusal, error: 'This project was shared before sealing, so our relay can read its messages. Share it again to seal it: you get a new code for your other computers.' }); return; }
+          if (refusal === 'sealed-waiting') { sendJson(res, 409, { reason: refusal, error: 'This project is sealed for the people you invited, and this computer does not hold its key right now, so it has nothing to give your other computers. Add them once one of those people has connected.' }); return; }
+          if (refusal === 'guests-before-sealing') { sendJson(res, 409, { reason: refusal, error: 'This project has people from outside in a room shared before sealing, so it cannot also be shared with your other computers.' }); return; }
+          if (refusal === 'before-sealing-other') { sendJson(res, 409, { reason: refusal, error: 'This project was shared before sealing. Share it again from the computer that first shared it, then add your other computers with the new code.' }); return; }
           if (refusal === 'sealed-not-in') { sendJson(res, 409, { reason: refusal, error: 'This computer does not hold this sealed project\'s key right now, so it cannot add other computers. Add them from the computer that first shared the project.' }); return; }
           // kosmos#4699: the code names this computer, so the one it is pasted on can check it is on
           // the same account. A computer with no Kosmos+ address has no name to give.
@@ -30236,8 +30240,11 @@ const server = http.createServer(async (req, res) => {
           try { from = federation.ownFromOf(remote.address()); } catch { from = null; }
           if (!from) { sendJson(res, 409, { reason: 'no-address', error: 'This computer has no Kosmos+ address yet, so it cannot make a code for your other computers. Sign in to Kosmos+ in Settings on this computer first.' }); return; }
           const before = federation.linkFor(proj.id);
-          wasShared = !!(before && (before.selfShared === true || before.role === 'self'));   // a self link was told at join
-          code = federation.ownCode(proj.id, proj.name, from);
+          const again = refusal === 'before-sealing';
+          wasShared = !again && !!(before && (before.selfShared === true || before.role === 'self'));   // a self link was told at join
+          sharedAgain = again;
+          code = federation.ownCode(proj.id, proj.name, from, { again });
+          if (again && code) fedseats.stop(proj.id);   // this computer leaves the old room; ensure below seats it in the new one
         } catch {
           sendJson(res, 500, { error: 'Kosmos could not read or save this project\'s sharing on this computer. Try again in a moment.' });
           return;
@@ -30245,10 +30252,9 @@ const server = http.createServer(async (req, res) => {
         if (!code) { sendJson(res, 409, { error: 'Kosmos could not make a code for this project.' }); return; }
         // The first time: the owner's room now opens to the relay, so this side is told too.
         if (!wasShared) {
-          const parsed = federation.parseOwnCode(code);   // #4658: the note says what the code that was made says
-          const note = parsed && parsed.sealed
-            ? 'This project is now shared with your other computers. Messages in this room stay sealed end to end: another computer reads and posts here once you let it in from this one.'
-            : 'This project is now shared with your other computers. Messages in this room are not sealed end to end. Another computer can post here once you let it in from this one.';
+          const note = sharedAgain
+            ? 'This project is shared again, sealed end to end from here on. This computer has left the room it was in before. Your other computers are not in the new one until you add each with the new code, which makes a new copy of the project there: remove the old copy once the new one is in.'
+            : 'This project is now shared with your other computers. Messages in this room are sealed end to end: another computer reads and posts here once you let it in from this one.';
           try { messages.roomNote(proj.id, note); } catch { /* the note is furniture */ }
         }
         // A press is an explicit ask: an own room refused earlier this session is tried again.
@@ -30298,9 +30304,9 @@ const server = http.createServer(async (req, res) => {
         // of where it came from; take it back out rather than leave that behind.
         try {
           /* kosmos#4649: a project from ANOTHER computer of this account is a `self` link:
-             its seat is the account's own room, nothing was redeemed, nothing is sealed. */
+             its seat is the account's own room and nothing was redeemed. Always sealed (kosmos-relay#998). */
           if (snap.own) federation.recordLink(made.id, Object.assign({ role: 'self', ref: snap.ref, project_name: snap.project_name, project_created: made.createdAt },
-            snap.sealed === true ? { sealed: true } : { pendingClear: true }));
+            { sealed: true }));
           else federation.recordLink(made.id, { role: 'member', edge_id: snap.edge_id, owner_handle: snap.owner_handle,
             project_name: snap.project_name, project_desc: snap.project_desc, project_created: made.createdAt });
         } catch (err) {
@@ -30315,13 +30321,10 @@ const server = http.createServer(async (req, res) => {
            keyless record a sealed frame would have left (fedseats noteOwnSealed), written before the seat starts, so
            nothing from this join is sent in the clear. The computer that first shared the project shares the key once
            the person lets this one in. */
-        const ownSealed = !!(snap.own && snap.sealed === true);
-        // Slice 2: an unsealed room's own code (version 3) holds too, until the room's owner answers after a code compare.
-        const ownPending = !!(snap.own && !ownSealed);
-        if (snap.seal_s || ownSealed || ownPending) {
+        const ownSealed = snap.own === true;   // verify takes no unsealed own code (kosmos-relay#998)
+        if (snap.seal_s || ownSealed) {
           try {
             fedseal.setRoomState(made.id, ownSealed ? { role: 'member', ownComputer: true, keys: {} }
-              : ownPending ? { role: 'member', ownComputer: true, pendingClear: true, keys: {} }
               : { role: 'member', s: snap.seal_s, code: snap.seal_code, peer: null, epoch: null, keys: {} });
           }
           catch (err) {
@@ -30339,9 +30342,7 @@ const server = http.createServer(async (req, res) => {
           } catch { /* the note is furniture; the room exists regardless */ }
         }
         if (snap.own) {
-          const ownNote = ownSealed
-            ? 'This project is shared with your other computers and sealed end to end. This computer can read and post here once you let it in from the computer that first shared it.'
-            : 'This project is shared with your other computers. This computer can post here once you let it in from the computer that first shared it, which also tells it whether the room is sealed.';
+          const ownNote = 'This project is shared with your other computers and sealed end to end. This computer can read and post here once you let it in from the computer that first shared it.';
           try {
             messages.roomNote(made.id, ownNote);
           } catch { /* the note is furniture; the room exists regardless */ }
@@ -35196,6 +35197,9 @@ function start(port = PORT) {
       // #3311: take this Mac's seat in every federated project's room, and look
       // again each minute: an owner's seat can only start once someone has
       // joined, and nothing tells this board when that happens.
+      /* kosmos-relay#998: a project shared with the person's other computers before such rooms were sealed says so once,
+         in the room, with the way to seal it. Before the seats start, so the line is there when the room is opened. */
+      federation.tellBeforeSealing({ note: (id, text) => messages.roomNote(id, text), here: (id) => { try { return !!projects.get(id) && !!fedseats.linkFor(id); } catch { return false; } } });
       Promise.resolve().then(() => fedseats.ensureAll()).catch(() => {});
       const fedTick = setInterval(() => { fedseats.ensureAll().catch(() => {}); }, 60000);
       if (fedTick && typeof fedTick.unref === 'function') fedTick.unref();
