@@ -42,7 +42,8 @@ function withRow(screen, row, back) {
 }
 
 const CAPTURES = [['question-menu-yes-no-2.1.345.txt', 'needs_you'], ['signin-not-logged-in-2.1.332.txt', 'idle'],
-  ['permission-prompt-create-amend-no-2.1.345.txt', null], ['folder-trust-2.1.345.txt', null]];
+  ['permission-prompt-create-amend-no-2.1.345.txt', null], ['folder-trust-2.1.345.txt', null],
+  ['permission-prompt-bash-2.1.296.txt', null]];   // review 4: the one that reaches claudeSensitiveFileBox
 for (const [file, want] of CAPTURES) {
   test(`#10775: ${file} with a ${RUN}-blank row of each shape reads in under ${LIMIT_MS} ms, as the same state`, () => {
     const screen = fs.readFileSync(path.join(SCREENS, file), 'utf8');
@@ -62,11 +63,10 @@ for (const [file, want] of CAPTURES) {
 }
 
 /* Review 2: the codex and gemini readers run only for those panes, so a Claude pane alone would not see their slow cut
-   come back. Each reader, and a gemini pane, on the codex hook-review captures with every long row. */
+   come back. Each reader, called directly, on the codex hook-review captures with every long row. (Review 4: a codex or
+   gemini pane object here stopped at classify's not-ours gate and timed nothing, so none is used.) */
 const CODEX = path.join(__dirname, '..', 'test-support', 'codex-screens');
 const READERS = {
-  'gemini pane': (t) => status.classify({ command: 'node', runner: 'gemini', title: 'x', session: 'x', name: 'x' }, t),
-  'codex pane': (t) => status.classify({ command: 'codex', title: 'x', session: 'x', name: 'x' }, t),
   geminiQuotaReading: (t) => status.geminiQuotaReading(t),
   geminiStopKey: (t) => status.geminiStopKey(t),
   codexHookReview: (t) => status.codexHookReview(t),
@@ -91,6 +91,19 @@ for (const file of ['hook-review-menu-0.149.1.txt', 'hook-review-table-0.149.1.t
     }
   });
 }
+
+test(`#10775: claudeAskCut (engine/permgrow.js) reads a question menu with a ${RUN}-blank option row in under ${LIMIT_MS} ms`, () => {
+  // Review 4: classify never reaches CLAUDE_ASK_OPTION on these captures; permgrow does, through claudeAskCut.
+  const screen = fs.readFileSync(path.join(SCREENS, 'question-menu-2.1.345.txt'), 'utf8');
+  // CLAUDE_ASK_OPTION's own indent: two blanks, then the highlight or a blank, then a blank.
+  for (const row of ['    2. a' + B + 'word', '  ❯ 1. a' + B + 'word']) for (const back of [3, 8, 13]) {
+    const long = withRow(screen, row, back);
+    const t = process.hrtime.bigint();
+    status.claudeAskCut(long);
+    const ms = Number(process.hrtime.bigint() - t) / 1e6;
+    assert.ok(ms < LIMIT_MS, `option row ${back} from the bottom: took ${ms.toFixed(0)} ms (limit ${LIMIT_MS})`);
+  }
+});
 
 test('#10775: BACKGROUND_AGENT_WAIT matches exactly what the old two-run form matched', () => {
   // Built from character codes, so no line separator is written into this file as itself.
