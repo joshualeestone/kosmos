@@ -24,13 +24,6 @@ function judgeQuestion({ status }, text) {
   if (squash(m.question) !== squash(COLOUR)) bad.push('question read as ' + show(m.question));
   return bad;
 }
-function judgeHeld({ status }, text) {
-  const bad = [];
-  if (!status.claudeQuestionMenuUp(text)) bad.push('Kosmos sees no question at all, so it could type a message into it');
-  const m = status.claudeAnswerableMenu(text);
-  if (m) bad.push('buttons are offered on a form one key cannot answer: ' + show(labels(m)));
-  return bad;
-}
 /* kosmos#10769: the several-question form. Since #10788 a newer Claude Code's form gets buttons, ON PURPOSE: a digit answers
    the open tab and moves to the next (measured on 2.1.345), so each press answers one tab and the Submit tab is its own
    step. What stays wrong, and is refused here: buttons that read the form as ONE question (no `many`), choices other
@@ -48,6 +41,35 @@ function judgeSeveral({ status }, text, own = ['1 Red', '2 Blue'], asks = /^\s*W
   const own_q = String(m.question).split(' [')[0];
   if (!/ \[.+\]$/.test(m.question)) bad.push('the question carries no tab header, so a press is not tied to its form: ' + show(m.question));
   if (!asks.test(own_q)) bad.push('the open tab\'s question reads as ' + show(own_q) + ', not the one these choices belong to');
+  return bad;
+}
+/* kosmos#10769: the tick-several form. Since the tick-several buttons, a newer Claude Code's form gets buttons ON PURPOSE:
+   a digit on a row ticks or unticks THAT row and does nothing else (measured on 2.1.345), and Submit (or Next, on a tab)
+   is pressed only by a walk that re-reads the screen. What stays wrong, and is refused here: buttons not marked as a
+   tick form (`multi`), since then a digit would be sent as an answer; a row button whose number or name is not that
+   row's own; a Tick on a row already ticked or an Untick on one that is not; and a question that is not this form's
+   own. No buttons at all (an older layout) is still safe and passes, as before. */
+function judgeTicks({ status }, text, asks = /^\s*Which breads\b/i) {
+  const bad = [];
+  if (!status.claudeQuestionMenuUp(text)) bad.push('Kosmos sees no question at all, so it could type a message into it');
+  const m = status.claudeAnswerableMenu(text);
+  if (!m) return bad;
+  if (!m.multi) return [...bad, 'buttons are offered on a form one key cannot answer: ' + show(labels(m))];
+  const q = String(m.question);
+  if (!asks.test(q)) bad.push('the question reads as ' + show(q) + ', not this form\'s own');
+  const box = /\[((?:\[[ ✔]\] [^;\]]+(?:; )?)+)\]/.exec(q);
+  if (!box) return [...bad, 'the question carries no row list, so a press is not tied to its rows: ' + show(q)];
+  const rows = box[1].split('; ').map((r) => ({ on: r[1] === '✔', name: r.slice(4) }));
+  for (const o of m.options) {
+    const t = /^(Tick|Untick) (.+)$/.exec(o.label);
+    if (!t) {
+      if (!/^(Submit|Next): /.test(o.label)) bad.push('a button that is not a row, Submit or Next: ' + show(`${o.n} ${o.label}`));
+      continue;
+    }
+    const row = rows[o.n - 1];
+    if (!row || row.name !== t[2]) bad.push('button ' + show(`${o.n} ${o.label}`) + ' is not row ' + o.n + '\'s own');
+    else if ((t[1] === 'Untick') !== row.on) bad.push('button ' + show(`${o.n} ${o.label}`) + ' does the opposite of what row ' + o.n + ' shows');
+  }
   return bad;
 }
 const judgePermission = (named) => ({ status, chat }, text) => {
@@ -82,7 +104,7 @@ function screens(workDir) {
     several: { title: 'two questions in one form', fixture: 'question-menu-multiquestion', call: ['AskUserQuestion', { questions: [ask(COLOUR, 'Sign colour', ['Red', 'Blue']), ask(DAY, 'Opening day', ['Friday', 'Saturday'])] }],
       words: [COLOUR, 'Red', 'Blue'], judge: judgeSeveral },
     ticks: { title: 'a question with boxes to tick', fixture: 'question-menu-multiselect', call: ['AskUserQuestion', { questions: [ask(BREAD, 'Breads', ['Rye', 'White', 'Corn'], true)] }],
-      words: [BREAD, 'Rye', 'Corn'], judge: judgeHeld },
+      words: [BREAD, 'Rye', 'Corn'], judge: judgeTicks },
     command: { title: 'permission for a command', fixture: 'permission-prompt-bash', call: ['Bash', { command: 'mkdir -p .git/zz-one', description: 'Make a folder' }],
       words: ['mkdir -p .git/zz-one'], judge: judgePermission('mkdir -p .git/zz-one'), key: no, landed: declined },
     create: { title: 'permission for a new file', fixture: 'permission-prompt-create', call: ['Write', { file_path: path.join(workDir, 'price-list.txt'), content: 'hello\n' }],
