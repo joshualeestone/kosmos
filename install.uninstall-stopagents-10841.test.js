@@ -49,7 +49,13 @@ function sandbox(t, jobs, tmuxMode) {
   for (const d of [path.join(home, 'app'), path.join(home, 'tmux', 'bin'), path.join(dataParent, 'AgentWorkforce'), launch, tmp]) {
     fs.mkdirSync(d, { recursive: true });
   }
-  const wrapper = tmuxMode === 'guard'
+  /* failkill: as guard, but a stop of "stuck" fails and leaves it, and a stop of "vanish" ends it and still fails
+     (a session that ended between the ownership read and the stop). */
+  const wrapper = tmuxMode === 'failkill'
+    ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
+      + `case " $* " in *" kill-session "*" =stuck "*) exit 1 ;; *" kill-session "*" =vanish "*) '${REAL_TMUX}' "$@"; exit 1 ;; esac\n`
+      + `exec '${REAL_TMUX}' "$@"\n`
+    : tmuxMode === 'guard'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) exec '${REAL_TMUX}' "$@" ;; esac\necho "$*" >> '${calls}'\nexit 97\n`
     : `#!/bin/sh\necho "$*" >> '${calls}'\nexit 97\n`;
   fs.writeFileSync(path.join(home, 'tmux', 'bin', 'tmux'), wrapper, { mode: 0o755 });
@@ -186,6 +192,34 @@ test('ANOTHER SERVER: a run inside a tmux server the agents are not on runs as f
   assert.doesNotMatch(out, /cannot tell which session/, out);
   assert.deepEqual(sb.sessions(), ['bystander'], `the agent on the agents' server was not stopped: ${out}`);
   assert.match(out, /stopped 1 running agent\n/, out);
+});
+
+test('A FAILED STOP: one still there is named as left; one gone anyway counts as stopped', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['stuck', 'vanish'], 'failkill');
+  sb.start('stuck', 'stuck');
+  sb.start('vanish', 'vanish');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.deepEqual(sb.sessions(), ['stuck'], `control: the stub did not fail the stops as set up: ${out}`);
+  assert.equal((out.match(/left stuck running/g) || []).length, 1, `the session still there was not named once as left: ${out}`);
+  assert.doesNotMatch(out, /left vanish running/, `a session that is gone was named as left: ${out}`);
+  assert.match(out, /stopped 1 running agent\n/, `the one gone anyway was not counted as stopped: ${out}`);
+  assert.doesNotMatch(out, /found no running Kosmos agents/, `it said it found none while naming one left: ${out}`);
+});
+
+test('A FAILED STOP, THE ONLY ONE: it is named as left, and the run does not also say it found none', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['stuck'], 'failkill');
+  sb.start('stuck', 'stuck');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /left stuck running/, out);
+  assert.doesNotMatch(out, /found no running Kosmos agents/, `it said it found none while naming one left: ${out}`);
 });
 
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {

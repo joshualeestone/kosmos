@@ -67,7 +67,7 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
   this card). Would change my mind: a per-install mark landing, which would let the gate be the mark instead.
 - The default install's uninstall stops every session on the agents' server that carries a self-naming mark,
   including a second install's or a dev checkout's. Accepted: the person is removing Kosmos from this Mac, and the
-  mark cannot tell installs apart (a per-install mark is the fix, see above). The message says "any running Kosmos
+  mark cannot tell installs apart (a per-install mark is the fix: kosmos#10850). The message says "any running Kosmos
   agents", and when it finds none it says so and how to stop one by hand (a different TMUX_TMPDIR reaches another
   server, which fails safe: nothing is stopped, and the person is told).
 - Linux is left as it is today (no stop) until kosmos#10846 removes the agent units. Rejected: stopping sessions
@@ -91,7 +91,8 @@ wrapper refuses any call without -S, so a run that lost the socket fails instead
 - A SECOND INSTALL (source pin): `_kt_kill=yes` is set in exactly two places, the private-socket arm and the
   default-folder arm. Not run end to end, because a run with no sandbox variable acts on the real launchd domain.
 - TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE removed: found by ancestry, stopped last.
-- A failed stop of an owned session that is gone anyway counts as stopped; only one still there is named as left.
+- A FAILED STOP (a tmux wrapper fails two stops): one still there is named as left, once (the sweep tries it again);
+  one gone anyway counts as stopped. THE ONLY ONE: with none stopped, it does not also say it found none.
 - A PANE ID FROM ANOTHER SERVER: TMUX_PANE naming a pane the agents' server also has does not make that session
   "this run"; it is stopped by the job loop like any other.
 - A NAME WITH A SPACE: a left session is named whole, once (the list is newline separated).

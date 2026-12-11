@@ -2380,6 +2380,7 @@ uninstall() {
     # ⚠️ AND ONLY FOR THE DEFAULT INSTALL. The mark is only the agent's name, and every install on this account shares
     # one tmux server, so it cannot tell this install's "angel" from another's, or from a real agent when a walk
     # sandboxes KOSMOS_HOME alone. A job's supervisor path proves the JOB is this install's, not the session.
+    # The default install's uninstall stops every self-marked session on the server; a per-install mark is kosmos#10850.
     # From the account's real home, not $HOME: a run sandboxed by HOME alone still reaches the real tmux server
     # (it is keyed on the user id, not on HOME), and its own "default" folder would otherwise pass. No answer: no kill.
     # Normalised as KOSMOS_HOME is (repeated and trailing slashes), so a real install always compares equal.
@@ -3028,6 +3029,7 @@ BOARDEOF
     # named at the end. This run's own session is stopped last, below.
     if [ "$_kt_kill" = yes ] && [ "$_name" != "$_kt_self" ]; then
       if _kt_owned "$_name"; then
+        info "stopping $_name (a session marked as a Kosmos agent, with a background job)"
         # A failed stop of a session that is gone anyway (it ended between the read and the stop) is not "left".
         if _kt kill-session -t "=$_name" 2>/dev/null || ! _kt has-session -t "=$_name" 2>/dev/null; then
           _kt_stopped=$((_kt_stopped + 1))
@@ -3955,7 +3957,7 @@ UNWIREEOF
   sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
   # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST. The count
   # is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
-  if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ]; then
+  if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ] && [ -z "$_kt_left" ]; then
     info "found no running Kosmos agents to stop; if one still runs, end its tmux session by hand"
   elif [ "$_kt_stopped" -eq 1 ]; then
     info "stopped 1 running agent"
@@ -3973,8 +3975,10 @@ KOSMOS_LEFT_LIST
     info "stopping $_kt_self, the session this ran in, now"
     # nohup: the call outlives this shell, which the kill hangs up. It removes the tmux copy it ran from.
     _kt_copy_kept=yes
-    nohup /bin/sh -c 'if [ -n "$4" ]; then env -u TMUX "$1/tmux/bin/tmux" -S "$4" kill-session -t "=$2"; else env -u TMUX "$1/tmux/bin/tmux" kill-session -t "=$2"; fi; rm -rf "${1:?}/tmux"; rmdir "${1:?}"' \
-      sh "$_kt_copy" "$_kt_self" unused "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" >/dev/null 2>&1 &
+    # The hang-up this stop sends is the expected end of this shell, not a failure to report.
+    trap - HUP INT TERM
+    nohup /bin/sh -c 'if [ -n "$3" ]; then env -u TMUX "$1/tmux/bin/tmux" -S "$3" kill-session -t "=$2"; else env -u TMUX "$1/tmux/bin/tmux" kill-session -t "=$2"; fi; rm -rf "${1:?}/tmux"; rmdir "${1:?}"' \
+      sh "$_kt_copy" "$_kt_self" "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" >/dev/null 2>&1 &
   fi
   exit 0
 }
