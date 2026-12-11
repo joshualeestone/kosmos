@@ -22,7 +22,7 @@ function helpers(sb) {
   const to = SH.indexOf('\nuninstall() {', from);
   assert.ok(from > -1 && to > from, 'the _kt helpers moved; re-anchor this test');
   return SH.slice(from, to) + '\n_kt_bin=' + JSON.stringify(path.join(sb, 'tmux', 'bin', 'tmux'))
-    + '\n_kt_kill=yes\n_kt_sweep=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
+    + '\n_kt_kill=yes\n_kt_self=""\n_kt_stopped=0\n_kt_left=""\nunset KOSMOS_UNINSTALL_TMUX_SOCKET\n';
 }
 
 test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop', () => {
@@ -66,7 +66,7 @@ test('the sweep survives a tmux with nothing to list, which is every clean Mac (
      its enclosing if: the first draft anchored the first if and lifted the
      plist loop's tail, whose loop variable is unbound in isolation. */
   const ls = SH.indexOf("list-sessions -F '#{session_name}'");
-  const at = SH.lastIndexOf('if [ "$_kt_sweep" = yes ]; then', ls);
+  const at = SH.lastIndexOf('if [ "$_kt_kill" = yes ]; then', ls);
   assert.ok(ls > -1 && at > -1, 'the sweep block moved; re-anchor this test');
   /* The guard is capture-then-loop: ONLY list-sessions is forgiven, so a
      future unguarded command in the loop body still fails loudly instead
@@ -106,7 +106,7 @@ test('the sweep flag reaches the shell that reads it, proven with a session to s
   fs.chmodSync(stub, 0o755);
 
   const ls = SH.indexOf("list-sessions -F '#{session_name}'");
-  const at = SH.lastIndexOf('if [ "$_kt_sweep" = yes ]; then', ls);
+  const at = SH.lastIndexOf('if [ "$_kt_kill" = yes ]; then', ls);
   const end = SH.indexOf('fi', SH.indexOf('\nKOSMOS_SWEEP_LIST', SH.indexOf('done <<KOSMOS_SWEEP_LIST', at)));
   assert.ok(ls > -1 && at > -1 && end > at, 'the sweep block moved; re-anchor this test');
   const region = SH.slice(at, end + 2);
