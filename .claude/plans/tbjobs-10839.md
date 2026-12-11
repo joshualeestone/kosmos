@@ -42,6 +42,10 @@ can only restart into nothing, so it is unloaded.
 A folder marked `tb.swept` (tb_stop finished, or a kept folder) is never stopped by a sweep, even with a dead
 owner and a loaded job: an operator may have started its board again by hand. Its job is named and left.
 
+A killed run's folder is stopped once: the first sweep after the kill stops every process whose command line
+names that folder, which would include a person's `tail` on its log started before that sweep. Narrowing it to the
+board's own command shapes was rejected: a supervisor named some other way would survive, which is the leak itself.
+
 ## Tests
 
 `tools/test-throwaway-board-launchd-10839.sh`: fake launchctl arms, plus an opt-in real launchd arm
