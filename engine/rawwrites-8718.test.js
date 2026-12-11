@@ -79,6 +79,7 @@ const BASELINE = {
   "engine/qwenaccounts.js": 1,
   "engine/receipt.js": 1,
   "engine/register.js": 1,
+  "engine/remote.js": 1,   // kosmos#6590 (c6): the board-v2 marker, an EMPTY file whose bytes nobody reads (only its presence); written to a temp with wx and renamed. securewrite would sweep temps in the tunnel's own state folder.
   "engine/restoresink.js": 1,
   "engine/restoreworld.js": 5,
   "engine/runners.js": 11,   // kosmos#5953: Muse Code's verified marker, and its put-back of the old one (a torn marker fails JSON.parse in museWin32Verified, which reads as not installed); slice 4: Muse's swap lock, as Codex's (waitForSwap reads its mtime, not its text)

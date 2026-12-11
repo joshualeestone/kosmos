@@ -1231,6 +1231,9 @@ function ensure(port) {
     // Samples the tunnel's last failure (kosmos#4277). It also means a healthy board's
     // backoff is reset every tick (status() does that on `up`), not only when a page asks.
     if (child) {
+      // kosmos#6590 (c6): retried every tick until it is written. Only while this board's own tunnel runs: with none,
+      // the capabilities it needs read as empty anyway, and asking costs a status read per tick (kosmos#10378).
+      if (!boardV2()) writeBoardV2IfReady();
       status();
       if (selfPendingInSnapshot()) allowSelfQuietly();   // #4610, Josh's ruling: the retry, off the read path
       return;
@@ -3091,9 +3094,77 @@ const computerName = (v) => (typeof v === 'string' && NAME_RULE.test(v.trim().to
 /* A tunnel from before slice 1 has no `join` verb: clap refuses it with exit 2 before doing anything. */
 /* kosmos#6590 (S-7d branch c): the typed-code Allow. A browser that proved its own key on this computer's address waits
    as a row the tunnel lists (`devices waiting`: never its code); the person types the code that browser shows. All of
-   it is INERT until the board-v2 marker is in the state folder, which only a later step writes: until then nothing
+   it is INERT until the board-v2 marker is in the state folder, which writeBoardV2IfReady below writes (c6): until then nothing
    here spawns, no route answers more than "not yet", and every existing screen behaves as before. */
 const BOARD_V2_FILE = 'board-v2';
+/* kosmos#6590 (S-7d branch c, c6): the marker that turns the v2 gate on for this computer. Written by this board, never
+   removed by it on its own (only a Forget, or the clearing of a half-made identity, empty the folder), only when (a) Kosmos+
+   is on and this computer is enrolled and not still waiting for an older computer's Allow, (b) no register or Forget is
+   rewriting the folder, and (c) the connector it runs says it carries the v2 gate and every verb the typed-code Allow needs
+   (`device-proof-v2`); a connector from before that refuses nothing and the marker is never written; (d) no sign-in is
+   registering and no automatic Allow of this computer's own browser is running (it started under the old rule); and (e)
+   this is not a Kosmos cloud machine (onCloudMachine). Retried on every ensure tick while this board's tunnel runs, so a registration (whose Forget or reset wipes the folder) gets it again once the capability answer is in.
+   Owner-only, written whole (a temporary name, then a rename).
+   THE COST, as the design states it: once the tunnel sees this file it starts enforcing (within its own few hours of
+   jitter), and every phone or browser allowed before must be allowed again, by typing its code at this computer, within
+   7 days of that (its old sign-in keeps working until then). KOSMOS_BOARD_V2=0 holds the write back, and so does any
+   other value but 1 or on (an off switch for a one-way step holds when it is mistyped, never the other way). Nothing an
+   installed Kosmos runs sets it, so it holds back only a board started by hand with it set: a release that carries
+   this writes the marker on every computer that meets (a) to (e). Once written, the board never removes it (a Forget
+   empties the whole folder, the marker with it); otherwise only the tunnel's own off switch undoes enforcement. */
+const BOARD_V2_CAPABILITY = 'device-proof-v2';
+/* `caps`: the connector's capabilities (connectorCapabilities; a test passes its own). It reads a connector's answer once
+   and keeps it, so a connector updated under a running board is seen at the board's next start, which a Kosmos update
+   always is. */
+/* The last failure said, so a failure that lasts (a folder that cannot be written) is said once, not every 15 s tick. */
+let boardV2Failure = null;
+/* Not on a Kosmos cloud machine (kosmos#10378): it has no browser of its own and Kosmos+ is its only way in, so a rule
+   that lets a browser in only by a code typed at the computer cannot be met there. A check that fails counts as a cloud
+   machine: a marker left unwritten costs nothing, one written on a cloud machine cannot be undone from it. So anything
+   at the latch's name counts (a directory or a link too, where isCloudMachine wants a regular file), on any platform
+   (not only on Linux, where isCloudMachine answers yes), and only a clean "not there" (ENOENT) counts as not a cloud
+   machine. The cloud installer writes the latch before the board first starts and stops if it cannot (install/setup.sh
+   _kosmos_cloud_join), so there is no first start without it. */
+function onCloudMachine() {
+  try { fs.lstatSync(path.join(STATE_DIR(), require('./cloudmachine').LATCH)); return true; }
+  catch (err) { return !(err && err.code === 'ENOENT'); }
+}
+function boardV2Held() {
+  const v = String(process.env.KOSMOS_BOARD_V2 || '').trim().toLowerCase();
+  return v !== '' && v !== '1' && v !== 'on';
+}
+function writeBoardV2IfReady(caps = connectorCapabilities) {
+  let tmp = null;
+  try {
+    if (boardV2Held()) return false;
+    if (boardV2() || busy() || !read().on || !enrolled() || inState(HELD_FILE)) return false;
+    // Not signinSession (a sign-in's code and phone steps): an abandoned sign-in keeps it until the next one, which would
+    // hold the marker back without a word. A first sign-in is refused anyway (not enrolled until it registers, and busy()
+    // while it does); a computer already set up that signs in again keeps its folder and its marker, and that sign-in's
+    // automatic Allow runs under the new rule, which c3 is built for (kosmos#10378 reviews 2 and 3).
+    // vouchAllowingId: an old-rule Allow still out after its window ended (review 3).
+    if (vouchState || selfAllowing || vouchAllowingId) return false;
+    if (onCloudMachine()) return false;
+    if (!caps().has(BOARD_V2_CAPABILITY)) return false;
+    const target = path.join(STATE_DIR(), BOARD_V2_FILE);
+    tmp = target + '.new-' + process.pid + '-' + crypto.randomBytes(4).toString('hex');
+    fs.writeFileSync(tmp, '', { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, target);
+    tmp = null;
+    boardV2Failure = null;
+    flushWaiting();
+    process.stderr.write('kosmos+: this computer will soon let in a new phone or browser only by the code its own page shows (its tunnel starts enforcing within a few hours, and each phone or browser allowed before must be allowed again within 7 days)\n');
+    return true;
+  } catch (err) {
+    if (tmp !== null) { try { fs.unlinkSync(tmp); } catch { /* nothing was left, or it cannot be removed */ } }
+    const said = (err && (err.code || err.message)) || 'unknown';
+    if (said !== boardV2Failure) {
+      boardV2Failure = said;
+      process.stderr.write('kosmos+: could not write the board-v2 marker yet (' + (err && err.message) + '); trying again every tick, said once\n');
+    }
+    return false;
+  }
+}
 /* Read from the file every time (never "I wrote it"): a Forget clears the folder, and the page must not offer typed
    codes while the tunnel answers the old code. */
 function boardV2() {
@@ -4647,7 +4718,7 @@ module.exports = {
   standingQuietForTests: () => !standingRefreshInFlight && !flipPending,   // kosmos#4743: tests wait on it
   standingOutForTests: () => standingRefreshInFlight,   // kosmos#4743: a test waits out a refresh another left
   bumpSelfEpochForTests: () => { selfEpoch += 1; },
-  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companyOpenInFlight = false; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
+  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companyOpenInFlight = false; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; boardV2Failure = null; stopChild(); },
   vouchTickForTests: () => vouchTick(),
   vouchSecretForTests: () => (vouchState ? vouchState.secret : null),
   vouchOpenedUrlForTests: () => vouchOpenedUrl,
@@ -4659,6 +4730,10 @@ module.exports = {
   boardV2, listedAsComputer, listedAsCloud /* kosmos#8525 */, devicesWaiting, deviceAllowCode, deviceDropWaiting, devicesClearWaiting, deviceCtAck,   // kosmos#6590 branch c
   deviceAckSelfForTests: deviceAckSelf, allowSelfQuietlyForTests: allowSelfQuietly,   // kosmos#6590 c2
   startVouchForTests: () => { startVouch(); return vouchState ? vouchState.secret : null; },   // kosmos#6590 c3
+  writeBoardV2IfReadyForTests: writeBoardV2IfReady,   // kosmos#6590 c6
+  registerInFlightForTests: (p) => { registerInFlight = p || null; },   // kosmos#10378: a sign-in's register in flight
+  selfAllowingForTests: (v) => { selfAllowing = !!v; },   // kosmos#10378: the own-browser grant's call in flight
+  setVouchAllowingIdForTests: (id) => { vouchAllowingId = id || ''; },   // kosmos#10378: an old-rule automatic Allow still out
   setManagedReaderForTests: (fn) => { managedReader = fn; managedCache = null; },
   setCompanyOpenCommandForTests: (argv) => { companyOpenCommandForTests = argv || null; },
   setCompanyOpenSourceForTests: (src) => { companyOpenSourceForTests = src || null; },
