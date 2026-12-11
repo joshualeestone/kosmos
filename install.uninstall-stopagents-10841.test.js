@@ -155,6 +155,23 @@ test('FROM INSIDE, CANNOT TELL: a stale TMUX_PANE stops the uninstall before it 
   assert.deepEqual(sb.sessions(), ['zed'], 'it stopped a session before refusing');
 });
 
+test('SAME SERVER, OTHER SPELLING: the agents\' server is recognised by its pid, so a stale pane still refuses', { skip: SKIP }, (t) => {
+  /* The socket path in $TMUX spelled differently from what the server reports (a symlinked folder, say): if that
+     read as "not inside", the sweep would end this run's own session halfway through the removal. */
+  const sb = sandbox(t, ['zed'], 'guard');
+  sb.start('zed', 'zed');
+  const pid = sb.tx('list-sessions', '-F', '#{pid}').stdout.split('\n')[0].trim();
+  assert.match(pid, /^\d+$/, 'control: the server pid was not read');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8',
+    env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock, TMUX: `${sb.root}/other-spelling,${pid},0`, TMUX_PANE: '%99' },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.notEqual(r.status, 0, `the agents' server was not recognised by its pid: ${out}`);
+  assert.match(out, /cannot tell which session/, out);
+  assert.deepEqual(sb.sessions(), ['zed'], 'it stopped a session before refusing');
+});
+
 test('ANOTHER SERVER: a run inside a tmux server the agents are not on runs as from Terminal', { skip: SKIP }, (t) => {
   /* $TMUX names a different server, with a pane id that means nothing on the agents' server: no refusal, no self. */
   const sb = sandbox(t, ['zed'], 'guard');
@@ -182,7 +199,7 @@ test('SANDBOX: without a named private socket nothing is asked of tmux and nothi
   assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, 'a sandboxed uninstall said it stops agents');
 });
 
-test('A SECOND INSTALL: outside the default folder nothing is stopped (SOURCE pin)', () => {
+test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothing is stopped (SOURCE pin)', () => {
   /* Not run end to end: a run with no sandbox variable acts on the real launchd domain. The gate is held by its text:
      with no private socket, a kill needs no sandbox signal AND KOSMOS_HOME to be the default folder, because the mark
      cannot tell one install's agent from another's of the same name on the one shared server. */
@@ -191,7 +208,10 @@ test('A SECOND INSTALL: outside the default folder nothing is stopped (SOURCE pi
   const gate = sh.slice(at, sh.indexOf('\n  fi\n', at));
   assert.ok(at > -1, 'the default-folder gate is gone');
   assert.equal((gate.match(/_kt_kill=yes/g) || []).length, 2, 'a new way to switch the kill on was added; check it here');
-  assert.match(gate, /if \[ -n "\$\{KOSMOS_UNINSTALL_TMUX_SOCKET:-\}" \]; then\n\s+_kt_kill=yes/, 'the private-socket arm changed');
+  assert.match(gate, /if \[ -n "\$\{KOSMOS_UNINSTALL_TMUX_SOCKET:-\}" \]; then\n\s+info "using the tmux server at [^\n]*\n\s+_kt_kill=yes/, 'the private-socket arm changed, or no longer says it is in use');
+  /* kosmos#10846: on Linux each agent's systemd unit would start a stopped agent again, so the real kill is Mac only. */
+  assert.match(gate, /elif \[ "\$\(uname -s\)" != Darwin \]; then\n\s+info "running agents are not stopped on Linux yet/, 'the real kill is no longer Mac only');
+  assert.ok(gate.indexOf('!= Darwin') < gate.indexOf('"$KOSMOS_HOME" = "$_kt_default_home"'), 'the Linux arm must come before the arm that switches the kill on');
   assert.match(gate, /if \[ "\$KOSMOS_HOME" = "\$_kt_default_home" \]; then\n\s+_kt_kill=yes/, 'outside the default folder the kill is switched on');
   assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
 });
