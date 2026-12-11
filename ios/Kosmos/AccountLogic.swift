@@ -75,7 +75,8 @@ enum Account {
         return max(0, now - seen) < 120
     }
 
-    // The page's macWhen, word for word, so the iPhone and the web page never describe one computer two ways.
+    // Meant to match the account page's macWhen (in kosmos-relay, which no test here can read), so the iPhone and the
+    // web page describe one computer one way. "Retired." matches it once kosmos-relay#918 is deployed.
     static func words(_ c: Computer, now: Double, canAllow: Int) -> String {
         if c.retired { return "Retired." }
         let heard = c.lastSeen.map { " Last heard from " + ago(max(0, now - $0)) + "." } ?? " It has not answered yet."
