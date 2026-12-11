@@ -22,11 +22,10 @@ converged: true
 
 What the round checked, line by line:
 - each of the eight changed lines against the line it replaces: the same card numbers, branches, dates and
-  engineering facts remain; only the naming of an outside organisation changed
-- the seven changed files, searched case-insensitively, hold none of the removed names
+  engineering facts remain; only the reworded words changed
+- the seven changed files, searched case-insensitively, do not use the old words anywhere else
 - the diff is eight insertions and eight deletions in those files, plus this branch's plan
 - no trailing whitespace and no damage at any file's end (git diff --check)
 - no em dash in any added line
 
-Left alone on purpose: three other plan files still name a city, but there it is a timezone example or the
-company's own registered city in its code-signing certificate subject, not an outside organisation.
+Other plan files were not touched.
