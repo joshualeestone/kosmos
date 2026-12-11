@@ -11,7 +11,8 @@ says plainly the others did not, so nothing is lost silently.
 
 ## Calls
 - Body: `file` stays (the first file), and `files` carries the whole list when there are two or more. An older board
-  reads `file` only; the new board answers `attachedAll: [names]`, and a command that sent more and gets no
+  reads `file` only; the new board answers `attachedAll: [names]` for two or more (a one-file reply or post answers
+  exactly as before, since an older Mac command reads its notes from the end of the answer), and a command that sent more and gets no
   `attachedAll` says which went and that the rest were not sent.
 - Cap: engine/attachments.js MAX_PER_MESSAGE (10), the same cap a person's upload has. The 100 MB per file and the daily
   total stay as they are (engine/replyfile.js).
