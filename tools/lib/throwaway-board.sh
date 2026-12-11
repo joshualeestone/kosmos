@@ -219,7 +219,8 @@ tb_stop() {
   [ -z "$(tb_under_work)" ] || say "WARNING: processes from $WORK are still running: $(tb_under_work | tr '\n' ' ')"
   "$TMUX_REAL" -L "$SOCK" kill-server >/dev/null 2>&1 || true
   # kosmos#10839: stopped cleanly, so a later sweep never takes a kept folder (KEEP=1) for a killed run's and stops
-  # what an operator runs on it.
+  # what an operator runs on it. tb_stop is a run's END: a caller that boots this folder's board again after it
+  # must remove tb.swept first, or a later kill of that board would not be swept.
   : > "$WORK/tb.swept" 2>/dev/null || true
 }
 
