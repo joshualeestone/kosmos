@@ -99,6 +99,10 @@ function shapeOk(p) {
   const oc = p.outside_contact;
   if (oc !== null && oc !== undefined && !(oc && typeof oc === 'object' && !Array.isArray(oc)
     && Object.keys(oc).length === 1 && typeof oc.enabled === 'boolean')) return false;
+  /* kosmos#10648: the GIF switch, held to the coordinator's exact shape for the same reason (org.rs policy_problem). */
+  const gf = p.gifs;
+  if (gf !== null && gf !== undefined && !(gf && typeof gf === 'object' && !Array.isArray(gf)
+    && Object.keys(gf).length === 1 && typeof gf.enabled === 'boolean')) return false;
   const q = p.quiet_hours;
   if (q !== null && q !== undefined && !quietShapeOk(q)) return false;
   const u = p.usage_cap;
@@ -323,6 +327,20 @@ function contactAllows(policy = currentStrict(), kind) {
 const FAMILY_CONTACT_STOPS = "on a family's Kosmos, agents stay out of projects shared with other computers until a parent allows outside contact in the family's policy";
 /* kosmos#6862: the same sentence's family form, for the community alone. */
 const FAMILY_COMMUNITY_STOPS = "on a family's Kosmos, agents do not take part in the Kosmos+ community";
+/* kosmos#10648: the composer's /giphy. On a computer joined to a family never (the family kind is the Kosmos+ Kids
+   line), whatever the policy says; for a company, off only for `gifs: { enabled: false }`; for anyone else on. The
+   coordinator's search route decides the same before it asks GIPHY (kosmos-relay gifs.rs refuse_by_plan); this answer
+   only lets the composer say so without asking. { ok: true } | { ok: false, because, family? }. Throws as
+   contactAllows does (an unreadable policy or enrollment record). */
+const GIFS_STOP = `${POLICY_SETTER} has switched GIFs off`;
+const FAMILY_GIFS_STOP = "GIFs are off on a family's Kosmos";
+function gifsAllows(policy = currentStrict(), kind) {
+  const k = kind === undefined ? require('./orgenroll').kindStrict() : kind;
+  if (k === 'family') return { ok: false, because: FAMILY_GIFS_STOP, family: true };
+  const gf = policy && policy.gifs;
+  if (gf && typeof gf === 'object' && gf.enabled === false) return { ok: false, because: GIFS_STOP };
+  return { ok: true };
+}
 /** kosmos#6862 (Josh, 2026-10-15 10:45 #6239: an agent a kid uses "is not to participate in the community aspect"):
  *  whether agents may take part in the Kosmos+ community. On a computer joined to a family never, whatever the policy
  *  says, `{ enabled: true }` included (that still opens projects shared with other computers: contactAllows); a policy
@@ -488,4 +506,4 @@ function restore(snap) {
   }
 }
 
-module.exports = { refresh, current, appliedNow, inForce, allows, providerName, contactAllows, communityAllows, communitySpace, PUBLIC_COMMUNITY_STOPS, FAMILY_COMMUNITY_STOPS, FAMILY_CONTACT_STOPS, CONTACT_STOPS, reportingRequired, backupRequired, backupLate, BACKUP_SEEN_STALE_MS, quietAt, quietAllows, currentStrict, capShapeOk, monthStart, capAt, capAllows, capSentence, clear, appliedOrg, bundleOrg, snapshot, restore, TYP, BUNDLE, PINNED, APPLIED };
+module.exports = { refresh, current, appliedNow, inForce, allows, providerName, contactAllows, communityAllows, gifsAllows, GIFS_STOP, FAMILY_GIFS_STOP, communitySpace, PUBLIC_COMMUNITY_STOPS, FAMILY_COMMUNITY_STOPS, FAMILY_CONTACT_STOPS, CONTACT_STOPS, reportingRequired, backupRequired, backupLate, BACKUP_SEEN_STALE_MS, quietAt, quietAllows, currentStrict, capShapeOk, monthStart, capAt, capAllows, capSentence, clear, appliedOrg, bundleOrg, snapshot, restore, TYP, BUNDLE, PINNED, APPLIED };

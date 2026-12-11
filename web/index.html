@@ -8325,6 +8325,21 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .attachbtn:disabled { opacity: .5; cursor: default; }
 /* The attached-but-unsent files, beside the composer: a chip each, with an x. */
 .attach-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+/* kosmos#10648: the /giphy preview. It sits above the composer and is the page's own: nobody else sees it, and nothing
+   about it is stored until Send. */
+.gif-preview { margin: 0 0 8px; padding: 10px 12px 12px; border: 1px solid var(--k-rule); border-radius: 12px;
+               background: var(--k-surface); color: var(--k-ink); max-width: 22rem; }
+.gif-preview-only { margin: 0 0 8px; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--k-bg); }
+.gif-preview-pic[hidden] { display: none; }
+.gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
+.gif-preview-msg { margin: 6px 0 0; min-height: 1.2em; font-size: .8125rem; color: var(--k-ink-2); }   /* always rendered, so its words are announced */
+/* Design review of #10723: on a phone the three buttons are 44 tall, as the agent chat's Post is; on a short screen the
+   picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
+@media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
+@media (max-height: 700px) and (pointer: coarse) { .gif-preview-pic { max-height: 96px; } }
+html.kosmos-keyboard-up .gif-preview-pic { max-height: 96px; }   /* the keyboard shrinks only the visual viewport, which max-height cannot see */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
                font-size: .8125rem; color: var(--k-ink-2); max-width: 100%; }
@@ -49635,6 +49650,236 @@ function phoneFileHold(key, text, el, line) {
   if (el) el.textContent = line || PHONE_FILE_LINE;
   return true;
 }
+/* kosmos#10648 (Josh, 2026-12-09 20:02): `/giphy <words>` in a composer, as in Slack. Pressing send on the command
+   posts nothing: it opens a preview above the box that only this page shows ("Only you can see this" is true because
+   nothing leaves the page until Send), with one GIF and Send, Shuffle and Cancel. Send copies the GIF into the
+   conversation's attachments (POST /api/<agent|project>/<name>/gif) and sends it as an ordinary message whose text
+   names it for the agents; Shuffle asks for the next result for the same words; Cancel throws the preview away.
+   Search and pictures go through the board (engine/gifs.js), so the browser never contacts GIPHY.
+   One preview per composer: a second /giphy in the same box replaces the first. */
+const GIF_PREVIEWS = new Map();   // composer key ('talk:<agent>' | 'room:<project>') -> its preview's state
+/* The command, as the board reads it (engine/gifs.js parseCommand): { words } or null. Only the exact word, first in
+   the text (spaces around it ignored, in both composers), any case; "/giphys" is ordinary text. */
+function gifCommandOf(text) {
+  const m = /^\/giphy(?:\s+([\s\S]*))?$/i.exec(String(text == null ? '' : text).trim());
+  return m ? { words: String(m[1] || '').split(/\s+/).filter(Boolean).join(' ') } : null;
+}
+function gifPreviewClose(key) {
+  const st = GIF_PREVIEWS.get(key);
+  if (!st) return;
+  GIF_PREVIEWS.delete(key);
+  st.gone = true;
+  for (const off of st.offs || []) off();   // its listeners on the list and the viewport go with it
+  if (st.el && st.el.parentNode) st.el.parentNode.removeChild(st.el);
+}
+/* A composer showing another agent or project: its previews for anyone else go (keys start 'talk:' or 'room:'). */
+function gifPreviewsKeep(key) {
+  const kind = key.slice(0, key.indexOf(':') + 1);
+  for (const k of [...GIF_PREVIEWS.keys()]) if (k !== key && k.startsWith(kind)) gifPreviewClose(k);
+}
+const GIF_MAX_WORDS = 50;   // engine/gifs.js MAX_QUERY_CHARS: longer words are refused before the box is cleared
+const GIF_MAX_OFFSET = 49;   // engine/gifs.js MAX_OFFSET: Shuffle starts again from the first result past it
+/* Design review of #10723: the agent chat's box is pinned to the bottom of its scrolling list (.dmbar, sticky), and the
+   preview opens just above it, so it can open half under the box or with its top under the list's upper edge. Once its
+   picture is in, the list scrolls so the preview's bottom clears the box, then so its top is in view: the top ("Only you
+   can see this") wins when it cannot all fit. Only the list the preview sits in is scrolled, never the page. */
+function gifPreviewList(el) {
+  let sc = el.parentElement;
+  while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) return sc; sc = sc.parentElement; }
+  return null;
+}
+function gifPreviewInView(el, box, st) {
+  if (!el.isConnected || el.gifMoved) return;
+  // A person who has moved the keys elsewhere is left where they are: only while the keys are in the preview, its
+  // composer, or nowhere.
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== gifPreviewList(el) && !el.contains(a) && !box.contains(a)) return;   // the list itself (a tap on its empty space) is nowhere too
+  const sc = gifPreviewList(el);
+  if (!sc) return;
+  // Once the person scrolls the list themselves (a wheel, a finger drag of more than 10 points anywhere on it, the
+  // preview included, so a tap that wobbles on Shuffle is not one, or a scroll key outside the preview and its box),
+  // it is theirs: no later picture, line or keyboard change moves it back. Each list the preview is placed in is watched.
+  st.watched = st.watched || new Set();
+  if (!st.watched.has(sc)) {
+    st.watched.add(sc);
+    let y0 = null;
+    const mine = (e) => {
+      if (e.type === 'touchstart') { y0 = e.touches && e.touches[0] ? e.touches[0].clientY : null; return; }
+      if (e.type === 'touchmove') { const t = e.touches && e.touches[0]; if (t && y0 !== null && Math.abs(t.clientY - y0) > 10) el.gifMoved = true; return; }
+      if (e.type === 'wheel') { el.gifMoved = true; return; }
+      const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));   // keys there move a cursor, not the list
+      if (!typing && !el.contains(e.target) && !box.contains(e.target) && /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) el.gifMoved = true;
+    };
+    const kinds = ['touchstart', 'touchmove', 'wheel', 'keydown'];
+    for (const t of kinds) sc.addEventListener(t, mine, { passive: true });
+    st.offs.push(() => { for (const t of kinds) sc.removeEventListener(t, mine); });
+  }
+  // The limit is the box where it is pinned over the list (a phone), else the list's own bottom edge (a computer).
+  const limit = Math.min(box.getBoundingClientRect().top, sc.getBoundingClientRect().bottom);
+  const under = el.getBoundingClientRect().bottom - limit;
+  if (under > 0) sc.scrollTop += under;
+  const above = Math.max(sc.getBoundingClientRect().top, 0) - el.getBoundingClientRect().top;
+  if (above > 0) sc.scrollTop -= above;
+}
+/* Open (or replace) the preview for `key` above `input`'s composer and search. `scope`/`owner` name where Send copies
+   the GIF; `send(attachmentId, text)` posts it the composer's own way. `blocked()` names a send already in flight (the
+   preview then stays, to send again); `current()` is the composer's key now, so Send never posts under another. */
+function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current) {
+  const openFocus = document.activeElement;   // the composer's own Post, or its box, when the command was sent
+  gifPreviewsKeep(key);
+  gifPreviewClose(key);
+  const box = (input && input.closest('.composerbox')) || (input && input.parentElement);
+  if (!box || !box.parentNode) return;
+  const el = document.createElement('div');
+  el.className = 'gif-preview';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', 'GIF preview for ' + words + ', only you can see this');
+  el.innerHTML = '<p class="gif-preview-only">Only you can see this</p>'
+    + '<img class="gif-preview-pic" alt="" hidden>'
+    + '<p class="gif-preview-by">Powered by GIPHY</p>'
+    + '<div class="gif-preview-acts">'
+    + '<button class="btn uprime" type="button" data-gif="send" disabled>Send</button>'
+    + '<button class="btn" type="button" data-gif="shuffle" disabled>Shuffle</button>'
+    + '<button class="btn" type="button" data-gif="cancel">Cancel</button>'
+    + '</div><p class="gif-preview-msg" role="status" aria-live="polite"></p>';
+  box.parentNode.insertBefore(el, box);
+  const st = { key, el, words, offset: 0, gif: null, busy: false, gone: false, focused: false, offs: [] };
+  GIF_PREVIEWS.set(key, st);
+  // A phone keyboard going away (or coming) resizes the list and the picture's cap at its own pace: placed again then.
+  if (window.visualViewport) {
+    const again = () => { if (!st.gone) gifPreviewInView(el, box, st); };   // whatever it shows now: a picture, its words, or a search still going
+    visualViewport.addEventListener('resize', again);
+    st.offs.push(() => visualViewport.removeEventListener('resize', again));
+  }
+  const pic = el.querySelector('.gif-preview-pic');
+  // A picture the board could not fetch is hidden and cannot be sent; Shuffle finds another.
+  pic.addEventListener('load', () => {
+    if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
+    st.loaded = true; settle();
+    // The first GIF seen takes the keyboard to Send (now pressable), so Enter sends it and Tab reaches Shuffle and Cancel;
+    // but only while the box is still empty and the keys are where the command left them, so a person typing keeps theirs.
+    if (!st.focused) {
+      st.focused = true;
+      const a = document.activeElement;
+      if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus({ preventScroll: !!gifPreviewList(el) });   // a list is placed below, not by the browser; a room's page is left to the browser
+    }
+    // Placed now, and again once a phone keyboard that Send's focus put away has gone and the list has resized.
+    gifPreviewInView(el, box, st);
+    setTimeout(() => { if (!st.gone) gifPreviewInView(el, box, st); }, 400);
+  });
+  pic.addEventListener('error', () => {
+    // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
+    if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
+    st.gif = null; st.failed = true; pic.hidden = true; settle();
+    say('That GIF did not load. Shuffle for another, or Cancel.');
+  });
+  const msg = el.querySelector('.gif-preview-msg');
+  const bSend = el.querySelector('[data-gif="send"]');
+  const bShuffle = el.querySelector('[data-gif="shuffle"]');
+  // A focused button that is disabled drops the keyboard to the page; the preview holds it meanwhile, and gives it
+  // back to that button (or to Shuffle, if Send stays off) once one is pressable again.
+  el.tabIndex = -1;
+  let parked = null;
+  const settle = () => {
+    const sendOff = st.busy || !st.gif || !st.loaded;   // never a GIF the person has not seen
+    const shuffleOff = st.busy || st.empty;
+    const a = document.activeElement;
+    if ((a === bSend && sendOff) || (a === bShuffle && shuffleOff)) { parked = a; el.focus(); }
+    bSend.disabled = sendOff; bShuffle.disabled = shuffleOff;
+    if (parked && document.activeElement !== el) parked = null;
+    if (parked) {
+      const back = !parked.disabled ? parked : (!bShuffle.disabled ? bShuffle : null);
+      if (back) { parked = null; back.focus(); }
+    }
+  };
+  // A live region filled in the tick it is inserted is not announced: its words land a moment later.
+  // Its words can be the only thing to act on (no GIF found, a search or picture that failed), so they are scrolled into view too.
+  const say = (t) => { setTimeout(() => { if (!st.gone) { msg.textContent = t; gifPreviewInView(el, box, st); } }, 60); };
+  const look = async (offset) => {
+    st.busy = true; settle();
+    say('Looking for a GIF…');
+    let body = null;
+    try {
+      const r = await fetch('/api/gifs/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: words, offset }) });
+      body = await r.json().catch(() => null);
+    } catch { body = null; }
+    if (st.gone) return;
+    st.busy = false;
+    if (!body || body.ok !== true) { const why = body && (body.because || body.error); say(why ? 'Could not search: ' + why + '.' : 'Could not search for a GIF. Try again in a moment.'); settle(); return; }
+    if (!body.gif) {
+      // Nothing at all for these words (no GIF was ever shown): Shuffle would only ask the same empty question again.
+      if (offset === 0 && !st.shown) st.empty = true;
+      say(offset === 0 && !st.shown ? 'No GIF found for "' + words + '". Cancel and try other words.' : 'No more GIFs for "' + words + '".' + (st.gif ? ' You can still send this one, or Shuffle to start again from the first.' : ' Shuffle starts again from the first.'));
+      if (offset !== 0) st.offset = -1;
+      settle(); return;
+    }
+    st.gif = body.gif; st.offset = offset; st.failed = false; st.copied = null; st.shown = true; st.loaded = false;
+    pic.src = body.gif.preview.src;
+    pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
+    pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
+    pic.hidden = false;
+    say('Showing a GIF for "' + words + '". Send, Shuffle or Cancel.');
+    settle();
+  };
+  // The next result; past the last one the coordinator serves, or when nothing has been shown yet, the first again.
+  bShuffle.addEventListener('click', () => {
+    if (st.busy) return;
+    // A result whose picture failed is passed over, never asked for again.
+    look(!st.gif && !st.failed ? Math.max(st.offset, 0) : (st.offset + 1 > GIF_MAX_OFFSET ? 0 : st.offset + 1));
+  });
+  // Not while Send is copying: the copy would be left stored with nothing sent. Send finishes, or says why not.
+  const cancel = () => { if (st.sending) { say('Sending, one moment.'); return; } gifPreviewClose(key); if (input) input.focus(); };
+  el.querySelector('[data-gif="cancel"]').addEventListener('click', cancel);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
+  bSend.addEventListener('click', async () => {
+    if (st.busy || !st.gif) return;
+    if (current && current() !== key) { gifPreviewClose(key); return; }
+    if (blocked && blocked()) { say('Still sending. Press Send again in a moment.'); return; }
+    // A copy already made for this GIF (Send pressed again after "Still sending") is sent, never copied twice.
+    if (!st.copied) {
+      st.busy = true; st.sending = true; settle();
+      say('Sending…');
+      let body = null;
+      try {
+        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
+        body = await r.json().catch(() => null);
+      } catch { body = null; }
+      st.sending = false;
+      if (st.gone) return;
+      if (!body || body.ok !== true || !body.attachment) {
+        st.busy = false;
+        const why = body && (body.because || body.error);
+        say(why ? 'Could not send: ' + why + '.' : 'Could not send that GIF. Try again.');
+        settle(); return;
+      }
+      st.copied = { id: body.attachment.id, text: body.text };
+    }
+    // The copy took time: a move away, or a send started meanwhile, keeps it from posting under the wrong composer.
+    if (current && current() !== key) { gifPreviewClose(key); return; }
+    if (blocked && blocked()) { st.busy = false; settle(); say('Still sending. Press Send again in a moment.'); return; }
+    const copied = st.copied;
+    gifPreviewClose(key);
+    if (input) input.focus();
+    send(copied.id, copied.text);
+  });
+  look(0);
+}
+/* Called first by each composer's send: true when `text` was the /giphy command, so the caller sends nothing. */
+function gifIntercept(key, input, scope, owner, text, msgEl, send, blocked, current) {
+  const cmd = gifCommandOf(text);
+  if (!cmd) return false;
+  if (!cmd.words) { if (msgEl) msgEl.textContent = 'Type some words after /giphy, like /giphy high five.'; return true; }
+  // Words the search would refuse keep the box as it is, so a long message that starts with /giphy is never lost.
+  if (cmd.words.length > GIF_MAX_WORDS) { if (msgEl) msgEl.textContent = 'Keep the words after /giphy to ' + GIF_MAX_WORDS + ' characters or fewer.'; return true; }
+  // Where the preview goes is checked before the box is cleared, so the command is never lost with nothing opened.
+  const place = input && (input.closest('.composerbox') || input.parentElement);
+  if (!place || !place.parentNode) { if (msgEl) msgEl.textContent = 'The GIF preview could not open here.'; return true; }
+  // Cleared as a keystroke would clear it, so the composer's parked draft goes too and the command never comes back.
+  if (input) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (msgEl) msgEl.textContent = '';
+  gifPreviewOpen(key, input, scope, owner, cmd.words, send, blocked, current);
+  return true;
+}
 /**
  * Send one message to this agent, and say what became of it.
  *
@@ -49644,7 +49889,7 @@ function phoneFileHold(key, text, el, line) {
  *
  * ⚠️ EVERY WRITE BELOW IS GATED ON THE FLIGHT NOT HAVING MOVED. A send can
  * honestly take many seconds, and the person can open another agent inside that
- * window — at which point `#d-say-msg` and `#d-say` belong to somebody else.
+ * window, at which point `#d-say-msg` and `#d-say` belong to somebody else.
  * Ungated, this painted "Placed into casey's session" under April's composer
  * and cleared April's draft. `paintTalk` already guards its own paint this way;
  * this path was the hole.
@@ -49653,6 +49898,8 @@ async function sendTalk(text, attachment) {
   /* The pending files ride with the words, and clear only once the send is
      answered, so a failed send keeps them attached for a retry. */
   const pendingIds = attachment ? [attachment] : attachList(ATTACH_AGENT).map((r) => r.id);
+  // A GIF's copy (kosmos#10648) is not in the attach list, so a failed GIF send leaves nothing attached to send again.
+  const notSentTail = () => (attachment ? ' To send a GIF again, type /giphy again.' : '');
   // ⚠️ ONE SEND AT A TIME IS THE RULE, and it is the page's rule rather than
   // the agent's: the message line and the composer are single elements. What
   // must not happen is a silent refusal — pressing Enter and having nothing at
@@ -49678,6 +49925,12 @@ async function sendTalk(text, attachment) {
     return;
   }
   if (!CURRENT) return;
+  /* kosmos#10648: "/giphy <words>" opens the private preview instead of sending; its Send comes back here with the GIF. */
+  // Only when the box holds the text being sent, so an attachment-only send (its text is the file names) is never the command.
+  if (!attachment && document.getElementById('d-say').value.trim() === String(text).trim() && gifIntercept('talk:' + CURRENT.sessionName, document.getElementById('d-say'), 'agent', CURRENT.sessionName,
+    text, document.getElementById('d-say-msg'), (id, line) => sendTalk(line, id),
+    () => TALK_SENDING || DM_CHOICE_INFLIGHT.has(CURRENT && CURRENT.sessionName),
+    () => (CURRENT ? 'talk:' + CURRENT.sessionName : ''))) return;
   /* #5406: one thing in the air per agent. A typed send arriving while a choice's key is settling could close the menu
      or land on whatever the screen is then. */
   if (dmChoiceBlocksSend(CURRENT.sessionName)) return;
@@ -49836,7 +50089,8 @@ async function sendTalk(text, attachment) {
       /* The files follow the words' rule exactly: cleared for the agent they
          were sent to, on the same verdicts, so an unconfirmed-and-unrecorded
          send keeps them for the retry the sentence invites. */
-      if (pendingIds.length) attachClear(ATTACH_AGENT, sentName);
+      // kosmos#10648: a send that brought its own file (a GIF) leaves the person's attached-but-unsent files alone.
+      if (pendingIds.length && !attachment) attachClear(ATTACH_AGENT, sentName);
       /* #4256: the reply went with the words, so the strip goes too, but only if it is still THIS reply. */
       if (replying && DM_REPLY[sentName] && DM_REPLY[sentName].at === replying.at) {
         delete DM_REPLY[sentName];
@@ -49872,7 +50126,9 @@ async function sendTalk(text, attachment) {
         + pjSentence(d.because || 'we typed it and could not tell whether it arrived')
         + (inThread ? ' Your message is kept above.'
           : inBox ? (tookBox ? ' Your message is in the box below.' : ' Your message is still in the box below.')
-          : ' ' + dmNotSentWhere(true, pendingIds.length > 0));
+          : ' ' + dmNotSentWhere(true, !attachment && pendingIds.length > 0)
+            // It may have arrived, so a GIF is looked for before it is sent again, never simply sent twice.
+            + (attachment ? ' Look at the conversation before sending that GIF again.' : ''));
     } else if (d.duplicateOf && inThread) {
       /* #6774: the same words were already kept above for its input box: this copy was not sent because that one
          goes, so the box empties (as for a held message) rather than inviting another press. */
@@ -49897,7 +50153,7 @@ async function sendTalk(text, attachment) {
          promise. The row in the thread carries the time. */
       line = 'We could not get that to ' + name + ': '
         + pjSentence(d.because || 'we could not reach them')
-        + (inBox || flightMoved() ? '' : ' ' + dmNotSentWhere(false, pendingIds.length > 0));
+        + (inBox || flightMoved() ? '' : ' ' + dmNotSentWhere(false, !attachment && pendingIds.length > 0) + notSentTail());
     }
     // Delivering and keeping are two acts and two sentences. Said whenever the
     // record failed, on every verdict — a message that went through and could
@@ -49918,7 +50174,7 @@ async function sendTalk(text, attachment) {
        rule, whether or not a verdict had arrived. */
     const inBox = delivered ? true : restoreUnsent();
     if (!flightMoved()) msg.textContent = pjSentence((err && err.message) || 'we could not send that')
-      + (inBox ? '' : ' ' + dmNotSentWhere(false, pendingIds.length > 0));
+      + (inBox ? '' : ' ' + dmNotSentWhere(false, !attachment && pendingIds.length > 0) + notSentTail());
   } finally {
     TALK_SENDING = false;
     TALK_FLIGHT = null;
@@ -50788,6 +51044,7 @@ function openDetail(sessionName, section, fromProject) {
   if (typeof detailBackPaint === 'function') detailBackPaint();   // #5551: the back link names where it goes
   const cameFrom = CURRENT && CURRENT.sessionName;
   CURRENT = a;
+  gifPreviewsKeep('talk:' + a.sessionName);   // kosmos#10648: another agent's GIF preview never sits above this chat's box
   SKILLS_LOADED_FOR = null;   // #2916: a fresh open reloads the Skills list on the first visit to its section (under Profile since #4550)
   /* #4550: never the last agent's rows. The clear here, and a new ticket that retires a load still in
      flight. That load is ALSO refused by skillsListIsFor when it answers (it names an agent no longer on
@@ -86251,6 +86508,7 @@ function openProject(id) {
     /* The room, same switching rules: this project's draft back, the
        previous project's thread never painted under the new name. */
     document.getElementById('pj-post').value = PJ_ROOM_DRAFTS[id] || '';
+    gifPreviewsKeep('room:' + id);   // kosmos#10648: another project's GIF preview never sits above this one's box
     attachPaint(ATTACH_ROOM);   // this project's pending files, not the last one's
     pjReplyPaint(id);           // #3745: this project's pending reply, not the last one's
     /* A parked draft comes back at the height it was written at: the grow
@@ -90131,6 +90389,32 @@ async function pjPostSend(attachment) {
   if (!p) return;
   const input = document.getElementById('pj-post');
   const msg = document.getElementById('pj-room-msg');
+  /* kosmos#10648: "/giphy <words>" opens the private preview instead of posting. Its Send puts the GIF's line in the box
+     (cleared when the preview opened) and comes back here with the GIF, so the room's own send discipline applies. */
+  if (!attachment) {
+    const sentFrom = PJ_CURRENT;
+    // After Reply the box starts with the agent's @-mention; "/giphy" typed after it is still the command, and the
+    // mention rides on the posted line, so the GIF goes to that agent as the reply would have.
+    const replyAt = PJ_REPLY[PJ_CURRENT] && PJ_REPLY[PJ_CURRENT].mention;
+    const lead = replyAt && /\s$/.test(replyAt) && input.value.startsWith(replyAt) && gifCommandOf(input.value.slice(replyAt.length)) ? replyAt : '';
+    if (gifIntercept('room:' + PJ_CURRENT, input, 'project', PJ_CURRENT, input.value.slice(lead.length), msg, (id, gifLine) => {
+      // A Reply closed while the preview was open takes its mention with it.
+      const line = (lead && PJ_REPLY[PJ_CURRENT] && PJ_REPLY[PJ_CURRENT].mention === lead ? lead : '') + gifLine;
+      // A move closes the preview first (gifPreviewsKeep), so a move here only ever means nothing is sent.
+      if (PJ_CURRENT !== sentFrom) return;
+      // pjPostSend would return without a word for a project that is gone.
+      if (!pjById(PJ_CURRENT)) { msg.textContent = 'That GIF was not sent: this project is no longer here.'; return; }
+      /* pjPostSend reads the box before its first await, so words typed while the preview was open are put back at
+         once; its success path clears the box only when it still holds exactly the sent line, which it then does not. */
+      const typed = input.value;
+      input.value = line; pjPostSend(id);
+      // Whether it went or stopped before taking the box, the box holds the person's own words again, never the line.
+      if (input.value === line || typed.trim()) {
+        input.value = typed; pjGrowComposer(input);
+        input.dispatchEvent(new Event('input', { bubbles: true }));   // the draft follows, as a keystroke would
+      }
+    }, () => PJ_POSTING, () => (PJ_CURRENT ? 'room:' + PJ_CURRENT : ''))) return;
+  }
   /* Files with no words go as their names (the card hides the duplicate).
      The text is read AFTER that, or an empty body goes out under a box that
      visibly holds the names. */
@@ -90207,7 +90491,8 @@ async function pjPostSend(attachment) {
   let tookBox = false;
   let rawBox = '';
   const restoreUnsent = () => {
-    if (!tookBox) return;
+    // kosmos#10648: a GIF's line is not the person's words, and without its file a retry would post the line alone.
+    if (!tookBox || attachment) return;
     if (PJ_CURRENT !== sentProject) {
       if (!(PJ_ROOM_DRAFTS[sentProject] || '').trim()) PJ_ROOM_DRAFTS[sentProject] = rawBox;
       return;
@@ -90246,7 +90531,8 @@ async function pjPostSend(attachment) {
     // first, the pin here lands before that event, which then reads the floor.
     // (kosmos#9474: holdFloorOnResize now judges that event by the height the room had; reading first stays, it costs nothing.)
     const wasOnFloor = PJ_CURRENT === sentProject && onFloor();
-    verdict(line);
+    // kosmos#10648: a GIF that definitely did not go is not in the box to post again, so say how to send one.
+    verdict(attachment && !unsure ? String(line).replace(/\s+$/, '').replace(/([^.?!])$/, '$1.') + ' To send a GIF again, type /giphy again.' : line);
     notKept(because, unsure, wasOnFloor);
   };
   let answered = false;   // the board kept it: from here a throw is the page's own, not the post's
@@ -90292,7 +90578,8 @@ async function pjPostSend(attachment) {
     answered = true;
     if (PJ_CURRENT === sentProject && input.value.trim() === sentText) pjComposerReset(input);
     if ((PJ_ROOM_DRAFTS[sentProject] || '').trim() === sentText) delete PJ_ROOM_DRAFTS[sentProject];
-    if (pendingIds.length) attachClear(ATTACH_ROOM, sentProject);   // the files went with it; the composer repaints if it is this project
+    // the files went with it; the composer repaints if it is this project. kosmos#10648: not when the send brought its own file.
+    if (pendingIds.length && !attachment) attachClear(ATTACH_ROOM, sentProject);
     if (replying && PJ_REPLY[sentProject] && PJ_REPLY[sentProject].id === replying.id) { delete PJ_REPLY[sentProject]; if (PJ_CURRENT === sentProject) pjReplyPaint(sentProject); }
     /* #4653: an @-word that named two agents reached neither as a request; the engine's sentence
        stays under the composer (and is announced), so the person can re-send with the exact name. */
