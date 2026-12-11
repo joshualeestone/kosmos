@@ -60,3 +60,10 @@ by every rule except the random-run one; a hand-built PDF is the only way to put
 - Runs on one baseline are joined (with a space for every rule, and without one in a copy the named key rules read, since the random-run rule fires on a label glued to a number).
 - A file specification with /EF is refused at any depth; a name with #xx escapes is read decoded too; the font map lookup is a binary search over pieces owned by the first range in the file; a PDF under another name goes to the worker by its bytes.
 - Real files: 610 PDFs, 481 taken (was 489), 109 key-like (was 103), 7 unreadable, 2 embedded (new: files attached in annotations). The 6 newly refused files are text the old walk never reached, refused by today's random-run rule on a magazine URL; #10787 takes them. Office files read exactly as before.
+
+## Review round 2 (Sonnet): what changed
+
+- Every stream definition is decoded and read, an older one an update replaced too; references read the definition that wins, and the sets of streams (drawn, font programs, samples) hold definitions, not object numbers. Before, a key in a replaced stream was never read.
+- An indirect /Length is read from the last definition of that object, found by one pass over the object headers instead of one whole-file search per stream.
+- The PDF reader masks at most 4 MB of text, the bound a text file gets in backupsnapshot: the backup scans on the board's thread, where masking 14 MB took 2.5 s and 1.5 GB. Office files already had this bound.
+- Real files: 610 PDFs, 481 taken, 108 key-like, 7 too big (one more, over 4 MB of text), the rest as before. Office files read exactly as before.
