@@ -1275,8 +1275,10 @@ function removeSandboxTask(taskPath) {
  *     folder elsewhere could be an unplugged drive, a mount or a link to one);
  *   - that data folder AND the startup file the task runs (its boot shim or supervisor) are both missing, read with
  *     lstat, so a dangling link counts as present, and any error but "not found" keeps it.
- * Only the product does this, never a sandbox. Reads and deletes run off the board's thread (runAsync), at most
- * `reads` definitions and `limit` deletions a call.
+ * Only the product does this, never a sandbox. The listing, reads and deletes run off the board's thread (runAsync),
+ * at most `reads` definitions and `limit` deletions a call. A task's line is read again just before its delete and
+ * kept if it changed. Ending the task stops a test agent still running with its folders gone, which is intended.
+ * Callers get { swept, kept }; a throw part-way loses the count, never a task.
  */
 function deadSandboxTaskWhy(at, argStr, o) {
   if (!argStr || argStr.indexOf('�') !== -1) return 'unread';
@@ -1287,11 +1289,18 @@ function deadSandboxTaskWhy(at, argStr, o) {
   if (own.toLowerCase() !== String(at).toLowerCase()) return 'name';
   const root = spec.dataRoot;
   if (!root || !win32anchor.WIN_FULL_PATH.test(root)) return 'no-root';
+  if (typeof o.temp !== 'string' || !o.temp) return 'not-temp';
   const rel = path.win32.relative(o.temp, root);
-  if (!o.temp || !rel || rel.startsWith('..') || path.win32.isAbsolute(rel)) return 'not-temp';
+  if (!rel || rel.startsWith('..') || path.win32.isAbsolute(rel)) return 'not-temp';
+  if (!tokens[1] || !win32anchor.WIN_FULL_PATH.test(tokens[1])) return 'unread';
   if (o.state(root) !== 'missing') return 'present';
-  if (!tokens[1] || o.state(tokens[1]) !== 'missing') return 'present';
+  if (o.state(tokens[1]) !== 'missing') return 'present';
   return null;
+}
+async function sandboxTaskArgs(at) {
+  const def = taskXmlFromQuery(await runAsync(['/Query', '/TN', at, '/XML']));
+  const m = def.known && def.registered ? /<Arguments>([\s\S]*?)<\/Arguments>/.exec(def.xml) : null;
+  return m ? xmlUnescape(m[1]) : '';
 }
 function lstatState(at) {
   try { fs.lstatSync(at); return 'present'; } catch (e) { return e && e.code === 'ENOENT' ? 'missing' : 'unsure'; }
@@ -1303,18 +1312,21 @@ async function sweepDeadSandboxTasks(opts) {
   const ctx = { state: o.state || lstatState, temp: o.temp !== undefined ? o.temp : os.tmpdir() };
   const out = { swept: [], kept: [], known: true };
   if (guardBoot() !== null) return Object.assign(out, { known: false, because: 'a sandbox sweeps nothing' });
-  const found = kosmosFolderTasks(run);
+  const listed = await runAsync(['/Query', '/FO', 'CSV', '/NH']);   // review 2: the listing off the board's thread too
+  const found = kosmosFolderTasks(() => listed);
   if (!found.known) return Object.assign(out, { known: false, because: found.because });
   let read = 0;
   for (const at of found.sandboxPaths) {
     if (!isSandboxAgentTask(at)) { out.kept.push({ path: at, why: 'shape' }); continue; }
     if (out.swept.length >= limit || read >= reads) { out.kept.push({ path: at, why: 'limit' }); continue; }
     read += 1;
-    const def = taskXmlFromQuery(await runAsync(['/Query', '/TN', at, '/XML']));
-    const m = def.known && def.registered ? /<Arguments>([\s\S]*?)<\/Arguments>/.exec(def.xml) : null;
-    const why = deadSandboxTaskWhy(at, m ? xmlUnescape(m[1]) : '', ctx);
+    const argStr = await sandboxTaskArgs(at);
+    const why = deadSandboxTaskWhy(at, argStr, ctx);
     if (why) { out.kept.push({ path: at, why }); continue; }
     if (guardBoot() !== null) break;   // the same refusal removeSandboxTask makes, checked again before each delete
+    /* Review 2: a live test board can register the same name again (/Create /F) after the read above; read it once
+       more right before deleting, and keep it if its line changed. */
+    if ((await sandboxTaskArgs(at)) !== argStr) { out.kept.push({ path: at, why: 'changed' }); continue; }
     await runAsync(['/End', '/TN', at]);   // a task not running answers an error here; the delete decides
     const r = await runAsync(['/Delete', '/F', '/TN', at]);
     if (r.ok || NO_SUCH_TASK.test(r.out || '')) out.swept.push({ path: at });
