@@ -83,8 +83,9 @@ async function newAgent(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
+  let browser = null;
   try {
+    browser = await chromium.launch({ headless: process.env.HEADED === '0' });
     {
       const { page, errs } = await open(browser, STATES.company);
       const pol = await policies(page);
@@ -113,7 +114,7 @@ async function newAgent(page) {
     console.log('FAIL  render-adminday-10826: the check could not run: ' + ((e && e.message) || e));
     fail.push('the check could not run');
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
   }
   console.log(fail.length ? '\nFAIL  render-adminday-10826: ' + fail.length + ' failed' : '\nPASS  render-adminday-10826: all passed');
   process.exit(fail.length ? 1 : 0);

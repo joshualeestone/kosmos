@@ -62365,7 +62365,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
 // company: whether the view is a company now. left: a count of the times it stopped being one, so a press that ends
 // after that writes neither its line nor its key into whatever view is there by then.
 // asideSaid (slice 3): the line is a successful set-aside's, which keeps the block up until another line replaces it.
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0, asideSaid: false };
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0, asideSaid: false, member: false };
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
@@ -62384,7 +62384,9 @@ function plusAdminKeyShow() {
   const asideLine = PLUS_ADMINKEY.asideSaid && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
   box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine || asideLine);
   // kosmos#10826 item 3: a member's computer is not asked to make a key (s.member), even beside a stuck one.
-  document.getElementById('plus-org-adminkey-what').hidden = !!key || !!(s && s.member === true);
+  // Held on PLUS_ADMINKEY, not read off s, so it holds while a set-aside's read is out (state null there).
+  if (s) PLUS_ADMINKEY.member = s.member === true;
+  document.getElementById('plus-org-adminkey-what').hidden = !!key || PLUS_ADMINKEY.member;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
   // Slice 2: the server offers this only for a key that cannot be used here (s.aside), never beside a working one.
@@ -62407,7 +62409,7 @@ function plusAdminKeyMaybe(company) {
   // Review 3: a line about one company's key never waits under the next company's view.
   if (PLUS_ADMINKEY.company && !company) PLUS_ADMINKEY.left += 1;
   PLUS_ADMINKEY.company = !!company;
-  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; PLUS_ADMINKEY.asideSaid = false; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
+  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; PLUS_ADMINKEY.asideSaid = false; PLUS_ADMINKEY.member = false; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
   PLUS_ADMINKEY.at = Date.now();
   const made = PLUS_ADMINKEY.made, left = PLUS_ADMINKEY.left;

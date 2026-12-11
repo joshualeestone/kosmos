@@ -125,5 +125,9 @@ test('#10826 item 5: the untouched default moves to an allowed provider; a delib
   assert.deepEqual(run('anthropic', opts, [{ provider: 'google' }]), { value: 'google', applied: 1 }, 'the allowed one with an account first');
   assert.deepEqual(run('anthropic', opts, []), { value: 'openai', applied: 1 }, 'else the first allowed one offered');
   assert.deepEqual(run('openai', opts, []), { value: 'openai', applied: 0 }, 'an allowed default is left alone');
+  const picked = { value: 'anthropic', options: opts };
+  new Function('prov', 'allowed', 'CREATE_PROVIDER_TOUCHED', 'CREATE_ACCOUNTS', 'acctProvider', 'applyCreateProviderUI', move)(
+    picked, ['openai'], true, [], (x) => x.provider, () => { throw new Error('moved a deliberate pick'); });
+  assert.equal(picked.value, 'anthropic', 'a deliberate pick is left for create to refuse');
   assert.deepEqual(run('anthropic', [opts[0], { value: 'openai', disabled: true }], []), { value: 'anthropic', applied: 0 }, 'nothing allowed is offered: left for create to say why');
 });
