@@ -1,0 +1,95 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10813: a text of about 1,900 characters or more stood in a Gemini agent's box unsent, and the board said it was
+   delivered: Gemini CLI 0.61.0 took it key by key, slower the longer it got, and the Enter that arrived meanwhile became
+   a line break. Marked as a paste it takes the same text at once. These tests hold who gets the marks and, through a tmux
+   of this file's own, what reaches the program. What Gemini does with them was measured on the real one (the card). */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-geminipaste-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const fleet = require('../test-support/fleet');
+const { eventually } = require('../test-support/eventually');
+const { killServerAt } = require('../test-support/tmux-kill');
+const SKIP = require('../test-support/skip-on-win32').skipOnWin32('it asks a real tmux server of its own, and Kosmos runs no tmux on Windows');
+const { pasteWire } = chat._pasteForTest;
+const TMUX_BIN = process.env.AGENT_WORKFORCE_TMUX_BIN || 'tmux';
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+const LONG = Array.from({ length: 45 }, (_, i) => `word${i + 1} is a longer part of this message`).join(', ') + ' END';
+const CODEX_IDLE = '\u203a Ask Codex to do anything\n\n  gpt-5.4 default \u00b7 ~/proj\n';
+const done = (out) => ({ ran: true, spawnFailed: false, status: 0, out: out || '', err: '' });
+
+/* Every paste-buffer call of one delivery to an idle agent on this provider. */
+function pastes(runner, text) {
+  const calls = [];
+  const board = fleet.install([fleet.agent('gembot', { state: 'idle', runner, command: runner === 'claude' ? '2.1.300' : 'node', ...(runner === 'codex' ? { screen: CODEX_IDLE } : {}) })]);
+  try {
+    chat.setRunner((argv) => {
+      if (argv[0] === 'display-message') return done((runner === 'claude' ? '2.1.300' : 'node') + '\t\t0\n');   // the engine's own VERIFY_FORMAT
+      if (argv[0] === 'paste-buffer') calls.push(argv);
+      if (argv[0] === 'capture-pane' && runner === 'codex') return done(CODEX_IDLE);
+      return done();
+    });
+    chat.setPauser(() => {});
+    chat.setDryRun(false);
+    const verdict = chat.deliver('gembot', text, board.agents);
+    return { calls, verdict };
+  } finally { chat.resetForTests(); board.restore(); }
+}
+
+test('#10813: a Gemini agent gets a long text marked as a paste, every piece of it', () => {
+  const { calls, verdict } = pastes('gemini', LONG);
+  assert.ok(calls.length >= 7, 'the text did not go in pieces: ' + calls.length + ' ' + JSON.stringify(verdict));
+  assert.deepEqual(calls.filter((c) => !c.includes('-p')), [], 'a piece went without the marks');
+  assert.equal(verdict.state, chat.DELIVERY.PLACED);
+});
+
+test('#10813: a line of one piece goes to Gemini as before, and the other providers get no marks at all', () => {
+  const short = pastes('gemini', 'please read the two files');
+  assert.equal(short.calls.length, 1);
+  assert.equal(short.calls[0].includes('-p'), false);
+  for (const runner of ['claude', 'codex']) {
+    const { calls, verdict } = pastes(runner, LONG);
+    assert.ok(calls.length >= 7, runner + ': the text did not go in pieces: ' + JSON.stringify(verdict));
+    assert.equal(calls.some((c) => c.includes('-p')), false, runner + ' was sent marks it was never measured with');
+  }
+});
+
+test('#10813: through a real tmux the marks go round each piece, the text arrives whole, and a program that asked for none gets none', { skip: SKIP }, async (t) => {
+  const dir = fs.mkdtempSync(path.join('/tmp', 'kgem-'));   // short: a socket path has a length limit
+  const sock = path.join(dir, 's');
+  const env = { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+  delete env.TMUX; delete env.TMUX_TMPDIR; delete env.TMUX_PANE;
+  const tmux = (...args) => execFileSync(TMUX_BIN, ['-S', sock, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { chat.resetForTests(); killServerAt(TMUX_BIN, sock, { env, stdio: 'ignore' }); fs.rmSync(dir, { recursive: true, force: true }); });
+  /* A program that writes down each byte it is sent; with `asks`, it first asks for the marks, as Gemini does. */
+  const prog = path.join(dir, 'prog.js');
+  fs.writeFileSync(prog, `const fs = require('node:fs'); const [, , out, asks] = process.argv;
+process.stdin.setRawMode(true); process.stdin.on('data', (d) => fs.appendFileSync(out, d));
+if (asks === 'asks') process.stdout.write('\\x1b[?2004h'); setTimeout(() => fs.writeFileSync(out + '.ready', ''), 300); setTimeout(() => process.exit(0), 60000);\n`);
+  const got = {};
+  for (const [name, asks] of [['asks', true], ['plain', false]]) {
+    const out = path.join(dir, name + '.bytes');
+    tmux('-f', '/dev/null', 'new-session', '-d', '-s', name, '-x', '80', '-y', '24', `'${process.execPath}' '${prog}' '${out}' ${name}`);
+    await eventually(() => fs.existsSync(out + '.ready'), (v) => v, { timeoutMs: 15000, stepMs: 50, describe: () => 'the program to start' });
+    chat.setRunner((argv) => { try { return done(tmux(...argv)); } catch (e) { return { ...done(), status: 1, err: String(e.message) }; } });
+    const r = pasteWire(name + ':0.0', LONG, true);
+    assert.equal(r.status, 0, r.err);
+    got[name] = await eventually(() => { try { return fs.readFileSync(out, 'utf8'); } catch { return ''; } }, (v) => v.replace(/\x1b\[20[01]~/g, '').length >= LONG.length && (!asks || v.endsWith('\x1b[201~')),
+      { timeoutMs: 15000, stepMs: 50, describe: (v) => 'the whole text, so far ' + String(v || '').length });
+  }
+  const pieces = got.asks.split('\x1b[200~').slice(1);
+  assert.ok(pieces.length >= 7 && pieces.every((p) => p.endsWith('\x1b[201~')), 'a piece was not between its own marks');
+  assert.equal(got.asks.replace(/\x1b\[20[01]~/g, ''), LONG);
+  assert.equal(got.plain, LONG, 'a program that did not ask for the marks was sent something else than the text');
+});
