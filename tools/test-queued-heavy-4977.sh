@@ -98,7 +98,7 @@ export PATH="$S/bin:$PATH"
 # kosmos#9217: no case here may announce to a real board; the arms that test the announcement turn it on, with a
 # stand-in `kosmos` in $S/bin that records its arguments (and, when $S/kosmos-noisy exists, prints and fails).
 export QUEUED_HEAVY_ANNOUNCE=0
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/kosmos-calls"\n[ -e "%s/kosmos-noisy" ] && { echo KOSMOS-STUB-OUT; echo KOSMOS-STUB-ERR >&2; exit 1; }\ni=0; while [ -e "%s/kosmos-slow" ] && [ $i -lt 150 ]; do perl -e "select(undef,undef,undef,0.2)"; i=$((i+1)); done\nexit 0\n' "$S" "$S" "$S" > $S/bin/kosmos; chmod +x $S/bin/kosmos
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/kosmos-calls"\nprintf "%%s %%s\\n" "$(date +%%s)" "$*" >> "%s/kosmos-calls-t"\n[ -e "%s/kosmos-noisy" ] && { echo KOSMOS-STUB-OUT; echo KOSMOS-STUB-ERR >&2; exit 1; }\ni=0; while [ -e "%s/kosmos-slow" ] && [ $i -lt 150 ]; do perl -e "select(undef,undef,undef,0.2)"; i=$((i+1)); done\nexit 0\n' "$S" "$S" "$S" "$S" > $S/bin/kosmos; chmod +x $S/bin/kosmos
 # The cases also spell real scripts by relative path (`bash tools/test-install.sh`): run from an empty dir, where no such
 # path exists, so a refusal that ever lapsed could not start the real install harness.
 mkdir -p $S/cwd && cd $S/cwd || { echo "FAIL  tools/test-queued-heavy-4977.sh: cannot enter $S/cwd"; exit 1; }
@@ -1244,10 +1244,32 @@ ok "#9139: a cap that is not a number is no cap (refused, nothing run beside)" '
 # asks nothing; a light run does not, unless it runs a suite; a beside run does; a long name is cut to 80 characters; a
 # failing, noisy kosmos changes nothing about the run. $S/bin/kosmos is the stand-in.
 calls() { until_true 10 '[ -s $S/kosmos-calls ]'; }
+# kosmos#9978: a main turn's label ends with until when its claim holds the machine at least (cut-guard.sh).
+UT=' \(held at least until [0-9]{2}:[0-9]{2} [A-Za-z0-9+:-]+\)'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mann QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "ann job" sh -c 'echo "HOLDER $(cut -d- -f1 $KOSMOS_RUN_MARKER_DIR/machine-claim)"' 2>&1); calls
 hp=$(printf '%s\n' "$o" | sed -n 's/^HOLDER \([0-9]*\)$/\1/p')
-ok "#9217: a main turn asks the board, with the wrapper's own pid, says so, and the run still goes" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board to show this run"* ]] && [ -n "$hp" ] && grep -qxF "heavy start ann job --pid $hp" $S/kosmos-calls'
+ok "#9217: a main turn asks the board, with the wrapper's own pid, says so, and the run still goes" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board to show this run"* ]] && [ -n "$hp" ] && grep -qxE "heavy start ann job$UT --pid $hp" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+# kosmos#9978: each renewal of the claim says it again, for the same pid, with the claim's new expiry (the board keeps
+# the first "since" for that pid). Renewals every second. (The time is to the minute, so this
+# arm shows it is said again each renewal, not that it moves: test-machine-claim-1962.sh pins it to the claim's expiry.)
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannrenew QUEUED_HEAVY_ANNOUNCE=1 QUEUED_HEAVY_RENEW_SEC=1 TMUX_PANE=%42 /bin/bash $QH "renew job" sh -c 'echo "HOLDER $(cut -d- -f1 $KOSMOS_RUN_MARKER_DIR/machine-claim)"; sleep 10' 2>&1); calls
+until_true 10 '[ "$(grep -c "held at least" $S/kosmos-calls 2>/dev/null)" -ge 3 ]'   # review 5: detached calls may still be landing
+hp=$(printf '%s\n' "$o" | sed -n 's/^HOLDER \([0-9]*\)$/\1/p')
+ok "#9978: every renewal of the claim tells the board again, for the same pid, with the until" '[[ "$o" == *"END rc=0"* ]] && [ -n "$hp" ] && [ "$(grep -cxE "heavy start renew job$UT --pid $hp" $S/kosmos-calls)" -ge 3 ] && [ "$(grep -cvxE "heavy start renew job$UT --pid $hp" $S/kosmos-calls)" = 0 ]'
+rm -f $S/kosmos-calls
+# Review 1: once the renewer stops (QUEUED_HEAVY_MAX_RENEWALS), the board is told once more with no time, so a lapsed
+# claim is not shown as holding the machine; the run itself is still shown. Review 4/5: not while a claim under the
+# run's cookie is live, including one the COMMAND keeps renewing past the renewer's cap (as a cut run through a turn
+# does): here a one-minute claim the command renews once at about 30 s, so the last word waits for that later expiry.
+# Review 7: the command's renewal is said again with its time (three timed lines: the turn, the renewal, the command's
+# renewal seen by the waiting renewer). The arm takes about 2 minutes; the stand-in notes each call's time.
+rm -f $S/kosmos-calls-t
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannstop QUEUED_HEAVY_ANNOUNCE=1 QUEUED_HEAVY_RENEW_SEC=1 QUEUED_HEAVY_MAX_RENEWALS=1 QUEUED_HEAVY_CLAIM_MIN=1 TMUX_PANE=%42 /bin/bash $QH "stop job" bash -c 'echo "HOLDER $(cut -d- -f1 $KOSMOS_RUN_MARKER_DIR/machine-claim)"; sleep 30; . "$1"; KOSMOS_CLAIM_KEEP_LABEL=1 kosmos_claim_machine 1; echo "EXP $(cut -d" " -f3 $KOSMOS_RUN_MARKER_DIR/machine-claim)"; sleep 85' _ "$QUEUED_HEAVY_LIB/tools/lib/cut-guard.sh" 2>&1); calls; sleep 3
+hp=$(printf '%s\n' "$o" | sed -n 's/^HOLDER \([0-9]*\)$/\1/p'); ce=$(printf '%s\n' "$o" | sed -n 's/^EXP \([0-9]*\)$/\1/p')
+pt=$(sed -n "s/^\([0-9]*\) heavy start stop job --pid $hp\$/\1/p" $S/kosmos-calls-t 2>/dev/null | head -1)
+ok "#9978: when the renewer stops, the last word has no until, and comes only once the run's claim has lapsed, a renewal by the command included" '[[ "$o" == *"STOPPED RENEWING"* && "$o" == *"END rc=0"* ]] && [ -n "$hp" ] && [ -n "$ce" ] && [ -n "$pt" ] && [ "$pt" -ge "$ce" ] && [ "$(grep -cxE "heavy start stop job$UT --pid $hp" $S/kosmos-calls)" -ge 3 ] && [ "$(tail -1 $S/kosmos-calls)" = "heavy start stop job --pid $hp" ]'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mann0 /bin/bash $QH "quiet job" true 2>&1); sleep 3
 ok "#9217: under private markers with QUEUED_HEAVY_ANNOUNCE=0, nothing is asked and nothing is said" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
@@ -1258,11 +1280,11 @@ rm -f $S/kosmos-calls
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannside QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH --light "light job" true 2>&1); sleep 3
 ok "#9217: a --light run, given an ordinary turn on a free machine, announces nothing" '[[ "$o" == *"TURN: running light job"* && "$o" == *"END rc=0"* ]] && [ ! -e $S/kosmos-calls ]'
 o=$(cd $S/cwd && KOSMOS_RUN_MARKER_DIR=$S/mannbc QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH --light "light suite" bash tools/run-tests.sh 2>&1); calls
-ok "#9217: a --light run that runs a suite takes an ordinary turn, and announces" 'grep -qE "^heavy start light suite --pid [0-9]+$" $S/kosmos-calls'
+ok "#9217: a --light run that runs a suite takes an ordinary turn, and announces" 'grep -qE "^heavy start light suite$UT --pid [0-9]+$" $S/kosmos-calls'
 rm -f $S/kosmos-calls
 long=$(printf 'L%.0s' $(seq 1 100))
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannlong QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$long" true 2>&1); calls
-ok "#9217: a long run name is announced cut to 80 characters" '[ "$(sed -n "s/^heavy start \(L*\) --pid [0-9]*$/\1/p" $S/kosmos-calls | tr -d "\n" | wc -c | tr -d " ")" = 80 ]'
+ok "#9217 (#9978): a long run name is cut so the whole label, its until included, is 80 characters at most" 'll=$(sed -n "s/^heavy start \(L.*)\) --pid [0-9]*$/\1/p" $S/kosmos-calls | head -1); [ -n "$ll" ] && [ "${#ll}" -le 80 ] && [ "${#ll}" -ge 70 ] && printf "%s\n" "$ll" | grep -qxE "L+$UT"'
 rm -f $S/kosmos-calls; : > $S/kosmos-noisy
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannnoisy QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "noisy" sh -c 'exit 3' 2>&1); r=$?; calls; sleep 1
 rm -f $S/kosmos-noisy
@@ -1273,10 +1295,10 @@ rm -f $S/kosmos-slow
 ok "#9217: the call is detached: a board that waits until this arm is done (30 s at most) does not hold the run (it took $((t1-t0)) s)" '[[ "$o" == *"END rc=0"* ]] && [ $((t1-t0)) -lt 20 ] && [ -s $S/kosmos-calls ]'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannpath QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "cut 0.9 tools/release.sh after run-tests" true 2>&1); calls
-ok "#9217: no word of the label can read as a script in argv (#5467): /, .sh and run-tests are broken up" 'grep -qxE "heavy start cut 0.9 tools release sh after run tests --pid [0-9]+" $S/kosmos-calls'
+ok "#9217: no word of the label can read as a script in argv (#5467): /, .sh and run-tests are broken up" 'grep -qxE "heavy start cut 0.9 tools release sh after run tests$UT --pid [0-9]+" $S/kosmos-calls'
 rm -f $S/kosmos-calls; mkdir -p $S/home
 o=$(cd /tmp && unset KOSMOS_RUN_MARKER_DIR QUEUED_HEAVY_ANNOUNCE; HOME=$S/home TMUX_PANE=%42 /bin/bash $QH "real markers" true 2>&1); calls
-ok "#9217: with the real markers (unset) and nothing else said, a run announces: the fleet's default" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board"* ]] && grep -qE "^heavy start real markers --pid [0-9]+$" $S/kosmos-calls'
+ok "#9217: with the real markers (unset) and nothing else said, a run announces: the fleet's default" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board"* ]] && grep -qE "^heavy start real markers$UT --pid [0-9]+$" $S/kosmos-calls'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && unset KOSMOS_RUN_MARKER_DIR; HOME=$S/home TMUX_PANE=%42 QUEUED_HEAVY_ANNOUNCE=0 /bin/bash $QH "opted out" true 2>&1); sleep 3
 ok "#9217: with the real markers, QUEUED_HEAVY_ANNOUNCE=0 still asks nothing" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
@@ -1294,10 +1316,10 @@ rm -f $S/kosmos-calls
 # slash and a symlink to it alike); control characters in the name become spaces, so the board does not refuse it.
 mkdir -p $S/home/.cache/kosmos-run-markers; ln -sfn $S/home/.cache/kosmos-run-markers $S/markers-link
 o=$(cd /tmp && unset QUEUED_HEAVY_ANNOUNCE; HOME=$S/home KOSMOS_RUN_MARKER_DIR=$S/home/.cache/kosmos-run-markers/ TMUX_PANE=%42 /bin/bash $QH "named real" true 2>&1); calls
-ok "#9246: the real marker folder named explicitly (with a trailing slash) announces, as unset does" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board"* ]] && grep -qE "^heavy start named real --pid [0-9]+$" $S/kosmos-calls'
+ok "#9246: the real marker folder named explicitly (with a trailing slash) announces, as unset does" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board"* ]] && grep -qE "^heavy start named real$UT --pid [0-9]+$" $S/kosmos-calls'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && unset QUEUED_HEAVY_ANNOUNCE; HOME=$S/home KOSMOS_RUN_MARKER_DIR=$S/markers-link TMUX_PANE=%42 /bin/bash $QH "linked real" true 2>&1); calls
-ok "#9246: a symlink to the real marker folder announces too" '[[ "$o" == *"asked the board"* ]] && grep -qE "^heavy start linked real --pid [0-9]+$" $S/kosmos-calls'
+ok "#9246: a symlink to the real marker folder announces too" '[[ "$o" == *"asked the board"* ]] && grep -qE "^heavy start linked real$UT --pid [0-9]+$" $S/kosmos-calls'
 rm -f $S/kosmos-calls
 # Round 7: the negative, where the real folder exists (so both physical paths resolve): another folder named under the
 # same HOME stays quiet, whatever this computer's own ~/.cache holds.
@@ -1310,10 +1332,10 @@ o=$(cd /tmp && LC_ALL=C KOSMOS_RUN_MARKER_DIR=$S/mannnbsp QUEUED_HEAVY_ANNOUNCE=
 ok "#9246: under a C locale, a name of an NBSP then -x is not sent, and the line says why" '[[ "$o" == *"a name starting with - cannot be a label"* ]] && [ ! -e $S/kosmos-calls ]'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannctl QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$(printf 'ctl\tjob\nx\033y')" true 2>&1); calls
-ok "#9246: a tab, a newline and an escape in the name are sent as spaces, on one line" '[ "$(wc -l < $S/kosmos-calls | tr -d " ")" = 1 ] && grep -qxE "heavy start ctl job x y --pid [0-9]+" $S/kosmos-calls'
+ok "#9246: a tab, a newline and an escape in the name are sent as spaces, on one line" '[ "$(wc -l < $S/kosmos-calls | tr -d " ")" = 1 ] && grep -qxE "heavy start ctl job x y$UT --pid [0-9]+" $S/kosmos-calls'
 rm -f $S/kosmos-calls
 o=$(cd /tmp && LC_ALL=C KOSMOS_RUN_MARKER_DIR=$S/mannsep QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$(printf 'sep\342\200\250rlo\342\200\256c1\302\205end')" true 2>&1); calls
-ok "#9246: under a C locale, a line separator, a direction mark and a C1 control are sent as spaces too" 'grep -qxE "heavy start sep rlo c1 end --pid [0-9]+" $S/kosmos-calls'
+ok "#9246: under a C locale, a line separator, a direction mark and a C1 control are sent as spaces too" 'grep -qxE "heavy start sep rlo c1 end$UT --pid [0-9]+" $S/kosmos-calls'
 rm -f $S/kosmos-calls
 # kosmos#9246 round 2: every BMP character the board's own normalizeLabel refuses inside a label, or reads as a space,
 # comes out of queued-heavy's _qh_board_text as exactly a space, in a C locale and in this computer's UTF-8 one. The list
@@ -1504,7 +1526,7 @@ mkdir -p $S/m10196-empty; o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/m10196-empty /
 ok "#10196: with no labelled run at all it says so" '[ "$rw" = 1 ] && [[ "$o" == *"No other labelled run could be confirmed live here."* ]]'
 end10196 $OS $(cat $S/o10196-nogha.pid 2>/dev/null); wait $OS 2>/dev/null
 
-EXPECTED=274   # twenty #10676 arms (a glob in a QH_QUEUE_FILES list refuses; an unreadable QH_QUEUE_FILES line, a copy changed mid-update and a failing chmod all refuse; a newer copy loading a lib file the lib lacks at main's version is not installed; the installed copy updates itself to origin/main's, keeps .bak and its mode, is quiet once current, updates again on a script-only merge over a read-only .bak; a repo copy, or a run with QUEUED_HEAVY_LIB set, never writes it; a .hold file keeps it (with a control); a hand-installed copy (said once per 10 min, with a control), a lib without main's queue files (updated on the next join once it has them, despite the 10-min line limit), an unparsable main copy and a link are each left alone and said); ten #10628 arms (the no-origin line said once per 10 min, a Ctrl-C during the fetch stops the run, a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound with its helpers, a recent attempt skipping the fetch and an old one not, a failed attempt not retried, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
+EXPECTED=276   # two #9978 arms (every renewal tells the board again, same pid, with the until; the renewer stopping says it once more with no until), twenty #10676 arms (a glob in a QH_QUEUE_FILES list refuses; an unreadable QH_QUEUE_FILES line, a copy changed mid-update and a failing chmod all refuse; a newer copy loading a lib file the lib lacks at main's version is not installed; the installed copy updates itself to origin/main's, keeps .bak and its mode, is quiet once current, updates again on a script-only merge over a read-only .bak; a repo copy, or a run with QUEUED_HEAVY_LIB set, never writes it; a .hold file keeps it (with a control); a hand-installed copy (said once per 10 min, with a control), a lib without main's queue files (updated on the next join once it has them, despite the 10-min line limit), an unparsable main copy and a link are each left alone and said); ten #10628 arms (the no-origin line said once per 10 min, a Ctrl-C during the fetch stops the run, a stale origin/main fetched and moved to, a QUEUED_HEAVY_LIB control not fetched, a failed fetch, a fetch cut off at its bound with its helpers, a recent attempt skipping the fetch and an old one not, a failed attempt not retried, no origin remote); twenty #10196 arms (each proof of a gone caller alone, with a control; a capped orphan in the capped wait's own sleep; a capped orphan past its cap behind a cut; an orphan that ignores TERM; a waiter whose caller is gone leaves; on a box just freed it takes no claim; the take's look and the look after the wait, each alone; a reused caller pid; the controls with the watch off, unset outside CI and with a live caller; --withdraw lists the live labels on a miss), seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"

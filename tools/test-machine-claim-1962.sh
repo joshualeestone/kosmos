@@ -16,6 +16,7 @@ export KOSMOS_RUN_MARKER_DIR="$TMP/markers"
 trap 'rm -rf "$TMP" 2>/dev/null' EXIT
 
 . "$REPO/tools/lib/cut-guard.sh"
+unset KOSMOS_CLAIM_BOARD_LABEL   # kosmos#9978: an inherited value must not reach a real kosmos from the arms below
 
 CLAIM_FILE="$KOSMOS_RUN_MARKER_DIR/machine-claim"
 PASS=0; FAIL=0
@@ -109,6 +110,68 @@ case "$st" in *"pid $$"*until*) ok "kosmos_machine_claim_status names holder + u
 reset
 st="$(kosmos_machine_claim_status 2>&1)"
 case "$st" in *"no release holds"*) ok "kosmos_machine_claim_status says the box is free when it is" ;; *) bad "status did not report a free box: $st" ;; esac
+
+# ---- kosmos#9978: a claim tells the board what holds the machine, and at least until when ----------------------------
+# A stand-in kosmos on PATH records its arguments, one call per line. The board call is detached, so each arm waits
+# (bounded) for the line before judging; a "nothing asked" arm waits the same time first, so its zero is not early.
+mkdir -p "$TMP/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/calls"\n' "$TMP" > "$TMP/bin/kosmos"; chmod +x "$TMP/bin/kosmos"
+OLD_PATH="$PATH"; PATH="$TMP/bin:$PATH"
+calls_after() { local i=0; while [ $i -lt 100 ] && [ ! -s "$TMP/calls" ]; do sleep 0.1; i=$((i+1)); done; }   # a call expected: up to 10 s
+calls_settle() { sleep 1; }   # none expected: the stand-in writes in milliseconds; the CONTROL arm shows a child's call does land
+UT9978=' \(held at least until [0-9]{2}:[0-9]{2} [A-Za-z0-9+:-]+\)'
+reset; rm -f "$TMP/calls"; unset KOSMOS_CLAIM_BOARD_LABEL
+TMUX_PANE=%9 kosmos_claim_machine 30; calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: with no board words set, a claim asks the board nothing" || bad "#9978: a claim asked the board with no words set: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+KOSMOS_CLAIM_BOARD_LABEL="cut 9978 words"; export -n KOSMOS_CLAIM_BOARD_LABEL
+TMUX_PANE=%9 kosmos_claim_machine 30; calls_after; sleep 1   # review 7: a second, late call would show by now
+if grep -qxE "heavy start cut 9978 words$UT9978 --pid $$" "$TMP/calls" 2>/dev/null && [ "$(wc -l < "$TMP/calls" | tr -d ' ')" = 1 ]; then
+  ok "#9978: with board words set (unexported), a claim tells the board once: the words, held at least until when, the holder's pid"
+else bad "#9978: the board call was not the words, the until and the pid: $(cat "$TMP/calls" 2>/dev/null)"; fi
+# The until is the claim's own expiry, in the claim's own clock words.
+exp9978="$(awk '{print $3}' "$CLAIM_FILE")"
+grep -qF "held at least until $(_kosmos_epoch_hhmm "$exp9978"))" "$TMP/calls" 2>/dev/null \
+  && ok "#9978: the until shown is the claim's expiry" || bad "#9978: the until is not the claim's expiry ($(_kosmos_epoch_hhmm "$exp9978")): $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+TMUX_PANE=%9 bash -c '. "$1/tools/lib/cut-guard.sh"; kosmos_claim_machine 30' _ "$REPO"; calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: a command run under the claim (a child) does not inherit the unexported words, so asks nothing" || bad "#9978: a child inherited the board words: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+TMUX_PANE=%9 bash -c '. "$1/tools/lib/cut-guard.sh"; KOSMOS_CLAIM_BOARD_LABEL="own words"; kosmos_claim_machine 30' _ "$REPO"; calls_after
+[ -s "$TMP/calls" ] && ok "#9978 CONTROL: the same child setting its own words (unexported) does ask (so the arm above can fail)" || bad "#9978 CONTROL: a child with its own words asked nothing, so the arm above proves nothing"
+reset; rm -f "$TMP/calls"
+( export KOSMOS_CLAIM_BOARD_LABEL; TMUX_PANE=%9 kosmos_claim_machine 30 ); calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: EXPORTED words ask nothing (they would reach every suite that claims the machine)" || bad "#9978: exported words reached the board: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+( unset KOSMOS_CLAIM_BOARD_LABEL; declare -tx KOSMOS_CLAIM_BOARD_LABEL="traced words"; TMUX_PANE=%9 kosmos_claim_machine 30 ); calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: exported with another attribute too (declare -tx) asks nothing" || bad "#9978: a -tx export reached the board: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+( KOSMOS_CLAIM_BOARD_LABEL="  -x words"; export -n KOSMOS_CLAIM_BOARD_LABEL; TMUX_PANE=%9 kosmos_claim_machine 30 ); calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: words that start with - (after spaces) ask nothing: never a label the CLI reads as a flag" || bad "#9978: a leading-dash label was sent: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+( unset TMUX_PANE KOSMOS_AGENT_TOKEN; kosmos_claim_machine 30 ); calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: with no agent token and no pane, nothing is asked" || bad "#9978: asked with nothing naming the agent: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+KOSMOS_CLAIM_BOARD_LABEL="$(printf 'W%.0s' $(seq 1 100))"; export -n KOSMOS_CLAIM_BOARD_LABEL
+TMUX_PANE=%9 kosmos_claim_machine 30; calls_after
+l9978="$(sed -n 's/^heavy start \(.*\) --pid [0-9]*$/\1/p' "$TMP/calls" 2>/dev/null)"
+if [ -n "$l9978" ] && [ "${#l9978}" -le 80 ] && printf '%s\n' "$l9978" | grep -cxE "W+$UT9978" >/dev/null; then ok "#9978: long words are cut so the label, until included, is 80 characters at most (${#l9978})"
+else bad "#9978: the long label is not cut to 80 with its until whole: $l9978"; fi
+reset; rm -f "$TMP/calls"
+KOSMOS_CLAIM_BOARD_LABEL="$(printf ' %.0s' $(seq 1 60))"; export -n KOSMOS_CLAIM_BOARD_LABEL
+TMUX_PANE=%9 kosmos_claim_machine 30; calls_settle
+[ ! -e "$TMP/calls" ] && ok "#9978: words that are only spaces ask nothing (no bare time on the board)" || bad "#9978: spaces-only words were sent: $(cat "$TMP/calls")"
+reset; rm -f "$TMP/calls"
+KOSMOS_CLAIM_BOARD_LABEL="$(printf ' %.0s' $(seq 1 60))tail words"; export -n KOSMOS_CLAIM_BOARD_LABEL
+TMUX_PANE=%9 kosmos_claim_machine 30; calls_after
+grep -qxE "heavy start tail words$UT9978 --pid $$" "$TMP/calls" 2>/dev/null && ok "#9978: leading spaces are dropped before the cut, so the words still show" || bad "#9978: words after leading spaces were lost: $(cat "$TMP/calls" 2>/dev/null)"
+reset; rm -f "$TMP/calls"
+# Under a C locale the cut counts bytes: 47 ASCII then two-byte letters puts the cut inside a letter.
+KOSMOS_CLAIM_BOARD_LABEL="$(printf 'a%.0s' $(seq 1 47))$(printf '\303\251%.0s' $(seq 1 20))"; export -n KOSMOS_CLAIM_BOARD_LABEL
+( LC_ALL=C; export TZ=UTC; TMUX_PANE=%9 kosmos_claim_machine 30 ); calls_after   # review 2: UTC, a 3-letter zone, so the cut is mid-letter
+if [ -s "$TMP/calls" ] && LC_ALL=C iconv -f UTF-8 -t UTF-8 < "$TMP/calls" >/dev/null 2>&1; then ok "#9978: a cut inside a letter (C locale) leaves no broken letter in the label"
+else bad "#9978: the label sent under a C locale is not valid UTF-8 (or nothing was sent): $(od -c "$TMP/calls" 2>/dev/null | head -3)"; fi
+unset KOSMOS_CLAIM_BOARD_LABEL; PATH="$OLD_PATH"; reset
 
 echo
 if [ "$FAIL" -eq 0 ]; then echo "ALL PASS ($PASS arms)"; exit 0; else echo "$FAIL FAILED, $PASS passed"; exit 1; fi

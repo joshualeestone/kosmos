@@ -1290,6 +1290,49 @@ kosmos_claim_machine() {
   label="$(printf '%s' "$label" | tr '\n\r' '  ')"   # review 11: one line, always (a label with a newline split the file)
   printf '%s %s %s %s %s\n' "$cookie" "$$" "$exp" "$host" "$label" > "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 0; }
   mv -f "$tmp" "$f" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 0; }
+  _kosmos_claim_board "$$" "$exp"
+  return 0
+}
+
+# kosmos#9978: tell the board (`kosmos heavy`) what holds the machine and AT LEAST until when, so an agent can plan
+# before it starts anything, not only learn it once its run is waiting. Called by kosmos_claim_machine after every
+# claim and renewal, so the time moves forward as the claim is renewed; the board keeps the first "since" for the
+# same pid (engine/heavyjobs.js carries a record over). "until" is the claim's expiry, never the run's expected end,
+# and the label says so ("held at least until").
+# Opt-in only: it does nothing unless the caller set KOSMOS_CLAIM_BOARD_LABEL (the words to show) as a shell variable
+# that is NOT exported. queued-heavy.sh sets it where it announces a main turn (on by default only with the real run
+# markers; tools/run-tests.sh turns that off, and the tests that turn it on put a stand-in kosmos first on PATH); a
+# renewer in a subshell sees it, a command run under the claim does not inherit it. The caller has already made the
+# words safe for argv (queued-heavy.sh breaks up script paths, #5467). Detached and best-effort, as queued-heavy's own
+# announcement: nothing waits on the board, and a refusal changes nothing about the claim. The record clears itself
+# when the pid ends.
+_kosmos_claim_board() {
+  local words="${KOSMOS_CLAIM_BOARD_LABEL:-}" pid="${1:-}" exp="${2:-}" tail flags
+  [ -n "$words" ] || return 0
+  # Review 3: the contract is enforced here, not left to the caller. An EXPORTED value (an agent's shell, set -a) would
+  # reach every suite and test that claims the machine under private markers, so it asks nothing.
+  # Review 4: the attribute word alone ("-x", "-rx", "--"), so any combination that exports is seen.
+  flags="$(declare -p KOSMOS_CLAIM_BOARD_LABEL 2>/dev/null)"; flags="${flags#declare }"; flags="${flags%% *}"
+  case "$flags" in -*x*) return 0 ;; esac
+  case "$pid" in ''|*[!0-9]*) return 0 ;; esac
+  case "$exp" in ''|*[!0-9]*) return 0 ;; esac
+  [ -n "${KOSMOS_AGENT_TOKEN:-}${TMUX_PANE:-}" ] || return 0
+  command -v kosmos >/dev/null 2>&1 || return 0
+  tail=" (held at least until $(_kosmos_epoch_hhmm "$exp"))"
+  words="${words#"${words%%[![:space:]]*}"}"   # review 3: leading spaces would use up the room (the board trims them anyway)
+  words="${words:0:$((80 - ${#tail}))}"
+  # Review 1: under a C locale the cut counts bytes and can split a letter; drop what is left of one (iconv -c keeps
+  # valid UTF-8 only). Words that are nothing but spaces after the cut ask nothing, rather than show a bare time.
+  # Review 2/7: with no iconv the cut words are kept as they are; with one, words it leaves empty (nothing valid in
+  # them) ask nothing below.
+  if command -v iconv >/dev/null 2>&1; then
+    words="$(printf '%s' "$words" | LC_ALL=C iconv -c -f UTF-8 -t UTF-8 2>/dev/null)" || true
+  fi
+  words="${words%"${words##*[![:space:]]}"}"
+  [ -n "${words//[[:space:]]/}" ] || return 0
+  case "$words" in -*) return 0 ;; esac   # review 4: never a label the CLI could read as a flag, whoever calls this
+  _KOSMOS_CLAIM_BOARD_WORDS="$words"   # review 4: the same words, for a later word with no time
+  ( KOSMOS_BUSY_WAIT=2 kosmos heavy start "$words$tail" --pid "$pid" </dev/null >/dev/null 2>&1 & )
   return 0
 }
 
