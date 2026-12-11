@@ -1264,6 +1264,39 @@ function removeSandboxTask(taskPath) {
   return { ok: true };
 }
 
+/**
+ * kosmos#10803 slice 3: a test board's agent tasks (KosmosSandbox\, #10188) outlive the test board. Removing an agent
+ * only disables its task, on purpose (Restore turns it back on), and only an uninstall sweeps that folder (#10190). So
+ * the person's board deletes a test agent's task whose data folder (field 8 of its line, #9764) is gone while the
+ * folder that held it is still there: nothing can run it correctly or restore it. A folder whose parent is gone too
+ * (an unplugged drive) is kept, as is a task with no data folder on its line or a definition that cannot be read.
+ * Only the product does this, never a sandbox (removeSandboxTask refuses too). At most `limit` deletions a call.
+ */
+function sweepDeadSandboxTasks(opts) {
+  const o = opts || {};
+  const exists = o.exists || ((at) => fs.existsSync(at));
+  const limit = Number.isInteger(o.limit) && o.limit > 0 ? o.limit : 20;
+  const out = { swept: [], kept: [], known: true };
+  if (guardBoot() !== null) return Object.assign(out, { known: false, because: 'a sandbox sweeps nothing' });
+  const found = kosmosFolderTasks(run);
+  if (!found.known) return Object.assign(out, { known: false, because: found.because });
+  const { specFromArgv } = require('./win32argv');
+  for (const at of found.sandboxPaths) {
+    if (!isSandboxAgentTask(at)) { out.kept.push({ path: at, why: 'shape' }); continue; }
+    if (out.swept.length >= limit) { out.kept.push({ path: at, why: 'limit' }); continue; }
+    const read = taskXmlFromQuery(run(['/Query', '/TN', at, '/XML']));
+    const m = read.known && read.registered ? /<Arguments>([\s\S]*?)<\/Arguments>/.exec(read.xml) : null;
+    const argStr = m ? xmlUnescape(m[1]) : '';
+    if (!m || argStr.indexOf('\uFFFD') !== -1) { out.kept.push({ path: at, why: 'unread' }); continue; }
+    const root = specFromArgv(argTokens(argStr).slice(2)).dataRoot;
+    if (!root || root === '-' || !win32anchor.WIN_FULL_PATH.test(root)) { out.kept.push({ path: at, why: 'no-root' }); continue; }
+    if (exists(root) || !exists(path.win32.dirname(root))) { out.kept.push({ path: at, why: 'live-or-unplugged' }); continue; }
+    const r = removeSandboxTask(at);
+    (r.ok ? out.swept : out.kept).push(r.ok ? { path: at } : { path: at, why: r.because });
+  }
+  return out;
+}
+
 function list() {
   const rows = folderRows();
   return { known: rows.known, names: new Set(rows.rows.map((row) => row.name)) };
@@ -1522,6 +1555,16 @@ function taskXmlFromQuery(r) {
   return { known: true, registered: true, xml: out };
 }
 
+/* The quoted tokens of a task's argument line (taskExec writes every argument quoted). kosmos#10803: shared by
+   taskSpec and sweepDeadSandboxTasks, so the two read a line one way. */
+function argTokens(argStr) {
+  const tokens = [];
+  const re = /"([^"]*)"/g;
+  let t;
+  while ((t = re.exec(String(argStr || ''))) !== null) tokens.push(t[1]);
+  return tokens;
+}
+
 /* The spec parse, over the one shared definition read above. */
 function taskSpec(name, worldId, given) {
   const read = given || readTaskXml(name, worldId);   // `given`: the same read made by an async caller (cachedTaskSpecAsync)
@@ -1540,12 +1583,8 @@ function taskSpec(name, worldId, given) {
   if (argStr.indexOf('\uFFFD') !== -1) {
     return { known: false, because: 'the task argument line came back in an encoding we could not decode cleanly' };
   }
-  const tokens = [];
-  const re = /"([^"]*)"/g;
-  let t;
-  while ((t = re.exec(argStr)) !== null) tokens.push(t[1]);
   const { specFromArgv } = require('./win32argv');
-  const spec = specFromArgv(tokens.slice(2));
+  const spec = specFromArgv(argTokens(argStr).slice(2));
   if (spec.name !== name) {
     return { known: false, because: 'the task argument line is not the shape we can read a configDir from' };
   }
@@ -1666,5 +1705,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, sweepDeadSandboxTasks /* kosmos#10803 */, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };
