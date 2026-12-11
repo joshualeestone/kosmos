@@ -876,7 +876,8 @@ function storedProblem(raw) {
  *      with body size because the flush cost grows with the paste. (Accuracy
  *      note: `paste-buffer` is issued WITHOUT `-p`, matching the proven
  *      claude-msg, so tmux itself adds NO bracketed-paste ESC[200~/ESC[201~
- *      markers — those need `-p`. The receiving Claude TUI has bracketed-paste
+ *      markers — those need `-p`, which only a long text to Gemini gets, see
+ *      `pasteMarked`. The receiving Claude TUI has bracketed-paste
  *      mode on, but the dependency this delay covers is the byte-stream flush,
  *      not a tmux-inserted close marker.) This is why the codex-only 500ms gap
  *      that used to be the ONLY pause is now folded into a size-adaptive delay
