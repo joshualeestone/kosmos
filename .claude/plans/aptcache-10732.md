@@ -20,6 +20,9 @@
 - Trust boundary: a kept file is installed as it is (not assumed to be re-checked against the package lists), so only main saves the set; pull requests only restore it and cannot write a cache main or another pull request reads.
 - Until the first seed run after merge (the merge itself changes the seed workflow, so it runs), pull requests are cold and rely on the 20-minute limit.
 
+- Visible in every pull request run: the install step prints which kept set was restored and how many packages were kept before and after (review round 4).
+- Deferred (review round 4): nothing alerts when a seed run fails; the browser checks then stay cold, held by the 20-minute limit. The card is not closed until a seed run on main is seen saving and a later pull request run is seen restoring it.
+
 ## Weakest premise
 That apt uses the kept folder through Dir::Cache::Archives when `playwright install-deps` runs apt-get itself. Measured only after merge: the seed run on main must save about 170 MB, and the next pull request run must show "Need to get" far below 177 MB. This PR own run shows only that the script installs (a cold run within 20 minutes). If the warm run does not drop, the limit change stands and the cache comes out.
 
