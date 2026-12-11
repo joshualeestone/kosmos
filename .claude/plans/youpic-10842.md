@@ -7,3 +7,6 @@ Decisions:
 - The page learns the version from its HEAD, and asks again every 60 seconds while visible and when the window comes back; nothing is redrawn when nothing changed.
 - The iPhone app is unaffected: it asks without ?v and ignores the local cache, so it still gets no-store, and it holds the picture in memory between its 30-minute reads.
 Weakest premise: not yet measured in a browser with a slow route; the server test proves the cache answers and the page test proves the address, and a browser check follows.
+
+## Part 2 (12-11, Splinter 11:39: 0.8.60)
+The slow-route look showed the blink is WebKit refetching a picture answered through the service worker (#8790) for each new image. Rather than change sw.js (it touches every page load over Kosmos+), the page fetches the person's picture once per version and every row draws a blob: copy, as agents' pictures already do (#9672). sw.js is untouched, so the old-Safari heal and installed workers are unaffected.
