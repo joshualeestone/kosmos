@@ -66,7 +66,9 @@ final class TitleMenuUITests: XCTestCase {
     func testAWorkingAgentHasNoStatusLine() throws {
         let app = launch(["KOSMOS_SAMPLE_OPEN": "dana"])
         XCTAssertTrue(BarMenu.chatMore(app).waitForExistence(timeout: 30), "the sample chat did not open")
-        Thread.sleep(forTimeInterval: 2)
+        // Review 3: the banner is drawn once the conversation is read, so the absence counts only after a message shows.
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Pages 1 to 8'")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 20), "CONTROL: Dana's conversation did not load")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Status: '")).firstMatch.exists, "a working agent has a status line")
     }
 
