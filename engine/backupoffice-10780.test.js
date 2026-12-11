@@ -65,8 +65,8 @@ const pptx = (text) => zip([TYPES, { name: 'ppt/slides/slide1.xml', data: `<p:sl
 const odt = (text, mimetype = 'application/vnd.oasis.opendocument.text') => zip([{ name: 'mimetype', data: mimetype, method: 0 },
   { name: 'content.xml', data: `<office:document-content><office:body><office:text><text:p>${text}</text:p></office:text></office:body></office:document-content>` },
   { name: 'META-INF/manifest.xml', data: '<manifest:manifest/>' }]);
-const scan = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')));
-const taken = (r, buf) => { assert.equal(r.action, 'store', JSON.stringify(r)); assert.ok(r.data.equals(buf), 'taken byte for byte'); };
+const scan = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')), bs.compressed);
+const taken = (r, buf) => { assert.equal(r.action, 'store', JSON.stringify(r)); if (buf) assert.ok(r.data.equals(buf), 'taken byte for byte'); };
 const refused = (r, why) => { assert.equal(r.action, 'skip', JSON.stringify(r)); if (why) assert.equal(r.why, why); };
 
 /* ── first: a file with a secret inside is never taken ────────────────────────────────── */
@@ -206,4 +206,41 @@ test('#10780 a PDF is left out under its own reason, so the backup and the resto
   const pdf = Buffer.from('%PDF-1.7\n1 0 obj << /Filter /FlateDecode /Length 3 >> stream\nabc\nendstream endobj\n');
   assert.deepEqual(bs.scanFile('Files/report.pdf', pdf), { action: 'skip', why: bs.PDF_WHY });
   assert.equal(bs.scanFile('Files/data.bin', Buffer.from('1f8b0800000000000003', 'hex')).why, 'compressed content (cannot be scanned)');
+});
+
+test('#10780 review 1: a part holding compressed bytes is refused, whatever its name: gzip, zlib, xz, a deflated PDF (CONTROL: a picture is taken)', () => {
+  const secret = Buffer.from(PEM + '\naws_secret_access_key = ' + KEY + '\n');
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << /Filter /FlateDecode >> stream\n'), zlib.deflateSync(secret), Buffer.from('\nendstream endobj\n')]);
+  const xz = Buffer.concat([Buffer.from('fd377a585a00', 'hex'), zlib.deflateRawSync(secret)]);
+  for (const [label, data] of [['gzip', zlib.gzipSync(secret)], ['zlib', zlib.deflateSync(secret)], ['xz', xz], ['pdf', pdf]]) {
+    for (const method of [0, 8]) {
+      const r = bs.scanFile('a/report.docx', docx(docXml('cover'), [{ name: 'word/media/image1.png', data, method }]));
+      assert.deepEqual([label, method, r.action, r.why], [label, method, 'skip', bo.WHY.embedded]);
+    }
+  }
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(64, 7)]);
+  const ok = docx(docXml('cover'), [{ name: 'word/media/image1.png', data: png, method: 0 }]);
+  assert.equal(bs.scanFile('a/report.docx', ok).action, 'store');
+});
+
+/* Words that mask nothing and deflate about 3:1, as a text part of a given size. */
+const prose = (bytes) => {
+  const words = ['ledger', 'quarter', 'invoice', 'north', 'river', 'paper', 'seven', 'garden', 'bright', 'market', 'stone', 'window'];
+  let s = ''; let i = 0; let seed = 12345;
+  while (s.length < bytes) { seed = (seed * 1103515245 + 12345) % 2147483648; s += words[seed % words.length] + String(seed % 97) + (i % 13 === 0 ? '. ' : ' '); i++; }
+  return `<w:document><w:body><w:p><w:r><w:t>${s.slice(0, bytes)}</w:t></w:r></w:p></w:body></w:document>`;
+};
+
+test('#10780 review 1: a text part over 4 MB, text parts over 16 MB in all, and parts that unpack past 100 times the file are refused before inflating (CONTROLS just under each)', () => {
+  const M = 1024 * 1024;
+  refused(scan('docx', docx(prose(bo.MAX_TEXT_PART + 1024))), bo.WHY.tooBig);
+  taken(scan('docx', docx(prose(bo.MAX_TEXT_PART - 1024))), null);
+  const parts = (n) => Array.from({ length: n }, (_, i) => ({ name: `word/part${i}.xml`, data: prose(3.5 * M) }));
+  refused(scan('docx', docx('<w:document/>', parts(5))), bo.WHY.tooBig);   // 17.5 MB of text
+  // Small parts of one byte value each stay under the per-part ratio floor, but together unpack far past the file.
+  const zeros = (n) => Array.from({ length: n }, (_, i) => ({ name: `word/media/i${i}.png`, data: Buffer.alloc(900 * 1024) }));
+  refused(scan('docx', docx(docXml('x'), zeros(40))), bo.WHY.tooBig);
+  const one = docx(docXml('x'), zeros(1));
+  assert.ok(one.length * bo.MAX_TOTAL_RATIO < 1024 * 1024, 'CONTROL: the floor, not the ratio, admits it');
+  taken(scan('docx', one), one);
 });

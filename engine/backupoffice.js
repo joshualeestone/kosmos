@@ -28,6 +28,11 @@ const MAX_TOTAL = 256 * 1024 * 1024;       // every part together, inflated
 const MAX_RATIO = 200;                     // inflated : stored, for any part over RATIO_FLOOR
 const RATIO_FLOOR = 1024 * 1024;
 const MAX_NAME = 1024;
+/* Text parts are masked twice on the board's thread, so they get the bound a text file gets (backupsnapshot MAX_TEXT,
+   4 MB) and a budget for the file as a whole. All parts together may unpack to at most MAX_TOTAL_RATIO times the file. */
+const MAX_TEXT_PART = 4 * 1024 * 1024;
+const MAX_TEXT_TOTAL = 16 * 1024 * 1024;
+const MAX_TOTAL_RATIO = 100;
 
 const OOXML = { docx: 1, xlsx: 1, pptx: 1 };
 const ODF = { odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation' };
@@ -38,7 +43,7 @@ const OFFICE_EXTS = [...Object.keys(OOXML), ...Object.keys(ODF)];
 const WHY = {
   notOffice: 'it is named like an office file but is not one Kosmos can read',
   damaged: 'it is damaged or uses a zip feature Kosmos does not check (so it cannot be checked for passwords and keys)',
-  tooBig: 'it is larger than Kosmos checks inside (100 MB, or parts that unpack to more than 256 MB)',
+  tooBig: 'it is larger than Kosmos checks inside (100 MB, or parts that unpack to more than Kosmos reads)',
   encrypted: 'it is password protected, so Kosmos cannot check inside it',
   embedded: 'it holds another file inside it (an embedded document, a macro or an object), which Kosmos does not open',
   secret: 'something inside it looks like a password or key',
@@ -100,7 +105,7 @@ function readZip(buf) {
   const entries = [];
   const seen = new Set();
   let at = cdAt;
-  let total = 0;
+  let total = 0, text = 0;
   for (let k = 0; k < count; k++) {
     if (at + 46 > eocd || buf.readUInt32LE(at) !== 0x02014b50) return { why: WHY.damaged };
     const flags = buf.readUInt16LE(at + 8);
@@ -127,7 +132,8 @@ function readZip(buf) {
     if (method === 0 && csize !== usize) return { why: WHY.damaged };
     if (usize > RATIO_FLOOR && usize > csize * MAX_RATIO) return { why: WHY.tooBig };
     total += usize;
-    if (total > MAX_TOTAL) return { why: WHY.tooBig };
+    if (total > MAX_TOTAL || total > Math.max(RATIO_FLOOR, buf.length * MAX_TOTAL_RATIO)) return { why: WHY.tooBig };
+    if (TEXT_PART.test(name)) { text += usize; if (usize > MAX_TEXT_PART || text > MAX_TEXT_TOTAL) return { why: WHY.tooBig }; }
     entries.push({ name, method, flags, crc, csize, usize, local, extra: buf.subarray(at + 46 + nameLen, at + 46 + nameLen + extraLen) });
     at += 46 + nameLen + extraLen;
   }
@@ -148,7 +154,7 @@ function readZip(buf) {
     const descriptor = (e.flags & 0x0008) !== 0;
     if (!descriptor && (lcrc !== e.crc || lcsize !== e.csize || lusize !== e.usize)) return { why: WHY.damaged };
     if (descriptor && !((lcrc === 0 && lcsize === 0 && lusize === 0) || (lcrc === e.crc && lcsize === e.csize && lusize === e.usize))) return { why: WHY.damaged };
-    if (pos + 30 + lnameLen + lextraLen > cdAt || buf.toString('utf8', pos + 30, pos + 30 + lnameLen) !== e.name) return { why: WHY.damaged };
+    if (pos + 30 + lnameLen + lextraLen > cdAt || !buf.subarray(pos + 30, pos + 30 + lnameLen).equals(Buffer.from(e.name, 'utf8'))) return { why: WHY.damaged };
     e.localExtra = buf.subarray(pos + 30 + lnameLen, pos + 30 + lnameLen + lextraLen);
     e.dataAt = pos + 30 + lnameLen + lextraLen;
     pos = e.dataAt + e.csize;
@@ -185,7 +191,7 @@ function contentOf(buf, e) {
  * Decide one office file. ext is its ending without the dot, lower case; binaryClean is backupscan's check for a
  * non-text part. Returns { action: 'store', data: buf, redacted: [] } or { action: 'skip', why }. Never throws.
  */
-function officeScan(ext, buf, binaryClean) {
+function officeScan(ext, buf, binaryClean, compressed) {
   try {
     if (!OFFICE_EXTS.includes(ext)) return refuse(WHY.notOffice);
     if (!Buffer.isBuffer(buf) || buf.length < 4 || buf.readUInt32LE(0) !== 0x04034b50) return refuse(WHY.notOffice);
@@ -207,7 +213,8 @@ function officeScan(ext, buf, binaryClean) {
       if (EMBEDDED.test(e.name) && !PRINTER.test(e.name)) return refuse(WHY.embedded);
       const data = contentOf(buf, e);
       if (!data) return refuse(WHY.damaged);
-      if (data.length >= 4 && data.readUInt32LE(0) === 0x04034b50) return refuse(WHY.embedded);   // a zip by its bytes, whatever it is called
+      // Compressed bytes (a zip, gzip, zlib, xz, a deflated PDF: backupscan's compressed()) cannot be read for a key.
+      if (compressed(data)) return refuse(WHY.embedded);
       if (TEXT_PART.test(e.name)) {
         const text = data.toString('utf8');
         if (!Buffer.from(text, 'utf8').equals(data)) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
@@ -226,4 +233,4 @@ function officeScan(ext, buf, binaryClean) {
   }
 }
 
-module.exports = { officeScan, OFFICE_EXTS, WHY, plainText, MAX_FILE, MAX_ENTRIES, MAX_ENTRY, MAX_TOTAL, MAX_RATIO };
+module.exports = { officeScan, OFFICE_EXTS, WHY, plainText, MAX_FILE, MAX_ENTRIES, MAX_ENTRY, MAX_TOTAL, MAX_RATIO, MAX_TEXT_PART, MAX_TEXT_TOTAL, MAX_TOTAL_RATIO };
