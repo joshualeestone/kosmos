@@ -6663,8 +6663,11 @@ function createAgentInner(opts) {
     if (roleKey !== 'own') {
       return { outcome: OUTCOME.REFUSED, because: 'the job in your own words is only for an agent you describe yourself', steps };
     }
-    if (wantInstructions !== undefined || wantTeam !== undefined) {
+    if (wantInstructions !== undefined) {
       return { outcome: OUTCOME.REFUSED, because: 'give the job in your own words or the whole instructions, not both', steps };
+    }
+    if (wantTeam !== undefined) {
+      return { outcome: OUTCOME.REFUSED, because: 'a team member\'s brief and a job in your own words cannot both be given', steps };
     }
     if (typeof wantJob !== 'string' || !wantJob.trim()) {
       return { outcome: OUTCOME.REFUSED, because: 'the job has to be words, or leave it out and the agent asks you for it', steps };

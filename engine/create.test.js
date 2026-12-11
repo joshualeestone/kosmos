@@ -3161,7 +3161,7 @@ test('kosmos#10833: a job is refused, before anything is made, off own, beside i
   const cases = [
     [{ role: 'pm', job: 'Run the projects.' }, /only for an agent you describe yourself/],
     [{ role: 'own', label: 'B', job: 'Keep my books.', instructions: roles.instructionsFor('own', 'x') }, /not both/],
-    [{ role: 'own', label: 'B', job: 'Keep my books.', teamInstructions: 'On the team.' }, /not both/],
+    [{ role: 'own', label: 'B', job: 'Keep my books.', teamInstructions: 'On the team.' }, /cannot both be given/],
     [{ role: 'own', label: 'B', job: '   ' }, /has to be words/],
     [{ role: 'own', label: 'B', job: 42 }, /has to be words/],
     [{ role: 'own', label: 'B', job: big }, /too long/],

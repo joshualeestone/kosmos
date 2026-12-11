@@ -74083,6 +74083,7 @@ function openCreate(initialMode) {
   FILLED_ROLE = null; LAST_MARK_SEED = null; PENDING_AVATAR = null;
   OWN_FULL = false; document.getElementById('create-job').value = '';   // kosmos#10833
   document.getElementById('create-job-note').textContent = '';
+  paintOwnJob();   // so no entry into step two depends on refillDetails to show the right box
   // #1834: a reopened form starts on Claude, with the model picker enabled and
   // the account menu on Claude accounts -- the same reset the role-change branch
   // in refillDetails now performs, so the two entry paths stay consistent.
