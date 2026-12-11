@@ -27,6 +27,10 @@ const RATIO_FLOOR = 1024 * 1024;
 const MAX_TEXT = 16 * 1024 * 1024;         // text read by secretmask, all views together
 const WEASY_NAME = /\/i[0-9a-f]{32}[0-9]{1,3}(?=[\0\t\n\f\r /<>\[\]()%]|$)/g;
 const XMP_THUMB = /(<xmpGImg:image>)((?:[A-Za-z0-9+/=\s]|&#xA;){1,4000000})(<\/xmpGImg:image>)/g;
+/* A text block that shows a string: BT, then within it a string or array followed by a show operator. */
+const SHOWS_TEXT = /(?:^|[\0\t\n\f\r ])BT[\0\t\n\f\r ][^]{0,4000}?[)>\]][\0\t\n\f\r ]*(?:Tj|TJ|'|")(?=[\0\t\n\f\r ]|$)/;
+/* A font named by Tf in content, as written (a name with #xx escapes is not matched, so its stream is refused). */
+const TF_NAME = /\/([^\0\t\n\f\r ()<>[\]{}/%]{1,127})[\0\t\n\f\r ]+[-+0-9.]+[\0\t\n\f\r ]+Tf(?=[\0\t\n\f\r ]|$)/g;
 const MAX_DEPTH = 64;                      // nesting of arrays and dictionaries, and of forms drawn inside forms
 
 /* Plain words, for the person: what the backup list and the restore say about a PDF left out. */
@@ -89,7 +93,8 @@ function hexString(s, i) {                                                   // 
 function nameAt(s, i) {                                                      // s[i] === '/'
   const j = regularRun(s, i + 1);
   const raw = s.slice(i + 1, j);
-  return { v: { name: raw.replace(/#([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))) }, i: j };
+  const name = raw.replace(/#([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  return { v: name === raw ? { name } : { name, escaped: true }, i: j };
 }
 
 /* One value at i. Strings are also handed to `seen` (decoded), so every string in the file is read as text. */
@@ -107,6 +112,7 @@ function parseValue(s, i, ctx, depth) {
       if (s[i] === '>' && s[i + 1] === '>') return { v: { dict: d }, i: i + 2 };
       if (s[i] !== '/') no(WHY.damaged);
       const k = nameAt(s, i);
+      if (k.v.escaped) ctx.str(k.v.name);
       const val = parseValue(s, k.i, ctx, depth + 1);
       d[k.v.name] = val.v; i = val.i;
     }
@@ -122,7 +128,7 @@ function parseValue(s, i, ctx, depth) {
       a.push(val.v); i = val.i;
     }
   }
-  if (c === '/') return nameAt(s, i);
+  if (c === '/') { const r = nameAt(s, i); if (r.v.escaped) ctx.str(r.v.name); return r; }   // a value hidden by #xx is read decoded too
   const j = regularRun(s, i);
   if (j === i) no(WHY.damaged);
   const word = s.slice(i, j);
@@ -289,11 +295,38 @@ function parseCMap(text) {
   }
   return { spaces, single, ranges };
 }
+/* A code's range is found by binary search. The ranges are cut once into pieces that do not overlap, each owned by
+   the first range in the file that covers it (filled in file order, a piece filled once): a map with thousands of
+   ranges, overlapping or not, and a page of glyphs stays near linear in both (kosmos#10780 review 1). */
+function cmapIndex(ranges) {
+  const byLen = new Map();
+  ranges.forEach((r) => { if (!byLen.has(r.len)) byLen.set(r.len, []); byLen.get(r.len).push(r); });
+  const out = new Map();
+  for (const [len, rs] of byLen) {
+    const pts = [...new Set(rs.flatMap((r) => [r.lo, r.hi + 1]))].sort((x, y) => x - y);
+    const at = (v) => { let lo = 0, hi = pts.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m] < v) lo = m + 1; else hi = m; } return lo; };
+    const owner = new Array(pts.length).fill(null);
+    const next = pts.map((_, k) => k);                                       // the next piece not yet filled, from k
+    const find = (k) => { let r = k; while (next[r] !== r) r = next[r]; while (next[k] !== r) { const n = next[k]; next[k] = r; k = n; } return r; };
+    next.push(pts.length);
+    for (const r of rs) {
+      const end = at(r.hi + 1);
+      for (let k = find(at(r.lo)); k < end; k = find(k + 1)) { owner[k] = r; next[k] = k + 1; }
+    }
+    out.set(len, { pts, owner });
+  }
+  return out;
+}
 function cmapLookup(cm, len, code) {
   const s = cm.single.get(len + ':' + code);
   if (s !== undefined) return s;
-  for (const r of cm.ranges) {
-    if (r.len !== len || code < r.lo || code > r.hi) continue;
+  if (!cm.index) cm.index = cmapIndex(cm.ranges);
+  const ix = cm.index.get(len);
+  if (!ix) return null;
+  let lo = 0, hi = ix.pts.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (ix.pts[m] <= code) { k = m; lo = m + 1; } else hi = m - 1; }
+  const best = k >= 0 ? ix.owner[k] : null;
+  for (const r of best ? [best] : []) {
     if (Array.isArray(r.dst)) { const u = r.dst[code - r.lo]; return typeof u === 'string' ? u : null; }
     const b = Buffer.from(r.dst.length % 2 ? r.dst + '0' : r.dst, 'hex');
     if (b.length < 2 || b.length % 2) return null;
@@ -350,6 +383,12 @@ function scan(buf, binaryClean) {
     if (m.text === WITHHELD || m.text === UNCHECKED) no(WHY.unchecked);
     if (m.fired.length || /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/.test(t)) no(WHY.secret);
   };
+  const readTight = (t) => {
+    if ((textRead += t.length) > MAX_TEXT) no(WHY.tooBig);
+    const m = mask(t);
+    if (m.text === WITHHELD || m.text === UNCHECKED) no(WHY.unchecked);
+    if (m.fired.some((f) => f.kind !== 'long_token') || /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/.test(t)) no(WHY.secret);
+  };
   const readBytes = (b) => {
     if (!b.length) return;
     const t = b.includes(0) ? null : b.toString('utf8');
@@ -400,14 +439,14 @@ function scan(buf, binaryClean) {
         k = skipWs(s, e + 9);
         skeleton.push(s.slice(e + 9, k));
         j = k;
-        streamsInOrder.push({ key, dict: body.v.dict, data: stream });
+        streamsInOrder.push({ key, dict: body.v.dict, data: stream, at: i });
       } else {
         skeleton.push(s.slice(i, j));
       }
       if (!s.startsWith('endobj', j)) no(WHY.damaged);
       skeleton.push('endobj');
       i = j + 6;
-      objects.set(key, { v: body.v, stream });
+      objects.set(key, { v: body.v, stream, at: i });
       continue;
     }
     if (s.startsWith('xref', i)) {
@@ -421,7 +460,7 @@ function scan(buf, binaryClean) {
     if (s.startsWith('trailer', i)) {
       const tr = parseValue(s, i + 7, ctx, 0);
       if (!tr.v || !tr.v.dict) no(WHY.damaged);
-      trailers.push(tr.v.dict);
+      trailers.push({ dict: tr.v.dict, at: i });
       skeleton.push(s.slice(i, tr.i));
       i = tr.i;
       continue;
@@ -433,7 +472,7 @@ function scan(buf, binaryClean) {
   if (!objects.size) no(WHY.notPdf);
 
   /* 2. Encryption and embedded files refuse before anything is decoded. */
-  for (const t of trailers) if (t.Encrypt !== undefined) no(WHY.encrypted);
+  for (const t of trailers) if (t.dict.Encrypt !== undefined) no(WHY.encrypted);
   for (const st of streamsInOrder) {
     const ty = st.dict.Type && st.dict.Type.name;
     if (ty === 'XRef' && st.dict.Encrypt !== undefined) no(WHY.encrypted);
@@ -472,7 +511,8 @@ function scan(buf, binaryClean) {
   for (const st of streamsInOrder) {
     const d = decodeStream(st.dict, st.data);
     decodedOf.set(st.key, d);
-    // Object streams hold more objects: parsed into the table (an object defined directly in the file wins).
+    /* Object streams hold more objects. Each is parsed only within its own slice (offsets strictly increasing), so one
+       large value cannot be parsed once per entry; and the later definition in the file wins, as a viewer reads it. */
     if (st.dict.Type && st.dict.Type.name === 'ObjStm' && d.bytes) {
       const os = d.bytes.toString('latin1');
       const n = resolve(st.dict.N), first = resolve(st.dict.First);
@@ -481,9 +521,13 @@ function scan(buf, binaryClean) {
       if (nums.length !== 2 * n || nums.some((x) => !Number.isSafeInteger(x) || x < 0)) no(WHY.damaged);
       if ((count += n) > MAX_OBJECTS) no(WHY.tooBig);
       for (let k = 0; k < n; k++) {
-        const v = parseValue(os, first + nums[2 * k + 1], ctx, 0).v;
+        const from = first + nums[2 * k + 1];
+        const to = k + 1 < n ? first + nums[2 * k + 3] : os.length;
+        if (!(from < to) || to > os.length) no(WHY.damaged);
+        const v = parseValue(os.slice(from, to), 0, ctx, 0).v;
         const key = nums[2 * k] + ' 0';
-        if (!objects.has(key)) objects.set(key, { v, stream: null });
+        const had = objects.get(key);
+        if (!had || had.at < st.at) objects.set(key, { v, stream: null, at: st.at });
       }
     }
   }
@@ -491,7 +535,14 @@ function scan(buf, binaryClean) {
     const ty = st.dict.Type && st.dict.Type.name;
     if (ty === 'EmbeddedFile') no(WHY.embedded);
   }
-  for (const [, o] of objects) if (o.v && o.v.dict && o.v.dict.Type && o.v.dict.Type.name === 'Filespec' && o.v.dict.EF !== undefined) no(WHY.embedded);
+  // A file specification with an embedded file (an /EF entry), at any depth and with or without its /Type.
+  const visit = (v, depth, fn) => {
+    if (!v || depth > MAX_DEPTH) return;
+    if (Array.isArray(v)) { for (const x of v) visit(x, depth + 1, fn); return; }
+    if (v.dict) { fn(v.dict); for (const x of Object.values(v.dict)) visit(x, depth + 1, fn); }
+  };
+  for (const [, o] of objects) visit(o.v, 0, (d) => { if (d.EF !== undefined) no(WHY.embedded); });
+  for (const st of streamsInOrder) visit({ dict: st.dict }, 0, (d) => { if (d.EF !== undefined) no(WHY.embedded); });
 
   /* 4. Page text, read through each font, for every page and every form it draws. */
   const fontCache = new Map();
@@ -556,21 +607,36 @@ function scan(buf, binaryClean) {
     }
     return t;
   };
+  /* Interpreting content is budgeted like decoding, and the page text is counted as it grows: pages can share one
+     content stream, so without a budget a small file is read once per page (kosmos#10780 review 1). */
   const pageText = [];
+  const pageTight = [];
+  let pageTextBytes = 0, interpreted = 0;
   const drawn = new Set();
+  const ran = new Set();
+  const resSets = new Set();
   const runContent = (bytes, resources, depth) => {
     if (depth > MAX_DEPTH) no(WHY.damaged);
+    if ((interpreted += bytes.length) > decodedCap) no(WHY.tooBig);
     const res = resolve(resources);
+    if (res && res.dict) resSets.add(res);
     const fonts = res && res.dict ? resolve(res.dict.Font) : null;
     const xobjs = res && res.dict ? resolve(res.dict.XObject) : null;
     const cs = bytes.toString('latin1');
     const operands = [];
-    let font = null, line = '';
-    const flush = () => { if (line) { pageText.push(line); line = ''; } };
+    /* Text stays on one line until the baseline moves. Runs placed apart on one baseline are joined with a space in the
+       line every rule reads, and without one in a tight copy that the named key rules read (not the random-run rule,
+       which gluing a label to a number sets off): a value cut into runs at one height is read whole either way. */
+    let font = null, line = '', tight = '', y = 0, lineY = null;
+    const flush = () => {
+      if (line) { pageText.push(line); pageTight.push(tight); pageTextBytes += line.length + tight.length; if (pageTextBytes > MAX_TEXT) no(WHY.tooBig); line = ''; tight = ''; }
+    };
+    const moveTo = (ny) => { if (lineY !== null && ny !== lineY) flush(); else if (line) line += ' '; y = ny; lineY = ny; };
     const show = (str) => {
       const t = showString(font, str);
       if (t === null) no(WHY.fontText);
-      line += t;
+      line += t; tight += t;
+      if (line.length > MAX_TEXT) no(WHY.tooBig);
     };
     const sink = { str: () => {} };
     let i2 = 0;
@@ -594,14 +660,17 @@ function scan(buf, binaryClean) {
         else if (op === 'Tj') { if (operands[0] && operands[0].str !== undefined) show(operands[0].str); }
         else if (op === "'" || op === '"') { flush(); const x = operands[operands.length - 1]; if (x && x.str !== undefined) show(x.str); }
         else if (op === 'TJ') { for (const x of Array.isArray(operands[0]) ? operands[0] : []) { if (x && x.str !== undefined) show(x.str); else if (typeof x === 'number' && x < -250) line += ' '; } }
-        else if (op === 'T*' || op === 'ET' || op === 'Tm' || ((op === 'Td' || op === 'TD') && operands[1] !== 0)) flush();
+        else if (op === 'BT') { y = 0; }
+        else if (op === 'Tm') { if (typeof operands[5] === 'number') moveTo(operands[5]); else flush(); }
+        else if (op === 'Td' || op === 'TD') { if (typeof operands[1] === 'number') { if (operands[1] !== 0) moveTo(y + operands[1]); } else flush(); }
+        else if (op === 'T*') { flush(); lineY = null; }
         else if (op === 'Do' && xobjs && xobjs.dict && operands[0] && operands[0].name !== undefined) {
           const ref = xobjs.dict[operands[0].name];
           if (ref && ref.ref && !drawn.has(ref.ref)) {
             const o = objects.get(ref.ref);
             const sd = o && o.v && o.v.dict;
             if (sd && sd.Subtype && sd.Subtype.name === 'Form') {
-              drawn.add(ref.ref);
+              drawn.add(ref.ref); ran.add(ref.ref);
               const dec = decodedOf.get(ref.ref);
               if (dec && dec.bytes) runContent(dec.bytes, sd.Resources !== undefined ? sd.Resources : resources, depth + 1);
             }
@@ -629,6 +698,7 @@ function scan(buf, binaryClean) {
     const contents = resolve(d.Contents);
     const parts = Array.isArray(contents) ? contents : d.Contents ? [d.Contents] : [];
     // A page's content streams are one stream cut into pieces: read joined, so text split across them is whole.
+    for (const p of parts) if (p && p.ref) ran.add(p.ref);
     const joined = Buffer.concat(parts.map((p) => { const dec = p && p.ref ? decodedOf.get(p.ref) : null; return dec && dec.bytes ? Buffer.concat([dec.bytes, Buffer.from('\n')]) : Buffer.alloc(0); }));
     runContent(joined, res, 0);
     const annots = resolve(d.Annots);
@@ -638,22 +708,62 @@ function scan(buf, binaryClean) {
       const forms = nrm && nrm.ref ? [nrm] : nrm && resolve(nrm) && resolve(nrm).dict ? Object.values(resolve(nrm).dict) : [];
       for (const f of forms) {
         if (!f || !f.ref || drawn.has(f.ref)) continue;
-        drawn.add(f.ref);
+        drawn.add(f.ref); ran.add(f.ref);
         const o = objects.get(f.ref); const dec = decodedOf.get(f.ref);
         if (o && o.v && o.v.dict && dec && dec.bytes) runContent(dec.bytes, o.v.dict.Resources !== undefined ? o.v.dict.Resources : res, 1);
       }
     }
   };
-  const rootRef = [...trailers.map((t) => t.Root), ...streamsInOrder.filter((st) => st.dict.Type && st.dict.Type.name === 'XRef').map((st) => st.dict.Root)].filter((r) => r && r.ref).pop();
+  // The document's root is the one named last in the file, in a classic trailer or a cross-reference stream alike.
+  const rootRef = [...trailers.map((t) => ({ r: t.dict.Root, at: t.at })), ...streamsInOrder.filter((st) => st.dict.Type && st.dict.Type.name === 'XRef').map((st) => ({ r: st.dict.Root, at: st.at }))]
+    .filter((x) => x.r && x.r.ref).sort((a, b) => a.at - b.at).map((x) => x.r).pop();
   const root = rootRef ? resolve(rootRef) : null;
   if (!root || !root.dict) no(WHY.damaged);
   walk(root.dict.Pages, null, 0);
+  /* Content the page walk did not reach (a form or pattern no page draws, another appearance, an older page content a
+     writer left behind, which 27 of 610 real PDFs hold): forms and patterns are run with their own resources. Any other
+     stream that shows text is run with each set of fonts the document gives the names it uses, and refused when no
+     set has them all, since its text can only be read through a font (kosmos#10780 review 1). Font programs and
+     colour profiles are skipped. */
+  const fontFiles = new Set();
+  for (const [, o] of objects) visit(o.v, 0, (d) => {
+    for (const k of ['FontFile', 'FontFile2', 'FontFile3', 'DestOutputProfile']) if (d[k] && d[k].ref) fontFiles.add(d[k].ref);
+  });
+  const markIccRefs = (v, depth) => {
+    if (!v || depth > MAX_DEPTH) return;
+    if (Array.isArray(v)) { if (v[0] && v[0].name === 'ICCBased' && v[1] && v[1].ref) fontFiles.add(v[1].ref); for (const x of v) markIccRefs(x, depth + 1); }
+    else if (v.dict) for (const x of Object.values(v.dict)) markIccRefs(x, depth + 1);
+  };
+  for (const [, o] of objects) markIccRefs(o.v, 0);
+  for (const st of streamsInOrder) {
+    if (ran.has(st.key) || fontFiles.has(st.key)) continue;
+    const d = decodedOf.get(st.key);
+    if (!d || !d.bytes) continue;
+    const sub = st.dict.Subtype && st.dict.Subtype.name;
+    if (sub === 'Image' || (st.dict.Type && ['XRef', 'ObjStm', 'Metadata'].includes(st.dict.Type.name))) continue;
+    if (sub === 'Form' || resolve(st.dict.PatternType) === 1) { ran.add(st.key); runContent(d.bytes, st.dict.Resources, 1); continue; }
+    const cs = d.bytes.toString('latin1');
+    if (!SHOWS_TEXT.test(cs)) continue;
+    const used = [...new Set([...cs.matchAll(TF_NAME)].map((m) => m[1]))];
+    const maps = new Map();
+    for (const r of resSets) {
+      const f = resolve(r.dict.Font);
+      if (!f || !f.dict) continue;
+      const mp = Object.create(null);
+      if (!used.every((n) => f.dict[n] !== undefined && (mp[n] = f.dict[n]))) continue;
+      maps.set(JSON.stringify(used.map((n) => [n, mp[n]])), mp);
+    }
+    if (!maps.size) no(WHY.fontText);
+    if (maps.size > 16) no(WHY.tooBig);
+    for (const mp of maps.values()) runContent(d.bytes, { dict: { Font: { dict: mp } } }, 1);
+  }
 
   /* 5. Read it all: the skeleton (everything outside stream bodies), every decoded string, the page text, and every
         decoded stream (text by its bytes, else the binary check; images get the binary check as stored). */
   readText(skeleton.join(''));
   readText(strings.join('\n'));
   readText(pageText.join('\n'));
+  readTight(pageTight.join('\n'));
   /* Samples: an image's decoded pixels, a colour profile (an ICCBased colour space's stream) and an xref stream's
      offsets. They are read as image data is (printable runs, the random-run rule set aside), never as text: pixel
      noise sets off that rule (78 of 610 real PDFs, kosmos#10780). */

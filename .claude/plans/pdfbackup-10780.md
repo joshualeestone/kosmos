@@ -50,3 +50,13 @@ public key); about 60 are copies of one book whose citation URL fires the random
 line is refused on main too, so this slice keeps PDFs consistent with text and the masker gets its own card.
 Weakest premise: an Image-typed stream is trusted to hold pixels. A key written there as printable text is still read
 by every rule except the random-run one; a hand-built PDF is the only way to put one there.
+
+## Review round 1 (Opus): what changed
+
+- Interpreting content is budgeted like decoding, and page text is counted as it grows: pages sharing one large content stream were read once per page (a 60 KB file took 32 s). Now refused as too big in under a second.
+- Object stream entries are parsed only inside their own slice, so one large value cannot be parsed once per entry (1.6 KB had used 1.17 GB).
+- Content the page walk does not reach is read: forms and tiling patterns with their own fonts, any other stream that shows text through each set of fonts the document gives the names it uses, refused when no set has them. 27 of the 610 real PDFs hold such content (old page contents left behind by a writer); they read as before.
+- A later definition in the file wins, object stream or not, and the root named last in the file is the one walked.
+- Runs on one baseline are joined (with a space for every rule, and without one in a copy the named key rules read, since the random-run rule fires on a label glued to a number).
+- A file specification with /EF is refused at any depth; a name with #xx escapes is read decoded too; the font map lookup is a binary search over pieces owned by the first range in the file; a PDF under another name goes to the worker by its bytes.
+- Real files: 610 PDFs, 481 taken (was 489), 109 key-like (was 103), 7 unreadable, 2 embedded (new: files attached in annotations). The 6 newly refused files are text the old walk never reached, refused by today's random-run rule on a magazine URL; #10787 takes them. Office files read exactly as before.
