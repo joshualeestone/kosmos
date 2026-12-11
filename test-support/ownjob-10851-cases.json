@@ -20,6 +20,21 @@
       "text": "One line",
       "words": "Café, naïve: ünïcode ✓",
       "expected": "One line\n\n## The job\n\nCafé, naïve: ünïcode ✓\n"
+    },
+    {
+      "text": "Windows lines\r\n\r\n## Heading\r\nBody\r\n",
+      "words": "Mine",
+      "expected": "Windows lines\r\n\r\n## The job\n\nMine\n\n## Heading\r\nBody\r\n"
+    },
+    {
+      "text": "Ends in CRLF\r\n",
+      "words": "Mine",
+      "expected": "Ends in CRLF\r\n\n## The job\n\nMine\n"
+    },
+    {
+      "text": "\n## At the start",
+      "words": "x",
+      "expected": "\n## The job\n\nx\n\n## At the start"
     }
   ]
 }

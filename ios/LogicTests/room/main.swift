@@ -1723,7 +1723,7 @@ let jobCat = NewAgent.parseCatalogue(Data(#"""
  "roles":[{"key":"pm","label":"Project Manager","blurb":"Runs","instructions":"y"}]}
 """#.utf8), swarms: false)
 check(jobCat?.own?.takesJob == true, "own.job: true is read")
-check(NewAgent.parseCatalogue(Data(#"{"own":{"key":"own","instructions":"x","job":"yes"},"roles":[]}"#.utf8), swarms: false)?.own?.takesJob == false,
+check(NewAgent.parseCatalogue(Data(#"{"own":{"key":"own","instructions":"x","job":"yes"},"roles":[]}"#.utf8), swarms: false)?.own?.takesJob == false && NewAgent.parseCatalogue(Data(#"{"own":{"key":"own","instructions":"x","job":1},"roles":[]}"#.utf8), swarms: false)?.own?.takesJob == false,
       "CONTROL: only true counts, not a string")
 if let c = jobCat {
     func bodyOf(_ d: NewAgent.Draft) -> [String: Any]? {
@@ -1753,7 +1753,7 @@ if let c = jobCat {
 // kosmos#10851: the phone's withJob equals the engine's roles.withJob, on cases the engine itself answered.
 if let data = try? Data(contentsOf: repo.appendingPathComponent("test-support/ownjob-10851-cases.json")),
    let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-   let cases = obj["cases"] as? [[String: String]], cases.count == 4 {
+   let cases = obj["cases"] as? [[String: String]], cases.count == 7 {
     for k in cases { check(NewAgent.withJob(k["text"] ?? "", k["words"] ?? "") == k["expected"], "withJob as the engine: \(k["words"] ?? "")") }
 } else { check(false, "the engine's withJob cases are readable (test-support/ownjob-10851-cases.json)") }
 check(NewAgent.result(sent: true, status: 200, body: Data(#"{"outcome":"created","name":"ada-1","shownAs":"Ada"}"#.utf8)) == .made(session: "ada-1", shownAs: "Ada"), "created: the session and its shown name")

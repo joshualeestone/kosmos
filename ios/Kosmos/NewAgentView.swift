@@ -273,6 +273,7 @@ struct NewAgentView: View {
                                 }
                                 Text(NewAgent.Words.jobAdds).font(.footnote).foregroundColor(Palette.secondary)
                                 Button(NewAgent.Words.seeFull) { NewAgent.openFull(&draft, c) }
+                                    .buttonStyle(.borderless)   // review 1: only the link opens it, not a tap anywhere in the row
                                     .font(.footnote)
                                     .accessibilityIdentifier("newagent-job-full")
                             }

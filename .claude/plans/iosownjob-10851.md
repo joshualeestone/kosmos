@@ -20,6 +20,17 @@ drop.
   engine by `test-support/ownjob-10851-cases.json`, whose expected values come from `roles.withJob` itself.
 - **Opening the full editor keeps a full text already changed**, and with no words shows the untouched example.
 
+- **The job box keeps its words across a role change** (own, then another role, then own). The desktop clears them.
+  Kept on purpose: another role never sends `job`, so nothing leaks, and coming back finds the words. Would change my
+  mind: a ruling that the two must behave the same.
+
+## Review 1 (Opus): no BLOCKER
+- Taken: "See the full instructions" is a borderless button, so a tap elsewhere in the row no longer opens the full editor.
+- Taken: engine/ownjob-10851.test.js holds the cases file to roles.withJob, so a later engine change turns it red.
+- Taken: withJob walks Unicode scalars, not Characters, so CRLF splits as the engine does; three cases added (CRLF, CRLF end, heading at the start).
+- Taken: `own.job` must be JSON true exactly; a number 1 no longer counts.
+- Kept: a box holding only a byte-order mark is sent and the engine refuses it with its own sentence (Swift and JS trim different characters); no person types one.
+
 ## Weakest part
 
 The full-instructions copy is a third copy of withJob (engine, desktop, phone). The shared cases pin the phone to the
