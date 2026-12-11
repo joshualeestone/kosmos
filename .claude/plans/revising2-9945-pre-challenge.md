@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: revising2-9945
-diff_hash: db7818b5665dfdc59794b85ed39987881e8453dfc436d47d5a3f9704528ac221
+diff_hash: 6df2a8b404e2ec407c30baf9e6966e30465d618317624f5a5383d2ff9060cc9b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-05T15:30:31Z
-iterations: 6
+timestamp: 2026-12-11T03:50:22Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
 **Branch:** revising2-9945 (kosmos#9945 slice 2: new input since built, on the iPhone Tasks row and on the task lists both command lines print). It sits on top of slice 1 (revising-9945, pull request #9986).
-**Iterations:** 6 on this branch, one blind reviewer at a time, each a fresh session reading the whole branch. Converged: round 6 found nothing above a nit.
+**Iterations:** 7 on this branch, one blind reviewer at a time, each a fresh session reading the whole branch. Converged: round 6 found nothing above a nit.
 **After the rebase onto main (slice 1 merged as #9986):** the ten slice 2 commits replayed with no conflict, head 08c85e6c3a. Run again on that head in one queued turn: the validation helper PASSED (type-check, lint, test:pre-pr 1361 tests, 1345 pass, 0 fail, 16 skipped, and the gates; pre-pr runs 139 test files, CI runs the rest), subdir audit rc 0, all 30 iPhone logic suites passed, the iPhone routes guard rc 0. Own tests on that head: 65 of 65.
 
 **Final validation before the rebase:** validation helper PASSED on 8aa833b545 at this hash (rc 0, one queued turn, run after round 6: 5943 tests, 5927 pass, 0 fail, 16 skipped, and the gates); subdir audit rc 0.
@@ -52,3 +52,9 @@ converged: true
 
 #### Iteration 6
 - [NIT] Clean: no blocker, no warning. Taken: the own-message comment names the twin-key edge; a test title that claimed more than its body.
+
+#### Iteration 7: after the rebase onto main of 12-10 as one commit, four files resolved by hand (Opus, blind, whole branch)
+- Kept from main in the conflicting lines: the "your part is still open" words (kosmos#10640), the since-time in the built tag (kosmos#9347), [project paused] (kosmos#10625), the own-open-list count (kosmos#10425).
+- No blocker, warning or convention. The Mac and Windows long lists printed the same lines for 5,400 generated rows. Converged.
+- [NIT] two comments did not name the new words or the read they cost --> FIXED
+- After it: full validation passed (1461 of 1477, 0 failed, 16 skipped); all 30 iPhone logic suites passed on the same Swift code.
