@@ -86,3 +86,12 @@ Two warnings, both left as they are, with the reasons:
 Known limits, as in a text file: a label on one line with its value on the next is not joined (the text rule does the same), and a record whose file was deleted by hand reads as left out of a backup.
 
 #10787's plain rule, measured on this branch: 496 of the 610 taken (481 without it). 8 files move from key-like to too big: their first check no longer fires, and their text is past the 4 MB bound, so they are refused either way.
+
+## Review round 5
+
+- Content no page draws was matched to the fonts by comparing every stream with every page's font map, so a file of many pages that each repeat one map took quadratic time (4,000 pages: 3.8 s; 6,000: about 9 s). The distinct maps are now built once, indexed by font name, looked through from a stream's rarest name, and remembered per set of names, with a work budget across the file past which it is refused as too big. 16,000 pages take 0.4 s.
+- RunLength wrote into a plain array and checked only the stream limit, after the run; a deflate stage over it reached 1.3 GB. It now writes into a Buffer, bounded while it decodes by the stream limit or the remaining budget of the file; ASCII85 takes that budget too. RunLength now has tests (a key under it, a clean control, exact output, the bound).
+- WeasyPrint's image names are blanked only in PDF syntax (the skeleton and decoded streams), never in strings or page text. No input showed a difference, since secretmask does not read hex as random; it narrows the exception to where it was measured.
+- The joined line gets the placeholder check readText has. Equivalent today (that input is already refused), kept as defence in depth.
+- Not taken: a PDF whose header is not at byte 0 skips the reader. That is so on main too, so it is a separate card. An /ActualText string inside content is read only as raw bytes, which needs a hand-built file to matter.
+- 610 PDFs: unchanged (481 taken).
