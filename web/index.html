@@ -47844,6 +47844,24 @@ function dmRow(m, name, replyAdjacent) {
     });
     return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '">' + linked + '</div>';
   }
+  /* kosmos#10835: the wake 'hello' Kosmos sends when an agent is started or restarted (#2686, #2831) was drawn as the
+     person's own bubble, with their picture, so a new person read a message "from them" they never typed. It is drawn
+     as Kosmos's quiet line instead. The row is recognised by what it is, not by a new mark: every sender of the wake
+     (this page and the iPhone) posts exactly 'hello' with `automatic: true`, so rows already stored read right too.
+     ⚠️ A script on this computer that forwards the person's outside chats also posts `automatic: true` (#8864); a
+     forwarded line that is exactly "hello" would be drawn as the wake. Kosmos cannot tell those two apart today. */
+  const wakeHello = !!m && !(typeof m.from === 'string' && m.from) && m.automatic === true && m.text === 'hello'
+    && !m.attachment && !(Array.isArray(m.attachments) && m.attachments.length);
+  if (wakeHello) {
+    const st = (m.delivery && m.delivery.state) || '';
+    const who = esc(name || 'them');
+    const line = st === 'could_not' || st === 'held'
+      ? 'Kosmos tried to say hello to wake ' + who + ', but it did not reach them.'
+      : st === 'unconfirmed'
+        ? 'Kosmos said hello to wake ' + who + '. It may not have reached them.'
+        : 'Kosmos said hello to wake ' + who + '.';
+    return '<div class="msg-valve dm-kosmos dm-wake" data-mid="' + midOf(m) + '">' + line + '</div>';
+  }
   const whenStr = pjWhenLive(m.at);
   if (m && m.from) {
     /* #3414: the agent's row now IS the room's `.msg` bubble -- gray ground, avatar to
