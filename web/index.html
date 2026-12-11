@@ -47853,13 +47853,17 @@ function dmRow(m, name, replyAdjacent) {
   const wakeHello = !!m && !(typeof m.from === 'string' && m.from) && m.automatic === true && m.text === 'hello'
     && !m.attachment && !(Array.isArray(m.attachments) && m.attachments.length);
   if (wakeHello) {
-    const st = (m.delivery && m.delivery.state) || '';
+    const d = m.delivery || {};
     const who = esc(name || 'them');
-    const line = st === 'could_not' || st === 'held'
-      ? 'Kosmos tried to say hello to wake ' + who + ', but it did not reach them.'
-      : st === 'unconfirmed'
+    /* Only `placed` says it was said (sendWakeHello's own rule); a missing or unknown state reads as not reached,
+       with the reason when the delivery gave one. */
+    const why = d.state !== 'placed' && d.state !== 'unconfirmed' && typeof d.because === 'string' && d.because
+      ? ' ' + esc(pjSentence(d.because)) : '';
+    const line = d.state === 'placed'
+      ? 'Kosmos said hello to wake ' + who + '.'
+      : d.state === 'unconfirmed'
         ? 'Kosmos said hello to wake ' + who + '. It may not have reached them.'
-        : 'Kosmos said hello to wake ' + who + '.';
+        : 'Kosmos tried to say hello to wake ' + who + ', but it did not reach them.' + why;
     return '<div class="msg-valve dm-kosmos dm-wake" data-mid="' + midOf(m) + '">' + line + '</div>';
   }
   const whenStr = pjWhenLive(m.at);

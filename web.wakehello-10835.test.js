@@ -13,7 +13,7 @@ const SCRIPT = page.scriptOf(fs.readFileSync(nodePath.join(__dirname, 'web', 'in
    is not one) is stubbed to throw PAST: a row that throws PAST went on to be drawn as a message; the wake returns first. */
 const PAST = new Error('drawn as an ordinary message');
 function dmRowWith(globals) {
-  return new Function(...Object.keys(globals), page.liftAll(SCRIPT, ['esc', 'dmRow']) + '\nreturn dmRow;')(...Object.values(globals));
+  return new Function(...Object.keys(globals), page.liftAll(SCRIPT, ['esc', 'pjSentence', 'dmRow']) + '\nreturn dmRow;')(...Object.values(globals));
 }
 const GLOBALS = { CURRENT: null, pjWhenLive: () => { throw PAST; } };
 const AT = '2026-12-11T14:00:00.000Z';
@@ -28,6 +28,13 @@ test('kosmos#10835: the wake hello is Kosmos\'s line, says whom it woke, and is 
   assert.match(dmRow(wake({ delivery: { state: 'could_not' } }), 'Casey'), /Kosmos tried to say hello to wake Casey, but it did not reach them\./);
   assert.match(dmRow(wake({ delivery: { state: 'held', held: true } }), 'Casey'), /did not reach them\./);
   assert.match(dmRow(wake({ delivery: { state: 'unconfirmed' } }), 'Casey'), /Kosmos said hello to wake Casey\. It may not have reached them\./);
+  // Only `placed` claims the hello was said: a missing or unknown delivery reads as not reached.
+  for (const delivery of [undefined, {}, { state: 'weird' }]) {
+    assert.match(dmRow(wake({ delivery }), 'Casey'), /but it did not reach them\.</, JSON.stringify(delivery || null));
+  }
+  // A failure carries its reason, escaped.
+  assert.match(dmRow(wake({ delivery: { state: 'could_not', because: 'it is waiting on <you>' } }), 'Casey'),
+    /did not reach them\. It is waiting on &lt;you&gt;\.?</);
   assert.doesNotMatch(html, /—/, 'no em dash');
 });
 
