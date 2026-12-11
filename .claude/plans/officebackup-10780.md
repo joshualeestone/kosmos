@@ -11,15 +11,18 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
 - Strict in-memory zip read; fail closed. No zip64, encryption, comments, other methods, multi-disk, duplicate or
   unsafe names. Records tile the file end to end (no unscanned gap). Local header matches its directory record.
   Each part inflates to exactly its stated size from exactly its stored bytes, and matches its CRC.
-- Limits checked from the directory before inflating: 100 MB file, 5000 entries, 64 MB a part, 256 MB total,
-  ratio 200:1 for any part over 1 MB.
+- Limits checked from the directory before inflating: 100 MB file, 5000 entries, 64 MB a part, 64 MB total (the
+  backup's own cap on one file) and at most 100 times the file (1 MB floor), ratio 200:1 for any part over 1 MB, and
+  4 MB of text parts in all (one text file's cap). Header fields that carry no content must hold what zip tools write.
 - Type check: [Content_Types].xml for OOXML; a stored mimetype naming the matching OpenDocument type.
-- Embedded objects are never opened (embeddings, OLE, macros, ActiveX, any part that is a zip by its bytes):
-  refused. Excel's printerSettings*.bin is binary-checked.
-- Text parts: UTF-8 only, scanned by secretmask twice: as written (namespace values blanked) and as plain text
-  (inline tags removed so split runs join, other element ends become line breaks, entities decoded). Generated
-  labels are blanked in both views: bookmark names, Application / meta:generator. Other parts: backupscan's
-  binaryClean. Names and extra fields are scanned too. Anything that fires refuses the file. Never rewritten.
+- Embedded objects are never opened (embeddings, OLE, macros, ActiveX, any part holding compressed bytes): refused.
+  Excel's printerSettings*.bin is binary-checked. A part named like a credential file is refused by name.
+- Text: a part whose bytes are UTF-8 with no NUL, or UTF-16, whatever its name (a part named as text that is
+  neither is refused). Scanned by secretmask in three views: as written (namespace values blanked), the same with
+  character references decoded, and as plain text (inline tags removed so split runs join, other element ends become
+  line breaks). Generated labels are blanked only in their own parts. Text holding the masking placeholder is
+  refused. Other parts: backupscan's binaryClean. Names and extra fields are scanned too. Anything that fires refuses
+  the file. Never rewritten. (The review notes below record how each rule got here; these numbers are current.)
 - Measured on 1,289 distinct real office files on this Mac: 1,267 taken (98%); 14 refused as holding something
   key-shaped, 7 for embedded objects, 1 not an office file. Before the namespace and generated-label blanking,
   98 of 205 docx were refused on long_token noise.
@@ -53,6 +56,8 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
   zip tools write (versions, attributes), and a local header must repeat its record's version, time and date. Scanning
   those bytes as one binary was tried and refused a real file (times read as a token), so it is validation instead.
   Residual: a DOS time and date (4 bytes a part) is free; only a crafted file could carry text there.
+- Review 7: UTF-16 parts (Word's customXml) are decoded and scanned; a NUL never reaches a text view; only the flag
+  bits zip tools write are allowed. The office tests now use the real binaryClean.
 - Review 6: a part is read as text by its bytes (UTF-8, no NUL), not only by its name, and such parts count against
   the 4 MB text budget. Text parts get a third view, as written with character references decoded, so an attribute's
   value is read decoded. This replaces the review 4 note that .html and .js parts were checked as binary. A key split

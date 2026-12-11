@@ -445,5 +445,6 @@ module.exports = {
   insideWorkKosmos,
   scanFile,
   PDF_WHY,
+  binaryClean,  // kosmos#10780: the office tests check parts with the real one
   compressed,   // kosmos#10157: the export keeps compressed BYTES from Files and project folders, never a compressed name
 };

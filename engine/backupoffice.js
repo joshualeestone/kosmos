@@ -15,8 +15,9 @@
  *  - It must be the office file its name says: [Content_Types].xml for docx/xlsx/pptx, a stored `mimetype` naming the
  *    matching OpenDocument type for odt/ods/odp.
  *  - An embedded object (a nested office file or zip, an OLE object, a macro project, ActiveX) is not opened: refused.
- *  - Text parts are scanned twice, as written and with the markup removed (so a key split across two runs of text is
- *    joined); other parts go through the backup's binary check. Anything that fires refuses the whole file.
+ *  - Text (UTF-8 or UTF-16, by its bytes) is scanned as written, with character references decoded, and with the
+ *    markup removed (so a key split across two runs of text is joined); other parts go through the backup's binary
+ *    check. Anything that fires refuses the whole file.
  */
 const zlib = require('node:zlib');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
@@ -137,6 +138,7 @@ function readZip(buf) {
     const disk = buf.readUInt16LE(at + 34);
     const local = buf.readUInt32LE(at + 42);
     if (flags & 0x0001 || flags & 0x0040) return { why: WHY.encrypted };
+    if (flags & ~0x080e) return { why: WHY.damaged };   // only the deflate options, the data descriptor and UTF-8 names
     if (csize === 0xffffffff || usize === 0xffffffff || local === 0xffffffff) return { why: WHY.damaged };
     if (commentLen || disk || (method !== 0 && method !== 8) || nameLen === 0 || nameLen > MAX_NAME) return { why: WHY.damaged };
     if (at + 46 + nameLen + extraLen > eocd) return { why: WHY.damaged };
@@ -217,6 +219,34 @@ function contentOf(buf, e) {
  * Decide one office file. ext is its ending without the dot, lower case; binaryClean is backupscan's check for a
  * non-text part. Returns { action: 'store', data: buf, redacted: [] } or { action: 'skip', why }. Never throws.
  */
+/* The text of a part, or null: UTF-16 by its byte-order mark or (for ASCII-range text) its zero high bytes, then
+   UTF-8 with no NUL. Decoded only when it re-encodes to exactly the bytes, so nothing is lost on the way. */
+function utf16Of(b) {
+  if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) return 'le';
+  if (b.length >= 2 && b[0] === 0xfe && b[1] === 0xff) return 'be';
+  if (b.length < 16 || b.length % 2) return null;
+  let odd = 0, even = 0;
+  for (let i = 0; i < b.length; i += 2) { if (b[i] === 0) even++; if (b[i + 1] === 0) odd++; }
+  const half = b.length / 2;
+  if (odd === half && even === 0) return 'le';
+  if (even === half && odd === 0) return 'be';
+  return null;
+}
+function textOf(b) {
+  const enc = utf16Of(b);
+  if (enc) {
+    if (b.length % 2) return null;
+    const le = enc === 'le' ? Buffer.from(b) : Buffer.from(b).swap16();
+    const t = le.toString('utf16le');
+    if (!Buffer.from(t, 'utf16le').equals(le)) return null;
+    const body = t.charCodeAt(0) === 0xfeff ? t.slice(1) : t;
+    return body.includes('\0') ? null : body;
+  }
+  if (b.includes(0)) return null;
+  const t = b.toString('utf8');
+  return Buffer.from(t, 'utf8').equals(b) ? t : null;
+}
+
 function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
   try {
     if (!OFFICE_EXTS.includes(ext)) return refuse(WHY.notOffice);
@@ -255,12 +285,13 @@ function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
       if (!data) return refuse(WHY.damaged);
       // Compressed bytes (a zip, gzip, zlib, xz, a deflated PDF: backupscan's compressed()) cannot be read for a key.
       if (compressed(data)) return refuse(WHY.embedded);
-      // A text part by its name, or any part whose bytes are text (UTF-8, no NUL: an .htm, .yaml or .js part), is read as
-      // text; a part named as text must be UTF-8. Text found by its bytes counts against the same budget.
-      const asText = TEXT_PART.test(e.name) ? data.toString('utf8') : (data.includes(0) ? null : data.toString('utf8'));
-      const isText = asText !== null && Buffer.from(asText, 'utf8').equals(data);
-      if (TEXT_PART.test(e.name) && !isText) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
-      if (isText && !TEXT_PART.test(e.name)) { readAsText += data.length; if (readAsText > MAX_TEXT_TOTAL) return refuse(WHY.tooBig); }
+      // A part is read as text when its bytes are UTF-16 (Word often writes customXml that way) or UTF-8 with no NUL,
+      // whatever its name. A part named as text that is neither is refused; any other part goes to the binary check,
+      // which also reads it with the NULs removed. Text found by its bytes counts against the budget.
+      const asText = textOf(data);
+      const isText = asText !== null;
+      if (TEXT_PART.test(e.name) && !isText) return refuse(WHY.unchecked);   // named as text, neither UTF-8 nor UTF-16: no guessing
+      if (isText && !TEXT_PART.test(e.name)) { readAsText += Buffer.byteLength(asText); if (readAsText > MAX_TEXT_TOTAL) return refuse(WHY.tooBig); }
       if (isText) {
         const text = asText;
         if (holdsPlaceholder(text)) return refuse(WHY.unchecked);
