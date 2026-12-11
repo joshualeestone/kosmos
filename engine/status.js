@@ -2447,6 +2447,14 @@ function codexHookReview(paneText) {
     const title = above.slice().reverse().find((r) => CODEX_HOOK_MENU_TITLE.test(r));
     return title ? { screen: 'menu', evidence: title.trim() } : null;
   }
+  /* kosmos#10790: while 0.169.0 writes the trust down it draws the same menu with no numbers and no footer (from Codex's
+     own recorded screen, startup_hooks_picker_progress; too short to catch live). Still not a prompt to type into. */
+  const working = tail.findIndex((r) => /^\s*Trusting hooks\.\.\.\s*$/.test(r));
+  if (working > 0 && tail.slice(0, working).some((r) => CODEX_HOOK_MENU_TITLE.test(r))
+    && /^\s*(?:›\s*)?Review hooks\s*$/.test(tail.slice(working + 1).find((r) => r) || '')
+    && /Continuewithouttrusting\(hookswon'trun\)$/.test(lastJoined)) {
+    return { screen: 'menu', evidence: 'Hooks need review' };
+  }
   if (CODEX_HOOK_TABLE_FOOTER_END.test(lastJoined)) {
     const joined = above.map((r) => r.trim()).join(' ');
     const warning = above.slice().reverse().find((r) => CODEX_HOOK_TABLE_WARNING.test(r));
@@ -2549,10 +2557,17 @@ function codexHookMenuKeys(paneText) {
   const t = pair.map((r) => CODEX_HOOK_MENU_TRUST.exec(r)).filter(Boolean);
   const k = pair.map((r) => CODEX_HOOK_MENU_SKIP.exec(r)).filter(Boolean);
   if (t.length !== 1 || k.length !== 1) return { trust: null, skip: null };
-  if (block.slice(5).join('').replace(/\s+/g, '') !== 'Pressentertoconfirmoresctogoback') return { trust: null, skip: null };
+  const footer = block.slice(5).join('').replace(/\s+/g, '');
+  const newer = footer === 'enterconfirm·escskip';   // kosmos#10790: 0.169.0
+  if (!newer && footer !== 'Pressentertoconfirmoresctogoback') return { trust: null, skip: null };
   const trust = t[0][1];
   const skip = k[0][1];
-  return { trust, skip: skip !== trust ? skip : null };
+  const keys = { trust, skip: skip !== trust ? skip : null };
+  if (!newer) return keys;
+  /* kosmos#10790, measured on 0.169.0: the Trust number only moves the mark to that row, and Enter confirms it; the
+     Continue number still acts at once. `picked` is the number of the row marked now. */
+  const marked = block.slice(2, 5).map((r) => /^\s*›\s*(\d)\./.exec(r)).filter(Boolean);
+  return { ...keys, trustNeedsEnter: true, picked: marked.length === 1 ? marked[0][1] : null };
 }
 /* #4607 (review round 10): the EXACT measured shape of the table and of one hook's page, required before a key is
    pressed on either (codexHookReview stays loose on purpose: for #4589's floor a false positive only refuses typing,
@@ -2585,7 +2600,7 @@ function codexHookScreenExact(paneText, screen) {
    the TABLE, the events with hooks to review (the Review column); from one HOOK, its event and source. Only what the
    screen says: null fields when it does not say them. */
 const CODEX_HOOK_MENU_COUNT = /^\s*(\d+) hooks? (?:is|are) new or changed\.\s*$/;
-const CODEX_HOOK_TABLE_ROW = /^\s*([A-Za-z]+)\s+(\d+)\s+(\d+)\s+(\d+)\s+\S.*$/;
+const CODEX_HOOK_TABLE_ROW = /^\s*(?:›\s*)?([A-Za-z]+)\s+(\d+)\s+(\d+)\s+(\d+)\s+\S.*$/;
 function codexHookSummary(paneText) {
   const seen = codexHookReview(paneText);
   if (!seen) return codexHookTrustedTable(paneText) ? { screen: 'trusted', count: null, events: [], source: null, command: null } : null;
@@ -2611,6 +2626,10 @@ function codexHookSummary(paneText) {
       if (m && Number(m[4]) > 0) events.push({ event: m[1], count: Number(m[4]) });
     }
     if (events.length) count = events.reduce((n, e) => n + e.count, 0);
+    /* kosmos#10790: 0.169.0 shows eight rows of a longer list, so the events in view may not be all of them. Codex's own
+       warning has the whole number; when the rows do not add up to it, no event is named rather than some of them. */
+    const said = rows.map((r) => /^\s*(?:⚠\s*)?(\d+) hooks? needs? review before (?:it|they) can run\.\s*$/.exec(r)).filter(Boolean).pop();
+    if (said && Number(said[1]) !== count) { count = Number(said[1]); events.length = 0; }
   } else if (seen.screen === 'hook') {
     /* The page's own block: from its last "[!] Hook N" row (or its "... hooks" heading) to the end, over the whole
        screen, so a long command cannot push its fields out of view (review round 7). Its "N hooks need review" line

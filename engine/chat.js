@@ -2519,6 +2519,8 @@ function sameCodexHooks(a, b) {
  *   table: trust "t" -> the same table with "Press enter to view hooks; esc to close", then Escape -> the prompt;
  *          skip Escape -> the prompt, nothing trusted
  *   hook:  Escape -> the table, then as the table
+ * And on 0.169.0 (kosmos#10790, 2026-12-11, the same way): all as above but one. menu: trust "2" only marks that row,
+ *   and Enter then acts -> the prompt. The Enter is sent only when a fresh read shows that row marked.
  * Before EVERY key the screen is read again and must be the screen that key was measured on; after it, the screen
  * settles and is read again. Anything else stops with what it saw: nothing is pressed into a screen we did not expect.
  * `seen` is the summary the page showed (status.codexHookSummary); the first key must match it.
@@ -2604,16 +2606,30 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
       return no('the hook question on its screen is not the one we know, so nothing was pressed; look at This agent\u2019s Terminal under AI Settings on this page');
     }
     let key = step[0];
+    let thenEnter = false;
     if (key === 'digit') {
       const mk = status.codexHookMenuKeys(before.text);
       key = choice === 'trust' ? mk.trust : mk.skip;
+      thenEnter = choice === 'trust' && mk.trustNeedsEnter === true;
       if (!key) return no('the hook question on its screen does not show that choice the way we know it, so nothing was pressed; look at This agent\u2019s Terminal under AI Settings on this page');
     }
     if (!press(key)) return noAfter('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
-    if (choice === 'trust' && (key === 't' || now.screen === 'menu')) trustPressed = true;
+    if (choice === 'trust' && !thenEnter && (key === 't' || now.screen === 'menu')) trustPressed = true;
     first = false;
     await wait(CODEX_HOOK_SETTLE_MS);
-    const after = look();
+    let after = look();
+    if (thenEnter) {
+      /* kosmos#10790: nothing is trusted yet. Enter goes only to the same question with the Trust row marked. */
+      const marked = after.screen === 'menu' ? status.codexHookMenuKeys(after.text) : null;
+      if (!marked || marked.trustNeedsEnter !== true || marked.trust !== key || marked.picked !== key
+        || !sameCodexHooks(seen, status.codexHookSummary(after.text))) {
+        return no('its screen did not mark Trust the way we know it, so nothing was confirmed; look at This agent\u2019s Terminal under AI Settings on this page');
+      }
+      if (!press('Enter')) return no('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
+      trustPressed = true;
+      await wait(CODEX_HOOK_SETTLE_MS);
+      after = look();
+    }
     if (after.unseen) return noAfter('we answered, and then could not see its screen to check it; look at This agent\u2019s Terminal under AI Settings on this page');
     if (after.screen === 'blank') return noAfter('we answered, and its screen was blank when we checked; look at This agent\u2019s Terminal under AI Settings on this page');
     if (after.screen !== step[1]) {
