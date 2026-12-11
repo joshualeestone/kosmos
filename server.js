@@ -34080,12 +34080,11 @@ function start(port = PORT) {
          a real board only, once, a minute after start so it never slows the start; a failure is a line, never a stop. */
       if (realBoard && process.platform === 'win32') {
         setTimeout(() => {
-          try {
-            const sw = require('./engine/win32job').sweepDeadSandboxTasks();
+          Promise.resolve().then(() => require('./engine/win32job').sweepDeadSandboxTasks()).then((sw) => {
             if (sw.swept.length) process.stderr.write(`Kosmos: removed ${sw.swept.length} startup job${sw.swept.length === 1 ? '' : 's'} left by Kosmos test boards that no longer exist.\n`);
-          } catch (err) {
+          }).catch((err) => {
             process.stderr.write(`Kosmos: could not tidy startup jobs left by test boards: ${String(err && err.message)}\n`);
-          }
+          });
         }, 60000).unref();
       }
       // #1760: an existing install's data root and message log are made owner-only (a real board only, as above).
