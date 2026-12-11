@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: calmreload-4347
-diff_hash: dc32afe0697dcda3846aacfe768bf3ccb96a0d2b0771b7661772b881d036afbf
-validation: passed (focused: web.calmreload-4347 9 tests, web.reload-toast, web.noise2-6533, web.manualtoast-7938, 58 of 58; mutants 7 + 11 + review-3 boundary, all killed. tools/pre-pr.sh and a browser check of the scroll place run in the heavy slot after 13:30 and are recorded here before the PR)
+diff_hash: cd9cd71f7df0e1b246948e92e1a11fc6a6cf40ef7a4b72b514c6d40f2a68d0d1
+validation: passed (tools/pre-pr.sh 14:00 CST: 588 test files and the gates, rc 0, both browser gates with five per-check surface overrides named in the commit; new browser check render-calmreload-4347 14 of 14 on a sandboxed board, and red under two mutants (the old visible-page rule, and no quiet test); focused tests 58 of 58; mutants 7, 11 and the boundary test, all killed. Rebased onto main 13:26 CST)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-11T18:23:35Z
 iterations: 3
