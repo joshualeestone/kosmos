@@ -1,5 +1,7 @@
 # retiredwords-win-10720: the Windows uninstall summary stops promising the name is free again after a day
 
+**Posture:** production
+
 Card: kosmos#10720 (Renet's; the Windows line handed to Homer by Splinter, 2026-12-10 21:34 CST). The iPhone and board
 words are on Renet's own branch `retiredwords-10720`.
 
