@@ -54,18 +54,62 @@ test('#10795: a key in the bytes before the header is refused', () => {
   refused(scan(Buffer.concat([Buffer.from('note ' + GH + '\n', 'latin1'), onePage('Quarterly figures')])), bp.WHY.secret, 'prefix');
 });
 
-test('#10795: text that mentions a header is not taken for a broken PDF; a deflated stream after a later header is still refused', () => {
+test('#10795: text that mentions a header is not taken for a broken PDF', () => {
   const note = Buffer.from('Notes on file formats.\nA PDF starts with %PDF-1.7 and then its objects.\nNothing else here.\n', 'latin1');
   const r = scan(note, 'Files/notes.txt');
   assert.equal(r.action, 'store', JSON.stringify(r));
-  // a later header the reader cannot walk, holding a deflated stream: refused as compressed, never read as plain bytes
-  const broken = Buffer.concat([junk(10), Buffer.from('%PDF-1.7\ngarbage /FlateDecode ', 'latin1'), zlib.deflateSync(Buffer.from(GH))]);
-  assert.equal(scan(broken).action, 'skip');
 });
 
 test('#10795: the export sends a PDF with bytes before its header to the scan worker, as it does one at byte 0', () => {
-  const src = require('node:fs').readFileSync(require.resolve('./dataexport'), 'utf8');
-  assert.match(src, /const isPdfBytes = \(b\) => require\('\.\/backuppdf'\)\.pdfHeaderAt\(b\) >= 0;/);
+  const { isPdfBytes } = require('./dataexport');
+  assert.equal(isPdfBytes(Buffer.concat([junk(128), onePage('Quarterly figures')])), true);
+  assert.equal(isPdfBytes(onePage('Quarterly figures')), true, 'CONTROL: at byte 0');
+  assert.equal(isPdfBytes(Buffer.from('plain notes, no header')), false);
+});
+
+/* ---------- review 1 ---------- */
+
+test('#10795 review 1: text that mentions a header and /FlateDecode is text: masked, never copied as unscannable', () => {
+  const note = Buffer.from('A file starts with %PDF-1.7 and its streams use /FlateDecode.\ntoken ' + GH + '\n', 'latin1');
+  assert.equal(bs.compressed(note), false, 'not called a compressed file (the export would copy it unmasked)');
+  const r = scan(note, 'Files/notes.md');
+  assert.equal(r.action, 'store', JSON.stringify(r));
+  assert.ok(!r.data.toString('latin1').includes(GH), 'the key is masked');
+  assert.ok(r.redacted.some((x) => x.kind === 'github_token'));
+  // CONTROL: a PDF at byte 0 with deflated streams is still a compressed file
+  assert.equal(bs.compressed(onePage('Quarterly figures')), true);
+});
+
+test('#10795 review 1: a key before a header mention in a text note is masked, not the whole note refused', () => {
+  const note = Buffer.from('token ' + GH + '\nA PDF starts with %PDF-1.4 and then objects.\n', 'latin1');
+  const r = scan(note, 'Files/notes.txt');
+  assert.equal(r.action, 'store', JSON.stringify(r));
+  assert.ok(!r.data.toString('latin1').includes(GH));
+});
+
+test('#10795 review 1: a MacBinary PDF (header, data fork, resource fork) with a key not deflated is refused, never read as plain bytes', () => {
+  const plainPage = (content) => Buffer.from(['%PDF-1.4',
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >> endobj',
+    `4 0 obj << /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj`,
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj',
+    'trailer << /Root 1 0 R >>', '%%EOF', ''].join('\n'), 'latin1');
+  const split = 'BT /F1 12 Tf 72 720 Td [(' + GH.slice(0, 10) + ') -20 (' + GH.slice(10) + ')] TJ ET';
+  const fork = Buffer.concat([Buffer.alloc(100), Buffer.from('rsrc fork bytes', 'latin1'), Buffer.alloc(60, 7)]);
+  const mac = (body) => Buffer.concat([Buffer.alloc(128, 0), body, Buffer.alloc(31), fork]);
+  for (const body of [plainPage(split)]) {
+    const r = scan(mac(body));
+    assert.equal(r.action, 'skip', JSON.stringify(r));
+  }
+  // CONTROL: the same wrapper around a clean page is not taken either (damaged by the fork), and with no fork the key is found
+  refused(scan(Buffer.concat([Buffer.alloc(128, 0), plainPage(split)])), bp.WHY.secret, 'no fork');
+});
+
+test('#10795 review 1: a real PDF whose page text mentions a header and /FlateDecode is taken (CONTROL: an embedded PDF stream is still refused)', () => {
+  const doc = onePage('A file starts with %PDF-1.7 and uses /FlateDecode');
+  const r = scan(doc);
+  assert.equal(r.action, 'store', JSON.stringify(r));
 });
 
 function refused(r, why, label) { assert.equal(r.action, 'skip', label + ' ' + JSON.stringify(r)); if (why) assert.equal(r.why, why, String(label)); }

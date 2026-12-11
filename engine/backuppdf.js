@@ -516,8 +516,6 @@ function scan(buf, binaryClean, isCompressed) {
     }
     return no(WHY.damaged);
   };
-  /* kosmos#10795: bytes before a header further in are read as any other bytes are, under every rule. */
-  if (headerAt > 0) readBytes(buf.subarray(0, headerAt));
   let count = 0;
   while (i < s.length) {
     const at = skipWs(s, i);
@@ -576,9 +574,15 @@ function scan(buf, binaryClean, isCompressed) {
     }
     const sx = /^startxref[\0\t\n\f\r ]+\d+/.exec(s.slice(i, i + 40));
     if (sx) { skeleton.push(sx[0]); i += sx[0].length; continue; }
-    return no(WHY.damaged);
+    /* kosmos#10795 review 1: a header further in with no object before the first thing that is not PDF syntax is text
+       that mentions a header, not a PDF (the scanner reads it as other bytes); once an object was read, it is a damaged
+       PDF and refused, whatever follows it (a MacBinary resource fork). */
+    return no(headerAt > 0 && !objects.size ? WHY.notPdf : WHY.damaged);
   }
   if (!objects.size) no(WHY.notPdf);
+  /* kosmos#10795: bytes before a header further in are read as any other bytes are, under every rule; after the walk,
+     so text that only mentions a header goes back to the scanner whole and is masked there, not refused (review 1). */
+  if (headerAt > 0) readBytes(buf.subarray(0, headerAt));
 
   /* 2. Encryption and embedded files refuse before anything is decoded. */
   for (const t of trailers) if (t.dict.Encrypt !== undefined) no(WHY.encrypted);

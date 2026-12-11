@@ -15,9 +15,11 @@ The reader starts its walk at the header and reads the bytes before it as any ot
 The card asked for xref offsets to be shifted by the header position: not needed, the reader walks objects and never
 follows an xref offset (it only checks their syntax).
 
-A header found further in on a file the reader cannot walk (damaged, or no objects: text that mentions a header) goes
-on as other bytes, where the compressed test still refuses any `/FlateDecode` after a header. So a note mentioning
-"%PDF-1.7" is scanned as text, not refused as a broken PDF; a broken PDF with deflated data is still refused.
+A header found further in, on a file with no PDF object before its first non-PDF syntax (text that mentions a header),
+is "not a PDF" and goes on as other bytes, masked as text. Once an object was read, the file is a damaged PDF and is
+refused (review 1: a MacBinary resource fork after %%EOF). The compressed test stays at byte 0 (review 1: widening it
+made the export copy a note mentioning a header and /FlateDecode unmasked). The prefix is read after the walk, so a
+note with a key before a header mention is masked, not refused whole.
 
 Rejected: any `%PDF-` within 1,024 bytes (source code and notes that name the header would route to the PDF reader and
 be refused as damaged); falling back at byte 0 too (a damaged PDF at byte 0 is refused today, kept).
@@ -34,6 +36,18 @@ all killed.
   2 embedded, 1 encrypted; 26.7 s, none slow.
 - The sweep for non-PDF files carrying a header further in was stopped at 11:04 to give the heavy slot to the 0.8.59
   merge pool (Splinter 11:04); it runs again after 13:30.
+
+## Review round 1 (Opus)
+Two BLOCKER-class finds, both in this change: the wider compressed test made the export copy such notes unmasked, and
+the fallback on "damaged" stored a MacBinary PDF with a resource fork and a key not deflated. FIXED: compressed test at
+byte 0 again; fall back only on "not a PDF" (no object read). MINORs: prefix read after the walk; a PDF whose page text
+mentions a header is taken again (the byte-0 test); the export test is a behaviour test (isPdfBytes exported). Four
+mutants, all killed.
+
+## Known limits and costs
+- A header further in followed by deflate data and no PDF object at all is read as other bytes (hand-built; main does
+  the same).
+- A note quoting `xref` or `trailer` lines right after a header mention is refused as damaged (safe direction).
 
 ## Weakest premise
 That the 1,024-byte window and the versioned form cover what ordinary programs write. Poppler and Acrobat use 1,024;
