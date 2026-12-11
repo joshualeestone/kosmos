@@ -3303,7 +3303,8 @@ function claudeAskManyStep(lines, at, foot) {
      offered);
    - with the highlight on Submit, or on the free row (where a digit's effect is not measured; a Submit walk stopped part
      way can leave it there, review 2): only that Submit, so the form is never left without a way to answer it.
-   The Submit button's `n` is the count plus one, a number no row has; it is never typed: `submit` marks it, and
+   The Submit button's `n` is the number of numbered rows plus one (equal to the returned `count`, which counts Submit
+   as a row), a number no row has; it is never typed: `submit` marks it, and
    chat.answerQuestionMenu moves the highlight down to Submit and presses Enter only on a screen that shows it there.
    `question` carries every box, so a press made before somebody ticked or unticked a row is refused; it leaves the
    highlight out, so the Downs that walk to Submit do not change it. `multi` marks the form, `ticked` names its ticks. */
