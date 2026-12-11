@@ -16,7 +16,7 @@
  *    matching OpenDocument type for odt/ods/odp.
  *  - An embedded object (a nested office file or zip, an OLE object, a macro project, ActiveX) is not opened: refused.
  *  - Text (UTF-8 or UTF-16, by its bytes) is scanned as written, with character references decoded, and with the
- *    markup removed (so a key split across two runs of text is joined); other parts go through the backup's binary
+ *    markup removed (the inline run tags only; other markup becomes a line break); other parts go through the backup's binary
  *    check. Anything that fires refuses the whole file.
  */
 const zlib = require('node:zlib');
@@ -77,6 +77,17 @@ function blankGenerated(s, name) {
   if (LABEL[name]) out = out.replace(LABEL[name], '$1');
   return out;
 }
+/* What blankGenerated and XMLNS take out of the views, gathered so it is still read: against every key shape except
+   long_token, the random-run rule those labels and schema addresses set off (kosmos#10780, Renet's attack 05:45). */
+function blankedValues(s, name) {
+  const out = [];
+  const take = (re) => { re.lastIndex = 0; let m; while ((m = re.exec(s))) out.push(m[0]); };
+  if (name.startsWith('word/')) take(BOOKMARK);
+  if (LABEL[name]) take(LABEL[name]);
+  take(XMLNS);
+  return out.join('\n');
+}
+const SHAPE_ONLY_NOISE = 'long_token';
 const withheld = (t) => t === WITHHELD || t === UNCHECKED;
 const KEY_OPEN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/;
 
@@ -303,6 +314,15 @@ function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
           const m = mask(view);
           if (withheld(m.text)) return refuse(WHY.unchecked);
           if (m.fired.length || KEY_OPEN.test(view)) return refuse(WHY.secret);
+        }
+        // What was blanked is read too, as written and decoded, for every key shape but the random-run rule.
+        const gone = blankedValues(text, e.name);
+        if (gone) {
+          for (const view of [gone, gone.replace(ENTITY, entityChar)]) {
+            const m = mask(view);
+            if (withheld(m.text)) return refuse(WHY.unchecked);
+            if (m.fired.some((f) => f.kind !== SHAPE_ONLY_NOISE) || KEY_OPEN.test(view)) return refuse(WHY.secret);
+          }
         }
       } else if (!binaryClean(data)) return refuse(WHY.secret);
     }
