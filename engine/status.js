@@ -1987,12 +1987,26 @@ function composerText(ansi, opts) {
    covers it). `cut`: the prompt shows only the end of a longer text.
    - Gemini 0.61.0: the rows between the last row of lower half blocks and the row of upper ones under it.
    - Codex 0.169.0: from the last row that starts with its mark to the next empty row. Lines sent earlier carry the same
-     mark higher up, so nothing but its footer (three rows at most) may stand below. */
-const PROMPT_GHOST = { gemini: 'Type your message or @path/to/file', codex: 'Ask Codex to do anything' };
+     mark higher up, so nothing but its footer (three rows at most) may stand below.
+   - Grok 1.0.41: the last round-cornered box, its first row marked. After a turn it offers a next message of its own in
+     there, in italics, which typed text never is. A bar at the right edge means it shows only a part. */
+const PROMPT_GHOST = { gemini: 'Type your message or @path/to/file', codex: 'Ask Codex to do anything', grok: '' };
+function grokPromptText(lines, raw) {
+  let to = raw.length - 1;
+  while (to >= 0 && !/^\s*\u2570\u2500.*\u256f\s*$/.test(raw[to])) to -= 1;
+  let from = to - 1;
+  while (from >= 0 && /^\s*\u2502.*\u2502\s*$/.test(raw[from])) from -= 1;
+  if (from < 0 || !/^\s*\u256d\u2500.*\u256e\s*$/.test(raw[from]) || !/^\s*\u2502 \u276f(\s|$)/.test(raw[from + 1])) return { ok: false };
+  if (raw.slice(to + 1).filter((r) => r.trim()).length > 2) return { ok: false };
+  const bar = /\s[\u2580-\u259f]\s*$/;   // its ends are drawn in eighths of a row
+  const rows = lines.slice(from + 1, to).map((l) => rawRow(l.replace(/\x1b\[3m.*?\x1b\[(0|23)?m/g, '')).replace(/^\s*\u2502/, '').replace(/\u2502\s*$/, ''));
+  return { ok: true, text: rows.map((r) => r.replace(bar, '')).join(' ').replace(/^\s*\u276f/, '').replace(/\s+/g, ' ').trim(), cut: rows.some((r) => bar.test(r)), rows: rows.length };
+}
 function promptText(runner, ansi) {
   if (typeof ansi !== 'string' || !ansi || !Object.hasOwn(PROMPT_GHOST, runner)) return { ok: false };
   const lines = ansi.split('\n');
   const raw = lines.map(rawRow);
+  if (runner === 'grok') return grokPromptText(lines, raw);
   let from = -1; let to = -1;
   if (runner === 'gemini') {
     for (let i = raw.length - 1; i >= 0 && to < 0; i -= 1) if (/^\u2580{10,}\s*$/.test(raw[i])) to = i;

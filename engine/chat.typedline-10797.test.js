@@ -1,8 +1,8 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-/* kosmos#10797: Codex and Gemini. "Delivered" used to mean "typed, and Enter pressed". Now the prompt is looked at after the
+/* kosmos#10797: Codex, Gemini and Grok. "Delivered" used to mean "typed, and Enter pressed". Now the prompt is looked at after the
    Enter, and a line kept back because a question opened is sent from there once the question has closed, by itself and
-   once. The pane here is a small model of the two programs: it keeps what is typed, draws it as they do (recorded screens:
+   once. The pane here is a small model of these programs: it keeps what is typed, draws it as they do (recorded screens:
    test-support/<provider>-screens/prompt-*), and takes it on an Enter unless told not to. */
 const os = require('node:os');
 const fs = require('node:fs');
@@ -25,18 +25,22 @@ const DRAW = {
   codex: (text, sent) => [...sent.flatMap((l) => ['\x1b[1m›\x1b[0m ' + l, '', '• Noted.', '']), ...(text ? wrap(text).map((r, i) => (i ? '  ' : '\x1b[1m›\x1b[0m ') + r) : ['\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m']), '', '  gpt-5.4 default · /proj', ''].join('\n'),
   gemini: (text, sent) => [...sent.flatMap((l) => ['▄'.repeat(80), ' > ' + l, '▀'.repeat(80), '✦ Noted.', '']), ' YOLO Ctrl+Y', '▄'.repeat(80),
     ...(text ? wrap(text).map((r, i) => (i ? '   ' : ' * ') + r) : [' *   Type your message or @path/to/file']), '▀'.repeat(80), ' workspace (/directory)', ' /proj', ''].join('\n'),
+  // After a turn Grok offers a next message of its own in the empty box, in italics.
+  grok: (text, sent) => [...sent.flatMap((l) => ['     \u276f ' + l, '     Noted.', '']), '  \u256d' + '\u2500'.repeat(78) + '\u256e',
+    ...(text ? wrap(text) : [sent.length ? '\x1b[3mGo on, please.\x1b[0m' : '']).map((r, i) => '  \u2502 ' + (i ? '  ' : '\u276f ') + r + ' \u2502'), '  \u2570' + '\u2500'.repeat(70) + ' Grok \u2500\u256f', '  Shift+Tab:mode', ''].join('\n'),
 };
-const QUESTION = { codex: read('codex-screens', 'hook-review-table-trusted-80cols-0.169.0.txt'), gemini: read('gemini-screens', 'question-0.61.0.txt') };
+const COMMAND = { codex: 'codex', gemini: 'node', grok: 'grok' };
+const QUESTION = { codex: read('codex-screens', 'hook-review-table-trusted-80cols-0.169.0.txt'), gemini: read('gemini-screens', 'question-0.61.0.txt'), grok: read('grok-screens', 'question-1.0.41.txt') };
 
 async function on(runner, opts, fn) {
   chat.resetForTests();
   const pane = { text: '', sent: [], enters: 0, deaf: 0, asking: false, askAfterPaste: false, ...opts };
   const screen = () => (pane.asking ? QUESTION[runner] : DRAW[runner](pane.text, pane.sent));
-  const board = fleet.install([fleet.agent('al', { state: runner === 'codex' ? 'idle' : 'unknown', runner, command: runner === 'codex' ? 'codex' : 'node', screen: runner === 'codex' ? '\u203a Ask Codex to do anything\n  gpt-5.4\n' : DRAW.gemini('', []) })]);
+  const board = fleet.install([fleet.agent('al', { state: runner === 'codex' ? 'idle' : 'unknown', runner, command: COMMAND[runner], screen: runner === 'codex' ? '\u203a Ask Codex to do anything\n  gpt-5.4\n' : DRAW[runner]('', []) })]);
   let buffer = '';
   chat.setRunner((args) => {
     const ok = (out) => ({ ran: true, spawnFailed: false, status: 0, out: out || '', err: '' });
-    if (args[0] === 'display-message') return ok((runner === 'codex' ? 'codex' : 'node') + '\t\t0\n');
+    if (args[0] === 'display-message') return ok(COMMAND[runner] + '\t\t0\n');
     if (args[0] === 'capture-pane') return ok(args.includes('-e') ? screen() : screen().replace(/\x1b\[[0-9;]*m/g, ''));
     if (args[0] === 'set-buffer') buffer = args[args.length - 1];
     if (args[0] === 'paste-buffer') { pane.pastes = (pane.pastes || 0) + 1; if (pane.asking) pane.into = true; else pane.text += buffer; if (pane.pastes === pane.askAfter) pane.asking = true; if (pane.askAfterPaste) { pane.asking = true; pane.askAfterPaste = false; } }
@@ -56,7 +60,7 @@ async function on(runner, opts, fn) {
 }
 test.after(() => { chat.setRunner(null); chat.setUnsentRetryScheduler(null); chat.resetForTests(); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-for (const runner of ['codex', 'gemini']) {
+for (const runner of ['codex', 'gemini', 'grok']) {
   test(`#10797 ${runner}: a line it takes is delivered after one Enter, and said to be seen`, () => on(runner, {}, async ({ pane, roster }) => {
     for (const how of ['deliverAsync', 'deliver']) {
       pane.sent = []; pane.enters = 0;
