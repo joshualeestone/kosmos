@@ -275,18 +275,20 @@ _kosmos_linux_remove_agent_units() {
     [ -e "$_unit" ] || continue
     _uname="$(basename "$_unit")"
     _name="${_uname#kosmos-agent-}"; _name="${_name%.service}"
-    if ! grep -qF "ExecStart=\"/bin/bash\" \"$_au_sup\" " "$_unit" 2>/dev/null; then
+    # The quoted pair, without its directive: in a unit linuxjob writes it appears once, on the ExecStart line, and
+    # setup.sh carries no unit text in code (#4920's guard; this step only reads units).
+    if ! grep -qF "\"/bin/bash\" \"$_au_sup\" " "$_unit" 2>/dev/null; then
       info "leaving the background service for $_name: it does not run this install's supervisor ($_unit)"
       continue
     fi
     # Every unit of this install counts, stopped or kept, as in the plist loop: the closing message reads it as "this
     # install had agents" (final review).
     _agents_stopped=yes
-    info "stopping the background service for $_name"
     # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link. A failure
     # other than systemd not having the unit (exit 5, or its "not loaded / does not exist / not found" wording, the
     # same test as linuxjob's notLoaded) keeps the file, so the unit stays findable.
     if [ -n "$_au_systemd" ]; then
+      info "stopping the background service for $_name"
       # An AND-OR list, so a failing stop cannot abort the uninstall under this file's set -eu.
       # Capped at 30 s where coreutils' timeout exists, as linuxjob caps every systemctl call (SYSTEMCTL_TIMEOUT_MS): a
       # stop that times out (124) is a failure, so the unit is kept and named.
