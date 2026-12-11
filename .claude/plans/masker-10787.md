@@ -144,4 +144,4 @@ in groups, ABBR entries used as key prefixes, the new mark shapes as carriers): 
 cut by hand at letter and digit boundaries (about 0.01 to 0.1 percent), the residual named above. Callers without plain:
 20,000 random texts masked the same as on main. Two MINORs, both left as known costs: an ordinary slug with two years
 and another number (a tax folder for 2023 with 1099 in it) or with many product versions goes over the digit cap or the
-mark limit and is refused; the ABBR list had three entries twice, now once each.
+mark limit and is refused; the ABBR list had two entries twice (cms, rss), now once each.
