@@ -21,6 +21,12 @@ Aim for 0.8.60, "Kosmos is calmer" (with #10847). Shape from Splinter, 12-11 12:
 - Not changed: busy flags are read at each poll, which is what makes a busy page reload at the next quiet poll.
 - The scroll-place premise stays the weakest, for the browser check after 13:30.
 
+## Review 3 (Opus): no BLOCKER, ready
+- No path leaves a visible thread a few px off its bottom (setThread, holdFloorOnResize and pinToBottom all pin to scrollHeight), so the scroll hold does not hold forever on a normal board.
+- Taken: the hold uses the page's own threadAtBottom (one definition of "at the newest message", with its 4 px slack), and tests at 3 px (reloads) and 6 px (holds).
+- Kept: `.asp-th` as a backstop (the guide panel is a dialog, so held earlier); the comment says so.
+- For the browser check: one arm where the person never touches a long thread and only an agent's posts arrive, to see the page still reloads.
+
 ## Rejected
 - Reloading at once whenever nothing is unsent: it would jump a page under someone reading or clicking. The quiet time is 2 minutes, longer than the Mac window's 30 s.
 - A new countdown line ("reloading in 10 s"): it adds a message, and the aim is fewer.
