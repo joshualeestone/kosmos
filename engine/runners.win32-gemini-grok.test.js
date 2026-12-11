@@ -189,9 +189,9 @@ function winFixture(files, mark = () => {}) {
 
 /* kosmos#10735: the Grok install test once ran 73 s against CI's 60 s limit (it usually takes about 4), and nothing
    said which step was slow. It keeps a timeline: each fixture step, each install phase, and any stretch over a second
-   in which this file's event loop did not run (a synchronous step holding it). A time-out cancels the test, and node
-   then prints only its own "timed out" words, so the test after it carries the timeline into the failing-tests
-   section the CI log shows. */
+   in which this file's event loop did not run (a synchronous step holding it). The test prints the timeline once,
+   as a MEASURED line (tools/windows-tests.js copies those into the CI log, on a pass too): when it ends, or when it
+   is cancelled by a time-out, whichever comes first. */
 function timeline() {
   const t0 = Date.now();
   const steps = [];
@@ -203,13 +203,14 @@ function timeline() {
   const watch = (job) => {
     const look = setInterval(() => { if (job.phase !== phase) { phase = job.phase; mark('phase ' + phase); } }, 50);
     look.unref();
-    job.settled.then(() => { clearInterval(look); mark('settled: ' + job.phase); }, () => { clearInterval(look); mark('settled with an error'); });
+    job.settled.then(() => { clearInterval(look); phase = job.phase; mark('settled: ' + job.phase); }, () => { clearInterval(look); mark('settled with an error'); });
   };
   const stop = () => clearInterval(beat);
   const said = () => steps.join(' | ') + (phase ? ' | phase at this reading: ' + phase : '');
-  return { mark, watch, stop, said };
+  let told = false;
+  const tell = (how) => { if (told) return; told = true; mark(how); console.log('MEASURED: kosmos#10735 Grok install test ' + how + ': ' + said()); };
+  return { mark, watch, stop, said, tell };
 }
-const grokRecord = { cancelled: false, said: () => 'no record' };
 const downloadFrom = (src) => (url, file, job) => {
   const bytes = fs.readFileSync(src);
   job.totalBytes = bytes.length; job.receivedBytes = bytes.length;
@@ -219,8 +220,8 @@ const downloadFrom = (src) => (url, file, job) => {
 
 test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async (t) => {
   const tl = timeline();
-  grokRecord.said = tl.said;
-  t.signal.addEventListener('abort', () => { grokRecord.cancelled = true; tl.mark('cancelled'); });
+  // node also aborts the signal when a test ends normally; by then tell() has already run, so this says nothing.
+  t.signal.addEventListener('abort', () => tl.tell('cancelled'));
   try {
     clear('grok');
     tl.mark('cleared');
@@ -240,11 +241,7 @@ test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouc
     assert.equal(fs.existsSync(path.join(runners.managedRoot(), 'grok', 'pkg', 'bin', 'grok.exe.br')), false, 'the compressed copy is not kept');
     assert.ok(fs.existsSync(runners.verifiedMarker('win32', 'grok')));
     clear('grok');
-  } finally { tl.stop(); }
-});
-
-test('win32: the Grok install test, if it was cancelled, says where its time went (kosmos#10735)', { skip: !onWin && 'win32 only' }, () => {
-  assert.equal(grokRecord.cancelled, false, 'the Grok install test was cancelled; its timeline: ' + grokRecord.said());
+  } finally { tl.tell('ended'); tl.stop(); }
 });
 
 test('win32: Gemini installs as gemini.cmd, proved by running node on its bundle', { skip: !onWin && 'win32 only' }, async () => {
