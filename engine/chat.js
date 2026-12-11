@@ -3000,7 +3000,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
    */
   const still = verifyAtSend(allowed.card);
   if (!still.ok) {
-    return { state: DELIVERY.COULD_NOT, because: still.because, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
+    return { state: DELIVERY.COULD_NOT, because: still.because, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT), ...(still.scrolled === true ? { scrolled: true } : {}) };
   }
   /* #6249: never paste behind text already in a Claude Code agent's input box: an earlier line left unsent, or the
      person's own typing. Pasted behind it, one Enter would send both as one message (case 1 on the card: a reminder

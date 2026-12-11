@@ -235,13 +235,13 @@ function tellPersonHeld(name, roster) {
     },
     shownOf: (id) => { const p = projects.get(id, roster); return p ? p.name : null; },
     stale: (p, ids, who2) => messages.staleHeld(p, ids, undefined, undefined, who2),
-    inRoom: (p, id) => {
+    inRoom: (p) => {
       const rec = messages.record();
-      if (rec.ok === false) return null;   // cannot tell: it stays kept
+      if (rec.ok === false) return () => null;   // cannot tell: it stays kept
       const rows = rec.rows.filter((m) => m && m.project === p && ['post', 'valve', 'note', 'external', 'refused'].includes(m.kind))
         .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
-      const at = rows.findIndex((m) => m.id === id);
-      return at >= 0 && at >= roomarchive.archivedCount(rows, roomarchive.markerFor(p), Date.now());   // as the room's own read: archived posts are not shown to agents
+      const shown = new Set(rows.slice(roomarchive.archivedCount(rows, roomarchive.markerFor(p), Date.now())).map((m) => m.id));
+      return (id) => shown.has(id);   // as the room's own read: archived posts are not shown to agents
     },
   }).then((done) => {
     for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, 'from the person, kept while it could not be typed to'));

@@ -60,7 +60,7 @@ const tell = (board, opts = {}) => personhold.tell('april', {
   roster: board.agents, DELIVERY: chat.DELIVERY, deliver: chat.deliverAutomaticAsync,
   canTell: (n) => chat.addressable(n, board.agents).ok === true && !chat.menuHeld(n, board.agents),
   shownOf: () => 'Henderson lease', stale: (p, ids, who) => messages.staleHeld(p, ids, undefined, undefined, who),
-  inRoom: (p, id) => messages.record().rows.some((m) => m && m.project === p && m.id === id), ...opts });
+  inRoom: (p) => (id) => messages.record().rows.some((m) => m && m.project === p && m.id === id), ...opts });
 
 test.beforeEach(() => {
   chat.resetForTests();
@@ -137,10 +137,13 @@ test('#10782: an agent that is not running keeps it until it runs; after a day i
     at.screen = IDLE;
     await tell(board, { canTell: () => false });
     assert.equal(personhold.stateOf('april', PROJECT, sent.id), 'waiting');
-    await tell(board, { canTell: () => false, now: Date.now() + personhold.MAX_AGE_MS + 1000 });
+    // Its age counts with no telling at all, so an agent nothing looks at any more does not stay "waiting" for good.
+    personhold.keep('april', PROJECT, sent.id, { named: true }, Date.now() - personhold.MAX_AGE_MS - 1000);
     assert.equal(personhold.stateOf('april', PROJECT, sent.id), 'lost');
     await tell(board);
     assert.deepEqual(typed(), [], 'a day-old request was told');
+    personhold.keep('april', PROJECT, sent.id, { named: true }, Date.now() - 15 * 24 * 60 * 60 * 1000);
+    assert.equal(personhold.stateOf('april', PROJECT, sent.id), null, 'two weeks later the room still says so');
   } finally { board.restore(); }
 });
 
@@ -226,12 +229,12 @@ test('#10782: not told before the room has the post, and one the room could not 
   try {
     const a = say(board, '@april the flour is late');
     at.screen = IDLE;
-    await tell(board, { inRoom: () => false });
+    await tell(board, { inRoom: () => () => false });
     assert.equal(personhold.stateOf('april', PROJECT, a.id), 'waiting', 'a post still being delivered to others was dropped');
-    await tell(board, { inRoom: () => null, now: Date.now() + 60 * 60 * 1000 });
+    await tell(board, { inRoom: () => () => null, now: Date.now() + 60 * 60 * 1000 });
     assert.equal(personhold.stateOf('april', PROJECT, a.id), 'waiting', 'an unreadable room lost it');
     assert.deepEqual(typed(), []);
-    await tell(board, { inRoom: () => false, now: Date.now() + 60 * 60 * 1000 });
+    await tell(board, { inRoom: () => () => false, now: Date.now() + 60 * 60 * 1000 });
     assert.equal(personhold.stateOf('april', PROJECT, a.id), null, 'one the room never got stays for good');
   } finally { board.restore(); }
 });
@@ -272,7 +275,7 @@ test('#10782: a room read gives the agent a post, but not its files: one with fi
     personhold.reached('april', PROJECT, ['m7', 'm8'], undefined, true);
     assert.deepEqual([personhold.stateOf('april', PROJECT, 'm7'), personhold.stateOf('april', PROJECT, 'm8')], [null, 'waiting']);
     at.screen = IDLE;
-    await tell(board, { inRoom: () => true });
+    await tell(board, { inRoom: () => () => true });
     assert.match(typed().join(''), /m8[\s\S]*\/f\/price\.pdf/);
   } finally { board.restore(); }
 });
