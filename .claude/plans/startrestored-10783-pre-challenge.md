@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: startrestored-10783
-diff_hash: 954477c8e77b7052ed23843e71ab138d86f8d8b81b933bd4ff25092f2dc8749f
+diff_hash: 2302e4bc9ab0709c1a0e3d437b13b3c30de12f9119506e389d77f69de5faca41
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T13:53:24Z
+timestamp: 2026-12-11T14:16:13Z
 iterations: 4
 converged: true
 ---
 
 # Challenge loop proof: startrestored-10783
 diff_base: f23211e97f565a401bd35ca7e765796cf83614c0
-reviewed_head: 4b80cebbd755dda2a510d9c6634b263bf3eb3f3b
+reviewed_head: 3268a56924696bdd6775d5da029f9f2581cfe825
 
 Four blind rounds (Opus 5.5 and Sonnet 5.5 in turn), each over the whole branch, the last with no blocker.
 
@@ -44,6 +44,7 @@ The fixes of iteration 4 were not read by a fifth reviewer; their tests fail wit
 - every test file that reads server.js or the page as text, and the restore and browser-check suites (839 files): tests 11971,pass 11894,fail 0, the rest skipped.
 - render-restored-agents-10783.js: 152 pass, Chromium and WebKit, light and dark, 1280 and 320.
 - the ten browser checks this page change names, and six more: pass before the last rebase (onto the 0.8.58 pin), not run again after it; CI runs them.
+- After the first CI run: one line added to the new test file (the shared temp folder, kosmos#9104), then that file and the 142 root guard files: pass, 0 fail.
 - Real agents on a throwaway board in a Kosmos made by a real restore: see the card.
 
 ## Mutations, each put back
