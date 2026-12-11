@@ -219,6 +219,8 @@ struct AttachedPreview: View {
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
     @State private var marking = false
+    @State private var marked = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var words = ""
     @State private var wordsRead = false
     // The danger red of the light theme in both: white on it is about 6.6:1, where the dark theme's lighter red
@@ -253,7 +255,8 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
-            if mark != nil, (decoded ?? UIImage(data: preview)) != nil {
+            // Not with VoiceOver: the pen needs a drawn stroke, and the caption above says the same in words.
+            if mark != nil, decoded != nil, !voiceOver {
                 Button { marking = true } label: {
                     Label("Mark the part you mean", systemImage: "pencil.tip")
                         .font(.body.weight(.semibold))
@@ -288,14 +291,17 @@ struct AttachedPreview: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .background(Palette.ground.ignoresSafeArea())
-        .fullScreenCover(isPresented: $marking) {
-            if let image = decoded ?? UIImage(data: preview) {
-                MarkPhotoView(image: image) { data in
-                    mark?(data)
-                    marking = false
-                    dismiss()
+        // The cover goes first and this sheet after it (onDismiss), never both in one update.
+        .fullScreenCover(isPresented: $marking, onDismiss: { if marked { dismiss() } }) {
+            Group {
+                if let image = decoded {
+                    MarkPhotoView(image: image) { data in
+                        mark?(data)
+                        marked = true
+                        marking = false
+                    }
                 }
-            }
+            }.appTextSize()
         }
     }
 }
@@ -326,7 +332,14 @@ struct MarkPhotoView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 .onAppear { canvas = fitted }
-                .onChange(of: fitted) { now in canvas = now }
+                .onChange(of: fitted) { now in
+                    // A rotation or a new window size: the marks are scaled with the picture, so they stay on it.
+                    if canvas.width > 0, canvas.height > 0, now.width > 0, now.height > 0 {
+                        drawing = drawing.transformed(using: CGAffineTransform(scaleX: now.width / canvas.width,
+                                                                               y: now.height / canvas.height))
+                    }
+                    canvas = now
+                }
             }
             .padding(16)
             .background(Palette.ground.ignoresSafeArea())
@@ -390,6 +403,7 @@ private struct MarkCanvas: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.isScrollEnabled = false
+        view.contentInsetAdjustmentBehavior = .never   // canvas points are the picture's points, never inset
         view.overrideUserInterfaceStyle = .light   // the red shown is the red drawn into the copy
         view.drawing = drawing
         view.delegate = context.coordinator

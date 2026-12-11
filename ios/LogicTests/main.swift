@@ -2168,6 +2168,8 @@ do {
     check(Board.markedName(of: "scan") == "scan marked.jpg" && Board.markedName(of: ".hidden") == ".hidden marked.jpg",
           "a name with no extension, or only a leading dot, keeps the whole name")
     check(Board.markedName(of: "") == "photo marked.jpg", "an empty name still gets one")
+    check(Board.isMarkedName(Board.markedName(of: "IMG_2.jpg")) && !Board.isMarkedName("IMG_2.jpg"),
+          "a marked copy is known by its name, so it is not offered for marking again")
     check(Board.markedCaption(original: "IMG_2.jpg") == "Marked to show the part the question is about; the unmarked photo is IMG_2.jpg.",
           "the caption names the unmarked photo")
     check(Board.markedCaption(original: String(repeating: "n", count: 400)).unicodeScalars.count == Board.captionMax,

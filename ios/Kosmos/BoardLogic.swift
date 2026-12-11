@@ -2785,6 +2785,8 @@ enum Board {
         let stem = dot.map { String(name[..<$0]) } ?? name
         return (stem.trimmingCharacters(in: .whitespaces).isEmpty ? "photo" : stem) + " marked.jpg"
     }
+    // kosmos#10471: a marked copy is not offered for marking again (its caption would call it the unmarked photo).
+    static func isMarkedName(_ name: String) -> Bool { name.hasSuffix(" marked.jpg") }
     // kosmos#10471: the caption a marked copy carries, which reaches the agent with the file (kosmos#10470): what it is,
     // and which file is the unmarked one. Kept within the Mac's limit as any caption is.
     static func markedCaption(original: String) -> String {

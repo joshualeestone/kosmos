@@ -2091,7 +2091,8 @@ struct RoomView: View {
             // showing it while it slides away rather than going blank.
             AttachedPreview(name: open.name, preview: open.picture.large, caption: open.caption,
                             setCaption: { client.caption($0, on: open.id, for: attachKey) },
-                            mark: { data in Task { await addMarked(data, original: open.name) } }, remove: {
+                            mark: (atFileLimit || Board.isMarkedName(open.name)) ? nil
+                                : { (data: Data) in Task { await addMarked(data, original: open.name) } }, remove: {
                 client.unattach(open.id, for: attachKey)
                 RoomView.say("Removed \(open.name)")
             })
@@ -2202,9 +2203,8 @@ struct RoomView: View {
         let epoch = client.chatEpoch
         client.attachLine[attachKey] = nil
         let name = Board.markedName(of: original)
-        if let id = await store.attach(.photo(load: { (name, data) }), epoch: epoch, to: project.id) {
-            client.caption(Board.markedCaption(original: original), on: id, for: attachKey)
-        }
+        _ = await store.attach(.photo(load: { (name, data) }), epoch: epoch, to: project.id,
+                               caption: Board.markedCaption(original: original))
     }
 
     // Encoded inside the load, off the main thread, as a picked photo is read.

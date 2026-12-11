@@ -26,9 +26,19 @@ the person meant. Slice 1 (a smaller copy, #10456) and slice 2 (a caption, #1047
 
 ## Weakest premise
 That the marks land where they were drawn. The canvas is laid exactly over the fitted picture and the marks are scaled
-by the picture's width over the canvas's; the canvas is fixed for the session, but a rotation while marking would leave
-strokes where they were drawn on the old size. Not measured on a device here: the card's "measured in the app" is a
+by the picture's width over the canvas's; a rotation scales the marks with it (review 1). Not measured on a device here: the card's "measured in the app" is a
 device check (needs-device once merged).
+
+## Review 1 (opus)
+- The cover follows the app's text size (.appTextSize, ios.textsize-sheets-9832 pins it).
+- The caption is set as the marked copy lands on the composer (attach's new `caption`), so a Send right after
+  cannot carry it without one.
+- Not offered at the ten-file limit (the drawing would be lost), nor on a file that is itself a marked copy (its
+  caption would call it the unmarked photo), nor with VoiceOver on (the pen needs a drawn stroke; the caption field
+  above says the same in words).
+- The cover closes first and the preview after it (onDismiss), never both in one update.
+- A rotation scales the marks with the picture (drawing.transformed); the canvas is never inset.
+- Left: the marked copy is drawn on the main thread at Attach (a picture of at most 1600 px; a short pause).
 
 ## Tests
 - LogicTests (run.sh): markedName and markedCaption (stem kept, extension replaced by .jpg, a name with no extension,

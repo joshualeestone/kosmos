@@ -1184,8 +1184,9 @@ final class BoardClient: ObservableObject {
     // photo can take seconds to load). `epoch` is the chats' forgetting count when it was picked: a pick made under
     // another account or Mac is never sent under this one. The client's copy is removed once sent or refused.
     @discardableResult
-    func attach(_ pick: Pick, epoch: Int, to agent: Board.Agent) async -> String? {
-        await attach(pick, epoch: epoch, key: agent.session, sample: Self.isSampleThread(agent.session, self)) { mac, name, type in
+    func attach(_ pick: Pick, epoch: Int, to agent: Board.Agent, caption: String = "") async -> String? {
+        await attach(pick, epoch: epoch, key: agent.session, sample: Self.isSampleThread(agent.session, self),
+                     caption: caption) { mac, name, type in
             Board.uploadRequest(mac: mac, session: agent.session, name: name, type: type)
         }
     }
@@ -1200,7 +1201,9 @@ final class BoardClient: ObservableObject {
     // Board.roomAttachKey), `request` the upload for the Mac's address, the file's name and type.
     // kosmos#8045: answers with the waiting file's id, so a tile can take back the file its own tap made.
     @discardableResult
-    func attach(_ pick: Pick, epoch: Int, key session: String, sample: Bool,
+    // kosmos#10471: `caption` is put on the file as it lands on the composer, before anything else waits, so a Send in
+    // the moment after cannot carry it without one.
+    func attach(_ pick: Pick, epoch: Int, key session: String, sample: Bool, caption: String = "",
                 request: (URL, String, String) -> URLRequest?) async -> String? {
         guard epoch == chatEpoch else { return nil }
         if let refusal = Board.uploadRefusal(size: nil, waiting: (attached[session]?.count ?? 0) + uploading[session, default: 0]) {
@@ -1264,8 +1267,10 @@ final class BoardClient: ObservableObject {
         }
         guard epoch == chatEpoch, addGeneration[session, default: 0] == generation else { return nil }
         switch result {
-        case .added(let a):
-            guard attached[session]?.contains(where: { $0.id == a.id }) != true else { return nil }
+        case .added(let added):
+            guard attached[session]?.contains(where: { $0.id == added.id }) != true else { return nil }
+            var a = added
+            if !caption.isEmpty { a.caption = Board.captionClean(caption) }
             attached[session, default: []].append(a)
             stopCounting()
             // kosmos#7944: the picture's copy for the composer is made AFTER the file is on the composer (review 3: made
