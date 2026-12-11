@@ -277,18 +277,24 @@ _kosmos_linux_remove_agent_units() {
       info "leaving the background service for $_name: it does not run this install's supervisor ($_unit)"
       continue
     fi
-    _agents_stopped=yes
     # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link. A failure
     # other than systemd not having the unit (exit 5, or its "not loaded / does not exist / not found" wording, the
     # same test as linuxjob's notLoaded) keeps the file, so the unit stays findable.
     if [ -n "$_au_systemd" ]; then
       # An AND-OR list, so a failing stop cannot abort the uninstall under this file's set -eu.
       _au_rc=0; _au_err="$(systemctl --user disable --now "$_uname" 2>&1 >/dev/null)" || _au_rc=$?
-      if [ "$_au_rc" -ne 0 ] && [ "$_au_rc" -ne 5 ] && ! printf '%s' "$_au_err" | grep -qiE 'Unit (file )?[^ ]+ (not loaded|does not exist|not found)'; then
+      # A case pattern, not a pipe into grep: under pipefail a printf killed by SIGPIPE would read as "not matched".
+      _au_gone=""
+      case "$_au_err" in
+        *"Unit "*" not loaded"*|*"Unit "*" does not exist"*|*"Unit "*" not found"*) _au_gone=yes ;;
+        *"unit "*" not loaded"*|*"unit "*" does not exist"*|*"unit "*" not found"*) _au_gone=yes ;;
+      esac
+      if [ "$_au_rc" -ne 0 ] && [ "$_au_rc" -ne 5 ] && [ -z "$_au_gone" ]; then
         info "could not stop the background service for $_name, so it is kept: run systemctl --user disable --now $_uname as this user, then remove $_unit"
         continue
       fi
     fi
+    _agents_stopped=yes
     info "removing the background service for $_name"
     rm -f "$_unit" "$_au_dir/default.target.wants/$_uname"
     _au_removed=yes
