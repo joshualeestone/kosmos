@@ -755,18 +755,39 @@ if [ "$rc" = 2 ] && ! grep -qx someone-else "${ST}.removed" 2>/dev/null && grep 
 else bad "create answered with another name: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"; fi
 rm -rf "$R" "$ST"*
 
+# kosmos#10731: a signal case that fails says why. PIPE was lost once on CI (exit 1 after its full run, TERM and HUP
+# fine the same minute) and nothing said where it went. Taken just BEFORE the kill: whether the check ignores, blocks or
+# catches the signal (Linux /proc masks; "no /proc" elsewhere), what it is running, how long the first agent took, and
+# kill's own answer; on a failure these print with the end of the check's own output, which these cases now keep.
+sigdiag() {   # sigdiag <pid> <signal name>: one line, read-only
+  local pid="$1" sig="$2" num st ign blk cgt bit kids
+  num="$(kill -l "$sig" 2>/dev/null)"
+  if [ -r "/proc/$pid/status" ] && [ -n "$num" ]; then
+    st="$(cat "/proc/$pid/status" 2>/dev/null)"
+    ign="$(printf '%s\n' "$st" | sed -n 's/^SigIgn:[[:space:]]*//p')"; blk="$(printf '%s\n' "$st" | sed -n 's/^SigBlk:[[:space:]]*//p')"
+    cgt="$(printf '%s\n' "$st" | sed -n 's/^SigCgt:[[:space:]]*//p')"
+    bit=$((1 << (num - 1)))
+    printf '%s(%s) ignored=%s blocked=%s caught=%s [SigIgn=%s SigBlk=%s SigCgt=%s]' "$sig" "$num" \
+      "$(( (0x${ign:-0} & bit) != 0 ))" "$(( (0x${blk:-0} & bit) != 0 ))" "$(( (0x${cgt:-0} & bit) != 0 ))" "$ign" "$blk" "$cgt"
+  else printf '%s: no /proc here, masks not read' "$sig"; fi
+  kids="$(ps -o pid=,stat=,args= -p "$pid" 2>/dev/null | tr -s ' ' | head -1); children: $(pgrep -P "$pid" 2>/dev/null | while IFS= read -r c; do ps -o comm= -p "$c" 2>/dev/null; done | tr '\n' ' ')"
+  printf ' | check: %s' "$kids"
+}
+
 # kosmos#6906: TERM part way through (polling a created agent): exit 2 and nothing left on the board.
 R="$(mktemp -d "${TMPDIR:-/tmp}/aoc-root.XXXXXX")"; printf 'tok\n' > "$R/board.token"; ST="$(mktemp "${TMPDIR:-/tmp}/aoc-state.XXXXXX")"; : > "$ST"
 env -u KOSMOS_HOME -u KOSMOS_WORLD AGENT_WORKFORCE_LAUNCH="$R/LaunchAgents" AGENT_WORKFORCE_WORKERS="$R/workers" AGENT_WORKFORCE_DATA="$R/data" \
   MOCK_STATE="$ST" KOSMOS_AOC_CURL="$FIXDIR/fakeboard" KOSMOS_STORE_ROOT="$R" KOSMOS_PORT=19999 \
   KOSMOS_AGENT_ONLINE_POLL_INT=1 KOSMOS_AGENT_ONLINE_TIMEOUT=60 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=stopped-forever \
-  bash "$CHECK" >/dev/null 2>&1 &
+  bash "$CHECK" > "$R/check.out" 2>&1 &
 pid=$!; n=0
 while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done   # until its first agent exists
-sleep 1; kill -TERM "$pid" 2>/dev/null; wait "$pid"; rc=$?
+sleep 1; diag="$(sigdiag "$pid" TERM)"; kill -TERM "$pid" 2>"$R/kill.err"; krc=$?; wait "$pid"; rc=$?
 if [ "$rc" = 2 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
   pass "TERM part way through -> exit 2, its agent removed"
-else bad "TERM part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"; fi
+else bad "TERM part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
+  printf '      first agent after %s x 0.1 s; kill rc=%s %s; before the kill: %s\n      the check said, last lines:\n' "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag"
+  tail -n 8 "$R/check.out" 2>/dev/null | sed 's/^/        /'; fi
 rm -rf "$R" "$ST"*
 
 # kosmos#6922: HUP (a dropped ssh) and PIPE part way: exit 2 like TERM, not 129 or 141, and nothing left on the board.
@@ -775,13 +796,15 @@ for sig in HUP PIPE; do
   env -u KOSMOS_HOME -u KOSMOS_WORLD AGENT_WORKFORCE_LAUNCH="$R/LaunchAgents" AGENT_WORKFORCE_WORKERS="$R/workers" AGENT_WORKFORCE_DATA="$R/data" \
     MOCK_STATE="$ST" KOSMOS_AOC_CURL="$FIXDIR/fakeboard" KOSMOS_STORE_ROOT="$R" KOSMOS_PORT=19999 \
     KOSMOS_AGENT_ONLINE_POLL_INT=1 KOSMOS_AGENT_ONLINE_TIMEOUT=60 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=stopped-forever \
-    bash "$CHECK" >/dev/null 2>&1 &
+    bash "$CHECK" > "$R/check.out" 2>&1 &
   pid=$!; n=0
   while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done   # until its first agent exists
-  sleep 1; kill -"$sig" "$pid" 2>/dev/null; wait "$pid"; rc=$?
+  sleep 1; diag="$(sigdiag "$pid" "$sig")"; kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; wait "$pid"; rc=$?
   if [ "$rc" = 2 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
     pass "$sig part way through -> exit 2, its agent removed"
-  else bad "$sig part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"; fi
+  else bad "$sig part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
+    printf '      first agent after %s x 0.1 s; kill rc=%s %s; before the kill: %s\n      the check said, last lines:\n' "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag"
+    tail -n 8 "$R/check.out" 2>/dev/null | sed 's/^/        /'; fi
   rm -rf "$R" "$ST"*
 done
 
