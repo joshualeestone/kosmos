@@ -337,7 +337,8 @@ test('#9349 CONTROL: the same row started AFTER the runner is its child', { skip
 
 /* ---- Windows only: real processes left in a real root ---- */
 const SKIP_OFF_WIN = !WIN && 'real Windows processes; off Windows the Mac checks are tools/test-test-leak-guard-4273.sh and tools.run-tests-stubsweep-8890';
-const STUB = "require('node:http').createServer().listen(0); setInterval(() => {}, 1000);\n";
+// kosmos#10748: on loopback, so a Windows dev box running this with Kosmos's node.exe is never asked to let it use the network.
+const STUB = "require('node:http').createServer().listen(0, '127.0.0.1'); setInterval(() => {}, 1000);\n";
 const SPAWNER = "const { spawn } = require('node:child_process'); const c = spawn(process.execPath, [require('node:path').join(__dirname, 'stub.js'), '--grand'], { detached: true, stdio: 'ignore' }); c.unref(); setTimeout(() => process.exit(0), 500);\n";
 
 /* A real root (TMPDIR/ktNNN, as run-tests.sh makes it), with an orphan Git Bash started, a native orphan node spawned,
