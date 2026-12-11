@@ -839,7 +839,11 @@ function macShown(session) {
   try {
     if (typeof session !== 'string' || !session) return 0;
     const gathered = replyBuzz.get(session);
-    if (gathered && gathered.held) { gathered.held = null; recountAfterEvents(); }   // kosmos#10847: the Mac showed a newer one
+    if (gathered && gathered.held) {   // kosmos#10847
+      sayReply(session, 'dropping ' + gathered.held.count + ' gathered', 'a Mac in use showed one');
+      gathered.held = null;
+      recountAfterEvents();
+    }
     const held = macHolds.get(session);
     if (!held) return 0;
     macHolds.delete(session);
@@ -861,11 +865,13 @@ function macShown(session) {
    them and buzzes at once, and gathered ones older than their message are not sent. A conversation that cannot be read
    changes nothing. Being marked read is NOT enough to drop a push: a page left open on a computer nobody sits at marks
    every reply read (web/index.html paintTalk), and that reply would never reach the phone.
+   Replies can come here out of order: one made while a Mac was in use waits for it (MAC_HOLD_MS), one made just after
+   the person left does not. An older one never replaces a newer one, nor buzzes after it.
    A push a Mac in use showed opens no window. After one that failed in a way a retry could fix, the next reply goes at
    once; one already gathered behind it keeps its time, which makes it the second try. A board that restarts inside a
    window loses the gathered push, not the replies. */
 let REPLY_WINDOW_MS = 2 * 60 * 1000;
-// session -> { at: when its last push went, madeAt: when that reply was made, failed, held: { fire, allowed, madeAt, count } | null, timer }
+// session -> { at: when its last push went, madeAt: when the reply in its newest push was made, failed, held: { fire, allowed, madeAt, count } | null, timer }
 const replyBuzz = new Map();
 let personWroteAt = null;   // (session) => ms | null
 function setPersonWroteAt(fn) { personWroteAt = typeof fn === 'function' ? fn : null; }
@@ -877,13 +883,24 @@ function recountAfterEvents() {
   if (eventsSending.size > 0) Promise.allSettled([...eventsSending]).then(recountLater);
   else recountLater();
 }
-/** One replied push that may go now: send it (`fire(state, onResult)`), or keep it for the window's end. `madeAt` is when
+function sayReply(session, what, why) {
+  const who = require('./phonenotice').logName(session);
+  process.stderr.write('phonenotify: ' + what + ' replied' + (who ? ' for ' + who : '') + ': ' + why + '\n');
+}
+/** One replied push that may go now: send it (`fire(state, onResult)`), keep it for the window's end, or drop it when a newer one went or is kept. `madeAt` is when
     the reply was made, which a Mac's hold puts before now. `allowed` asks the kind's switch and the level again, as they
     are when the gathered push goes. */
 function replyTurn(session, madeAt, s, fire, allowed) {
   if (typeof session !== 'string' || !session) { fire(s, null); return; }
   const now = clock();
   const r = replyBuzz.get(session);
+  const newer = (t) => t > madeAt && t <= now;   // not a time from the future
+  if (r && ((!r.failed && newer(r.madeAt)) || (r.held && newer(r.held.madeAt)))) {
+    if (r.held) r.held.count += 1;
+    sayReply(session, 'dropping', 'a newer reply ' + (r.held ? 'is gathered' : 'already went'));
+    recountAfterEvents();
+    return;
+  }
   // A time from the future (a clock that went back) holds nothing.
   if (r && !r.failed && r.at <= now && now - r.at < REPLY_WINDOW_MS && !wroteAfter(session, r.madeAt)) {
     r.held = { fire, allowed, madeAt, count: (r.held ? r.held.count : 0) + 1 };
@@ -896,18 +913,18 @@ function replyTurn(session, madeAt, s, fire, allowed) {
         try {
           const at = pushableState();
           if (!at || !held.allowed(at)) return;
-          if (wroteAfter(session, held.madeAt)) return;   // they were in the conversation after it
-          held.fire(at, null);
+          if (wroteAfter(session, held.madeAt)) { sayReply(session, 'dropping ' + held.count + ' gathered', 'the person wrote after it'); return; }
+          held.fire(at, (ok) => { if (ok === false) r.failed = true; });
+          r.madeAt = held.madeAt;
         } catch { /* a notification is never a reason to fail */ }
       }, Math.max(1, r.at + REPLY_WINDOW_MS - now));
       if (r.timer && typeof r.timer.unref === 'function') r.timer.unref();   // as every timer here
     }
     recountAfterEvents();
-    const who = require('./phonenotice').logName(session);
-    process.stderr.write('phonenotify: gathering replied' + (who ? ' for ' + who : '') + ' (' + r.held.count + ' so far)\n');
+    sayReply(session, 'gathering', r.held.count + ' so far');
     return;
   }
-  // This push is newer than anything still gathered, so that goes with it.
+  // Nothing gathered is newer than this push (above), so that goes with it.
   if (r) clearTimeout(r.timer);
   if (replyBuzz.size > 500) for (const [k, v] of replyBuzz) if (!v.timer && now - v.at >= REPLY_WINDOW_MS) replyBuzz.delete(k);
   if (r) replyBuzz.delete(session);
