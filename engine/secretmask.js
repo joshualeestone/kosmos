@@ -1298,17 +1298,14 @@ function plainShape(run) {
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
   const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
-  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false;
+  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
-  const lastSeg = segs[segs.length - 1].split(/[-_]/).filter(Boolean);
-  const lastPiece = lastSeg[lastSeg.length - 1];
   for (const seg of segs) {
     if (!commitSeen && /^[0-9a-f]{7,40}$/.test(seg) && GIT_WORD.test(prev)) { commitSeen = true; prev = seg; pieces++; continue; }
     for (const p of seg.split(/[-_]/).filter(Boolean)) {
       pieces++;
       const wn = /^([A-Za-z]{3,20})([0-9]{1,3})$/.exec(p);
       if (GIT_WORD.test(p) || PATH_NAME.test(p)) { /* allowed, not counted as a word */ }
-      else if (!idSeen && p === lastPiece && words >= 3 && /^[0-9a-f]{8,32}$/.test(p) && /[0-9]/.test(p) && /[a-f]/.test(p)) { idSeen = true; }
       else if (word(p)) words++;
       else if (wn && word(wn[1])) { words++; digits += wn[2].length; }
       else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z]{2,5}$/.test(p)) marks++;

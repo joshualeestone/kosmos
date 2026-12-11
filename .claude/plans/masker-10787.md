@@ -80,8 +80,16 @@ refused, fixed:
   word may have four consonants in a row, not five.
 - Dated paths (/2024/03/15/ and /2024/03/): read as one date, so the first one is free of the digit limit; marks may
   be up to 4 when words outnumber them 3 to 2 (how-we-scaled-our-postgres-cluster-to-10x).
-- A slug ending in one id (Notion, Medium): one lowercase hex id of 8 to 32 characters as the run's last piece, after at
-  least three words. A hex id is already not a random run on main, so this lets through nothing main refused for hex.
+- A slug ending in one id (Notion, Medium): allowed in round 1, taken out in round 2 (see below).
 Tests fail on the code before; 8 of 8 mutants killed; the reviewer's 140,000 keys rerun after the fix, 0 through.
 Left as a known limit: a Google Docs or Drive file id and a YouTube playlist id are random, so a file citing one is
 still refused, as a random-looking credential is.
+
+## Review round 2 (Sonnet)
+
+One BLOCKER, in round 1's own change: a hex id after three words also let `datadog-api-key-<32 hex>` and a reset link
+with a hex token through (about 9 in 10 of random 16 to 32 hex keys after three words, where main refused them). Round
+1's note that this let through nothing main refused was wrong: main refuses hex with words in front. The allowance is
+taken out; Notion and Medium links ending in a hex id are a known cost again (refused, named to the person). A test
+holds the keys and the two links. No MAJOR: passphrases from a word list (3,000 per layout), random lowercase chunks and
+the relaxed word test opened nothing; ordinary shapes still pass.
