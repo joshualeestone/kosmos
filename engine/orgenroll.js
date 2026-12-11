@@ -584,8 +584,9 @@ async function memberPreview(opts) {
 async function memberPeek(opts) {
   const st = await signed('POST', ROUTES.status, {}, opts);
   if (!st.ok || !st.data || typeof st.data !== 'object') return { member: null };
-  const org = st.data.member === true ? cleanOrg(st.data.org) : null;
-  return org ? { member: true, org: { name: org.name, slug: org.slug, kind: kindOf(org.kind) } } : { member: false };
+  if (st.data.member !== true) return { member: false };
+  const org = cleanOrg(st.data.org);
+  return org ? { member: true, org: { name: org.name, slug: org.slug, kind: kindOf(org.kind) } } : { member: null };   // a member with an unusable answer: not known
 }
 
 /* #5531 follow-up: the consent words for the company this Kosmos is ALREADY the work Kosmos for, so a record with no

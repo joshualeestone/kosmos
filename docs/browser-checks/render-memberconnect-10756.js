@@ -17,6 +17,8 @@
  *   M7 at phone width (390 px) the offer's lines and button stay inside the window.
  *   M9 a Kosmos just left (a leave here only, so the account is still a member) is not offered back: no peek, no offer,
  *      even when the page reads again at once.
+ *   M10 Kosmos+ names another company at Connect than the offer did: nothing is enrolled, the offer names the new one,
+ *      and the line asks for the press again.
  *   M8 no page errors.
  */
 const path = require('node:path');
@@ -50,7 +52,7 @@ function harness() {
       }
       if (u.endsWith('/api/org/preview') && body && body.member === true) {
         if (window.__connectRefused) return enc({ ok: false, code: 'org_not_member', because: 'You are not in a company.' });
-        return enc({ ok: true, move: true, org, role: 'member', consent, ticket: 'tk-member' });
+        return enc({ ok: true, move: true, org: window.__previewOrg || org, role: 'member', consent, ticket: 'tk-member' });
       }
       if (u.endsWith('/api/org/preview')) return enc({ ok: false, because: 'unexpected preview' });
       if (u.endsWith('/api/org/leave')) { window.__joined = false; return enc({ ok: true, localOnly: true }); }
@@ -189,6 +191,16 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     chk(m9.joinedPeeks === 0 && /your work Kosmos is elsewhere/.test(m9.msg) && m9.peeks === 0 && !m9.box && m9.reads >= 3,
       'M9 a Kosmos just left is not offered back at once', JSON.stringify(m9));
     await pl.close();
+
+    // M10
+    const pm = await open(browser, 'company', errs, 1200, () => { window.__previewOrg = { name: 'Beta', slug: 'beta', kind: 'company' }; });
+    await pm.click('#plus-org-member-connect');
+    await pm.waitForFunction(() => document.getElementById('plus-org-msg').textContent !== '', null, { timeout: 5000 }).catch(() => {});
+    const m10 = { say: await text(pm, 'plus-org-member-say'), msg: await text(pm, 'plus-org-msg'), box: await shown(pm, 'plus-org-member'),
+      enrolls: (await posts(pm)).filter((x) => x.path === '/api/org/enroll').length };
+    chk(m10.say === 'Your Kosmos+ account is in Beta.' && /press Connect this computer again/.test(m10.msg) && m10.box && m10.enrolls === 0,
+      'M10 another company at Connect: nothing enrolled, the offer names it, the press is asked again', JSON.stringify(m10));
+    await pm.close();
 
     chk(errs.length === 0, 'M8 no page errors', errs.join(' | '));
   } finally {

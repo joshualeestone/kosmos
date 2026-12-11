@@ -62587,7 +62587,7 @@ async function paintPlus() {
       if (go) go.hidden = true;
       for (const id of ['plus-forget-ask', 'plus-forget-kept']) { const e = document.getElementById(id); if (e) e.hidden = true; }   // review 1
     } }
-  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); else { PLUS_ORG.member = null; PLUS_ORG.memberAt = 0; PLUS_ORG.memberDismissed = false; PLUS_ORG.memberGen = (PLUS_ORG.memberGen || 0) + 1; } } }   // #5531; kosmos#10756: a signed-out computer forgets the account's membership
+  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); else { PLUS_ORG.member = null; PLUS_ORG.memberAt = 0; PLUS_ORG.memberDismissed = null; PLUS_ORG.memberGen = (PLUS_ORG.memberGen || 0) + 1; } } }   // #5531; kosmos#10756: a signed-out computer forgets the account's membership
   { const pb = document.getElementById('pb'); if (pb) { if (r.enrolled === true) pbMaybe(); else if (!pb.hidden) { PB.st = null; pbPaint(); } } }   // kosmos#7404: hidden, and the code dropped
   paintDevices();
 }
@@ -62595,7 +62595,7 @@ async function paintPlus() {
    and never while a call is out. */
 // open: the person opened the company block (10-08). dismissed: the company note they closed with Cancel (#5791).
 var PLUS_ORG = { at: 0, busy: false, state: null, open: false, dismissed: null, reviewAccepted: 0, wroteAt: 0, wordsRefused: false, carried: null,
-  member: null, memberAt: 0, memberDismissed: false, memberGen: 0 };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
+  member: null, memberAt: 0, memberDismissed: null, memberGen: 0 };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
 /* kosmos#6251: a sentence written for a company, said for a family when the org this board knows is one ("your
    company" becomes "your family", "its company's" becomes "its family's"), as engine/orgenroll.js inKind does for the
    engine's own sentences. kosmos#6565: and the joined line's "your work Kosmos for" becomes "in", so a family's
@@ -62812,10 +62812,11 @@ function plusOrgPaint() {
   const fam = PLUS_ORG_FAMILY;
   if (fam && fam.p && ((fam.p.review === true && (!here || st.wordsNeeded !== true)) || (fam.p.review !== true && here))) plusOrgFamilyHide();
   const joining = !!(PLUS_ORG_FAMILY && PLUS_ORG_FAMILY.p && PLUS_ORG_FAMILY.p.review !== true);
-  // kosmos#10756: a member whose work Kosmos is elsewhere is offered this computer, and the offer opens the block (until Cancel).
+  // kosmos#10756: a member whose work Kosmos is elsewhere is offered this computer, and the offer opens the block, unless
+  // Cancel or a Leave set aside that company or family (memberDismissed: its slug, or '*' when the slug was not known).
   const member = !here && PLUS_ORG.member ? PLUS_ORG.member : null;
   const full = !!here || PLUS_ORG.open === true || msgOn || joining || (!!st.stoppedFor && st.stoppedFor !== PLUS_ORG.dismissed) || !!st.leaveRefused
-    || (!!member && !PLUS_ORG.memberDismissed);
+    || (!!member && PLUS_ORG.memberDismissed !== member.slug && PLUS_ORG.memberDismissed !== '*');
   plusOrgMemberPaint(member);
   document.getElementById('plus-org-open').hidden = full;
   // #5791: the "Your company" title only over the joined view; the code entry has its X Cancel instead.
@@ -63223,7 +63224,7 @@ async function plusOrgMemberConnect() {
     // The offer on screen may be up to 10 minutes old: if Kosmos+ now names another company or family, say so and ask
     // for the press again, rather than joining one the screen did not name.
     const shown = PLUS_ORG.member;
-    if (!shown || !p.org || p.org.slug !== shown.slug) {
+    if (!shown || !p.org || p.org.slug !== shown.slug || (p.org.kind === 'family') !== (shown.kind === 'family')) {
       PLUS_ORG.member = p.org ? { name: p.org.name, slug: p.org.slug, kind: p.org.kind } : null;
       PLUS_ORG.memberAt = Date.now();
       plusOrgPaint();
@@ -63422,7 +63423,7 @@ document.getElementById('plus-org-code').addEventListener('input', () => { if (P
 document.getElementById('plus-org-family').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); plusOrgFamilyNotNow(); } });
 function plusOrgCancel() {
   PLUS_ORG.open = false;
-  PLUS_ORG.memberDismissed = true;   // kosmos#10756: the offer no longer opens the block; the button still shows it
+  if (PLUS_ORG.member) PLUS_ORG.memberDismissed = PLUS_ORG.member.slug || '*';   // kosmos#10756: this offer no longer opens the block; the button still shows it
   plusOrgFamilyHide();   // kosmos#6239
   // The company note it closes stays closed (#5791 review 1): Cancel must close the pane, whatever opened it.
   PLUS_ORG.dismissed = (PLUS_ORG.state && PLUS_ORG.state.stoppedFor) || PLUS_ORG.dismissed || null;
@@ -63456,7 +63457,7 @@ async function plusOrgLeave() {
   if (changed) { PLUS_ORG.state = { enrolled: false, org: null, role: null }; PLUS_ORG.wordsRefused = false; PLUS_ORG.wroteAt = Date.now(); }
   // kosmos#10756: a Kosmos just left is not offered back at once (a leave here only, or one not confirmed yet, leaves the
   // account a member): no peek for 10 minutes, and the offer does not open the block on its own.
-  if (changed) { PLUS_ORG.member = null; PLUS_ORG.memberAt = Date.now(); PLUS_ORG.memberDismissed = true; }
+  if (changed) { PLUS_ORG.member = null; PLUS_ORG.memberAt = Date.now(); PLUS_ORG.memberDismissed = (st0 && st0.org && st0.org.slug) || '*'; }
   PLUS_ORG.at = Date.now();
   const org0 = st0 && st0.org;   // kosmos#6251: the org left, for its kind
   const name = (org0 && org0.name) || plusOrgIn(org0, 'your company');
