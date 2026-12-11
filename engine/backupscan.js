@@ -43,9 +43,6 @@ const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 const PLAIN = { plain: true };
 const { officeScan, OFFICE_EXTS } = require('./backupoffice');
 const OFFICE_ENDING = new RegExp(`\\.(${OFFICE_EXTS.join('|')})$`, 'i');
-/* kosmos#10780: what the first slice wrote for every PDF with compressed streams. Every PDF is now read by backuppdf;
-   the words stay so the page can still name a PDF an earlier backup left out. */
-const PDF_WHY = 'a PDF (Kosmos does not check inside PDFs yet)';
 
 const CONFIGISH = '(json|ya?ml|toml|ini|txt|conf|cfg|xml|properties|csv)';
 // Credential-shaped paths, matched case-insensitively on a forward-slash relative path.
@@ -572,7 +569,6 @@ module.exports = {
   pathDecision,
   insideWorkKosmos,
   scanFile,
-  PDF_WHY,
   binaryClean,  // kosmos#10780: the office tests check parts with the real one
   compressed,   // kosmos#10157: the export keeps compressed BYTES from Files and project folders, never a compressed name
 };

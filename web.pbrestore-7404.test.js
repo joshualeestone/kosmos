@@ -642,12 +642,12 @@ test('the end line starts quiet in the markup', () => {
 
 test('kosmos#10780: on this computer the restore names each file the backup left out, with its reason in plain words (CONTROL: no names, the count alone)', () => {
   const leftOut = [{ path: 'Files/budget.xlsx', why: 'something inside it looks like a password or key' },
-    { path: 'Files/report.pdf', why: 'a PDF (Kosmos does not check inside PDFs yet)' }, { path: 'Files/old.zip', why: 'compressed container (contents cannot be scanned)' }];
+    { path: 'Files/report.pdf', why: 'its text is drawn in a way Kosmos cannot read back, so it cannot be checked for passwords and keys' }, { path: 'Files/old.zip', why: 'compressed container (contents cannot be scanned)' }];
   const w = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failed: [], leftOutAtBackup: 3, leftOut } });
   assert.doesNotMatch(w.line, /not in this backup/, 'the named list says it, not the line');
   assert.equal(w.leftOutSum, '3 files were not in this backup (they were left out when it was made)');
   assert.deepEqual(w.leftOutItems, [{ name: 'Files/budget.xlsx', why: 'something inside it looks like a password or key' },
-    { name: 'Files/report.pdf', why: 'a PDF: Kosmos did not back up PDFs when this backup was made' }, { name: 'Files/old.zip', why: 'a zip or other compressed file: Kosmos does not look inside it' }]);
+    { name: 'Files/report.pdf', why: 'its text is drawn in a way Kosmos cannot read back, so it cannot be checked for passwords and keys' }, { name: 'Files/old.zip', why: 'a zip or other compressed file: Kosmos does not look inside it' }]);
   assert.equal(pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { leftOutAtBackup: 250, leftOut } }).leftOutSum,
     '250 files were not in this backup (they were left out when it was made), the first 3 are named');
   const remote = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failedCount: 0, leftOutAtBackup: 3 } });
