@@ -62000,7 +62000,7 @@ async function paintPlus() {
       if (go) go.hidden = true;
       for (const id of ['plus-forget-ask', 'plus-forget-kept']) { const e = document.getElementById(id); if (e) e.hidden = true; }   // review 1
     } }
-  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); else { PLUS_ORG.member = null; PLUS_ORG.memberAt = 0; PLUS_ORG.memberDismissed = false; } } }   // #5531; kosmos#10756: a signed-out computer forgets the account's membership
+  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); else { PLUS_ORG.member = null; PLUS_ORG.memberAt = 0; PLUS_ORG.memberDismissed = false; PLUS_ORG.memberGen = (PLUS_ORG.memberGen || 0) + 1; } } }   // #5531; kosmos#10756: a signed-out computer forgets the account's membership
   { const pb = document.getElementById('pb'); if (pb) { if (r.enrolled === true) pbMaybe(); else if (!pb.hidden) { PB.st = null; pbPaint(); } } }   // kosmos#7404: hidden, and the code dropped
   paintDevices();
 }
@@ -62008,7 +62008,7 @@ async function paintPlus() {
    and never while a call is out. */
 // open: the person opened the company block (10-08). dismissed: the company note they closed with Cancel (#5791).
 var PLUS_ORG = { at: 0, busy: false, state: null, open: false, dismissed: null, reviewAccepted: 0, wroteAt: 0, wordsRefused: false, carried: null,
-  member: null, memberAt: 0, memberDismissed: false };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
+  member: null, memberAt: 0, memberDismissed: false, memberGen: 0 };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
 /* kosmos#6251: a sentence written for a company, said for a family when the org this board knows is one ("your
    company" becomes "your family", "its company's" becomes "its family's"), as engine/orgenroll.js inKind does for the
    engine's own sentences. kosmos#6565: and the joined line's "your work Kosmos for" becomes "in", so a family's
@@ -62046,7 +62046,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
     if (j && (j.enrolled !== true || j.wordsNeeded !== true)) PLUS_ORG.wordsRefused = false;
     const was = !!(PLUS_ORG.state && PLUS_ORG.state.enrolled === true);
     PLUS_ORG.state = j;
-    if (j && j.enrolled === true) PLUS_ORG.member = null; else if (j && typeof j === 'object') plusOrgMemberMaybe();   // kosmos#10756: only on an answer
+    if (j && j.enrolled === true) PLUS_ORG.member = null; else if (j && typeof j === 'object') plusOrgMemberMaybe();   // kosmos#10756: not after a read that failed
     if (typeof plusForgetRequiredOnRead === 'function') plusForgetRequiredOnRead();   // kosmos#6367
     const msg = document.getElementById('plus-org-msg');
     // A line about the old state ("not known yet", "left") must not sit under the new one (review 31).
@@ -62581,12 +62581,14 @@ function plusOrgMemberMaybe() {
   if (Date.now() - PLUS_ORG.memberAt < PLUS_ORG_MEMBER_EVERY_MS) return;
   PLUS_ORG.memberAt = Date.now();
   const askedAt = Date.now();
+  const gen = PLUS_ORG.memberGen;
   plusOrgPost('preview', { member: true, peek: true }).then((k) => {
+    if (PLUS_ORG.memberGen !== gen) return;   // signed out since (and maybe in as someone else): about an account no longer here
     if (askedAt < (PLUS_ORG.wroteAt || 0)) return;   // a join or leave since: its own read says what is true
     if (PLUS_ORG.busy) { PLUS_ORG.memberAt = 0; return; }   // something is being joined: asked again at the next read
     if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
     const og = document.getElementById('plus-org');
-    if (!og || og.hidden) return;   // signed out since: the answer was about an account no longer here
+    if (!og || og.hidden) return;   // signed out now
     if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
     else if (k && k.member === false) PLUS_ORG.member = null;
     else PLUS_ORG.memberAt = Date.now() - PLUS_ORG_MEMBER_EVERY_MS + 60 * 1000;   // could not ask: again in a minute
@@ -62603,8 +62605,8 @@ function plusOrgMemberPaint(org) {
   if (hint) hint.textContent = org ? 'Or enter a code from another company or family.' : 'Enter the code your company or family gave you to connect this Kosmos.';
   if (!org) return;
   const fam = org.kind === 'family';
-  const name = org.name || (fam ? 'a family account' : 'a company');
-  document.getElementById('plus-org-member-say').textContent = fam ? 'Your Kosmos+ account is in ' + name + ', a family account.' : 'Your Kosmos+ account is in ' + name + '.';
+  document.getElementById('plus-org-member-say').textContent = !org.name ? (fam ? 'Your Kosmos+ account is in a family account.' : 'Your Kosmos+ account is in a company.')
+    : fam ? 'Your Kosmos+ account is in ' + org.name + ', a family account.' : 'Your Kosmos+ account is in ' + org.name + '.';
   document.getElementById('plus-org-member-other').textContent = plusOrgIn(org, 'Connect this computer to make this Kosmos your work Kosmos. If another computer is your work Kosmos now, it stops being one.')
     + (fam ? ' A parent or guardian reads the family\'s words first.' : '');
 }

@@ -569,14 +569,15 @@ async function preview(code, opts) {
    no offer: `org` is returned when the read named one, so a refusal can be said in its words. */
 async function memberPreview(opts) {
   const st = await signed('POST', ROUTES.status, {}, opts);
-  const d = st.ok && st.data;
-  const org = d && d.member === true ? cleanOrg(d.org) : null;
-  const role = d ? cleanRole(d.role) : null;
-  const consent = d ? cleanConsent(d.consent) : null;
+  const d = st.ok && st.data && typeof st.data === 'object' ? st.data : null;
+  if (!d) return { ok: false, org: null, because: 'Kosmos+ could not be asked just now. Nothing changed on this computer; try again in a minute.' };
+  if (d.member !== true) return { ok: false, code: 'org_not_member', org: null, because: SAY.org_not_member };
+  const org = cleanOrg(d.org);
+  const role = cleanRole(d.role);
+  const consent = cleanConsent(d.consent);
   if (org && role && consent) return { ok: true, move: true, org, role, consent, served: servedHash(d), salt: servedSalt(d) };
-  if (!st.ok) return { ok: false, org, because: 'Kosmos+ could not be asked just now. Nothing changed on this computer; try again in a minute.' };
-  if (org) return { ok: false, org, because: inKind(org.kind, 'Your company\'s answer was not complete, so nothing was joined.') };
-  return { ok: false, code: 'org_not_member', org: null, because: SAY.org_not_member };
+  // A member whose answer is missing a part: no code, so the page keeps the offer.
+  return { ok: false, org, because: inKind(org && org.kind, 'Your company\'s answer was not complete, so nothing was joined.') };
 }
 /* kosmos#10756: whether this account is in a company or family, for Settings to offer a move here (the name and kind
    only, never the words). `member: null` when it could not be asked, so a page never reads a failed read as "not a member". */
