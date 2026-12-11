@@ -50,6 +50,14 @@ final class RealBoardUITests: XCTestCase {
         shot(app, "5-ai-settings")
         app.swipeUp()
         shot(app, "5-ai-settings-scrolled")
+        if let control = env["KOSMOS_TEST_CONTROL_URL"], !control.isEmpty {
+            switchProvider(app, control, to: "OpenAI / Codex", runs: "codex", note: "OpenAI cannot read Claude", shots: "5a-to-openai")
+            switchProvider(app, control, to: "Anthropic / Claude", runs: "claude", note: "Claude cannot read OpenAI", shots: "5b-back-to-claude")
+            // What the switch says is kept: her instructions are still there after both.
+            part(app, "Profile")
+            XCTAssertTrue(reach(app, "Keep every caption under twelve words"), "Ada's instructions are gone after the two switches (#8626)")
+            shot(app, "5c-instructions-after-both")
+        }
 
         // #7842: Files on screen first, then the board goes away; the list should stay.
         part(app, "Files")
@@ -77,6 +85,47 @@ final class RealBoardUITests: XCTestCase {
         shot(app, "8-files-after-stop")
         XCTAssertGreaterThan(unanswered, 0, "the pull did not ask the stopped board, so this says nothing about #7842")
         XCTAssertTrue(shows(app, "captions.md"), "the file list went away with the board (#7842)")
+    }
+
+    /// #8626: from AI Settings, pick a provider, confirm, and read the BOARD's saved job for what Ada now runs on. The
+    /// board here restarts nothing (real-board.js says why), so it answers "saved, but could not start it again", and
+    /// /come-back stands in for the restart, from that saved job; the next switch is then offered from the new provider.
+    private func switchProvider(_ app: XCUIApplication, _ control: String, to label: String, runs: String, note: String, shots: String) {
+        let picker = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Switch to")).firstMatch
+        for _ in 0..<4 where !(picker.exists && picker.isHittable) { app.swipeUp() }
+        guard picker.waitForExistence(timeout: 15) else { shot(app, shots + "-no-picker"); return XCTFail("no 'Switch to' on AI Settings (#8626)") }
+        picker.tap()
+        let choice = app.buttons[label]
+        guard choice.waitForExistence(timeout: 10) else { shot(app, shots + "-no-choice"); return XCTFail("\(label) is not offered (#8626)") }
+        shot(app, shots + "-1-menu")
+        choice.tap()
+        let go = app.buttons["Switch and restart"].firstMatch
+        for _ in 0..<4 where !(go.exists && go.isHittable) { app.swipeUp() }
+        XCTAssertTrue(go.waitForExistence(timeout: 15), "no 'Switch and restart' after picking \(label) (#8626)")
+        XCTAssertTrue(shows(app, note), "the screen does not say the conversation stays behind (#8626)")
+        shot(app, shots + "-2-picked")
+        go.tap()
+        sleep(2)
+        shot(app, shots + "-3-confirm")
+        // The dialog's button has the same words as the one that opened it, and is the later of the two.
+        let same = app.buttons.matching(NSPredicate(format: "label == %@", "Switch and restart"))
+        XCTAssertGreaterThan(same.count, 1, "no confirmation was asked (#8626)")
+        same.element(boundBy: same.count - 1).tap()
+        XCTAssertTrue(shows(app, "We saved the switch to"), "the board's answer is not on the screen (#8626)")
+        shot(app, shots + "-4-answer")
+        let now = ask(control + "/come-back", "POST")
+        print("REAL-BOARD #8626: after picking \(label), the board's job for Ada runs: \(now)")
+        XCTAssertEqual(now, runs, "the board did not save the switch the phone asked for (#8626)")
+        app.swipeDown(); app.swipeDown()
+        pull(app)
+        shot(app, shots + "-5-runs-on")
+    }
+
+    /// Scrolls until the words are on the page.
+    private func reach(_ app: XCUIApplication, _ text: String) -> Bool {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        for _ in 0..<4 where !e.exists { app.swipeUp() }
+        return e.waitForExistence(timeout: 10)
     }
 
     /// A pull to refresh, slow and held, from below the top bar; then long enough for the reads to end.
