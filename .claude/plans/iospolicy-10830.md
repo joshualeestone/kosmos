@@ -25,7 +25,15 @@ which a member still can).
 ios/LogicTests/aipolicies/main.swift: the rule read, the page's sentence (one name, three names, a family, none
 allowed), the lead with and without a rule (CONTROL: no rule says No policies here yet. as today), no field, a non-200
 answer, the rule not counted in a saved list's lead, and the board page's acctPolicyNoteText holding the same
-sentence. 115 of 115. Four mutants (still says none, no family, empty list, any status) all killed.
+sentence. 115 of 115 at first (121 after review 1). Four mutants (still says none, no family, empty list, any status) all killed.
+
+## Review round 1 (Opus)
+No BLOCKER. MAJOR: the rule sat between the lead and the policies it speaks of ("below", "these"), so it read as one
+of them: FIXED, the rule now comes first. MINORs FIXED: the rule is cleared when the computer changes; names kept as
+the page keeps them (non-empty strings); a providers object with names missing or null is a rule in force with none
+allowed, never "No policies here yet"; the page-text check relabelled to what it proves. NITs FIXED: with no kind the
+company's kind decides the words; an accessibility identifier; tests for unread and a company policy with the rule.
+121 of 121; three more mutants (null names, trimmed filter, no kind fallback) all killed.
 
 ## Weakest premise
 That #10826 lands the field as the card describes it (`providers: { names, kind }`, kind "family" for a family). The

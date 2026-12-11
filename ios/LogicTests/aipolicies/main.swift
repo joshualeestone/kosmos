@@ -161,7 +161,16 @@ check(A.providerLine(noneAllowed) == "Your company allows no AI provider for new
 check(A.lead(.saved([], company: nil), providers: rule) == A.lead(.saved([], company: nil)), "the rule is never counted as a saved policy in the lead")
 let pageSource = repoText("web/index.html")
 check(pageSource.contains("return who + ' allows only ' + list + ' for new agents in this Kosmos.';") && pageSource.contains("return who + ' allows no AI provider for new agents in this Kosmos.';")
-      && pageSource.contains("const who = j.org.kind === 'family' ? 'Your family' : 'Your company';"), "the board page builds the same sentence (acctPolicyNoteText)")
+      && pageSource.contains("const who = j.org.kind === 'family' ? 'Your family' : 'Your company';"), "the board's account dialog builds its rule sentence from the same pieces (acctPolicyNoteText); the iPhone's join and family words are checked above")
+let nullNames = A.providers(status: 200, data: json(#"{"state":"none","providers":{"names":null,"kind":"company"}}"#))
+check(nullNames == A.Providers(names: [], family: false) && A.lead(.none(company: nil), providers: nullNames) == nil, "a providers object with names null is a rule in force (none allowed), never No policies here yet")
+check(A.providers(status: 200, data: json(#"{"state":"none","providers":{"kind":"company"}}"#)) == A.Providers(names: [], family: false), "names missing: none allowed")
+check(A.providers(status: 200, data: json(#"{"providers":{"names":[" "],"kind":"company"}}"#))?.names == [" "], "a name is kept as the page keeps it (a non-empty string)")
+let noKind = A.providers(status: 200, data: json(#"{"state":"none","company":{"name":"Stone family","chars":10,"opening":"x","kind":"family"},"providers":{"names":["OpenAI"]}}"#))!
+check(noKind.family, "with no kind, the company's own kind decides the words")
+let co = A.Company(name: "Acme", chars: 10, opening: "x", family: false)
+check(A.lead(.none(company: co), providers: rule) == A.Words.companyOnly, "a company policy and the rule: the company's lead, the rule not counted")
+check(A.lead(.unread("We could not read them.", company: nil), providers: rule) == "We could not read them.", "unread with the rule: the computer's own sentence")
 
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
