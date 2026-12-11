@@ -19,6 +19,7 @@ Every message an agent wrote to the person sent a phone push. An agent answering
 - The push carries the latest reply (its words, and what Reply answers), not a count. The card allows either; the words
   say more, and the count is on the icon.
 - A push a Mac in use showed opens no window: the phone never buzzed.
+- A reply held for a Mac can arrive after a newer one. The older one is dropped: the phone has, or will get, the newer.
 - The Mac's own notice is left alone: it is already one per agent, replaced by the newest, and mostly silent.
 
 ## Weakest point

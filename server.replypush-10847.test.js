@@ -13,6 +13,7 @@
  *   - they wrote while a Mac held the first reply: the answer buzzes at once;
  *   - the gates as they are at the window's end (the switch turned off meanwhile);
  *   - a reply a Mac in use showed opens no window, and drops what was gathered;
+ *   - a reply a Mac held, arriving after a newer one, neither replaces it nor buzzes after it;
  *   - after a push that failed, thrown or reported later, the next reply goes at once; one gathered before the failure
  *     was known goes at the window's end.
  *
@@ -210,6 +211,43 @@ test('a Mac in use that shows a reply opens no window, and drops what was gather
     await atWindowEnd();
     assert.deepEqual(ids(), [b], 'a gathered reply buzzed though the Mac showed a newer one');
   } finally { phonenotify.setMacHoldForTests(12000); }
+});
+
+/* In use for one more second, as when the person has just left the Mac: a reply now waits for it, one after that does not. */
+function macLeft() {
+  phonenotify.setClock(() => Date.now() - 19000);   // the board's 20 s of "in use", nearly over
+  phonenotify.macInUse();
+  phonenotify.setClock(null);
+}
+test('a reply held for a Mac never replaces a newer one, nor buzzes after it', async () => {
+  try {
+    // The hold ends inside the window: Ada's newer reply is gathered, Kai's has already buzzed.
+    phonenotify.setReplyWindowForTests(4000);
+    phonenotify.setMacHoldForTests(2200);
+    const a = await reply('ada', 'One');
+    macLeft();
+    await reply('ada', 'Two'); await reply('kai', 'Two');   // held for the Mac
+    assert.deepEqual(ids(), [a], 'fixture: a reply was not held for the Mac');
+    await wait(1200);
+    const c = await reply('ada', 'Three');
+    const k = await reply('kai', 'Three');
+    assert.deepEqual(ids(), [a, k], 'fixture: the Mac still counted as in use');
+    await wait(4300);
+    assert.deepEqual(ids(), [a, k, c], 'an older reply replaced the newest, or buzzed after it');
+
+    // The hold ends after the window: the gathered one has gone.
+    sent = [];
+    phonenotify.resetCooldownForTests();
+    phonenotify.setReplyWindowForTests(3000);
+    phonenotify.setMacHoldForTests(3800);
+    const d = await reply('ada', 'Four');
+    macLeft();
+    await reply('ada', 'Five');
+    await wait(1200);
+    const f = await reply('ada', 'Six');
+    await wait(3200);
+    assert.deepEqual(ids(), [d, f], 'a held reply buzzed after the newer, gathered one');
+  } finally { phonenotify.setReplyWindowForTests(WINDOW); phonenotify.setMacHoldForTests(12000); }
 });
 
 test('after a push that failed the next reply goes at once, and one already gathered goes at the end', async () => {
