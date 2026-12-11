@@ -88,6 +88,14 @@ test('kosmos#10699: a tapped answer in sendTalk carries no files and no reply-to
   assert.match(src, /if \(pendingIds\.length\) attachClear\(ATTACH_AGENT, sentName\)/, 'the box\'s files are cleared after a send that carried none');
 });
 
+test('kosmos#10699: a failed tap never says the answer is in the box; its line says to tap it again', () => {
+  const src = page.lift(SCRIPT, 'sendTalk');
+  assert.match(src, /const restoreUnsent = \(\) => \{\s*if \(answer\) return false;/);
+  assert.match(src, /answer \? dmNotSentWhere\(unsure, false\) \+ ' Tap the answer again to send it\.'/);
+  assert.equal((src.match(/dmNotSentWhere\(/g) || []).length, 2, 'every failure line goes through notSentWhere, which knows a tap');
+  assert.equal((src.match(/notSentWhere\((true|false)\)/g) || []).length, 3, 'CONTROL: the three failure lines');
+});
+
 test('kosmos#10699: the open row is read from the whole thread, and none while searching', () => {
   const html = HTML;
   assert.ok(html.includes('DM_OPTIONS_AT = filtering ? null : dmOpenOptionsAt(allRows);'), 'the open row is not read from allRows, or is drawn while searching');
