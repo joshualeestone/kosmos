@@ -91,6 +91,6 @@ test('#10756: memberPeek says the name and kind only; not a member is false; a f
   assert.ok(!('consent' in k) && !('id' in k.org), 'the peek carried more than the name and kind');
   assert.deepEqual(await org.memberPeek({ root: a, remote: remote({ member: false }) }), { member: false });
   assert.deepEqual(await org.memberPeek({ root: a, remote: remote(null, { statusOk: false }) }), { member: null });
-  assert.deepEqual(await org.memberPeek({ root: a, remote: remote({ member: true, org: { name: 'no id' } }) }), { member: false }, 'an org with no id is not a membership');
+  assert.deepEqual(await org.memberPeek({ root: a, remote: remote({ member: true, org: { name: 'no id' } }) }), { member: null }, 'a member with an unusable org was said to be no member');
   assert.equal(org.readEnrollment({ root: a }), null, 'a peek bound something');
 });

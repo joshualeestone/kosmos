@@ -46,13 +46,13 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
   assert.match(fn('function plusOrgMaybe('), /if \(j && j\.enrolled === true\) PLUS_ORG\.member = null; else if \(j && typeof j === 'object'\) plusOrgMemberMaybe\(\);/);
   // A peek asked before a sign-out (and maybe a sign-in as someone else) is dropped.
   assert.match(k, /const gen = PLUS_ORG\.memberGen;[\s\S]*if \(PLUS_ORG\.memberGen !== gen\) return;/);
-  assert.match(PAGE, /PLUS_ORG\.memberDismissed = false; PLUS_ORG\.memberGen = \(PLUS_ORG\.memberGen \|\| 0\) \+ 1;/);
+  assert.match(PAGE, /PLUS_ORG\.memberDismissed = null; PLUS_ORG\.memberGen = \(PLUS_ORG\.memberGen \|\| 0\) \+ 1;/);
   // A peek that could not ask is asked again in a minute, not in 10.
   assert.match(k, /else PLUS_ORG\.memberAt = Date\.now\(\) - PLUS_ORG_MEMBER_EVERY_MS \+ 60 \* 1000;/);
   // A peek that lands while something is being joined is dropped and asked again.
   assert.match(k, /if \(PLUS_ORG\.busy\) \{ PLUS_ORG\.memberAt = 0; return; \}/);
   // A real leave is not offered back at once.
-  assert.match(fn('async function plusOrgLeave()'), /if \(changed\) \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = Date\.now\(\); PLUS_ORG\.memberDismissed = true; \}/);
+  assert.match(fn('async function plusOrgLeave()'), /if \(changed\) \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = Date\.now\(\); PLUS_ORG\.memberDismissed = \(st0 && st0\.org && st0\.org\.slug\) \|\| '\*'; \}/);
   // A signed-out computer forgets the account's membership.
   assert.match(PAGE, /og\.hidden = r\.enrolled !== true; if \(!og\.hidden\) plusOrgMaybe\(\); else \{ PLUS_ORG\.member = null; PLUS_ORG\.memberAt = 0;/);
 });
@@ -60,9 +60,9 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
 test('#10756: the offer opens the block until Cancel, and only while this Kosmos is not the connected one', () => {
   const paint = fn('function plusOrgPaint()');
   assert.match(paint, /const member = !here && PLUS_ORG\.member \? PLUS_ORG\.member : null;/);
-  assert.match(paint, /\|\| \(!!member && !PLUS_ORG\.memberDismissed\)/);
+  assert.match(paint, /\|\| \(!!member && PLUS_ORG\.memberDismissed !== member\.slug && PLUS_ORG\.memberDismissed !== '\*'\)/);
   assert.match(paint, /plusOrgMemberPaint\(member\);/);
-  assert.match(fn('function plusOrgCancel()'), /PLUS_ORG\.memberDismissed = true;/);
+  assert.match(fn('function plusOrgCancel()'), /if \(PLUS_ORG\.member\) PLUS_ORG\.memberDismissed = PLUS_ORG\.member\.slug \|\| '\*';/);
 });
 
 test('#10756: Connect this computer fetches the words with a ticket, moves a company with no code, and shows a family its words first', () => {
@@ -75,7 +75,7 @@ test('#10756: Connect this computer fetches the words with a ticket, moves a com
   assert.doesNotMatch(c, /code:/, 'the move sends a code');
   assert.match(c, /if \(PLUS_ORG\.busy\) return;/);
   // A preview naming another company than the offer joins nothing: the offer is redrawn and the press asked again.
-  const mm = c.indexOf('if (!shown || !p.org || p.org.slug !== shown.slug) {');
+  const mm = c.indexOf("if (!shown || !p.org || p.org.slug !== shown.slug || (p.org.kind === 'family') !== (shown.kind === 'family')) {");
   assert.ok(mm > pv && mm < fam && mm < en, 'the company the offer named is not checked before joining');
   // Refusals name this button, not Connect Account or a code (the engine's and the route's sentences are for the code flow).
   const say = new Function(fn('function plusOrgMemberSay(t)') + '\n}\nreturn plusOrgMemberSay;')();
