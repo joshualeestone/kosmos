@@ -2615,6 +2615,7 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
       thenEnter = choice === 'trust' && mk.trustNeedsEnter === true;
       if (!key) return no('the hook question on its screen does not show that choice the way we know it, so nothing was pressed; look at This agent\u2019s Terminal under AI Settings on this page');
     }
+    let keyedOn = before.text;
     if (!press(key)) return noAfter('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
     if (choice === 'trust' && !thenEnter && (key === 't' || now.screen === 'menu')) trustPressed = true;
     first = false;
@@ -2629,6 +2630,7 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
         if (after.screen !== 'menu') return no('we chose Trust, and its screen changed before we could confirm it, so Trust may already have taken effect; look at This agent\u2019s Terminal under AI Settings on this page');
         return no('its screen did not mark Trust the way we know it, so nothing was confirmed; ' + (marked && marked.picked === key ? 'Trust is the marked row there now, so Enter in its window would choose it; ' : '') + 'look at This agent\u2019s Terminal under AI Settings on this page');
       }
+      keyedOn = after.text;
       if (!press('Enter')) return no('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
       trustPressed = true;
       await wait(CODEX_HOOK_SETTLE_MS);
@@ -2636,7 +2638,8 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
     }
     if (after.unseen) return noAfter('we answered, and then could not see its screen to check it; look at This agent\u2019s Terminal under AI Settings on this page');
     if (after.screen === 'blank') return noAfter('we answered, and its screen was blank when we checked; look at This agent\u2019s Terminal under AI Settings on this page');
-    if (trustPressed && after.screen === 'menu' && status.codexHookMenuKeys(after.text).failed === true) {   // kosmos#10790
+    /* kosmos#10790: an earlier failure may still be standing there; only a screen that changed since the key says this try failed. */
+    if (trustPressed && after.screen === 'menu' && after.text !== keyedOn && status.codexHookMenuKeys(after.text).failed === true) {
       return Object.assign(no('Codex says on its screen that it could not trust the hooks; continue without them, or read the reason in This agent\u2019s Terminal under AI Settings on this page'), { screen: readFirst });
     }
     if (after.screen !== step[1]) {
@@ -2687,13 +2690,14 @@ function codexScreenRefusal(card, sessionName, roster) {
   /* #4607: the trusted-but-open list too (a typed key there is unmeasured; Close answers it from the board). */
   if (status.codexHookReview(view.text) !== null) return status.CODEX_HOOK_DIALOG_SENTENCE;
   if (status.codexHookTrustedTable(view.text)) return status.CODEX_HOOK_LIST_SENTENCE;
-  return status.codexHookPageOpen(view.text) ? status.CODEX_HOOK_PAGE_SENTENCE : null;   // kosmos#10790
+  const page = status.codexHookPageWords(view.text);   // kosmos#10790
+  return page ? (page.waits ? status.CODEX_HOOK_PAGE_WAITS_SENTENCE : status.CODEX_HOOK_PAGE_SENTENCE) : null;
 }
 
 /* kosmos#10790: the refusals that are a question or a list standing on its screen until somebody closes it: an automatic line
    is held and a person's room post kept, as at Claude's menu. Not a screen we could not read, nor one still starting: those
    pass by themselves, and nothing says a question is open. */
-const CODEX_OPEN_SCREENS = [status.CODEX_HOOK_DIALOG_SENTENCE, status.CODEX_HOOK_LIST_SENTENCE, status.CODEX_HOOK_PAGE_SENTENCE];
+const CODEX_OPEN_SCREENS = [status.CODEX_HOOK_DIALOG_SENTENCE, status.CODEX_HOOK_LIST_SENTENCE, status.CODEX_HOOK_PAGE_SENTENCE, status.CODEX_HOOK_PAGE_WAITS_SENTENCE];
 function codexOpenScreen(card, sessionName, roster) {
   const codex = codexScreenRefusal(card, sessionName, roster);
   return CODEX_OPEN_SCREENS.includes(codex) ? codex : null;

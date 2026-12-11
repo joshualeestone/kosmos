@@ -124,7 +124,7 @@ const {
      placeholder as the question the person should answer. */
   ASKING_GENERIC,
   /* #4607: what a Codex agent's "Hooks need review" screen says, for the thread's two buttons. */
-  codexHookSummary, codexHookPageBare,
+  codexHookSummary, codexHookPageWords,
   panePid,   // kosmos#9948: the pid a switch's restart replaces
 } = require('./engine/status');
 const accountmove = require('./engine/accountmove'); // #6173: several agents' account move, one request, restarts without blocking the board's thread
@@ -24781,8 +24781,8 @@ const server = http.createServer(async (req, res) => {
     // its screen and the question is not in the capture" is not "we could not
     // read its screen at all". Null too once a reported question stands in.
     const questionBecause = (asking && !question && !pressSettling)
-      ? (view && typeof view.text === 'string' && (card || {}).runner === 'codex' && codexHookPageBare(view.text))   // kosmos#10790
-        ? 'one of Codex\u2019s hook pages is open there; press Escape in its Terminal until it closes'
+      ? (view && typeof view.text === 'string' && (card || {}).runner === 'codex' && codexHookPageWords(view.text))   // kosmos#10790
+        ? 'one of Codex\u2019s hook pages is open there' + codexHookPageWords(view.text).what
         : ((view && view.noWindow === true)
         ? NO_WINDOW_QUESTION_BECAUSE
         : (!view || view.text == null)
@@ -32713,8 +32713,8 @@ const server = http.createServer(async (req, res) => {
     // asking something, and we could not read..." doubled back on itself on
     // screen (round 15). One derivation of the sentence, on this side.
     const questionBecause = (asking && !question)
-      ? (view && typeof view.text === 'string' && member.runner === 'codex' && codexHookPageBare(view.text))   // kosmos#10790
-        ? 'one of Codex\u2019s hook pages is open there; press Escape in its Terminal until it closes'
+      ? (view && typeof view.text === 'string' && member.runner === 'codex' && codexHookPageWords(view.text))   // kosmos#10790
+        ? 'one of Codex\u2019s hook pages is open there' + codexHookPageWords(view.text).what
         : (view.noWindow === true
         ? NO_WINDOW_QUESTION_BECAUSE
         : view.text == null
@@ -34071,7 +34071,7 @@ function start(port = PORT) {
             modeOf: roomNoticeModeOf,   // #7246: a big room's unasked posts wait for its digest here too
             boxEmpty: chat.inputBoxEmpty,   // #6256 item 1: posts held by text in a Claude agent's box, once it empties
           }).then((done) => {
-            for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : d.why === 'paused' ? 'once it was switched back on after its daily token limit' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256; kosmos#9735
+            for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : d.why === 'paused' ? 'once it was switched back on after its daily token limit, or the question on its screen was closed' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256; kosmos#9735
           }).catch(() => { /* the posts stay held for the next minute */ });
         } catch { /* the posts stay held for the next minute */ }
         try { if (personhold.anyKept()) { const r = safeRoster(); for (const c of r) if (c && c.sessionName && personhold.any(c.sessionName)) tellPersonHeld(c.sessionName, r); } } catch { /* kept for the next minute */ }   // kosmos#10782
