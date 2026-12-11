@@ -287,9 +287,11 @@ test('#2762: the number of avatar URLs on the page is PINNED', () => {
   // grid and list now skip identical markup); the grid, list and My Agents ones are the ones it retries. 25 -> 26.
   // kosmos#9672 slice 2: every render now draws through avatarSrc(name, version), which holds the one versioned route
   // address (its own arm above), and the page asks /api/avatars once; 17 render addresses became calls; 26 -> 14.
-  assert.equal(count, 14,
-    'the page now has ' + count + ' avatar URLs, not 14. NOTE: this counts every occurrence, '
-    + 'including 9 fetch() calls and 4 /api/you/avatar lines, so an unrelated fetch moves it too; '
+  // kosmos#10842: the person's picture is fetched once per version and kept as a blob: copy (keepYouPic), one fetch,
+  // no render (the rows draw the copy through youPicUrl); 14 -> 15.
+  assert.equal(count, 15,
+    'the page now has ' + count + ' avatar URLs, not 15. NOTE: this counts every occurrence, '
+    + 'including 10 fetch() calls and 5 /api/you/avatar lines, so an unrelated fetch moves it too; '
     + 'that is deliberate fail-closed noise rather than a hole. If you ADDED a RENDER: is it painted through '
     + 'setLive / setIfChanged / paintThreadInto? Then it needs `?v=` the avatar version, or it will '
     + 'keep showing the old picture after a profile-image update (#2698, #2762, #2770). If it is '
@@ -326,5 +328,5 @@ test('#2762 CONTROL: each assertion above can actually fail', () => {
     'PRE-CONTROL: the typo mutant no longer contains the substring, so it would not test the boundary');
 
   const fewer = CODE.replace('/avatar', 'XavatarX');
-  assert.notEqual(fewer.split('/avatar').length - 1, 14, 'the count is insensitive to an avatar URL being removed');   // the pin above
+  assert.notEqual(fewer.split('/avatar').length - 1, 15, 'the count is insensitive to an avatar URL being removed');   // the pin above
 });
