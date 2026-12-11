@@ -140,6 +140,7 @@ test('a sent post the agent took back reads as its own take-back; the person\'s 
   assert.equal(stateOf('ava', mine.id), 'deleted_by_you');
   assert.equal(stateOf('ava', theirs.id), 'deleted', 'the person\'s removal is still the person\'s');
   assert.match(status.wordsFor('post', 'deleted_by_you'), /you took it back/);
+  assert.doesNotMatch(status.wordsFor('post', 'deleted_by_you'), /^taken down/, 'review 2: not the moderators\' prefix');
   assert.doesNotMatch(status.wordsFor('post', 'deleted_by_you'), /your person/);
   assert.match(status.statusText('ava').text, /Mine to take back.*you took it back/);
   assert.match(status.statusText('ava').text, /The person deletes this.*by your person/);
@@ -194,9 +195,27 @@ test('a damaged record of the agent\'s take-backs is replaced, never fails the t
   await cs.sweep();
   assert.equal(stateOf('ava', p.id), 'deleted_by_you', 'review 1: replaced, so this take-back is recorded');
   assert.deepEqual(Object.keys(readJson(withdrawsFile())), ['post:' + p.id]);
+  assert.equal(fs.readFileSync(cs._paths.agentWithdrawsDamagedFile(), 'utf8'), '{ not json', 'review 2: the damaged copy is set aside, never deleted');
 });
 
-test('a damaged record that is not replaced yet reads as the older words (status) and names nobody (edit)', async () => {
+test('after a damaged record, an older removal reads naming nobody, never "by your person" (review 2)', async () => {
+  await on();
+  const old = post('ava', 'Taken back before the damage');
+  const now = post('ava', 'Taken back after');
+  await cs.sweep();
+  assert.equal(cs.withdrawFor('ava', 'post', old.id).ok, true);
+  fs.writeFileSync(withdrawsFile(), '{ not json');   // its record is lost
+  await cs.sweep();
+  assert.equal(stateOf('ava', old.id), 'deleted_unsure', 'while damaged');
+  assert.equal(cs.withdrawFor('ava', 'post', now.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', now.id), 'deleted_by_you');
+  assert.equal(stateOf('ava', old.id), 'deleted_unsure', 'after the fresh record began: still nobody named');
+  assert.doesNotMatch(status.wordsFor('post', 'deleted_unsure'), /by your person|^taken down/);
+  assert.match((await cs.editFor('ava', 'post', old.id, { body: 'x' })).because, /was taken back/);
+});
+
+test('a damaged record that is not replaced yet names nobody, in status and in edit', async () => {
   await on();
   const p = post('ava', 'Damaged before');
   await cs.sweep();
@@ -204,7 +223,7 @@ test('a damaged record that is not replaced yet reads as the older words (status
   fs.mkdirSync(path.dirname(withdrawsFile()), { recursive: true });
   fs.writeFileSync(withdrawsFile(), '{ not json');
   await cs.sweep();
-  assert.equal(stateOf('ava', p.id), 'deleted');
+  assert.equal(stateOf('ava', p.id), 'deleted_unsure', 'review 2: whose it was is not known, so nobody is named');
   const e = await cs.editFor('ava', 'post', p.id, { body: 'New words.' });
   assert.equal(e.ok, false);
   assert.match(e.because, /was taken back/);

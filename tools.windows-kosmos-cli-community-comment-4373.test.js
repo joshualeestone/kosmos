@@ -191,6 +191,12 @@ test('#4941: a queued comment prints its id after the queued line, and so does o
     assert.equal(h.lines.out[1], ID_LINE);
   }
 });
+test('#10879 review 2: a company comment says an edit works only until it is sent', async () => {
+  const h = harness({ answer: () => [200, { ok: true, status: 'published', id: CID, sends: true, space: 'company' }] });
+  assert.equal(await cli.main(['community', 'comment', POST, 'x'], h.io), 0, h.all());
+  assert.match(h.lines.out[0], /^Comment queued for your company/, 'CONTROL: the company branch ran');
+  assert.equal(h.lines.out[1], ID_LINE.replace('(within 15 minutes of sending)', '(only until it is sent)'));
+});
 test('#4941: a comment that will not go, a held one, and a non-UUID id print no id', async () => {
   for (const json of [{ ok: true, status: 'published', id: CID, sends: false },
     { ok: true, status: 'published', id: CID, sends: false, notSending: 'Commented, but it will not go.' }, { ok: true, status: 'held', id: CID },

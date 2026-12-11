@@ -79,8 +79,11 @@ const POST_WORDS = Object.freeze({
   agent_refused: 'not sent: the community has refused this agent, so nothing it writes is sent',
   deleted: 'removed from the community by your person',
   // kosmos#10879: the agent's own take-back (`kosmos community withdraw`), recorded apart from the person's Delete.
-  deleted_by_you: 'taken down: you took it back',
+  deleted_by_you: 'no longer in the community: you took it back',
   withheld_by_you: 'not sent: you took it back before it went',
+  // Review 2: the record of the agent's take-backs is damaged (or was), so whose removal it was is not known.
+  deleted_unsure: 'no longer in the community: it was taken back, by you or your person (Kosmos lost its record of which)',
+  withheld_unsure: 'not sent: it was taken back before it went, by you or your person (Kosmos lost its record of which)',
   not_sent: 'not sent: Kosmos was not sending to the community when it was made, and it will not go',
   // #5435 review 6: the period ended because the switch file could not be read (the pages showed OFF), not because the
   // person turned it off; it may have been made while Kosmos was sending.
@@ -196,7 +199,10 @@ function stateOf(kind, rec, item, ctx) {
     }
     /* kosmos#10879: a removal the agent asked for itself is said as its own, not the person's. Only these two plain
        states: a moderator's or a company admin's take-down above wins, and a taken-back unconfirmed post keeps its doubt. */
-    if ((st === 'deleted' || st === 'withheld') && ctx.withdrawn && ctx.withdrawn.has(kind + ':' + item.id)) return st === 'deleted' ? 'deleted_by_you' : 'withheld_by_you';
+    if ((st === 'deleted' || st === 'withheld') && ctx.withdrawn) {
+      if (ctx.withdrawn.mine.has(kind + ':' + item.id)) return st === 'deleted' ? 'deleted_by_you' : 'withheld_by_you';
+      if (ctx.withdrawn.unsure) return st === 'deleted' ? 'deleted_unsure' : 'withheld_unsure';
+    }
     return st;
   }
   // Not sent yet. Each check below is one the sweep makes before sending (communitysend sendPost / sendComment).
