@@ -152,6 +152,13 @@ test('#10819 BOARD: a row\'s pane reads with sam gone read nothing; with sam the
   assert.equal(await status.panePidAsync(row), samPid, 'sam\'s own pane pid (async) was not read');
   assert.match(String(status.capturePane(row)), /^SAM SCREEN$/m, 'sam\'s own screen was not read');
   assert.match(String(status.captureAnsi(row)), /SAM SCREEN/, 'sam\'s own colour capture was not read');
+  /* The board's other reads of a row (session record, login, account and config reads) answer nothing for a pane that
+     runs only `cat` whichever pane they read, so a live read cannot tell them apart. Every tmux `-t` in status.js goes
+     through exactPane instead, and the count is held so a new read is looked at too. */
+  const src = fs.readFileSync(path.join(REPO, 'engine', 'status.js'), 'utf8');
+  const targets = [...src.matchAll(/'-t', ([^,\]]+)/g)].map((m) => m[1].trim());
+  assert.equal(targets.length, 10, 'status.js has a different number of tmux -t calls than kosmos#10819 checked: ' + targets.join(' | '));
+  for (const t of targets) assert.match(t, /^exactPane\(/, `a status.js tmux read is not pinned with exactPane: -t ${t}`);
   /* An exact target or an id is passed through unchanged, not given a second '='. */
   assert.equal(status.panePid('=' + row), samPid, 'a target already exact was not read');
   const samPane = s.tx('list-panes', '-t', '=sam:', '-F', '#{pane_id}').stdout.trim();
