@@ -53,3 +53,11 @@ were kseed names.
   used-up test asserts no mailbox, download, record or ledger change; pick and status share one counting helper.
 - NIT left: --seeds-only ignores --pointer and the other run flags (harmless).
 - Both files: 50 of 50. Mutants on the new match and on its owned-address guard: red.
+
+## Review round 2 (sonnet)
+- WARNING: the setup answer for a still-held name needs THIS run's forget to pass; a run whose forget also fails is a
+  FAIL, as for the rate limit. Kept that way on purpose (a failed forget may leave a computer registered, which is
+  what a FAIL is for). Now guarded: a test arm where the forget is kept expects exit 1 and a failed forget step; the
+  mutant that drops the forget condition goes red.
+- NITs left: --seeds-only prints status and then picks in two reads (a write between them could make them disagree;
+  harmless); --seeds-only ignores run flags; throwawayName keeps an unused build argument so callers need not change.
