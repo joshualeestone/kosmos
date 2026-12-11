@@ -2242,7 +2242,7 @@ struct ChatView: View {
                 }
                 .padding(.top, 10)
             } else if row.who == .kosmos {
-                Text(row.text).font(.footnote).foregroundColor(Palette.secondary)
+                Text(row.wake.map { Board.wakeLine($0, name: shown.name) } ?? row.text).font(.footnote).foregroundColor(Palette.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: bubbleWidth * 0.85)
                     .frame(maxWidth: .infinity)
