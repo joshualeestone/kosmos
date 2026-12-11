@@ -29,6 +29,7 @@ test('the shared reading: asked lazily by permgrow only, peeked by the usage pol
     ['crashloop and stuck tick', /try \{ roster = await sweepRosterWait\(\); \}/],
     ['Antigravity quota', /agyQuotaRoster = await sweepRosterWait\(\); agyQuotaTick\(\);/],
     ['the Assigner', /const assignerRoster = \(assignerSetting\.read\(\) \|\| \{\}\)\.on === true \? await sweepRosterWait\(\) : null;/],
+    ['the narrow-window look (#10786)', /widenOnce\(\{ roster: \(\) => sweepRosterWait\(\),/],
   ]) assert.match(src, re, what + ' no longer awaits the shared reading');
   assert.match(src, /if \(!walk\) walk = autobalanceSweepDeps\(\{ readRoster: \(\) => sweepRosterPeek\(\) \}\);/, 'the usage poll plan does not peek the shared reading');
   // kosmos#8048: the ninth is the outside-agents read, which only reads; it must stay inside pollAfter, never a send.
