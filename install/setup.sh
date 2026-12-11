@@ -246,6 +246,41 @@ _kosmos_linux_remove_cloud_update() {
   if command -v systemctl >/dev/null 2>&1; then systemctl --user daemon-reload 2>/dev/null || true; fi
   return 0
 }
+# kosmos#10846: THE LINUX AGENTS' UNITS, the same job as the plist loop above. engine/linuxjob.js writes one systemd
+# user unit per agent, kosmos-agent-<session>.service, with Restart=always and RestartSec=10, enabled at login. Left
+# behind, each restarts every 10 seconds against a supervisor this uninstall deletes, forever, and it would bring back
+# any session the sweep below stops. Each unit proves it is ours the way a plist does: its ExecStart names this
+# install's supervisor ("/bin/bash" "<supervisor>", the form linuxjob writes); a unit naming another supervisor
+# belongs to another install and is left alone, by name. systemctl runs only when linuxboard's runner would (the
+# board's own gate above: no AGENT_WORKFORCE_LAUNCH, or a units folder of the run's own), so a sandboxed uninstall
+# never disables a real agent sharing a name; the files it removes are in the sandboxed folder either way.
+# $1 is this install's supervisor path. Sets _agents_stopped=yes when it removes one, as the plist loop does.
+_kosmos_linux_remove_agent_units() {
+  _au_sup="$1"
+  _au_dir="${AGENT_WORKFORCE_SYSTEMD_DIR:-$HOME/.config/systemd/user}"
+  _au_systemd=""
+  if command -v systemctl >/dev/null 2>&1 && { [ -z "${AGENT_WORKFORCE_LAUNCH:-}" ] || [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; }; then
+    _au_systemd=yes
+  fi
+  _au_removed=""
+  for _unit in "$_au_dir"/kosmos-agent-*.service; do
+    [ -e "$_unit" ] || continue
+    _uname="$(basename "$_unit")"
+    _name="${_uname#kosmos-agent-}"; _name="${_name%.service}"
+    if ! grep -qF "ExecStart=\"/bin/bash\" \"$_au_sup\" " "$_unit" 2>/dev/null; then
+      info "leaving the background service for $_name: it belongs to a different Kosmos install ($_unit names another supervisor)"
+      continue
+    fi
+    _agents_stopped=yes
+    info "removing the background service for $_name"
+    # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link.
+    if [ -n "$_au_systemd" ]; then systemctl --user disable --now "$_uname" 2>/dev/null || true; fi
+    rm -f "$_unit" "$_au_dir/default.target.wants/$_uname"
+    _au_removed=yes
+  done
+  if [ -n "$_au_removed" ] && [ -n "$_au_systemd" ]; then systemctl --user daemon-reload 2>/dev/null || true; fi
+  return 0
+}
 # #4920 review 11: a unit an earlier release wrote (0.7.27) has no KillMode=, so systemd's default control-group kill
 # applies: stopping the board kills every process in its cgroup, and an in-app update runs this script there, beside
 # the agents' tmux server. Before the update pauses the board, give that unit KillMode=process, as linuxboard's unit
@@ -2839,38 +2874,8 @@ BOARDEOF
     fi
     rm -f "$_plist"
   done
-  # kosmos#10846: THE LINUX AGENTS' UNITS, the same job as the plist loop above. engine/linuxjob.js writes one systemd
-  # user unit per agent, kosmos-agent-<session>.service, with Restart=always and RestartSec=10, enabled at login. Left
-  # behind, each restarts every 10 seconds against a supervisor this uninstall deletes, forever, and it would bring back
-  # any session the sweep below stops. Each unit proves it is ours the way a plist does: its ExecStart names this
-  # install's supervisor ("/bin/bash" "<supervisor>", the form linuxjob writes); a unit naming another supervisor
-  # belongs to another install and is left alone, by name. systemctl runs only when linuxboard's runner would (the
-  # board's own gate above: no AGENT_WORKFORCE_LAUNCH, or a units folder of the run's own), so a sandboxed uninstall
-  # never disables a real agent sharing a name; the files it removes are in the sandboxed folder either way.
-  if [ "$(uname -s)" = "Linux" ]; then
-    _au_dir="${AGENT_WORKFORCE_SYSTEMD_DIR:-$HOME/.config/systemd/user}"
-    _au_systemd=""
-    if command -v systemctl >/dev/null 2>&1 && { [ -z "${AGENT_WORKFORCE_LAUNCH:-}" ] || [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; }; then
-      _au_systemd=yes
-    fi
-    _au_removed=""
-    for _unit in "$_au_dir"/kosmos-agent-*.service; do
-      [ -e "$_unit" ] || continue
-      _uname="$(basename "$_unit")"
-      _name="${_uname#kosmos-agent-}"; _name="${_name%.service}"
-      if ! grep -qF "ExecStart=\"/bin/bash\" \"$_supervisor_ours\" " "$_unit" 2>/dev/null; then
-        info "leaving the background service for $_name: it belongs to a different Kosmos install ($_unit names another supervisor)"
-        continue
-      fi
-      _agents_stopped=yes
-      info "removing the background service for $_name"
-      # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link.
-      if [ -n "$_au_systemd" ]; then systemctl --user disable --now "$_uname" 2>/dev/null || true; fi
-      rm -f "$_unit" "$_au_dir/default.target.wants/$_uname"
-      _au_removed=yes
-    done
-    if [ -n "$_au_removed" ] && [ -n "$_au_systemd" ]; then systemctl --user daemon-reload 2>/dev/null || true; fi
-  fi
+  # kosmos#10846: the Linux agents' units, the same job as the plist loop above (see the function's comment).
+  if [ "$(uname -s)" = "Linux" ]; then _kosmos_linux_remove_agent_units "$_supervisor_ours"; fi
   # 🛑 THE SWEEP THE PLIST LOOP CANNOT DO (#156). The loop above finds one
   # session per plist -- and anything that removed plists first (an earlier
   # wipe, a hand cleanup) leaves agents running with nothing left that can
