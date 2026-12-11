@@ -30,6 +30,7 @@ const path = require('node:path');
 
 const DIR = 'claude-held';
 const VERSION = /^\d+(?:\.\d+){1,3}$/;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;   // a named world's session is name+world
 
 /* Why an agent runs the copy it runs. HELD is the only one with the protection. */
 const WHY = {
@@ -62,14 +63,16 @@ function currentVersion(r) {
   return VERSION.test(v) ? v : null;   // never a path: a pointer like ../x cannot leave the folder
 }
 
+// #1616: the fleet's one answer to "can this path be started" (a folder or a file with no exec bit is not).
 function runnable(p) {
-  try {
-    const st = fs.statSync(p);
-    if (!st.isFile()) return false;
-    fs.accessSync(p, fs.constants.X_OK);
-    return true;
-  } catch { return false; }
+  try { return require('./runners').isRunnable(p); } catch { return false; }
 }
+// Missing, as distinct from present but not runnable (a stat, not existsSync: #1616's lint).
+function missing(p) {
+  try { fs.lstatSync(p); return false; } catch { return true; }
+}
+// The one write: atomic, flushed, its temps reaped by securewrite (#5434, #8718's lint), never a raw writeFileSync.
+function save(f, text, mode) { require('./securewrite').writeSecret(f, text, mode, { atomicOnly: true }); }
 
 /* The program an agent starts with, and why. `own`: the path its job was made with (the person's own Claude Code).
    -> { bin, copy: 'held' | 'own', version, why }. Never throws: anything unreadable is the person's own copy. */
@@ -79,12 +82,11 @@ function pick(own, opts = {}) {
   const v = currentVersion(r);
   if (!v) return { bin: own, copy: 'own', version: null, why: WHY.NO_VERSION };
   const bin = path.join(r, v, 'claude');
-  if (!fs.existsSync(bin)) return { bin: own, copy: 'own', version: v, why: WHY.MISSING };
+  if (missing(bin)) return { bin: own, copy: 'own', version: v, why: WHY.MISSING };
   if (!runnable(bin)) return { bin: own, copy: 'own', version: v, why: WHY.NOT_RUNNABLE };
   return { bin, copy: 'held', version: v, why: WHY.HELD };
 }
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;   // a named world's session is name+world
 function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
 
 /* kosmos#10781: the settings file every held start is given (--settings, after any other). Measured on hosted Linux
@@ -111,8 +113,7 @@ function noUpdateSettings(r, name, other) {
     }
     // Review 5: as private as the file it is copied from (agentchat writes that 0600 in a 0700 folder).
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
-    const tmp = f + '.' + process.pid + '.tmp';
-    try { fs.writeFileSync(tmp, JSON.stringify(body) + '\n', { mode: 0o600 }); fs.renameSync(tmp, f); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* none */ } throw e; }
+    save(f, JSON.stringify(body) + '\n', 0o600);
     return f;
   } catch { return null; }
 }
@@ -129,9 +130,7 @@ function record(name, got, opts = {}) {
   if (!f) return false;
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    const tmp = f + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ copy: got.copy, version: got.version, why: got.why, at: new Date(opts.now || Date.now()).toISOString() }) + '\n');
-    fs.renameSync(tmp, f);
+    save(f, JSON.stringify({ copy: got.copy, version: got.version, why: got.why, at: new Date(opts.now || Date.now()).toISOString() }) + '\n', 0o600);
     return true;
   } catch { return false; }
 }
