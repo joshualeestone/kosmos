@@ -1,8 +1,8 @@
 # Settings, Kosmos+: complete the privacy text's exceptions (#10854)
 
-**Goal.** The text under "Private by design" named one exception. The list was incomplete. It stays short and no longer counts: the text says "such as", and the full list belongs to #10085.
+**Goal.** The text under "Private by design" named one exception. The list was incomplete. It no longer counts: a short lead, then "A few exceptions:" as a list (Mona Lisa's design), each beside its own way to turn it off. The full list belongs to #10085.
 
-**Change.** One sentence in web/index.html: talking to type on a phone (unchanged), a project shared only between your own computers, and where the daily report is turned off. The browser check that reads this line (render-voice-4409, P20) now asks for all three, and that nothing there counts the exceptions.
+**Change.** web/index.html: talking to type on a phone (unchanged in substance), the daily note (Daily report), the agents' public community posts (Community), and a project shared between your own computers, not end-to-end encrypted (Mona Lisa's #10876 changes that line when it seals those projects). The browser check that reads this box (render-voice-4409, P20) asks for each item and at least four rows. A design-shots screen, plus-privacy-10854, shows the box.
 
 **Not here.** The fuller "Where your data lives" box (#10085) waits for Josh. No behaviour changes.
 
