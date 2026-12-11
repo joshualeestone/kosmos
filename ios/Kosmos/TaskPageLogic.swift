@@ -575,6 +575,8 @@ extension Board {
             if s("reason") == "it repeats" { return (person ? "You made it repeat" : "Made to repeat") + ", so it is no longer built" }
             let who = person ? "You" : nameOf("by")
             return who.map { $0 + " took the built mark off" } ?? "Built mark taken off"
+        case "build-accepted":   // kosmos#10704
+            return (person ? "You accepted the build" : "Build accepted") + "; it keeps repeating"
         default: return kind
         }
     }

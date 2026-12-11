@@ -31594,7 +31594,15 @@ const server = http.createServer(async (req, res) => {
          not a name, so an agent named "operator" is not the person. */
       const as = { by, person: viaScreen, refusePersonMark: !viaScreen };
       /* #4733: the note is masked when `by` is the setup guide. From the screen `by` is null, so the person's is kept. */
-      const out = body.clear === true
+      /* kosmos#10704: the person accepts a built repeating task's build and its runs go on. The screen's only (advisory, as
+         every screen check here), and not with a clear in the same request. */
+      if (body.accept === true && (!viaScreen || body.clear === true)) {
+        sendJson(res, viaScreen ? 400 : 403, { error: viaScreen ? 'accept and clear are two different things; send one' : "only the person accepts a build, from the task's page" });
+        return;
+      }
+      const out = body.accept === true
+        ? tasks.acceptBuilt(id, taskBuilt[2], { person: true })
+        : body.clear === true
         ? tasks.clearBuilt(id, taskBuilt[2], as)
         : tasks.setBuilt(id, taskBuilt[2], { ...as, note: typeof body.note === 'string' ? guideMasked(by, body.note) : '',
           // #6330 slice 2: an agent's mark may carry the deliverable's fingerprint; the screen sends none.

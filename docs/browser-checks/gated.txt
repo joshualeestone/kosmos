@@ -7,6 +7,7 @@
 # fail. The same test fails if a name here is also launched anywhere else in the runner (#4464).
 emoji-picker-2254
 live-connect
+render-acceptbuild-10704
 render-account-badge-1921
 render-account-codex-6176
 render-account-dup-reauth-2584

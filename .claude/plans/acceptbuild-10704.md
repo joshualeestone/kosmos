@@ -1,0 +1,26 @@
+# acceptbuild-10704: accept a built repeating task's build without ending its runs (kosmos#10704)
+
+Follow-up to kosmos#10696 part 3 (#10706, on main 4c414f56f0): a repeating task can be marked built and keeps repeating.
+
+## The gap
+- Close is the person's "it is done" (#3951), and on a repeating task it ends the runs.
+- Take the mark off (clearBuilt) says "not done" (#7508). It drops the landed commit (LANDED_FIELDS) and the check reports (doneWhenResults, #8464), and records `unbuilt`, which taskchat counts as going backwards.
+
+## Decisions
+1. **Engine:** a new `tasks.acceptBuilt(projectId, n, { person })`. It drops BUILT_FIELDS only (withoutBuilt). The landed commit, the check results and builtNotes (kosmos#10697) are kept. It records the new taskchat kind `build-accepted` ({ person: true }).
+   - It refuses: no task (404); a closed task (409); a task that does not repeat (400, "a one-off task's build is accepted by marking it done"); a call not from the person.
+   - An unmarked task is { ok, changed: false } and records nothing, as clearBuilt does.
+   - Rejected: reusing `unbuilt` with a reason. `unbuilt` reads as "going backwards" in taskchat's progress notes, AGENT_ROW and the activity words; the card asks that the chat record it as accepted.
+2. **Route:** the existing POST /api/project/<id>/task/<n>/built takes `accept: true`, as it takes `clear: true`.
+   - Not from the screen: 403 "only the person accepts a build, from the task's page" (advisory, as the screen check is everywhere).
+   - No new route, so AGENT_TOKEN_ROUTE_PATTERNS is unchanged. Holders are re-synced on a change, as for a clear.
+   - Rejected: a new /accept route (a second route list to keep in step, for one flag).
+3. **Words:** `build-accepted` is "You accepted the build; it keeps repeating" in engine/taskactphrase.js, the page's tkActPhrase and the iPhone's TaskPageLogic activityPhrase (the Swift test runs the page's function on the engine test's EVENTS).
+4. **Page:** on the task page, an open, built, repeating task shows "Accept the build" beside "Mark as done" (.tkstate). On any open repeating task, the note under the head says that marking it done ends its runs.
+5. **Tests:** an engine test that accept keeps the repeat, the commit and the results, with clearBuilt (which drops them) as the control; the refusals; and the route's screen-only refusal. A browser check for the page control, with a control: a built one-off task shows no Accept, and the button is gone after the press.
+
+## Weakest premise
+After an accept the task has no builtAt, so a later close reads closedHow 'unbuilt' ("without being marked built") unless its commit is on a remote. That is true of the current mark and not of the history. It is left for a follow-up card, not changed here: closedHow is read from the mark at close (kosmos#8552), and changing what it reads is its own decision.
+
+## What would change it
+If Kitty or the person wants agents to accept too (for example a supervisor agent), the route's screen-only refusal becomes a membership check like the mark's.

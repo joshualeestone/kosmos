@@ -1638,6 +1638,37 @@ function clearBuilt(projectId, n, { by = null, person = false, refusePersonMark 
   return { ok: true, task: changed, changed: had };
 }
 
+/** kosmos#10704: the person accepts a built REPEATING task's build and its runs go on. Close is "it is done" and ends a
+ * repeating task's runs; clearBuilt says the work is NOT done and drops the landed commit and the check reports (#7508,
+ * #8464). This takes only the mark off (BUILT_FIELDS): the commit, the check results and the built notes (kosmos#10697)
+ * stay, and the chat records `build-accepted`, not `unbuilt` (which counts as going backwards). The person's only:
+ * `person` must be true. A task with no mark records nothing, as clearBuilt. A one-off task is refused: its build is
+ * accepted by marking it done. */
+function acceptBuilt(projectId, n, { person = false } = {}) {
+  if (person !== true) return { ok: false, notPerson: true, because: "only the person accepts a build, from the task's page" };
+  let changed = null;
+  let had = false;
+  let closed = false;
+  try {
+    projects.mutate(projectId, (p) => {
+      const t = byNumber(p, n);
+      if (!t) throw new Error('there is no task by that number on this project');
+      if (progressOf(t).closed) { closed = true; throw NO_WRITE; }
+      if (!t.repeat) throw new Error("that task does not repeat, so its build is accepted by marking it done");
+      had = typeof t.builtAt === 'string' && t.builtAt !== '';
+      if (!had) throw NO_WRITE;
+      changed = withoutBuilt(t);
+      return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
+    });
+  } catch (err) {
+    if (err !== NO_WRITE) return { ok: false, because: String((err && err.message) || err), code: err && err.code };
+  }
+  if (closed) return { ok: false, closed: true, because: 'that task is closed already, so there is no build to accept' };
+  if (!had) return { ok: true, task: changed, changed: false };
+  taskchat.record(projectId, changed.number, { kind: 'build-accepted', person: true });
+  return { ok: true, task: changed, changed: true };
+}
+
 /* #6923: `replacedBy` closes it as replaced by that task rather than done. A task number only: a whole number above 0,
    or the digits of one (the CLI sends text). */
 function replacedByValue(v) {
@@ -3846,4 +3877,4 @@ module.exports = { builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEE
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
-  SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
+  SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, acceptBuilt /* kosmos#10704 */, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };

@@ -18884,6 +18884,8 @@ window.kosmosMeasureScrollbarWidth();
            observe. So: one human verb, and its undo. -->
       <div class="tkstate">
         <button class="btn-quiet" id="tk-done" type="button"></button>
+        <!-- kosmos#10704: a built repeating task's build is accepted here and its runs go on; "Mark as done" ends them. -->
+        <button class="btn-quiet" id="tk-accept" type="button" hidden>Accept the build</button>
       </div>
     </div>
     <!-- kosmos#8664: the edit form, a full-width row under the head (inside the title column it was a 180px strip). Its
@@ -79800,18 +79802,27 @@ function paintTaskPage() {
   /* The agent on it: the one the claim is about (a task assigned through its parts has no t.who,
      and the warning matters there as much), else a legacy task's own who. */
   const noteWho = aboutName || who;
+  /* kosmos#10704: on a repeating task "Mark as done" also ends its runs, so the note says so (Accept the build keeps them). */
+  const endsRuns = t.repeat && !t.closedAt ? 'It repeats, so marking it done also ends its runs.' : '';
   if (noteWho && !t.closedAt) {
     /* Kept on purpose although the part line says it too (THE JOIN, pinned by render-tasks): here
        it is the premise of the warning that follows, that closing does not stop an agent on it. */
     const says = (t.claim && t.claim.claimed === true) ? noteWho + ' says it is on this. ' : '';
     note.textContent = says + 'Marking it done closes it here. It does not stop ' + noteWho
-      + ' or change what ' + noteWho + ' is doing.';
+      + ' or change what ' + noteWho + ' is doing.' + (endsRuns ? ' ' + endsRuns : '');
+    note.hidden = false;
+  } else if (endsRuns) {
+    note.textContent = endsRuns;
     note.hidden = false;
   } else {
     note.hidden = true;
   }
   const parentClosed = t.progress ? t.progress.closed : Boolean(t.closedAt);
   document.getElementById('tk-done').textContent = parentClosed ? 'Reopen' : 'Mark as done';
+  /* kosmos#10704: Accept the build, only on an open, built, repeating task. Looked up and may be absent (the tests lift
+     paintTaskPage against a stub page). */
+  const acceptBtn = document.getElementById('tk-accept');
+  if (acceptBtn) acceptBtn.hidden = !(!parentClosed && t.repeat && typeof t.builtAt === 'string' && t.builtAt !== '');
   tkPaintSubtasks(p, t, parentClosed);
 }
 /* #3861 part 2: the task page's Subtasks list, its Part of line, and "all subtasks done". The
@@ -79980,6 +79991,7 @@ function tkActPhrase(ev, p) {
     case 'unbuilt': { if (ev.reason === 'new work') return 'No longer built: there is new work on it';
       if (ev.reason === 'it repeats') return (ev.person ? 'You made it repeat' : 'Made to repeat') + ', so it is no longer built';   // #4787
       const who = ev.person ? 'You' : nameOf(ev.by); return who ? who + ' took the built mark off' : 'Built mark taken off'; }
+    case 'build-accepted': return (ev.person ? 'You accepted the build' : 'Build accepted') + '; it keeps repeating';   // kosmos#10704
     default: return String(ev.kind);
   }
 }
@@ -80754,6 +80766,34 @@ document.getElementById('tk-done').addEventListener('click', async () => {
        The reload repaints this page through paintTaskPage. */
   } catch {
     document.getElementById('tk-msg').textContent = 'we could not change that task';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* kosmos#10704: Accept the build. The person accepts a built repeating task's build: it leaves Built, and its runs, its
+   commit and its check results stay (POST .../built with accept). As Mark as done, the act is the one the button showed:
+   if the task is no longer open, built and repeating since the paint, the page is repainted instead. */
+document.getElementById('tk-accept').addEventListener('click', async () => {
+  const p = pjById(PJ_CURRENT);
+  const t = p && (p.tasks || []).find((x) => x.number === TK_OPEN);
+  if (!t) { leaveTaskPage(); return; }
+  if (t.closedAt || !t.repeat || !t.builtAt) { paintTaskPage(); return; }
+  const btn = document.getElementById('tk-accept');
+  const msg = document.getElementById('tk-msg');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/project/' + encodeURIComponent(p.id) + '/task/' + t.number + '/built', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accept: true }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) { msg.textContent = (body && body.error) || 'we could not accept that build'; return; }
+    msg.textContent = body && body.changed === false ? 'Task ' + t.number + ' was not marked built.'
+      : 'Build accepted. Task ' + t.number + ' keeps repeating.';
+    await pjReload();
+    paintTaskActivity(TK_OPEN);
+  } catch {
+    msg.textContent = 'We could not reach Kosmos, so the build was not accepted.';
   } finally {
     btn.disabled = false;
   }
