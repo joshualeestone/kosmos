@@ -99,9 +99,12 @@ function chk(ok, label, extra) {
           chk(/Ada <b> has not got it yet/.test(said), tag + 'setup: posting through the box says Ada has not got it yet', JSON.stringify(said));
           kept = { given: ['ada'] };   // told: the /room route lists it as given (kosmos#10827)
           const t0 = Date.now();
-          const now = await page.waitForFunction(() => document.getElementById('pj-room-say').textContent === 'Ada <b> has it now.', null, { timeout: 8000 })
+          /* Two room reads (5 s apart) and some: a read is skipped while the post's own send is still finishing
+             (PJ_POSTING), which on a cold first WebKit page measured past 8 s once. */
+          const now = await page.waitForFunction(() => document.getElementById('pj-room-say').textContent === 'Ada <b> has it now.', null, { timeout: 12000 })
             .then(() => true, () => false);
-          chk(now, tag + 'within a few seconds of the post being given, the line says Ada has it now', (Date.now() - t0) + ' ms, says ' + JSON.stringify(await page.evaluate(() => document.getElementById('pj-room-say').textContent)));
+          chk(now, tag + 'within two room reads of the post being given, the line says Ada has it now', (Date.now() - t0) + ' ms, '
+            + JSON.stringify(await page.evaluate(() => ({ says: document.getElementById('pj-room-say').textContent, posting: PJ_POSTING, watching: PJ_HELD_SAY, last: PJ_ROOM_SAY_LAST }))));
           await page.evaluate(async () => { await loadRoom(); });
           await page.waitForFunction(() => !document.querySelector('#pj-room .msg.you .msg-closing') && document.querySelector('#pj-room .msg.you'), null, { timeout: 8000 }).catch(() => {});
           chk(await page.evaluate(() => !!document.querySelector('#pj-room .msg.you') && !document.querySelector('#pj-room .msg.you .msg-closing')), tag + 'once told, the line goes and the post stays');
