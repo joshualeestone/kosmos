@@ -79,8 +79,8 @@ for (const [name, c] of CASES) {
         assert.equal(v.state, chat.DELIVERY.UNCONFIRMED, JSON.stringify(v));
         assert.equal(v.unsubmitted, true);
         assert.match(v.because, /a question opened on its screen .* it was not sent/);
-        assert.equal(/Kosmos sends it from there/.test(v.because), c.runner === 'claude', 'promised only where Kosmos can do it');
-        assert.equal(/Kosmos does not send it later by itself: /.test(v.because), c.runner !== 'claude', 'what to do where it cannot');
+        assert.equal(/Kosmos sends it from there/.test(v.because), c.runner !== 'grok', 'promised only where Kosmos can do it');
+        assert.equal(/Kosmos does not send it later by itself: /.test(v.because), c.runner === 'grok', 'what to do where it cannot');
       });
     }
   });

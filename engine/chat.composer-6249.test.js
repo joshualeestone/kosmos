@@ -285,10 +285,9 @@ test('#6249: the async path confirms the same way', async () => {
   } finally { board.restore(); }
 });
 
-test('#6249: a Codex pane is not read this way (its box is its own)', () => withAgent({ runner: 'codex', command: 'node', screen: '› Ask Codex to do anything' }, (roster) => {
-  const t = arm([box('anything')], '› Ask Codex to do anything\n  gpt-5.6-sol default');
+test('#6249: text in a Codex pane holds nothing back (its prompt is read for our own line only, kosmos#10797)', () => withAgent({ runner: 'codex', command: 'node', screen: '› Ask Codex to do anything' }, (roster) => {
+  arm([box('anything')], '› Ask Codex to do anything\n  gpt-5.6-sol default');
   const v = chat.deliver('al', MSG, roster);
-  assert.equal(t.reads(), 0);
   assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
 }));
 
