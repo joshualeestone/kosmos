@@ -291,6 +291,10 @@ function runAsync(args) {
    this branch is asserted. Production anchors for real. */
 let anchorFn = null;
 function setAnchorer(fn) { anchorFn = typeof fn === 'function' ? fn : null; }
+function shimReadsPort(bootAt) {
+  try { return String(fs.readFileSync(bootAt, 'utf8')).includes('portOnLine'); } catch { return false; }
+}
+
 function anchorFor(spec) {
   return anchorFn ? anchorFn(spec) : win32anchor.ensureAnchored(spec);
 }
@@ -337,11 +341,24 @@ function taskExec(spec, env) {
   if (dataRoot) {
     while (argv.length < 7) argv.push('-');
     argv.push(dataRoot);
+    /* kosmos#10803: the ninth is that sandboxed board's own port, when it is not the default, so the agent's hooks
+       report to the board that made it (the Mac's plist carries KOSMOS_PORT the same way, #577). Per agent, never in the
+       anchor's shared files: a person whose real store is a chosen folder shares one anchor with every board on it. A
+       board with no data root of its own shares the person's store, so its agents reporting to the default board is
+       right, and nothing is added. */
+    const port = linePort(s, env);
+    if (port) argv.push(port);
   }
   return {
     command: node,
     args: ['"' + supervisor + '"'].concat(argv.map((a) => '"' + String(a) + '"')).join(' '),
   };
+}
+
+/* kosmos#10803: the port a task line names: the spec's own (a test), else this board's when it is not the default. */
+function linePort(s, env) {
+  if (s.port !== undefined) return s.port === null || s.port === '' ? '' : String(s.port);
+  return win32anchor.ownBoardPort(env || process.env);
 }
 
 /* kosmos#9764 review 1: a data root as it can sit inside the line's double quotes, or null. A trailing backslash would
@@ -364,23 +381,6 @@ function sandboxDataRoot(env) {
   if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;
   const data = require('./worlds').preWorldEnv(env || process.env).AGENT_WORKFORCE_DATA;
   return typeof data === 'string' && data ? data : null;
-}
-
-/* kosmos#10803: a board on a port other than the default hands that port to its agents through its OWN anchor's roots
-   file (win32anchor.writeRootsAt). A board with no data root of its own shares the person's anchor, which must never
-   carry a test board's port (it would send the person's agents to it), so its agents could not be told the port and
-   their hooks would report to the board on the default port, which refuses them: reporting silently OFF. Such a board
-   registers no agent and says why (the shared rule with kosmos#10839: refuse and say why, never run half-connected).
-   Gated as sandboxDataRoot is, so test files that set PORT for their own server keep their behaviour. Null otherwise. */
-function portRefusal(name, env) {
-  if (!sandboxGuardForced && (runFn || !schtasksMayRunInThisProcess())) return null;
-  const e = env || process.env;
-  const port = win32anchor.ownBoardPort(e);
-  if (!port || sandboxDataRoot(e)) return null;
-  return {
-    ok: false, refused: 'port',
-    because: 'this board runs on port ' + port + ', and Kosmos cannot tell its agents that port without changing the person\'s own startup files, so it did not start ' + name,
-  };
 }
 
 /* XML, not a command line, so the five characters that end an element or an
@@ -536,7 +536,7 @@ function installPlan(spec) {
      rewrite the real task to run the SANDBOX's shim (and from then on the task would read as "created here").
      A new task (absent) and the board's own task go ahead; any other registered one is refused. Shared by
      install and installSteps. */
-  const refused = sandboxRefusal(s.name, world) || sandboxSameNameRefusal(s.name, world) || portRefusal(s.name, s.env);
+  const refused = sandboxRefusal(s.name, world) || sandboxSameNameRefusal(s.name, world);
   if (refused) return refused;
   /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP (after only the sandbox refusal above, which changes nothing), before anything can
      fail partway. `/Create /F` REWRITES the definition, so a re-registered agent
@@ -559,6 +559,16 @@ function installPlan(spec) {
     node: s.node, engineDir: s.engineDir,
   });
   if (!anchor.ok) return { ok: false, because: anchor.because };
+  /* kosmos#10803: a port on the line is read only by a shim that knows field 9. The anchor keeps an older shim when this
+     app runs from the updater's folder or a newer build is pointed at, and such a shim would start the agent with its
+     reports going to the default board: refused with a sentence instead of a half-connected agent. */
+  const portLine = lineDataRoot(s.dataRoot !== undefined ? s.dataRoot : sandboxDataRoot(s.env)) ? linePort(s, s.env) : '';
+  if (portLine && !shimReadsPort(anchor.boot)) {
+    return {
+      ok: false, refused: 'port',
+      because: 'this board runs on port ' + portLine + ', and the startup files its agents use are from another version of Kosmos that cannot tell them that port, so it did not start ' + s.name,
+    };
+  }
 
   /* 🛑 A LOGON TRIGGER NEEDS A USER, and an empty one registers a task that can
      never fire. Refuse with a sentence rather than write a definition schtasks
@@ -1650,5 +1660,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, portRefusal /* kosmos#10803 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
+  sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };

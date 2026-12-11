@@ -54,6 +54,7 @@ function specFromArgv(argv) {
     claudeBin: at(5),
     world: at(6),
     dataRoot: at(7),
+    port: at(8),   // kosmos#10803
   };
 }
 
