@@ -951,8 +951,9 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     chk(/^Finishing/.test(p19.who), 'P19 a stop before listening began keeps saying Finishing when the late start arrives', JSON.stringify({ p19, early19 }));
     // P20: the Kosmos+ privacy line names its exceptions.
     const priv = await phone.evaluate(() => (document.querySelector('.plus-privacy') || {}).textContent || '');
+    const privItems = await phone.evaluate(() => document.querySelectorAll('.plus-privacy .plus-privacy-ex li').length);
     chk(/Your work stays on this computer/.test(priv) && /talking to type on a phone/i.test(priv) && /Apple|Google/.test(priv), 'P20 the Kosmos+ privacy line names talking to type on a phone as an exception', priv);
-    chk(/only between your own computers pass through our relay without end-to-end encryption/.test(priv) && /turn off Daily report under Automation in Settings/.test(priv) && /says so while it listens/.test(priv) && /posts to the Kosmos\+ community are shown to anyone, unless you turn off Community there/.test(priv) && !/\b(one exception|two things)\b/i.test(priv), 'P20 it also names a project between your own computers, and where the daily report is turned off', priv);
+    chk(/A project shared between your own computers is not end-to-end encrypted/.test(priv) && /Turn it off with Daily report, in Settings, Automation/.test(priv) && /Kosmos shows when it is listening/.test(priv) && /posts to the Kosmos\+ community are public\. Turn that off with Community/.test(priv) && privItems >= 4 && !/\b(one exception|two things)\b/i.test(priv), 'P20 it also names a project between your own computers, and where the daily report is turned off', priv);
     // P15: a cancel and an immediate new start: the old recognizer's late 'aborted' and end do not end the new session.
     await phone.evaluate(() => { document.getElementById('d-mic').click(); });
     await phone.waitForFunction(() => VOICE.listening === true);
