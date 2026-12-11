@@ -60,6 +60,9 @@ const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', '
 const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
   && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
 const LEAVING = new WeakSet();
+/* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE the window above (ignored=0 on three red nights) and
+   this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
+const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0 }
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -179,7 +182,13 @@ const teardownFails = [];
       }
       const page = await ctx.newPage();
       live.set(ctx, page);
-      page.on('pageerror', (e) => { if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; return; } errs.push(engine + ' ' + theme + ': ' + e.message); });
+      page.on('pageerror', (e) => {
+        if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; return; }
+        const t = LO1_AT.get(page);
+        const when = t && cutOffByReload(e.message, 'http://' + host + ':' + port)
+          ? ' [' + (Date.now() - t.click) + 'ms after the LO1 click, ' + (t.newDoc ? (Date.now() - t.newDoc) + 'ms after the new document' : 'before the new document') + ']' : '';
+        errs.push(engine + ' ' + theme + ': ' + e.message + when);
+      });
       // A known context reading and an unread message, so the ring and the bubbles have something to show.
       /* #6022: a poll can be in flight when the check closes the browser; inside the try, its late rejection is caught
          (and a real failure mid-check aborts the request, so it fails fast), instead of crashing the check after it passed. */
@@ -418,9 +427,12 @@ const teardownFails = [];
         await page.waitForFunction(() => { const b = document.getElementById('pnav-logout'); return b && b.offsetParent !== null; }, null, { timeout: 5000 }).catch(() => {});
         await page.evaluate(() => { window.__before = true; });
         LEAVING.add(page);   // kosmos#10226: open from the click until the new document is up, plus 250ms, as in 4872
+        const lo1 = { click: Date.now(), newDoc: 0 };
+        LO1_AT.set(page, lo1);
         try {
           await page.click('#pnav-logout');
           await page.waitForFunction(() => !window.__before, null, { timeout: 8000 }).catch(() => {});
+          lo1.newDoc = Date.now();
           await page.waitForTimeout(250);
         } finally { LEAVING.delete(page); }
         const s5 = await page.evaluate(() => ({ reloaded: !window.__before, path: location.pathname, hash: location.hash, host: location.hostname }));

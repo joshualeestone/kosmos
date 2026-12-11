@@ -203,7 +203,14 @@ function chk(ok, label, extra) {
     // Send: the shown GIF's address goes to the board, the preview closes, the room gets the message with the picture.
     await p.click('.gif-preview [data-gif="send"]');
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows0, { timeout: 10000 });
-    await p.waitForTimeout(400);
+    /* kosmos#10870: the first row to appear is the one marked "Sending..."; the board's kept row, with the picture,
+       replaces it once the room holds it. A fixed 400ms was enough on this Mac and not on the hosted nightly runner, so
+       wait for the kept row's picture itself (up to 10s); the checks below still decide, and fail if it never comes. */
+    await p.waitForFunction((attId) => {
+      const rows = [...document.querySelectorAll('#pj-room .msg')];
+      const last = rows[rows.length - 1];
+      return !!(last && last.querySelector('img[src*="' + attId + '"]'));
+    }, made.att.id, { timeout: 10000 }).catch(() => {});
     chk(sends.length === 1 && sends[0].url === 'https://media1.giphy.com/media/g2/giphy-downsized.gif' && sends[0].words === 'high five',
       'Send copies the GIF being shown, not the first one', JSON.stringify(sends));
     chk((await p.locator('.gif-preview').count()) === 0, 'the preview closes on Send');
