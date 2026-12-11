@@ -3345,9 +3345,11 @@ const CLAUDE_PERMISSION_FOOTER_OLD = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to
    option is highlighted or its words are being amended, "ctrl+g to edit in <editor> · <plan file> ·" on a plan approval.
    Any such row counts, except a transcript row (a reply, the limit line) and the two footers below. */
 const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?![⏺●∷✻⎿❯\s])(?:.*·\s*)?esc to cancel\s*$/;
-/* A web fetch's permission prompt ends "enter to confirm · esc to cancel", as Claude Code's startup dialogs do; those have
-   no numbered options, so it is this prompt only over a highlighted numbered one (claudePermissionPromptKind). */
+/* A web fetch's permission prompt ends "enter to confirm · esc to cancel", as Claude Code's startup dialogs do, so under
+   that footer only its own question ("Do you want to allow Claude to fetch this content?") is a permission prompt. Any
+   other numbered choice there (a startup dialog may ask "Do you want to use ...?") is held, with no buttons. */
 const CLAUDE_CONFIRM_FOOTER = /^\s*enter to confirm · esc to cancel\s*$/;
+const CLAUDE_ALLOW_QUESTION = /^\s*Do you want to allow Claude to\b/;
 const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.test(l) || (CLAUDE_PERMISSION_FOOTER_NEW.test(l) && !CLAUDE_PICKER_FOOTER.test(l)) };
 /* kosmos#10763: the footer of the newer layout's other menus (the model picker: "↑/↓ to navigate · s to use this session
    only · enter to save · esc to cancel"). Over a highlighted row it is the 'shape' kind only, never a permission prompt. */
@@ -3372,7 +3374,11 @@ function claudePermissionPromptKind(text) {
     }
     if (!CLAUDE_PERMISSION_FOOTER.test(lines[i])) continue;
     if (claudeQuestionMenuUp(text)) return null;   // kosmos#10763: its header, when its free row holds typed words
-    if (CLAUDE_CONFIRM_FOOTER.test(lines[i]) && !lines.slice(Math.max(0, i - 14), i).some((l) => /^\s*❯\s*\d{1,2}\.\s+\S/.test(l))) return null;
+    if (CLAUDE_CONFIRM_FOOTER.test(lines[i])) {
+      const above = lines.slice(Math.max(0, i - 14), i);
+      if (!above.some((l) => /^\s*❯\s*\d{1,2}\.\s+\S/.test(l))) return null;
+      return above.some((l) => CLAUDE_ALLOW_QUESTION.test(l)) ? 'wording' : 'shape';
+    }
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j])) return null;   // the question menu
     for (let j = i - 1; j >= Math.max(0, i - 14); j -= 1) if (CLAUDE_PERMISSION_QUESTION.test(lines[j])) return 'wording';
     /* Review 11: or any other wording, by its shape: a highlighted numbered option just above that footer. */
