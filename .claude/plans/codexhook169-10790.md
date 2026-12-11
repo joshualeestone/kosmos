@@ -1,0 +1,29 @@
+# kosmos#10790: the hook question of the Codex that Kosmos installs is seen again
+
+Codex 0.169.0 draws the four screens of its hook question with other words than 0.149.1, on which #4589 and #4607 were
+built. So the board did not see them, and a message was typed into them.
+
+- `engine/status.js`: each footer pattern holds both wordings; the list's scroll arrows and row mark, the one-hook page's
+  row, the narrow window's "Active/Installed" column, and the short "Trusting hooks..." form of the menu are read.
+- The list shows eight of its rows. When the rows in view do not add up to Codex's own count, the page is given the count
+  and no event names, so a part is never shown as the whole.
+- `engine/chat.js`: on the new menu the Trust number only marks its row; Enter confirms. Enter is pressed only when a fresh
+  read shows the same question with that row marked. Every other step is as before.
+- A test ties each provider Kosmos pins to the version its screens were last looked at on. For Gemini and Grok it only
+  holds the version: no screen of theirs is recorded as a file, and the test says so.
+
+Not changed: web page, server, the 0.149.1 readings.
+
+## Proof
+- 14 real captures of 0.169.0 at 44, 80 and 110 columns, made in a sealed folder with no account.
+- The changed code driven against a live 0.169.0 at 80 columns: a message is refused on the menu, the list and one hook's
+  page with no key pressed; trust and skip from the menu and from the list, and the way back from one hook's page, end as
+  they should; Codex's own file shows hooks trusted only after Trust.
+- Read over every screen Codex records in its own source (0.149.1, 0.169.0, 0.177.1; 3,835 screens): all of the hook
+  question's screens are seen and nothing else is.
+
+## Left, stated
+- In a window under about 60 columns the menu's options wrap, and the buttons press nothing (they say so). Messages are
+  still refused there. Kosmos opens windows at 80.
+- The plain hook list with no active hook, opened by a person in the terminal, is still not taken as open, as before.
+- A question with a free answer, and the usage-limit banner, are separate work.
