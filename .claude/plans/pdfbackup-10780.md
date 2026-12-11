@@ -95,3 +95,9 @@ Known limits, as in a text file: a label on one line with its value on the next 
 - The joined line gets the placeholder check readText has. Equivalent today (that input is already refused), kept as defence in depth.
 - Not taken: a PDF whose header is not at byte 0 skips the reader. That is so on main too, so it is a separate card. An /ActualText string inside content is read only as raw bytes, which needs a hand-built file to matter.
 - 610 PDFs: unchanged (481 taken).
+
+## Review round 6
+
+- An inline image that names a filter (/F or /Filter in its own dictionary) had its compressed bytes checked as pixels, so a key deflated into one was taken. The filter is now decoded as an image stream's is, and the pixels get the image check; decode parameters, or a filter key with no readable value, are refused as damaged.
+- Left as it is: a room file whose record is missing while the file is there is not marked gone, so its link answers not found. That was so before this branch (the record is what a download reads), and checking the record for every attachment would double the room route's common-case cost. What would change this: a restore that writes files without their records.
+- 610 PDFs: unchanged (481 taken).
