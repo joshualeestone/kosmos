@@ -197,6 +197,7 @@ test('SANDBOX: without a named private socket nothing is asked of tmux and nothi
   assert.equal(sb.tmuxCalls(), '', `a sandboxed uninstall called tmux: ${sb.tmuxCalls()}`);
   assert.deepEqual(sb.sessions(), ['zed'], 'a sandboxed uninstall stopped a session');
   assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, 'a sandboxed uninstall said it stops agents');
+  assert.match(out, /running agents are not stopped in a sandbox/, 'a sandboxed uninstall did not say it stops nothing');
 });
 
 test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothing is stopped (SOURCE pin)', () => {

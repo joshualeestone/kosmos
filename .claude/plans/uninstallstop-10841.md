@@ -106,6 +106,14 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
 - The last stop's no-socket branch: reaching it needs a run with no sandbox variable, which acts on the real launchd
   domain. It is the same call as the socket branch with `-S` left out, and both unset TMUX as `_kt` does.
 
+## Known uncovered shape
+
+- A run that is both cut off from its pane's process tree (daemonised, reparented to launchd) AND has TMUX scrubbed
+  cannot tell its own session, so it is read as a run from Terminal and its own session is stopped with the others,
+  before the closing lines. Nothing that is not Kosmos's is stopped. Would change my mind: a real way to start the
+  uninstall that way.
+- KOSMOS_UNINSTALL_TMUX_SOCKET lifts every guard; it is announced when set, and the owner mark is still required.
+
 ## Review
 
 A second reviewer reads the kill path before merge (ruling): a fresh blind reviewer, model named on the PR.
