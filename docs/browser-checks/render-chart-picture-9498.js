@@ -44,7 +44,7 @@ function solidPng(r, g, bl) {
 
 const REPO = path.resolve(__dirname, '..', '..');
 const PORT = Number(execFileSync(process.execPath,
-  ['-e', "const s=require('node:net').createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});"]).toString().trim());
+  ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close();});"]).toString().trim());
 const RECOVER_MS = 25000;   // the tries are at about 5 and 15 s after the first failure
 const PIC = /\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
 /* The retry's scope as it was before #9498. Both spellings must be found, or the control would test nothing. */
