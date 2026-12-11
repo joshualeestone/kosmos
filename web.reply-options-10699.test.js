@@ -85,6 +85,9 @@ test('kosmos#10699: a tapped answer in sendTalk carries no files and no reply-to
   assert.match(src, /if \(!answer && !tookBox && \(TALK_DRAFTS/);
   /* every other place sendTalk touches the box is gated on tookBox, which an answer never sets */
   assert.equal((src.match(/say\.value = ''/g) || []).length, 2, 'a new place empties the box: gate it on answer');
+  /* the rebase onto main merged these with kosmos#10648's GIF lines by hand: pin that both survive */
+  assert.match(src, /Look at the conversation before sending that GIF again\./, 'the unsure GIF line is gone');
+  assert.match(src, /To send a GIF again, type \/giphy again\./, 'the failed GIF line is gone');
   assert.match(src, /if \(pendingIds\.length( && !attachment)?\) attachClear\(ATTACH_AGENT, sentName\)/, 'the box\'s files are cleared after a send that carried none');
 });
 
