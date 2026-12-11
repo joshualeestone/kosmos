@@ -244,7 +244,7 @@ function tellPersonHeld(name, roster) {
       return at >= 0 && at >= roomarchive.archivedCount(rows, roomarchive.markerFor(p), Date.now());   // as the room's own read: archived posts are not shown to agents
     },
   }).then((done) => {
-    for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, 'from the person, kept while its screen waited for an answer'));
+    for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, 'from the person, kept while it could not be typed to'));
   }).catch(() => { /* they stay kept for the next minute */ });
 }
 function roomNoticeModeOf(projectId) {
@@ -28952,7 +28952,8 @@ const server = http.createServer(async (req, res) => {
                too, or its idle reminder would point at a post this view no longer has. That includes one that asked
                this agent something: archived messages leave what agents read here (the design's confirm copy). */
             for (let i = 0; i < archivedCount; i++) if (rows[i] && rows[i].kind === 'post' && typeof rows[i].id === 'string') shownIds.push(rows[i].id);
-            if (who && shownIds.length) { roomhold.dropShown(who, id, shownIds); personhold.reached(who, id, shownIds); }   // kosmos#10782
+            if (who && shownIds.length) roomhold.dropShown(who, id, shownIds);
+            if (who) personhold.reached(who, id, tail.filter((m) => m && m.operator === true).map((m) => m.id), undefined, true);   // kosmos#10782: only what this read showed
             /* kosmos#4926 (11-07): a post held for this reader that this read showed has now reached it, so its later
                posts may be about it. Only the shown rows, not the archived ones (not shown here). */
             const heldShown = tail.filter((m) => m && m.kind === 'post' && typeof m.id === 'string' && m.outcomes && m.outcomes[who] === roomhold.HELD).map((m) => m.id);
@@ -29334,11 +29335,12 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#10782: the iPhone shows `ambiguousNote` under its box and nothing under the post, so a post kept back
            says so there; `noteIsHeld` lets this page leave it out, which says it under the post itself. */
         const keptFor = Object.keys((delivery && delivery.outcomes) || {}).filter((n) => personhold.stateOf(n, found.id, delivery.id));
-        if (keptFor.length && !delivery.ambiguousNote) {
+        if (keptFor.length) {
           const names = keptFor.map((n) => { const c = chat.resolveCard(roster, n); return (c && c.name) || n; });
-          delivery.ambiguousNote = 'Posted. ' + (names.length === 1 ? names[0] + ' has not got it yet' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' have not got it yet')
-            + ': Kosmos passes it on as soon as it can, usually once an open question is closed.';
-          delivery.noteIsHeld = true;
+          const other = delivery.ambiguousNote;   // this page shows that one under the composer, as ever
+          delivery.ambiguousNote = (other ? other + ' ' : 'Posted. ') + (names.length === 1 ? names[0] + ' has not got it yet' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' have not got it yet')
+            + ': Kosmos passes it on as soon as it can, usually once you have answered what is on its screen.';
+          if (other) delivery.pageNote = other; else delivery.noteIsHeld = true;
         }
         sendJson(res, 200, { delivery });
         for (const n of Object.keys((delivery && delivery.outcomes) || {})) if (delivery.outcomes[n] === roomhold.HELD) tellPersonHeld(n, roster);   // kosmos#10782
@@ -34068,7 +34070,7 @@ function start(port = PORT) {
             for (const d of done) process.stdout.write(roomhold.toldLine(d.name, d, d.why === 'input' ? 'once its input box was empty' : d.why === 'paused' ? 'once it was switched back on after its daily token limit' : 'after the quota hold, a working-at-once limit or a usage limit'));   // #4797; #4588 ask 3; #6256; kosmos#9735
           }).catch(() => { /* the posts stay held for the next minute */ });
         } catch { /* the posts stay held for the next minute */ }
-        try { const r = safeRoster(); for (const c of r) if (c && c.sessionName && personhold.any(c.sessionName)) tellPersonHeld(c.sessionName, r); } catch { /* kept for the next minute */ }   // kosmos#10782
+        try { if (personhold.anyKept()) { const r = safeRoster(); for (const c of r) if (c && c.sessionName && personhold.any(c.sessionName)) tellPersonHeld(c.sessionName, r); } } catch { /* kept for the next minute */ }   // kosmos#10782
         /* #7246: a big room's hourly digest, for members not in a turn (engine/roomhold.js flushDigests). */
         try {
           const r = safeRoster();

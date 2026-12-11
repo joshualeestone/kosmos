@@ -4207,9 +4207,10 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       if (!asked || loopQuiet) { outcomes[name] = roomhold.QUIET; return null; }
     }
     /* kosmos#10782: while an earlier post of the person's is still kept for this member, this one joins it, so they are
-       told in the order they were sent (the server tells them at once when nothing is in the way). */
+       told in the order they were sent, whatever is in the way now (the server tells them right after when nothing is, or at its next
+       minute when a line is on its way to this member). */
     if (operator === true && !roomhold.off(process.env) && personhold.waiting(name, projectId).length
-      && chat.addressable(name, roster).ok === true && personhold.keep(name, projectId, id, keptMore(name))) {
+      && personhold.keep(name, projectId, id, keptMore(name))) {
       outcomes[name] = roomhold.HELD;
       reached += 1;
       return null;
@@ -4419,9 +4420,9 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
           }
         }
       }
-      /* kosmos#10782: the person's post stopped by a question or permission prompt on this member's screen is kept and
-         told once it is closed (engine/personhold.js), so it counts as placed for the sender as a colleague's does. */
-      if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.menuOpen === true && operator === true
+      /* kosmos#10782: the person's post stopped by a question or permission prompt on this member's screen, or because
+         its window is scrolled back (as somebody reading up to that question leaves it), is kept and told once it can be (engine/personhold.js), so it counts as placed for the sender as a colleague's does. */
+      if (sent && sent.state === chat.DELIVERY.COULD_NOT && (sent.menuOpen === true || sent.scrolled === true) && operator === true
         && !roomhold.off(process.env) && personhold.keep(name, projectId, id, keptMore(name))) {
         restoreHeld(name, projectId, heldIds);
         unspill(spilled[name]);

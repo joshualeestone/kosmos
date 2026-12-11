@@ -72,6 +72,15 @@ test('#10782: kept, shown as waiting in the room, told once at the turn end, the
     assert.ok(await until(() => !personhold.any('leo'), 5000), 'the turn end did not tell it');
     assert.equal(pasted().split('[message from your operator · ' + res.delivery.id).length - 1, 1, pasted());
     assert.equal('waiting' in (await room()), false, 'the room still says it waits');
+
+    // Never told within a day: the room says so, and reading the room with its own token is what ends it.
+    personhold.keep('leo', id, res.delivery.id, { named: true }, Date.now() - personhold.MAX_AGE_MS - 1000);
+    screen = MENU;
+    await personhold.tell('leo', { roster: board.agents, DELIVERY: chat.DELIVERY, deliver: () => assert.fail('typed'), canTell: () => true, shownOf: () => 'Henderson lease', stale: () => new Set(), inRoom: () => true });
+    const lost = await room();
+    assert.deepEqual([lost.missed, 'waiting' in lost], [['leo'], false]);
+    await fetch(base + '/api/project/' + id + '/room?as=text', { headers: { 'x-kosmos-agent-token': tok } });
+    assert.equal('missed' in (await room()), false, 'it read the post and the room still says it was not reached');
   } finally {
     sendertoken.revoke('leo');
     messages.setRunner(null);

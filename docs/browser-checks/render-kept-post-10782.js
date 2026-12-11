@@ -79,7 +79,7 @@ function chk(ok, label, extra) {
               return { text: e.textContent, inside: r.left >= bd.left - 1 && r.right <= bd.right + 1 && r.bottom <= bd.bottom + 1 && r.height > 8, ratio: Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10, bold: !!e.querySelector('b') };
             });
           });
-          chk(got.length === 3 && /^Waiting: Ada <b> has a question open and gets this once it is closed\.$/.test(got[0].text) && got[1].text === 'Waiting to reach Bea.'
+          chk(got.length === 3 && /^Waiting: Ada <b> needs an answer from you first, then gets this\.$/.test(got[0].text) && got[1].text === 'Waiting to reach Bea.'
             && /^This did not reach Bea within a day\. Post it again if it still matters\.$/.test(got[2].text), tag + 'the room says who waits, and who it never reached', JSON.stringify(got.map((g) => g.text)));
           chk(got.every((g) => g.inside && !g.bold), tag + 'each line sits inside its bubble, with the name as written');
           chk(got.every((g) => g.ratio >= 4.5), tag + 'and can be read', got.map((g) => g.ratio).join(' '));

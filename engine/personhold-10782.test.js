@@ -263,3 +263,51 @@ test('#10782: a project whose record cannot be read keeps the post; one deleted 
     assert.ok((await gone).told.includes('april'), 'april was not told the post was withdrawn: ' + JSON.stringify(typed()));
   } finally { board.restore(); }
 });
+
+test('#10782: a room read gives the agent a post, but not its files: one with files still has its line', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    personhold.keep('april', PROJECT, 'm7', { named: true });
+    personhold.keep('april', PROJECT, 'm8', { named: true, note: ' [with this: /f/price.pdf]' });
+    personhold.reached('april', PROJECT, ['m7', 'm8'], undefined, true);
+    assert.deepEqual([personhold.stateOf('april', PROJECT, 'm7'), personhold.stateOf('april', PROJECT, 'm8')], [null, 'waiting']);
+    at.screen = IDLE;
+    await tell(board, { inRoom: () => true });
+    assert.match(typed().join(''), /m8[\s\S]*\/f\/price\.pdf/);
+  } finally { board.restore(); }
+});
+
+test('#10782: a window scrolled back keeps the post, and a later one joins an earlier one whatever is in the way', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const a = say(board, '@april the flour is late');
+    const card = board.agents.find((c) => c.sessionName === 'april');
+    const was = card.isAgentPane;
+    card.isAgentPane = false; card.isAgentSession = true;   // scrolled back, as status reads copy-mode
+    assert.equal(chat.addressable('april', board.agents).scrolled, true);
+    const b = say(board, '@april and the oven');
+    assert.equal(b.outcomes.april, roomhold.HELD);
+    personhold.forget('april');
+    const c = say(board, '@april and the tables');   // nothing kept before it: the scroll alone
+    assert.equal(c.outcomes.april, roomhold.HELD, JSON.stringify(c));
+    assert.deepEqual(typed(), []);
+    card.isAgentPane = was;
+    assert.ok(a.id);
+  } finally { board.restore(); }
+});
+
+test('#10782: a post the agent has answered by its id is not told, by the real reading of the room', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const a = say(board, '@april the flour is late');
+    const b = say(board, '@april and the oven');
+    messages.setRunner(() => ({ ok: true, session: 'april-discord' }));
+    const r = messages.sendPost({ fromPane: '%9', project: PROJECT, text: 'It comes at six.', replyTo: b.id }, board.agents, MEMBERS);
+    messages.setRunner(null);
+    assert.ok(messages.record().rows.some((m) => m.from === 'april' && m.replyTo === b.id), JSON.stringify(r));
+    at.screen = IDLE;
+    await tell(board, { stale: (p, ids, who) => messages.staleHeld(p, ids, undefined, undefined, who) });
+    assert.match(typed().join(''), new RegExp(a.id));
+    assert.doesNotMatch(typed().join(''), new RegExp('\\b' + b.id + '\\b'), 'an answered post was told');
+  } finally { board.restore(); }
+});

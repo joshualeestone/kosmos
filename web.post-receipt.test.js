@@ -687,7 +687,7 @@ test('kosmos#10782: the person\'s post says who it waits for and who never got i
   const page = pageScope();
   const p = { agents: [{ ...member('otto', 'Otto'), state: 'needs_you' }, { ...member('nils', 'Nils'), state: 'idle' }] };
   const row = (extra) => page.pjRoomRow({ kind: 'post', id: 'm9', operator: true, text: 'the flour is late', at: '2026-12-11T10:00:00Z', to: ['otto', 'nils'], outcomes: { otto: 'held', nils: 'placed' }, ...extra }, p);
-  assert.match(row({ waiting: ['otto'] }), /Waiting: Otto has a question open and gets this once it is closed\./);
+  assert.match(row({ waiting: ['otto'] }), /Waiting: Otto needs an answer from you first, then gets this\./);
   assert.match(row({ waiting: ['nils'] }), /Waiting to reach Nils\./);
   assert.match(row({ missed: ['otto'] }), /This did not reach Otto within a day\./);
   assert.doesNotMatch(row({}), /Waiting|did not reach/);
