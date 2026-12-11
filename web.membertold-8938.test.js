@@ -115,7 +115,7 @@ test('/api/org sends allowedProviderNames to the screen only, only while a list 
   assert.doesNotMatch(agentAnswer, /allowedProviderNames/, 'an agent caller never gets the list');
   // kosmos#10826: the list is read by one helper (orgAllowedProviders), shared with /api/policy, and sent with its ids.
   assert.ok(h.indexOf('const allowedNow = here ? orgAllowedProviders() : null;') > gate, 'the list is read after the screen gate, only while enrolled');
-  assert.match(h, /\.\.\.\(allowedNow \? \{ allowedProviderNames, allowedProviders: allowedNow\.ids \} : \{\}\)/, 'sent only when there is a list');
+  assert.match(h, /\.\.\.\(allowedProviderNames \? \{ allowedProviderNames \} : \{\}\)/, 'sent only when there is a list');
   const at = server.indexOf('function orgAllowedProviders() {');
   assert.ok(at > 0, 'the helper');
   const helper = server.slice(at, server.indexOf('\n}\n', at));

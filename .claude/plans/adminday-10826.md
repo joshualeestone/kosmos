@@ -28,16 +28,23 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
 - Item 4 uses Add a provider's own sentence (acctPolicyNoteText), so the two screens never disagree, and shows it as
   a read-only entry like the company's policy entry. It is not counted in "Every agent gets ..." because it is not
   handed to agents as words.
-- Item 5 adds the ids (`allowedProviders`) to /api/org beside the names, through one server helper
-  (orgAllowedProviders) now shared with /api/policy. Options are not disabled: several painters own their enabled
+- Item 5 reads the ids from /api/policy (`providers.ids`, beside the names), through one server helper
+  (orgAllowedProviders) shared with /api/org. NOT from /api/org: its GET spends the one-time notes (stoppedFor,
+  leaveRefused) that Settings, Kosmos+ exists to show (review 3); a server test pins that a /api/policy read spends
+  none. Options are not disabled: several painters own their enabled
   state (vendor switches, Swarm gate, Antigravity, Muse), and a second gate on top of them is a larger change than the
   card asks for. A deliberate pick of a forbidden provider is left; create still refuses it saying why. A provider
   restored from the saved preferences (#3081) is a default, not a pick (CREATE_PROVIDER_TOUCHED stays false), so a
   saved forbidden provider is moved too: the move runs after every other default, and applyCreateProviderUI refills
   the account and model menus for the provider it lands on. The move's test runs it on the value alone, however the
   value got there.
-- New agent reads /api/org once per open of the form, beside its accounts read. Not cached like the member-told reader
-  (which polls): one small local read per open, and a cached answer could say a list that has since changed.
+- New agent reads /api/policy once per open of the form, beside its accounts read: one small local read that changes
+  nothing on the board. Not cached: a cached answer could say a list that has since changed.
+- Known gap (review 3): the move considers only options enabled when that read lands. Gemini by subscription, Meta
+  Muse and the compatible-API providers are enabled by their own reads (agyAsk, museCreateAsk, compatAsk), which the
+  move does not wait for. A company allowing only one of those can leave the form on Claude; Create agent then refuses
+  it, saying why, and the line above the menu already names the allowed provider. Waiting on every vendor read before
+  the default settles is a larger change than the card asks for.
 - The iPhone app's AI Policies (ios/Kosmos/AIPoliciesLogic.swift) has the same "No policies here yet" and is not
   changed here. It is raised with Liu Kang in the hand-off for a card of its own.
 - /api/policy sends the list to the screen only (isViaScreen), as /api/org does.
