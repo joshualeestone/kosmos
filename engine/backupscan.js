@@ -361,7 +361,8 @@ const IGNORED_KINDS = { image: new Set(['long_token']), audio: new Set(['long_to
 /* kosmos#10784: a PNG's zTXt chunks, and iTXt chunks with the compression flag set, hold deflated text that the byte
    runs below never see, and so does its iCCP colour profile. Returns null for a file that is not a PNG; false for one
    that cannot be fully read (see the refusals below); else { text, profile }: the inflated text, one chunk per line,
-   and the inflated profile. Plain tEXt and uncompressed iTXt are already in the byte runs. */
+   and the inflated profile. Plain tEXt and uncompressed iTXt are already in the byte runs; a "Raw profile type" body in
+   any of them is also hex-decoded into the profile. */
 const PNG_SIG = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_TEXT_MAX = 4 * 1024 * 1024;
 const PNG_TEXT_FLOOR = 1024 * 1024;
@@ -378,8 +379,12 @@ function pngTexts(bytes) {
      name line and a length line (review 7): the decoded bytes are read as the profile is. */
   const rawProfile = (keyword, text) => {
     if (!/^Raw profile type /.test(keyword)) return;
-    const m = /^\s*[^\n]*\n\s*[0-9]+\n([0-9a-fA-F\s]+)$/.exec(text);
-    if (m) profile.push(Buffer.from(m[1].replace(/\s/g, ''), 'hex').toString('latin1'));
+    // split by hand, every step linear: a regex here backtracked quadratically on a body of spaces (review 8)
+    const lines = text.trimStart().split('\n');
+    if (lines.length < 3) return;
+    // after the name and length lines; Buffer.from stops at the first byte that is not hex, so a malformed body is
+    // decoded only as far as it goes, and the text itself is still read as it is
+    profile.push(Buffer.from(lines.slice(2).join('').replace(/[ \t\r]/g, ''), 'hex').toString('latin1'));
   };
   const inflate = (data, into = out, keyword = '') => {
     let r;

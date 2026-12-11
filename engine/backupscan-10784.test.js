@@ -179,3 +179,15 @@ test('#10784 review 7: another PNG inside IDAT is refused too; many empty raw-de
   taken(png(Array.from({ length: 40000 }, () => empty)));
   assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
 });
+
+test('#10784 review 8: a "Raw profile type" body of spaces is read in linear time, in tEXt and zTXt (CONTROL: a key after the spaces is refused)', () => {
+  const spaces = ' '.repeat(400000);
+  for (const mk of [tEXt, zTXt]) {
+    const t0 = Date.now();
+    taken(png([mk('Raw profile type x', spaces)]));
+    taken(png([mk('Raw profile type x', '\nx\n' + spaces)]));
+    assert.ok(Date.now() - t0 < 1500, 'took ' + (Date.now() - t0) + ' ms');
+  }
+  const h = Buffer.from('token ' + GH, 'latin1').toString('hex');
+  refused(png([tEXt('Raw profile type x', '\nx\n  40\n' + ' '.repeat(100000) + h + '\n')]));
+});
