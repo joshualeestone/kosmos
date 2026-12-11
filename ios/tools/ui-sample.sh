@@ -39,6 +39,9 @@
 # <path minus .xcresult>-try1.xcresult
 # (CI uploads it only from a job that ends red).
 # UI_SAMPLE_RETRY_BEFORE=<seconds>: no second try once the script has run this long (600).
+# kosmos#10739: on a shared build (--products) the app is opened once before the checks, and a simulator it does not open
+# on is replaced, once. What that finds is printed and never counted.
+# UI_SAMPLE_WARM_BEFORE=<seconds>: it is not replaced once the script has run this long (600).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
@@ -378,10 +381,11 @@ dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | tail -1)"
 [ -n "$dtype" ] || dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | tail -1)"
 [ -n "$dtype" ] || { echo "FAIL  ui-sample: no iPhone simulator type found" >&2; exit 1; }
 # A function, so the run can be given a new simulator once (kosmos#9811, below). $1 keeps the two names apart.
-make_simulator() {
-  udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$dtype" "$runtime")" || { echo "FAIL  ui-sample: no ${dtype##*.} simulator could be made on $runtime${1:+ (for the second try)}" >&2; exit 1; }
-  xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot${1:+ (for the second try)}" >&2; exit 1; }
+new_simulator() {   # sets udid; says why and returns 1 if it could not
+  udid="$(xcrun simctl create "kosmos-ui-sample-$$${1:-}" "$dtype" "$runtime")" || { echo "FAIL  ui-sample: no ${dtype##*.} simulator could be made on $runtime${1:+ (for the second try)}" >&2; return 1; }
+  xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot${1:+ (for the second try)}" >&2; return 1; }
 }
+make_simulator() { new_simulator "$@" || exit 1; }
 make_simulator
 echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm chat list"
 only=""; want=0
@@ -444,40 +448,54 @@ run_xcodebuild() {
 # gives up. It reads as that test's failure (A11yActionsUITests, first in --uikit 2/2, failed so on three branches on
 # 12-09 and 12-10, and nearly every test after it passed). #9582's opener does this for the lazy list's halves, as a check that
 # counts; #10478 answers one of the three, after the fact. So one short test runs first in a run of its own, with its own
-# log and result, and what it finds never decides the job: the checks below do.
-# It runs the lazy opener's test because that is one test, and the one seen taking the cold start there. Only whether the
-# APP OPENED is read, not whether that test passed: its own failed check says nothing about the simulator (the lazy run
-# has the same test as a check). Not opened: a new simulator, once, and one more try on it, not past
-# UI_SAMPLE_WARM_BEFORE seconds into the script (15 minutes). Still not opened: the checks run all the same, and #9811 and
-# #10478 below stand as they were.
-# Its cost: one launch when all is well; at worst two tries of 3 minutes, a new simulator, and two more tries.
-warm_before="${UI_SAMPLE_WARM_BEFORE:-900}"
+# log and result, and its result is never counted: the checks below decide the job.
+# It runs the lazy opener's test because that is one test, and the one seen taking the cold start there. A failed check in
+# that test says nothing about the simulator (the lazy run has the same test as a check), so only a launch failure, a try
+# stopped at its time limit, or a run that died makes the simulator "cold". Then: a new simulator, once, and one more
+# warm-up on it. Still cold, or no new simulator to be had: the checks run all the same.
+# Only on a shared build (--products, as CI runs it): without one the warm-up would build the app too, and a build that
+# failed would read as a cold simulator.
+# The time: a new simulator only if the first warm-up ended within UI_SAMPLE_WARM_BEFORE seconds of the script's start (10
+# minutes). 5 minutes of the job before this script, 10 here, 2 for the simulator and two tries of 4 is 25 of the job's 75,
+# which leaves 50 for a half. #9811's and #10478's limits below count from the script's start too, so a slow warm-up
+# leaves them less time.
+warm_before="${UI_SAMPLE_WARM_BEFORE:-600}"
 case "$warm_before" in ''|*[!0-9]*) warm_before=0 ;; esac
-# Prints "opened" when the last try got the app running (it passed, or failed on a check of its own), else "cold": a launch
-# failure, a try stopped at its time limit, a try with no end (the run died), or no try at all.
+# "cold" or "not cold", by the last try in the log. A log with no try in it is cold.
 warm_state() {
   awk '/^Test Case .* started/ { s = "cold" }
-       /error: -\[KosmosUITests\./ { s = ($0 ~ /Timed out while launching application|Failed to get background assertion for target app/) ? "cold" : "opened" }
-       /^Test Case .* passed/ { s = "opened" }
+       /error: -\[KosmosUITests\./ { s = ($0 ~ /Timed out while launching application|Failed to get background assertion for target app/) ? "cold" : "not cold" }
+       /^Test Case .* passed/ { s = "not cold" }
        /^Test Case .* exceeded execution time allowance/ { s = "cold" }
        END { print (s == "" ? "cold" : s) }' "$1" 2>/dev/null
 }
 warm_up() {   # run_xcodebuild reads these four; they are this function's own, so the checks' run is as it was
   local log="$work/warm$1.log" only=" -only-testing:KosmosUITests/AIPoliciesUITests" skip="" at=$SECONDS
-  local allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180"
+  local allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240"
+  echo "ui-sample: warm-up$1: opening the app once before the checks (kosmos#10739)"   # before it, so a hang here is named (#9346)
   run_xcodebuild
   rm -rf "${work:?}/result.xcresult"   # xcodebuild refuses a result that is already there
   warm="$(warm_state "$log")"; warm="${warm:-cold}"
-  echo "ui-sample: warm-up$1: $([ "$warm" = opened ] && echo "the app opened" || echo "the app did not open"), $((SECONDS - at)) s (kosmos#10739; it decides nothing)"
+  echo "ui-sample: warm-up$1: the simulator is $warm, after $((SECONDS - at)) s"
+  grep -h 'error: -\[KosmosUITests\.' "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
 }
-warm_up ""
-if [ "$warm" = cold ] && [ "$SECONDS" -lt "$warm_before" ]; then
-  echo "ui-sample: a new simulator before the checks, as the app did not open on this one. Its last lines:"
-  tail -n 8 "$work/warm.log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
-  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::the app did not open on the first simulator; the checks run on a new one"
-  xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
-  make_simulator "-warm"
-  warm_up "-again"
+if [ -n "$run_file" ]; then
+  warm_up ""
+  if [ "$warm" = cold ] && [ "$SECONDS" -lt "$warm_before" ]; then
+    # Stopped, not deleted, until the new one is up: if none can be made, the checks still have this one.
+    xcrun simctl shutdown "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
+    if new_simulator "-warm" 2>/dev/null; then
+      echo "ui-sample: the checks run on a new simulator"
+      [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::the app did not open on the first simulator (kosmos#10739); the checks run on a new one"
+      xcrun simctl delete "$old_udid" >/dev/null 2>&1
+      warm_up "-again"
+    else
+      echo "ui-sample: no new simulator could be made, so the checks run on the first one"
+      [ -n "$udid" ] && xcrun simctl delete "$udid" >/dev/null 2>&1
+      udid="$old_udid"; old_udid=""
+      xcrun simctl boot "$udid" >/dev/null 2>&1; xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1
+    fi
+  fi
 fi
 # kosmos#10739 END
 run_xcodebuild
@@ -515,6 +533,8 @@ if no_test_started "$log" "$rc"; then
     echo "ui-sample: xcodebuild exited $rc before any test started; trying once more on a new simulator (kosmos#9811). Its last lines:"
     tail -n 12 "$log" 2>/dev/null | cut -c1-300 | sed 's/^/ui-sample:   /'
     [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::xcodebuild exited $rc before any test started; trying once more on a new simulator"
+    # kosmos#10739: if the warm-up made a new simulator, the first one is deleted again now, as cleanup would have.
+    [ -n "$old_udid" ] && { xcrun simctl shutdown "$old_udid" >/dev/null 2>&1; xcrun simctl delete "$old_udid" >/dev/null 2>&1; }
     xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; old_udid="$udid"; udid=""
     # The first try's result is the only record of why xcodebuild gave up, and xcodebuild refuses a bundle that is
     # already there: so it is moved aside, and copied beside the failed result now (CI uploads it only if the job ends

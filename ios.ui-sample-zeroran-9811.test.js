@@ -173,14 +173,16 @@ test('#9811: a new simulator that cannot be made ends the run red, with no secon
 });
 
 test('#9811: the real make_simulator: the second simulator has its own name, and a failure says which try it was', MAC_ONLY, () => {
-  const a = SCRIPT.indexOf('make_simulator() {'), b = SCRIPT.indexOf('\n}\n', a);
+  // kosmos#10739: new_simulator does the work and returns 1 when it cannot; make_simulator is the same, ending the script.
+  const LAST = 'make_simulator() { new_simulator "$@" || exit 1; }\n';
+  const a = SCRIPT.indexOf('new_simulator() {'), b = SCRIPT.indexOf(LAST, a);
   assert.ok(a > 0 && b > a, 'make_simulator moved in ui-sample.sh: re-anchor this test');
-  const fn = SCRIPT.slice(a, b + 3);
-  const go = (fail, secondOnly = false) => spawnSync('/bin/bash', ['-c', [
+  const fn = SCRIPT.slice(a, b + LAST.length);
+  const go = (fail, secondOnly = false, calls = ['make_simulator', 'first=$udid', 'make_simulator "-again"', 'echo "FIRST=$first SECOND=$udid"']) => spawnSync('/bin/bash', ['-c', [
     'set -u', 'dtype=com.apple.CoreSimulator.SimDeviceType.iPhone-17e', 'runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-5',
     // create prints the new simulator's id (its name, here); boot can be made to fail.
     'xcrun() { echo "XCRUN $*" >&2; case "$2" in create) echo "ID-OF-$3";; boot) ' + (fail === 'boot' ? (secondOnly ? 'case "$3" in *-again) return 1;; esac' : 'return 1') : 'return 0') + ';; esac; ' + (fail === 'create' ? '[ "$2" != create ]' : 'true') + '; }',
-    fn, 'make_simulator', 'first=$udid', 'make_simulator "-again"', 'echo "FIRST=$first SECOND=$udid"',
+    fn, ...calls,
   ].join('\n')], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
   const ok = go('');
   const m = /^FIRST=ID-OF-(kosmos-ui-sample-\d+) SECOND=ID-OF-(kosmos-ui-sample-\d+-again)$/m.exec(ok.stdout);
@@ -197,6 +199,10 @@ test('#9811: the real make_simulator: the second simulator has its own name, and
   const noMake = go('create');
   assert.equal(noMake.status, 1);
   assert.ok(/simulator could be made on .*iOS-26-5\n/.test(noMake.stderr), noMake.stderr);
+  // kosmos#10739: the one that returns leaves the script running, with the id of a simulator that would not boot to delete.
+  const softly = ['new_simulator "-warm" 2>/dev/null || echo "STILL-HERE ID=$udid"'];
+  assert.match(go('boot', false, softly).stdout, /^STILL-HERE ID=ID-OF-kosmos-ui-sample-\d+-warm$/m);
+  assert.match(go('create', false, softly).stdout, /^STILL-HERE ID=/m);
   assert.equal((fn.match(/\$\{1:\+ \(for the second try\)\}/g) || []).length, 2, fn);
 });
 
