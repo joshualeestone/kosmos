@@ -87486,7 +87486,7 @@ function pjReceiptSentence(outcomes, p) {
   if (groups.unconfirmed.length) {
     bits.push(pjJoinNames(groups.unconfirmed) + ' may have it; not confirmed, so it is not re-sent.');
   }
-  if (groups.held.length) bits.push(pjJoinNames(groups.held) + (groups.held.length === 1 ? ' has a question open and gets it once it is closed.' : ' have a question open and get it once it is closed.'));
+  if (groups.held.length) bits.push(pjJoinNames(groups.held) + (groups.held.length === 1 ? ' has' : ' have') + ' not got it yet; Kosmos passes it on as soon as it can.');
   if (groups.could_not.length) bits.push(pjJoinNames(groups.could_not) + ' could not be reached.');
 
   /* #3130 (Josh 6.68): the "Nothing back from <agent>" / "Nothing back from any
@@ -90603,7 +90603,7 @@ async function pjPostSend(attachment) {
     if (replying && PJ_REPLY[sentProject] && PJ_REPLY[sentProject].id === replying.id) { delete PJ_REPLY[sentProject]; if (PJ_CURRENT === sentProject) pjReplyPaint(sentProject); }
     /* #4653: an @-word that named two agents reached neither as a request; the engine's sentence
        stays under the composer (and is announced), so the person can re-send with the exact name. */
-    const ambig = typeof d.ambiguousNote === 'string' ? d.ambiguousNote : '';
+    const ambig = typeof d.ambiguousNote === 'string' && d.noteIsHeld !== true ? d.ambiguousNote : '';   // noteIsHeld: said under the post (kosmos#10782)
     if (PJ_CURRENT === sentProject) { msg.textContent = ambig; PJ_AMBIG_NOTE = ambig; }
     /* The headline carries the aggregate: "Posted." over a partial
        delivery would say more on the audio channel than the engine did. */

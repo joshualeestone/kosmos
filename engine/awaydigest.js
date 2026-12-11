@@ -205,7 +205,9 @@ function build({ name, sinceMs, untilMs, rows, direct, namedIn }) {
     if (!r || typeof r !== 'object' || !inWindow(r) || r.from === name) continue;
     if (r.kind === 'post') {
       if (!Array.isArray(r.to) || !r.to.includes(name) || !plain(r.project)) continue;
-      if (!r.outcomes || typeof r.outcomes !== 'object' || r.outcomes[name] !== 'could_not') continue;
+      if (!r.outcomes || typeof r.outcomes !== 'object') continue;
+      // kosmos#10782: and the person's post kept for it while its screen waited for an answer, if it was never told.
+      if (r.outcomes[name] !== 'could_not' && !(r.operator === true && r.outcomes[name] === 'held' && require('./personhold').stateOf(name, r.project, r.id) === 'lost')) continue;
       if (!rooms.has(r.project)) rooms.set(r.project, { count: 0, asked: [] });
       const room = rooms.get(r.project);
       room.count += 1;

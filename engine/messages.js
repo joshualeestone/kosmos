@@ -1558,6 +1558,7 @@ function staleHeld(projectId, ids, log, now, member) {
   const out = new Set();
   out.evenIfAsked = new Set();
   out.answered = new Set();
+  out.cited = new Set();   // kosmos#10782: of `answered`, the ones a post of the member's names by id
   try {
     const rows = Array.isArray(log) ? log : readLog();
     const t = Number.isFinite(now) ? now : Date.now();
@@ -1621,6 +1622,7 @@ function staleHeld(projectId, ids, log, now, member) {
       if (t - from > HELD_TELL_MAX_MS || stoppedAt > at) out.add(r.id);
       const handled = answered.has(r.id) || covered.has(r.id);
       if (handled) out.answered.add(r.id);
+      if (answered.has(r.id)) out.cited.add(r.id);
       if (handled || t - at > HELD_ASKED_MAX_MS) { out.add(r.id); out.evenIfAsked.add(r.id); }
     }
   } catch { /* nothing is dropped */ }
@@ -4191,6 +4193,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   let loopPausedHere = false;
   const typingStarted = new Set();   // #4926 review 2: members whose typing path was entered (a throw there may have pasted)
   const takenHeld = {};   // #4926 review 6: each member's held ids taken for this arrival's line
+  // kosmos#10782: what a kept post's line must still say when it is told later, as the live line says it.
+  const keptMore = (name) => ({ named: mentioned.has(name), note: typeof trailer === 'string' ? trailer : '', fed: Boolean(federated), claim: !mentioned.has(name) && Boolean(claimOpen) });
   const deliverOne = (name) => {
     if (offHere.has(name)) return null;
     /* kosmos#7246 slice 2 (A, C): an agent's post wakes only the members it addresses, and none while the project's
@@ -4205,7 +4209,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     /* kosmos#10782: while an earlier post of the person's is still kept for this member, this one joins it, so they are
        told in the order they were sent (the server tells them at once when nothing is in the way). */
     if (operator === true && !roomhold.off(process.env) && personhold.waiting(name, projectId).length
-      && chat.addressable(name, roster).ok === true && personhold.keep(name, projectId, id, mentioned.has(name))) {
+      && chat.addressable(name, roster).ok === true && personhold.keep(name, projectId, id, keptMore(name))) {
       outcomes[name] = roomhold.HELD;
       reached += 1;
       return null;
@@ -4418,7 +4422,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       /* kosmos#10782: the person's post stopped by a question or permission prompt on this member's screen is kept and
          told once it is closed (engine/personhold.js), so it counts as placed for the sender as a colleague's does. */
       if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.menuOpen === true && operator === true
-        && !roomhold.off(process.env) && personhold.keep(name, projectId, id, mentioned.has(name))) {
+        && !roomhold.off(process.env) && personhold.keep(name, projectId, id, keptMore(name))) {
         restoreHeld(name, projectId, heldIds);
         unspill(spilled[name]);
         outcomes[name] = roomhold.HELD;
@@ -4828,7 +4832,11 @@ function unanswered(projectId, now) {
          non-delivery rather than silence. */
       const typed = p.outcomes && p.outcomes[name] && p.outcomes[name] !== chat.DELIVERY.COULD_NOT;
       if (!typed) return false;
-      if (personhold.stateOf(name, projectId, p.id)) return false;   // kosmos#10782: not told yet, so not silence
+      /* kosmos#10782: one kept while its screen waited for an answer is no silence until it was told, and then counts
+         from that moment. */
+      if (personhold.stateOf(name, projectId, p.id)) return false;
+      const toldAt = personhold.toldAt(name, projectId, p.id);
+      if (toldAt !== null && at - toldAt < UNANSWERED_AFTER_MS) return false;
       /* >= rather than >: an answer landing in the same millisecond as
          the ask still clears (measured in the suite, where both writes
          share a tick). m.operator !== true, because operator posts log
@@ -6043,7 +6051,8 @@ async function deletePostAsync({ projectId, id, roster } = {}) {
   for (const name of Array.isArray(post.to) ? post.to : []) {
     if (typeof name !== 'string' || !name) continue;
     const keptBack = personhold.stateOf(name, projectId, id) !== null;   // kosmos#10782: kept for it, so it never got it
-    const dropped = roomhold.dropShown(name, projectId, [id]) || personhold.drop(name, projectId, [id]) || keptBack;
+    const dropped = roomhold.dropShown(name, projectId, [id]) || keptBack;
+    personhold.drop(name, projectId, [id]);
     /* Review 3: dropShown answers 0 both for "nothing held" and for a held file it could not write. Still held (the
        write failed): it was never given, so the member is not told; it stays in the file, and a flush finds no such
        post in the room, which no longer has it. */

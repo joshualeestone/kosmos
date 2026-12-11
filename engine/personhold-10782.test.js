@@ -59,7 +59,8 @@ const say = (board, text) => messages.sendPost({ operator: true, project: PROJEC
 const tell = (board, opts = {}) => personhold.tell('april', {
   roster: board.agents, DELIVERY: chat.DELIVERY, deliver: chat.deliverAutomaticAsync,
   canTell: (n) => chat.addressable(n, board.agents).ok === true && !chat.menuHeld(n, board.agents),
-  shownOf: () => 'Henderson lease', stale: (p, ids, who) => messages.staleHeld(p, ids, undefined, undefined, who), ...opts });
+  shownOf: () => 'Henderson lease', stale: (p, ids, who) => messages.staleHeld(p, ids, undefined, undefined, who),
+  inRoom: (p, id) => messages.record().rows.some((m) => m && m.project === p && m.id === id), ...opts });
 
 test.beforeEach(() => {
   chat.resetForTests();
@@ -153,13 +154,13 @@ test('#10782: not told once the agent has answered it, the person has deleted it
     assert.equal(personhold.stateOf('april', PROJECT, b.id), null);
     at.screen = IDLE;
     const answered = new Set([a.id]);   // what messages.staleHeld gives for a post the member's own post replies to
-    await tell(board, { stale: () => Object.assign(new Set(), { evenIfAsked: answered, answered }) });
+    await tell(board, { stale: () => Object.assign(new Set(), { evenIfAsked: answered, answered, cited: answered }) });
     assert.deepEqual(typed(), [], 'an answered post was told');
     assert.equal(personhold.stateOf('april', PROJECT, a.id), null);
-    personhold.keep('april', PROJECT, 'm99', true);
+    personhold.keep('april', PROJECT, 'm99', { named: true });
     roomhold.forgetProject('april', PROJECT);
     assert.equal(personhold.stateOf('april', PROJECT, 'm99'), null);
-    personhold.keep('april', PROJECT, 'm99', true);
+    personhold.keep('april', PROJECT, 'm99', { named: true });
     roomhold.forget('april');
     assert.equal(personhold.any('april'), false);
   } finally { board.restore(); }
@@ -171,7 +172,81 @@ test('#10782: a post waiting to be told is not counted as silence, so the remind
     const sent = say(board, '@april the flour is late');
     const later = Date.now() + 60 * 60 * 1000;
     assert.equal(messages.unanswered(PROJECT, later)[sent.id], undefined);
-    personhold.drop('april', PROJECT, [sent.id]);   // told: silence counts from here on
-    assert.deepEqual(messages.unanswered(PROJECT, later)[sent.id], ['april']);
+    personhold.reached('april', PROJECT, [sent.id], later);   // told an hour later
+    assert.equal(messages.unanswered(PROJECT, later + 60 * 1000)[sent.id], undefined, 'reminded a minute after it was told');
+    assert.deepEqual(messages.unanswered(PROJECT, later + 11 * 60 * 1000)[sent.id], ['april'], 'and after that, never');
   } finally { board.restore(); }
+});
+
+test('#10782: answering a later post does not lose an earlier one that was never told', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const a = say(board, '@april the flour is late');
+    // A colleague's post after it, which april answers by its id: the real rule then assumes april read the one above it too.
+    fs.appendFileSync(messages.LOG_FILE || messages.LOG, [
+      { kind: 'post', id: 'm900', project: PROJECT, from: 'leo', to: ['april'], text: '@april the van?', at: new Date(Date.now() + 1000).toISOString(), outcomes: { april: 'placed' }, mentioned: ['april'] },
+      { kind: 'post', id: 'm901', project: PROJECT, from: 'april', to: ['leo'], text: 'at nine', at: new Date(Date.now() + 2000).toISOString(), outcomes: { leo: 'placed' }, replyTo: 'm900' },
+    ].map((r) => JSON.stringify(r) + '\n').join(''));
+    const stale = messages.staleHeld(PROJECT, [a.id], undefined, undefined, 'april');
+    assert.equal(stale.answered.has(a.id), true, 'premise: the wider rule counts it as answered');
+    at.screen = IDLE;
+    await tell(board);
+    assert.ok(typed().join('').includes(a.id), 'the person\'s request was dropped');
+  } finally { board.restore(); }
+});
+
+test('#10782: an attached file rides the line that tells it', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const note = ' [attached file: /tmp/price-list.pdf (application/pdf, 12 KB)]';
+    messages.sendPost({ operator: true, project: PROJECT, text: '@april use this', trailer: note }, board.agents, MEMBERS);
+    at.screen = IDLE;
+    await tell(board);
+    assert.ok(typed().join('').endsWith(note), typed().join(''));
+  } finally { board.restore(); }
+});
+
+test('#10782: more posts than one line names are told in the next line, each id said once', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const ids = [];
+    for (let i = 0; i < 7; i += 1) ids.push(say(board, '@april order number ' + i).id);
+    at.screen = IDLE;
+    await tell(board);
+    assert.deepEqual(personhold.waiting('april', PROJECT).map((e) => e.id), ids.slice(5));
+    await tell(board);
+    const all = typed().join('');
+    for (const id of ids) assert.match(all, new RegExp('\\b' + id + '\\b'), id + ' was never named');
+    assert.equal(personhold.any('april'), false);
+  } finally { board.restore(); }
+});
+
+test('#10782: not told before the room has the post, and one the room could not be read for stays', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  try {
+    const a = say(board, '@april the flour is late');
+    at.screen = IDLE;
+    await tell(board, { inRoom: () => false });
+    assert.equal(personhold.stateOf('april', PROJECT, a.id), 'waiting', 'a post still being delivered to others was dropped');
+    await tell(board, { inRoom: () => null, now: Date.now() + 60 * 60 * 1000 });
+    assert.equal(personhold.stateOf('april', PROJECT, a.id), 'waiting', 'an unreadable room lost it');
+    assert.deepEqual(typed(), []);
+    await tell(board, { inRoom: () => false, now: Date.now() + 60 * 60 * 1000 });
+    assert.equal(personhold.stateOf('april', PROJECT, a.id), null, 'one the room never got stays for good');
+  } finally { board.restore(); }
+});
+
+test('#10782: when the telling cannot be written down, the line is still typed only once', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
+  const sw = require('./securewrite');
+  const real = sw.writeSecret;
+  try {
+    const a = say(board, '@april the flour is late');
+    at.screen = IDLE;
+    sw.writeSecret = () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
+    await tell(board);
+    await tell(board);
+    assert.equal(typed().join('').split('message from your operator').length - 1, 1);
+    assert.equal(personhold.stateOf('april', PROJECT, a.id), null);
+  } finally { sw.writeSecret = real; board.restore(); }
 });
