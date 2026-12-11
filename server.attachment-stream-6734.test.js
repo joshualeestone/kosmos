@@ -298,8 +298,8 @@ test('#6734: an upload exactly at the cap is kept byte-identical, without the bo
   const base = await settled();
   /* kosmos#10733: what the board HOLDS is read after a forced collection. The sender here is this same process (a 64 KB
      read stream), so a raw reading also counts chunks already passed on and not yet collected, and how many depends on
-     when the collector last ran: measured on a Mac, 8 to 16 MB raw against 0 to 2 MB after a collection (the 49 MB raw on
-     a busy Windows runner is taken to be the same effect, not measured there). The raw peak is still said, for the record. A reading is taken each time
+     when the collector last ran: measured on a Mac, 8 to 16 MB raw against 0 to 2 MB after a collection (the 49 MB
+     raw on a busy Windows runner is taken to be the same effect, not measured there). The raw peak is still said, for the record. A reading is taken each time
      another 8 MB has left the sender, so the count does not depend on how fast the machine is. */
   let peak = 0;
   let raw = 0;
