@@ -244,3 +244,15 @@ test('#10780 review 1: a text part over 4 MB, text parts over 16 MB in all, and 
   assert.ok(one.length * bo.MAX_TOTAL_RATIO < 1024 * 1024, 'CONTROL: the floor, not the ratio, admits it');
   taken(scan('docx', one), one);
 });
+
+test('#10780 review 2: a folder entry that carries bytes is refused, deflated or stored, since nothing reads them (CONTROLS: an empty folder, stored or as an empty deflate stream, is taken)', () => {
+  const pem = Buffer.from(PEM);
+  for (const method of [8, 0]) {
+    const lie = { name: 'x/', data: '', body: pem, method, usize: 0 };
+    refused(scan('docx', docx(docXml('cover'), [lie])), bo.WHY.damaged);
+  }
+  for (const folder of [{ name: 'x/', data: '', method: 0 }, { name: 'x/', data: '', method: 8 }]) {
+    const ok = docx(docXml('cover'), [folder]);
+    taken(scan('docx', ok), ok);
+  }
+});

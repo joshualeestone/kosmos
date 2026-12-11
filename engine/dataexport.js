@@ -35,6 +35,7 @@ const zipwrite = require('./zipwrite');
    about 3 s (measured, review 3), and the person is watching that board while the download runs. Smaller ones are
    scanned here, where a worker's copy would cost more than the scan. */
 const OFF_THREAD_BYTES = 1024 * 1024;
+const OFFICE_NAME = new RegExp(`\\.(${require('./backupoffice').OFFICE_EXTS.join('|')})$`, 'i');
 // The worker's own heap is bounded (a whole-file scan of MAX_FILE needs a few hundred MB; see backupsnapshot MAX_FILE).
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
 
@@ -400,7 +401,8 @@ async function writeExportRun(input, put, deps) {
     // kosmos#10157: before the scan (a compressed file needs none, and would be refused by it).
     const kept = f.compressedOk === true && onAFilesPage(f.path, deps, c.recorded) && keepAsIs(p.scan, f.path, got.buf);
     const d = kept ? { action: 'store', data: got.buf, redacted: [] }
-      : got.buf.length >= offAt ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
+      // kosmos#10780: an office file of any size is opened and its parts scanned, so it never runs on the board's thread.
+      : got.buf.length >= offAt || OFFICE_NAME.test(f.path) ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
     const entry = { name, isDir: false, size: d.data.length, crc: zlib.crc32(d.data), mtime: now };
     try { zipwrite.localHeader(entry); } catch { skipped.push({ path: f.path, why: 'its name cannot be written into a zip' }); continue; }
