@@ -90,3 +90,11 @@ Every line added in each round has a mutant that a test kills: 8 at first, then 
 - The mutant count is now given per round.
 - Not changed: the three timed tests allow 3 s for work that takes about 0.3 s here.
 - Measured on the 493 distinct PNGs here that carry an iCCP profile: one Apple system picture writes its profile as raw deflate with no zlib header, and was refused. Raw deflate is now tried when the zlib form fails, under the same budget and leftover-bytes rule; data neither form reads is still refused. All 493 are taken.
+
+## Review round 7
+
+- The raw-deflate form was tried only after the zlib form threw, which cost time per chunk: 246,723 empty chunks took 4.3 s. The form is now chosen from the 2-byte zlib header, so 40,000 such chunks are taken in well under the test's 2 s.
+- A whole PNG inside IDAT was exempt from the embedded-PNG refusal. Now it is not: in deflated pixel data the 8-byte signature turns up only by chance.
+- ImageMagick and exiftool write EXIF, XMP and IPTC as "Raw profile type" text with a hex body, which was scanned as hex digits. That body is now decoded and read as the colour profile is, in zTXt, iTXt and plain tEXt.
+- Known limit: the profile views are read as the picture's own bytes are (printable runs, with and without NULs). There is no view with control bytes deleted, so a key split by one control byte inside a profile description is not found.
+- 7 mutants, all killed. The 493 profile-bearing PNGs are all taken.

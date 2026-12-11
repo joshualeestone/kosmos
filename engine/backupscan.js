@@ -371,17 +371,25 @@ function pngTexts(bytes) {
   const out = [];
   let total = 0;
   const profile = [];
-  const inflate = (data, into = out) => {
+  /* ImageMagick and exiftool write EXIF, XMP and IPTC as text keyed "Raw profile type <x>", its body hex digits after a
+     name line and a length line (review 7): the decoded bytes are read as the profile is. */
+  const rawProfile = (keyword, text) => {
+    if (!/^Raw profile type /.test(keyword)) return;
+    const m = /^\s*[^\n]*\n\s*[0-9]+\n([0-9a-fA-F\s]+)$/.exec(text);
+    if (m) profile.push(Buffer.from(m[1].replace(/\s/g, ''), 'hex').toString('latin1'));
+  };
+  const inflate = (data, into = out, keyword = '') => {
     let r;
     const opts = { info: true, maxOutputLength: cap - total + 1 };
-    // Apple writes some profiles as raw deflate, with no zlib header (measured on system PNGs): try that form second
-    try { r = zlib.inflateSync(data, opts); }
-    catch { try { r = zlib.inflateRawSync(data, opts); } catch { return false; } }
+    // Apple writes some profiles as raw deflate, with no zlib header (measured on system PNGs). The form is chosen from
+    // the 2-byte zlib header, not by catching a failed attempt, which cost time per chunk (review 7).
+    const zlibHeader = data.length >= 2 && (data[0] & 0x0f) === 8 && ((data[0] << 8) | data[1]) % 31 === 0;
+    try { r = zlibHeader ? zlib.inflateSync(data, opts) : zlib.inflateRawSync(data, opts); } catch { return false; }
     if (r.engine.bytesWritten < data.length) return false;   // a second stream after the first is never read (review 1)
     const t = r.buffer;
     total += t.length;
     if (total > cap) return false;
-    if (t.length) into.push(t.toString('latin1'));
+    if (t.length) { into.push(t.toString('latin1')); rawProfile(keyword, t.toString('latin1')); }
     return true;
   };
   let at = 8;
@@ -391,15 +399,19 @@ function pngTexts(bytes) {
     const end = at + 12 + len;
     if (len > 0x7fffffff || end > bytes.length) break;
     const data = bytes.subarray(at + 8, at + 8 + len);
-    // another PNG inside a chunk would carry text chunks this walk never reaches (review 6); the pixels are exempt
-    if (type !== 'IDAT' && data.includes(PNG_SIG)) return false;
+    // another PNG inside a chunk would carry text chunks this walk never reaches (review 6), the pixels included
+    // (review 7): in deflated pixel data the 8-byte signature turns up only by chance
+    if (data.includes(PNG_SIG)) return false;
     if (type === 'iCCP') {
       // the colour profile is deflated too, and its descriptions are free text (review 6): read as the image's bytes are
       const k = data.indexOf(0);
       if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2), profile)) return false;
     } else if (type === 'zTXt') {
       const k = data.indexOf(0);
-      if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2))) return false;
+      if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2), out, data.toString('latin1', 0, k))) return false;
+    } else if (type === 'tEXt') {
+      const k = data.indexOf(0);
+      if (k >= 0) rawProfile(data.toString('latin1', 0, k), data.toString('latin1', k + 1));
     } else if (type === 'iTXt') {
       const k = data.indexOf(0);
       if (k < 0 || k + 3 > data.length) return false;
@@ -407,7 +419,9 @@ function pngTexts(bytes) {
       const lang = data.indexOf(0, k + 3);
       const tkw = lang < 0 ? -1 : data.indexOf(0, lang + 1);
       if (tkw < 0) return false;
-      if (flag > 1 || (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1))))) return false;
+      const keyword = data.toString('latin1', 0, k);
+      if (flag > 1 || (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1), out, keyword)))) return false;
+      if (flag === 0) rawProfile(keyword, data.toString('latin1', tkw + 1));
     }
     at = end;
     if (type === 'IEND') break;

@@ -160,3 +160,22 @@ test('#10784 review 6: raw deflate with no zlib header (as Apple writes some pro
   refused(png([raw('zTXt', Buffer.from('token ' + GH))]));
   refused(png([chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([0]), zlib.deflateRawSync(Buffer.from('a')), Buffer.from('trailing')]))]));   // bytes left over
 });
+
+test('#10784 review 7: a hex "Raw profile type" body is decoded and read, in zTXt and in plain tEXt (CONTROL: a clean one is taken)', () => {
+  const body = (s) => { const h = Buffer.from(s, 'latin1').toString('hex'); return `\nxmp\n${String(s.length).padStart(8)}\n${h.match(/.{1,72}/g).join('\n')}\n`; };
+  const xmp = (v) => `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description dc:description="${v}"/></rdf:RDF></x:xmpmeta>`;
+  refused(png([zTXt('Raw profile type xmp', body(xmp('token ' + GH)))]));
+  refused(png([tEXt('Raw profile type xmp', body(xmp('token ' + GH)))]));
+  taken(png([zTXt('Raw profile type xmp', body(xmp('A sunset over the lake')))]));
+  taken(png([tEXt('Raw profile type xmp', body(xmp('A sunset over the lake')))]));
+  taken(png([zTXt('Comment', body(xmp('token ' + GH)).replace(/[^0-9a-f\n ]/g, ''))]));   // another keyword: not decoded
+});
+
+test('#10784 review 7: another PNG inside IDAT is refused too; many empty raw-deflate chunks stay quick', () => {
+  const inner = png([zTXt('Comment', 'token ' + GH)]);
+  refused(Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), IHDR, chunk('IDAT', inner), IEND]));
+  const empty = chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([0]), zlib.deflateRawSync(Buffer.alloc(0))]));
+  const t0 = Date.now();
+  taken(png(Array.from({ length: 40000 }, () => empty)));
+  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
+});
