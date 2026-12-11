@@ -81,6 +81,14 @@ function waiting(name, projectId, now = Date.now()) { return (readAll(name, now)
 function statesIn(name, projectId) {
   return new Map((readAll(name)[projectId] || []).filter((e) => toldAtOf(name, projectId, e) === null).map((e) => [e.id, isLost(e, Date.now()) ? 'lost' : 'waiting']));
 }
+/* kosmos#10827: for the room's rows, every post still on record for this agent in one read: 'waiting', 'lost', or
+   'given' once it was told. A post taken out altogether (drop, forgetProject, an unreadable file) is in none of them,
+   so the page can tell "given" from "no longer on record" instead of reading both from absence. */
+function roomStates(name, projectId) {
+  const now = Date.now();
+  return new Map((readAll(name, now)[projectId] || []).map((e) => [e.id,
+    toldAtOf(name, projectId, e) !== null ? 'given' : isLost(e, now) ? 'lost' : 'waiting']));
+}
 /* For a caller with many posts, the file read once: by id, { toldAt } (ms, null while untold), or null when the post was
    never kept for it. */
 function lookup(name, projectId) {
@@ -190,4 +198,4 @@ async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom
   return [];
 }
 
-module.exports = { keep, any, anyKept, waiting, statesIn, stateOf, lookup, reached, drop, isBeingTyped, forget, forgetProject, lineFor, tell, fileFor, MAX_AGE_MS };
+module.exports = { keep, any, anyKept, waiting, statesIn, roomStates, stateOf, lookup, reached, drop, isBeingTyped, forget, forgetProject, lineFor, tell, fileFor, MAX_AGE_MS };
