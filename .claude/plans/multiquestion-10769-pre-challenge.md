@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: multiquestion-10769
-diff_hash: f0d9c3292daca229c3767d6bec077ec3b01bab6c5b2deea4cefceed5d38a2624
+diff_hash: 897c6ed42180d2679bfff86f67604539b17b6e0de0a98e23aeff7bc35f604f9b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T12:08:57Z
+timestamp: 2026-12-11T18:12:07Z
 iterations: 8
 converged: false
 ---
@@ -20,6 +20,14 @@ converged: false
 Validation: validation_log_run_or_skip PASSED for hash f0d9c3292dac (type-check, lint-fix, test:pre-pr, build);
 subdir CLAUDE.md audit clean. The 29 files naming the reader, the press or the close: 920 tests, 0 fail. Controls
 went red for each guard added in rounds 3, 5, 6 and 7 (the fix removed, one test failed, restored).
+
+### Rebase onto main, 2026-12-11 (asked by Baron for 0.8.59)
+The branch was squashed to one commit and rebased once onto main, after #10770, #10771 and #10772 merged. One conflict,
+in engine/status.js claudeAskMenu: main's #10771 added the long-label reader and a `given` window-width argument. Kept
+all of main's side and added this branch's several-question fallback to it. The only line-level difference from the
+reviewed patch is that claudeAskManyStep now takes `given` and hands it to claudeAskMenu (3 lines), so a long choice on a
+question tab is read at the same width as on a one-question form. Tests after the rebase: the 28 test files naming the
+reader, the press, the close or permgrow, 1,309 tests, 1,308 pass, 0 fail, 1 skipped (as before).
 
 ### Per-Iteration Breakdown
 
