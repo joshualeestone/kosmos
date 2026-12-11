@@ -10,19 +10,29 @@ until somebody reached its computer. Measured on 2.1.337, 2.1.341 and 2.1.345 (t
   "Ask  <name>  <name>  Submit" (a tick after each answered name) and its footer may carry "←/→ to switch". Each question
   tab is read by the one-question rules (choices 1..n, one highlighted, the free row last). The Submit tab is read only
   when it is exactly the answers ("Name:  value" rows) over "1. Submit answers" / "2. Cancel" with Submit highlighted.
-  The open tab is drawn in colour only, so its name is not read; the question's identity carries the header row, so two
-  tabs with the same words, or a tab before and after a tick, are never one question to the press that checks it.
+  Each answer row must name its tab, in order. Cancel is not offered as a button (it throws every answer away).
+  The open tab is drawn in colour only, so its name is not read; the question's identity carries the header row, so a
+  tab before and after a tick are never one question to the press that checks it. Two UNANSWERED tabs with the same
+  words and choices do read alike (a known limit, pinned by a test): nothing is final before the Submit tab, which lists
+  every answer under its tab's name.
 - A cut several-question form is grown like the one-question form (claudeAskCut no longer refuses its header).
-- Nothing else changes: the press (answerQuestionMenu) and the close for a typed reply (closeQuestionMenu) already read
-  the screen through this reader before and after. A digit answers the open tab (the next tab then reads as answered);
-  a typed reply sends Escape, which closes the whole form, and is delivered only once the form is gone.
+- `engine/chat.js`: a typed reply never closes a several-question form (closeQuestionMenu refuses and presses nothing):
+  Escape would throw away answers already given, and what it does on this form is not measured. After Escape on the
+  one-question form, any form of the menu still up refuses, not only one with buttons.
+- `server.js`: on a several-question form only a press of a page button answers (it carries `asked`, the screen it was
+  drawn for). A typed digit is not pressed: the screen moves on after each answer, so a "1" typed while the page showed
+  the last question could submit the whole form.
+- `claudeRows` joins a footer from the highest row that starts one, so a footer wrapped over three rows is read.
 
 ## Not in this branch
-The tick-several form (multiSelect): space ticks, and what a digit does there is not measured. It keeps no buttons and
-is still never typed at; its words already show on the page. Follow-up card after measuring it on a real agent.
+- The tick-several form (multiSelect): space ticks, and what a digit does there is not measured. It keeps no buttons and
+  is still never typed at; its words already show on the page. Follow-up card after measuring it on a real agent.
+- A tab whose answer must be typed (its free row): no button answers it and a typed reply is refused, so it still needs
+  the computer. Follow-up card: typing into the free row from a page, once Escape and the free row are measured.
 
 ## Checked
-- New engine/chat.multiquestion-10769.test.js (captures plus a second tab built from the first); the #10763 tests that
+- New engine/chat.multiquestion-10769.test.js (captures plus a second tab built from the first) and
+  server.multiquestion-10769.test.js (a typed digit is not pressed; a page press of Submit is); the #10763 tests that
   pinned "no buttons on several questions" updated; every test file naming the reader, the press or the close run.
 
 ## Weakest premise

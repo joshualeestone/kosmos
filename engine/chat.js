@@ -2479,7 +2479,7 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
   if (shown.many) {
     return { ok: false, because: shown.answered > 0
       ? 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent; finish it with the buttons on this page'
-      : 'it is asking several questions on one form, so this was not sent; answer them with the buttons on this page, one at a time' };
+      : 'it is asking several questions on one form, so this was not sent; answer them with the buttons on this page, one at a time (a question that needs your own words still needs its computer)' };
   }
   // Review round 1: only the question the person saw; a menu that redrew into another one is not closed for them.
   if (expect && expect.question && expect.question !== shown.question) {
@@ -4263,8 +4263,8 @@ function optionsIn(questionText) {
   /* #6054: Claude Code's permission prompt, by its own reader too, so the buttons the page draws are the options the key
      path answers (a wrapped label is one whole option here, where the line rule below would refuse the menu). */
   { const pp = status.claudePermissionPrompt(whole); if (pp) return pp.options.map((o) => ({ n: o.n, label: o.label, ...(o.lasting ? { lasting: true } : {}), ...(o.asksAgain ? { asksAgain: true } : {}) })); }   // #6172: lasting ones too; #10034
-  /* kosmos#10763: any other form of Claude Code's question menu (several questions, checkboxes, its "Submit answers" step)
-     is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line rule below offers no
+  /* kosmos#10763: any other form of Claude Code's question menu (checkboxes; a step of several the reader above did not
+     offer, kosmos#10769) is not answered by key, and delivery refuses to type at it (claudeMenuRefusal), so the line rule below offers no
      button that could only be refused. */
   if (status.claudeQuestionMenuUp(whole)) return null;
   // The same for a permission prompt its own reader (above) refused, such as one with an option being amended.
