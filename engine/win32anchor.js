@@ -96,6 +96,7 @@ const ROOTS_NAME = 'sandbox-roots.json';
 /* The roots a sandbox moves (engine/sandbox.js) that an agent's own processes read, and the home many of them derive
    from (accounts, known secrets, the default workers root; review 4). AGENT_WORKFORCE_LAUNCH is the board's alone
    (where it registers tasks), so it is not carried. */
+const BOOT_READS_PORT = 'kosmos-boot-reads-port-field-9';   // kosmos#10803, see ownBoardPort
 const ROOTS_KEYS = Object.freeze(['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_PROJECTS', 'AGENT_WORKFORCE_WORKERS', 'AGENT_WORKFORCE_HOME']);
 /* kosmos#9764: a Windows full path that names its drive (`C:\x`, `C:/x`) or a share (`\\srv\s`). A bare `\data`
    would resolve against whatever drive the task starts on. ONE pattern, emitted into BOOT_JS and used by
@@ -240,6 +241,7 @@ const BOOT_JS = [
   '/* kosmos#10803: a sandboxed board on its own port names that port as field 9, for the same reason as field 8: a task',
   '   carries no environment, and the agent\'s hooks would otherwise report to the board on the default port, which',
   '   refuses them. Absent on every other line. */',
+  '// ' + BOOT_READS_PORT,
   "const portOnLine = typeof args[8] === 'string' && args[8] !== '' && args[8] !== '-' ? args[8] : '';",
   "if (portOnLine) {",
   "  if (!/^[0-9]{1,5}$/.test(portOnLine) || Number(portOnLine) < 1 || Number(portOnLine) > 65535) stop('this agent\\'s board port is not a port (' + portOnLine + ')');",
@@ -269,6 +271,8 @@ const BOOT_JS = [
  * known here, so it names none.
  */
 const DEFAULT_BOARD_PORT = 16180;
+/* kosmos#10803 review 2: the marker a shim carries when it reads field 9 (the port). win32job asks for it before it
+   puts a port on a line, so a renamed variable inside the shim cannot make every sandbox agent look "too old". */
 function ownBoardPort(env) {
   const n = Number((env && env.PORT) || DEFAULT_BOARD_PORT);
   return Number.isInteger(n) && n >= 1 && n <= 65535 && n !== DEFAULT_BOARD_PORT ? String(n) : '';
@@ -519,7 +523,7 @@ function readPointer(platform, home, env) {
 }
 
 module.exports = {
-  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH, refreshSandboxRoots /* kosmos#9764 */, ownBoardPort /* kosmos#10803 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
+  APP, NODE_NAME, POINTER_NAME, BOOT_NAME, ROOTS_NAME, ROOTS_KEYS, WIN_FULL_PATH, refreshSandboxRoots /* kosmos#9764 */, ownBoardPort, BOOT_READS_PORT /* kosmos#10803 */, BOOT_JS, STAGED_INFIX, RETIRED_INFIX,
   RETIRED_SWEEP_MIN_AGE_MS, UPDATE_JOURNAL_NAME, UPDATE_HELD_NAME, UPDATE_STATUS_NAME, UPDATE_WORK_DIRNAME, bundleIsInUpdateWork,
   anchorDir, ensureAnchored, readPointer, interpreterSizeDiffers,
 };

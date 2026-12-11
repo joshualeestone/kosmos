@@ -292,7 +292,7 @@ function runAsync(args) {
 let anchorFn = null;
 function setAnchorer(fn) { anchorFn = typeof fn === 'function' ? fn : null; }
 function shimReadsPort(bootAt) {
-  try { return String(fs.readFileSync(bootAt, 'utf8')).includes('portOnLine'); } catch { return false; }
+  try { return String(fs.readFileSync(bootAt, 'utf8')).includes(win32anchor.BOOT_READS_PORT); } catch { return false; }
 }
 
 function anchorFor(spec) {

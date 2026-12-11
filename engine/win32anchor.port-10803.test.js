@@ -50,6 +50,25 @@ test('a sandboxed board on its own port puts the port on the task line, after th
   assert.equal(argv.specFromArgv(line).dataRoot, C);
 });
 
+test('with a named world, the port is still field 9, after the world and the data root', () => {
+  const line = lineArgs(job.taskExec({ name: 'zz', cwd: 'C:\\w', dataRoot: C, world: 'staging' }, { PORT: '16194' }));
+  assert.deepEqual(line.slice(6), ['staging', C, '16194'], line.join(' | '));
+  const spec = argv.specFromArgv(line);
+  assert.equal(spec.world, 'staging');
+  assert.equal(spec.port, '16194');
+});
+
+test('taskSpec reads a nine-field line back without losing the agent\'s other facts', () => {
+  const env = { PORT: '16194', USERNAME: 'jo', USERDOMAIN: 'PC' };
+  const xml = job.taskXml({ name: 'zz10803', cwd: 'C:\\w', configDir: 'C:\\cfg', dataRoot: C, world: 'default', node: 'C:\\a\\node.exe', supervisor: 'C:\\a\\supervisor-boot.js' }, env);
+  assert.match(xml, /&quot;16194&quot;|"16194"/, 'the port is not on the line');
+  const spec = job.taskSpec('zz10803', undefined, { known: true, registered: true, xml });
+  assert.equal(spec.known, true, JSON.stringify(spec));
+  assert.equal(spec.spec.configDir, 'C:\\cfg', JSON.stringify(spec));
+  assert.equal(spec.spec.dataRoot, C);
+  assert.equal(spec.spec.port, '16194');
+});
+
 test('no port on the line on the default port, or when the board has no data root of its own', () => {
   const dflt = lineArgs(job.taskExec({ name: 'zz', cwd: 'C:\\w', dataRoot: C, world: 'default' }, { PORT: '16180' }));
   assert.deepEqual(dflt.slice(6), ['-', C]);
@@ -134,8 +153,35 @@ test('an agent is not registered with a port its shim cannot read, and the board
 });
 
 test('the same older shim is fine on the default port, and this build\'s shim is fine on any port', () => {
-  const dflt = installWith('// an older shim\n', { PORT: '16180' });
-  assert.notEqual(dflt.r.refused, 'port', JSON.stringify(dflt.r));
-  const current = installWith(anchor.BOOT_JS, { PORT: '16194' });
-  assert.notEqual(current.r.refused, 'port', JSON.stringify(current.r));
+  const user = { USERNAME: 'jo', USERDOMAIN: 'PC' };
+  const dflt = installWith('// an older shim\n', Object.assign({ PORT: '16180' }, user));
+  assert.equal(dflt.r.ok, true, JSON.stringify(dflt.r));
+  const current = installWith(anchor.BOOT_JS, Object.assign({ PORT: '16194' }, user));
+  assert.equal(current.r.ok, true, JSON.stringify(current.r));
+  assert.ok(current.asked.includes('/Create'), 'the task was not registered: ' + current.asked.join(','));
+});
+
+test('through the real anchoring: an app in the updater\'s folder keeps an older shim, so a port agent is refused', () => {
+  const home = 'C:\\Users\\jo';
+  const data = tmp();
+  const env = { AGENT_WORKFORCE_DATA: data, PORT: '16194', USERNAME: 'jo', USERDOMAIN: 'PC' };
+  const runtime = anchor.anchorDir('win32', home, env);
+  fs.mkdirSync(runtime, { recursive: true });
+  const older = '// an older shim that never reads field 9\n';
+  fs.writeFileSync(path.join(runtime, anchor.BOOT_NAME), older, 'utf8');
+  // The pointer names a live app, so the updater's-folder path keeps everything as it is.
+  const live = path.join(tmp(), 'app', 'engine');
+  fs.mkdirSync(live, { recursive: true });
+  fs.writeFileSync(path.join(live, '..', 'server.js'), '// live app', 'utf8');
+  fs.writeFileSync(path.join(runtime, anchor.POINTER_NAME), live, 'utf8');
+  const updating = path.join(tmp(), '.kosmos-update', 'previous-0.8.58', 'app', 'engine');
+  fs.mkdirSync(updating, { recursive: true });
+  const asked = [];
+  job.setRunner((args) => { asked.push(args[0]); return { ok: true, out: '' }; });
+  try {
+    const r = job.install({ name: 'zz10803', cwd: tmp(), dataRoot: C, env, platform: 'win32', home, node: path.join(tmp(), 'node.exe'), engineDir: updating });
+    assert.equal(r.refused, 'port', JSON.stringify(r));
+    assert.ok(!asked.includes('/Create'), 'a task was registered: ' + asked.join(','));
+    assert.equal(fs.readFileSync(path.join(runtime, anchor.BOOT_NAME), 'utf8'), older, 'sanity: the older shim was kept');
+  } finally { job.setRunner(null); }
 });
