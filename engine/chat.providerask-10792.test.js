@@ -1,8 +1,9 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-/* kosmos#10792, #10793: while Gemini's or Antigravity's own question is open, nothing is typed into it but the person's
- * own number. Gemini's screens are real captures of gemini-cli 0.61.0 (2026-12-11, test-support/gemini-screens), and what
- * a message did to the question was measured there. Antigravity's question is read in its hook's contract and not seen, so
+/* kosmos#10791, #10792, #10793: while Gemini's, Grok's or Antigravity's own question is open, nothing is typed into it but the
+ * person's own answer. Gemini's screens are real captures of gemini-cli 0.61.0 (2026-12-11, test-support/gemini-screens), and what
+ * a message did to the question was measured there. Grok's are captures
+ * of the real 1.0.106, sealed, the same day (test-support/grok-screens). Antigravity's question is read in its hook's contract and not seen, so
  * its screens here are made up.
  *
  *   node --test engine/chat.providerask-10792.test.js
@@ -249,4 +250,68 @@ test('#10793 Antigravity: its own report holds messages, and lets go with the re
       assert.ok(calls.some((a) => a[0] === 'send-keys' && a.includes('Enter')), 'not seen, so its Enter stays');
     });
   }
+});
+
+const grok = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'grok-screens', f + '-1.0.106.txt'), 'utf8');
+const G = { state: 'needs_you', runner: 'grok', command: 'grok-native' };
+const GROK_ONE = grok('question');
+
+test('#10791 the reader: each form of Grok\'s question card, and nothing once it is answered', () => {
+  const one = { evidence: 'Which colour should the header be?', from: 27, answers: 2, words: true };
+  assert.deepEqual(status.grokAskReading(GROK_ONE), one);
+  assert.deepEqual(status.grokAskReading(grok('question-44cols')), one);
+  const none = { answers: 0, words: false };
+  for (const f of ['question-multiselect', 'question-two', 'question-unfocused']) {
+    const got = status.grokAskReading(grok(f));
+    assert.deepEqual({ answers: got.answers, words: got.words }, none, f);
+  }
+  const after = grok('after-answer');
+  for (const s of [after, '', null, GROK_ONE + '\n' + after]) assert.equal(status.grokAskReading(s), null);
+  assert.equal(chat.optionsIn(chat.questionIn(GROK_ONE, 'grok').text), null, 'no buttons');
+  assert.match(chat.questionIn(GROK_ONE, 'grok').text, /2 \(○\) Blue/);
+});
+
+for (const f of ['question', 'question-44cols', 'question-multiselect', 'question-two', 'question-unfocused']) {
+  test(`#10791 Grok's ${f}: only the person's own conversation reaches it`, async () => {
+    await on(grok(f), async (board, calls) => {
+      const agents = board.agents;
+      for (const words of ['The tests are green, have a look', '2 files are ready for you', '2']) {
+        const v = await chat.deliverAsync('casey', words, agents, '[message from your operator · m12 · project Bakery]', undefined, {});
+        assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
+        assert.equal(v.menuOpen, true);
+        assert.equal((await chat.deliverAutomaticAsync('casey', words, agents)).heldBy, 'menu');
+      }
+      assert.deepEqual(calls.typed(), []);
+      const may = f === 'question' || f === 'question-44cols';
+      const v = await chat.deliverAsync('casey', 'Green, like the logo', agents, FROM, undefined, { mayAnswer: true });
+      assert.equal(v.state === chat.DELIVERY.COULD_NOT, !may, JSON.stringify(v));
+      assert.equal(calls.text(), may ? FROM + ' Green, like the logo' : '');
+      if (may) return;
+      await chat.deliverAsync('casey', '2', agents, FROM, undefined, { mayAnswer: true });
+      assert.deepEqual(calls.typed(), []);
+    }, G);
+  });
+}
+
+test('#10791 the person\'s number goes as that number, and words without their heading do not go', async () => {
+  await on(GROK_ONE, async (board, calls) => {
+    const v = await chat.deliverAsync('casey', 'a better idea', board.agents, undefined, undefined, { mayAnswer: true });
+    assert.match(v.because, /in This agent’s Terminal under AI Settings on its page in Kosmos, or write your answer in its own conversation$/);
+    assert.deepEqual(calls.typed(), []);
+    await chat.deliverAsync('casey', '2', board.agents, FROM, undefined, { mayAnswer: true });
+    assert.equal(calls.text(), '2');
+    assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0, 'no Enter: with a second question waiting it landed there (measured)');
+  }, G);
+});
+
+test('#10791 on the board: Grok files no report of it, so its screen says it, over the turn\'s own "working"', async () => {
+  await reported('grok', 'grok-native', GROK_ONE, 'needs_you', [{ state: 'working', because: 'a turn started', auto: true }], (name, agents, card) => {
+    assert.equal(card.state, 'needs_you', card.because);
+    assert.equal(card.because, 'Grok is asking you: Which colour should the header be?');
+    assert.equal(chat.menuHeld(name, agents), true);
+  });
+  await reported('grok', 'grok-native', grok('after-answer'), 'unknown', [{ state: 'working', because: 'a turn started', auto: true }], (name, agents, card) => {
+    assert.equal(card.state, 'working', card.because);
+    assert.equal(chat.menuHeld(name, agents), false);
+  });
 });

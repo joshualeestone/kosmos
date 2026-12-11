@@ -1,0 +1,40 @@
+                                                                                
+  ~/proj/newsletter                                 1.4k / 128k │ [Dashboard]  
+                                                                                
+                                                                                
+     ❯ Please ASK2 me about the header                               7:14 AM    
+                                                                                
+                                                                                
+     ◆ Ask 2 questions                                                          
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+    ◆ Waiting for answers: 2 questions…                     0.1s ⇣1.41k [stop]  
+                                                                                
+  ┃                                                                             
+  ┃  Which colour should the header be?                                         
+  ┃                                                                             
+  ┃                                                                             
+  ┃  1 (○) Green  Like the logo                                                 
+  ┃  2 (○) Blue   Like the old page                                             
+  ┃  z (○) Type your answer here                                                
+  ┃                                                                             
+  ┃  [1/2] ↑/↓ navigate · ←/→ question · y copy               Enter:select      
+  ┃                                                                             
+                                                                                
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss                        
+                                                                                

@@ -2718,33 +2718,37 @@ const startupDialogSentence = (dialog) => `${dialog.because}; a message typed no
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
 }
-/* kosmos#10792, #10793: the same rule for an agent whose own question is open in Gemini or Antigravity. Measured on
+/* kosmos#10791, #10792, #10793: the same rule for an agent whose own question is open in Gemini, Grok or Antigravity. Measured on
    gemini-cli 0.61.0: "The tests are green, have a look" reached the agent as the person's answer "o", and "2 files are
    ready" as its second option. Kosmos's automatic senders hold on this and a room post is kept, as for Claude's menu.
    Gemini: its screen decides, read fresh, because its report does not end when the question is closed with Escape.
    Antigravity (read in its hook's contract, not seen on a screen): its own automatic report that a question is open, and
    only while its prompt ("? for shortcuts") is not back, so it lets go when either ends.
+   Grok: its screen too, since it files no report of a question. Measured on 1.0.106: a message starting with a number
+   picks that answer, any other is recorded as the person's free answer, whoever wrote it. So the person writing in the
+   agent's own conversation goes, whole (`words`), and everybody else waits.
    Returns the open question as { answers }, the highest number that is one whole answer (0: none is), or null. A screen
    that cannot be read is null, decided, as for Claude's menu. */
 function providerAskOpen(card, sessionName, roster) {
   if ((DRY_RUN && !runner) || !card || card.reachedByChannel === true) return null;
   const reported = card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto';
   const agy = card.runner === 'antigravity' && reported;
-  if (card.runner !== 'gemini' && !agy) return null;
+  if (card.runner !== 'gemini' && card.runner !== 'grok' && !agy) return null;
   const view = viewport(sessionName, roster);
   if (!view || typeof view.text !== 'string') return null;
   if (agy) return /\? for shortcuts/.test(view.text.split('\n').slice(-25).join('\n')) ? null : { answers: 99 };
-  return status.geminiAskReading(view.text, reported);
+  return card.runner === 'grok' ? status.grokAskReading(view.text) : status.geminiAskReading(view.text, reported);
 }
 const PROVIDER_ASK_SENTENCE = 'it is asking a question on its screen, and a message typed now would be taken as the answer, so we did not type anything; answer it first, in This agent\u2019s Terminal under AI Settings on its page in Kosmos';
 /* The sentence refusing what is about to be typed, or null. `answer` 'key': the person's answer by its number, on its way
    as that one key (answersProviderAsk). Only that goes into an open question; and only into one, or it would be left
-   standing in the prompt. A number from anybody else is words like any other. */
-function providerAskRefusal(card, sessionName, roster, raw, answer) {
+   standing in the prompt. A number from anybody else is words like any other. 'words': the person's own words, which only
+   Grok takes whole, and only behind Kosmos's own "[...]" (`envelope`): many a single letter at the start is a key there. */
+function providerAskRefusal(card, sessionName, roster, raw, answer, envelope) {
   const ask = providerAskOpen(card, sessionName, roster);
   if (answer === 'key') return ask && Number(raw) <= ask.answers ? null : 'its question closed or changed before your answer went, so nothing was sent; look at this page again';
-  if (!ask) return null;
-  return PROVIDER_ASK_SENTENCE + (ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
+  if (!ask || (answer === 'words' && ask.words === true && /^\s*\[/.test(String(envelope || '')))) return null;
+  return PROVIDER_ASK_SENTENCE + (ask.words === true ? ', or write your answer in its own conversation' : ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
 }
 /* A number the person sends in a conversation of their own with an agent whose question is open goes as that number alone:
    with Kosmos's usual words in front of it, the question took a letter of those words as the answer. `trailer`: anything
@@ -2898,7 +2902,7 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at, answer) {
   {
     let menu = null;
     try { menu = claudeMenuRefusal(allowed.card, sessionName, roster) 
-      || providerAskRefusal(allowed.card, sessionName, roster, raw, answer); } catch { menu = null; }   // deliver never throws
+      || providerAskRefusal(allowed.card, sessionName, roster, raw, answer, envelope); } catch { menu = null; }   // deliver never throws
     if (menu) return { state: DELIVERY.COULD_NOT, because: menu, menuOpen: true, at, paneState: null, paneNote: null };   // kosmos#10782: menuOpen, so a person's room post can be kept
   }
   return { ok: true, allowed };
@@ -3718,12 +3722,12 @@ async function deliverAsync(sessionName, raw, roster, envelope, trailer, opts) {
   // #5400: the note is worked out when this line's turn to be typed comes, so two queued lines cannot both carry it.
   const delivery = before.catch(() => {}).then(() => {
     if (opts && opts.mayAnswer === true && answersProviderAsk(card, sessionName, roster, raw, trailer)) {   // kosmos#10792
-      /* One key: Gemini takes the number by itself, and an Enter after it would answer whatever it asks next.
+      /* One key: Gemini and Grok take the number by itself, and an Enter after it would answer whatever it asks next.
          Antigravity's is not seen, so its Enter stays. */
       return deliverWithGap(sessionName, String(raw).trim(), roster, undefined, undefined, true, 'key');
     }
     const m = movedNoteFor(sessionName, raw, opts, card);
-    return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true));
+    return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true, opts && opts.mayAnswer === true ? 'words' : undefined));
   });
   deliveryQueues.set(target, delivery);
   try {
@@ -4067,6 +4071,10 @@ function questionIn(text, runner) {
      tool output can draw one. */
   if (runner === 'gemini') {
     const g = status.geminiAskReading(whole) || status.geminiQuestionReading(whole);   // kosmos#10792
+    if (g) return { text: lines.slice(g.from).join('\n').replace(/\s+$/, '') };
+  }
+  if (runner === 'grok') {   // kosmos#10791
+    const g = status.grokAskReading(whole);
     if (g) return { text: lines.slice(g.from).join('\n').replace(/\s+$/, '') };
   }
   /* #5406 part 2: Claude Code's question menu (status.claudeQuestionMenu) matches none of the markers; when it is the

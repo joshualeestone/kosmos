@@ -1,0 +1,40 @@
+                                            
+  ~/proj/news…    1.4k / 128k │ [Dashboard]  
+                                            
+                                            
+     ❯ Please ASK1 me about      7:14 AM    
+       the header                           
+                                            
+                                            
+     ◆ Ask Which colour should the head…    
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+                                            
+    ◆ Waiting for an…   0.1s ⇣1.36k [stop]  
+                                            
+  ┃                                         
+  ┃  Which colour should the header be?     
+  ┃                                         
+  ┃                                         
+  ┃  1 (○) Green  Like the logo             
+  ┃  2 (○) Blue   Like the old page         
+  ┃  z (○) Type your answer here            
+  ┃                                         
+  ┃  ↑/↓ navigate         Enter:submit      
+  ┃                                         
+                                            
+  Tab:next answer  │  Esc:scrollback        
+                                            

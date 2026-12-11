@@ -31,6 +31,7 @@ const OPEN = {
 };
 /* kosmos#10792: and for Gemini's own question. */
 const gemini = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'gemini-screens', f + '-0.61.0.txt'), 'utf8');
+const grok = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'grok-screens', f + '-1.0.106.txt'), 'utf8');   // kosmos#10791
 const IDLE = '❯ \n';
 const PROJECT = 'henderson-lease';
 const MEMBERS = ['leo', 'april'];
@@ -72,7 +73,8 @@ test.beforeEach(() => {
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 for (const [kind, open, idle, spec] of [...Object.keys(OPEN).map((k) => [k, OPEN[k], IDLE, {}]),
-  ['Gemini question', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }]]) {
+  ['Gemini question', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }],
+  ['Grok question', grok('question'), grok('after-answer'), { runner: 'grok', command: 'grok-native' }]]) {
   test('#10782: the person\'s post while a ' + kind + ' is open is kept, told once when it is closed, in the person\'s own form', async () => {
     const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
     try {
