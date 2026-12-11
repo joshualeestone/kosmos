@@ -30,7 +30,7 @@ function load(answer) {
     // The network is the test's: pbPost answers what the test says, pbMaybe reads nothing.
     'async function pbPost(kind, body) { posted.push({ kind, body }); return answer; }',
     'function pbMaybe() {}',
-    liftConst(SCRIPT, 'PB_WHY'), liftConst(SCRIPT, 'PB_WHY_OPENING'),
+    liftConst(SCRIPT, 'PB_WHY'), liftConst(SCRIPT, 'PB_WHY_OPENING'), liftConst(SCRIPT, 'PB_WHY_PLAIN'),
     liftAll(SCRIPT, ['asSentence', 'pbMsg', 'pbPrice', 'pbJobLines', 'pbWhyWords', 'pbSkippedWords', 'pbSkippedShow', 'pbPaint', 'pbCodeText', 'pbShowCode', 'pbSaved', 'pbFinish', 'pbPrintClear'])].join('\n'), ctx);
   ctx.PB.st = { shown: true, price: null, state: 'needs-key' };
   return { ctx, el: (id) => dom.document.getElementById(id) };
