@@ -2323,6 +2323,8 @@ uninstall() {
       else
         info "agents this install started are not stopped: it is not in the default folder, and its agents cannot be told from another install's; end their tmux sessions by hand if they still run"
       fi
+    else
+      info "running agents are not stopped in a sandbox (only a named private tmux server may be used here)"
     fi
   fi
   if [ "$_kt_kill" = yes ]; then
