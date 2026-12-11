@@ -181,6 +181,16 @@ test('#10763 a permission prompt is known by any footer it draws: another option
   }
 });
 
+test('#10763 a startup dialog with the web fetch footer is never offered as a permission prompt', () => {
+  const fetch = screen('permission-prompt-fetch-2.1.345');
+  const key = fetch.replace('Do you want to allow Claude to fetch this content?', 'Do you want to use this API key?');
+  assert.notEqual(key, fetch);
+  assert.equal(status.claudePermissionPromptKind(key), 'shape', 'held: nothing is typed at it');
+  assert.equal(status.claudeAnswerableMenu(key), null);
+  assert.equal(status.claudePermissionPromptKind(screen('folder-trust-2.1.345')), null, 'the folder question keeps its own reading');
+  assert.match(status.classify(PANE, screen('folder-trust-2.1.345')).because, /trust its folder/);
+});
+
 test('#10763 while an option is being amended a digit would be typed into it: no buttons, nothing typed', async () => {
   const typedNo = screen('permission-prompt-create-amend-no-2.1.345').replace('No, and tell Claude what to do differently', 'No, use bye');
   for (const s of [...['amend-yes', 'amend-yes-typed', 'amend-no'].map((f) => screen(`permission-prompt-create-${f}-2.1.345`)), typedNo]) {

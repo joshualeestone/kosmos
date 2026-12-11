@@ -10,8 +10,10 @@ choices, no Allow or Deny, and a typed message was not held back from an open fo
   Anything else reads null, so no button.
 - `claudeQuestionMenuUp` (never type over an open form) knows every form of the newer layout by its free row, its header or
   its "Submit answers" row.
-- The permission footer has its newer form ("tab to amend · ... · esc to cancel"), and the plan approval's. The model
-  picker's footer is the 'shape' kind only: held, never offered.
+- A permission prompt is known by any footer ending "esc to cancel": its hints come and go (no "tab to amend" while another
+  option is highlighted). A web fetch's ends "enter to confirm · esc to cancel"; only its own question counts there. While an
+  option is being amended a digit is typed into it, so nothing is offered. The plan approval and Claude Code's own pickers are
+  held (nothing typed at them), never offered.
 - The folder question's footer is matched in either case.
 - `chat.optionsIn`: no buttons for a form that is open but not answered by key.
 - `engine/permgrow.js` (#8952) makes a short window taller for a cut one-question form too. At the 80x24 an agent starts at,
