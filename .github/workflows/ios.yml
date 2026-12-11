@@ -97,12 +97,31 @@ jobs:
         env:
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           CI_IOS_JOBS: ${{ vars.KOSMOS_CI_IOS_JOBS }}
+          CI_IOS_LABEL: ${{ vars.KOSMOS_CI_IOS_LABEL }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
         run: |
           build='"macos-latest"'
           own=""
+          # kosmos#8993, one logic build at a time on our Macs: both kosmos-ci runners are on ONE Mac, and the label
+          # kosmos-ci is on both, so two routed builds can run there at once. The repo variable KOSMOS_CI_IOS_LABEL
+          # names a label to ask for INSTEAD of kosmos-ci; put that label on one runner only and the routed builds
+          # queue on that runner, in GitHub's ordinary queue. (A concurrency group was not used: it keeps one job
+          # waiting and cancels any older one that waits, a red job for no code reason.) Only kosmos-ci-<lower-case
+          # letters, digits, dashes> counts, so the value can add nothing else to the list below; unset or anything
+          # else is kosmos-ci, as before; a refused value on a routed run says so with a warning. A label NO online runner has makes
+          # the job wait in the queue, pending, like any routed job with no runner (see above): put the label on the
+          # runner BEFORE setting the variable; `tools/ci-runner-setup.sh verify` reports that state as a problem.
+          # Trailing newlines are dropped first (review round 2): a variable saved with one is the same label, and
+          # ci-runner-setup.sh verify reads the variable the same way, so the two never disagree about a value.
+          CI_IOS_LABEL="$(printf '%s' "$CI_IOS_LABEL")"
+          label=kosmos-ci; refused=""
+          case "$CI_IOS_LABEL" in
+            # The letters are spelled out: in most locales the range a-z also takes capitals (measured: kosmos-ci-IOS passed it).
+            kosmos-ci-*) case "${CI_IOS_LABEL#kosmos-ci-}" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) ;; *) label="$CI_IOS_LABEL" ;; esac ;;
+          esac
+          if [ -n "$CI_IOS_LABEL" ] && [ "$label" = kosmos-ci ]; then refused=1; fi
           if [ "$EVENT_NAME" = push ] || { [ "$EVENT_NAME" = pull_request ] && [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" = "$THIS_REPO" ]; }; then
             own=1
           fi
@@ -111,9 +130,11 @@ jobs:
           set -f
           for tok in ${CI_IOS_JOBS//,/ }; do
             case "$tok" in
-              build) if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then build='["self-hosted","macOS","arm64","kosmos-ci"]'; fi ;;
+              build) if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then build='["self-hosted","macOS","arm64","'"$label"'"]'; fi ;;
             esac
           done
+          # Said only when this build IS routed: on a fork's pull request or with a switch off the label changes nothing.
+          if [ -n "$refused" ] && [ "$build" != '"macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed builds can run at once"; fi
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
           echo "logic build runs on: $build"
 
@@ -694,7 +715,7 @@ jobs:
         shard: ["1/2", "2/2"]
     # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
-    # failed jobs" runs it again. Pull requests only (ui-flaky-count.sh reads main's runs). If the run cannot be read,
+    # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
     # the half runs. Measurements and reasoning are on the card and in the plan file.
     permissions:
       contents: read
@@ -796,7 +817,7 @@ jobs:
         shard: ["1/2", "2/2"]
     # kosmos#9889 fix 4: on a pull request, the first step stops this half, failed, when a job other than `route` has
     # failed in this run attempt, so a run that is red anyway stops holding a hosted Mac. Failed, not green, so "Re-run
-    # failed jobs" runs it again. Pull requests only (ui-flaky-count.sh reads main's runs). If the run cannot be read,
+    # failed jobs" runs it again. Pull requests only: main's halves are not stopped early. If the run cannot be read,
     # the half runs. Measurements and reasoning are on the card and in the plan file.
     permissions:
       contents: read
