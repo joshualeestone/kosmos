@@ -1,4 +1,4 @@
-// Browser-check-surface: pjWaitingTag msg-closing pj-room
+// Browser-check-surface: pjWaitingTag msg-closing pj-room pj-room-say pjHeldSayCheck
 'use strict';
 
 /**
@@ -85,7 +85,21 @@ function chk(ok, label, extra) {
           chk(got.every((g) => g.ratio >= 4.5), tag + 'and can be read', got.map((g) => g.ratio).join(' '));
           chk(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), tag + 'nothing runs off the side');
           if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, `${engineName}-${theme}-${width}.png`) });
+          /* kosmos#10827: the line the post's answer left in the room's status region ("Ada has not got it yet") is taken
+             back by the room's own 5-second read once the post is given, with no read forced here. */
+          const said = await page.evaluate((pid) => {
+            const d = { id: 'm1', outcomes: { ada: 'held' } };
+            const line = 'Posted. ' + pjReceiptSentence(d.outcomes, pjById(pid));
+            pjRoomAnnounce(line);
+            PJ_HELD_SAY = pjHeldSayFrom(pid, d, line);
+            return line;
+          }, p.id);
+          chk(/Ada <b> has not got it yet/.test(said), tag + 'CONTROL: the post\'s answer said it had not got it yet', said);
           kept = {};
+          const t0 = Date.now();
+          const now = await page.waitForFunction(() => document.getElementById('pj-room-say').textContent === 'Ada <b> has it now.', null, { timeout: 8000 })
+            .then(() => true, () => false);
+          chk(now, tag + 'within a few seconds of the post being given, the line says Ada has it now', (Date.now() - t0) + ' ms, says ' + JSON.stringify(await page.evaluate(() => document.getElementById('pj-room-say').textContent)));
           await page.evaluate(async () => { await loadRoom(); });
           await page.waitForFunction(() => !document.querySelector('#pj-room .msg.you .msg-closing') && document.querySelector('#pj-room .msg.you'), null, { timeout: 8000 }).catch(() => {});
           chk(await page.evaluate(() => !!document.querySelector('#pj-room .msg.you') && !document.querySelector('#pj-room .msg.you .msg-closing')), tag + 'once told, the line goes and the post stays');
