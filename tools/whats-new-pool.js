@@ -5,7 +5,7 @@
  * version since the last release that reached PROD, not 4 or 5 per version. A person who skips builds still sees the
  * best of them.
  *
- * The pool, release/whats-new-pool.json, holds every highlight once: { title, line, icon, platforms?, rank, since,
+ * The pool, release/whats-new-pool.json, holds every highlight once: { title, line, icon, platforms?, badge?, rank, since,
  * status, restart?, notesOnly?, shipped? }. rank 1 is the most important. status is
  *   pending  not yet shown to prod users: eligible
  *   shown    shown by a release that reached prod (shownIn names it): never chosen again
@@ -146,6 +146,7 @@ function choose(pool, max) {
     .map((it) => {
       const h = { icon: it.icon, title: it.title, line: it.line };
       if (Array.isArray(it.platforms) && it.platforms.length) h.platforms = it.platforms;
+      if (it.badge !== undefined) h.badge = it.badge;   // kosmos#10681: the window's App Store badge
       return h;
     });
 }
@@ -865,6 +866,7 @@ function main(argv, root = ROOT) {   // root: the checkout whose git history `st
     for (const it of pool.items.filter((i) => i.status === 'pending')) {
       const h = { icon: it.icon, title: it.title, line: it.line };
       if (Array.isArray(it.platforms) && it.platforms.length) h.platforms = it.platforms;   // as choose() does
+      if (it.badge !== undefined) h.badge = it.badge;   // kosmos#10681, as choose() does
       const bad = whatsnew.problems({ version, highlights: [h] }, version);
       if (bad.length) return refuse('the pool item "' + it.title + '" is not one the window can show: ' + bad.join('; '), 3);
     }

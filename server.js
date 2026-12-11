@@ -32885,7 +32885,7 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
-  /* kosmos#10681 (mockup): Apple's "Download on the App Store" badge, its own artwork unmodified (black for a light
+  /* kosmos#10681: Apple's "Download on the App Store" badge, its own artwork unmodified (black for a light
      window, white for a dark one), for What's New's iPhone item. An allowlist of two, like the icons above. */
   const badgeGet = pathname.match(/^\/icons\/(app-store-(?:black|white)\.svg)$/);
   if (badgeGet && (req.method === 'GET' || req.method === 'HEAD')) {
