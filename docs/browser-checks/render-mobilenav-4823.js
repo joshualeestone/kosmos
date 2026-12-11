@@ -62,7 +62,8 @@ const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(ms
 const LEAVING = new WeakSet();
 /* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE the window above (ignored=0 on three red nights) and
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
-const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0 }
+const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0, noDoc: true when none came within 8s }
+const OPENED_AT = new WeakMap();   // page -> ms it was opened
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -182,11 +183,18 @@ const teardownFails = [];
       }
       const page = await ctx.newPage();
       live.set(ctx, page);
+      OPENED_AT.set(page, Date.now());
       page.on('pageerror', (e) => {
         if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; return; }
-        const t = LO1_AT.get(page);
-        const when = t && cutOffByReload(e.message, 'http://' + host + ':' + port)
-          ? ' [' + (Date.now() - t.click) + 'ms after the LO1 click, ' + (t.newDoc ? (Date.now() - t.newDoc) + 'ms after the new document' : 'before the new document') + ']' : '';
+        let when = '';
+        if (cutOffByReload(e.message, 'http://' + host + ':' + port)) {
+          const now = Date.now(), t = LO1_AT.get(page);
+          when = ' [' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
+            + (!t ? 'before the LO1 click'
+              : (now - t.click) + 'ms after the LO1 click, '
+                + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'no new document came within 8s' : 'before the new document'))
+            + ']';
+        }
         errs.push(engine + ' ' + theme + ': ' + e.message + when);
       });
       // A known context reading and an unread message, so the ring and the bubbles have something to show.
@@ -431,8 +439,8 @@ const teardownFails = [];
         LO1_AT.set(page, lo1);
         try {
           await page.click('#pnav-logout');
-          await page.waitForFunction(() => !window.__before, null, { timeout: 8000 }).catch(() => {});
-          lo1.newDoc = Date.now();
+          if (await page.waitForFunction(() => !window.__before, null, { timeout: 8000 }).then(() => true, () => false)) lo1.newDoc = Date.now();
+          else lo1.noDoc = true;
           await page.waitForTimeout(250);
         } finally { LEAVING.delete(page); }
         const s5 = await page.evaluate(() => ({ reloaded: !window.__before, path: location.pathname, hash: location.hash, host: location.hostname }));

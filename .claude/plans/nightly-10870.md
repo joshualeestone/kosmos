@@ -20,12 +20,13 @@ Card kosmos#10870. Run 48831662707 on 829506f6a1 (hosted `macos-latest`). It was
 - The #10226 filter is in the nightly's commit. Its pattern matches the exact message, and it is given the right port.
 - Every red run reports `ignored cut-offs=0`, so every cut-off arrives outside the window (the LO1 click until the new document, plus 250ms).
 - This Mac never reports them, even with the proxied polls slowed by 1.5s.
-- **Change:** a cut-off-shaped error now carries in the failure text how long after the LO1 click, and after the new document, it arrived. The next red night then says how far outside the window they land, which is what a fix needs.
+- **Change:** every cut-off-shaped error that fails the check now carries, in the failure text, how long after its page opened it arrived, and on the LO1 page how long after the click and after the new document (or that it came before the click, or that no new document came within 8s). The next red night then says which page they come from and how far outside the window they land, which is what the fix needs.
 - Nothing is ignored that was not ignored before.
-- **Control:** a copy throws a cut-off-shaped error after the window closes. The check still fails, and the failure text reads "[794ms after the LO1 click, 254ms after the new document]".
+- **Control:** a copy throws a cut-off-shaped error after the window closes. The check still fails, and the failure text reads "[2756ms after this page opened, 1101ms after the LO1 click, 569ms after the new document]" (review round 1 run).
 - **Rejected for now:**
   - widening the window: a guess at a number with no measurement behind it;
   - keying the filter on requests the old document started: it may be right, but it is unproven on the one machine that shows the failure.
+- Giphy: the picture check's line now also prints how long the kept row took after Send (391ms on this Mac), so a runner creeping toward the 10s wait shows it while the check is still green.
 - **Weakest premise:** that the errors come from LO1 at all. The three URLs and the order match LO1, but the timing line is what will show it.
 
 ## Not covered
