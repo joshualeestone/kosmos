@@ -123,13 +123,33 @@ enum AIPolicies {
         return t
     }
 
-    // The line above the list, as the page's.
-    static func lead(_ r: Read) -> String? {
+    // kosmos#10830: the company's provider rule (GET /api/policy `providers: { names, kind }`, sent while a list is in
+    // force and absent otherwise, kosmos#10826). Not a policy handed to agents: it limits the providers new agents may
+    // use, so it is shown read-only beside the list and never counted in it. A list the computer sends with no usable
+    // name means no provider is allowed, as the page's own sentence says.
+    struct Providers: Equatable { let names: [String]; let family: Bool }
+    static func providers(status: Int, data: Data) -> Providers? {
+        guard status == 200, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let p = o["providers"] as? [String: Any], let names = p["names"] as? [Any] else { return nil }
+        return Providers(names: names.compactMap { text($0) }, family: (p["kind"] as? String) == "family")
+    }
+    // The page's sentence for the rule, word for word (web/index.html acctPolicyNoteText).
+    static func providerLine(_ p: Providers) -> String {
+        let who = p.family ? "Your family" : "Your company"
+        if p.names.isEmpty { return who + " allows no AI provider for new agents in this Kosmos." }
+        let list = p.names.count == 1 ? p.names[0] : p.names.dropLast().joined(separator: ", ") + " and " + p.names[p.names.count - 1]
+        return who + " allows only " + list + " for new agents in this Kosmos."
+    }
+
+    // The line above the list, as the page's. With nothing saved and no company policy, a provider rule in force means
+    // the screen does not say there are no rules (kosmos#10830): the rule's own entry below says what it is.
+    static func lead(_ r: Read, providers: Providers? = nil) -> String? {
         switch r {
         case .saved(let list, let company):
             return list.count + (company == nil ? 0 : 1) == 1 ? Words.leadOne : Words.leadMany
         case .none(let company):
-            return company.map { orgWords(Words.companyOnly, family: $0.family) } ?? Words.none
+            if let company { return orgWords(Words.companyOnly, family: company.family) }
+            return providers == nil ? Words.none : nil
         case .unread(let why, _): return why
         case .failed: return nil
         }
