@@ -1,4 +1,4 @@
-// Browser-check-surface: plus-si-child plus-si-childbox plus-state1 plus-state2 plus-si-owned plus-si-name-count plus-si-expired plus-si-second-lead plus-si-second-help plus-si-cancel plus-si-code-resend plus-si-code-to plus-si-email plus-si-code plus-si-second plus-si-enrol plus-si-enrol-sms plus-si-enrol-why plus-si-enrol-confirm plus-si-secret plus-si-register plus-flow plus-status otp-boxes otp-cell otp-cells otp-fit plus-si-code-change plus-si-code-late plus-si-code-join plus-si-keychanged
+// Browser-check-surface: plus-si-child plus-si-childbox plus-state1 plus-state2 plus-si-owned plus-si-name-count plus-si-expired plus-si-second-lead plus-si-second-help plus-si-cancel plus-si-code-resend plus-si-code-to plus-si-email plus-si-code plus-si-second plus-si-enrol plus-si-enrol-sms plus-si-enrol-why plus-si-enrol-confirm plus-si-secret plus-si-register plus-flow plus-status otp-boxes otp-cell otp-cells otp-fit plus-si-code-change plus-si-code-late plus-si-code-join plus-si-keychanged plus-si-name-field
 'use strict';
 /**
  * #3478: the Kosmos+ sign-in links open the IN-APP wizard, not the web.
@@ -613,6 +613,9 @@ const visible = (page, sel) => page.evaluate((s) => {
         // #3842: the chooser arrives with a private suggestion that can be saved as is, and says so.
         const sug = await page.evaluate(() => ({ v: document.getElementById('plus-si-name').value, note: !document.getElementById('plus-si-name-suggested').hidden, save: !document.getElementById('plus-si-register-go').disabled }));
         chk(/^[abcdefghjkmnpqrstuvwxyz23456789]{8}$/.test(sug.v) && sug.note && sug.save, `[${key}] #3842 the address chooser arrives with a private suggestion`, JSON.stringify(sug));
+        // kosmos#10715: the button under the address field touched it.
+        const gap = await page.evaluate(() => document.getElementById('plus-si-register-go').getBoundingClientRect().top - document.getElementById('plus-si-name').getBoundingClientRect().bottom);
+        chk(gap >= 10 && gap <= 24, `[${key}] #10715: Finish signing in has room under the address field`, String(gap));
         await page.fill('#plus-si-name', '');
         await page.type('#plus-si-name', 'Sunny Otter');
         chk((await page.inputValue('#plus-si-name')) === 'sunny-otter', `[${key}] #3796 addenda 5 and 6: a name typed with capitals and a space is cleaned as typed`, await page.inputValue('#plus-si-name'));

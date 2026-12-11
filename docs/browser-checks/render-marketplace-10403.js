@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam mk-list mk-wf-only mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam mk-list mk-wf-only mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -46,7 +46,7 @@ const TEAMS = [
   { key: 'html', label: '<img src=x onerror="window.__xss=1">Tag Team', kind: 'personal', group: '<b>Bold</b> heading', blurb: '<script>window.__xss=2</script>', count: 1, workflow: WF(false) },
 ];
 const DETAIL = {
-  books: { team: { key: 'books', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done.', workflow: { promise: 'Keeps your books up to date every week.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
+  books: { team: { key: 'books', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done.', workflow: { promise: 'Keeps your books up to date every week.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c', asked: 'later' }] } },
     members: [{ title: 'Bookkeeping Lead' }, { title: 'Accounts Clerk' }, { title: 'Payroll Clerk' }] },
   sales: { team: { key: 'sales', label: 'Sales Team', purpose: 'Sells for you.', workflow: null }, members: [{ title: 'Sales Lead' }] },
   mkt: { team: { key: 'mkt', label: 'Marketing Team', purpose: 'Markets.', workflow: { promise: 'Posts every week.', setup: [{ key: 'a' }] } }, members: [{ title: 'Marketing Lead' }] },
@@ -58,7 +58,7 @@ const MODULES = [
   { key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Modules', blurb: 'Messy in, clean out.', count: 1, look: { icon: 'chart', colour: 'teal' }, workflow: WF(false), plus: true },
 ];
 DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purpose: 'Messy in, clean out.', module: true, lead: 'module',
-  workflow: { promise: 'Drop in a messy export and get back a tidy copy.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] } },
+  workflow: { promise: 'Drop in a messy export and get back a tidy copy.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c', asked: 'later' }] } },
 members: [{ slot: 'module', title: 'Data Tidier', name: 'Matilda', role: 'ops', reportsTo: null }] };
 
 async function run(engine, setting, viewport, opts) {
@@ -536,6 +536,13 @@ const screen = (page) => page.evaluate(() => {
       await mp.evaluate(() => { window.__releaseDetail(); window.__holdDetail = null; });
       await mp.waitForTimeout(300);
       chk(gsLoading === 'Loading the agent\u2026', `${name}: #10432 guided setup says it is loading the agent`, JSON.stringify(gsLoading));
+      /* kosmos#10715: the words beside the questions and the model speak of one agent for a module, and of the team for a
+         team opened after it. */
+      const words = () => mp.evaluate(() => ({ title: document.getElementById('gs-title').textContent, why: document.getElementById('gs-why').textContent,
+        later: document.getElementById('gs-later').hidden ? '' : document.getElementById('gs-later').textContent }));
+      const modWords = await words();
+      chk(modWords.title === 'CSV Cleaner' && !/team|lead/i.test(modWords.why + modWords.later) && /the agent starts with what it needs/.test(modWords.why)
+        && modWords.later === 'The agent will ask you one more question once it is working.', `${name}: #10715 a module's questions speak of one agent`, JSON.stringify(modWords));
       await mp.evaluate(() => { let r; window.__holdDetail = new Promise((res) => { r = res; }); window.__releaseDetail = r; openTeamCreate('csv-cleaner'); });
       await mp.waitForTimeout(100);
       const tcLoading = await mp.evaluate(() => document.getElementById('tc-title').textContent);
@@ -544,7 +551,19 @@ const screen = (page) => page.evaluate(() => {
       const tc = await mp.evaluate(() => ({ title: document.getElementById('tc-title').textContent, rows: document.querySelectorAll('#tc-list li').length,
         leads: document.querySelectorAll('#tc-list .tc-leads').length, go: document.getElementById('tc-go').textContent }));
       chk(tcLoading === 'Loading the agent\u2026', `${name}: #10432 the team step says it is loading the agent`, JSON.stringify(tcLoading));
+      const model = () => mp.evaluate(() => document.getElementById('tc-model-lab').textContent);
+      const modModel = await model();
+      chk(modModel === 'Model (you can change it later)', `${name}: #10715 a module's Model line speaks of one agent`, JSON.stringify(modModel));
       chk(tc.title === 'CSV Cleaner' && tc.rows === 1 && tc.leads === 0 && tc.go === 'Create 1 agent', `${name}: #10432 its one row leads nobody, and Create says 1 agent`, JSON.stringify(tc));
+      await mp.evaluate(() => { window.__gsReal('books', () => {}); });
+      await mp.waitForTimeout(300);
+      const teamWords = await words();
+      chk(teamWords.title === 'Bookkeeping Team' && teamWords.why === 'A few questions first, so the team starts with what it needs. Your answers are given to the team\'s lead.'
+        && teamWords.later === 'The team\'s lead will ask you one more question once the team is working.', `${name}: #10715 a team opened after it speaks of the team and its lead`, JSON.stringify(teamWords));
+      await mp.evaluate(() => { openTeamCreate('books'); });
+      await mp.waitForTimeout(400);
+      const teamModel = await model();
+      chk(teamModel === 'Model (for every agent in the team; you can change each later)', `${name}: #10715 and its Model line speaks of every agent`, JSON.stringify(teamModel));
       chk(md.errs.length === 0, `${name}: #10432 no page errors`, md.errs.join(' | '));
       await md.browser.close();
     }
