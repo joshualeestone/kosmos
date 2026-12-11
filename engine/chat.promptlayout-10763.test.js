@@ -290,7 +290,8 @@ test('#10763 the card shows the words, not the frame a wrapped row is drawn behi
   assert.ok(!JSON.stringify(c).includes('│'), JSON.stringify(c));
   // A body with the bar on only some rows is kept as drawn: there it could be the command's or the file's own.
   const own = chat.permissionCard(screen('permission-prompt-fetch-2.1.345'));
-  assert.ok(JSON.stringify(own).includes('url: https://example.com/'));
+  assert.match(own.detail, /^url: https:\/\/example\.com\/$/m);
+  assert.match(own.detail, /^│ prompt: What is the exact text/m);
 });
 
 test('#10763 no list of choices is drawn from a form its own reader refused', () => {

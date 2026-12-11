@@ -3217,7 +3217,9 @@ function claudeAskCut(text) {
   while (foot > 0 && !lines[foot].trim()) foot -= 1;
   if (!CLAUDE_ASK_FOOTER.test(lines[foot])) return null;
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER);
-  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at])) return null;   // several questions: no buttons at any height
+  // Several questions: no buttons at any height. With its header out of sight and a footer this narrow it cannot be told
+  // from one question; engine/permgrow.js then makes the window taller once, sees the header, and puts the window back.
+  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at])) return null;
   let rows = 0;
   let guess = false;
   let choices = 0;
@@ -3493,7 +3495,8 @@ function claudePermissionPrompt(text) {
   if (CLAUDE_PERMISSION_FOOTER_NEW.test(lines[foot]) && !CLAUDE_CONFIRM_FOOTER.test(lines[foot])
     && opts.some((o) => /^No\b/.test(o.label) && o.label !== 'No')) return null;
   /* Measured on 2.1.345 too: "Yes, and don't ask again for: curl *" is a text field while it is highlighted, so a digit
-     there is added to the rule ("curl *4") and answers nothing. Someone moved to it at the terminal; they can finish there. */
+     there is added to the rule ("curl *4") and answers nothing. Someone moved to it at the terminal; they can finish there.
+     Refused in the older layouts as well, where it was not measured: no button is the safe answer. */
   if (/^Yes, and don.t ask again\b/.test(chosen)) return null;
   /* #6172 (a person, via Josh 10-14): every option the prompt lists is answerable, so "Yes, and don't ask again for ..."
      can be chosen from the page. The ones other than "Yes" and the "No" one save a lasting choice in the agent's settings
