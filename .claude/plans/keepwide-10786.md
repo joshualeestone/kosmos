@@ -13,7 +13,10 @@ views, under the width agents start at, goes back to it. The rules for leaving o
 
 ## Decided
 - The width agents start at is tmux's own `default-size`, at most 80: a person who set a smaller one keeps it.
-- A size set by hand (`window-size` manual) is left alone.
+- A window with a `window-size` of its own (a resize by hand sets one) is left alone.
+- It awaits the minute sweeps' shared reading of the agents. The first version asked the way the prompt sweep does, and review 1
+  measured that a person's own narrow window then kept a full reading of every agent running for as long as it stood.
+- The windows are listed again after that reading, so one somebody began to look at meanwhile is left alone.
 - The height is kept, or brought up to the start height: a phone's terminal is often low too.
 - One tmux call for both steps, so a board that stops cannot leave the size fixed.
 - Its own look each minute, because the prompt sweep asks tmux nothing on an idle board, and by the time a question is up

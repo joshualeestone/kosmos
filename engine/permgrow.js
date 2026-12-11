@@ -53,7 +53,7 @@
  *               Deleted when the window is put back or no longer exists.
  *     failedUntil id -> time. A tmux step failed: left alone until then, logged once. Not for a viewed window's
  *               restore, tried every tick.
- *   widenAt: when widenOnce last looked.
+ *   widenAt: when widenOnce last looked. widenFailed: window id -> when tmux last would not widen it.
  *   listed, oursSeen: whether tmux was listed yet, and whether that listing held a mark of ours (the idle gate).
  *   by report file: reports, the cache permissionWaits keeps (file stamp -> reading).
  *
@@ -106,13 +106,13 @@ function markOf(v) {
 
 /* One row per listed window (a grouped window once per session), from LIST_ARGS's output. A row that does not parse is
    dropped: it names no window that can be acted on. */
-function parseWindows(out) {
+function parseWindows(out, fields = FIELDS) {
   const rows = [];
   for (const line of String(out == null ? '' : out).split('\n')) {
     if (!line) continue;
     const c = line.split('\t');
-    if (c.length !== FIELDS.length) continue;
-    const [id, session, win, panes, attached, groupAttached, viewing, w, h, mark] = c;
+    if (c.length !== fields.length) continue;
+    const [id, session, win, panes, attached, groupAttached, viewing, w, h, mark, start] = c;
     if (!/^@\d+$/.test(id) || !session || !/^\d+$/.test(win)) continue;
     rows.push({
       id,
@@ -123,6 +123,7 @@ function parseWindows(out) {
       size: sizeOf(`${w}x${h}`),
       mark: mark ? markOf(mark) : null,
       markRaw: mark || '',
+      ...(start === undefined ? {} : { start: sizeOf(start) || DEFAULT_SIZE }),   // WIDTH_FIELDS only; a tmux that does not say it: 80x24
     });
   }
   return rows;
@@ -343,7 +344,7 @@ function keyOf(name) {
 
 function newMemory() {
   return { settled: new Map(), unsure: new Map(), watching: new Map(), grown: new Map(), failedUntil: new Map(), reports: new Map(),
-    listed: false, oursSeen: false, widenAt: null };
+    listed: false, oursSeen: false, widenAt: null, widenFailed: new Map() };
 }
 
 /* One tick. `roster()` returns the board's roster (called at most once, and only on a tick that could act); `tmux`,
@@ -428,55 +429,55 @@ function sweepOnce({ roster, tmux = chat.tmuxCall, screenOf, busy = chat.paneKey
 
 /* ---------- kosmos#10786: a window left narrow ---------- */
 const WIDEN_EVERY_MS = 60 * 1000;
-const WIDTH_FIELDS = [...FIELDS, '#{window-size}'];
+const WIDEN_RETRY_MS = 60 * 60 * 1000;
+const WIDTH_FIELDS = [...FIELDS, '#{default-size}'];   // the session's own, else the server's
 const WIDTH_ARGS = ['list-windows', '-a', '-F', WIDTH_FIELDS.join('\t')];
 
 /* One look, at most every WIDEN_EVERY_MS (memory.widenAt): a Claude agent's window that nobody views and that is narrower
-   than agents start at goes back to that width, its height kept or brought up to the start height. Left alone: a window
-   with a mark (section 1 above puts it back first), with more than one pane, or whose size somebody set by hand (its
-   `window-size` is manual), and one a press is under way on. "Start at" is tmux's own default-size, which a person may
-   have set smaller, and never more than DEFAULT_SIZE. The roster is read only when there is such a window.
-   Both steps go in one tmux call: a board stopped between them would leave the size fixed under the next terminal. */
-function widenOnce({ roster, tmux = chat.tmuxCall, busy = chat.paneKeysBusy, memory = newMemory(), now = Date.now(), off = false, log } = {}) {
+   than agents start at goes back to that width, its height kept or brought up to the start height. "Start at" is tmux's
+   own default-size, which a person may have set smaller, and never more than DEFAULT_SIZE. Left alone: a window with a
+   mark (section 1 above puts it back first), with more than one pane, with a `window-size` of its own (somebody chose how
+   it is sized; resizing by hand sets one too), and one a press is under way on.
+   `roster` may be awaited and is asked only when there is a narrow window (server.js gives the minute sweeps' shared
+   reading, never the one that keeps a poll running: a person's own narrow window may stand for days). What is acted on is
+   listed again after it. Both tmux steps go in one call: a board stopped between them would leave the size fixed under the
+   next terminal. A window tmux will not widen is said once and tried again after WIDEN_RETRY_MS. */
+async function widenOnce({ roster, tmux = chat.tmuxCall, busy = chat.paneKeysBusy, memory = newMemory(), now = Date.now(), off = false, log } = {}) {
   if (off || (memory.widenAt != null && now - memory.widenAt < WIDEN_EVERY_MS && now >= memory.widenAt)) return [];
   memory.widenAt = now;
-  const listed = tmux(WIDTH_ARGS);
-  if (!listed || !listed.ran || listed.status !== 0) return [];
-  const byHand = new Set();
-  const lines = [];
-  for (const line of String(listed.out == null ? '' : listed.out).split('\n')) {
-    const cut = line.lastIndexOf('\t');
-    if (cut < 0) continue;
-    if (line.slice(cut + 1) === 'manual') byHand.add(line.split('\t')[0]);
-    lines.push(line.slice(0, cut));
-  }
-  const rows = parseWindows(lines.join('\n'));
-  const viewed = new Set(rows.filter((r) => r.attached > 0).map((r) => r.id));
-  const narrow = (w) => w.size && w.size.w < DEFAULT_SIZE.w && w.panes === 1 && !w.markRaw && !viewed.has(w.id) && !byHand.has(w.id);
-  if (!rows.some(narrow)) return [];
-  const asked = tmux(['show-options', '-gv', 'default-size']);
-  const start = (asked && asked.ran && asked.status === 0 && sizeOf(asked.out)) || DEFAULT_SIZE;
-  const want = { w: Math.min(start.w, DEFAULT_SIZE.w), h: Math.min(start.h, DEFAULT_SIZE.h) };
-  if (!rows.some((w) => narrow(w) && w.size.w < want.w)) return [];
-  const cards = typeof roster === 'function' ? roster() : roster;
+  const look = () => { const r = tmux(WIDTH_ARGS); return r && r.ran && r.status === 0 ? parseWindows(r.out, WIDTH_FIELDS) : []; };
+  const wanted = (w) => ({ w: Math.min(w.start.w, DEFAULT_SIZE.w), h: Math.min(w.start.h, DEFAULT_SIZE.h) });
+  const narrow = (w) => Boolean(w.size) && w.size.w < wanted(w).w && w.panes === 1 && !w.markRaw && w.attached === 0
+    && !(now - (memory.widenFailed.get(w.id) || -Infinity) < WIDEN_RETRY_MS);
+  if (!look().some(narrow)) return [];
+  const cards = await (typeof roster === 'function' ? roster() : roster);
   if (!Array.isArray(cards)) return [];
   const cardAt = new Map();
   for (const c of cards) { const at = windowOf(c); if (at) cardAt.set(`${at.session}\u0000${at.window}`, c); }
   const done = [];
-  for (const w of oneRowPerWindow(rows, cards)) {
+  for (const w of oneRowPerWindow(look(), cards)) {
     const card = cardAt.get(`${w.session}\u0000${w.window}`);
-    if (!narrow(w) || w.size.w >= want.w || !growable(card)) continue;
+    if (!narrow(w) || !growable(card)) continue;
     let pressing = true;
     try { pressing = Boolean(busy && busy(card)); } catch { /* not known: leave it for the next look */ }
     if (pressing) continue;
-    const size = { w: want.w, h: Math.max(w.size.h, want.h) };
+    const own = tmux(['show-options', '-wv', '-t', w.id, 'window-size']);
+    if (!own || !own.ran || own.status !== 0 || String(own.out || '').trim()) continue;
+    const size = { w: wanted(w).w, h: Math.max(w.size.h, wanted(w).h) };
     const r = tmux(['resize-window', '-t', w.id, '-x', String(size.w), '-y', String(size.h), ';', 'set-option', '-w', '-t', w.id, '-u', 'window-size']);
     const took = Boolean(r && r.ran && r.status === 0);
+    if (took) {
+      memory.widenFailed.delete(w.id);
+      // A prompt given up on at the narrow width (too many rows) is looked at again at this one.
+      const k = keyOf(card.sessionName);
+      memory.settled.delete(k);
+      memory.unsure.delete(k);
+    } else memory.widenFailed.set(w.id, now);
     if (typeof log === 'function') log(`[permgrow] widen ${w.session}:${w.window} from ${w.size.w}x${w.size.h} to ${size.w}x${size.h} ${took ? 'done' : 'failed'}\n`);
     done.push({ act: 'widen', id: w.id, session: w.session, window: w.window, size, took });
   }
   return done;
 }
 
-module.exports = { WIDEN_EVERY_MS, widenOnce, GROWN_OPT, MAX_ROWS, FIT_MARGIN, DEFAULT_SIZE, RETRY_AFTER_MS, UNSURE_READS, UNSURE_MS, UNREADABLE_TICKS, MISSES, STUCK,
+module.exports = { WIDEN_EVERY_MS, WIDEN_RETRY_MS, WIDTH_ARGS, widenOnce, GROWN_OPT, MAX_ROWS, FIT_MARGIN, DEFAULT_SIZE, RETRY_AFTER_MS, UNSURE_READS, UNSURE_MS, UNREADABLE_TICKS, MISSES, STUCK,
   LIST_ARGS, parseWindows, oneRowPerWindow, markOf, windowOf, hiddenRows, plan, run, permissionWaits, newMemory, sweepOnce };
