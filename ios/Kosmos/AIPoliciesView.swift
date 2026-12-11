@@ -12,6 +12,7 @@ struct AIPoliciesView: View {
     var signedOut = false
 
     @State private var read: AIPolicies.Read?
+    @State private var providers: AIPolicies.Providers?   // kosmos#10830: the company's provider rule, read-only
     /// Each note is its own value (its id), so the same sentence twice is still announced twice.
     struct Note: Equatable {
         let text: String, problem: Bool, id = UUID()
@@ -123,7 +124,8 @@ struct AIPoliciesView: View {
                     Button("Try again") { Task { await load() } }
                 }
             case let r?:
-                if let lead = AIPolicies.lead(r) { Text(lead).font(.subheadline).foregroundColor(Palette.secondary) }
+                if let lead = AIPolicies.lead(r, providers: providers) { Text(lead).font(.subheadline).foregroundColor(Palette.secondary) }
+                if let p = providers { providerCard(p) }
                 if let c = company(r) { companyCard(c) }
                 if case .saved(let list, _) = r { ForEach(list) { card($0) } }
             }
@@ -143,6 +145,16 @@ struct AIPoliciesView: View {
         case .saved(_, let c), .none(let c), .unread(_, let c): return c
         case .failed: return nil
         }
+    }
+
+    // kosmos#10830: the provider rule, read-only and set by the company, as the board page shows it.
+    private func providerCard(_ p: AIPolicies.Providers) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(AIPolicies.providerLine(p)).font(.body.weight(.semibold)).foregroundColor(Palette.primary)
+            Text(AIPolicies.orgWords(AIPolicies.Words.companyFrom, family: p.family)).font(.footnote).foregroundColor(Palette.secondary)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 
     private func companyCard(_ c: AIPolicies.Company) -> some View {
@@ -293,6 +305,7 @@ struct AIPoliciesView: View {
             return
         }
         read = AIPolicies.read(status: status, data: data)
+        if case .failed? = read {} else { providers = AIPolicies.providers(status: status, data: data) }
         // A policy being replaced that is gone now takes the form back to adding (the page's polEditStop on remove).
         if let r = replacing, case .saved(let list, _)? = read, !list.contains(where: { $0.id == r.id }) { replacing = nil }
     }

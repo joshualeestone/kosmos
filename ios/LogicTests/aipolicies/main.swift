@@ -145,6 +145,24 @@ check(stepUp.contains("'POST /api/update/rollback'") && !stepUp.contains("/api/p
 check(patterns.contains("svc") && !patterns.contains("policy"), "nor matched by a step-up pattern")
 check(repoText("engine/projects.js").contains("TOLD: 'told',"), "the engine's told state is \"told\"")
 
+section("kosmos#10830: the company's provider rule, read-only, and no 'No policies here yet' while it is in force")
+let rule = A.providers(status: 200, data: json(#"{"state":"none","policies":[],"company":null,"providers":{"names":["OpenAI"],"kind":"company"}}"#))
+check(rule == A.Providers(names: ["OpenAI"], family: false), "the rule is read from providers { names, kind }")
+check(A.providerLine(rule!) == "Your company allows only OpenAI for new agents in this Kosmos.", "the page's sentence for one provider")
+check(A.lead(.none(company: nil), providers: rule) == nil, "with the rule in force the screen does not say No policies here yet")
+check(A.lead(.none(company: nil), providers: nil) == A.Words.none, "CONTROL: no rule, the page's No policies here yet., as today")
+check(A.providers(status: 200, data: json(#"{"state":"none","policies":[],"company":null}"#)) == nil, "no providers field: no rule")
+check(A.providers(status: 500, data: json(#"{"providers":{"names":["OpenAI"],"kind":"company"}}"#)) == nil, "an answer that is not 200 carries no rule")
+let famRule = A.providers(status: 200, data: json(#"{"state":"none","providers":{"names":["Claude","OpenAI","Gemini"],"kind":"family"}}"#))!
+check(A.providerLine(famRule) == "Your family allows only Claude, OpenAI and Gemini for new agents in this Kosmos.", "a family's words, three names joined as the page joins them")
+check(A.orgWords(A.Words.companyFrom, family: true) == "Set by your family in its Kosmos policy. Only your family can change or remove it.", "set by the family, on a family's Kosmos")
+let noneAllowed = A.providers(status: 200, data: json(#"{"state":"none","providers":{"names":["", 7],"kind":"company"}}"#))!
+check(A.providerLine(noneAllowed) == "Your company allows no AI provider for new agents in this Kosmos.", "a list with no usable name allows none, as the page says")
+check(A.lead(.saved([], company: nil), providers: rule) == A.lead(.saved([], company: nil)), "the rule is never counted as a saved policy in the lead")
+let pageSource = repoText("web/index.html")
+check(pageSource.contains("return who + ' allows only ' + list + ' for new agents in this Kosmos.';") && pageSource.contains("return who + ' allows no AI provider for new agents in this Kosmos.';")
+      && pageSource.contains("const who = j.org.kind === 'family' ? 'Your family' : 'Your company';"), "the board page builds the same sentence (acctPolicyNoteText)")
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
