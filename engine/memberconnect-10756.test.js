@@ -60,6 +60,7 @@ test('#10756: not a member, a status without the words, and an unreachable statu
   assert.equal(none.ok, false); assert.equal(none.code, 'org_not_member'); assert.equal(none.because, org.SAY.org_not_member);
   const bare = await org.memberPreview({ root: a, remote: remote({ member: true, org: ORG, role: 'member' }) });
   assert.equal(bare.ok, false, 'a status with no words offered a move');
+  assert.equal(bare.code, undefined, 'a member whose answer was incomplete was called not a member');
   assert.equal(bare.org && bare.org.name, 'Acme', 'the refusal lost which company the read named');
   const down = await org.memberPreview({ root: a, remote: remote(null, { statusOk: false }) });
   assert.equal(down.ok, false); assert.equal(down.code, undefined, 'an unreachable status read as not a member');

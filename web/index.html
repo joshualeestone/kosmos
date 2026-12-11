@@ -62046,7 +62046,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
     if (j && (j.enrolled !== true || j.wordsNeeded !== true)) PLUS_ORG.wordsRefused = false;
     const was = !!(PLUS_ORG.state && PLUS_ORG.state.enrolled === true);
     PLUS_ORG.state = j;
-    if (j && j.enrolled === true) PLUS_ORG.member = null; else plusOrgMemberMaybe();   // kosmos#10756
+    if (j && j.enrolled === true) PLUS_ORG.member = null; else if (j && typeof j === 'object') plusOrgMemberMaybe();   // kosmos#10756: only on an answer
     if (typeof plusForgetRequiredOnRead === 'function') plusForgetRequiredOnRead();   // kosmos#6367
     const msg = document.getElementById('plus-org-msg');
     // A line about the old state ("not known yet", "left") must not sit under the new one (review 31).
@@ -62587,6 +62587,7 @@ function plusOrgMemberMaybe() {
     if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
     if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
     else if (k && k.member === false) PLUS_ORG.member = null;
+    else PLUS_ORG.memberAt = Date.now() - PLUS_ORG_MEMBER_EVERY_MS + 60 * 1000;   // could not ask: again in a minute
     plusOrgPaint();
   });
 }
