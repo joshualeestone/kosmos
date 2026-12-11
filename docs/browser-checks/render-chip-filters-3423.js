@@ -284,16 +284,20 @@ function chk(ok, label, extra) {
     const WHY = 'Waiting for you';
     const block = () => page.evaluate((why) => {
       const b = document.getElementById('board-issue-why'), r = b.getBoundingClientRect();
-      const shown = !b.hidden && r.height > 0;
+      const shown = r.height > 0;
       const first = [...document.querySelectorAll('#grid .acard, #alist .lrow, #orgview .onode')].filter((e) => e.getClientRects().length)
         .map((e) => e.getBoundingClientRect().top);
-      return { shown, text: shown ? b.innerText : '', names: [...b.querySelectorAll('[data-biw]')].map((x) => x.dataset.biw),
+      return { shown, bar: document.getElementById('boardbar').getBoundingClientRect().height, live: getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility === 'visible', text: shown ? b.innerText : '', names: [...b.querySelectorAll('[data-biw]')].map((x) => x.dataset.biw),
         onTile: [...document.querySelectorAll('#grid .acard, #alist .lrow, #orgview .onode')].some((e) => e.getClientRects().length && e.innerText.includes(why)),
         above: shown && first.length > 0 && r.bottom <= Math.min(...first) + 1,
         fits: r.left >= 0 && r.right <= document.documentElement.clientWidth + 1 && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 };
     }, WHY);
     const before = await block();
-    chk(!before.shown, '6a: with the filter off the block takes no room', JSON.stringify(before));
+    const bare = await page.evaluate(() => {
+      const b = document.getElementById('board-issue-why'), bar = document.getElementById('boardbar');
+      b.style.display = 'none'; const h = bar.getBoundingClientRect().height; b.style.display = ''; return h;
+    });
+    chk(!before.shown && before.live && before.bar === bare, '6a: with the filter off the block takes no room, and stays in the page so a screen reader hears it fill', JSON.stringify({ ...before, bare }));
     for (const layout of ['grid', 'list', 'org']) {
       await page.click('.viewtoggle[data-scope="agents"] .vt[data-layout="' + layout + '"]');
       await page.click('#st-attn-tile');
@@ -324,7 +328,7 @@ function chk(ok, label, extra) {
       const tile = document.getElementById('st-attn-tile'), rows = LAST;
       document.querySelector('[data-biw="nyx"]').focus();
       LAST = rows.map((a) => ({ ...a, state: 'idle', deliveryStall: null })); tile.hidden = true; setBoardFilter(null);
-      const at = document.activeElement, out = { layout: at && at.dataset.layout, shown: !document.getElementById('board-issue-why').hidden };
+      const at = document.activeElement, out = { layout: at && at.dataset.layout, shown: document.getElementById('board-issue-why').childElementCount > 0 };
       LAST = rows; tile.hidden = false; setBoardFilter('attn');
       return out;
     });
