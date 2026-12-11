@@ -89,6 +89,9 @@ final class RoomStore: ObservableObject {
     @Published private(set) var notes: [String: String] = [:]
     // kosmos#10858: per room, the kept post whose "has not got it yet" the room's reads take back (Board.roomHeldNext).
     private var heldSay: [String: Board.HeldSay] = [:]
+    // kosmos#10858 review 2: the line under the box when the held line wrote it, so the room can tell it from a line about
+    // a post that did not go (the search's "sent while searching" line stays beside a held line).
+    @Published private(set) var heldLine: [String: String] = [:]
     // Words a post that did not go hands back to the box, by project, kept here (the board's PJ_ROOM_DRAFTS) so they
     // survive leaving the room before the answer comes; the room takes them when its box is empty.
     // kosmos#8246: `refused` when the computer said no; a post not confirmed (it may have gone) is not.
@@ -130,7 +133,7 @@ final class RoomStore: ObservableObject {
     // that was in the air when it moved is dropped (each read checks `same`).
     func reset() {
         list = nil; listState = .reaching
-        rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]; heldSay = [:]
+        rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]; heldSay = [:]; heldLine = [:]
         archivedCount = [:]; archive = [:]; archiveNote = [:]; archiveNoteId = [:]; archiveOpens = [:]; archiveRefreshing = []; archiveRefreshFailed = [:]   // kosmos#7365 slice 3c
         returned = [:]; kept = [:]; drafts = [:]; needsFailed = [:]; ownCompare = [:]; ownSeq = [:]; ownAsk = [:]
         held = [:]; roomReads = [:]; roomLanded = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
@@ -204,7 +207,7 @@ final class RoomStore: ObservableObject {
     private func heldSayCheck(_ project: String, rows: [Board.RoomRow]) {
         let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)
         heldSay[project] = step.track
-        if step.changed { notes[project] = step.line }
+        if step.changed { notes[project] = step.line; heldLine[project] = step.line }
     }
 
     // The newest page, merged into what is shown (a post written late can land inside it; ios/README.md).
@@ -537,6 +540,7 @@ final class RoomStore: ObservableObject {
             let held = Board.roomHeldSay(body: answerBody, note: note, names: names)
             heldSay[project] = held
             notes[project] = held?.said ?? note
+            heldLine[project] = held?.said
             if await loadRoom(project) { pending[project]?.removeAll { $0.id == item.id } }
         case .refused, .unsure:
             let settledByRead = pending[project]?.contains(where: { $0.id == item.id }) != true
@@ -684,6 +688,11 @@ final class RoomStore: ObservableObject {
             if case .deleted(let t) = result { told = t }
             deletedPosts[project, default: []].insert(row.id)
             rows[project]?.removeAll { $0.id == row.id }
+            // kosmos#10858 review 2: a deleted post's held line goes with it, rather than waiting on a read that cannot find it.
+            if let t = heldSay[project], t.id == row.id {
+                heldSay[project] = nil
+                if notes[project] == t.said { notes[project] = nil }
+            }
             // Review 1: only when there is something to say, so the room's "not confirmed" line is kept otherwise.
             if let note = result == .gone ? Board.deleteGoneNote : Board.deletedNote(told: told, names: names) {
                 notes[project] = note; deleteNotes[project] = note

@@ -1406,8 +1406,9 @@ extension Board {
         if state == "could_not" { return .refused(sentence((d?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "we could not post that")) }
         // kosmos#10858: as the board's pjPostSend: a note said under the post (noteIsHeld, #10782) is not said again here,
         // and the page's own wording (pageNote) is preferred when the computer sends one.
-        guard let ambiguous = d?["ambiguousNote"] as? String, !ambiguous.isEmpty, d?["noteIsHeld"] as? Bool != true else { return .posted(note: nil) }
-        return .posted(note: (d?["pageNote"] as? String) ?? ambiguous)
+        guard let ambiguous = d?["ambiguousNote"] as? String, d?["noteIsHeld"] as? Bool != true else { return .posted(note: nil) }
+        let said = (d?["pageNote"] as? String) ?? ambiguous
+        return .posted(note: said.isEmpty ? nil : said)
     }
 
     // What a post that did not go says under its bubble, in the board's words (the longer roomUnsureLine goes under the
