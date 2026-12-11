@@ -29,4 +29,4 @@
 That apt uses the kept folder through Dir::Cache::Archives when `playwright install-deps` runs apt-get itself. Measured only after merge: the seed run on main must save about 170 MB, and the next pull request run must show "Need to get" far below 177 MB. This PR own run shows only that the script installs (a cold run within 20 minutes). If the warm run does not drop, the limit change stands and the cache comes out.
 
 ## Finished looks like
-A browser-checks run on a cold or slow mirror goes past 10 minutes on this step without going red, and a pull request run after the first seed downloads little. Seen on runs after merge before the card closes.
+A browser-checks run on a cold or slow mirror goes past 10 minutes on this step without going red, and a pull request run after the first seed downloads less than a cold one: the set is built once per image, so packages updated on the mirror since are downloaded again. Seen on runs after merge before the card closes.
