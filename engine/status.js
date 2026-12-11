@@ -3132,8 +3132,8 @@ const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switc
    (test-support/claude-screens/question-menu-multiquestion*-2.1.345.txt). A digit answers the open question and opens
    the next; the Submit tab lists the answers over "1. Submit answers" / "2. Cancel". The open tab is drawn in colour
    only, so its name is not read: the form's identity is its header row (which ticks are drawn) with the question. So
-   two UNANSWERED tabs with the same words and the same choices read alike (review 1): a press meant for one could land
-   on the other if somebody at the computer switched tabs between the page's read and the press. Nothing is final until
+   any two tabs with the same words and the same choices, answered or not, read alike (reviews 1 and 5): a press meant
+   for one could land on the other (and change an answer already given there) if somebody at the computer switched tabs between the page's read and the press. Nothing is final until
    the Submit tab, which lists every answer under its tab's name before "Submit answers" is pressed. */
 const CLAUDE_ASK_HEADER_MANY = /^\s*Ask {2,}\S.*\S {2,}Submit\s*$/;
 const CLAUDE_ASK_REVIEW_ROW = /^ {2}\S[^:]{0,80}: {1,}\S/;
@@ -3238,7 +3238,7 @@ function claudeAskMenu(lines, foot) {
    rules, or its Submit tab, whose rows above the choices are the answers ("Sign colour:  Red") and whose only choices
    are "Submit answers" and "Cancel", the first highlighted, one answer row per tab and every tab ticked. `question`
    carries the header row, so the same tab before and after a tick is never one question to the press that checks it
-   (two unanswered tabs with the same words are: see above). `many` marks it; `answered` counts the ticked tabs. */
+   (two tabs with the same words are: see above). `many` marks it; `answered` counts the ticked tabs. */
 function claudeAskManyStep(lines, at, foot) {
   const header = lines[at].trim().replace(/\s+/g, ' ');
   const one = lines.slice();

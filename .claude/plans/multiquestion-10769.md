@@ -12,8 +12,9 @@ until somebody reached its computer. Measured on 2.1.337, 2.1.341 and 2.1.345 (t
   when it is exactly the answers ("Name:  value" rows) over "1. Submit answers" / "2. Cancel" with Submit highlighted.
   Each answer row must name its tab, in order. Cancel is not offered as a button (it throws every answer away).
   The open tab is drawn in colour only, so its name is not read; the question's identity carries the header row, so a
-  tab before and after a tick are never one question to the press that checks it. Two UNANSWERED tabs with the same
-  words and choices do read alike (a known limit, pinned by a test): nothing is final before the Submit tab, which lists
+  tab before and after a tick are never one question to the press that checks it. Any two tabs with the same words
+  and choices, answered or not, do read alike, so a press for one could land on the other (a known limit, pinned by
+  a test): nothing is final before the Submit tab, which lists
   every answer under its tab's name.
 - A cut several-question form is grown like the one-question form (claudeAskCut no longer refuses its header).
 - `engine/chat.js`: a typed reply never closes a several-question form (closeQuestionMenu refuses and presses nothing):

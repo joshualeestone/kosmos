@@ -2478,7 +2478,7 @@ async function closeQuestionMenuHeld(sessionName, roster, expect, allowed) {
      measured (it could step back a tab into another answerable screen). Its buttons answer it; nothing is pressed. */
   if (shown.many) {
     return { ok: false, because: shown.answered > 0
-      ? 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent; finish it with the buttons on this page'
+      ? 'it has answers on its question form already, and closing it to send this would throw them away, so this was not sent: a question with buttons on this page is answered by its buttons, and one that needs your own words still needs its computer'
       : 'it is asking several questions on one form, and a typed reply cannot answer them from here, so this was not sent: a question with buttons on this page is answered by its buttons, and one that needs your own words still needs its computer' };
   }
   // Review round 1: only the question the person saw; a menu that redrew into another one is not closed for them.
@@ -2686,7 +2686,8 @@ function codexScreenRefusal(card, sessionName, roster) {
    floor above still covers the dialog that ends a session. */
 const CLAUDE_MENU_SENTENCE = 'it is showing a question on its screen, and a message typed now would pick an answer nobody chose, '
   + 'so we did not type anything; answer the question in its window first';
-/* Said only when the screen is the form the direct-message route answers by number (status.claudeQuestionMenu). */
+/* Said only when the screen is the form the direct-message route answers by number (status.claudeQuestionMenu), and
+   not a step of several, which only a page press answers (kosmos#10769 review 5). */
 const CLAUDE_MENU_DM_CLAUSE = ', or by its number in its direct messages';
 /* #5743 review 10: the safeguards model-switch menu (#5051). Kosmos never presses it, and a typed line's Enter would. */
 const CLAUDE_SAFEGUARDS_SENTENCE = 'it is asking on its screen whether to switch models, and a message typed now would '
@@ -2763,7 +2764,7 @@ function claudeMenuRefusal(card, sessionName, roster) {
     const qm = status.claudeQuestionMenu(view.text);
     const single = Boolean(qm);
     return (single && labelsPressable(qm) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_MENU_SENTENCE) : CLAUDE_MENU_SENTENCE)
-      + (card.state === status.STATE.NEEDS_YOU && single ? CLAUDE_MENU_DM_CLAUSE : '');
+      + (card.state === status.STATE.NEEDS_YOU && single && !qm.many ? CLAUDE_MENU_DM_CLAUSE : '');
   }
   // kosmos#9001: Claude Code's self-declining safety check: typing would answer it, and nobody needs to.
   if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
