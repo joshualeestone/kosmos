@@ -66,7 +66,9 @@ final class ReviewAsker {
         save()
     }
 
-    func phase(_ p: ScenePhase) {
+    /// The scene's phase. `failing`: the board or the page is failing now, which marks this open (one that a return
+    /// just counted, too) as having had an error.
+    func phase(_ p: ScenePhase, failing: Bool) {
         switch p {
         case .background:
             // The list's ask is kept: a list still calm on the return changes nothing that would hand it over again.
@@ -74,7 +76,9 @@ final class ReviewAsker {
             record.wentToBackground(now: Date()); save()
         case .active:
             // Only after a real background, which left `leftAt` set; the logic ignores any other return.
-            record.cameToFront(cold: false, now: Date()); save()
+            record.cameToFront(cold: false, now: Date())
+            if failing && coldCounted { record.sawError() }
+            save()
             inFront = true; arm()
         default:
             inFront = false; waiting?.cancel(); waiting = nil
