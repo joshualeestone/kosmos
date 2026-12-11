@@ -437,7 +437,7 @@ test('#10696 part 3 review 1: a built repeating subtask never closes with its pa
   assert.equal(out.closedWith.includes(one.number), true, 'control: the one-off goes with its parent');
 });
 
-test('#10696 part 3 review 1: failover and the tree lock count a due run of a built repeating task; controls: between runs, a built one-off', () => {
+test('#10696 part 3: the tree lock counts a due run of a built repeating task, failover never moves it (review 3: assignPart refuses a built task); controls', () => {
   const assigner = require('./assigner');
   const p = projects.create({ name: 'Rep lock ' + Math.random().toString(36).slice(2), agents: ['ada'] });
   const made = tasks.create(p.id, { sentence: 'Build then sync', who: 'ada' });
@@ -445,10 +445,9 @@ test('#10696 part 3 review 1: failover and the tree lock count a due run of a bu
   projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === made.number ? { ...t, repeatSetAt: new Date(Date.now() - 3 * 3600000).toISOString() } : t)) }));
   tasks.setBuilt(p.id, made.number, { by: 'ada', note: 'built' });
   const proj = () => projects.readAll().find((x) => x.id === p.id);
-  assert.equal(assigner.stallable(stored(p.id, made.number)), true, 'a due run can move');
+  assert.equal(assigner.stallable(stored(p.id, made.number)), false, 'review 3: a built task never moves, even with a run due');
   assert.deepEqual(assigner.treeHeldBy(proj(), stored(p.id, made.number)).holders, ['ada'], 'a due run locks its tree');
   tasks.recordRun(p.id, made.number, 'ada', 'synced');
-  assert.equal(assigner.stallable(stored(p.id, made.number)), false, 'control: between runs nothing moves');
   assert.equal((assigner.treeHeldBy(proj(), stored(p.id, made.number)) || { holders: [] }).holders.length, 0, 'control: between runs no lock');
   const one = tasks.create(p.id, { sentence: 'One-off', who: 'ada' });
   tasks.setBuilt(p.id, one.number, { by: 'ada', note: 'done' });

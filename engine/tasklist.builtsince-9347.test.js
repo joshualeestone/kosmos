@@ -48,3 +48,14 @@ test('the open and blocked groups never get the built words', () => {
   const open = tasklist.compactLines({ listState: 'open', tasks: [{ number: 4, sentence: 'Fix it', whoNames: ['ada'], builtAt: AT }] }, 'open', 'web').lines[0];
   assert.equal(open, '#4  open  ada  Fix it');
 });
+
+/* kosmos#10696 part 3 review 3: a built repeating task's list row and task show say its runs go on. */
+test('#10696 part 3: a built repeating row says its runs go on and the next run; task show too; controls: a built one-off', () => {
+  const rep = { builtAt: AT, repeat: { every: 'day', at: '09:00' }, repeatWords: 'every day at 9am', repeatNextWords: 'tomorrow at 9am' };
+  const row = across(rep);
+  assert.match(row, /its one-off part is built and waits for the person; its runs go on, next run tomorrow at 9am/, row);
+  assert.doesNotMatch(across({ builtAt: AT }), /runs go on/, 'control: a one-off row');
+  const show = (x) => tasklist.showLines({ tasks: [{ number: 4, sentence: 'Fix it', projectId: 'web', ...x }] }, 4, 'web').lines.join('\n');
+  assert.match(show(rep), /built \(its one-off part[^)]*\); its runs go on/);
+  assert.doesNotMatch(show({ builtAt: AT }), /runs go on/, 'control: task show of a one-off');
+});
