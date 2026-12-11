@@ -1270,7 +1270,49 @@ function isPlainPath(run) {
   return digits <= 8;
 }
 
-function looksRandom(run) {
+/* kosmos#10787: shapes the random-run rule reads as keys that are plainly not keys, for a caller that loses something
+   real on a false alarm (the backup leaves the whole file out) and asks for it with { plain: true }. Callers that only
+   hide text from view keep the old rule: hiding a link there costs nothing. Every named key rule still runs first.
+   A run is plain when, split at / and then at - and _, every piece is one of:
+     a word (3 to 20 letters, a sixth of them vowels, no 4 consonants in a row, no q without u), or Capitalized words
+       run together (OpenZeppelin); or, not counted as words, one or two lowercase letters (b, as, ai) or an acronym of
+       2 to 5 capitals (PCH);
+     a number of up to 8 digits, or one with a unit of up to 3 letters (500mi, 38m, 16th); a year (19xx, 20xx), a date
+       or timestamp (as isPlainPath reads one);
+     a commit id (7 to 40 lowercase hex) right after a piece named tree, commit, commits or blob;
+   with at least two words, at least four pieces in a slug with no /, and at most 8 digits outside
+   years, dates and commit ids. Residual: a secret cut into dictionary words with - or / between them. */
+
+function plainShape(run) {
+  const longWord = (w) => {
+    if (!/^(?:[a-z]{3,20}|[A-Z][a-z]{2,19})$/.test(w)) return false;
+    const l = w.toLowerCase();
+    return (l.match(/[aeiou]/g) || []).length * 6 >= l.length && !/[^aeiou]{4}/.test(l) && !/q(?!u)/.test(l);
+  };
+  const word = (w) => longWord(w) || ((ps) => !!ps && ps.join('') === w && ps.length <= 4 && ps.every(longWord))(w.match(/[A-Z][a-z]+/g));
+  const isDate = (p) => /^(?:19|20)[0-9]{2}(?:(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])(?:T(?:[01][0-9]|2[0-3])(?:[0-5][0-9]){0,2}Z?)?)?$/.test(p);
+  const body = run.replace(/=+$/, '');
+  const segs = body.split('/').filter(Boolean);
+  if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
+  let words = 0; let digits = 0; let pieces = 0; let prev = '';
+  for (const seg of segs) {
+    if (/^[0-9a-f]{7,40}$/.test(seg) && /^(?:tree|commit|commits|blob)$/.test(prev)) { prev = seg; pieces++; continue; }
+    for (const p of seg.split(/[-_]/).filter(Boolean)) {
+      pieces++;
+      if (word(p)) words++;
+      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z]{2,5}$/.test(p)) { /* allowed, not counted as a word */ }
+      else if (isDate(p)) { /* allowed, digits not counted */ }
+      else if (/^[0-9]{1,8}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p)) digits += (p.match(/[0-9]/g) || []).length;
+      else return false;
+    }
+    prev = seg;
+  }
+  if (digits > 8) return false;
+  return words >= 2 && (segs.length >= 2 || pieces >= 4);
+}
+
+function looksRandom(run, plain) {
+  if (plain && plainShape(run)) return false;
   /* A slash is part of base64 (an AWS secret access key has them), but a run that starts like a path
      (/Users/..., ~/..., //host) is a path, and only the letters and digits are judged. */
   if (/^[/~]/.test(run) || run.includes('//')) return false;
@@ -1308,14 +1350,15 @@ const MASK_CACHE_TEXT_MAX = 65536;
 const MASK_CACHE_CHARS_MAX = 4000000;
 let maskCacheChars = 0;
 const maskCache = new Map();
-function mask(text) {
-  if (typeof text !== 'string' || !text) return maskFresh(text);
+function mask(text, opts) {
+  const plain = !!(opts && opts.plain);
+  if (typeof text !== 'string' || !text) return maskFresh(text, plain);
   /* A long text is cached by its hash (review round 31: a stored row over the limit paid the full search on every
      poll), so the cache holds only its result. */
-  const key = text.length > MASK_CACHE_TEXT_MAX ? `#${require('crypto').createHash('sha256').update(text).digest('hex')}` : text;
+  const key = (plain ? 'p' : 'o') + (text.length > MASK_CACHE_TEXT_MAX ? `#${require('crypto').createHash('sha256').update(text).digest('hex')}` : text);   // the option is part of the key (#10787)
   const hit = maskCache.get(key);
   if (hit) return { text: hit.text, fired: hit.fired.map((f) => ({ ...f })) };
-  const out = maskFresh(text);
+  const out = maskFresh(text, plain);
   const cost = key.length + out.text.length;
   /* One result larger than the whole bound is not kept (review round 33: it evicted everything and stayed anyway). */
   if (cost > MASK_CACHE_CHARS_MAX) return out;
@@ -1328,7 +1371,7 @@ function mask(text) {
   maskCacheChars += cost;
   return out;
 }
-function maskFresh(text) {
+function maskFresh(text, plain) {
   if (typeof text !== 'string' || !text) return { text, fired: [] };
   const counts = new Map();
   const hit = (kind) => { counts.set(kind, (counts.get(kind) || 0) + 1); };
@@ -1503,7 +1546,7 @@ function maskFresh(text) {
     return name + MASK + tail;
   });
   out = out.replace(LONG_TOKEN, (run) => {
-    if (!looksRandom(run)) return run;
+    if (!looksRandom(run, plain)) return run;
     hit('long_token');
     return MASK;
   });
