@@ -987,10 +987,11 @@ test('kosmos#10699: a malformed files list is refused before anything is read', 
   assert.equal(storedCount(), copies);
 }));
 
-test('kosmos#10699 CONTROL: one file sent the old way answers no attachedAll list beyond itself and keeps one', () => withLeo(async () => {
+test('kosmos#10699 CONTROL: one file sent the old way answers as before (no attachedAll) and keeps one', () => withLeo(async () => {
   const a = write(path.join(FILES, 'solo.txt'), 'solo');
   const r = await reply({ text: 'x', file: a });
   assert.equal(r.json.kept, true, r.text);
   assert.equal(rows().at(-1).attachments.length, 1);
-  assert.deepEqual(r.json.attachedAll, ['solo.txt']);
+  assert.equal(r.json.attachedAll, undefined, 'a one-file reply answers as an older board did');
+  assert.equal(r.json.attached, 'solo.txt');
 }));

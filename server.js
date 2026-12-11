@@ -5891,9 +5891,6 @@ function wrongWorldRefusal(req, pathname) {
   };
 }
 
-/* The checks a reply's text must pass before it is kept: chat's message rules,
-   then the delivery-marker impersonation refusal. One function, so /api/reply and
-   the outbox drain refuse exactly the same replies. */
 /* kosmos#10699: the files an agent's reply or post carries, from the body: `files` (the whole list) when given, else
    `file` (one, as before). Returns the list, or a sentence saying why the body is refused. When both are given the
    first of `files` must be `file`, since an older board reads only `file`. */
@@ -5907,6 +5904,9 @@ function replyFilesOf(body) {
   if (one && one !== body.files[0]) return 'file and the first of files name different files';
   return body.files.slice();
 }
+/* The checks a reply's text must pass before it is kept: chat's message rules,
+   then the delivery-marker impersonation refusal. One function, so /api/reply and
+   the outbox drain refuse exactly the same replies. */
 function agentReplyProblem(text) {
   return chat.messageProblem(text) || chat.storedProblem(text) || messages.markerProblem(text) || null;
 }
@@ -23594,8 +23594,8 @@ const server = http.createServer(async (req, res) => {
           /* #6726 review r3 NIT 6: the name the file was saved under (the real file's), for the command to say. */
           ...(attached && kept.recorded === true ? { attached: attached.name } : {}),
           /* kosmos#10699: every name, so a command that sent several can tell this board took them all (an older one
-             answers only `attached`). */
-          ...(attachedAll.length && kept.recorded === true ? { attachedAll: attachedAll.map((r) => r.name) } : {}),
+             answers only `attached`). A one-file reply answers as before. */
+          ...(attachedAll.length > 1 && kept.recorded === true ? { attachedAll: attachedAll.map((r) => r.name) } : {}),
         });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || err) }));
@@ -24338,8 +24338,8 @@ const server = http.createServer(async (req, res) => {
            POSTs anything off the Mac. */
         /* kosmos#10699: for a post that went, every file's name when its row was read back holding them all, else an empty
            list (posted, but the files on it could not be confirmed). An older board sends no list at all, which is how a
-           command that sent several tells the two apart. */
-        const postNames = postFiles && postFiles.length && delivery && delivery.id && delivery.duplicate !== true
+           command that sent several tells the two apart. A one-file post answers as before, with no list. */
+        const postNames = postFiles && postFiles.length > 1 && delivery && delivery.id && delivery.duplicate !== true
           ? (carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : []) : null;
         sendJson(res, 200, postNames ? { delivery, attachedAll: postNames } : { delivery });
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like

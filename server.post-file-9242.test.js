@@ -121,6 +121,9 @@ test('#9242: a file from the Files folder arrives on the room post as the room\'
   const a = (row.attachments && row.attachments[0]) || row.attachment;
   assert.ok(a && typeof a.id === 'string', 'the row carries no attachment: ' + JSON.stringify(row));
   assert.equal(a.name, 'design-sample.pdf');
+  /* kosmos#10699: a one-file post answers exactly as before, ending in the delivery: an older Mac command reads its notes
+     from the end of the answer. */
+  assert.match(r.text, /^\{"delivery":\{.*\}\}$/, r.text);
   const rec = attachments.read(a.id);
   assert.equal(rec.scope, 'project', 'kept as the room\'s attachment, as a person\'s upload is');
   assert.equal(rec.owner, 'room-9242');
