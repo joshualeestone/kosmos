@@ -16414,7 +16414,8 @@ const server = http.createServer(async (req, res) => {
           : gone ? ak.SAY.keyGone : !kept && helper && admin && !email ? ak.SAY.signIn : null;
         // Slice 2: the three states only setting the key aside can clear, offered as such (asideable, below).
         const aside = asideable(error);
-        sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper) } : {}), ...(aside ? { aside: true } : {}) });   // slice 3: no promise without kosmos-se
+        // kosmos#10826 item 3: `member` marks a company computer that is not an admin's, so the page does not ask it to make one.
+        sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper, admin) } : {}), ...(aside ? { aside: true } : {}), ...(org && !admin ? { member: true } : {}) });   // slice 3: no promise without kosmos-se
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
@@ -16425,7 +16426,7 @@ const server = http.createServer(async (req, res) => {
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can make this computer\'s admin key, from Settings' }); return; }
         let here;
         try { here = adminKeyHere(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so no admin key was made.' }); return; }   // review 5
-        const { org, email } = here;
+        const { org, admin, email } = here;
         if (body.setAside === true) {
           // Slice 2: only from a stuck state, read again here, never from what the page last saw.
           const why = stuck(org);
@@ -16434,7 +16435,7 @@ const server = http.createServer(async (req, res) => {
             // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
             // page reads again.
             if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
-            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, canMake()) });
+            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, canMake(), admin) });
           }
           catch (err) {
             const busy = String(err && err.message) === ak.SAY.busy;

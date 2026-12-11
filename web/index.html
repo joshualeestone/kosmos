@@ -62383,7 +62383,8 @@ function plusAdminKeyShow() {
   if (s && (key || s.offer === true)) PLUS_ADMINKEY.asideSaid = false;
   const asideLine = PLUS_ADMINKEY.asideSaid && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
   box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine || asideLine);
-  document.getElementById('plus-org-adminkey-what').hidden = !!key;
+  // kosmos#10826 item 3: a member's computer is not asked to make a key (s.member), even beside a stuck one.
+  document.getElementById('plus-org-adminkey-what').hidden = !!key || !!(s && s.member === true);
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
   // Slice 2: the server offers this only for a key that cannot be used here (s.aside), never beside a working one.
