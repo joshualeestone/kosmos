@@ -72,8 +72,9 @@ tb_tmp_root() { (cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || printf '%s' "${T
 # Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time. A record with no start
 # time (ps gave none when it was written) cannot tell a reused pid from the run, so a live pid then counts as the run:
 # a wrong "alive" leaves jobs for a later sweep, a wrong "dead" stops a running gate. kill -0 is refused for another
-# user's pid; every path of the sweep acts only on folders this user owns (tb_folder_ours, -O), so that case does not
-# arise.
+# user's pid; every path of the sweep that stops a run's processes acts only on folders this user owns
+# (tb_folder_ours, -O), so that case does not arise. (A gone job file in an ownerless TMPDIR run folder is only booted
+# out, in this user's own gui domain.)
 tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
@@ -148,10 +149,11 @@ tb_bootout_own() {
 # between) and its tmux server.
 tb_sweep_orphans() {
   tb_darwin || return 0
-  local list label plist w dead="" why todo="" tmux_bin="${TMUX_REAL:-$(command -v tmux || echo /usr/bin/false)}"
+  local list label plist w dead="" why todo="" stuck="" root tmux_bin="${TMUX_REAL:-$(command -v tmux || echo /usr/bin/false)}"
   list="$(tb_gui_labels)" || { say "WARNING: launchctl print gui/$(id -u) gave no answer, so no leftover throwaway board jobs were looked for"; return 0; }
   # A session domain always holds jobs; none read means its print format was not the one parsed here, and the sweep
   # would find nothing while reporting nothing.
+  root="$(tb_tmp_root)"
   [ -n "$list" ] || say "WARNING: read no jobs at all from launchctl print gui/$(id -u), so no leftover throwaway board jobs could be found"
   while read -r label; do
     tb_is_scoped_label "$label" || continue
@@ -162,8 +164,8 @@ tb_sweep_orphans() {
     if [ ! -e "$plist" ]; then
       # Only a job whose folder was a run's mktemp folder directly in this TMPDIR, where this lib makes them; a
       # +launch- job from a board elsewhere (another harness's folder) is named and left.
-      case "$plist" in "$(tb_tmp_root)"/*.??????/launch/"$label".plist) ;; *) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
-      case "${plist#"$(tb_tmp_root)"/}" in */*/*/*) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
+      case "$plist" in "$root"/*.??????/launch/"$label".plist) ;; *) plist="";; esac
+      case "${plist#"$root"/}" in ""|*/*/*/*) say "left launchd job $label: its job file is gone, but it was not in a throwaway run's folder"; continue ;; esac
       # The folder may still be there with only the job file gone: a live run's job is still that run's, and a dead
       # run's gets the same stop, bootout, stop as when the file is there.
       if [ -f "${plist%/launch/*}/tb.owner" ]; then
@@ -179,7 +181,7 @@ tb_sweep_orphans() {
       tb_folder_ours "$w" "$label" || continue
       why="the throwaway board run in $w is gone"
     fi
-    todo="$todo$label	$why
+    todo="$todo$label	$why	$w
 "
     [ -z "$w" ] || dead="$(tb_add_line "$dead" "$w")"
   done <<<"$list"
@@ -187,17 +189,19 @@ tb_sweep_orphans() {
   # A killed run with no job loaded still leaves its board, supervisors and tmux server: every run folder of this
   # lib's in this TMPDIR whose owner is dead is stopped once (tb.swept marks it, so later runs do not repeat it).
   if [ -z "${TB_SWEEP_MATCH:-}" ]; then
-    for d in "$(tb_tmp_root)"/*.??????; do
+    for d in "$root"/*.??????; do
       [ -d "$d" ] && [ -O "$d" ] && [ -f "$d/tb.owner" ] && [ ! -e "$d/tb.swept" ] || continue
       tb_owner_alive "$d" && continue
       dead="$(tb_add_line "$dead" "$d")"
     done
   fi
   tb_kill_under_each "$dead"
-  while IFS='	' read -r label why; do
+  while IFS='	' read -r label why w; do
     [ -n "$label" ] || continue
     "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
-    if tb_loaded "$label"; then say "WARNING: could not unload leftover launchd job $label ($why)"
+    if tb_loaded "$label"; then
+      say "WARNING: could not unload leftover launchd job $label ($why); the next sweep tries it again"
+      [ -z "$w" ] || stuck="$(tb_add_line "$stuck" "$w")"
     else say "unloaded leftover launchd job $label ($why)"; fi
   done <<<"$todo"
   tb_kill_under_each "$dead"
@@ -207,8 +211,14 @@ tb_sweep_orphans() {
     # Only a name of the shape tb_init writes (<label>-<pid>), so a damaged record can never name another server.
     [[ "$s" =~ ^[A-Za-z0-9._]+-[0-9]+$ ]] || s=""
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
+    # Not while one of its jobs is still loaded: the next sweep must find it again to retry the bootout.
+    case "
+$stuck
+" in *"
+$d
+"*) continue ;; esac
     : > "$d/tb.swept" 2>/dev/null
-    say "left the killed run's work folder $d on disk (remove it once nothing needs it)"
+    say "left the killed run's work folder $d on disk (remove it once nothing needs it; this sweep stopped every process that named it, once)"
   done <<<"$dead"
   return 0
 }

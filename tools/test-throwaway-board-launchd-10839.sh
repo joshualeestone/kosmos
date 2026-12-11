@@ -131,6 +131,7 @@ sup "$SANDBOX/tmp/tbkept.Ab12Ch/bin/loop.sh" kept; sh "$SANDBOX/tmp/tbkept.Ab12C
 mk_w tmp/tbnostart.Ab12Ci com.kosmos.agent.nostart+launch-afafafaf; owner tmp/tbnostart.Ab12Ci $$ ""
 mk_w tmp/tbkeptjob.Ab12Cj com.kosmos.agent.keptjob+launch-a0a0a0a0; owner tmp/tbkeptjob.Ab12Cj "$DEADPID" "$MYSTART"; : > "$SANDBOX/tmp/tbkeptjob.Ab12Cj/tb.swept"
 mkdir -p "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin"; sup "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" keptjob; sh "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" & SUP6=$!; BG="$BG $SUP6"
+mk_w tmp/tbstuck.Ab12Ck com.kosmos.agent.stuckdead+launch-a1a1a1a1; owner tmp/tbstuck.Ab12Ck "$DEADPID" "$MYSTART"; : > "$FAKE/stuck-com.kosmos.agent.stuckdead+launch-a1a1a1a1"
 mkdir -p "$SANDBOX/tmp/tbnojob.Ab12Cg/bin"; owner tmp/tbnojob.Ab12Cg "$DEADPID" "$MYSTART"
 sup "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" nojob; sh "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" & SUP4=$!; BG="$BG $SUP4"
 mkdir -p "$SANDBOX/tmp/tbdead.Ab12Cf/launch" "$SANDBOX/tmp/tbdead.Ab12Cf/bin"; owner tmp/tbdead.Ab12Cf "$DEADPID" "$MYSTART"
@@ -177,10 +178,11 @@ check "the real board's bare agent job is never booted out" 'loaded com.kosmos.a
 check "com.kosmos.board is never booted out" 'loaded com.kosmos.board && ! booted com.kosmos.board'
 check "a named world's job is never booted out" 'loaded com.kosmos.agent.ann+myworld && ! booted com.kosmos.agent.ann+myworld'
 check "the sweep reads the job's own path line, not a nested one" '! grep -q "/nested/not/this" "$SANDBOX/a3.log"'
-check "exactly four bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 4 ]'
+check "exactly five bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 5 ]'
 
 run_lib "$SANDBOX/a3b.log" 'tb_init'
 check "a second sweep does not name an already swept folder again" '! grep -q "tbnojob.Ab12Cg" "$SANDBOX/a3b.log"'
+check "a dead run's job that would not unload: its folder is not marked swept, and the next sweep tries again" '[ ! -e "$SANDBOX/tmp/tbstuck.Ab12Ck/tb.swept" ] && [ "$(grep -c "^bootout gui/[0-9]*/com.kosmos.agent.stuckdead+launch-a1a1a1a1$" "$FAKE/calls")" = 2 ]'
 
 # --- 4. TB_SWEEP_MATCH keeps the sweep to one exact label ----------------------------------------------------------
 reset_fake
@@ -242,6 +244,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=46; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=49
+EXPECTED=47; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=50
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
