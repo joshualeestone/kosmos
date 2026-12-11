@@ -6,11 +6,6 @@
       "title": "Now available on iPhone",
       "line": "Kosmos is in the App Store. Read and answer your agents, and get their notifications, wherever you are.",
       "badge": "app-store"
-    },
-    {
-      "icon": "shield",
-      "title": "Two agents no longer answer each other non-stop",
-      "line": "Past your hourly limit (20 unless you changed it), notes between two agents on one task stay on it for you, not typed into the other agent."
     }
   ]
 }

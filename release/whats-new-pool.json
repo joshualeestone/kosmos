@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.55",
+  "lastProd": "0.8.56",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5101,7 +5101,12 @@
       "icon": "shield",
       "rank": 205,
       "since": "0.8.55",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.56",
+      "shipped": {
+        "mac": "0.8.56",
+        "windows": "0.8.56"
+      }
     },
     {
       "title": "Now available on iPhone",
@@ -5113,7 +5118,7 @@
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.55",
+  "lastProdWin": "0.8.56",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
