@@ -66,7 +66,7 @@ the PM's shell; a cut started from an agent's pane is named by its pane.
   setting its own does call); exported words ask nothing, also with another attribute (-tx); words starting with - ask nothing; no agent named, no call; a long name cut to 80 with the until
   whole; spaces-only words ask nothing; leading spaces dropped before the cut; a cut inside a letter under a C locale
   (TZ=UTC) leaves valid UTF-8 (checked to fail without the iconv line). Passes under /bin/bash 3.2 too.
-- test-queued-heavy-4977.sh (246 arms): the #9217/#9246 announce arms now expect the until on a main turn (a beside run
+- test-queued-heavy-4977.sh (276 arms on main of 12-10, two of them this card's): the #9217/#9246 announce arms now expect the until on a main turn (a beside run
   stays plain); renewals every second re-announce, same pid, each with the until; when the renewer stops, the last
   line has no until and comes no earlier than the run's claim lapsing, a renewal by the command itself included (a
   one-minute claim the command renews at 30 s, so the arm takes about 2 minutes).

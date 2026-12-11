@@ -1458,6 +1458,8 @@ _qh_board_text() {
 # (KOSMOS_RUN_MARKER_DIR unset, or set to the real folder): every test points them at a private folder, so a test's queued-heavy never writes to a
 # real board, run by tools/run-tests.sh or on its own. The label is the run's own name, cut to 80 characters (bash's
 # count: a name with non-ASCII letters can be cut mid-letter under a C locale, or refused when it holds an emoji).
+# kosmos#9978: a main turn holding its own claim is labelled by cut-guard's _kosmos_claim_board instead: the name
+# cut to fit beside " (held at least until HH:MM TZ)", 80 in all (about 48 characters of name).
 # kosmos#9246: a caller that names the real folder itself (a launchd job, a pinning wrapper) is on the real markers
 # too, so it announces: the folder is compared with the real one as physical paths (so a trailing slash, `..` or a
 # symlink does not matter); this script made the folder near its start (mkdir -p "$(_qh_marker_dir_raw)"), so it
