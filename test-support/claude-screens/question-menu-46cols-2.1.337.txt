@@ -1,0 +1,20 @@
+──────────────────────────────────────────────
+ ☐ Sign colour
+
+Which colour would you like for the shop sign?
+
+❯ 1. Red
+     Bold and warm; catches the eye from the
+     street.
+  2. Blue
+     Calm and trustworthy; gives a classic
+     look.
+  3. Green
+     Fresh and natural; suggests wholesome
+     ingredients.
+  4. Type something.
+──────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to
+cancel
