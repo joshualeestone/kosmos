@@ -217,9 +217,12 @@ test('#10769 review 5: no refusal offers a typed number on a step of several (on
   }
 });
 
-test('#10769 the tick-several form still has no buttons and nothing is typed at it', () => {
+// The tick-several form has its own buttons since its keys were measured: engine/chat.multiselect-10769.test.js.
+test('#10769 the tick-several form is read as that form, never as a step of several questions', () => {
   for (const f of ['question-menu-multiselect-2.1.345', 'question-menu-multiselect-submit-highlighted-2.1.345']) {
-    assert.equal(status.claudeQuestionMenu(screen(f)), null, f);
+    const m = status.claudeQuestionMenu(screen(f));
+    assert.equal(m && m.multi, true, f);
+    assert.equal(m.many, undefined, f);
     assert.equal(status.claudeQuestionMenuUp(screen(f)), true, f);
   }
 });

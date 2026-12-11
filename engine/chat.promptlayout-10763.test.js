@@ -128,9 +128,9 @@ test('#10763 an older form further up never hides the permission prompt that is 
   assert.equal(status.claudePermissionPromptKind(s), 'wording');
 });
 
-// kosmos#10769: the several-question form and its Submit tab are answered now (engine/chat.multiquestion-10769.test.js).
-const FORMS = ['question-menu-multiselect-2.1.345', 'question-menu-multiselect-submit-highlighted-2.1.345',
-  'question-menu-free-row-highlighted-2.1.345', 'question-menu-free-row-typed-2.1.345'];
+// kosmos#10769: the several-question form and its Submit tab are answered now (engine/chat.multiquestion-10769.test.js),
+// and so is the tick-several form (engine/chat.multiselect-10769.test.js).
+const FORMS = ['question-menu-free-row-highlighted-2.1.345', 'question-menu-free-row-typed-2.1.345'];
 test('#10763 every other form: no buttons, but it is known to be up, so nothing is typed at it', async () => {
   for (const f of FORMS) {
     const s = screen(f);
@@ -366,7 +366,7 @@ test('#10763 the card shows the words, not the frame a wrapped row is drawn behi
 });
 
 test('#10763 no list of choices is drawn from a form its own reader refused', () => {
-  for (const f of ['permission-prompt-create-amend-no', 'permission-prompt-create-amend-yes', 'permission-prompt-bash-rule-highlighted', 'question-menu-multiselect']) {
+  for (const f of ['permission-prompt-create-amend-no', 'permission-prompt-create-amend-yes', 'permission-prompt-bash-rule-highlighted']) {   // kosmos#10769: the tick-several form has its own buttons now
     assert.equal(chat.optionsIn(screen(f + '-2.1.345')), null, f);
   }
   // Its first box highlighted and no descriptions: the shape the generic list reader would take for a plain list.

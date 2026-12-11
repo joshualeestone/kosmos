@@ -165,7 +165,8 @@ function hiddenRows(text) {
 }
 
 /* kosmos#10763: what this sweep looks for: a permission prompt or a question form with buttons (one question, or a step
-   of several, kosmos#10769; cut or whole), whether it is drawn whole, and which one it is. */
+   of several, kosmos#10769; cut or whole; and the tick-several form, whole only, since its footers are not the cut
+   reader's), whether it is drawn whole, and which one it is. */
 const hintGuessed = (text) => { const a = status.claudeAskCut(text); return Boolean(a && a.guess); };
 const promptUp = (text) => Boolean(status.claudePermissionPrompt(text) || status.claudeQuestionMenu(text) || status.claudeAskCut(text));
 const promptWhole = (text) => chat.permissionAnswerable(text) || Boolean(status.claudeQuestionMenu(text));
