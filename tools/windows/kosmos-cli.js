@@ -936,7 +936,7 @@ const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
 function helpFor(verb, rules = path) {
-  const said = verb === 'reply' ? USAGE.reply + (replyFileTaught(rules) ? '\n' + USAGE_REPLY_FILE : '') + '\n' + USAGE_REPLY_STATUS   // kosmos#9810
+  const said = verb === 'reply' ? USAGE.reply + (replyFileTaught(rules) ? '\n' + USAGE_REPLY_FILE : '') + '\n' + USAGE_REPLY_OPTION + '\n' + USAGE_REPLY_STATUS   // kosmos#9810
     : verb === 'msg' ? USAGE.msg + '\n' + MSG_STATUS_USAGE + '\n' + MSG_CORRECTS_USAGE   // kosmos#10591: as the Mac, whose --help is the bare verb
       : USAGE[verb];
   const note = said && psHelpNote(verb);
@@ -1004,6 +1004,8 @@ function takeFileArg(ctx, args, words) {
     }
   return { file: files.length ? files[0] : '', files, rest };
 }
+const REPLY_OPTION_NEEDS_WORDS = '--option needs the answer\'s words, so nothing was sent: kosmos reply --option "Yes" --option "No" "the question"';   // kosmos#10699
+const USAGE_REPLY_OPTION = '       kosmos reply --option <answer> [--option <answer> ...] "the question"   (up to 6 answers of up to 80 characters, shown as buttons under the question: a tap sends that answer as their message)';   // kosmos#10699
 const POST_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was posted. A post carries up to 10; post the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was posted: kosmos post <project-id> --file <path> "what it is"', control: 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again.', nothing: 'nothing was posted' };
 const REPLY_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A reply carries up to 10; send the rest in another.', needsPath: USAGE_REPLY_FILE_NEEDS_PATH, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 async function verbReply(ctx, args) {
@@ -1035,6 +1037,22 @@ async function verbReply(ctx, args) {
     files = took.files;
     args = took.rest;
   }
+  /* kosmos#10699, as install/kosmos: --option <answer> (or --option=<answer>), repeatable: answer buttons under the
+     reply. Taken out before `--` like --file; the board checks the list (engine/chat.js replyOptionsProblem). */
+  const options = [];
+  {
+    const rest = [];
+    let past = false;
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (!past && a === '--') { past = true; rest.push(a); continue; }
+      if (past || !(a === '--option' || a.startsWith('--option='))) { rest.push(a); continue; }
+      const o = a === '--option' ? (i + 1 < args.length ? args[++i] : '') : a.slice('--option='.length);
+      if (o === '' || o === '--' || /^--[A-Za-z]/.test(o)) { ctx.err(REPLY_OPTION_NEEDS_WORDS); return 2; }
+      options.push(o);
+    }
+    args = rest;
+  }
   const fromStdin = args[0] === '--stdin';
   if (fromStdin) args.shift();
   let text = args.join(' ');
@@ -1046,10 +1064,11 @@ async function verbReply(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
+  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_OPTION); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
   const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
+  if (options.length) body.options = options;   // kosmos#10699
   /* The board drops a request body over its read limit, which would read as unreachable. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   const r = await ctx.call('POST', '/api/reply', body);
@@ -1069,6 +1088,11 @@ async function verbReply(ctx, args) {
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); keepPiped(); return 1; }   // #5333
   if (r.json && r.json.kept === true) {
+    /* kosmos#10699, as install/kosmos: an older board ignores the answers, and says nothing of them. */
+    if (options.length) {
+      if (r.json.optionsKept === undefined) ctx.out('This Kosmos is older and shows no answer buttons, so they will see the question only: they can still answer by typing. Update Kosmos to offer buttons.');
+      else if (!file) { ctx.out('Sent, with ' + options.length + ' answers to tap. It is in their conversation with you.'); return 0; }
+    }
     /* #6726: the name the board saved it under (a link's target's name), else the given one. */
     if (files.length > 1) {   // kosmos#10699
       if (Array.isArray(r.json.attachedAll)) { ctx.out('Sent, with ' + files.length + ' files attached in one message. It is in their conversation with you.'); return 0; }
@@ -6015,7 +6039,7 @@ function clause(s) { return s ? String(s).replace(/[.\s]+$/, '') : ''; }
 /* A "maybe" is exit 3, never 1: 1 invites the retry that duplicates the send. */
 function maybe(err, sentence) { err(sentence); return 3; }
 
-module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, USAGE_REPLY_STATUS, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
+module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, USAGE_REPLY_OPTION, USAGE_REPLY_STATUS, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
   listeningOn, // kosmos#6970: its netstat reading, for tools.windows-kosmos-cli-refused-6970.test.js
 };

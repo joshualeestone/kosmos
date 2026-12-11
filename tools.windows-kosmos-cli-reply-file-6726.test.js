@@ -160,12 +160,12 @@ test('#6726 review 1: kosmos reply --help names --file, as install/kosmos\'s hel
   assert.match(r.out, /Usage: kosmos reply \[--stdin\]/);
   assert.ok(r.out.includes(cli.USAGE_REPLY_FILE), 'reply --help does not show the --file line');
   // Review 14: the one exact pin on reply's help (the sibling help tests compare against helpFor itself).
-  assert.equal(r.out.replace(/\n$/, '').split('\n').slice(0, -1).join('\n'), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE + '\n' + cli.USAGE_REPLY_STATUS);   // and, last, kosmos#9512's PowerShell line (kosmos#9810: --status before it)
+  assert.equal(r.out.replace(/\n$/, '').split('\n').slice(0, -1).join('\n'), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE + '\n' + cli.USAGE_REPLY_OPTION + '\n' + cli.USAGE_REPLY_STATUS);   // and, last, kosmos#9512's PowerShell line (kosmos#9810: --status before it)
   assert.match(r.out, /\nPowerShell \(not Git Bash\) has no << heredoc[^\n]+\n?$/);
   /* Review 8, then 11-05: held back on Windows until #7221 and one real Windows run; taught there now, the same line. */
   const w = await run(['reply', '--help'], kept, undefined, { pathRules: path.win32 });
   assert.equal(w.code, 0, w.err);
-  assert.equal(w.out.replace(/\n$/, '').split('\n').slice(0, -1).join('\n'), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE + '\n' + cli.USAGE_REPLY_STATUS, 'the Windows help does not name --file');
+  assert.equal(w.out.replace(/\n$/, '').split('\n').slice(0, -1).join('\n'), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE + '\n' + cli.USAGE_REPLY_OPTION + '\n' + cli.USAGE_REPLY_STATUS, 'the Windows help does not name --file');
   const bare = await run(['reply'], kept, undefined, { pathRules: path.win32 });
   assert.equal(bare.code, 2);
   assert.ok(bare.err.includes(cli.USAGE_REPLY_FILE), 'the Windows usage a bare reply prints does not name --file');
@@ -338,4 +338,35 @@ test('kosmos#10699 CONTROL: one --file sends no files list', async () => {
   const r = await run(['reply', '--file', ABS, 'x'], () => ({ body: { kept: true, attached: 'cut.mp4', attachedAll: ['cut.mp4'] } }));
   assert.equal('files' in replies(r)[0].body, false);
   assert.match(r.out, /^Sent, with cut\.mp4 attached\./);
+});
+
+/* kosmos#10699 part 2, as install/kosmos (cli.reply-options-10699.test.js). */
+test('kosmos#10699: --option (both spellings, before --) sends the answers; a board that kept them is said', async () => {
+  const r = await run(['reply', '--option', 'Yes', 'Ship it?', '--option=Not "yet"'], () => ({ body: { kept: true, optionsKept: 2 } }));
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(replies(r)[0].body, { text: 'Ship it?', from_pane: '', options: ['Yes', 'Not "yet"'] });
+  assert.match(r.out, /Sent, with 2 answers to tap\. It is in their conversation with you\./);
+});
+
+test('kosmos#10699: an older board (no optionsKept) is said, and the reply still went', async () => {
+  const r = await run(['reply', '--option', 'Yes', '--option', 'No', 'Q?'], kept);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /This Kosmos is older and shows no answer buttons/);
+  assert.match(r.out, /Sent\. It is in their conversation with you\./);
+});
+
+test('kosmos#10699: --option with no words is refused before the network; past -- it is words; the usage line matches the Mac one', async () => {
+  for (const args of [['reply', 'Q?', '--option'], ['reply', '--option=', 'Q?'], ['reply', '--option', '--stdin']]) {
+    const r = await run(args, kept);
+    assert.equal(r.code, 2, args.join(' '));
+    assert.equal(r.calls.length, 0, args.join(' '));
+    assert.match(r.err, /--option needs the answer's words/);
+  }
+  const words = await run(['reply', '--', 'use', '--option', 'Yes'], kept);
+  assert.equal(words.code, 0, words.err);
+  assert.equal(replies(words)[0].body.options, undefined);
+  const src = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8');
+  const m = src.match(/say "( {7}kosmos reply --option <answer> .*)"\s+# kosmos#10699/);
+  assert.ok(m, 'install/kosmos no longer prints the --option usage line this pins');
+  assert.equal(m[1].replace(/\\"/g, '"'), cli.USAGE_REPLY_OPTION);
 });
