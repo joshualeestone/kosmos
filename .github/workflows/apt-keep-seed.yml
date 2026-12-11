@@ -1,0 +1,64 @@
+# kosmos#10732: keeps the Ubuntu packages the browser checks install (about 177 MB) in a cache on main, so a pull
+# request's browser-checks run restores them instead of downloading them all from one mirror. A cache saved by a pull
+# request is visible to that pull request alone; one saved on main is visible to every pull request, so this is the
+# only place the set is saved. It runs when what the set depends on changes on main, every Monday (the hosted runner
+# image changes about weekly, and with it the package versions), and by hand.
+name: apt-keep seed
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/provision-pw.sh'
+      - 'tools/ci-ubuntu-sources.sh'
+      - 'tools/ci-browser-deps.sh'
+      - '.github/workflows/apt-keep-seed.yml'
+  schedule:
+    - cron: '30 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt-keep-seed
+  cancel-in-progress: false
+
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: provision the pinned Playwright runtime (#1594)
+        run: bash tools/provision-pw.sh
+      # One kept set per runner image and Playwright pin. The browser checks restore by the apt-keep-<image family>-
+      # prefix, so they take the newest one saved here.
+      - name: name the kept set
+        id: name
+        run: |
+          echo "prefix=apt-keep-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
+          echo "key=apt-keep-${ImageOS:-unknown}-${ImageVersion:-unknown}-${{ hashFiles('tools/provision-pw.sh', 'tools/ci-browser-deps.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: restore the kept set
+        id: keep
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-keep
+          key: ${{ steps.name.outputs.key }}
+          restore-keys: ${{ steps.name.outputs.prefix }}
+      - name: install tmux and the system libraries the browsers need
+        if: steps.keep.outputs.cache-hit != 'true'
+        timeout-minutes: 25
+        run: bash tools/ci-browser-deps.sh
+      - name: keep the set on main
+        if: steps.keep.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt-keep
+          key: ${{ steps.name.outputs.key }}
