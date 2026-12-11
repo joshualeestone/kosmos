@@ -14,11 +14,20 @@ The card's second branch: the failure prints enough to explain itself next time.
   obvious "cleanup ignored it" explanation does not hold.
 
 ## Change (test only)
-- `sigdiag <pid> <sig>` in the test: just before the kill, whether the check process ignores, blocks or catches the
-  signal (Linux /proc SigIgn/SigBlk/SigCgt, decoded for that signal) and what it is running (its children).
-- The TERM case and the HUP/PIPE loop keep the check's output in a file (it was /dev/null) and kill's own exit status
-  and error. On a failure they print: how long the first agent took, kill's answer, the masks, and the check's last
-  8 lines. A pass prints exactly what it did before.
+In tools/test-staging-agent-online-check.sh, for the TERM case and the HUP/PIPE loop:
+- `sigdiag`, just BEFORE the kill: whether the check ignores, blocks or catches the signal (Linux /proc
+  SigIgn/SigBlk/SigCgt, decoded for that signal; "no /proc here" on a Mac), and its command and children.
+- `sigafter`, just AFTER the kill and before the wait: it waits up to 0.5 s for the check to end, polling, so a pass
+  waits only as long as the check takes; then `sigpend` reads the state (an exited check is an unreaped zombie and is
+  said as exited) and, while it still runs, whether the signal is pending (SigPnd/ShdPnd). Still running there, it reads
+  again 3 s later; only a failing case gets that far.
+- The check's output goes to a file (it was /dev/null), and kill's own status and error are kept.
+- `sigreport`, on a failure only: the card number, how long the first agent took, kill's answer, both readings, and the
+  check's whole output (at most 40 lines). A pass prints exactly what it did before.
+
+Timing, stated because the failure is a race: the reading before the kill adds a few forks between "first agent
+exists, 1 s later" and the signal, and the poll after it adds at most one 0.1 s step before the wait. Neither changes a
+case's exit code; both shift when the signal lands by milliseconds.
 
 ## Weakest premise
 That the next failure happens where these lines are read. They print in the shard log only, so whoever reads the
@@ -26,6 +35,6 @@ next red shell shard has to bring them to this card.
 
 ## Verify
 - Signal cases alone: pass as before (TERM, HUP, PIPE).
-- Perturbed (kill -0 instead of the signal): all three fail and print the new lines.
+- Perturbed (kill -0 instead of the signal): all three fail and print the new lines, with both after-readings.
 - Mask arithmetic: PIPE (13) read correctly from 16-digit masks, set and unset.
 - The whole test file passes.

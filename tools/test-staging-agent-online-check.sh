@@ -773,20 +773,34 @@ sigdiag() {   # sigdiag <pid> <signal name>: one line, read-only
   kids="$(ps -o pid=,stat=,args= -p "$pid" 2>/dev/null | tr -s ' ' | head -1); children: $(pgrep -P "$pid" 2>/dev/null | while IFS= read -r c; do ps -o args= -p "$c" 2>/dev/null | cut -c1-80; done | tr '\n' ';')"
   printf ' | check: %s' "$kids"
 }
-# sigpend <pid> <signal name>: taken half a second AFTER the kill, before the wait. A pending bit still set means the
-# signal reached the process and is waiting on bash; clear with the process still running means bash took it and ran
-# no trap; "gone" means it has already exited (the passing case).
+# sigpend <pid> <signal name>: taken AFTER the kill, before the wait (so an exited check is still an unreaped zombie).
+# A pending bit still set means the signal reached the process and is waiting on bash; clear, with the process still
+# running, means bash took it and ran no trap; "exited" means it ended (the passing case).
 sigpend() {
-  local pid="$1" sig="$2" num st pnd shd bit
+  local pid="$1" sig="$2" num st pnd shd bit state
   num="$(kill -l "$sig" 2>/dev/null)"
-  if [ ! -r "/proc/$pid/status" ]; then
-    if kill -0 "$pid" 2>/dev/null; then printf 'still running, no /proc here'; else printf 'gone'; fi; return
-  fi
+  state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')"
+  case "$state" in ''|Z*) printf 'exited (state %s)' "${state:-gone}"; return ;; esac
+  if [ ! -r "/proc/$pid/status" ] || [ -z "$num" ]; then printf 'still running (state %s), no /proc here' "$state"; return; fi
   st="$(cat "/proc/$pid/status" 2>/dev/null)"
   pnd="$(printf '%s\n' "$st" | sed -n 's/^SigPnd:[[:space:]]*//p')"; shd="$(printf '%s\n' "$st" | sed -n 's/^ShdPnd:[[:space:]]*//p')"
   bit=$((1 << (num - 1)))
-  printf 'still running: %s pending (thread)=%s (process)=%s [SigPnd=%s ShdPnd=%s] state=%s' "$sig" \
-    "$(( (0x${pnd:-0} & bit) != 0 ))" "$(( (0x${shd:-0} & bit) != 0 ))" "$pnd" "$shd" "$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')"
+  printf 'still running (state %s): %s pending (thread)=%s (process)=%s [SigPnd=%s ShdPnd=%s]' "$state" "$sig" \
+    "$(( (0x${pnd:-0} & bit) != 0 ))" "$(( (0x${shd:-0} & bit) != 0 ))" "$pnd" "$shd"
+}
+# sigafter <pid> <signal name>: up to 0.5 s for the check to end (a pass ends well inside it, and waits no longer than
+# it takes), then one reading; if it is still running, a second reading 3 s later (only a failing case gets there).
+sigafter() {
+  local pid="$1" sig="$2" i=0 one
+  while [ "$i" -lt 5 ]; do case "$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" in ''|Z*) break ;; esac; sleep 0.1; i=$((i+1)); done
+  one="$(sigpend "$pid" "$sig")"
+  case "$one" in exited*) printf '%s' "$one" ;; *) sleep 3; printf '%s; 3 s later: %s' "$one" "$(sigpend "$pid" "$sig")" ;; esac
+}
+# sigreport: the lines a failing signal case prints, from the values its case recorded.
+sigreport() {
+  printf '      (kosmos#10731) first agent after %s x 0.1 s; kill rc=%s %s\n      before the kill: %s\n      after it: %s\n      the check said (all of it, at most 40 lines):\n' \
+    "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag" "$after"
+  tail -n 40 "$R/check.out" 2>/dev/null | sed 's/^/        /'
 }
 
 # kosmos#6906: TERM part way through (polling a created agent): exit 2 and nothing left on the board.
@@ -797,12 +811,11 @@ env -u KOSMOS_HOME -u KOSMOS_WORLD AGENT_WORKFORCE_LAUNCH="$R/LaunchAgents" AGEN
   bash "$CHECK" > "$R/check.out" 2>&1 &
 pid=$!; n=0
 while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done   # until its first agent exists
-sleep 1; diag="$(sigdiag "$pid" TERM)"; kill -TERM "$pid" 2>"$R/kill.err"; krc=$?; sleep 0.5; after="$(sigpend "$pid" TERM)"; wait "$pid"; rc=$?
+sleep 1; diag="$(sigdiag "$pid" TERM)"; kill -TERM "$pid" 2>"$R/kill.err"; krc=$?; after="$(sigafter "$pid" TERM)"; wait "$pid"; rc=$?
 if [ "$rc" = 2 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
   pass "TERM part way through -> exit 2, its agent removed"
 else bad "TERM part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
-  printf '      (kosmos#10731) first agent after %s x 0.1 s; kill rc=%s %s\n      before the kill: %s\n      0.5 s after it: %s\n      the check said (all of it, at most 40 lines):\n' "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag" "$after"
-  tail -n 40 "$R/check.out" 2>/dev/null | sed 's/^/        /'; fi
+  sigreport; fi
 rm -rf "$R" "$ST"*
 
 # kosmos#6922: HUP (a dropped ssh) and PIPE part way: exit 2 like TERM, not 129 or 141, and nothing left on the board.
@@ -814,12 +827,11 @@ for sig in HUP PIPE; do
     bash "$CHECK" > "$R/check.out" 2>&1 &
   pid=$!; n=0
   while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done   # until its first agent exists
-  sleep 1; diag="$(sigdiag "$pid" "$sig")"; kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; sleep 0.5; after="$(sigpend "$pid" "$sig")"; wait "$pid"; rc=$?
+  sleep 1; diag="$(sigdiag "$pid" "$sig")"; kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; after="$(sigafter "$pid" "$sig")"; wait "$pid"; rc=$?
   if [ "$rc" = 2 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
     pass "$sig part way through -> exit 2, its agent removed"
   else bad "$sig part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
-    printf '      (kosmos#10731) first agent after %s x 0.1 s; kill rc=%s %s\n      before the kill: %s\n      0.5 s after it: %s\n      the check said (all of it, at most 40 lines):\n' "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag" "$after"
-    tail -n 40 "$R/check.out" 2>/dev/null | sed 's/^/        /'; fi
+    sigreport; fi
   rm -rf "$R" "$ST"*
 done
 
