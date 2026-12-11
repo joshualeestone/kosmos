@@ -49,7 +49,8 @@ test('kosmos#10699: buttons are drawn on the open row only, escaped, and off whi
   c.DM_OPTIONS_AT = '2';
   const html = c.dmReplyOptionsHtml(row);
   assert.match(html, /role="group" aria-label="Answers"/);
-  assert.equal((html.match(/class="dmchoice dmopt"/g) || []).length, 2);
+  assert.equal((html.match(/class="dmopt"/g) || []).length, 2);
+  assert.ok(!html.includes('dmchoice"') && !/class="[^"]*\bdmchoice\b/.test(html), 'an answer button carries the question menu\'s class, so its press and focus code reads it');
   assert.ok(html.includes('data-opt="&lt;b&gt;&quot;No&quot;&lt;/b&gt;"'), html);
   assert.ok(!html.includes('<b>'), 'an answer\'s words were drawn as markup');
   assert.ok(!html.includes('disabled'));
@@ -90,4 +91,14 @@ test('kosmos#10699: a tapped answer in sendTalk carries no files and no reply-to
 test('kosmos#10699: the open row is read from the whole thread, and none while searching', () => {
   const html = HTML;
   assert.ok(html.includes('DM_OPTIONS_AT = filtering ? null : dmOpenOptionsAt(allRows);'), 'the open row is not read from allRows, or is drawn while searching');
+});
+
+test('kosmos#10699: a focused answer button gets focus back after a repaint, only for the same question', () => {
+  assert.ok(HTML.includes("const back = optAt && optAt === DM_OPTIONS_AT ? thread.querySelector('.dmopt[data-opt=\"' + CSS.escape(optFocus) + '\"]') : null;"));
+  assert.ok(HTML.includes('DM_OPTIONS_AT_DRAWN = DM_OPTIONS_AT;'));
+});
+
+test('kosmos#10699: a question row\'s options never open buttons on the page (as on the iPhone)', () => {
+  const c = sandbox();
+  assert.equal(c.dmOpenOptionsAt([agent('1', { kind: 'question', options: ['A'] })]), null);
 });
