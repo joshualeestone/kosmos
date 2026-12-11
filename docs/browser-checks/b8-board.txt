@@ -8,6 +8,7 @@ import-agent-flow
 named-controls
 render-adopt-1531
 render-boot-no-flash
+render-calmreload-4347
 render-catalogue-fetch-4632
 render-community-delete-4313
 render-community-index-7211
