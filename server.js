@@ -25551,7 +25551,7 @@ const server = http.createServer(async (req, res) => {
             /* #6054 review 1: a permission prompt is answered only by a press of its button, which carries the prompt's identity
                (`asked`): a typed digit names no command, and "1" is Yes on every prompt, so it could approve one the person
                never saw. Typed, it is words: delivery refuses it and points at the buttons. */
-            const opt = (/^\d$/.test(said) && (!cq.permission || askedGiven)) ? cq.options.find((o) => String(o.n) === said) : null;
+            const opt = (/^\d$/.test(said) && ((!cq.permission && !cq.many) || askedGiven)) ? cq.options.find((o) => String(o.n) === said) : null;
             /* A press is answered only as the option the live menu shows under that number, with the words the page
                drew for it: the two menu readers (optionsIn above, claudeQuestionMenu here) must agree. */
             if (opt && chose && chat.cleanMessage(opt.label) !== chose) {

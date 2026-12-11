@@ -181,7 +181,6 @@ test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highli
    lists every answer under its tab's name and is the only place an answer is sent. */
 test('#10769 known limit: two unanswered tabs with the same words and choices read alike', () => {
   const a = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Front   Back   Submit');
-  assert.equal(status.claudeQuestionMenu(a).question, status.claudeQuestionMenu(a).question);
   assert.match(status.claudeQuestionMenu(a).question, /\[Ask Front Back Submit\]$/, 'the identity is the header, not the open tab');
 });
 
