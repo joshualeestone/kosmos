@@ -6432,6 +6432,8 @@ do {
         check(line(q(a("idle")) { $0.macWord = "Not reporting"; $0.macTone = .quiet }, false) == "Status: Not reporting"
               && line(q(a("idle")) { $0.macWord = "Not started yet"; $0.macTone = .quiet }, false) == "Status: Not started yet",
               "kosmos#10800 review 1: the Mac's Not reporting and Not started yet are said (only the title said them)")
+        check(line(q(a("something_new")) { $0.macWord = "Can't tell"; $0.macTone = .quiet }, false) == "Status: Can't tell",
+              "kosmos#10800 review 2: the Mac's quiet Can't tell is said")
         check(Board.pill(a("working")) == .working, "working is the green pill with the Sweep")
         check(Board.pill(q(a("needs_you")) { $0.reportedByAgent = true }) == .asks, "an agent's question is blue")
         check(Board.pill(q(a("needs_you")) { $0.awaitingApproval = true }) == .asks, "a permission waiting is blue")

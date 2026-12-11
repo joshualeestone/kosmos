@@ -28,9 +28,12 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open with a \"...\" button")
         XCTAssertTrue(title.waitForExistence(timeout: 5), "no title")
         atLeast44(more, "the \"...\" button")
+        atLeast44(title, "the title")
         // The name only on screen; VoiceOver hears the status, and the star, with it.
         XCTAssertEqual(title.label, "Dana")
-        XCTAssertTrue(title.value as? String == "Starred, Working", "the title's value is \(String(describing: title.value)), not the star and the status")
+        let heard = NSPredicate(format: "value == %@", "Starred, Working")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: heard, object: title)], timeout: 10), .completed,
+                       "the title's value is \(String(describing: title.value)), not the star and the status")
         XCTAssertFalse(app.buttons["Search this conversation"].exists, "a search button is still in the bar")
         XCTAssertEqual(more.label, "More for Dana")
         shot(app, "chat closed")
@@ -72,7 +75,7 @@ final class TitleMenuUITests: XCTestCase {
         let more = BarMenu.roomMore(app)
         XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample room did not open with a \"...\" button")
         atLeast44(more, "the room's \"...\" button")
-        XCTAssertTrue(app.otherElements["room-title"].exists || app.staticTexts["Spring catalogue"].exists, "the room's title is gone")
+        XCTAssertTrue(app.descendants(matching: .any)["room-title"].exists, "the room's title is gone")
         shot(app, "room closed")
         more.tap()
         XCTAssertTrue(app.buttons["Search this room"].waitForExistence(timeout: 5) && app.buttons["Project info"].exists, "the room's menu is not search and Project info")
