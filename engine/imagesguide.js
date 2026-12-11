@@ -17,8 +17,8 @@ function guideText() {
   return [
     'How to make or change a picture (a photo, a poster, a logo) when the person asks for one.',
     '',
-    '**1. Look at your own tools first.** If you have an image tool, use it, then go to step 4. OpenAI agents (Codex) have',
-    'one. Grok, and Gemini on a Google subscription, carry one too, but it has not been tried here. Claude Code has none',
+    '**1. Look at your own tools first.** If you have an image tool, use it, then go to step 4; if it is a connection to',
+    'another company, ask the person first, as in step 3. OpenAI agents (Codex) have one. Grok, and Gemini on a Google subscription, carry one too, but it has not been tried here. Claude Code has none',
     'of its own. For the others, Qwen included, it is not known: go by the tools you can see. If you made the picture',
     'yourself from code or a web page, change that instead and make the picture again.',
     '',

@@ -70,7 +70,7 @@ test('with --agreed it runs the Codex and the account Kosmos has, the request on
   assert.equal(r.opts.env.CODEX_HOME, CHATGPT.dir, 'not the account Kosmos lists');
   assert.match(r.opts.env.HOME, /kosmos-images-[^/\\]+[/\\]home$/, 'the person\'s own home, with their skills, reached Codex');
   assert.ok(!JSON.stringify(r.opts.env).includes('secret'), 'a token or key reached Codex');
-  assert.deepEqual(r.args.slice(-4), ['-i', k.at('sign.png'), '--', '-'], '-i takes several files, so -- must end them');
+  assert.deepEqual(r.args.slice(-4), ['-i', path.join(path.dirname(r.args[r.args.indexOf('-C') + 1]), 'picture.png'), '--', '-'], '-i takes several files, so -- must end them');
   assert.match(r.stdin, /Change the words to "Café: \$25 `x`"\.$/);
   assert.ok(!r.args.join(' ').includes('$25'), 'the request is in the command');
   const work = r.args[r.args.indexOf('-C') + 1];
@@ -101,21 +101,60 @@ test('a new picture has no -i, and one as large as the original is not called sm
   assert.doesNotMatch(big.text(), /SMALLER/);
 });
 
-test('a HEIC is made a JPEG first on a Mac, and refused elsewhere', async (t) => {
+test('a HEIC is made a JPEG first on a Mac, whatever it is called, and refused elsewhere', async (t) => {
   const k = setUp(t);
-  fs.writeFileSync(k.at('IMG_1.HEIC'), 'heic');
-  const args = [...k.base, '--picture', k.at('IMG_1.HEIC'), '--agreed'];
+  fs.writeFileSync(k.at('IMG_1.jpg'), Buffer.from('0000ftypheic000000000000', 'latin1'));
+  const args = [...k.base, '--picture', k.at('IMG_1.jpg')];
   assert.equal(await k.go(args, { platform: 'linux' }), 1);
   assert.match(k.text(), /only on a Mac.*Nothing was sent/);
-  assert.equal(await k.go(args, { toJpeg: () => { throw new Error('no'); } }), 1);
+  assert.equal(await k.go(args, { toJpeg: () => { throw new Error('no'); } }), 1, 'the check passed a photo that cannot be opened');
   assert.equal(k.runs.length, 0);
-  assert.equal(await k.go(args, { toJpeg: (from, to) => fs.writeFileSync(to, png(10, 10)) }), 0, k.text());
-  assert.match(k.runs[0].args[k.runs[0].args.indexOf('-i') + 1], /picture\.jpg$/);
+  let given;
+  assert.equal(await k.go([...args, '--agreed'], { toJpeg: (from, to) => fs.writeFileSync(to, png(10, 10)), spawn: k.codex((work, child, run) => {
+    given = fs.readFileSync(run.args[run.args.indexOf('-i') + 1]);
+    fs.writeFileSync(path.join(work, 'result.png'), png(9, 9)); child.emit('close', 0);
+  }) }), 0, k.text());
+  assert.deepEqual(given, png(10, 10));
+});
+
+test('a comma in the name does not reach Codex, which would read it as two pictures', async (t) => {
+  const k = setUp(t);
+  fs.writeFileSync(k.at('Poster, final.png'), png(7, 7));
+  assert.equal(await k.go([...k.base, '--picture', k.at('Poster, final.png'), '--agreed']), 0, k.text());
+  assert.ok(!k.runs[0].args.some((a) => a.includes(',')), k.runs[0].args.join(' '));
+});
+
+test('a picture that was made is kept even when it cannot be saved where it was asked for', async (t) => {
+  const k = setUp(t);
+  fs.mkdirSync(k.at('out'));
+  assert.equal(await k.go(['--request-file', k.at('request.txt'), '--to', k.at('out/new.png'), '--agreed'], { spawn: k.codex((work, child) => {
+    fs.writeFileSync(path.join(work, 'result.png'), png(9, 9)); fs.renameSync(k.at('out'), k.at('gone')); child.emit('close', 0);
+  }) }), 1);
+  const at = /It is at (.*kosmos-picture\.png)/.exec(k.text());
+  assert.ok(at, k.text());
+  assert.deepEqual(fs.readFileSync(at[1]), png(9, 9));
+});
+
+test('a folder that cannot be saved in is refused before anything is sent', { skip: skipOnWin32('a folder\'s write bit does not stop a write there') || (process.getuid && process.getuid() === 0 ? 'root can write anywhere' : false) }, async (t) => {
+  const k = setUp(t);
+  fs.mkdirSync(k.at('locked')); fs.chmodSync(k.at('locked'), 0o500);
+  assert.equal(await k.go(['--request-file', k.at('request.txt'), '--to', k.at('locked/new.png'), '--agreed']), 1);
+  assert.match(k.text(), /cannot save in the folder for --to.*Nothing was sent/);
+  assert.equal(k.runs.length, 0);
+});
+
+test('an old folder a killed run left is removed, a running one is not', async (t) => {
+  const k = setUp(t);
+  for (const n of ['kosmos-images-old', 'kosmos-images-now']) fs.mkdirSync(path.join(os.tmpdir(), n));
+  const old = new Date(Date.now() - 60 * 60 * 1000);
+  fs.utimesSync(path.join(os.tmpdir(), 'kosmos-images-old'), old, old);
+  assert.equal(await k.go(k.base), 4);
+  assert.deepEqual(k.left(), ['kosmos-images-now']);
 });
 
 test('what is missing is said before anything is sent, and never ends in "install it yourself"', async (t) => {
   const k = setUp(t);
-  fs.writeFileSync(k.at('there.png'), 'mine'); fs.writeFileSync(k.at('empty.txt'), ' \n'); fs.writeFileSync(k.at('a.gif'), 'x');
+  fs.writeFileSync(k.at('there.png'), 'mine'); fs.writeFileSync(k.at('empty.txt'), ' \n'); fs.writeFileSync(k.at('a.png'), 'x');
   const R = ['--request-file', k.at('request.txt')];
   const cases = [
     [k.base, { accounts: () => [] }, /No OpenAI account is connected in Kosmos/],
@@ -127,8 +166,8 @@ test('what is missing is said before anything is sent, and never ends in "instal
     [[...R, '--to', k.at('no/x.png')], {}, /folder for --to does not exist/],
     [['--request-file', k.at('none.txt'), '--to', k.at('x.png')], {}, /could not read the request/],
     [['--request-file', k.at('empty.txt'), '--to', k.at('x.png')], {}, /request file is empty/],
-    [[...k.base, '--picture', k.at('none.png')], {}, /could not find the picture/],
-    [[...k.base, '--picture', k.at('a.gif')], {}, /PNG, JPEG, WebP or HEIC/],
+    [[...k.base, '--picture', k.at('none.png')], {}, /could not read the picture/],
+    [[...k.base, '--picture', k.at('a.png')], {}, /not a PNG, JPEG, WebP or HEIC picture, or it is damaged/],
   ];
   for (const [args, over, why] of cases) {
     k.said.length = 0;
