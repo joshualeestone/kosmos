@@ -285,11 +285,13 @@ test('a job has no $TMUX and the message still goes; a pasted one is not pasted 
   const out = path.join(dir, 'sent');
   const stub = path.join(dir, 'msg.sh');
   const was = { TMUX: process.env.TMUX, CMD: process.env.CLAUDE_REDRAW_MSG_CMD };
-  const write = (end) => fs.writeFileSync(stub, `#!/bin/sh\n[ -n "$TMUX" ] || exit 3\necho "$TMUX" > '${out}'; cat >> '${out}'\nexit ${end}\n`, { mode: 0o755 });
+  const write = (end) => fs.writeFileSync(stub, `#!/bin/sh\n[ -n "$TMUX" ] || exit 3\necho "$TMUX" > '${out}'; cat >> '${out}'; echo "to $*" >> '${out}'; : >> '${out}'\nexit ${end}\n`, { mode: 0o755 });
   try {
     delete process.env.TMUX;
     process.env.CLAUDE_REDRAW_MSG_CMD = stub;
     write(0);
+    assert.equal(w.say('a', 'second:0.0'), true);
+    assert.match(fs.readFileSync(out, 'utf8'), /^to second:0\.0 -$/m, 'it went to somebody else');
     assert.equal(w.say('a screen changed'), true);
     assert.match(fs.readFileSync(out, 'utf8'), /\/default,0,0\nclaude-redraw \(automated, kosmos#10779\): a screen changed/);
     write(7);
@@ -578,113 +580,134 @@ test('kosmos#10769: the several-question judge passes the open tab\'s own button
   assert.match(submit.join(), /open tab's question reads as/, 'and for its question, which is not the colour question');
 });
 
-/* Two readers: run `fn` with a second one named. */
+/* Two readers: run `fn` with a second one named. `said` holds [hour, reader, text]; a reader answers with the command its
+   text names. */
 async function withBackup(fn) {
   process.env.CLAUDE_REDRAW_BACKUP = 'second:0.0';
-  try { fresh(); await fn(); } finally { process.env.CLAUDE_REDRAW_BACKUP = ''; }
-}
-const seen = (at) => fs.writeFileSync(path.join(process.env.CLAUDE_REDRAW_STATE, 'seen.json'), JSON.stringify({ at }));
-
-test('a message nobody answered for an hour goes to the second reader, once; an answered one does not', () => withBackup(async () => {
+  fresh();
   const said = [];
-  const at = (h, answer = true) => w.tick({ now: T0 + h * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v), sayFn: (t, to) => { said.push([to || 'first', t]); return typeof answer === 'function' ? answer(to) : answer; } });
-  const put = (h, text) => { const st = w.readState(); w.writeState({ ...st, ...KNOWN, unsaid: [{ at: T0 + h * HOUR, text }] }); };
+  const to2 = () => said.filter((x) => x[1] === 'second:0.0').length;
+  const heard = (h, goes) => (t, to) => { said.push([h, to || 'first', t]); return typeof goes === 'function' ? goes(to) : goes; };
+  const at = (h, goes = true) => w.tick({ now: T0 + h * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v), sayFn: heard(h, goes) });
+  const put = (h, ...texts) => w.writeState({ ...w.readState(), ...KNOWN, unsaid: texts.map((text) => ({ at: T0 + h * HOUR, text })) });
+  const answer = (text) => w.noteSeen(/ --seen ([0-9a-f]{6})$/.exec(text)[1]);
+  try { await fn({ said, to2, at, put, answer, heard }); } finally { process.env.CLAUDE_REDRAW_BACKUP = ''; }
+}
+
+test('a message nobody answered for an hour goes to the second reader, once; an answered one does not', () => withBackup(async ({ said, to2, at, put, answer }) => {
   put(0, 'screen A changed');
   await at(0);
   assert.equal(said.length, 1);
-  assert.match(said[0][1], /^screen A changed\n\nRead it\? .* second:0\.0 .* --seen$/s, 'how to answer is said');
+  assert.match(said[0][2], /^screen A changed\n\nRead it\? .* second:0\.0 .* --seen [0-9a-f]{6}$/s, 'how to answer is said');
   await at(0.5);
   assert.equal(said.length, 1, 'too early');
   await at(1);
-  assert.equal(said[1][0], 'second:0.0');
-  assert.match(said[1][1], /^\S+ has not answered this for an hour, so it comes to you\. screen A changed\n\nRead it\? node .* --seen$/);
+  assert.equal(said[1][1], 'second:0.0');
+  assert.match(said[1][2], /^\S+ has not answered this, or could not be reached, so it comes to you\. screen A changed\n\nRead it\? node .* --seen [0-9a-f]{6}$/);
   await at(2);
   assert.equal(said.length, 2, 'passed on twice');
   put(3, 'screen B changed');
   await at(3);
-  seen(T0 + 3.5 * HOUR);
+  answer(said[2][2]);
   await at(5);
   assert.equal(said.length, 3, 'an answered message was passed on');
   // The first reader cannot be reached at all: the second gets it, and the first still does once it can be.
   put(6, 'screen C changed');
   for (const h of [6, 7, 8]) await at(h, (to) => (to ? true : null));
-  assert.equal(said.filter(([to]) => to === 'second:0.0').length, 2, JSON.stringify(said));
+  assert.equal(to2(), 2, JSON.stringify(said));
   await at(9);
   await at(11);
-  assert.equal(said.filter(([to]) => to === 'second:0.0').length, 2, 'passed on once more after it arrived');
+  assert.equal(to2(), 2, 'passed on once more after it arrived');
   assert.deepEqual(w.readState().unsaid, []);
 }));
 
-test('a try that may have arrived: answered, it is over for both readers; unanswered, neither is asked every hour without end', () => withBackup(async () => {
-  const said = [];
-  const at = (h) => w.tick({ now: T0 + h * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v), sayFn: (t, to) => { said.push([h, to || 'first']); return false; } });
-  const start = () => { fresh(); said.length = 0; w.writeState({ ...KNOWN, unsaid: [{ at: T0, text: 'screen A changed' }] }); };
-  start();
-  await at(0);
-  seen(T0 + 0.1 * HOUR);
-  for (const h of [1, 2, 14]) await at(h);
-  assert.deepEqual(said, [[0, 'first']], 'an answered one was sent again or passed on');
-  start();
-  for (let h = 0; h <= 48; h += 1) await at(h);
-  for (const who of ['first', 'second:0.0']) assert.ok(said.filter((x) => x[1] === who).length <= 7, who + ': ' + JSON.stringify(said));
-  assert.ok(said.some((x) => x[1] === 'second:0.0'));
-}));
-
-test('an answer given while the message is still being confirmed counts, one from a clock that ran ahead does not', () => withBackup(async () => {
-  const said = [];
-  const look = { lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v) };
-  const t0 = Date.now();
-  w.writeState({ ...KNOWN, unsaid: [{ at: t0, text: 'screen A changed' }] });
-  const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  await w.tick({ now: t0, ...look, sayFn: () => { wait(20); seen(Date.now()); wait(20); return true; } });
-  await w.tick({ now: Date.now() + HOUR, ...look, sayFn: (t, to) => { said.push(to); return true; } });
-  assert.deepEqual(said, []);
+test('an answer ends its own message only, whoever gave it', () => withBackup(async ({ said, to2, at, put, answer }) => {
+  put(0, 'screen A changed', 'screen B changed');
+  let n = 0;
+  await at(0, () => (n += 1) === 1);                       // A arrived; of B nobody knows
+  answer(said[0][2]);
+  await at(1.1);
+  assert.ok(said.slice(2).some((x) => /screen B/.test(x[2])), 'the answer to A took B with it');
+  assert.ok(!said.slice(2).some((x) => /screen A/.test(x[2])), 'A was answered');
   fresh();
-  w.writeState({ ...KNOWN, unsaid: [{ at: T0, text: 'screen B changed' }] });
-  seen(T0 + 1000 * HOUR);
-  for (const h of [0, 1]) await w.tick({ now: T0 + h * HOUR, ...look, sayFn: (t, to) => { said.push(to || 'first'); return true; } });
-  assert.deepEqual(said, ['first', 'second:0.0']);
-}));
-
-test('the answer command itself ends the wait', () => withBackup(async () => {
-  w.writeState({ ...KNOWN, open: [{ at: Date.now() - 1000, text: 'screen A changed' }] });
-  const r = require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, 'tools', 'claude-redraw.js'), '--seen'], { encoding: 'utf8', timeout: 60000 });
-  assert.equal(r.status, 0, r.stderr);
-  const { said, state } = await turn({ now: Date.now() + 2 * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }) });
-  assert.deepEqual([said, state.open], [[], []]);
-}));
-
-test('--check-alive: told to the second reader at once when nobody else could be, and it speaks of a message nobody took', () => withBackup(async () => {
-  const said = [];
-  const ask = (h) => w.checkAlive({ now: T0 + h * HOUR, sayFn: (t, to) => { said.push(to || 'first'); return to ? true : null; }, noticeFn: () => false });
-  for (const h of [0, 1, 2]) ask(h);
-  assert.deepEqual(said, ['first', 'second:0.0']);
-  w.writeState({ ...KNOWN, lastTick: T0 + 5 * HOUR, lastLook: T0 + 5 * HOUR, lastDone: T0 + 5 * HOUR, open: [{ at: T0, text: 'screen A changed' }] });
-  assert.match(w.alive(T0 + 5 * HOUR), /a message nobody has answered or .* for 5 hours: screen A changed/);
-  seen(T0 + HOUR);
-  assert.equal(w.alive(T0 + 5 * HOUR), null);
-}));
-
-test('a message only the second reader got ends with that reader\'s answer', () => withBackup(async () => {
-  const said = [];
-  const at = (h) => w.tick({ now: T0 + h * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v), sayFn: (t, to) => { said.push(to || 'first'); return to ? true : null; } });
-  w.writeState({ ...KNOWN, unsaid: [{ at: T0, text: 'screen A changed' }] });
-  for (const h of [0, 1]) await at(h);
-  assert.equal(said.filter((x) => x === 'second:0.0').length, 1);
-  seen(T0 + 1.5 * HOUR);
+  said.length = 0;
+  put(0, 'screen C changed');
+  for (const h of [0, 1]) await at(h, (to) => (to ? true : null));
+  assert.equal(to2(), 1);
+  answer(said.find((x) => x[1] === 'second:0.0')[2]);      // the second reader's answer
   said.length = 0;
   await at(2);
-  assert.deepEqual([said, w.readState().unsaid], [[], []]);
+  assert.deepEqual([said, w.readState().unsaid, w.alive(T0 + 2 * HOUR)], [[], [], null]);
 }));
 
-test('an answer from before the message went, in the same long turn, is not its answer', () => withBackup(async () => {
-  const now = Date.now();
-  const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+test('a try that may have arrived: answered, it is over; unanswered, neither reader is asked every hour without end', () => withBackup(async ({ said, to2, at, put, answer }) => {
+  put(0, 'screen A changed');
+  await at(0, false);
+  answer(said[0][2]);
+  for (const h of [1, 2, 14]) await at(h, false);
+  assert.equal(said.length, 1, 'an answered one was sent again or passed on');
+  fresh();
+  said.length = 0;
+  put(0, 'screen A changed');
+  for (let h = 0; h <= 48; h += 1) await at(h, false);
+  assert.ok(to2() > 0 && to2() <= 7 && said.length - to2() <= 7, JSON.stringify(said.map((x) => x.slice(0, 2))));
+}));
+
+test('the hour counts from when the message went, also after a long run, and an answer during the turn counts', () => withBackup(async ({ said, to2, answer, heard }) => {
+  const look = { lookFn: async () => OUT };
+  const unread = async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['x'] })] });
+  const now = Date.now() - 59 * 60000;                     // a turn that began 59 minutes ago and sends now
   w.writeState({ versions: { ...KNOWN.versions } });
-  await w.tick({ now, lookFn: async () => OUT, sayFn: () => true, runFn: async (v) => { wait(20); seen(Date.now()); wait(20); return { version: v, result: 'unread', screens: [drawn({ bad: ['x'] })] }; } });
-  const said = [];
-  await w.tick({ now: Date.now() + HOUR, lookFn: async () => OUT, sayFn: (t, to) => { said.push(to); return true; } });
-  assert.deepEqual(said, ['second:0.0']);
+  const real = Date.now;
+  let ahead = -59 * 60000;
+  Date.now = () => real() + ahead;
+  try { await w.tick({ now, ...look, runFn: async (v) => { ahead = 0; return unread(v); }, sayFn: heard(0, true) }); } finally { Date.now = real; }
+  await w.tick({ now: Date.now() + 60000, ...look, sayFn: heard(1, true) });
+  assert.equal(to2(), 0, 'passed on a minute after it went');
+  // Answered while another version is being run: the same turn's last sending knows it.
+  fresh();
+  said.length = 0;
+  w.writeState({ versions: { ...KNOWN.versions }, open: [{ id: 'abcdef', at: now, tried: now, text: 'screen A changed' }] });
+  await w.tick({ now: Date.now(), ...look, runFn: async (v) => { answer('x --seen abcdef'); return good(v); }, sayFn: heard(0, (to) => (to ? null : true)) });
+  assert.deepEqual([to2(), w.readState().open], [1, []]);
+}));
+
+test('the answer command itself ends the wait, and refuses to run without an id', () => withBackup(async ({ said, at }) => {
+  const run = (...a) => require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, 'tools', 'claude-redraw.js'), '--seen', ...a], { encoding: 'utf8', timeout: 60000 });
+  w.writeState({ ...KNOWN, open: [{ id: 'abcdef', at: T0, text: 'screen A changed' }] });
+  assert.equal(run().status, 2);
+  const r = run('abcdef');
+  assert.equal(r.status, 0, r.stderr);
+  await at(2);
+  assert.deepEqual([said, w.readState().open], [[], []]);
+}));
+
+test('--check-alive: the second reader hears of a dead watch after an hour without an answer', () => withBackup(async ({ said, to2, answer, heard }) => {
+  const ask = (h, goes = true) => w.checkAlive({ now: T0 + h * HOUR, sayFn: heard(h, goes), noticeFn: () => false });
+  ask(0);
+  ask(0.5);
+  assert.equal(said.length, 1, 'too early');
+  for (const h of [1, 2, 3]) ask(h);
+  assert.deepEqual(said.map((x) => x[1]), ['first', 'second:0.0']);
+  for (const x of said) assert.match(x[2], /Read it\?.* --seen [0-9a-f]{6}$/s, 'how to answer is said');
+  ask(6);
+  answer(said[2][2]);
+  ask(7);
+  assert.equal(said.length, 3, 'an answered one was passed on');
+  said.length = 0;
+  ask(12);
+  for (const h of [13, 14, 15, 16, 17]) ask(h, false);
+  assert.equal(to2(), 2, 'an uncertain try was repeated every hour');
+}));
+
+test('--check-alive: told to the second reader at once when nobody else could be, and it speaks of a message nobody took', () => withBackup(async ({ said, heard }) => {
+  for (const h of [0, 1, 2]) w.checkAlive({ now: T0 + h * HOUR, sayFn: heard(h, (to) => (to ? true : null)), noticeFn: () => false });
+  assert.deepEqual(said.map((x) => x[1]), ['first', 'second:0.0']);
+  const t = T0 + 5 * HOUR;
+  w.writeState({ ...KNOWN, lastTick: t, lastLook: t, lastDone: t, open: [{ id: 'abcdef', at: T0, text: 'screen A changed' }] });
+  assert.match(w.alive(t), /a message nobody has answered or .* for 5 hours: screen A changed/);
+  w.noteSeen('abcdef');
+  assert.equal(w.alive(t), null);
 }));
 
 test('a quiet turn leaves a line in the log, and so does one that waits', () => {
@@ -702,20 +725,6 @@ test('a quiet turn leaves a line in the log, and so does one that waits', () => 
   assert.match(go({ versions: { ...KNOWN.versions, '2.1.350': { result: 'read' } } }), /nothing new: the installer serves 2\.1\.345, npm has 2\.1\.341 and 2\.1\.350/);
   assert.match(go({ versions: { ...KNOWN.versions, '2.1.350': { tries: 3, tried: Date.now(), first: Date.now() } } }), /2\.1\.350: still not run, 3 tries/);
 });
-
-test('--check-alive: the second reader hears of a dead watch after an hour without an answer', () => withBackup(async () => {
-  const said = [];
-  const ask = (h) => w.checkAlive({ now: T0 + h * HOUR, sayFn: (t, to) => { assert.match(t, /Read it\?.* --seen$/s, 'how to answer is said'); said.push(to || 'first'); return true; }, noticeFn: () => false });
-  ask(0);
-  ask(0.5);
-  assert.deepEqual(said, ['first'], 'too early');
-  for (const h of [1, 2, 3]) ask(h);
-  assert.deepEqual(said, ['first', 'second:0.0']);
-  ask(6);
-  seen(T0 + 6.5 * HOUR);
-  ask(7);
-  assert.deepEqual(said, ['first', 'second:0.0', 'first'], 'an answered one was passed on');
-}));
 
 test('both readers stand in the job file, so installing it again keeps them', () => withBackup(async () => {
   assert.match(w.plist(), /<key>CLAUDE_REDRAW_TO<\/key><string>[^<]+:0\.0<\/string><key>CLAUDE_REDRAW_BACKUP<\/key><string>second:0\.0<\/string>/);
