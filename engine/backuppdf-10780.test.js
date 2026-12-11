@@ -522,3 +522,26 @@ test('#10780 review 6: an inline image with a filter is decoded before its check
   refused(scan(inline('/F /Fl /DP << /Predictor 12 >>', zlib.deflateSync(NOISE.subarray(0, 400)))), bp.WHY.damaged);
   refused(scan(inline('/F 7', NOISE.subarray(0, 400))), bp.WHY.damaged);
 });
+
+test('#10780 review 7: a compressed file or another PDF inside a stream is refused, as at the top level (CONTROL: the same bytes uncompressed are read)', () => {
+  const keyed = Buffer.from('password = "Hunter2Secret99xq" ' + GH);
+  const clean = Buffer.from('a short note about the garden '.repeat(20));
+  const inStream = (data, flate) => page(words('cover'), { more: [{ data: data.toString('latin1'), flate }] });
+  refused(scan(inStream(zlib.gzipSync(keyed), true)), bp.WHY.embedded);       // gzip under Flate
+  refused(scan(inStream(zlib.gzipSync(clean), false)), bp.WHY.embedded);      // raw gzip, even of clean text: not opened
+  refused(scan(inStream(Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), clean]), true)), bp.WHY.embedded);
+  const ok = inStream(clean, true);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 7: an inline image in content no page draws has its own filter decoded too (CONTROL: clean pixels taken)', () => {
+  const unreached = (data) => page(words('cover'), { more: [{ data: `q BI /W 20 /H 20 /CS /G /BPC 8 /F /Fl ID ${data.toString('latin1')} EI Q` }] });
+  refused(scan(unreached(zlib.deflateSync(Buffer.from('password = "Hunter2Secret99xq" ' + GH)))), bp.WHY.secret);
+  const two = page(words('cover'), { more: [{ data: `q BI /W 20 /H 20 /CS /G /BPC 8 /F /Fl ID ${zlib.deflateSync(NOISE.subarray(0, 400)).toString('latin1')} EI Q q BI /W 20 /H 20 /CS /G /BPC 8 /F /Fl ID ${zlib.deflateSync(Buffer.from('password = "Hunter2Secret99xq" ' + GH)).toString('latin1')} EI Q` }] });
+  refused(scan(two), bp.WHY.secret);                                           // the second of two
+  const ok = unreached(zlib.deflateSync(NOISE.subarray(0, 400)));
+  taken(scan(ok), ok);
+  // no EI: the search ends and the stream is read as it is, nothing thrown
+  const open = page(words('cover'), { more: [{ data: 'q BI /W 2 /H 2 /CS /G /BPC 8 ID abcd Q' }] });
+  taken(scan(open), open);
+});

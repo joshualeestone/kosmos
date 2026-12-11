@@ -533,7 +533,7 @@ function scanFile(rel, buf) {
     const office = OFFICE_ENDING.exec(rel.split(path.sep).join('/'));
     if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean, compressed, pathDecision);
     // kosmos#10780: a PDF is read inside (backuppdf) and taken byte for byte or refused, never redacted.
-    if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return require('./backuppdf').pdfScan(buf, binaryClean);
+    if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return require('./backuppdf').pdfScan(buf, binaryClean, compressed);
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     // A PNG is read as one, even when its chunks would pass for UTF-16 text: its deflated text is only read there (#10784)
