@@ -55,6 +55,11 @@
  *   listed, oursSeen: whether tmux was listed yet, and whether that listing held a mark of ours (the idle gate).
  *   by report file: reports, the cache permissionWaits keeps (file stamp -> reading).
  *
+ * QUESTIONS TOO (kosmos#10763, measured on 2.1.345): its one-question form leaves choices out of a short window ("↓ 4 more")
+ * or its top ("↑ 11 more lines"), and draws whole once there is room, so the same wait, marks and limits apply to it. A
+ * left-out choice has no known height, so the first growth is an estimate (status.claudeAskCut) and the next tick grows
+ * again if it fell short. A form Kosmos has no buttons for (several questions, checkboxes) is not grown.
+ *
  * NOT DONE: a box taller than MAX_ROWS stays cut and slice (c)'s No stays. A window with more than one pane is left alone.
  * The lock-screen notice is unchanged: it offers buttons only for a one-line command (server.js phonePermissionNow).
  * A board that stops leaves its grown windows tall until it runs again.
@@ -140,12 +145,25 @@ function oneRowPerWindow(rows, cards) {
 /* The rows Claude Code says it left out above a box, read only in the last few rows (where it draws the hint, under the
    options). null when there is none. */
 function hiddenRows(text) {
+  const asked = status.claudeAskCut(text);
+  if (asked) return asked;
   const tail = String(text == null ? '' : text).replace(/\s+$/, '').split('\n').slice(-6);
   for (const l of tail) {
     const m = HIDDEN_ABOVE.exec(l);
     if (m) return Number(m[1]);
   }
   return null;
+}
+
+/* kosmos#10763: what this sweep looks for: a permission prompt or a one-question form (cut or whole), whether it is drawn
+   whole, and which one it is. */
+const promptUp = (text) => Boolean(status.claudePermissionPrompt(text) || status.claudeQuestionMenu(text) || status.claudeAskCut(text));
+const promptWhole = (text) => chat.permissionAnswerable(text) || Boolean(status.claudeQuestionMenu(text));
+function promptId(text) {
+  const box = chat.permissionCard(text);
+  if (box) return chat.permissionRequestId(box);
+  const q = status.claudeQuestionMenu(text);
+  return q ? `question:${q.question}` : null;
 }
 
 /* Is this a card this sweep may grow at all (ours, on a window, a Claude agent)? */
@@ -196,7 +214,7 @@ function plan({ cards, windows, waiting = new Map(), skip = new Set(), reportOf 
       continue;
     }
     g.unread = 0;
-    if (!status.claudePermissionPrompt(text)) {
+    if (!promptUp(text)) {
       /* No prompt: answered, or a redraw caught mid-way. MISSES reads in a row put it back. Settled only under the report
          it was grown for (no grow and shrink loop); a newer report is the next prompt, whose box may not be drawn yet. */
       if (g.misses + 1 < MISSES) { grownNext.push([w.id, { ...g, misses: g.misses + 1 }]); continue; }
@@ -205,13 +223,12 @@ function plan({ cards, windows, waiting = new Map(), skip = new Set(), reportOf 
       continue;
     }
     g.misses = 0;
-    if (chat.permissionAnswerable(text)) {
+    if (promptWhole(text)) {
       /* Whole. Kept for THIS box, known by its request id the first time it reads whole. Another box (a new prompt, such
          as a short one after the long one) puts it back, so a short box is not drawn at the top of a tall window over
          blank rows the status reader cannot read; section 2 grows it again next tick if it needs it. A report changing
          under the same box changes nothing. */
-      const box = chat.permissionCard(text);
-      const req = box ? chat.permissionRequestId(box) : null;
+      const req = promptId(text);
       if (req && g.req && g.req !== req) { acts.push(restore); continue; }
       grownNext.push([w.id, { ...g, req: g.req || req, hidden: null, stuck: 0 }]);
       continue;
@@ -245,8 +262,8 @@ function plan({ cards, windows, waiting = new Map(), skip = new Set(), reportOf 
     if (w.attached > 0) { watching.push([name, w.id]); continue; }   // a moment, not evidence: no read budget spent
     if (isBusy(card)) continue;
     const text = read(card);
-    if (text == null || !status.claudePermissionPrompt(text)) { unsure.push(name); continue; }
-    if (chat.permissionAnswerable(text)) { settle.push(name); continue; }
+    if (text == null || !promptUp(text)) { unsure.push(name); continue; }
+    if (promptWhole(text)) { settle.push(name); continue; }
     const hidden = hiddenRows(text);
     if (!hidden) { unsure.push(name); continue; }
     const rows = w.size.h + hidden + FIT_MARGIN;

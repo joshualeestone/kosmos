@@ -442,3 +442,42 @@ test('over many ticks: a box Claude Code keeps cut whatever the height ends at t
   assert.deepEqual([w.st.h, w.st.mark], [24, ''], `height ${w.st.h} after ${w.st.resizes} resizes`);
   assert.ok(w.st.resizes <= 2, `resizes ${w.st.resizes}`);
 });
+
+/* ── kosmos#10763: a question form too tall for its window (real captures, Claude Code 2.1.345) ── */
+const Q = (f) => fs.readFileSync(path.join(SCREENS, `question-menu-${f}-2.1.345.txt`), 'utf8');
+
+test('#10763 premises: cut, the form has no buttons; grown, all its choices are read', () => {
+  for (const f of ['tall-cut-80x24', 'tall-cut-30rows']) {
+    assert.equal(status.claudeQuestionMenu(Q(f)), null, f);
+    assert.equal(status.claudeQuestionMenuUp(Q(f)), true, f + ': still known to be up, so nothing is typed at it');
+  }
+  assert.equal(pg.hiddenRows(Q('tall-cut-80x24')), 24, 'four choices left out, counted as six rows each');
+  assert.equal(pg.hiddenRows(Q('tall-cut-30rows')), 11, 'Claude Code says how many lines');
+  const whole = status.claudeQuestionMenu(Q('tall-whole-44rows'));
+  assert.deepEqual(whole.options.map((o) => o.n), [1, 2, 3, 4]);
+  assert.equal(pg.hiddenRows(Q('tall-whole-44rows')), null);
+});
+
+test('#10763 a cut question grows its window, grows again while still cut, is kept whole, and goes back once answered', () => {
+  const first = planOf({ screenOf: () => Q('tall-cut-80x24') });
+  assert.deepEqual(first.acts.map((a) => [a.act, a.rows]), [['grow', 24 + 24 + pg.FIT_MARGIN]]);
+  const at30 = grownWin({ size: { w: 80, h: 30 } });
+  const again = planOf({ windows: [at30], grown: new Map([['@1', { at: 't1', hidden: 24 }]]), screenOf: () => Q('tall-cut-30rows') });
+  assert.deepEqual(again.acts.map((a) => [a.act, a.rows, a.again]), [['grow', 30 + 11 + pg.FIT_MARGIN, true]]);
+  const kept = planOf({ windows: [grownWin()], grown: new Map([['@1', { at: 't1' }]]), screenOf: () => Q('tall-whole-44rows') });
+  assert.deepEqual(acts(kept), []);
+  const req = kept.grownNext[0][1].req;
+  assert.match(req, /^question:Your shop is getting a new sign/);
+  const next = planOf({ windows: [grownWin()], grown: new Map([['@1', { at: 't1', req }]]), screenOf: () => Q('44cols') });
+  assert.deepEqual(acts(next), ['restore'], 'another question puts it back');
+  const gone = planOf({ windows: [grownWin()], grown: new Map([['@1', { at: 't1', req, misses: pg.MISSES - 1 }]]), screenOf: () => IDLE });
+  assert.deepEqual(acts(gone), ['restore']);
+});
+
+test('#10763 a form with no buttons at any height, or one that fits, is not grown', () => {
+  const several = Q('multiquestion').replace('    3. Type something else\n', '    ↓ 2 more\n');
+  const boxes = Q('multiselect').replace('    4. [ ] Type something else\n', '    ↓ 2 more\n').replace(/ {2}↑.*\n/, '  ↑/↓ to navigate · enter to select · esc to cancel\n');
+  for (const s of [several, boxes, Q('44cols'), Q('long')]) assert.deepEqual(acts(planOf({ screenOf: () => s })), []);
+  assert.match(several, /more/);
+  assert.match(boxes, /more[\s\S]*enter to select/, 'premise: only its checkboxes tell it apart');
+});
