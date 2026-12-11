@@ -307,7 +307,7 @@ struct AIPoliciesView: View {
             return
         }
         read = AIPolicies.read(status: status, data: data)
-        if case .failed? = read {} else { providers = AIPolicies.providers(status: status, data: data) }
+        if case .failed? = read { providers = nil } else { providers = AIPolicies.providers(status: status, data: data) }
         // A policy being replaced that is gone now takes the form back to adding (the page's polEditStop on remove).
         if let r = replacing, case .saved(let list, _)? = read, !list.contains(where: { $0.id == r.id }) { replacing = nil }
     }

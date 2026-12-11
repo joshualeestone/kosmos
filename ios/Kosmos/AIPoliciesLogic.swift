@@ -133,6 +133,8 @@ enum AIPolicies {
     static func providers(status: Int, data: Data) -> Providers? {
         guard status == 200, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let p = o["providers"] as? [String: Any] else { return nil }
+        // names that is there but not a list is no rule, as the page shows no sentence without a list (review 2)
+        if let n = p["names"], !(n is NSNull), !(n is [Any]) { return nil }
         let names = (p["names"] as? [Any] ?? []).compactMap { v -> String? in
             guard let s = v as? String, !s.isEmpty else { return nil }
             return s

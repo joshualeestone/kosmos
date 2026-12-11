@@ -35,6 +35,11 @@ allowed, never "No policies here yet"; the page-text check relabelled to what it
 company's kind decides the words; an accessibility identifier; tests for unread and a company policy with the rule.
 121 of 121; three more mutants (null names, trimmed filter, no kind fallback) all killed.
 
+## Review round 2 (Sonnet): converged
+No BLOCKER, no MAJOR. Taken: names that is there but not a list is no rule (the page shows no sentence without a list);
+the rule is cleared on a failed load; a comment on why a blank name is kept. Left: a saved state with an empty list
+keeps its own lead (as without a rule; the board does not send it). 122 of 122; the mutant on the list check killed.
+
 ## Weakest premise
 That #10826 lands the field as the card describes it (`providers: { names, kind }`, kind "family" for a family). The
 branch is not on origin, so it was not read; if the shape differs, the read changes in one function.
