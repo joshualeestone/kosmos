@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: duedate-10766
-diff_hash: e5eacf44bcb7f5efd6cd6b6668a47ea6ca0ef54401eb332742633810d151fb35
+diff_hash: 0f43cfa2c4f9cdf88368924107361500ca32caf95799631c4e71d3e632c8b3b6
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T10:14:25Z
+timestamp: 2026-12-11T11:06:16Z
 iterations: 3
 converged: true
 ---
 
 # Challenge loop proof: duedate-10766
 diff_base: 16295a7906438d5289d6b4ae36da4c1805996b1f
-reviewed_head: 712b6a41cfdf9cc9d4953b1a2d60a1bfafc6e9a0
+reviewed_head: ffe63681babe5f442b552d941eb4b96d34ba4746
 
 Three blind rounds (Sonnet 5.5, Opus 5.5, Sonnet 5.5), each a fresh agent reading the whole branch. No round found a blocker.
 
@@ -35,6 +35,8 @@ Three blind rounds (Sonnet 5.5, Opus 5.5, Sonnet 5.5), each a fresh agent readin
 
 The fixes of iteration 3 were not read by a fourth reviewer; the check and the mutations below cover them.
 
+After the pull request's first CI run: the hold field's name in the page's source is the iPhone's word for word again (the page adds "no date yet" when it draws it), and the check no longer judges paint and width on Linux's WebKit, which draws no date field.
+
 ## Mutations, each put back
 - the field's own text painted again: 8 red, both engines, both themes
 - the letter colour back to --k-bg: 2 red, dark only
@@ -42,6 +44,6 @@ The fixes of iteration 3 were not read by a fourth reviewer; the check and the m
 - the box's colour rule removed: 4 red
 
 ## Runs
-- docs/browser-checks/render-empty-date-10766.js: 68 passed, Chromium and WebKit, light and dark.
+- docs/browser-checks/render-empty-date-10766.js: 68 passed on a Mac, Chromium and WebKit, light and dark.
 - The eight other page checks this change touches (named in this commit), run on the final head: passed.
 - tools/pre-pr.sh, a chosen part of the suite, not the whole of it: see the pull request.
