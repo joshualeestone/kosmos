@@ -28,10 +28,10 @@ the run, but only for a launch timeout, so two of these three shapes pass it by.
 - **Cold, not failed.** A failed check inside that test says nothing about the simulator.
 - **Only on a shared build.** Without one (a run by hand, or CI's fallback) the warm-up would build the app too, and a failed
   build would read as a cold simulator.
-- **A 10 minute limit on replacing.** 5 minutes of the job before the script, 10, 2 for a simulator and two tries of 4 is 25 of
-  75, which leaves 50 for a half.
+- **A 10 minute limit on replacing.** 5 minutes of the job before the script, 10, 2 for a simulator and two tries of 3 is 23 of
+  75, which leaves 52 for a half.
 - **Only the UIKit list.** The lazy halves already open with a one-test class, so a warm-up there pays for the same launch
-  twice, and those jobs run closer to the limit. All three sightings are on the UIKit list.
+  twice. All three sightings are on the UIKit list.
 - **90 s, not 30, for the app's own report** in A11yActionsUITests: the third sighting was an app that opened late.
 
 ## Weakest premise

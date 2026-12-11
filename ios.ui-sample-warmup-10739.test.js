@@ -33,7 +33,7 @@ const CRASHED = err('Failed to launch <XCUIApplicationImpl: 0x1 io.kosmos.app> v
 const tries = (...t) => t.map((x) => T + 'started (Iteration 1 of 2).\n' + x + '\n').join('');
 const PASSED = T + 'passed (20.1 seconds).';
 const failed = (e) => e + '\n' + T + 'failed (75.3 seconds).';
-const STOPPED = T + 'exceeded execution time allowance of 4 minutes.';
+const STOPPED = T + 'exceeded execution time allowance of 3 minutes.';
 
 // Each entry is what one warm-up run writes to its log, and xcodebuild's exit code. The checks' own run is the last line.
 function run(runs, { env = {}, seconds = 0, runFile = '/x/Kosmos.xctestrun', newSim = 0, uikit = 1 } = {}) {
@@ -44,7 +44,7 @@ function run(runs, { env = {}, seconds = 0, runFile = '/x/Kosmos.xctestrun', new
     'only=" -only-testing:KosmosUITests/AllOfThem"', 'skip=" -skip-testing:KosmosUITests/One"', 'allow="ITS-OWN"', 'SECONDS=' + seconds,
     'run_xcodebuild() { n=$((n + 1)); [ "${log##*/}" = xcodebuild.log ] || SECONDS=$((SECONDS + 100)); echo "RUN-$n ON=$udid LOG=${log##*/} ONLY=$only SKIP=$skip ALLOW=$allow"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; mkdir -p "$work/result.xcresult"; [ -f "$work/run$n.txt" ] || return 0; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
     // newSim: 0 made; 1 not even created (no id); 2 created, but it did not boot.
-    'new_simulator() { echo "SIM new $1" >> "$work/sim.txt"; [ ' + newSim + ' = 1 ] && { udid=""; echo "FAIL  ui-sample: no simulator could be made" >&2; return 1; }; udid="NEW$1"; [ ' + newSim + ' = 0 ] || { echo "FAIL  ui-sample: the simulator did not boot" >&2; return 1; }; }',
+    'new_simulator() { echo "SIM new $1" >> "$work/sim.txt"; [ ' + newSim + ' = 1 ] && { udid=""; echo "FAIL  ui-sample: no simulator could be made (for the second try)" >&2; return 1; }; udid="NEW$1"; [ ' + newSim + ' = 0 ] || { echo "FAIL  ui-sample: the simulator did not boot" >&2; return 1; }; }',
     'make_simulator() { echo "NEVER-THE-ONE-THAT-EXITS"; exit 1; }',
     'xcrun() { echo "SIM $*" >> "$work/sim.txt"; }',
     block(),
@@ -54,7 +54,7 @@ function run(runs, { env = {}, seconds = 0, runFile = '/x/Kosmos.xctestrun', new
   return { out: r.stdout.split('\n').filter(Boolean), err: r.stderr, checksLog: fs.existsSync(path.join(dir, 'xcodebuild.log')) };
 }
 const runsOf = (r) => r.out.filter((l) => l.startsWith('RUN-'));
-const WARM = 'ONLY= -only-testing:KosmosUITests/AIPoliciesUITests SKIP= ALLOW=-test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240';
+const WARM = 'ONLY= -only-testing:KosmosUITests/AIPoliciesUITests SKIP= ALLOW=-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180';
 const CHECKS = 'LOG=xcodebuild.log ONLY= -only-testing:KosmosUITests/AllOfThem SKIP= -skip-testing:KosmosUITests/One ALLOW=ITS-OWN';
 
 test('#10739: the app opened: one warm-up, then the checks, on the same simulator with their own arguments and log', MAC_ONLY, () => {
@@ -121,7 +121,7 @@ test('#10739: one new simulator at most, none past the time limit, and the check
 
 test('#10739: no new simulator to be had: the checks run on the first one, started again', MAC_ONLY, () => {
   const cold = [tries(failed(LAUNCH), failed(ASSERTION)), 65];
-  for (const [newSim, gone, why] of [[1, [], 'no simulator could be made'], [2, ['SIM simctl delete NEW-warm'], 'the simulator did not boot']]) {
+  for (const [newSim, gone, why] of [[1, [], 'no simulator could be made'], [2, ['SIM simctl shutdown NEW-warm', 'SIM simctl delete NEW-warm'], 'the simulator did not boot']]) {
     const r = run([cold], { newSim });
     assert.equal(r.err, '');
     assert.deepEqual(runsOf(r).map((l) => l.split(' ')[1]), ['ON=FIRST', 'ON=FIRST'], r.out.join('\n'));
