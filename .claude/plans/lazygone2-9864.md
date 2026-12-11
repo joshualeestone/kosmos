@@ -15,7 +15,17 @@ Deleting the old list (#9864's last step) is a later pull request, after this on
 - ios/KosmosUITests/UIKitListArm.swift: `on` is true unless `KOSMOS_UIKITLIST=0`.
 - ios/tools/ui-sample.sh: both arms pass `TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist"` (default 1;
   `UI_SAMPLE_UIKITLIST=0` by hand for the old list). `--uikit` still picks only its class list. The header says so.
+- ios/tools/ui-sample.sh, wherever the list drawn matters, now reads `$uikitlist`, not `$uikit`: the run's first line names
+  the arm's classes and the list drawn; the 7-minute per-test limit (#8221 slice 14) covers both arms; and the plain arm
+  leaves out KeyboardSlideUITests's three rebuild checks (the old list's, which skip themselves on the new one) and counts
+  the class as 6, as --uikit does. `UI_SAMPLE_UIKITLIST=0` puts all three back.
+- Stale comments in ChatView.swift and UIKitListArm.swift now say what each list does; `conversationLazy`'s own no-thread
+  branch is marked unreachable (it goes with the old list).
 - ios.uibuild-8993.test.js: its pin on the test-runner variables follows (`$uikitlist`).
+
+Follow-up, not here: seven classes (KeyboardSlide, StopAdding, SendMovesOnce, EndPull, UnsentDraft, TableBubble,
+ChatDiagSend) now run the same checks on both arms. Once both pass, one copy of each goes, to save hosted Mac minutes.
+The lazy list's rebuild checks then run nowhere, which is correct: no phone draws that list.
 - ios/LogicTests/room/main.swift: the source pins follow the two ChatView lines.
 
 ## Rebased

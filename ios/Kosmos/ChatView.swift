@@ -67,8 +67,8 @@ struct ChatView: View {
     // build-78 captures showed the lazy list blanking on every route into its height estimate, which this list does not use).
     // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
     // and the value it stored is no longer read (the key is left in storage). Before the first read a chat shows
-    // conversationLazy's no-thread branch (Loading, or why it cannot load), which draws no list; the lazy list itself is
-    // drawn only in Debug sample runs (rooms draw with RoomView's own list).
+    // noThreadView (Loading, or why it cannot load), which draws no list; the lazy list itself is drawn only in a Debug
+    // run with KOSMOS_SAMPLE_UIKITLIST=0 (kosmos#9864; rooms draw with RoomView's own list).
     // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST=0 asks for the old (lazy) list. kosmos#9864: a sample run without
     // it opens the new list, like every phone, so the Debug UI checks run on the list people see.
     static func uikitListChosen() -> Bool {
@@ -716,7 +716,7 @@ struct ChatView: View {
     private var endRoom: CGFloat { max(ChatView.fadeHeight + 8, workingLineHeight + 10) }
 
     // kosmos#7420 (build 79, Mona Lisa's read): whether the lazy list may be the one drawn. With the new list chosen and no
-    // thread yet, conversationLazy shows its no-thread view (no list, kosmos#9857); work queued for the lazy list (the
+    // thread yet, noThreadView shows (no list, kosmos#9857, #9864); work queued for the lazy list (the
     // keyboard's settled looks, a blank's rebuild) can run after the thread lands and the new list is shown, when
     // scrollBox.view is the new list's. That work moves or rebuilds a list by the lazy list's rules, so it acts only while
     // the new list is not the one showing.
@@ -1294,7 +1294,7 @@ struct ChatView: View {
                 #endif
             }
         } else {
-            noThreadView
+            noThreadView   // kosmos#9864: not reached (conversation draws noThreadView itself with no thread); goes with this list
         }
     }
 

@@ -1,10 +1,11 @@
 import XCTest
 
-// kosmos#8221: which list draws the chat in a check. TEST_RUNNER_KOSMOS_UIKITLIST=1 runs it on the UIKit list (ChatList),
-// otherwise the lazy SwiftUI list. Set just before launch, after any whole-dictionary assignment of the launch environment.
+// kosmos#8221: which list draws the chat in a check: the UIKit list (ChatList) unless TEST_RUNNER_KOSMOS_UIKITLIST=0 asks
+// for the old lazy SwiftUI list (kosmos#9864; it was the other way round before). Set just before launch, after any whole-dictionary assignment of the launch environment.
 // A check of something the UIKit list does not have yet skips itself on that arm (XCTSkip), so a UIKit run's failures are
 // all about what it does have. A launch that opens a project room is unaffected by the list choice.
-// ios/tools/ui-sample.sh --uikit runs this arm (CI's "uikit list (sample board)" job); its header names the classes.
+// Both ios/tools/ui-sample.sh arms run the UIKit list since kosmos#9864; --uikit (CI's "uikit list (sample board)" jobs)
+// picks the classes written to switch lists, and its header names them.
 enum UIKitListArm {
     // kosmos#9864: the UIKit list unless TEST_RUNNER_KOSMOS_UIKITLIST=0 asks for the old one.
     static var on: Bool { ProcessInfo.processInfo.environment["KOSMOS_UIKITLIST"] != "0" }
