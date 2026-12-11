@@ -19,6 +19,7 @@
  *      even when the page reads again at once.
  *   M10 Kosmos+ names another company at Connect than the offer did: nothing is enrolled, the offer names the new one,
  *      and the line asks for the press again.
+ *   M11 a sign-out forgets the account's membership: signed in again as somebody in no company, no offer shows.
  *   M8 no page errors.
  */
 const path = require('node:path');
@@ -59,7 +60,7 @@ function harness() {
       if (u.endsWith('/api/org/enroll')) { window.__joined = true; return enc({ ok: true, org, role: 'member' }); }
       if (u.endsWith('/api/org') && window.__joined) return enc({ enrolled: true, reporting: true, stoppedFor: null, leaveRefused: null, org, role: 'member', enrolledAt: '2026-12-11T00:00:00Z' });
       if (u.endsWith('/api/org')) return enc({ enrolled: false, stoppedFor: null, leaveRefused: null, org: null, role: null, enrolledAt: null });
-      if (u.endsWith('/api/remote') && !(init && init.method)) return enc({ enrolled: true, on: true });   // a connected computer
+      if (u.endsWith('/api/remote') && !(init && init.method)) return enc(window.__signedOut ? { enrolled: false, on: false } : { enrolled: true, on: true });   // a connected computer, or a signed-out one
       if (u.includes('/api/history')) return enc({ readable: false });
       return enc({});
     };
@@ -201,6 +202,18 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     chk(m10.say === 'Your Kosmos+ account is in Beta.' && /press Connect this computer again/.test(m10.msg) && m10.box && m10.enrolls === 0,
       'M10 another company at Connect: nothing enrolled, the offer names it, the press is asked again', JSON.stringify(m10));
     await pm.close();
+
+    // M11
+    const ps = await open(browser, 'company', errs);
+    const before11 = await shown(ps, 'plus-org-member');
+    await ps.evaluate(async () => { window.__signedOut = true; await paintPlus(); });
+    await ps.evaluate(async () => { window.__signedOut = false; window.__kind = 'none'; await paintPlus(); });
+    await ps.waitForFunction(() => window.__org.filter((x) => x.body && x.body.peek === true).length >= 2, null, { timeout: 5000 }).catch(() => {});
+    await ps.waitForTimeout(300);
+    const m11 = { before: before11, after: await shown(ps, 'plus-org-member'), peeks: await ps.evaluate(() => window.__org.filter((x) => x.body && x.body.peek === true).length),
+      member: await ps.evaluate(() => PLUS_ORG.member) };
+    chk(m11.before && !m11.after && m11.peeks >= 2 && m11.member === null, 'M11 a sign-out forgets the membership; the next account is asked afresh', JSON.stringify(m11));
+    await ps.close();
 
     chk(errs.length === 0, 'M8 no page errors', errs.join(' | '));
   } finally {
