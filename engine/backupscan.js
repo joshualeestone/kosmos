@@ -368,8 +368,10 @@ function pngTexts(bytes) {
   const out = [];
   let total = 0;
   const inflate = (data) => {
-    let t;
-    try { t = zlib.inflateSync(data, { maxOutputLength: PNG_TEXT_MAX - total + 1 }); } catch { return false; }
+    let r;
+    try { r = zlib.inflateSync(data, { info: true, maxOutputLength: PNG_TEXT_MAX - total + 1 }); } catch { return false; }
+    if (r.engine.bytesWritten < data.length) return false;   // a second stream after the first is never read (review 1)
+    const t = r.buffer;
     total += t.length;
     if (total > PNG_TEXT_MAX) return false;
     out.push(t.toString('latin1'));
@@ -392,7 +394,7 @@ function pngTexts(bytes) {
       const lang = data.indexOf(0, k + 3);
       const tkw = lang < 0 ? -1 : data.indexOf(0, lang + 1);
       if (tkw < 0) return false;
-      if (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1)))) return false;
+      if (flag > 1 || (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1))))) return false;
     }
     at = end;
     if (type === 'IEND') break;
@@ -421,7 +423,13 @@ function binaryClean(bytes) {
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
   // the bytes with every non-printable byte deleted. Not for media: deleting them stitches image noise together.
   if (!media) views.push(latin.replace(/[^\x20-\x7e\t\n]/g, ''));
-  if (pngText) views.push(dropXmp(pngText));   // kosmos#10784: the PNG's deflated text, read as the image's other text is
+  if (pngText) {
+    // kosmos#10784: the PNG's deflated text, as it is and with every non-printable byte deleted (review 1: a UTF-16
+    // key, or one split by a NUL or control byte). Deleting is safe here: it is text, not image noise.
+    if (Buffer.from(pngText, 'latin1').includes(PLACEHOLDER_BYTES)) return false;
+    const t = dropXmp(pngText);
+    views.push(t, t.replace(/[^\x20-\x7e\t\n]/g, ''));
+  }
   for (const s of views) {
     const m = mask(s, PLAIN);
     const counted = m.fired.filter((f) => !(media && IGNORED_KINDS[media].has(f.kind)));
