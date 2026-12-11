@@ -163,7 +163,7 @@ const USAGE = {
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
     '  kosmos task activity <project-id> <task-number>              read a task\'s conversation, oldest first, in this computer\'s local time, and whether the person has viewed it',
     '  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered',
-    '  kosmos task files <project-id|--all>                         check each built task\'s delivered file again on this computer: matches, changed or missing',
+    '  kosmos task files <project-id|--all>                         check each built or closed task\'s delivered file again on this computer: matches, changed or missing',
     '  kosmos task built <project-id> <task-number> ["note"]  mark it built; with checks, the note says how each went',
     '      --clear                                                  take the built mark off',
     '      --file <path>                                            send the delivered file\'s fingerprint (sha256:, its plain sha256; for a PDF, pdf-normalized:, with its own dates and ID left out) and its path with the mark, once per file; a file sent again by its name replaces only that one, and files not sent stay as they were; another agent\'s mark keeps them, your own mark without --file drops them, unless it sends only --waiting',
@@ -2344,7 +2344,7 @@ function driveInfoFor(ctx) {
    from the board's built list (with the agent's own token, as task list), printed by engine/tasklist.js filesLines, the
    one copy both CLIs run. Read-only. */
 async function taskFiles(ctx, args) {
-  const usage = 'Usage: kosmos task files <project-id|--all>   (checks each built task\'s delivered file again on this computer)';
+  const usage = 'Usage: kosmos task files <project-id|--all>   (checks each built or closed task\'s delivered file again on this computer)';
   const [project] = args;
   if (!project) { ctx.err(usage); return 2; }
   if (project !== '--all' && /^--[A-Za-z]/.test(project)) { refuseOption(ctx, 'task files', usage, project); return 2; }
