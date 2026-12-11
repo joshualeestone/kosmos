@@ -56981,8 +56981,10 @@ async function keepYouPic() {
   const v = YOU_PIC_V;
   if (!YOU_PIC) { YOU_PIC_BLOB = null; return false; }   // removed: nothing to keep (the copy itself is not let go, below)
   if (v === '0' || (YOU_PIC_BLOB && YOU_PIC_BLOB.v === v)) return false;
-  /* Review 8: a version whose download failed is not tried again every minute; a different version, or a reload, is. */
-  if (keepYouPic.failedV === v) return false;
+  /* Review 8/9: a version whose download failed waits 10 minutes before the next try, not one; any other version is
+     tried at once, and a copy kept clears the wait. */
+  const failed = keepYouPic.failed;
+  if (failed && failed.v === v && Date.now() - failed.at < 600000) return false;
   /* Review 4: a stalled download gives up, so it cannot hold anything up; the rows already draw from the route.
      Review 5: AbortSignal.timeout is missing before Safari 16, which is WebKit, the engine this is for. */
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -56996,8 +56998,9 @@ async function keepYouPic() {
     /* Review 4: an old copy is never let go. Rows of a conversation that is not being redrawn still point at it, and a
        picture changes rarely, so keeping a few old copies costs little, as the agents' bundle copies are kept. */
     YOU_PIC_BLOB = { v, url: URL.createObjectURL(blob) };
+    keepYouPic.failed = null;
     return true;
-  } catch { keepYouPic.failedV = v; return false; } finally { if (limit) clearTimeout(limit); }
+  } catch { keepYouPic.failed = { v, at: Date.now() }; return false; } finally { if (limit) clearTimeout(limit); }
 }
 /* #520, piece three: the person's row in the agents rail reads the same
    two facts as the header and Settings (YOU_NAME, YOU_PIC) and is painted
