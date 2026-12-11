@@ -116,3 +116,9 @@ Every line added in each round has a mutant that a test kills: 8 at first, then 
   - A raw-deflate stream whose first two bytes happen to pass the zlib header test is read as zlib, fails, and refuses the file. That is a possible false refusal, in the safe direction.
   - The three timed tests allow 1.5 to 3 s for work that takes well under that here.
 - These fixes came after the last blind review. Each has a test that fails on the old code, and its mutants are killed (3 of 3).
+
+## Measured after round 9 (2026-12-11, at fb2176028a)
+
+- All 2,413 distinct PNGs on this Mac are taken, on main and on this branch; 725 of them carry zTXt or iTXt bytes. No file changed result.
+- The focused set (34 backup, scan, export and restore test files plus backupscan-10784) passes 956 of 956. Both browser gates return 0.
+- The loop did not converge. It stopped at round 9 because past round 8 only an open BLOCKER continues. Round 9's fixes are tested and their mutants are killed, but no blind reviewer has read them, so the proof says converged: false.
