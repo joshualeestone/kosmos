@@ -21,6 +21,7 @@ const net = require('node:net');
 const handoff = require('./win32handoff');
 const relocator = require('./win32relocate');
 const { ENTRIES } = require('./win32update');
+const { closedPort } = require('../test-support/closed-port');
 
 /* A refused connection: the only answer that proves no board is there (round 3, finding 1). */
 const NOBODY_ANSWERING = async () => ({ answering: false, outcome: 'refused', identity: null, startedByTask: null });
@@ -573,7 +574,7 @@ const SLOW_BOARD_ANSWERS_AFTER_MS = 2500;
 
 /**
  * Real listeners on loopback: one that accepts and never answers, a hand-started Kosmos board that
- * answers after SLOW_BOARD_ANSWERS_AFTER_MS, and a port nothing listens on (bound, then closed).
+ * answers after SLOW_BOARD_ANSWERS_AFTER_MS, and a port nothing listens on.
  */
 async function boardListeners() {
   const sockets = new Set();
@@ -587,9 +588,7 @@ async function boardListeners() {
     res.on('close', () => clearTimeout(timer));
   });
   slow.on('connection', (socket) => sockets.add(socket));
-  const closed = net.createServer();
-  const refused = await listen(closed);
-  await new Promise((resolve) => closed.close(resolve));
+  const refused = await closedPort();
   const ports = { hung: await listen(hung), slow: await listen(slow), refused };
   const close = async () => {
     for (const socket of sockets) socket.destroy();

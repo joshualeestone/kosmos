@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos through /bin/bash by an absolute POSIX path, which Windows cannot run');   // kosmos#8378
+const { closedPort } = require('./test-support/closed-port');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const NOTE = /when it sends a token it cannot first check\s+that it is talking to its own board/;
@@ -105,10 +106,7 @@ test('#6358: the proof and the status note read one rule', () => {
 test('#6358: the proof really reads the rule: with no runtime it sends unproven (0), with one it tries the proof', { skip: SKIP_POSIX_SHELL }, () => {
   // A port nothing listens on: an install that can run the proof tries it and gets curl's "could not connect".
   // Called under `if`, as kosmos_curl's `|| return` does: the sourced CLI sets -e, and a bare non-zero would exit.
-  const net = require('node:net');
-  const srv = net.createServer(); srv.listen(0, '127.0.0.1');
-  return new Promise((resolve) => srv.on('listening', resolve)).then(() => {
-    const port = srv.address().port; srv.close();
+  return closedPort().then((port) => {
     const proven = (h) => {
       const env = { ...process.env, KOSMOS_HOME: h, KOSMOS_PORT: String(port), AGENT_WORKFORCE_DATA: path.join(h, 'data') };
       delete env.TMUX; delete env.TMUX_PANE;

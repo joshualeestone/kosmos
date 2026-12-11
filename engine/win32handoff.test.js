@@ -20,6 +20,7 @@ const http = require('node:http');
 const net = require('node:net');
 
 const { handOffToTask, buildIdentity, BOARD_IDENTITY_HEADER, BOARD_STARTED_BY_TASK_HEADER, probeBoard, boardStartedByTaskHeaderValue, boardMayBeOpen, PROBE_OUTCOMES, probeBoardOnEveryAddress, cannotTellIfOpenSentence, SERVE_HERE_SIGNAL_ENV, signalServingHere } = require('./win32handoff');
+const { closedPort } = require('../test-support/closed-port');
 
 /* Round 7, finding 4: the fake world's port is 9 (discard), never a Kosmos board's. And nothing in this suite
    may connect to 16180, the live board's port: a test that tries goes red instead of reaching it. */
@@ -454,9 +455,7 @@ test('🛑 win32-installer-native round 3 finding 1: the real probe says WHY not
   });
   slow.on('connection', (socket) => sockets.add(socket));
   const fast = http.createServer((q, s) => { s.writeHead(200, { [BOARD_IDENTITY_HEADER]: MINE, [BOARD_STARTED_BY_TASK_HEADER]: '0' }); s.end('ok'); });
-  const closed = net.createServer();
-  const refusedPort = await listen(closed);
-  await new Promise((resolve) => closed.close(resolve));
+  const refusedPort = await closedPort();
   try {
     const nobody = (outcome) => ({ answering: false, outcome, identity: null, startedByTask: null });
     const startedAt = Date.now();
