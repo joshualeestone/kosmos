@@ -27392,7 +27392,9 @@ function updateShowsLoss() {
   if (running.some((o) => !!o && !!o.busy)) return true;
   if (!document.querySelectorAll) return true;
   const shown = (sel) => [...document.querySelectorAll(sel)].some((m) => !!m.getClientRects && m.getClientRects().length > 0);
-  return shown('#pb-code') || shown('.devcode');
+  // Review 2: an expired sign-in code (marked data-expired) waits on the person and is not cut off by a restart.
+  return shown('#pb-code') || [...document.querySelectorAll('.devcode')]
+    .some((m) => !!m.getClientRects && m.getClientRects().length > 0 && !(m.closest && m.closest('[data-expired]')));
 }
 function updateShowsOnce() {
   if (updateShowsLoss()) return true;
@@ -39949,6 +39951,9 @@ function museSigninFlow(prefix, opts) {
       // #3952: drawn only when the code changes, so a selection in it survives the poll.
       if (c.__devKey !== st.code) { c.innerHTML = devCodeHtml('On that page, confirm this code:', st.code); c.__devKey = st.code; }
     } else clearCode();
+    /* kosmos#10856 review 2: an expired code stays drawn until Get a new code; marked so it does not hold the Mac
+       window's restart after an update (updateShowsLoss), which would otherwise wait two hours on it. */
+    if (c) { if (st.state === 'expired') c.setAttribute('data-expired', ''); else c.removeAttribute('data-expired'); }
     if (st.state === 'expired') el('retry-row').hidden = false; else hideRow('retry-row');
     // #4569: an expired code waits on the person pressing Get a new code; while a code is live Kosmos is still polling Meta.
     const sp = el('spin'); if (sp) sp.hidden = st.state === 'expired';

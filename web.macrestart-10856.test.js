@@ -127,14 +127,15 @@ function fakePage(nodes) {
 }
 const WHATSNEW = { id: 'whatsnew', cls: ['rm-back'], kids: [{ cls: ['wn-box'], attrs: { role: 'dialog', 'aria-modal': 'true' } }] };
 
-function real(nodes) {
+function real(nodes, typed = []) {
   const doc = fakePage(nodes);
   const win = { kosmosLastActivity: 0, kosmosWhatsNewPending: false };
   const out = new Function('window', 'document', 'UPDATE_TYPED', 'THREAD_BOTTOM_SLACK',
     page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n'
     + page.liftAll(SCRIPT, ['tipMenuOpen', 'tipModalOpen', 'threadAtBottom', 'updateNothingToLose', 'updateShowsOver', 'updateShowsLoss',
       'updateShowsOnce', 'restartHold', 'restartHoldWhy'])
-    + '\n' + PUBS.join('\n') + '\nreturn { lose: !updateNothingToLose() };')(win, doc, new Set(), SLACK);
+    + '\n' + PUBS.join('\n') + '\nreturn { lose: !updateNothingToLose() };')(win, doc,
+    new Set(typed.map((v) => ({ value: v, isConnected: true }))), SLACK);
   return { safe: win.kosmosSafeToRestart(), why: win.kosmosRestartHoldWhy(), lose: out.lose };
 }
 
@@ -153,4 +154,26 @@ test('#10856 (#9901): a second window open beside What\'s New keeps the restart 
   assert.equal(real([WHATSNEW, { id: 'pb-code' }]).why, 'other', 'the recovery code under What\'s New was left out');
   assert.equal(real([WHATSNEW, { attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'true' } }]).why, 'other', 'a menu open beside What\'s New was left out');
   assert.equal(real([WHATSNEW, { id: 'panel-settings' }]).why, 'whatsnew', 'CONTROL: Settings left open under What\'s New holds nothing');
+});
+
+test('#10856 review 2: an expired sign-in code does not hold the window; a live one does', () => {
+  const code = (expired) => ({ id: 'meta-code', attrs: expired ? { 'data-expired': '' } : {}, kids: [{ cls: ['devcode'] }] });
+  assert.equal(real([code(false)]).safe, 'hold', 'restarted under a live sign-in code');
+  assert.equal(real([code(true)]).safe, true, 'an expired code kept the Mac off its update');
+  assert.equal(real([WHATSNEW, code(true)]).why, 'whatsnew', 'an expired code under What\'s New held the hand-over');
+  assert.equal(real([WHATSNEW, code(false)]).why, 'other', 'CONTROL: a live code under What\'s New holds it');
+  assert.match(SCRIPT, /if \(st\.state === 'expired'\) c\.setAttribute\('data-expired', ''\); else c\.removeAttribute\('data-expired'\);/,
+    'the Meta sign-in no longer marks its expired code');
+});
+
+test('#10856 review 2: words typed under What\'s New keep the restart held (real functions)', () => {
+  assert.equal(real([WHATSNEW], ['half a thought']).why, 'other', 'typed words under What\'s New were handed over');
+  assert.equal(real([WHATSNEW], ['  ']).why, 'whatsnew', 'CONTROL: a blank box is not words');
+});
+
+test('#10856 review 2: each other cover in tipModalOpen still holds beside What\'s New', () => {
+  for (const n of [{ cls: ['upd-back'] }, { cls: ['restart-back'] }, { tag: 'dialog', attrs: { open: '' } },
+    { cls: ['fr-back'] }, { cls: ['frc-back'] }, { id: 'pnav' }]) {
+    assert.equal(real([WHATSNEW, n]).why, 'other', JSON.stringify(n) + ' beside What\'s New was left out');
+  }
 });
