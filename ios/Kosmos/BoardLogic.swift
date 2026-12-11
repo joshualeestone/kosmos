@@ -2805,11 +2805,36 @@ enum Board {
     // kosmos#10471: the caption a marked copy carries, which reaches the agent with the file (kosmos#10470): what it is,
     // and which file is the unmarked one. Kept within the Mac's limit as any caption is.
     static func markedCaption(original: String) -> String {
-        // A long name is shortened in its middle, so both its start and its extension still name the file.
-        let scalars = Array(original.unicodeScalars)
-        let named = scalars.count <= 100 ? original
-            : String(String.UnicodeScalarView(scalars.prefix(60))) + "..." + String(String.UnicodeScalarView(scalars.suffix(36)))
-        return captionClean("Marked to show the part the question is about; the unmarked photo is \(named).")
+        // A long name is shortened in its middle, so both its start and its extension still name the file. It is cut on
+        // whole characters and to fit the caption limit itself, so the limit never cuts a flag or an accented letter.
+        let lead = "Marked to show the part the question is about; the unmarked photo is "
+        let budget = captionMax - lead.unicodeScalars.count - 1
+        var named = original
+        if original.unicodeScalars.count > budget {
+            var head = "", tail = ""
+            for ch in original {
+                if head.unicodeScalars.count + ch.unicodeScalars.count > (budget - 3) * 3 / 5 { break }
+                head.append(ch)
+            }
+            for ch in original.reversed() {
+                if tail.unicodeScalars.count + ch.unicodeScalars.count > budget - 3 - head.unicodeScalars.count { break }
+                tail.insert(ch, at: tail.startIndex)
+            }
+            named = head + "..." + tail
+        }
+        return captionClean(lead + named + ".")
+    }
+    // kosmos#10471: whether a waiting picture is offered the pen. One rule for chats and rooms: not at the file limit (the
+    // marked copy could not join the composer) and not on a marked copy (its caption would call it the unmarked photo).
+    static func offersMark(name: String, atFileLimit: Bool) -> Bool { !atFileLimit && !isMarkedName(name) }
+    // kosmos#10471: the marked copy's pixel size (the picture's, never over `maxPixels` on its longest side) and the scale
+    // that takes the marks from the canvas they were drawn on to that size. Nil for an empty picture or canvas.
+    static func markGeometry(pixels: CGSize, canvas: CGSize, maxPixels: Int = attachPreviewMaxPixels)
+        -> (size: CGSize, markScale: CGFloat)? {
+        guard pixels.width > 0, pixels.height > 0, canvas.width > 0, canvas.height > 0 else { return nil }
+        let shrink = min(1, CGFloat(maxPixels) / max(pixels.width, pixels.height))
+        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
+        return (size, size.width / canvas.width)
     }
     // The captions of the files a message carries, by id; a file with none is left out.
     static func captions(of files: [Attached]) -> [String: String] {

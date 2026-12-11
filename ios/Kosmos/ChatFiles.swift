@@ -204,7 +204,7 @@ struct OpenPicture: Identifiable {
 
 // kosmos#7944 (Josh 11-04 08:28: "I think we would only need the remove feature from a button perspective and skip
 // caption or edit etc"): a picture waiting on the composer, as large as the screen allows, its name above it and one
-// action under it. Swipe down or Remove closes it. Nothing has been sent, so Remove only takes it off the composer.
+// action under it (kosmos#10471 adds the pen beside the name). Swipe down or Remove closes it. Nothing has been sent, so Remove only takes it off the composer.
 // kosmos#10470 (a feedback report: a photo arrived with a one-line question and the agent had to guess which photo it
 // meant): a caption field between the picture and Remove. What is typed is kept on the waiting file as it is typed
 // (`caption`), so closing the sheet loses nothing; it is sent with the message and told to the agent with this file.
@@ -323,6 +323,8 @@ struct MarkPhotoView: View {
     // The size the canvas was laid out at, which the marks are scaled from.
     @State private var canvas: CGSize = .zero
     @State private var failed = false
+    // Set by the first Attach, so a second tap while the cover closes cannot add the copy twice.
+    @State private var sent = false
 
     var body: some View {
         NavigationView {
@@ -334,7 +336,6 @@ struct MarkPhotoView: View {
                         .accessibilityLabel("Picture")
                     MarkCanvas(drawing: $drawing)
                         .frame(width: fitted.width, height: fitted.height)
-                        .accessibilityLabel("Drawing area over the picture")
                         .accessibilityIdentifier("mark-photo-canvas")
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -365,10 +366,11 @@ struct MarkPhotoView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Attach") {
+                        guard !sent else { return }
                         failed = false
-                        if let data = Self.markedJPEG(image, drawing: drawing, canvas: canvas) { attach(data) } else { failed = true }
+                        if let data = Self.markedJPEG(image, drawing: drawing, canvas: canvas) { sent = true; attach(data) } else { failed = true }
                     }
-                    .disabled(drawing.strokes.isEmpty)
+                    .disabled(drawing.strokes.isEmpty || sent)
                     .accessibilityIdentifier("mark-photo-attach")
                 }
                 ToolbarItem(placement: .bottomBar) {
@@ -390,17 +392,14 @@ struct MarkPhotoView: View {
     // The picture at its own pixel size with the marks over it, scaled from the canvas they were drawn on. Drawn in the
     // light appearance, so the ink is the red that was shown, not a dark-mode variant of it.
     static func markedJPEG(_ image: UIImage, drawing: PKDrawing, canvas: CGSize) -> Data? {
-        guard canvas.width > 0, canvas.height > 0 else { return nil }
         let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        guard pixels.width > 0, pixels.height > 0 else { return nil }
-        let shrink = min(1, CGFloat(Board.attachPreviewMaxPixels) / max(pixels.width, pixels.height))
-        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
+        guard let (size, markScale) = Board.markGeometry(pixels: pixels, canvas: canvas) else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true   // a JPEG has no transparency; said, not left to the encoder
         var out: Data?
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            let marks = drawing.image(from: CGRect(origin: .zero, size: canvas), scale: size.width / canvas.width)
+            let marks = drawing.image(from: CGRect(origin: .zero, size: canvas), scale: markScale)
             let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in
                 image.draw(in: CGRect(origin: .zero, size: size))
                 marks.draw(in: CGRect(origin: .zero, size: size))

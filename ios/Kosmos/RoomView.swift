@@ -2091,7 +2091,7 @@ struct RoomView: View {
             // showing it while it slides away rather than going blank.
             AttachedPreview(name: open.name, preview: open.picture.large, caption: open.caption,
                             setCaption: { client.caption($0, on: open.id, for: attachKey) },
-                            mark: (atFileLimit || Board.isMarkedName(open.name)) ? nil
+                            mark: !Board.offersMark(name: open.name, atFileLimit: atFileLimit) ? nil
                                 : { (data: Data) in Task { await addMarked(data, original: open.name) } }, remove: {
                 client.unattach(open.id, for: attachKey)
                 RoomView.say("Removed \(open.name)")

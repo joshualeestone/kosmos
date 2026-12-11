@@ -2183,6 +2183,26 @@ do {
           && Board.markedCaption(original: longName).contains("nnn...nnn"),
           "a long original name is shortened in its middle, so its end and extension are still named")
     check(!Board.isMarkedName("x marked +2.jpg") && !Board.isMarkedName("x marked -1.jpg"), "only a plain number numbers a marked copy")
+    check(Board.offersMark(name: "IMG_2.jpg", atFileLimit: false) && !Board.offersMark(name: "IMG_2.jpg", atFileLimit: true)
+          && !Board.offersMark(name: "IMG_2 marked.jpg", atFileLimit: false),
+          "the pen is offered on a waiting picture, not at the file limit and not on a marked copy")
+    if let g = Board.markGeometry(pixels: CGSize(width: 4000, height: 3000), canvas: CGSize(width: 400, height: 300)) {
+        check(g.size == CGSize(width: 1600, height: 1200) && g.markScale == 4, "a large picture's marked copy is 1600 px, its marks scaled to match")
+    } else { check(false, "a large picture's marked copy is 1600 px, its marks scaled to match") }
+    if let g = Board.markGeometry(pixels: CGSize(width: 1000, height: 750), canvas: CGSize(width: 500, height: 375)) {
+        check(g.size == CGSize(width: 1000, height: 750) && g.markScale == 2, "a small picture keeps its size; the marks scale from the canvas")
+    } else { check(false, "a small picture keeps its size; the marks scale from the canvas") }
+    check(Board.markGeometry(pixels: CGSize(width: 1000, height: 750), canvas: .zero) == nil
+          && Board.markGeometry(pixels: .zero, canvas: CGSize(width: 10, height: 10)) == nil,
+          "no marked copy from an empty canvas or picture")
+    let flags = String(repeating: "\u{1F1EB}\u{1F1F7}", count: 70) + ".jpg"
+    check(Board.markedCaption(original: flags).unicodeScalars.count <= Board.captionMax
+          && Board.markedCaption(original: flags).unicodeScalars.filter({ (0x1F1E6...0x1F1FF).contains($0.value) }).count % 2 == 0,
+          "a long name of flags is shortened on whole characters")
+    let mixed = "\u{1F1EB}\u{1F1F7}" + String(repeating: "a", count: 200) + ".jpg"
+    check(Board.markedCaption(original: mixed).hasPrefix("Marked to show the part the question is about; the unmarked photo is \u{1F1EB}\u{1F1F7}aaa")
+          && Board.markedCaption(original: mixed).hasSuffix("aa.jpg."),
+          "a shortened name keeps an unbroken start and end")
     check(!Board.isMarkedName(".jpg") && !Board.isMarkedName(" .jpg") && !Board.isMarkedName("") && !Board.isMarkedName("2.jpg"),
           "a name with no words before .jpg is not a marked copy (and does not stop the app)")
     let captionFlags = String(repeating: "\u{1F1EB}\u{1F1F7}", count: Board.captionMax)   // each flag is one letter to a person, two to the Mac

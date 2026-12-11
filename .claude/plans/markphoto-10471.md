@@ -64,6 +64,13 @@ device check (needs-device once merged).
   not number the next one.
 - The marked copy is never over 1600 px on its longest side, whatever picture it is given.
 
+## Review 5 (opus)
+- Attach works once: a second tap while the cover closes cannot add a second copy.
+- The size and mark scale are worked out in Board.markGeometry and tested (4000x3000 on a 400 pt canvas gives
+  1600x1200 at scale 4; a small picture keeps its size; an empty canvas or picture gives none).
+- One rule for when the pen is offered, Board.offersMark, used by chats and rooms and tested.
+- A long name is shortened on whole characters.
+
 ## Tests
 - LogicTests (run.sh): markedName and markedCaption (stem kept, extension replaced by .jpg, a name with no extension,
   the caption kept under the Mac's limit with a long original name).
