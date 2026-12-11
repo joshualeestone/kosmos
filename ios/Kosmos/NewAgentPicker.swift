@@ -514,7 +514,7 @@ enum NewAgentPicker {
 }
 
 #if DEBUG
-/* kosmos#8954, design shots only: KOSMOS_SAMPLE_FIRSTAGENT=native|board, with KOSMOS_SAMPLE_AGENTS=1, gives the sample
+/* kosmos#8954, design shots and FirstAgentUITests on CI (kosmos#8783; removing it turns that job red): KOSMOS_SAMPLE_FIRSTAGENT=native|board, with KOSMOS_SAMPLE_AGENTS=1, gives the sample
    board no agents and a computer that answers the empty state's two reads, so the simulator can show both ways Make an
    agent goes. The sample board has no real computer, which is why this exists: without it the tap always takes the
    board path. The answers go through the real parsers and the real rule (emptyStateGoesNative), so the shot shows
