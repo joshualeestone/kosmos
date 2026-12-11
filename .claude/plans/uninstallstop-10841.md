@@ -160,3 +160,26 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
 ## Review
 
 A second reviewer reads the kill path before merge (ruling): a fresh blind reviewer, model named on the PR.
+
+### The second reader (claude-fable-5-2, blind, at 35a32f8635, after the rebase on main)
+
+No BLOCKER. One WARNING, six NITs.
+
+- FIXED (WARNING): with Kosmos's tmux already gone (a re-run after a run cut mid-removal, the recovery this plan names), the
+  gate was skipped with no word. It now says agents are not stopped and to end them by hand. Test TMUX GONE (red on 35a32f8635).
+- FIXED (NIT): "found no running Kosmos agents" was printed when the only agent was another install's, just named as left
+  to it. Test ONLY ANOTHER INSTALL'S AGENT (red on 35a32f8635).
+- FIXED (NIT, defensive): `_kt_owned` refuses an empty name or one starting with `$` before asking tmux, and the job loop's
+  "left" check skips an empty name. No behaviour change measured: a test with a job named "" passed on the old code too
+  (tmux's `has-session -t "="` fails), so it was dropped rather than kept as a guard that cannot fail.
+- DECIDED (NIT): a failed `kill-session` followed by a failed `has-session` counts as stopped. A server that stops answering
+  in the middle of the run would count too; it was answering at the probe moments before, and the alternative (counting a
+  session that is gone as left) is the wrong-direction error this plan chose against. Would change: a measured case of a
+  server going away mid-uninstall.
+- DECIDED (NIT): the run's own session is stopped last even when its job is another install's. That install's launchd
+  would restart it; the person ran this uninstall from that session, and #10850 (a per-install mark) is where this is
+  settled for good.
+- DECIDED (NIT): a home folder with a space reads as unknown from dscl, which fails safe (nothing stopped, reason printed).
+- DECIDED (NIT): the "will be stopped" line prints after the board stops, as recorded under Decisions (after the last die).
+
+The review loop ran 16 rounds, past the 8-round cap (Splinter's rule), before this second reader.
