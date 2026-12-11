@@ -463,3 +463,32 @@ test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the def
   assert.match(noDscl, /KILL=no/, 'with no real home known, the kill is on');
   assert.match(noDscl, /home folder could not be read/, 'with no real home known, the reason given is not the true one');
 });
+
+test('TMUX GONE: with Kosmos\'s tmux already removed (a re-run after a cut run), it says agents are not stopped', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, ['zed'], 'guard');
+  sb.start('zed', 'zed');
+  fs.rmSync(path.join(sb.home, 'tmux'), { recursive: true, force: true });
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.deepEqual(sb.sessions(), ['zed'], out);
+  assert.match(out, /running agents are not stopped: Kosmos's tmux is no longer in /, `the run was silent about stopping nothing: ${out}`);
+  assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, out);
+});
+
+test('ONLY ANOTHER INSTALL\'S AGENT: the run does not also say it found no running agents', { skip: SKIP }, (t) => {
+  const sb = sandbox(t, [], 'guard');
+  fs.writeFileSync(path.join(sb.env.AGENT_WORKFORCE_LAUNCH, 'com.kosmos.agent.other.plist'),
+    '<plist><dict><key>ProgramArguments</key><array><string>/elsewhere/AgentWorkforce/bin/agent-supervisor.sh</string></array></dict></plist>\n');
+  sb.start('other', 'other');
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /leaving the background job for other/, `control: the other install's job was not recognised: ${out}`);
+  assert.doesNotMatch(out, /found no running Kosmos agents/, `it said it found none beside the agent it left: ${out}`);
+  assert.deepEqual(sb.sessions(), ['other'], out);
+});

@@ -2292,6 +2292,8 @@ _kt() {
 # Measured too: a missing "=name:" answers rc 0 and an empty line, never a prefix neighbour.
 _kt_owned() {
   _kt_sid=""
+  # An empty name ("=:" is the most recent session) or one starting with $ (read as a session id) is never an agent's.
+  case "$1" in ''|'$'*) return 1 ;; esac
   _kt_o="$(_kt display-message -p -t "=$1:" '#{session_id}' 2>/dev/null)" || return 1
   case "$_kt_o" in '$'|'$'*[!0-9]*) return 1 ;; '$'*) ;; *) return 1 ;; esac
   _kt_m="$(_kt show-options -t "$_kt_o" -v @kosmos_agent 2>/dev/null)" || return 1
@@ -2413,6 +2415,9 @@ uninstall() {
         _kt_self_id="$_kt_sid"
       fi
     fi
+  else
+    # Kosmos's own tmux is gone (a re-run after a cut run, or a half-removed install): nothing can be stopped here.
+    info "running agents are not stopped: Kosmos's tmux is no longer in $KOSMOS_HOME; end their tmux sessions by hand"
   fi
   # #5896 slice 2: the sealed icon is proven against this install's shipped copy, which the removal below deletes
   # before the icons are swept, so its requirement is read now.
@@ -3005,7 +3010,7 @@ BOARDEOF
           _kt_left="$_kt_left$_name
 "
         fi
-      elif _kt has-session -t "=$_name" 2>/dev/null; then
+      elif [ -n "$_name" ] && _kt has-session -t "=$_name" 2>/dev/null; then
         _kt_left="$_kt_left$_name
 "
       fi
@@ -3936,7 +3941,7 @@ UNWIREEOF
   sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
   # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST. The count
   # is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
-  if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ] && [ -z "$_kt_left" ]; then
+  if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ] && [ -z "$_kt_left$_kt_other" ]; then
     info "found no running Kosmos agents to stop; if one still runs, end its tmux session by hand"
   elif [ "$_kt_stopped" -eq 1 ]; then
     info "stopped 1 running agent"
