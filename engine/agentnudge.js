@@ -70,8 +70,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
       if (require('./taskrepeat').waitingForNextRun(t)) continue;   // #4787: between runs a repeating task holds no work
       const prog = tasks.progressOf(t);
       // kosmos#10696 part 3: a built repeating task is still nudged for a due run (waitingForNextRun above skips it between runs).
-      const builtRepeat = !!t.repeat && tasks.builtFor(t, session);
-      if (prog.closed || (tasks.builtFor(t, session) && !builtRepeat)) continue;
+      if (prog.closed || (tasks.builtFor(t, session) && !t.repeat)) continue;   // kosmos#10696 part 3, as assigner.hasOpenWork
       if (require('./projects').isSwarmOff(p, session)) continue;
       // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.
       if (require('./checkdates').waitsForADate(t, session, now)) { if (seen) (seen.waiting = seen.waiting || []).push(p.id + '#' + t.number); continue; }
