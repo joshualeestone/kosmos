@@ -379,6 +379,23 @@ function read(id) {
   return null;
 }
 
+/** kosmos#10780: a room post's file, as the page should draw it now. The field is the one stored on the row; when its
+ *  file is no longer in the project's store it comes back with `gone`: 'backup' when the file's record is there and the
+ *  file is not (a restore whose backup left the file out: records are backed up, the file was refused), else 'removed'.
+ *  One stat or two per file, in this project's own folder, never the store-wide walk read() does. Never throws. */
+function withPresence(field, projectId) {
+  try {
+    if (!field || typeof field !== 'object' || !/^[0-9a-f]{24}$/.test(String(field.id || ''))) return field;
+    const dir = path.join(ownerDir('project', projectId), field.id);
+    let rec;
+    try { rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8')); } catch { rec = null; }
+    const name = rec && typeof rec.name === 'string' ? rec.name : String(field.name || '');
+    if (!name) return field;
+    if (fs.existsSync(path.join(dir, safeName(name))) || (storedAsIs(name) && fs.existsSync(path.join(dir, name)))) return field;
+    return { ...field, gone: rec ? 'backup' : 'removed', preview: null };
+  } catch { return field; }
+}
+
 /** The row's field: what the page draws against. `preview` is null, never
     absent, when there is none. ⚠️ For kind 'text' it is the file's own first
     characters, UNTRUSTED TEXT, never markup: a `.html` upload is kind text,
@@ -760,4 +777,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, withPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
