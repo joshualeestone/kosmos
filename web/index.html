@@ -3107,6 +3107,23 @@ body.filter-pjattn:not(.consolidated) #pj-rm-collapse, body.filter-pjattn:not(.c
 .cards > .err, .cards > .pj-empty { grid-column: 1 / -1; }
 /* kosmos#4812: other computers' agents, below this computer's cards. Read-only cards: a link, no buttons. */
 .oa-wrap { margin-top: 32px; }
+/* kosmos#10783: the agents a restore brought back, listed as stopped under the board's own. One full-width block in the
+   cards' grid and in the list, so it adds no row to the page's own layout. */
+.ra-wrap { grid-column: 1 / -1; border: 1px solid var(--k-rule); border-radius: var(--radius-card); background: var(--k-surface);
+           padding: 18px 20px; min-width: 0; }
+.ra-title { margin: 0; font-size: 1.0625rem; font-weight: 600; color: var(--k-ink); }
+.ra-say { margin: 4px 0 0; font-size: .875rem; line-height: 1.45; color: var(--k-ink-2); }
+.ra-row { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--k-rule); }
+.ra-say + .ra-row { margin-top: 14px; }
+.ra-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--k-ink); }
+.ra-state { font-size: .875rem; color: var(--k-ink-2); }
+.ra-why { flex: 1 0 100%; font-size: .875rem; line-height: 1.45; color: var(--k-ink-2); }
+.ra-row .btn, .ra-wrap > .btn { min-height: 44px; }
+.ra-wrap > .btn { margin-top: 12px; }
+#ra-modal .rm-box { max-height: 100%; overflow-y: auto; }
+#ra-modal .rm-small { margin-bottom: var(--space-5); }
+.ra-runs { margin: 0 0 var(--space-5); padding-left: 1.2em; font: var(--text-callout) var(--font-ui); color: var(--label); overflow-wrap: anywhere; }
+#ra-modal .tk-inp { width: 100%; min-height: 44px; margin: 4px 0 var(--space-5); }
 .oa-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
           border-top: 1px solid var(--k-rule); padding-top: 18px; }
 .oa-title { margin: 0; font-size: .9375rem; font-weight: 600; color: var(--k-ink); }
@@ -29394,12 +29411,12 @@ function paintAgentListNow() {
       + (fedOut ? '<div id="alist-fed-outside" class="fedout">' + fedOut + '</div>' : '')
       + (fedOwn ? '<div id="alist-fed-own" class="fedout">' + fedOwn + '</div>' : '')
       + otherAgentsHeaderHtml()
-      + rest.map(lrow).join('');
+      + rest.map(lrow).join('') + (typeof restoredHtml === 'function' ? restoredHtml() : '');
     if (html !== ALIST_HTML) { ALIST_PARTS = patchBoardHtml(alist, html, ALIST_HTML, ALIST_PARTS); ALIST_HTML = html; }
     setAgentsGrouped(true);
     fedRefocusRail();
   } else {
-    const html = shown.map(lrow).join('');
+    const html = shown.map(lrow).join('') + (typeof restoredHtml === 'function' ? restoredHtml() : '');
     if (html !== ALIST_HTML) { ALIST_PARTS = patchBoardHtml(alist, html, ALIST_HTML, ALIST_PARTS); ALIST_HTML = html; }
     setAgentsGrouped(false);
   }
@@ -30164,7 +30181,7 @@ async function tick() {
        first-run, and so does removing the last agent. (Mona Lisa, #? on the
        agents-page package, 2026-08-22.) */
     const orderedAgents = sortAgents(shown, AGENT_SORT, PROJECTS, typeof AGENT_STARS === 'undefined' ? null : AGENT_STARS);
-    const paintGrid = () => setGridHtml(orderedAgents.length ? orderedAgents.map(card).join('') : boardEmpty());
+    const paintGrid = () => setGridHtml(orderedAgents.length ? orderedAgents.map(card).join('') + (typeof restoredHtml === 'function' ? restoredHtml() : '') : boardEmpty());
     if (typeof keepStarFocus === 'function') keepStarFocus(paintGrid); else paintGrid();   // #6719: a poll keeps a focused star
     // The list is the SAME agents through the same derivations, painted on
     // the same tick -- hidden or not. Painting only the visible layout would
@@ -45437,7 +45454,7 @@ function repaintAgentOrder(follow) {
   const shown = lim ? listed.slice(0, Number(lim)) : listed;
   const ordered = sortAgents(shown, AGENT_SORT, PROJECTS, AGENT_STARS);
   keepStarFocus(() => {
-    setGridHtml(ordered.length ? ordered.map(card).join('') : boardEmpty());
+    setGridHtml(ordered.length ? ordered.map(card).join('') + (typeof restoredHtml === 'function' ? restoredHtml() : '') : boardEmpty());
     paintAgentListNow();
     paintMyAgents();   // kosmos#8303
   }, follow);
@@ -46374,6 +46391,9 @@ function boardEmpty() {
       + '<p><b>Looking for your agents</b><br>This takes a second on a cold start.</p>'
       + '</div>';
   }
+  /* kosmos#10783: in a restored Kosmos "No agents yet" is false while its agents wait to be started. */
+  const restored = typeof restoredHtml === 'function' ? restoredHtml() : '';
+  if (restored) return restored;
   /* The same three-part shape the pack already uses for "No projects yet" and
      "No tasks yet": name the absence, say in one sentence what the thing is,
      offer the one action. The definition earns its place because this is the
@@ -46398,6 +46418,135 @@ function boardEmpty() {
     + '<button class="btn uprime big" type="button" data-board-new>Create your first agent</button>'
     + '</div>';
 }
+/* ---- kosmos#10783: the agents a restore brought into this Kosmos (engine/restoredagents.js). Asked once when the board
+   loads, then after a start and by Try again: the first ask in an ordinary Kosmos answers { restored: false } and nothing
+   more is asked. None starts by itself; each is the person's own press, after what came with the backup is shown. */
+let RA = null;        // the last answer, or null before one
+let RA_OPEN = null;   // the row the dialog is about
+let RA_BUSY = false;
+function restoredHtml() {
+  if (!RA || RA.restored !== true) return '';
+  const rows = Array.isArray(RA.agents) ? RA.agents : [];
+  if (!RA.loading && !RA.because && !rows.length) return '';   // all started: the board's own cards say the rest
+  const head = '<section class="ra-wrap" aria-label="Restored agents"><h2 class="ra-title">Restored agents</h2>';
+  if (RA.loading && !rows.length) return head + '<p class="ra-say">Looking through what came back. This can take up to a minute.</p></section>';
+  return head
+    + '<p class="ra-say">' + (RA.because ? esc(asSentence(RA.because))
+      : 'They came back from your backup, and each stays stopped until you start it. An agent needs a sign-in to its AI provider on this computer.') + '</p>'
+    + rows.map((a) => '<div class="ra-row"><span class="ra-name">' + esc(a.label) + '</span>'
+      + (a.key
+        ? '<span class="ra-state">Stopped</span><button class="btn" type="button" data-ra-start="' + esc(a.key) + '" aria-label="Start ' + esc(a.label) + '">Start</button>'
+        : '<span class="ra-state">Cannot be started here</span>' + (a.because && a.because !== RA.because ? '<span class="ra-why">' + esc(asSentence(a.because)) + '</span>' : ''))
+      + '</div>').join('')
+    + (RA.because && !rows.length ? '<button class="btn" type="button" data-ra-again>Try again</button>' : '')
+    + '</section>';
+}
+async function raLoad() {
+  if (RA && RA.restored === true) { RA = { ...RA, loading: true, because: null }; repaintAgentOrder(); }
+  let j = null;
+  try { const res = await fetch('/api/restored-agents'); j = res.ok ? await res.json() : null; } catch { j = null; }
+  if (j && typeof j === 'object') RA = j;
+  else if (RA) RA = { ...RA, loading: false, because: 'The restored agents could not be listed just now' };
+  if (RA && RA.restored === true) repaintAgentOrder();
+}
+/* Made on first use, as the What's new window is: the body's direct children are counted against the consolidated grid's
+   rows (web.consolidated-980). What came with the backup and runs then is shown here before the start. */
+const RA_HTML = '<div class="rm-back" id="ra-modal" hidden>'
+  + '<div class="rm-box" role="dialog" aria-modal="true" aria-labelledby="ra-modal-title" aria-describedby="ra-modal-say">'
+  + '<h2 class="rm-title" id="ra-modal-title"></h2>'
+  + '<p class="rm-small" id="ra-modal-say">It goes back to work in this Kosmos, with its files, its rooms and your earlier messages. It needs a sign-in to its AI provider on this computer.</p>'
+  + '<div id="ra-on-row"><label class="flabel" for="ra-on">Runs on</label>'
+  + '<select class="tk-inp" id="ra-on"></select></div>'
+  + '<div id="ra-runs-row"><p class="rm-small" id="ra-runs-say"></p><ul class="ra-runs" id="ra-runs"></ul></div>'
+  + '<p class="rm-small">Kosmos does not check repositories inside a project’s subfolders, .gitattributes files, or files that a shell tool such as direnv or mise runs.</p>'
+  + '<div class="rm-acts">'
+  + '<button class="btn" id="ra-cancel" type="button">Cancel</button>'
+  + '<button class="btn uprime" id="ra-go" type="button">Start</button>'
+  + '</div>'
+  + '<div class="fmsg" id="ra-msg" role="alert" aria-live="assertive"></div>'
+  + '</div>'
+  + '</div>';
+function raModal() {
+  let m = document.getElementById('ra-modal');
+  if (m) return m;
+  document.body.insertAdjacentHTML('beforeend', RA_HTML);
+  m = document.getElementById('ra-modal');
+  document.getElementById('ra-cancel').addEventListener('click', raClose);
+  document.getElementById('ra-go').addEventListener('click', raStart);
+  m.addEventListener('click', (e) => { if (e.target === m) raClose(); });
+  return m;
+}
+/* What runs for this agent, in lines. Two git settings every repository made on a Mac or Windows carries say only how the
+   disk spells names, so they are one quiet line. */
+function raRunLines(a) {
+  const lines = [...(a.runs || [])];
+  for (const s of (RA && RA.shared) || []) for (const r of (s.runs && s.runs.length ? s.runs : ['a file every agent can read'])) lines.push(s.label + ': ' + r);
+  const quiet = lines.filter((l) => / sets core\.(ignorecase|precomposeunicode)$/i.test(l));
+  const rest = lines.filter((l) => !quiet.includes(l));
+  if (quiet.length) rest.push('Git settings for how this disk spells file names (' + quiet.length + ')');
+  return rest;
+}
+function raFill(a) {
+  document.getElementById('ra-modal-title').textContent = 'Start ' + a.label + '?';
+  const on = document.getElementById('ra-on'), many = a.providers.length > 1;
+  document.getElementById('ra-on-row').hidden = !many;
+  on.innerHTML = (many ? '<option value="">Choose its AI provider</option>' : '') + a.providers.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  const lines = raRunLines(a);
+  document.getElementById('ra-runs-row').hidden = !lines.length;
+  document.getElementById('ra-runs-say').textContent = 'These came with the backup, and run or load when it starts. Start it only if you know them:';
+  document.getElementById('ra-runs').innerHTML = lines.map((l) => '<li>' + esc(l) + '</li>').join('');
+  document.getElementById('ra-go').textContent = lines.length ? 'Accept and start' : 'Start';
+}
+function raAsk(key) {
+  const a = RA && (RA.agents || []).find((x) => x.key === key);
+  if (!a || RA_BUSY) return;
+  RA_OPEN = a;
+  raModal();
+  raFill(a);
+  document.getElementById('ra-msg').textContent = '';
+  document.getElementById('ra-go').disabled = false;
+  document.getElementById('ra-modal').hidden = false;
+  document.getElementById(a.providers.length > 1 ? 'ra-on' : 'ra-cancel').focus();
+}
+function raClose() {
+  document.getElementById('ra-modal').hidden = true;
+  const key = RA_OPEN && RA_OPEN.key;
+  RA_OPEN = null;
+  const back = key && [...document.querySelectorAll('[data-ra-start]')].find((b) => b.dataset.raStart === key && b.getClientRects().length);
+  if (back) back.focus({ preventScroll: true });
+}
+async function raStart() {
+  const a = RA_OPEN, go = document.getElementById('ra-go'), say = document.getElementById('ra-msg');
+  if (!a || RA_BUSY) return;
+  const provider = a.providers.length > 1 ? document.getElementById('ra-on').value : a.providers[0].id;
+  if (!provider) { say.textContent = 'Choose what it runs on first.'; document.getElementById('ra-on').focus(); return; }
+  RA_BUSY = true; go.disabled = true; say.textContent = 'Starting. This can take a minute.';
+  let out = null;
+  try {
+    const res = await fetch('/api/restored-agents/start', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: a.key, accepted: a.sign, provider }) });
+    out = await res.json().catch(() => null);
+  } catch { out = null; }
+  RA_BUSY = false; go.disabled = false;
+  if (out && out.ok) {
+    if (RA_OPEN === a) raClose();
+    msgToast(a.label + ' is starting.' + (out.unknownLastRun ? ' ' + asSentence(out.unknownLastRun) : ''));
+    RA = { ...RA, agents: RA.agents.filter((x) => x.key !== a.key) };
+    repaintAgentOrder();
+    raLoad();
+    return;
+  }
+  const why = asSentence((out && (out.because || out.error)) || 'Kosmos did not answer, so it may not have started. Look at the list before you try again');
+  if (RA_OPEN !== a) { msgToast(a.label + ' was not started. ' + why); return; }
+  say.textContent = why;
+  if (out && out.changed) {   // what was shown is not what is there: show what is, and ask again
+    await raLoad();
+    if (RA_OPEN !== a) return;
+    const now = RA && (RA.agents || []).find((x) => x.key === a.key);
+    if (now) { RA_OPEN = now; raFill(now); } else go.disabled = true;
+  }
+}
+raLoad();
 // Ordering guard for the folder browser, the same shape `PJ_GEN` gives the
 // projects reads: two in-flight looks must not paint out of order.
 let PJ_BROWSE_GEN = 0;
@@ -73461,6 +73610,8 @@ document.getElementById('new-agent').addEventListener('click', () => createEnter
    listener bound to the node would be thrown away on the next tick. */
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-board-new]')) { createEnter(); return; }
+  if (e.target.closest('[data-ra-again]')) { raLoad(); return; }   // kosmos#10783
+  { const b = e.target.closest('[data-ra-start]'); if (b) { raAsk(b.dataset.raStart); return; } }
   /* #718 state 3: a reload is a navigation, which the relay answers with its sign-in page;
      after signing in it sends the person back to the board. */
   if (e.target.closest('[data-device-signin]')) { location.reload(); return; }
@@ -82104,6 +82255,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!document.getElementById('hist-modal').hidden) closeHistModal();
   if (!document.getElementById('msgdel-modal').hidden) msgDelClose();   // kosmos#7614
+  { const m = document.getElementById('ra-modal'); if (m && !m.hidden) raClose(); }   // kosmos#10783: made on first use
   if (!document.getElementById('xblock-modal').hidden) xBlockClose();   // #8631
   /* #539's consent dialog leaves on Escape like every sibling. The fleet-wide
      one went with kosmos#1002; the per-agent dialog is the one that remains. */
