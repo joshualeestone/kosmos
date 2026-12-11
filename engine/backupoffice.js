@@ -150,7 +150,14 @@ function readZip(buf) {
     total += usize;
     if (total > MAX_TOTAL || total > Math.max(RATIO_FLOOR, buf.length * MAX_TOTAL_RATIO)) return { why: WHY.tooBig };
     if (TEXT_PART.test(name)) { text += usize; if (usize > MAX_TEXT_PART || text > MAX_TEXT_TOTAL) return { why: WHY.tooBig }; }
-    entries.push({ name, method, flags, crc, csize, usize, local, extra: buf.subarray(at + 46 + nameLen, at + 46 + nameLen + extraLen) });
+    // The header fields that carry no content must hold what zip tools write, so they cannot carry text: a version
+    // (a known host, a spec version), a text-or-binary flag, and attributes that are DOS bits or a file or folder mode.
+    const made = buf.readUInt16LE(at + 4), needed = buf.readUInt16LE(at + 6), internal = buf.readUInt16LE(at + 36);
+    const ext = buf.readUInt32LE(at + 38), mode = ext >>> 16, dosBits = ext & 0xffff;
+    if ((made & 0xff) > 63 || (made >>> 8) > 19 || needed > 63 || internal > 3 || dosBits > 0xff
+      || (mode && !((mode & 0xf000) === 0x8000 || (mode & 0xf000) === 0x4000 || (mode & 0xf000) === 0))) return { why: WHY.damaged };
+    const when = buf.readUInt32LE(at + 12);
+    entries.push({ name, method, flags, crc, csize, usize, local, needed, when, extra: buf.subarray(at + 46 + nameLen, at + 46 + nameLen + extraLen) });
     at += 46 + nameLen + extraLen;
   }
   if (at !== eocd) return { why: WHY.damaged };
@@ -171,6 +178,7 @@ function readZip(buf) {
     if (!descriptor && (lcrc !== e.crc || lcsize !== e.csize || lusize !== e.usize)) return { why: WHY.damaged };
     if (descriptor && !((lcrc === 0 && lcsize === 0 && lusize === 0) || (lcrc === e.crc && lcsize === e.csize && lusize === e.usize))) return { why: WHY.damaged };
     if (pos + 30 + lnameLen + lextraLen > cdAt || !buf.subarray(pos + 30, pos + 30 + lnameLen).equals(Buffer.from(e.name, 'utf8'))) return { why: WHY.damaged };
+    if (buf.readUInt16LE(pos + 4) !== e.needed || buf.readUInt32LE(pos + 10) !== e.when) return { why: WHY.damaged };   // the same as its directory record
     e.localExtra = buf.subarray(pos + 30 + lnameLen, pos + 30 + lnameLen + lextraLen);
     e.dataAt = pos + 30 + lnameLen + lextraLen;
     pos = e.dataAt + e.csize;
@@ -207,7 +215,7 @@ function contentOf(buf, e) {
  * Decide one office file. ext is its ending without the dot, lower case; binaryClean is backupscan's check for a
  * non-text part. Returns { action: 'store', data: buf, redacted: [] } or { action: 'skip', why }. Never throws.
  */
-function officeScan(ext, buf, binaryClean, compressed) {
+function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
   try {
     if (!OFFICE_EXTS.includes(ext)) return refuse(WHY.notOffice);
     if (OOXML[ext] && Buffer.isBuffer(buf) && buf.subarray(0, 8).equals(OLE)) return refuse(WHY.encrypted);
@@ -230,6 +238,8 @@ function officeScan(ext, buf, binaryClean, compressed) {
       // Bytes outside the parts: names and extra fields are read as text too, so nothing in the file goes unscanned.
       for (const x of [e.extra, e.localExtra]) if (x && x.length && !binaryClean(x)) return refuse(WHY.secret);
       if (!textClean(e.name)) return refuse(WHY.secret);
+      // A part named like a credential file (.pgpass, id_ed25519, .env) is refused by name, as that file would be.
+      if (!e.name.endsWith('/') && !pathDecision(e.name, { compressedOk: true }).include) return refuse(WHY.secret);
       // A folder holds nothing: no stored bytes, or only the two bytes of an empty deflate stream. Bytes it carried
       // would never be read, so any other shape is refused.
       if (e.name.endsWith('/')) {

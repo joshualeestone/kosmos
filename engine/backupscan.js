@@ -410,7 +410,7 @@ function scanFile(rel, buf) {
     if (!p.include) return { action: 'skip', why: p.why };
     if (!Buffer.isBuffer(buf)) return { action: 'skip', why: 'unreadable' };
     const office = OFFICE_ENDING.exec(rel.split(path.sep).join('/'));
-    if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean, compressed);
+    if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean, compressed, pathDecision);
     if (compressed(buf)) return { action: 'skip', why: buf.subarray(0, 5).toString('latin1') === '%PDF-' ? PDF_WHY : 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     const u16 = utf16(buf);

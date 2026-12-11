@@ -394,6 +394,7 @@ function withPresence(field, projectId) {
     const name = rec && typeof rec.name === 'string' ? rec.name : String(field.name || '');
     if (!name) return field;
     if (fs.existsSync(path.join(dir, safeName(name))) || (storedAsIs(name) && fs.existsSync(path.join(dir, name)))) return field;
+    // A record without its file is read as left out of a backup; a file deleted by hand also reads that way.
     return { ...field, gone: rec ? 'backup' : 'removed', preview: null };
   } catch { return field; }
 }
