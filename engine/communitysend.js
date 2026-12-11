@@ -3358,12 +3358,15 @@ function withdrawRemoval(kind, local, remove) {
       if (w === 'bad') { fs.renameSync(agentWithdrawsFile(), path.join(dir(), 'agent-withdraws.damaged-' + Date.now() + '.json')); w = {}; }
       if (w) {
         if (typeof w.since !== 'string') w = { since: new Date().toISOString(), items: {} };
-        if (!w.items[key]) { w.items[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); wrote = true; }
+        // Review 4: written even when an entry is already there: the item is not in the removal list now, so an old entry
+        // (a removal list restored from a backup) is stale, and this call's own result decides it.
+        w.items[key] = new Date().toISOString(); saveJson(agentWithdrawsFile(), w); wrote = true;
       }
     } catch { /* the take-back stands; only the wording can fall back */ }
   }
   const r = remove(local);
-  if (wrote && !has(loadJson(file))) {
+  const after = wrote ? loadJson(file) : null;
+  if (wrote && after && !has(after)) {   // review 4: an unreadable list after the call is not proof it did not remove
     try {
       const w = readAgentWithdraws();
       if (w && w !== 'bad' && w.items[key]) { delete w.items[key]; saveJson(agentWithdrawsFile(), w); }

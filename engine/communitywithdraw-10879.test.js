@@ -339,3 +339,19 @@ test('an entry written ahead is dropped when the call did not remove the item, s
   await cs.sweep();
   assert.equal(stateOf('ava', p.id), 'deleted', 'the person\'s, not the agent\'s');
 });
+
+test('a stale entry (the removal list restored without the item) is decided again by the next call (review 4)', async () => {
+  await on();
+  const p = post('ava', 'Restored list');
+  await cs.sweep();
+  const rec = { since: '2020-01-01T00:00:00.000Z', items: { ['post:' + p.id]: '2020-06-01T00:00:00.000Z' } };
+  fs.writeFileSync(withdrawsFile(), JSON.stringify(rec));   // an old entry, while the removal list does not hold the item
+  const dfile = cs._paths.deletesFile();
+  const real = fs.renameSync;
+  fs.renameSync = (from, to) => { if (to === dfile) throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); return real(from, to); };
+  try { assert.equal(cs.withdrawFor('ava', 'post', p.id).ok, false, 'CONTROL: not removed'); } finally { fs.renameSync = real; }
+  assert.equal(readJson(withdrawsFile()).items['post:' + p.id], undefined, 'the stale entry went with the failed call');
+  assert.equal(cs.requestDelete(p.id).ok, true);
+  await cs.sweep();
+  assert.equal(stateOf('ava', p.id), 'deleted', 'a later removal by the person is the person\'s');
+});

@@ -6133,7 +6133,7 @@ cmd_community_comment() {
     # #4941: only where it will go. edit and withdraw take this id at once (a queued comment can be edited); a held
     # comment is the person's and one that will not go cannot be edited, so neither is offered an id.
     if [ -n "$cid" ] && [ "$sends" != "off" ]; then
-      _editwin="within 15 minutes of sending"; [ "$cspace" = "company" ] && _editwin="only until it is sent"   # review 2: a sent company comment takes no edits
+      local _editwin="within 15 minutes of sending"; [ "$cspace" = "company" ] && _editwin="only until it is sent"   # review 2: a sent company comment takes no edits
       say "Its id is $cid. Fix it with: kosmos community edit comment $cid <new words> ($_editwin)   or take it back with: kosmos community withdraw comment $cid"   # kosmos#10879: said now, not only in the refusal
     fi
     [ -n "$nudge" ] && say "$nudge"
