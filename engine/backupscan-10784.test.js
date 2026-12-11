@@ -151,3 +151,12 @@ test('#10784 review 6: another PNG inside a chunk is refused (CONTROL: the same 
   refused(png([chunk('prVt', inner)]));
   taken(png([chunk('prVt', Buffer.from('a private note from the drawing tool'))]));
 });
+
+test('#10784 review 6: raw deflate with no zlib header (as Apple writes some profiles) is read too (CONTROL: a key in it is refused; data neither form reads is refused)', () => {
+  const raw = (k, body) => chunk(k === 'iCCP' ? 'iCCP' : 'zTXt', Buffer.concat([kw(k === 'iCCP' ? 'ICC Profile' : 'Comment'), Buffer.from([0]), zlib.deflateRawSync(body)]));
+  taken(png([raw('iCCP', Buffer.from('Display P3 profile, clean'))]));
+  refused(png([raw('iCCP', Buffer.from('token ' + GH))]));
+  taken(png([raw('zTXt', Buffer.from('a clean note'))]));
+  refused(png([raw('zTXt', Buffer.from('token ' + GH))]));
+  refused(png([chunk('zTXt', Buffer.concat([kw('Comment'), Buffer.from([0]), zlib.deflateRawSync(Buffer.from('a')), Buffer.from('trailing')]))]));   // bytes left over
+});
