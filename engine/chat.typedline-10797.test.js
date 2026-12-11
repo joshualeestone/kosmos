@@ -39,7 +39,7 @@ async function on(runner, opts, fn) {
     if (args[0] === 'display-message') return ok((runner === 'codex' ? 'codex' : 'node') + '\t\t0\n');
     if (args[0] === 'capture-pane') return ok(args.includes('-e') ? screen() : screen().replace(/\x1b\[[0-9;]*m/g, ''));
     if (args[0] === 'set-buffer') buffer = args[args.length - 1];
-    if (args[0] === 'paste-buffer') { pane.text += buffer; if (pane.askAfterPaste) { pane.asking = true; pane.askAfterPaste = false; } }
+    if (args[0] === 'paste-buffer') { pane.pastes = (pane.pastes || 0) + 1; if (pane.asking) pane.into = true; else pane.text += buffer; if (pane.pastes === pane.askAfter) pane.asking = true; if (pane.askAfterPaste) { pane.asking = true; pane.askAfterPaste = false; } }
     if (args[0] === 'send-keys' && args[args.length - 1] === 'Enter') {
       pane.enters += 1;
       if (pane.asking) pane.answered = true; else if (pane.deaf > 0) pane.deaf -= 1; else if (pane.text) { pane.sent.push(pane.text); pane.text = ''; }
@@ -106,5 +106,18 @@ for (const runner of ['codex', 'gemini']) {
     await chat.deliverAsync('al', MSG, roster);
     pane.asking = false;
     for (const text of ['my own half written note', MSG + ' and something I added']) { pane.text = text; await retry(); assert.deepEqual([pane.enters, pane.text], [0, text]); }
+  }));
+
+  test(`#10797 ${runner}: a question that opens in the middle of a long text gets no more of it, and no Enter`, () => on(runner, { askAfter: 2 }, async ({ pane, roster }) => {
+    const long = '[from bob] ' + 'some more words of a long text '.repeat(40);
+    for (const how of ['deliverAsync', 'deliver']) {
+      Object.assign(pane, { text: '', pastes: 0, asking: false, into: false });
+      const v = await chat[how]('al', long, roster);
+      assert.deepEqual([v.state, v.confirm, v.unsubmitted, pane.pastes, pane.into, pane.enters], [chat.DELIVERY.UNCONFIRMED, 'question', true, 2, false, 0], how + ' ' + JSON.stringify(v));
+      assert.match(v.because, /the rest was not typed and it was not sent/);
+    }
+    Object.assign(pane, { text: '', pastes: 0, asking: false, askAfter: 0 });   // CONTROL: with no question all of it goes
+    const ok = await chat.deliverAsync('al', long, roster);
+    assert.deepEqual([ok.state, pane.enters, pane.pastes > 4, pane.sent], [chat.DELIVERY.PLACED, 1, true, [long.trim()]], JSON.stringify(ok));
   }));
 }
