@@ -145,7 +145,7 @@ test('the watch of the watch: never ran, stopped, or never able to look', async 
   assert.match(w.alive(T0), /never run/);
   await turn({});
   assert.equal(w.alive(T0 + 2 * HOUR), null);
-  assert.match(w.alive(T0 + 4 * HOUR), /stopped: no turn of it has ended for 4 hours/);
+  assert.match(w.alive(T0 + 4 * HOUR + 60000), /stopped: no turn of it has ended for 4 hours/);
   w.writeState({ versions: {}, lastTick: T0, lastLook: T0 - 30 * HOUR });
   assert.match(w.alive(T0), /not been able to look/);
 });
@@ -407,4 +407,22 @@ test('a new watch whose first look failed is not called blind, and turns that be
   fresh();
   w.writeState({ versions: {}, firstTick: T0, lastLook: T0 + 4 * HOUR, lastTick: T0 + 4 * HOUR });   // each turn died after it wrote that it began
   assert.match(w.alive(T0 + 4 * HOUR), /no turn of it has ended for 4 hours/);
+});
+
+test('the job reads with today\'s main, not with the checkout it runs from', () => {
+  const { execFileSync } = require('node:child_process');
+  const git = (at, ...a) => execFileSync('git', ['-C', at, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const up = fs.mkdtempSync(path.join(dir, 'up-'));
+  const write = (n) => { fs.mkdirSync(path.join(up, 'engine'), { recursive: true }); for (const f of ['status', 'chat']) fs.writeFileSync(path.join(up, 'engine', f + '.js'), `module.exports = { n: ${n} };\n`); fs.writeFileSync(path.join(up, 'package.json'), '{}\n'); git(up, 'add', '.'); git(up, 'commit', '-qm', 'n' + n); };
+  git(up, 'init', '-q', '-b', 'main');
+  write(1);
+  const here = path.join(dir, 'behind');
+  git(dir, 'clone', '-q', up, here);
+  write(2);
+  const run = fs.mkdtempSync(path.join(dir, 'run-'));
+  const r = w.mainReaders(run, here);
+  assert.deepEqual([r.status.n, r.chat.n, r.commit], [2, 2, git(up, 'rev-parse', 'HEAD').slice(0, 10)]);
+  assert.match(fs.readFileSync(path.join(here, 'engine', 'status.js'), 'utf8'), /n: 1/, 'the checkout itself is not changed');
+  fs.renameSync(up, up + '-gone');
+  assert.throws(() => w.mainReaders(fs.mkdtempSync(path.join(dir, 'run-')), here), 'main that cannot be fetched is no run, not a run with old readers');
 });

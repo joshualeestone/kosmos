@@ -13,7 +13,8 @@
  * (engine/status.js, engine/chat.js) on what is drawn, and presses the key a button would send.
  *
  *   node tools/claude-redraw.js              look; run for a new version; say what must be said (the job runs this)
- *   node tools/claude-redraw.js --run <v>    run one version now and print the result; sends nothing
+ *   node tools/claude-redraw.js --run <v>    run one version now with THIS checkout's readers and print the result; sends
+ *                                               nothing and remembers nothing, so an unmerged fix never counts as a pass
  *   node tools/claude-redraw.js --check-alive   for another job: says so when no turn has ended for over 3 hours, none could look for over
  *                                               a day, or a message has waited over 3 hours
  *   node tools/claude-redraw.js --plist      print the LaunchAgent plist (every 15 minutes) for this checkout
@@ -227,7 +228,19 @@ async function drive({ binary, dir, width, readers }) {
   }
 }
 
-const readersOf = () => ({ status: require('../engine/status'), chat: require('../engine/chat') });
+const readersOf = (root = path.join(__dirname, '..')) => ({ status: require(path.join(root, 'engine', 'status')), chat: require(path.join(root, 'engine', 'chat')) });
+/** The job's readers: today's main, unpacked into `dir`. The checkout the job runs from is nobody's to keep current (119
+ *  commits behind when this was written), and old readers would judge a new version wrongly both ways. */
+function mainReaders(dir, repo = path.join(__dirname, '..')) {
+  const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git('fetch', '-q', 'origin', 'main');
+  const commit = git('rev-parse', '--verify', 'refs/remotes/origin/main^{commit}');
+  const root = path.join(dir, 'kosmos');
+  fs.mkdirSync(root, { recursive: true });
+  git('archive', '--format=tar', '-o', path.join(dir, 'kosmos.tar'), commit, 'engine', 'package.json');
+  execFileSync('/usr/bin/tar', ['-xf', path.join(dir, 'kosmos.tar'), '-C', root], { timeout: 120000, stdio: ['ignore', 'ignore', 'pipe'] });
+  return { ...readersOf(root), commit: commit.slice(0, 10) };
+}
 
 /** What is wrong with each drawn screen. { id, width, title, fixture, text, came, bad: [..] } */
 function judge(got, readers) {
@@ -289,14 +302,15 @@ const both = (first, second) => second.map((r) => {
 });
 
 /** Run one version. { version, result, screens } ; throws when it could not run at all. */
-async function runVersion(version, { binary = null, get = fetch, readers = readersOf(), widths = WIDTHS } = {}) {
+async function runVersion(version, { binary = null, get = fetch, readersIn = mainReaders, widths = WIDTHS } = {}) {
   if (!isVersion(version)) throw new Error('not a version: ' + version);
-  const held = controls(readers);
-  if (held.length) throw new Error('its own controls did not hold: ' + held.join('; '));
   sweep();
   const dir = live = fs.mkdtempSync(path.join(TMP, 'claude-redraw-'));
   try {
     fs.writeFileSync(path.join(dir, 'pid'), String(process.pid));
+    const readers = readersIn(dir);
+    const held = controls(readers);
+    if (held.length) throw new Error('its own controls did not hold: ' + held.join('; '));
     const bin = binary || await download(version, dir, get);
     signed(bin);
     const says = execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME: dir, CLAUDE_CONFIG_DIR: dir, DISABLE_AUTOUPDATER: '1' } }).trim();
@@ -311,8 +325,12 @@ async function runVersion(version, { binary = null, get = fetch, readers = reade
     };
     let judged = await once();
     if (verdict(judged, widths) === 'unread') judged = both(judged, await once());
-    return { version, result: verdict(judged, widths), screens: judged };
-  } finally { clear(dir); live = null; }
+    return { version, result: verdict(judged, widths), screens: judged, commit: readers.commit || null };
+  } finally {
+    // A folder that will not go is left to the next turn's sweep: it must not take a finished result with it.
+    try { clear(dir); } catch (e) { log('a run\'s folder is still there: ' + String(e.message).split('\n')[0]); }
+    live = null;
+  }
 }
 
 /* ---------- keeping and saying ---------- */
@@ -365,6 +383,7 @@ function messageFor(run, where) {
     for (const r of list) { const k = `${r.title}: ${why(r)}`; by.set(k, [...(by.get(k) || []), r.width]); }
     return [...by].map(([k, w]) => `- ${k} (${w.join(' and ')} columns)`);
   };
+  if (run.commit) where += `; read with Kosmos at ${run.commit}`;
   const out = [];
   if (bad.length) {
     out.push(`Claude Code ${run.version} draws ${bad.length} of ${total} screens in a way Kosmos does not read (${where}).`, ...lines(bad, (r) => r.bad.join('; ')));
@@ -414,6 +433,7 @@ function lock(now = Date.now()) {
 
 /** One turn of the job. A message is written down before it is sent, so a turn cut off anywhere repeats it and never loses it. */
 async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn = say } = {}) {
+  const began = Date.now();
   const state = readState();
   const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
   const send = () => {
@@ -474,7 +494,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     writeState(state);
   }
   if (!send()) code = 2;
-  state.lastDone = now;             // what --check-alive goes by: a turn that began and died is not a living watch
+  state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch
   writeState(state);
   return code;
 }
@@ -544,14 +564,10 @@ async function main(argv) {
   try {
     if (!argv.length) { sweep(); return await tick(); }
     const i = argv.indexOf('--binary');
-    const run = await runVersion(argv[1], { binary: i > 0 ? argv[i + 1] : null });
-    const state = readState();
-    keep(run, state);
+    const run = await runVersion(argv[1], { binary: i > 0 ? argv[i + 1] : null, readersIn: () => readersOf() });
+    keep(run, readState());
     for (const r of run.screens) console.log(`${r.came ? (r.bad.length ? 'NOT READ' : 'reads   ') : 'NO SCREEN'}  ${String(r.width).padStart(3)}  ${r.title}${r.pressed ? `; pressed ${r.pressed.key}: ${r.pressed.ok ? 'right' : 'WRONG'}` : ''}${r.came ? '' : '; ' + r.why}`);
     if (run.result !== 'read') console.log('\n' + messageFor(run, 'run by hand'));
-    // Only a pass is remembered: a bad result seen by hand was told to nobody, so the job still has to find and say it.
-    else state.versions[run.version] = { ...state.versions[run.version], result: 'read', at: Date.now() };
-    writeState(state);
     return run.result === 'read' ? 0 : run.result === 'unread' ? 1 : 2;
   } finally { free(); }
 }
@@ -560,4 +576,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, mainReaders, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
