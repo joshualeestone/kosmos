@@ -129,6 +129,13 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
 - The "will be stopped" line is printed after the last refusal that can end the run, just before the stops.
 - The ancestry walk skips dead panes (remain-on-exit), whose pid may since be another process's.
 
+- A session whose job belongs to another install (its plist names another supervisor) is left with its job: launchd
+  would start it again at once, so the sweep skips it rather than stop and count it (ANOTHER INSTALL'S JOB).
+- This run's own session is stopped last by its session id, read when ownership is proven, so a rename or a new
+  session taking the name in between cannot redirect the stop.
+- Not changed: _kt keeps TMUX_TMPDIR, so a shell that sets one looks at a different server than launchd's agents
+  and finds none. Nothing wrong is stopped; would change my mind: a person on the fleet who sets TMUX_TMPDIR.
+
 ## Known uncovered shape
 
 - A run that is both cut off from its pane's process tree (daemonised, reparented to launchd) AND has TMUX scrubbed

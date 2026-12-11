@@ -2374,7 +2374,7 @@ uninstall() {
   # kosmos#10841: which sessions this run may stop, and which one it runs in, decided BEFORE anything is removed.
   # ⚠️ IN A SANDBOX NOTHING IS STOPPED, gated as the launchctl calls are: a sandbox redirects files, but tmux has no
   # sandbox, and a session sharing a name with a sandbox agent may be a real one. Only a named private socket lifts it.
-  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_hit=""; _kt_self_owned=no; _kt_copy=""; _kt_copy_kept=no; _kt_stopped=0; _kt_left=""
+  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_hit=""; _kt_self_owned=no; _kt_copy=""; _kt_copy_kept=no; _kt_stopped=0; _kt_left=""; _kt_other=""; _kt_self_id=""
   if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
     _kt_bin="$KOSMOS_HOME/tmux/bin/tmux"
     # ⚠️ AND ONLY FOR THE DEFAULT INSTALL. The mark is only the agent's name, and every install on this account shares
@@ -2399,6 +2399,7 @@ uninstall() {
     elif [ "$(uname -s)" != Darwin ]; then
       info "running agents are not stopped on Linux yet; end their tmux sessions by hand if they still run"
     elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
+      # The local node only, on purpose: an account with no local record gets no answer and nothing is stopped.
       _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
       _kt_default_home="$(printf '%s' "${_kt_real_home%/}/.local/share/kosmos" | /usr/bin/tr -s '/')"
       if [ -z "$_kt_real_home" ]; then
@@ -2478,6 +2479,9 @@ uninstall() {
         # A hang-up, Ctrl-C or TERM before the last stop ends the run through that EXIT trap, as the install does.
         trap 'exit 1' HUP INT TERM
         _kt_self_owned=yes
+        # Stopped last by its id, which a rename or a new session taking the name cannot move.
+        _kt_self_id="$(_kt display-message -p -t "=$_kt_self:" '#{session_id}' 2>/dev/null)" || _kt_self_id=""
+        case "$_kt_self_id" in '$'[0-9]*) ;; *) _kt_self_id="=$_kt_self" ;; esac
       fi
     fi
   fi
@@ -3019,6 +3023,9 @@ BOARDEOF
     _name="${_label#com.kosmos.agent.}"
     if ! /usr/bin/grep -qF "<string>$_supervisor_ours</string>" "$_plist" 2>/dev/null; then
       info "leaving the background job for $_name: it belongs to a different Kosmos install ($_plist names another supervisor)"
+      # Its session is left too: launchd would start it again at once, and the sweep below must not call it job-less.
+      _kt_other="$_kt_other$_name
+"
       continue
     fi
     _agents_stopped=yes
@@ -3108,14 +3115,15 @@ BOARDEOF
       [ -n "$_sname" ] || continue
       [ "$_sname" != "$_kt_self" ] || continue
       # Already tried by the job loop above and left: not tried again, so it is never both "stopped" and "left".
+      # And one whose job belongs to another install is that install's to stop.
       case "
-$_kt_left" in *"
+$_kt_left$_kt_other" in *"
 $_sname
 "*) continue ;; esac
       if _kt_owned "$_sname"; then
-        _agents_stopped=yes
         info "stopping $_sname (a session marked as a Kosmos agent, with no background job)"
         if _kt kill-session -t "=$_sname" 2>/dev/null || ! _kt has-session -t "=$_sname" 2>/dev/null; then
+          _agents_stopped=yes
           _kt_stopped=$((_kt_stopped + 1))
         else
           _kt_left="$_kt_left$_sname
@@ -4007,8 +4015,8 @@ KOSMOS_LEFT_LIST
     _kt_copy_kept=yes
     # The hang-up this stop sends is the expected end of this shell, not a failure to report.
     trap - HUP INT TERM
-    nohup /bin/sh -c 'if [ -n "$3" ]; then env -u TMUX "$1/tmux/bin/tmux" -S "$3" kill-session -t "=$2"; else env -u TMUX "$1/tmux/bin/tmux" kill-session -t "=$2"; fi; rm -rf "${1:?}/tmux"; rmdir "${1:?}"' \
-      sh "$_kt_copy" "$_kt_self" "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" >/dev/null 2>&1 &
+    nohup /bin/sh -c 'if [ -n "$3" ]; then env -u TMUX "$1/tmux/bin/tmux" -S "$3" kill-session -t "$2"; else env -u TMUX "$1/tmux/bin/tmux" kill-session -t "$2"; fi; rm -rf "${1:?}/tmux"; rmdir "${1:?}"' \
+      sh "$_kt_copy" "$_kt_self_id" "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" >/dev/null 2>&1 &
   fi
   exit 0
 }
