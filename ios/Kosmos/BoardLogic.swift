@@ -2114,6 +2114,10 @@ enum Board {
         var preview: LinkPreview? = nil
         // kosmos#8958: on an unsent draft (Kosmos's own row, draft: true), the id the Mac dismisses it by.
         var draftId: String? = nil
+        // kosmos#10699: answers an agent offered on its reply (kosmos reply --option), drawn as buttons (openOptionsRow).
+        var options: [String] = []
+        // kosmos#10699: a row sent for the person without their typing it (the board's wake hello): not their answer.
+        var automatic = false
         // Reply and reactions only on this agent's own messages, not a question (server.js: a reply_to must be the
         // agent's or the person's, never a question; chat.reactDirect: only `from === name`), as the board's hover bar.
         func answerable(by session: String) -> Bool {
@@ -3523,8 +3527,35 @@ enum Board {
                            replyTo: (row["replyTo"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                            reactions: parseReactions(row["reactions"]), from: from, earlierPart: isTrue(row["earlierPart"]),
                            preview: parseLinkPreview(row["preview"]),
-                           draftId: way == .draft && kind == "kosmos" ? draftId(row["draftId"]) : nil)
+                           draftId: way == .draft && kind == "kosmos" ? draftId(row["draftId"]) : nil,
+                           options: who == .agent && from != nil && kind == nil ? parseReplyOptions(row["options"]) : [],
+                           automatic: who == .person && isTrue(row["automatic"]))
         }
+    }
+
+    /* kosmos#10699: the answers on an agent's reply, as the Mac keeps them (engine/chat.js replyOptionsProblem: 1 to 6, each
+       1 to 80 characters, none twice); anything else draws none, so a row the phone cannot read safely shows no buttons. */
+    static let replyOptionsMax = 6
+    static let replyOptionMaxChars = 80
+    static func parseReplyOptions(_ raw: Any?) -> [String] {
+        guard let list = raw as? [Any], !list.isEmpty, list.count <= replyOptionsMax else { return [] }
+        var out: [String] = []
+        for item in list {
+            guard let o = item as? String, !o.isEmpty, o.count <= replyOptionMaxChars,
+                  !out.contains(where: { $0.caseInsensitiveCompare(o) == .orderedSame }) else { return [] }
+            out.append(o)
+        }
+        return out
+    }
+
+    /* kosmos#10699, the board's dmOpenOptionsAt: the one row whose answer buttons are drawn, the newest agent reply with
+       answers, while the person has written nothing after it. Kosmos's own rows and an automatic row do not count. */
+    static func openOptionsRow(_ rows: [ChatRow]) -> String? {
+        for row in rows.reversed() {
+            if row.who == .agent, !row.options.isEmpty, row.atRaw != nil { return row.id }
+            if row.who == .person, !row.automatic { return nil }
+        }
+        return nil
     }
 
     // MARK: Earlier messages (kosmos#7016 part 3; the board's EARLIER, earlierFetch, earlierMore, earlierFillGap)
