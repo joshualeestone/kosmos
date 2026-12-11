@@ -5894,6 +5894,19 @@ function wrongWorldRefusal(req, pathname) {
 /* The checks a reply's text must pass before it is kept: chat's message rules,
    then the delivery-marker impersonation refusal. One function, so /api/reply and
    the outbox drain refuse exactly the same replies. */
+/* kosmos#10699: the files an agent's reply or post carries, from the body: `files` (the whole list) when given, else
+   `file` (one, as before). Returns the list, or a sentence saying why the body is refused. When both are given the
+   first of `files` must be `file`, since an older board reads only `file`. */
+function replyFilesOf(body) {
+  const one = typeof body.file === 'string' && body.file ? body.file : null;
+  if (body.files === undefined || body.files === null) return one ? [one] : [];
+  const max = require('./engine/attachments').MAX_PER_MESSAGE;
+  if (!Array.isArray(body.files) || !body.files.length || body.files.length > max
+    || !body.files.every((f) => typeof f === 'string' && f)) return 'files is a list of 1 to ' + max + ' file paths';
+  if (new Set(body.files).size !== body.files.length) return 'the same file is named twice';
+  if (one && one !== body.files[0]) return 'file and the first of files name different files';
+  return body.files.slice();
+}
 function agentReplyProblem(text) {
   return chat.messageProblem(text) || chat.storedProblem(text) || messages.markerProblem(text) || null;
 }
@@ -23485,12 +23498,15 @@ const server = http.createServer(async (req, res) => {
         if (body.file !== undefined && body.file !== null && typeof body.file !== 'string') {
           const bad = new Error('file is the path of one file'); bad.status = 400; throw bad;
         }
-        const replyFile = typeof body.file === 'string' && body.file ? body.file : null;
+        /* kosmos#10699: `files` lists every file for one message (an older board reads only `file`, the first). */
+        const replyFiles = replyFilesOf(body);
+        if (typeof replyFiles === 'string') { const bad = new Error(replyFiles); bad.status = 400; throw bad; }
+        const replyFile = replyFiles.length ? replyFiles[0] : null;
         /* With no words the file's name is the text: provisionally the path's last part, for the checks below, then the
            name the copy was SAVED under (review r2 finding 6), which safeName may cut or change, so the bubble never
            shows a second spelling beside the card. */
         const wordless = Boolean(replyFile) && (typeof body.text !== 'string' || !body.text.trim());
-        if (wordless) body.text = path.basename(replyFile);
+        if (wordless) body.text = replyFiles.map((f) => path.basename(f)).join(', ');
         const problem = agentReplyProblem(body.text);
         if (problem) { const bad = new Error(problem); bad.status = 400; throw bad; }
         /* The path names a file on THIS computer, so it is taken only from a caller on it: a remote agent's
@@ -23527,6 +23543,7 @@ const server = http.createServer(async (req, res) => {
         const who = sender.card.sessionName;
         /* #6726: checked and copied only now that the sender is known, since which folders count is the sender's. */
         let attached = null;
+        const attachedAll = [];
         if (replyFile) {
           /* Review r1 finding 5, r2 finding 2 (decided): a file goes only from a sender its AGENT token named. Then
              resolveAgentSender took the token path (above), so `who` is the token's agent and its folders are the ones
@@ -23541,21 +23558,31 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 200, { kept: false, because: 'a file can be attached only by an agent Kosmos started with its own agent token; this reply came without one, so nothing was sent' });
             return;
           }
-          const got = require('./engine/replyfile').attach(who, replyFile, { roster });
-          if (!got.ok) { sendJson(res, 200, { kept: false, because: got.because }); return; }
-          attached = got.rec;
-          if (wordless) body.text = attached.name;
+          /* kosmos#10699: every file is checked and copied before the message is kept; one refused takes back the copies
+             already made, so a message never goes with some of its files. */
+          for (const f of replyFiles) {
+            const got = require('./engine/replyfile').attach(who, f, { roster });
+            if (!got.ok) {
+              for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
+              const because = replyFiles.length > 1 ? path.basename(f) + ': ' + got.because + '; nothing was sent' : got.because;
+              sendJson(res, 200, { kept: false, because });
+              return;
+            }
+            attachedAll.push(got.rec);
+          }
+          attached = attachedAll[0];
+          if (wordless) body.text = attachedAll.map((r) => r.name).join(', ');
         }
         const replyAt = new Date().toISOString();
         /* Review r1 finding 6: a copy no message carries is taken back, whether the keep said no or threw. */
         let kept;
         try {
-          kept = keepAgentReply(who, body.text, replyAt, attached ? { files: [attached] } : undefined);
+          kept = keepAgentReply(who, body.text, replyAt, attachedAll.length ? { files: attachedAll } : undefined);
         } catch (err) {
-          if (attached) require('./engine/replyfile').discard(attached);
+          for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
           throw err;
         }
-        if (attached && kept.recorded !== true) require('./engine/replyfile').discard(attached);
+        if (kept.recorded !== true) for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
         // #718: phone notifications, only when the person turned them on
         // (engine/phonenotify.js). Never the reply's words.
         if (kept.recorded === true) {
@@ -23566,6 +23593,9 @@ const server = http.createServer(async (req, res) => {
           because: kept.recorded === true ? null : kept.because,
           /* #6726 review r3 NIT 6: the name the file was saved under (the real file's), for the command to say. */
           ...(attached && kept.recorded === true ? { attached: attached.name } : {}),
+          /* kosmos#10699: every name, so a command that sent several can tell this board took them all (an older one
+             answers only `attached`). */
+          ...(attachedAll.length && kept.recorded === true ? { attachedAll: attachedAll.map((r) => r.name) } : {}),
         });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || err) }));
@@ -24223,9 +24253,12 @@ const server = http.createServer(async (req, res) => {
         if (body.file !== undefined && body.file !== null && typeof body.file !== 'string') {
           const bad = new Error('file is the path of one file'); bad.status = 400; throw bad;
         }
-        // kosmos#10149: a check copies no file; with no words it is checked under the file's name, as the post would read.
-        if (checkOnly && typeof body.file === 'string' && body.file && (typeof body.text !== 'string' || !body.text.trim())) body.text = path.basename(body.file);
-        const postFile = !checkOnly && typeof body.file === 'string' && body.file ? body.file : null;
+        /* kosmos#10699: `files` lists every file for one post (an older board reads only `file`, the first). */
+        const postPaths = replyFilesOf(body);
+        if (typeof postPaths === 'string') { const bad = new Error(postPaths); bad.status = 400; throw bad; }
+        // kosmos#10149: a check copies no file; with no words it is checked under the files' names, as the post would read.
+        if (checkOnly && postPaths.length && (typeof body.text !== 'string' || !body.text.trim())) body.text = postPaths.map((f) => path.basename(f)).join(', ');
+        const postFile = !checkOnly && postPaths.length ? postPaths[0] : null;
         let postFiles = null;
         if (postFile) {
           if (isRemoteRequest(req)) { sendJson(res, 200, { delivery: { state: 'could_not', because: 'a file can be attached only by an agent running on this computer, so nothing was posted' } }); return; }
@@ -24242,10 +24275,19 @@ const server = http.createServer(async (req, res) => {
             return;
           }
           // Review 3: only from the agent's Files folder or THIS room's own project folder (onlyProject).
-          const got = require('./engine/replyfile').attach(who, postFile, { roster, scope: 'project', owner: pj.id, onlyProject: pj.id });
-          if (!got.ok) { sendJson(res, 200, { delivery: { state: 'could_not', because: got.because + ', so nothing was posted' } }); return; }
-          postFiles = [got.rec];
-          if (typeof body.text !== 'string' || !body.text.trim()) body.text = got.rec.name;
+          /* kosmos#10699: all or nothing, as for a reply: one refused takes back the copies already made. */
+          postFiles = [];
+          for (const f of postPaths) {
+            const got = require('./engine/replyfile').attach(who, f, { roster, scope: 'project', owner: pj.id, onlyProject: pj.id });
+            if (!got.ok) {
+              for (const rec of postFiles) require('./engine/replyfile').discard(rec);
+              const because = (postPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so nothing was posted';
+              sendJson(res, 200, { delivery: { state: 'could_not', because } });
+              return;
+            }
+            postFiles.push(got.rec);
+          }
+          if (typeof body.text !== 'string' || !body.text.trim()) body.text = postFiles.map((r) => r.name).join(', ');
         }
         let delivery;
         try {
@@ -24265,7 +24307,7 @@ const server = http.createServer(async (req, res) => {
             holdUnreached: body.hold_unreached === true,
           }, roster, true);
         } catch (err) {
-          if (postFiles) require('./engine/replyfile').discard(postFiles[0]);
+          if (postFiles) for (const rec of postFiles) require('./engine/replyfile').discard(rec);
           throw err;
         }
         /* kosmos#9242: a copy no post carries is taken back. Asked of the record itself, not of the answer's flags (review 2):
@@ -24282,16 +24324,19 @@ const server = http.createServer(async (req, res) => {
               const row = (messages.record().rows || []).find((r) => r && r.kind === 'post' && r.id === delivery.id);
               if (row) {
                 const f = Array.isArray(row.attachments) && row.attachments.length ? row.attachments : (row.attachment ? [row.attachment] : []);
-                carries = f.some((x) => x && x.id === postFiles[0].id);
+                carries = postFiles.every((p) => f.some((x) => x && x.id === p.id));
               }
             } catch { carries = null; }
           }
-          if (!(delivery && delivery.id) || delivery.duplicate === true || carries === false) require('./engine/replyfile').discard(postFiles[0]);
+          if (!(delivery && delivery.id) || delivery.duplicate === true || carries === false) for (const rec of postFiles) require('./engine/replyfile').discard(rec);
         }
         /* #2623: the phone seam (engine/notify.js) was deleted. A post that
            reached the room is delivered on the board as before; it no longer
            POSTs anything off the Mac. */
-        sendJson(res, 200, { delivery });
+        /* kosmos#10699: every name the post's row carries, so a command that sent several can tell this board took them
+           all (an older one sends no such list). */
+        const postNames = postFiles && postFiles.length && delivery && delivery.id && delivery.duplicate !== true ? postFiles.map((r) => r.name) : null;
+        sendJson(res, 200, postNames ? { delivery, attachedAll: postNames } : { delivery });
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like
         // the attribution below). A reply to the PERSON's own post, or (kosmos#8699) a post that names them by @-name or
         // header, is a names-you buzz (postedMention, on by

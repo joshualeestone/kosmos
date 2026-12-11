@@ -3597,14 +3597,14 @@ cmd_reply() {
   # #6726: --file <path> (or --file=<path>) attaches one of the agent's own files, as the attachment a person's
   # upload is. Taken out of the args before `--`, wherever it sits, so the rest parse as before; past `--` it is
   # words. The board decides which files may go (engine/replyfile.js); this only makes a relative path absolute.
-  local _rfile="" _rgot=0 _rpast=0 _rargs=()
+  # kosmos#10699: --file may be given up to 10 times (engine/attachments.js MAX_PER_MESSAGE), all in one message.
+  local _rfile="" _rpast=0 _rargs=() _rfiles=() _rf=""
   while [ $# -gt 0 ]; do
     if [ "$_rpast" = 0 ]; then
       case "$1" in
         --) _rpast=1 ;;
         --file|--file=*)
-          if [ "$_rgot" = 1 ]; then say "--file was given twice, so nothing was sent. Attach one file per reply."; exit 2; fi
-          _rgot=1
+          _rfile=""
           if [ "$1" = --file ]; then
             if [ $# -ge 2 ]; then _rfile="$2"; shift; fi
           else
@@ -3623,11 +3623,17 @@ cmd_reply() {
               say "That file's path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again."
               exit 2 ;;
           esac
+          for _rf in ${_rfiles[@]+"${_rfiles[@]}"}; do
+            if [ "$_rf" = "$_rfile" ]; then say "--file named ${_rfile##*/} twice, so nothing was sent. Name each file once."; exit 2; fi
+          done
+          _rfiles+=("$_rfile")
+          if [ "${#_rfiles[@]}" -gt 10 ]; then say "More than 10 files, so nothing was sent. A reply carries up to 10; send the rest in another."; exit 2; fi
           shift; continue ;;
       esac
     fi
     _rargs+=("$1"); shift
   done
+  _rfile="${_rfiles[0]:-}"   # the first file: the one an older board takes (it reads only "file")
   set -- ${_rargs[@]+"${_rargs[@]}"}
   if [ "${1:-}" = "--stdin" ]; then from_stdin=1; shift; fi
   text="$*"
@@ -3651,7 +3657,7 @@ cmd_reply() {
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
     say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
-    say "       kosmos reply --file <path> [\"what it is\"]   (attach one file from your Files folder, or from inside a project you are on, up to 100 MB: they download it from your conversation)"   # #6726
+    say "       kosmos reply --file <path> [--file <path> ...] [\"what it is\"]   (attach up to 10 files, in one message, from your Files folder or from inside a project you are on, up to 100 MB each: they download them from your conversation)"   # #6726, kosmos#10699
     say "       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)"   # kosmos#9810
     exit 2
   fi
@@ -3688,6 +3694,14 @@ cmd_reply() {
     local esc_file
     esc_file=$(printf '%s' "$_rfile" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')   # control characters were refused at the flag
     _data="{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"file\":\"$esc_file\"}"
+    if [ "${#_rfiles[@]}" -gt 1 ]; then   # kosmos#10699: the whole list too; an older board reads only "file"
+      local _fl="" _ef
+      for _rf in "${_rfiles[@]}"; do
+        _ef=$(printf '%s' "$_rf" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')
+        _fl="${_fl:+$_fl,}\"$_ef\""
+      done
+      _data="{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"file\":\"$esc_file\",\"files\":[$_fl]}"
+    fi
   fi
   # #4582: refuse a body over the board's read limit with the real reason (the board would drop the
   # connection, which reads as unreachable), and send it to curl on stdin, not argv, so a long piped
@@ -3730,6 +3744,19 @@ cmd_reply() {
       _keep_piped
       exit 1 ;;
     *'"kept":true'*)
+      if [ "${#_rfiles[@]}" -gt 1 ]; then   # kosmos#10699
+        case "$body" in
+          *'"attachedAll":['*)
+            say "Sent, with ${#_rfiles[@]} files attached in one message. It is in their conversation with you." ;;
+          *)
+            local _first _rest="" _i
+            _first=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
+            case "$_first" in *\\*) _first="" ;; esac
+            for _i in "${_rfiles[@]:1}"; do _rest="${_rest:+$_rest, }${_i##*/}"; done
+            say "Sent, but with only ${_first:-${_rfile##*/}} attached: this Kosmos is older and takes one file per reply, so $_rest did not go. Send them in another reply, or update Kosmos." ;;
+        esac
+        return 0
+      fi
       if [ -n "$_rfile" ]; then   # #6726: the name the board saved it under (a link's target's name), else the given one
         local _aname
         _aname=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
