@@ -19,6 +19,10 @@
 # tb_url         prints the board's address.
 
 tb_init() {
+  # kosmos#10839: first, before this run has a work folder a Ctrl-C here could strand (callers set their trap after).
+  [ -z "${TB_LAUNCHCTL_SEAM:-}${TB_TEST_UNAME:-}" ] || say "note: throwaway board test seams are set (TB_LAUNCHCTL_SEAM / TB_TEST_UNAME)"
+  TMUX_REAL="$(command -v tmux || echo /usr/bin/false)"
+  tb_sweep_orphans
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/${TB_LABEL}.XXXXXX")" || die "could not make a work folder"
   # Canonical, because the sweep below matches it against command lines, and the board's children name their paths
   # from node's realpath'd __dirname: on a Mac TMPDIR is /var/folders/.../T/ (a symlinked /var and a trailing slash),
@@ -27,12 +31,10 @@ tb_init() {
   canon="$(cd "$WORK" && pwd -P)" || { rm -rf "${WORK:?}"; die "could not resolve the work folder"; }
   WORK="$canon"
   SOCK="${TB_LABEL}-$$"
-  TMUX_REAL="$(command -v tmux || echo /usr/bin/false)"
   BOARD_PID=""
   # kosmos#10839: who owns this work folder, so a later run can tell a killed run's launchd jobs from a live one's.
   # The start time guards against a reused pid.
   printf 'pid=%s\nstart=%s\nsock=%s\n' "$$" "$(tb_started "$$")" "$SOCK" > "$WORK/tb.owner"
-  tb_sweep_orphans
 }
 
 # kosmos#10839: the board's agents ARE registered in the account's real launchd (gui/<uid>), even though their job
@@ -41,9 +43,10 @@ tb_init() {
 # and restarted forever (seen at 6,031 starts each, exit 127, once the folder was gone). Everything below acts on
 # exact labels of that one shape only: never a bare com.kosmos.agent.<name>, a named world's +<world>, or
 # com.kosmos.board, which are a real board's.
-# Test seams, read from the environment (tools/test-throwaway-board-launchd-10839.sh): TB_LAUNCHCTL (a fake
-# launchctl), TB_TEST_UNAME (the platform), TB_SWEEP_MATCH (one exact label). Gates leave them unset.
-TB_LAUNCHCTL="${TB_LAUNCHCTL:-/bin/launchctl}"
+# Test seams, read from the environment (tools/test-throwaway-board-launchd-10839.sh): TB_LAUNCHCTL_SEAM (a fake
+# launchctl), TB_TEST_UNAME (the platform), TB_SWEEP_MATCH (one exact label). Gates leave them unset; tb_init says so
+# when either of the first two is set.
+TB_LAUNCHCTL="${TB_LAUNCHCTL_SEAM:-/bin/launchctl}"
 tb_darwin() { [ "${TB_TEST_UNAME:-$(uname -s)}" = Darwin ]; }
 tb_is_scoped_label() { [[ "$1" =~ ^com\.kosmos\.agent\.[^/[:space:]+]+\+launch-[0-9a-f]{8}$ ]]; }
 # The job file launchd loaded a label from: the first line of `launchctl print` that reads "<tab>path = ...".
@@ -52,11 +55,21 @@ tb_job_path() {
   out="$("$TB_LAUNCHCTL" print "gui/$(id -u)/$1" 2>/dev/null)" || return 1
   awk 'index($0, "\tpath = ") == 1 { print substr($0, 9); exit }' <<<"$out"
 }
+# Every label loaded in gui/<uid>, the domain the bootouts act on (a bare `launchctl list` reads the caller's own
+# domain, which over SSH or from a launchd job is user/<uid>, not gui/<uid>). The services block lists one job per
+# line, its label after the last tab.
+tb_gui_labels() {
+  local out
+  out="$("$TB_LAUNCHCTL" print "gui/$(id -u)" 2>/dev/null)" || return 1
+  awk -F'\t' '/^\tservices = \{/ { f = 1; next } f && /^\t\}/ { exit } f { print $NF }' <<<"$out"
+}
 tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
 # A process's start time, spelled the same whatever TZ or locale the asking run has (ps prints local time), so a live
 # run is never read as dead by a run with another TZ.
 tb_started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
 # Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time.
+# TMPDIR as the engine's job paths spell it (tb_init's WORK is canonical, pwd -P), without a trailing slash.
+tb_tmp_root() { (cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || printf '%s' "${TMPDIR:-/tmp}"; }
 tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
@@ -106,14 +119,18 @@ tb_bootout_own() {
 tb_sweep_orphans() {
   tb_darwin || return 0
   local list label plist w dead="" why todo="" tmux_bin="${TMUX_REAL:-$(command -v tmux || echo /usr/bin/false)}"
-  list="$("$TB_LAUNCHCTL" list 2>/dev/null)" || { say "WARNING: launchctl list gave no answer, so no leftover throwaway board jobs were looked for"; return 0; }
-  while read -r _ _ label; do
+  list="$(tb_gui_labels)" || { say "WARNING: launchctl print gui/$(id -u) gave no answer, so no leftover throwaway board jobs were looked for"; return 0; }
+  while read -r label; do
     tb_is_scoped_label "$label" || continue
     [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
     plist="$(tb_job_path "$label")" || continue
     [ -n "$plist" ] || continue
     w=""
     if [ ! -e "$plist" ]; then
+      # Only a job whose folder was a run's mktemp folder directly in this TMPDIR, where this lib makes them; a
+      # +launch- job from a board elsewhere (another harness's folder) is named and left.
+      case "$plist" in "$(tb_tmp_root)"/*.??????/launch/"$label".plist) ;; *) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
+      case "${plist#"$(tb_tmp_root)"/}" in */*/*/*) say "left launchd job $label: its job file $plist is gone, but it was not in a throwaway run's folder"; continue ;; esac
       why="its job file $plist is gone"
     else
       case "$plist" in */launch/"$label".plist) w="${plist%/launch/*}" ;; *) continue ;; esac
@@ -142,6 +159,7 @@ $w
     [ -n "$d" ] || continue
     s="$(sed -n 's/^sock=//p' "$d/tb.owner" 2>/dev/null)"
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
+    say "left the killed run's work folder $d on disk (remove it once nothing needs it)"
   done <<<"$dead"
   return 0
 }

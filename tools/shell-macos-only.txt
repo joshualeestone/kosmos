@@ -91,3 +91,5 @@ sh tools/test-update-locked-app-4455.sh
 bash tools/test-kosmos-se-bundle-7116.sh
 # kosmos#10228: the same, for kosmos-kc.
 bash tools/test-kosmos-kc-bundle-10228.sh
+# kosmos#10839: the throwaway board's launchd cleanup is macOS-only, and its arms count processes with BSD ps.
+bash tools/test-throwaway-board-launchd-10839.sh
