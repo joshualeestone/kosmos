@@ -190,7 +190,7 @@ const teardownFails = [];
         if (cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           const now = Date.now(), t = LO1_AT.get(page);
           when = ' [' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
-            + (!t ? 'before the LO1 click'
+            + (!t ? 'no Log out click on this page yet'
               : (now - t.click) + 'ms after the LO1 click, '
                 + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'no new document came within 8s' : 'before the new document'))
             + ']';
