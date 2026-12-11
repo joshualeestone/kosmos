@@ -952,7 +952,7 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     // P20: the Kosmos+ privacy line names its exceptions.
     const priv = await phone.evaluate(() => (document.querySelector('.plus-privacy') || {}).textContent || '');
     chk(/Your work stays on this computer/.test(priv) && /talking to type on a phone/i.test(priv) && /Apple|Google/.test(priv), 'P20 the Kosmos+ privacy line names talking to type on a phone as an exception', priv);
-    chk(/only between your own computers/.test(priv) && /turn off Daily report under Automation in Settings/.test(priv) && !/one exception/i.test(priv), 'P20 it also names a project between your own computers, and where the daily report is turned off', priv);
+    chk(/only between your own computers, which pass through our relay without end-to-end encryption/.test(priv) && /turn off Daily report under Automation in Settings/.test(priv) && !/\b(one exception|two things)\b/i.test(priv), 'P20 it also names a project between your own computers, and where the daily report is turned off', priv);
     // P15: a cancel and an immediate new start: the old recognizer's late 'aborted' and end do not end the new session.
     await phone.evaluate(() => { document.getElementById('d-mic').click(); });
     await phone.waitForFunction(() => VOICE.listening === true);
