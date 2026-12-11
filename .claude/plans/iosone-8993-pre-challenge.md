@@ -2,16 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosone-8993
-diff_hash: ab1eb0c86c714f4c8fa488b48b2baab9c5b50d979bdaba479fd80396b59558f3
+diff_hash: ac792ca1c79284ecf36297c8c9af216d4e0a3d5cbb178ce439239f3b212619cb
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-07T18:05:44Z
-iterations: 4
+timestamp: 2026-12-11T03:33:10Z
+iterations: 5
 converged: true
+validation: passed (the changed files' own tests and every test that reads ios.yml; the full suite runs on the pull request)
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4, one blind reviewer at a time, Opus and Sonnet alternating; rounds 2, 3 and 4 on the whole branch.
+**Iterations:** 5, one blind reviewer at a time, Opus and Sonnet alternating; rounds 2, 3 and 4 on the whole branch.
 
 #### Iteration 1: Round 1 (Opus, blind)
 - [WARNING, reasoned] verify never read KOSMOS_CI_IOS_LABEL, so it could not see a label no runner carries. Fixed: ios_label_check; eight cases; mutant red on one case only.
@@ -29,6 +30,14 @@ converged: true
 
 #### Iteration 4: Round 4 (Sonnet, blind, whole branch, newest commit first)
 - No blocker or warning. The two rules measured identical in two locales.
+
+#### Iteration 5: after the rebase onto main of 12-10 (Sonnet, blind, whole branch)
+- The eight commits came through the rebase unchanged (range-diff: all equal). Only the lines around them moved.
+- No blocker or warning.
+- [NIT] .github/workflows/ios.yml: the comment said an unset label warns; only a refused one does, and only on a routed run --> FIXED
+- [NIT] verify reads the literal text "<unset>" as unset, the workflow refuses it --> KEPT, nobody sets it
+- [NIT] "one at a time" counts online runners only --> KEPT, in the plan
+- Run after the rebase: test-ci-runner-setup-4601.sh, test-ci-ios-route-8993.sh, the three other ios route tests, and the eight node tests that read ios.yml or guard shell shape. All passed. The full suite is the pull request's own run.
 
 ## Final ledger
 Converged at iteration 4. Details: .claude/plans/iosone-8993.md. tools/test-ci-ios-route-8993.sh all passed; tools/test-ci-runner-setup-4601.sh all passed, 292 ok; shell.pipefail-ratchet-8195.test.js 3 pass.
