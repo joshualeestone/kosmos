@@ -633,6 +633,9 @@ function teamBlockBody(brief) {
   return (/^#{1,6} /.test(body) ? '' : '## Your team\n\n') + body + '\n';
 }
 
+/* kosmos#10833: a job's bound. The same as a team brief's, and for the same reason: the template plus a job this size
+   stays far below instructions.MAX_BYTES, so the fits-checks on the blocks spliced in after it never drop one. */
+const JOB_MAX = 32 * 1024;
 /* kosmos#10833: the own template with the person's job in it. Neutralised like a team brief, so words carrying a
    kosmos marker cannot make a later splice find two spans. */
 function ownJobText(shown, job) {
@@ -6669,7 +6672,9 @@ function createAgentInner(opts) {
     if (typeof wantJob !== 'string' || !wantJob.trim()) {
       return { outcome: OUTCOME.REFUSED, because: 'the job has to be words, or leave it out and the agent asks you for it', steps };
     }
-    if (Buffer.byteLength(ownJobText(shown, wantJob), 'utf8') > require('./instructions').MAX_BYTES) {
+    // Its own bound, as a team brief has: well under the cap, so the blocks spliced in after it always still fit.
+    if (Buffer.byteLength(wantJob, 'utf8') > JOB_MAX
+        || Buffer.byteLength(ownJobText(shown, wantJob), 'utf8') > require('./instructions').MAX_BYTES) {
       return { outcome: OUTCOME.REFUSED, because: 'this job is too long to fit in its instructions, trim it a little', steps };
     }
   }
@@ -7581,7 +7586,8 @@ function createAgentInner(opts) {
     // On this path the text is a role template plus bounded blocks against a
     // 256KB cap: measured at 32,935 bytes on 2026-09-26, a margin of about 8x
     // (kosmos#4021; the size canary in create.test.js watches it). The near-cap case exists only for CUSTOM instructions, and
-    // those never enter this branch. A test asserting the drop passed with
+    // those never enter this branch. (A job in the person's own words does, kosmos#10833, bounded at JOB_MAX = 32KB so
+    // the margin holds.) A test asserting the drop passed with
     // this line deleted for exactly that reason, and was replaced by one that
     // measures the margin instead.
     //

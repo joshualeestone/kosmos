@@ -74994,7 +74994,8 @@ document.getElementById('create-job-full').addEventListener('click', () => {
   // Their words move into the full text, so nothing typed is lost; with none, the untouched template stays as it is.
   // From here the text travels as `instructions`, which the engine keeps verbatim (no marker neutralising, as for any
   // instructions a person types), so only the short box's `job` path is neutralised.
-  if (words && !INSTR_DIRTY) { el.value = ownWithJob(instrTemplate(), words); INSTR_DIRTY = true; }
+  // Moved even into an already edited text (no path reaches the short box with one today), so typed words never drop.
+  if (words) { el.value = ownWithJob(INSTR_DIRTY ? el.value : instrTemplate(), words); INSTR_DIRTY = true; }
   paintOwnJob();
   el.focus();
 });
