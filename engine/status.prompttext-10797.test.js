@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#10797: the prompt of Codex and Gemini, read from screens recorded from the real programs (colours kept).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
