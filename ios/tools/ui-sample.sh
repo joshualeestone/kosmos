@@ -97,7 +97,7 @@ classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 Keyboa
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
 # "Timed out while evaluating UI query" on both CI runs, iOS 26.5, while it passes here). Run it alone on a Mac:
 #   TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/ChatOpensAtNewestUITests
-#   (kosmos#7817: add TEST_RUNNER_KOSMOS_UIKITLIST=1 for the list a phone opens; only then is the box-growth gap asked.)
+#   (kosmos#7817: the list a phone opens is the default since kosmos#9864; only on it is the box-growth gap asked.)
 # kosmos#7420: the box growing then sending in that long chat is in ChatOpensAtNewestUITests for the same reason.
 # KeyboardSlideUITests' third check (read higher up) used to wait on a clock and flake under load; Mona Lisa's #7627
 # (kbrested-7609) replaced the wait with a marker, so the whole class runs here again. It records the chat's scroll events
@@ -285,6 +285,14 @@ lazyopener="AIPoliciesUITests"
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+# kosmos#9864: the plain run draws the UIKit list too, so KeyboardSlideUITests's three rebuild checks (the old list's,
+#   which skip themselves on the UIKit list) are left out there as well, and the class counts 6, as on the --uikit arm.
+if [ "$uikit" = 0 ] && [ "$uikitlist" = 1 ]; then
+  classes=$(printf '%s\n' $classes | sed 's/^KeyboardSlideUITests:9$/KeyboardSlideUITests:6/' | tr '\n' ' '); classes="${classes% }"
+  for t in testRebuiltListShowsTheNewestMessage testRebuiltShortChatShowsTheNewestMessage testRebuiltAfterTheKeyboardWentDown; do
+    skip="$skip -skip-testing:KosmosUITests/KeyboardSlideUITests/$t"
+  done
+fi
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
@@ -387,15 +395,16 @@ make_simulator() {
   xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot${1:+ (for the second try)}" >&2; exit 1; }
 }
 make_simulator
-echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm chat list"
+if [ "$uikitlist" = 1 ]; then drawn="UIKit"; else drawn="lazy"; fi
+echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm arm's classes on the $drawn chat list"
 only=""; want=0
 for c in $classes; do only="$only -only-testing:KosmosUITests/${c%%:*}"; want=$((want + ${c##*:})); done
 log="$work/xcodebuild.log"
-# kosmos#8221 slice 14: on the UIKit run, a test that runs past 7 minutes is stopped (failed by xcodebuild; the tally never
+# kosmos#8221 slice 14 (kosmos#9864: every run that draws the UIKit list, both arms): on the UIKit run, a test that runs past 7 minutes is stopped (failed by xcodebuild; the tally never
 # sees it, so it is named as TIMED OUT below, on a pass as well as a failure). With its retry
 # (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each half's 75 (kosmos#8453); two hangs may not.
 allow=""
-if [ "$uikit" = 1 ]; then allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"; fi
+if [ "$uikitlist" = 1 ]; then allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"; fi
 # kosmos#9346: xcodebuild writes to $log, so until it ends the job's own output says nothing, and a job cancelled at its time
 # limit (a hang) never reaches the summary below that would name the test. So each test case's start and end is copied to
 # the output as it happens, every few seconds: a hang's last "started" line is the stuck test. Whole lines only (wc -l

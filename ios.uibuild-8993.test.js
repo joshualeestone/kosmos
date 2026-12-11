@@ -71,7 +71,7 @@ function testRuns(src = SH) {
   };
   return { shared: grab(/xcodebuild test-without-building -xctestrun/), built: grab(/xcodebuild test -project Kosmos\.xcodeproj/) };
 }
-const VARS = /TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="\$uikitlist"/; // kosmos#9864: both arms pass uikitlist (the list), not uikit (the class list);
+const VARS = /TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="\$uikitlist"/; // kosmos#9864: both arms pass uikitlist (the list), not uikit (the class list).
 
 test('the shared-products run passes exactly the test arguments a built run does (CI now always takes it)', () => {
   const { shared, built } = testRuns();
