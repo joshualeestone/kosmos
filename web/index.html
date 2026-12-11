@@ -74858,7 +74858,8 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
     /* kosmos#10826 item 5: a company policy that limits the providers is said up front, and an untouched default on a
        provider it does not allow moves to one it does (one with an account first), instead of the refusal coming only
        at Create agent. A deliberate pick, or an import's, is left as it is: create still refuses it, saying why. */
-    const pol = await polRead;
+    // Bounded, so a slow board holds a kept form's restore (below) back by 3 s at most; a late answer still says the line.
+    const pol = await Promise.race([polRead, new Promise((r) => setTimeout(() => r(null), 3000))]);
     if (gen !== EXTRAS_GEN) return;
     const allowed = pol && pol.providers && Array.isArray(pol.providers.ids) ? pol.providers.ids : null;
     if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {
