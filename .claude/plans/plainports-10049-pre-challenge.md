@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: plainports-10049
-diff_hash: bb2027576071ad827682c45eab665b8083833431878a853f4ee39ce6426206fa
+diff_hash: f65722e026ec66d7ab7f69995a3a33bb8c53e9e8405babccdc8cd1a88ea81de9
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-06T18:25:26Z
@@ -146,3 +146,5 @@ was run after every change to it, through the heavy queue, Chromium and WebKit: 
 - The browser check's P4 control proves the listener hears every kind without the policy, so P2's silence is the policy.
 - Routes with their own stricter sandbox policy keep it; Node's own 400/417/431 replies carry the new string.
 - The plan states the limits plainly: navigation (link, meta refresh, running script), https to another local port, another name for this computer, the Kosmos+ tunnel page.
+
+**Re-applied 2026-12-10 21:47 CST** as one commit onto main 4583b3cce1 (the old branch d0e16ec462 conflicted at nearly every commit: main rewrote the same comment in server.js). Two conflicts, both in comments, resolved by hand: server.js keeps main's tunnel-lift comment with this change's last sentence; web/sw.js keeps main's comment and this change's full policy string. One blind review round on the result (sonnet): no blocker; one WARNING deferred (frame-src has no blob: or data:, but the page builds no such frame today, so nothing breaks). Full validation on 3cc23136c2: 4921 of 4928 pass, 0 fail, audit rc 0. Browser check render-pageports-10049 passed. diff_hash restamped for the new base.
