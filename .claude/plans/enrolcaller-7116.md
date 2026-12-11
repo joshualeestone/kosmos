@@ -3,7 +3,7 @@
 Stacked on enrolclient-7116 (the signer). Splinter 14:26: step 2 is mine end to end; the enrolment flow only (a board route, the admin screen's section, kosmos-se from the bundle); #7892's roster-change and reviewer screens stay with Kitty.
 
 ## Finished looks like
-A McKinney admin on their own Mac sees each computer waiting for their approval (who, K's fingerprint, whether this Mac checked the invite code), approves it with Touch ID, and the signature reaches escrowd. The inviting admin's Mac keeps the join code from the invite until then, and refuses to sign as inviter without it.
+An admin of the pilot customer on their own Mac sees each computer waiting for their approval (who, K's fingerprint, whether this Mac checked the invite code), approves it with Touch ID, and the signature reaches escrowd. The inviting admin's Mac keeps the join code from the invite until then, and refuses to sign as inviter without it.
 
 ## Slice 1 (this branch so far)
 - engine/enrolsign.js: kosmos-se found only as a plain executable in the app's own bin; the inviter's join codes kept owner-only (0600), keyed by company and member (JSON key, no separator collisions), expiring after 30 days, dropped once escrowd accepts (see State after review); review() prepares with the kept code for the DECODED company and member; approve() signs with this app's helper.

@@ -37,7 +37,7 @@ WebKit in Playwright is not iOS Safari; the 16px zoom rule and the mask fade are
 real iPhone. The 44px rule is applied to `.dsec` controls broadly, so a section added later gets
 it too; that is intended, but a dense future section may look taller than its designer expected.
 
-## Resumed 2026-09-25 (after the Inmar demo), rebased on origin/main 164df8ed7
+## Resumed 2026-09-25 (after the demo for an earlier prospect), rebased on origin/main 164df8ed7
 - The parked WIP adds: centred snap, 28px end padding on a pill carrying the needs-you dot, a
   vertically centred Kosmos Plus sign-in pill, and 4px nav padding so focus rings are not clipped.
 - Two of its checks measured the wrong thing and are fixed. The dot check measured the whole

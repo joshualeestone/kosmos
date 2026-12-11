@@ -1,6 +1,6 @@
 # A new macOS account opens Kosmos and sees another account's agents (#910)
 
-Josh, live-testing ahead of the Visual Edge session: "I double-clicked the
+Josh, live-testing ahead of the session with an earlier prospect: "I double-clicked the
 Kosmos app and it is actually pulling in all the agents from the other
 user." Hit on two separately-created fresh accounts.
 

@@ -1,6 +1,6 @@
 # kosmos#7974: the family child-account advice behind one closed line on the Kosmos+ sign-in
 
-Found building #7973 (Josh's Enterprise flow). Splinter: fix before McKinney.
+Found building #7973 (Josh's Enterprise flow). Splinter: fix before the pilot customer.
 
 ## What was wrong
 Every unmanaged computer's Kosmos+ sign-in showed #6873's full family paragraph under the email box ("Setting up a

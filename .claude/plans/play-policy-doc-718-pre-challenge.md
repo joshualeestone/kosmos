@@ -26,7 +26,7 @@ converge. Liu Kang cut the scope (m703) to four items plus two pointer lines. Th
 kept on branch `play-policy-doc-718-full` (cd9a8541) and card #3699. This branch was rebuilt from
 main with the cut scope, and the loop restarted.
 
-The work was parked (m715) during two Josh-priority Cypress demo changes and resumed at round 6.
+The work was parked (m715) during two Josh-priority changes to a demo for an earlier prospect and resumed at round 6.
 Between rounds 5 and 6, kosmos-relay #117 and #121 were found already live (production build
 eac39e6), so the item changed from "not live yet" to "live", with a check to repeat.
 
