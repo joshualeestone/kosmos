@@ -27377,17 +27377,17 @@ function updateQuietInFront() {
     typeof PLUS_ORG !== 'undefined' && PLUS_ORG, typeof PB !== 'undefined' && PB, typeof PBP !== 'undefined' && PBP,
     typeof PBF !== 'undefined' && PBF, typeof TSK !== 'undefined' && TSK, typeof WORK_ORG !== 'undefined' && WORK_ORG];
   if (running.some((o) => !!o && !!o.busy)) return false;
-  if (!document.querySelectorAll || !document.getElementById) return false;
+  if (!document.querySelectorAll) return false;
   const shown = (sel) => [...document.querySelectorAll(sel)].some((m) => !!m.getClientRects && m.getClientRects().length > 0);
   if (shown('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')) return false;
   if (shown('#panel-settings') || shown('.devcode') || shown('button[aria-label^="Undo"]')) return false;
   const a = document.activeElement;
   if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName || '')
     || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|range|color|file)$/i.test(a.type || '')))) return false;
-  for (const id of ['d-dmthread', 'pj-room', 'pj-thread']) {
-    const el = document.getElementById(id);
-    if (el && el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - el.clientHeight) > 4) return false;
-  }
+  /* Review 2: by the scrolling classes (each overflow-y: auto), not by ids: an agent's chat, a project room and its
+     agent threads, and the guide panel. A hidden one has clientHeight 0 and holds nothing. */
+  if ([...document.querySelectorAll('.thread, .dmthread, .asp-th')]
+    .some((el) => el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - el.clientHeight) > 4)) return false;
   return true;
 }
 function updateSafeReload(servedVersion) {

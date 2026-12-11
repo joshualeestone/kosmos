@@ -5,8 +5,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#4347: after an update, a page the person is looking at reloads itself when nothing would be lost, instead of
  * showing "Reload to finish updating" every time. Nothing lost means: no words unsent or half typed, no file waiting or
  * going up, nothing sending (updateNothingToLose, unchanged), and in front of the person also nothing open over the
- * page (a dialog, a window, a menu, What's New), nothing read aloud, and no click, key or scroll for 30 s
- * (updateQuietInFront). Otherwise the line stays, as before. A hidden tab keeps its old rule (no quiet needed).
+ * page (a dialog, a window, a menu, What's New), nothing read aloud, and no click, key or scroll for 2 minutes
+ * (updateQuietInFront: 2 minutes of quiet, and more). Otherwise the line stays, as before. A hidden tab keeps its old rule (no quiet needed).
  */
 
 const test = require('node:test');
@@ -37,9 +37,9 @@ function run({ hidden = false, served = '0.2.76', already = null, hold = false, 
         assert.match(sel, /\[role="dialog"\]/);
         return open.map(el);
       }
+      if (sel === '.thread, .dmthread, .asp-th') return Object.values(threads);
       return visible.includes(sel) ? [el(true), el(false)] : [el(false)];
     },
-    getElementById: (id) => threads[id] || null,
   };
   const ss = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
   const win = { kosmosLastActivity: lastActivity, location: { reload: () => { reloaded += 1; } } };
@@ -118,7 +118,7 @@ test('#4347 review 1: 2 minutes of quiet, a focused text box, or a thread scroll
   assert.equal(run({ active: { tagName: 'INPUT', type: 'text' } }).reloaded, 0, 'reloaded with the cursor in a field');
   assert.equal(run({ active: { tagName: 'DIV', isContentEditable: true } }).reloaded, 0, 'reloaded with the cursor in an editable');
   assert.equal(run({ active: { tagName: 'INPUT', type: 'checkbox' } }).reloaded, 1, 'CONTROL: a focused checkbox holds nothing');
-  for (const id of ['d-dmthread', 'pj-room', 'pj-thread']) {
+  for (const id of ['dm', 'room', 'guide']) {
     const up = { clientHeight: 500, scrollHeight: 3000, scrollTop: 1000 };
     assert.equal(run({ threads: { [id]: up } }).reloaded, 0, 'lost the reader\'s place in ' + id);
   }
@@ -129,8 +129,12 @@ test('#4347 review 1: 2 minutes of quiet, a focused text box, or a thread scroll
 });
 
 test('#4347 review 1: every element the holds name exists in the page, so no hold is a name that matches nothing', () => {
-  for (const id of ['panel-settings', 'd-dmthread', 'pj-room', 'pj-thread']) {
-    assert.ok(PAGE.includes('id="' + id + '"') || PAGE.includes("getElementById('" + id + "')"), id + ' is not in the page');
+  assert.ok(PAGE.includes('id="panel-settings"'), 'panel-settings is not in the page');
+  /* Review 2: each thread class the scroll hold reads must be a real scroller (overflow-y: auto in its own rule), and
+     drawn somewhere, or the hold reads an element that never scrolls. */
+  for (const c of ['thread', 'dmthread', 'asp-th']) {
+    assert.match(PAGE, new RegExp('\\n\\.' + c.replace('-', '\\-') + ' \\{[^}]*overflow-y: auto'), '.' + c + ' does not scroll');
+    assert.match(PAGE, new RegExp('class=[\\\\]?["\']' + c + '[ "\'\\\\]'), '.' + c + ' is never drawn');
   }
   assert.match(PAGE, /class="devcode[ "]/, 'no sign-in code box is drawn with class devcode');
   assert.match(PAGE, /aria-label="Undo /, 'no Undo button carries an aria-label starting "Undo"');
