@@ -1,0 +1,17 @@
+  the door / then a line of four spaces and 2. Bar sign for the wall. The
+  choices are Red and Blue; the description of Red must contain a real line
+  break followed by: 2. not a choice. Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Sign
+
+  │ Pick a sign:
+  │ 1. Foo sign for the door
+  │     2. Bar sign for the wall
+  ❯ 1. Red
+       Make the sign red.�2. not a choice
+    2. Blue
+       Make the sign blue.
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
