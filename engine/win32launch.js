@@ -474,9 +474,10 @@ function recordShortTrust(s, trusted) {
   /* kosmos#10803 slice 2: on Windows the MAIN folder-trust line is written here, at launch, not by create, so nothing
      recorded it and removing the agent left it in ~/.claude.json for good (4 such lines on the Windows PC, 12-11). A
      line this launch newly wrote is recorded under the agent's name, the record remove.js reads to take it back. A
-     record already there (create's, or an earlier launch's) is kept: it names the first write, which is the one ours. */
+     newly written line was absent a moment ago, so any earlier record under this name describes a line that is gone
+     (an older incarnation's, kept by a removal that failed): this write replaces it (review 2). */
   try {
-    if (s && s.name && trusted && trusted.ok === true && trusted.already === false && trusted.key && !trust.recordedWrite(s.name)) {
+    if (s && s.name && trusted && trusted.ok === true && trusted.already === false && trusted.key) {
       trust.recordWrite(s.name, { key: trusted.key, displaced: trusted.displaced, madeEntry: trusted.madeEntry, also: trusted.also });
     }
   } catch { /* a courtesy to a future removal, never a gate */ }

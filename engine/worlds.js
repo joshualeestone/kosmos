@@ -627,6 +627,7 @@ module.exports = {
   PRE_WORLD_ROOTS_ENV_VAR,
   applyAgentWorldEnv,
   applyWorldEnv,
+  canonWorldNames,   // kosmos#10803: testboardhome reads a supervisor env copy
   preWorldEnv,
   createWorld,
   renameWorld,
