@@ -4,7 +4,7 @@ Files and drafts. **Entered in App Store Connect for 1.0 on 2026-11-24 (kosmos #
 subtitle, promotional text, description, keywords and the three links; the answers in `age-rating.md`; the price (Free);
 content rights; and the countries (every storefront but mainland China and the 27 in the EU). Entered on 2026-11-17: the
 categories, the copyright, the review contact, the demo sign-in and the App Review notes. App Privacy was published by Josh on
-2026-11-24, by hand. The screenshots were not uploaded, as of that evening. The app record exists (created by
+2026-11-24, by hand. On the evening of 11-24, before the submission, the screenshots were not yet uploaded. The app record exists (created by
 Josh 2026-10-17, "Kosmos: AI Agent Manager", per #6262). Version 1.0 was submitted after that and went out with
 build 89, which App Review approved; `listing.md`'s review notes are the ones it read (kosmos #9728).
 
