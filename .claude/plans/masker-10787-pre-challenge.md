@@ -46,3 +46,25 @@ survivor is a deliberate narrowing with no observable effect, named in the plan)
 - A few real words fail the word test (strengths, rhythms), and slugs with two years and another number, or many
   product versions, go over the digit cap or the mark limit.
 - Callers that do not pass { plain: true } are unchanged (105,071 engine lines and 20,000 random texts compared).
+
+### Final Ledger
+
+| Round | Finding | Outcome |
+|---|---|---|
+| 1 | [WARNING] permalinks with short path names (src, pkg) and words with y or 4 consonants (nightly) refused | FIXED 04ff3f358d |
+| 1 | [WARNING] dated paths /YYYY/MM/DD/ refused over the digit cap and mark limit | FIXED 04ff3f358d |
+| 1 | [WARNING] a slug ending in a Notion or Medium id refused | FIXED 04ff3f358d, taken out in round 2 |
+| 1 | [NIT] Google Docs, Drive and YouTube ids still refused | known cost |
+| 2 | [BLOCKER] a hex key after three words passed (round 1's slug-id allowance) | FIXED e912268955, allowance removed |
+| 3 | [WARNING] a site id beside any other digit went over the cap (Stack Overflow, The Verge) | FIXED 6fbf00ecc6 |
+| 3 | [WARNING] bill numbers, PMC ids and real-estate links refused | FIXED 6fbf00ecc6 |
+| 3 | [NIT] comment wording for the word and mark rules | FIXED 6fbf00ecc6 |
+| 4 | [WARNING] digit-heavy marks could stack, or sit beside a free id, carrying a random tail | FIXED 88fa770d50 |
+| 4 | [NIT] comment named only one git word | FIXED 88fa770d50 |
+| 5 | [WARNING] tech abbreviations and numeronyms in a slug refused | FIXED b3af7604eb (a fixed list) |
+| 5 | [WARNING] mixed-case product and unit names refused | FIXED b3af7604eb |
+| 5 | [NIT] a long number could stack with a site id; a commit-sized hex after a git word is free | FIXED b3af7604eb; the second is a known limit |
+| 5 | [NIT] a few words fail the word test (strengths) | known cost |
+| 6 | No issues found at BLOCKER or WARNING level | converged |
+| 6 | [NIT] a slug with two years and another number refused; two repeated list entries | known cost; repeats FIXED 69bf3f0ee9 |
+| 5 | [STRENGTH] wiring, cache, edge cases and speed checked clean | |
