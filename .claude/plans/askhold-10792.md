@@ -22,7 +22,7 @@ was writing the free answer ("Te") became "Te2". So neither takes a number from 
 - `chat.providerAskRefusal`, beside Claude's menu in the two places that rule lives: automatic senders hold (`heldBy: 'menu'`,
   rooms keep the post), everything else is refused with `menuOpen`, so a person's room post is kept and told afterwards by
   kosmos#10782's own code. No second way of keeping.
-- The person's number, in the agent's own conversation, goes as that number alone, one key and no Enter (`mayAnswer`). Before, Kosmos's usual words
+- The person's number, in a conversation of their own with the agent (its page, or its place in a project), goes as that number alone, one key and no Enter (`mayAnswer`). Before, Kosmos's usual words
   went in front of it and the question took a letter of those.
 - When it lets go. Gemini: when the question is off the screen. Its report alone would hold for ever after Escape, so
   `status.geminiAskEnded` also ends that report on the card once the prompt is back.
@@ -37,6 +37,7 @@ was writing the free answer ("Te") became "Te2". So neither takes a number from 
   Mac. A person who uses it can show it later.
 
 ## Left, stated
+- Each look is one more screen read for a Gemini agent, in every state: its card can still read idle when a question draws.
 - A question that draws between the look and the paste still gets the paste (one read right before, as for every other rule).
 - Somebody who turned Gemini's `collapseDrawerDuringApproval` off has the prompt under the question. It is then taken for a
   question only while Gemini's own report says one is open; before the board's next look, a message can still get in.

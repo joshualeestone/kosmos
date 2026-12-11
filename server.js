@@ -32854,7 +32854,7 @@ const server = http.createServer(async (req, res) => {
          */
         const files = attachments.resolveForMessage(body, 'project', id, 'that attachment is not one this project can send');
         if (!files.ok) throw new Error(files.because);
-        const delivery = await chat.deliverAsync(name, body.text, roster, undefined, attachments.wireNote(files.recs));
+        const delivery = await chat.deliverAsync(name, body.text, roster, undefined, attachments.wireNote(files.recs), { mayAnswer: true });   // kosmos#10792
         // #2005: file the record under the canonical name (member.sessionName), not
         // the possibly mis-cased URL name -- appendMessage's threadFile requires the
         // exact key, so a mis-cased name would deliver above but fail to record here.

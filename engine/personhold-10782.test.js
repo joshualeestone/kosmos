@@ -29,6 +29,8 @@ const OPEN = {
   question: fs.readFileSync(path.join(SCREENS, 'question-menu-2.1.29x.txt'), 'utf8'),
   'permission prompt': fs.readFileSync(path.join(SCREENS, 'permission-prompt-bash-2.1.345.txt'), 'utf8'),
 };
+/* kosmos#10792: and for Gemini's own question. */
+const gemini = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'gemini-screens', f + '-0.61.0.txt'), 'utf8');
 const IDLE = '❯ \n';
 const PROJECT = 'henderson-lease';
 const MEMBERS = ['leo', 'april'];
@@ -69,9 +71,10 @@ test.beforeEach(() => {
 });
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
-for (const kind of Object.keys(OPEN)) {
+for (const [kind, open, idle, spec] of [...Object.keys(OPEN).map((k) => [k, OPEN[k], IDLE, {}]),
+  ['Gemini question', gemini('question'), gemini('after-escape-44cols'), { runner: 'gemini', command: 'node' }]]) {
   test('#10782: the person\'s post while a ' + kind + ' is open is kept, told once when it is closed, in the person\'s own form', async () => {
-    const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN[kind] });
+    const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, ...spec });
     try {
       const sent = say(board, '@april the flour is late');
       assert.equal(sent.outcomes.april, roomhold.HELD, JSON.stringify(sent));
@@ -83,7 +86,7 @@ for (const kind of Object.keys(OPEN)) {
       assert.deepEqual(typed(), []);
       assert.equal(personhold.stateOf('april', PROJECT, sent.id), 'waiting');
 
-      at.screen = IDLE;
+      at.screen = idle;
       await Promise.all([tell(board), tell(board)]);   // a turn end and the minute's look, at once
       await tell(board);
       const got = typed();
