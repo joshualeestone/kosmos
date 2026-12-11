@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.169.0)
+     /private/tmp/codex-cap/proj
+  permissions: YOLO mode
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Hooks
+  Lifecycle hooks from config and enabled plugins.
+
+  ⚠ 2 hooks need review before they can run.
+
+  Event                 Installed   Active      Review      Description
+↑
+  PostToolUse           0           0           0           After a tool execute
+  PreCompact            0           0           0           Before context compa
+  PostCompact           0           0           0           After context compac
+  SessionStart          0           0           0           When a new session s
+  SessionEnd            0           0           0           Right before a sessi
+  UserPromptSubmit      0           0           0           When the user submit
+  SubagentStart         0           0           0           When a subagent is c
+› SubagentStop          1           0           1           Right before a subag
+↓
+
+  t trust all · enter review · esc close

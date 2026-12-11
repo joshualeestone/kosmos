@@ -2410,13 +2410,16 @@ const CODEX_HOOK_MENU_TITLE = /^\s*Hooks need review\s*$/;
 const CODEX_HOOK_TABLE_FOOTER = /^\s*Press t to trust all; enter to review hooks; esc to close\s*$/;
 const CODEX_HOOK_TABLE_WARNING = /^\s*(?:⚠\s*)?\d+ hooks? needs? review before (?:it|they) can run\.\s*$/;
 /* The same two footers matched at the END of a joined run of rows, so a wrapped footer still counts (round 1). */
-const CODEX_HOOK_MENU_FOOTER_END = /Pressentertoconfirmoresctogoback$/;
-const CODEX_HOOK_TABLE_FOOTER_END = /Pressttotrustall;entertoreviewhooks;esctoclose$/;
+/* kosmos#10790: Codex 0.169.0 (the version Kosmos installs) words all four footers differently; each pattern holds the
+   0.149.1 wording and the 0.169.0 one, both from captures in test-support/codex-screens. A test there ties the captures
+   to the installed version, so a new pin without new captures goes red. */
+const CODEX_HOOK_MENU_FOOTER_END = /(?:Pressentertoconfirmoresctogoback|enterconfirm·escskip)$/;
+const CODEX_HOOK_TABLE_FOOTER_END = /(?:Pressttotrustall;entertoreviewhooks;esctoclose|ttrustall·enterreview·escclose)$/;
 /* Round 5: the THIRD screen, one hook's review, reached by Enter on the table ("enter to review hooks"). Captured on a
    live pane (test-support/codex-screens/hook-review-hook-0.149.1.txt): its footer is "Press t to trust; esc to go
    back", so a single "t" typed there trusts that hook. */
-const CODEX_HOOK_ONE_FOOTER_END = /Pressttotrust;esctogoback$/;
-const CODEX_HOOK_ONE_ROW = /^\s*\[!\]\s*Hook\s+\d+\b/;
+const CODEX_HOOK_ONE_FOOTER_END = /(?:Pressttotrust;esctogoback|ttrust·escback)$/;
+const CODEX_HOOK_ONE_ROW = /^\s*(?:\[!\]\s*Hook\s+\d+\b|(?:›\s*)?\[!\]\s+\d+\s+\S)/;   // 0.169.0: "› [!]  1  Unnamed hook · new"
 /* Round 6: the per-hook screen's constant "Trust ... review required" row sits a few rows above its footer, whatever
    the hook's command length (a long inline script pushed the other anchors above the last 30 rows). */
 const CODEX_HOOK_TRUST_ROW = /^\s*Trust\s{2,}.*review required\s*$/;
@@ -2489,7 +2492,7 @@ function isCodexHookEvidence(evidence) {
    "Press enter to view hooks; esc to close". Nothing is left to trust; Esc closes it to the prompt. Matched like the
    other footers: at the end of the last rows joined, with its own heading above, so the words in tool output do not
    count. codexHookReview does not return this screen (there is no question on it). */
-const CODEX_HOOK_TRUSTED_FOOTER_END = /Pressentertoviewhooks;esctoclose$/;
+const CODEX_HOOK_TRUSTED_FOOTER_END = /(?:Pressentertoviewhooks;esctoclose|enterdetails·escclose)$/;
 function codexHookTrustedTable(paneText) {
   const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+$/, ''));
   while (rows.length && !rows[rows.length - 1]) rows.pop();
@@ -2503,14 +2506,20 @@ function codexHookTrustedTable(paneText) {
      refuse messages): its "Event  Installed  Active  Description" header below the heading, then ONLY event rows up
      to the footer, at least five of them (0.149.1 draws eleven), and at least one ACTIVE hook (review round 3: the
      same viewer with nothing active is Codex's plain /hooks list, where "trusted" would be untrue). */
-  const head = tail.findIndex((r) => /^\s*Event\s+Installed\s+Active\s+Description\s*$/.test(r));
+  const head = tail.findIndex((r) => /^\s*Event\s+(?:Installed\s+Active\s+Description|Active\/Installed)\s*$/.test(r));
   if (head < 0) return false;
-  const body = tail.slice(head + 1).filter((r) => r.trim());
-  const footerRows = body.length - body.findIndex((r) => /Press/.test(r));
+  /* 0.169.0 shows eight rows of a longer list, between rows that hold only an arrow, and marks the chosen one with ›. */
+  const body = tail.slice(head + 1).filter((r) => r.trim() && !/^\s*[↑↓]\s*$/.test(r));
+  const footerRows = body.length - body.findIndex((r) => /Press|\besc close\b/.test(r));
   const events = body.slice(0, body.length - Math.max(footerRows, 1));
-  const EVENT_ROW = /^\s*[A-Za-z]+\s+(\d+)\s+(\d+)\s+\S/;
-  if (events.length < 5 || !events.every((r) => EVENT_ROW.test(r))) return false;
-  return events.some((r) => Number(EVENT_ROW.exec(r)[2]) > 0);
+  /* The number of active hooks: "Stop  2  2  Right before ..." or, in a narrow window on 0.169.0, "Stop  2/2". */
+  const active = (r) => {
+    const wide = /^\s*(?:›\s*)?[A-Za-z]+\s+\d+\s+(\d+)\s+\S/.exec(r);
+    const narrow = wide ? null : /^\s*(?:›\s*)?[A-Za-z]+\s+(\d+)\/\d+\s*$/.exec(r);
+    return wide ? Number(wide[1]) : narrow ? Number(narrow[1]) : null;
+  };
+  if (events.length < 5 || events.some((r) => active(r) === null)) return false;
+  return events.some((r) => active(r) > 0);
 }
 /* #4607 (review round 1): the menu key is the number Codex prints beside the exact option, never its position (a
    Codex that reorders the menu would otherwise get "Trust all" when the person chose to continue without). Rows are

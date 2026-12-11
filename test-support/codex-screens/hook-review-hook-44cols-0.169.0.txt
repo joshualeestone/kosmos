@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.169.0)
+     /private/tmp/codex-cap/proj
+  permissions: YOLO mode
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  SubagentStop hooks
+  1 hook needs review before it can run.
+
+› [!]  1  Unnamed hook · new
+
+  Event     SubagentStop
+  Source    Project config - /private/
+            tmp/codex-cap/proj/.codex/
+            hooks.json
+  Command   true
+  Mode      Sync
+  Timeout   5s
+  Trust     New hook - review required
+
+
+  t trust · esc back

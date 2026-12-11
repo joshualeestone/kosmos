@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.169.0)
+     /private/tmp/codex-cap/proj
+  permissions: YOLO mode
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Hooks
+  Lifecycle hooks from config and enabled
+  plugins.
+
+  Event               Active/Installed
+↑
+  PostToolUse         0/0
+  PreCompact          0/0
+  PostCompact         0/0
+  SessionStart        0/0
+  SessionEnd          0/0
+  UserPromptSubmit    0/0
+  SubagentStart       0/0
+› SubagentStop        1/1
+↓
+
+  enter details · esc close
