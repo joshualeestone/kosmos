@@ -31,7 +31,7 @@ const assert = require('node:assert/strict');
 const fleet = require('./test-support/fleet');
 const { start, server } = require('./server');
 
-// A 1x1 PNG, and a second picture that differs in size (the version is the file's change time and size).
+// A 1x1 PNG, and a second picture that differs in size.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const PNG2 = Buffer.concat([PNG, Buffer.alloc(16)]);
 // The same size as PNG, other bytes: a time-and-size version would not tell them apart (review 1).
@@ -107,12 +107,18 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
 test('kosmos#10842 review 1: two pictures of the same size saved at once are two versions; an empty or unreadable picture is no picture on HEAD as on GET', async () => {
   const you = require('./engine/you');
   assert.equal(PNG3.length, PNG.length);
+  // Both saves get the SAME whole-second time, as a disk that keeps whole seconds records two saves in one second
+  // (review 2: without the first stamp, a time-and-size version differed by the milliseconds and this passed vacuously).
+  const t = new Date(Math.floor(Date.now() / 1000) * 1000);
   assert.equal((await putPic(PNG)).status, 200);
+  const file = you.picturePath();
+  fs.utimesSync(file, t, t);
+  const st1 = fs.statSync(file);
   const v1 = (await head()).headers.get('x-picture-version');
   assert.equal((await putPic(PNG3)).status, 200);
-  const file = you.picturePath();
-  const t = new Date(Math.floor(Date.now() / 1000) * 1000);
-  fs.utimesSync(file, t, t);   // the same whole second, as a disk that keeps whole seconds would record
+  fs.utimesSync(you.picturePath(), t, t);
+  const st3 = fs.statSync(you.picturePath());
+  assert.ok(st1.mtimeMs === st3.mtimeMs && st1.size === st3.size, 'CONTROL: the two files share time and size');
   const v3 = (await head()).headers.get('x-picture-version');
   assert.notEqual(v3, v1, 'two same-size pictures share a version: the first would be kept for a year');
   assert.equal((await get(v1)).cache, 'no-store');
