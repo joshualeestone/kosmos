@@ -22,7 +22,10 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
   only decides who is OFFERED a key. Rejected: hiding the block from everyone not on escrowd's list (the board cannot
   read that list). Weakest part: someone seeded on escrowd's list whose coordinator role is not admin (member,
   reviewer or recovery; orgenroll.ROLES) no longer sees the Make button; they can be made an admin in the console.
-  The card asks for admins only, so reviewer and recovery are not offered either. What would change my mind: a ruling that the escrowd list,
+  The card asks for admins only, so reviewer and recovery are not offered either. A record with no role (cleanRole
+  gives null for a missing or unknown one) is offered nothing until the hourly refresh writes the role Kosmos+ sends.
+- A kept New agent form (kosmos#8040) keeps its provider; createKeptRestore puts back only the account and model, for
+  whatever provider is selected, so a kept forbidden provider moves only when it was a default, not a pick. What would change my mind: a ruling that the escrowd list,
   not the role, should decide who is offered.
   The POST (make) is not gated: there is no button for a member, and the role is not an authority for making.
 - Item 4 uses Add a provider's own sentence (acctPolicyNoteText), so the two screens never disagree, and shows it as
