@@ -82,18 +82,23 @@ mkdir -p "$SANDBOX/tmp"
 
 # --- 1. tb_stop unloads this run's own jobs by exact label, and only those ------------------------------------------
 reset_fake
+# The label hash is the engine's for this folder: sha256 of the canonical job folder, 8 hex (create.js launchScopeFor).
 run_lib "$SANDBOX/a1.log" '
   tb_init
   mkdir -p "$WORK/launch"
-  for l in com.kosmos.agent.alpha+launch-0123abcd com.kosmos.agent.beta+launch-0123abcd; do
+  H=$(printf %s "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8); echo "H=$H"
+  for l in com.kosmos.agent.alpha+launch-$H com.kosmos.agent.beta+launch-$H; do
     : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; done
   : > "$WORK/launch/com.kosmos.agent.gamma.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.gamma"
+  : > "$WORK/launch/com.kosmos.agent.other+launch-0123abcd.plist"; printf x > "$FAKE_DIR/loaded/com.kosmos.agent.other+launch-0123abcd"
   : > "$WORK/launch/notes.txt"
   mkdir -p "$WORK/bin"; sup "$WORK/bin/sup.sh" own; sh "$WORK/bin/sup.sh" &
   tb_stop; echo "WORK=$WORK"'
-check "tb_stop unloads its scoped job alpha" '! loaded com.kosmos.agent.alpha+launch-0123abcd && booted com.kosmos.agent.alpha+launch-0123abcd'
-check "tb_stop unloads its scoped job beta" '! loaded com.kosmos.agent.beta+launch-0123abcd'
+H1="$(sed -n 's/^H=//p' "$SANDBOX/a1.log")"
+check "tb_stop unloads its scoped job alpha" '[ -n "$H1" ] && ! loaded com.kosmos.agent.alpha+launch-$H1 && booted com.kosmos.agent.alpha+launch-$H1'
+check "tb_stop unloads its scoped job beta" '! loaded com.kosmos.agent.beta+launch-$H1'
 check "tb_stop leaves a bare-labelled job file alone (could be a real agent), and says so" 'loaded com.kosmos.agent.gamma && ! booted com.kosmos.agent.gamma && grep -q "left .*com.kosmos.agent.gamma.plist alone" "$SANDBOX/a1.log"'
+check "tb_stop leaves a job file whose hash is another folder's, and says so" 'loaded com.kosmos.agent.other+launch-0123abcd && ! booted com.kosmos.agent.other+launch-0123abcd && grep -q "its label is not this folder.s" "$SANDBOX/a1.log"'
 check "tb_stop boots out nothing but its two labels" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 2 ]'
 check "tb_stop boots out before its process sweep (launchd cannot restart what the sweep stops)" 'grep -q "^killed own" "$FAKE/calls" && ! grep -q "bootout after a kill" "$FAKE/calls"'
 check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); grep -q "^pid=[0-9]" "$W/tb.owner" && grep -q "^start=." "$W/tb.owner" && grep -q "^sock=tbtest-" "$W/tb.owner"'
@@ -101,10 +106,11 @@ check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=/
 # --- 2. a job that will not unload is reported, not hidden ---------------------------------------------------------
 reset_fake
 run_lib "$SANDBOX/a2.log" '
-  tb_init; mkdir -p "$WORK/launch"; l=com.kosmos.agent.stuck+launch-0123abcd
+  tb_init; mkdir -p "$WORK/launch"
+  l=com.kosmos.agent.stuck+launch-$(printf %s "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)
   : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; : > "$FAKE_DIR/stuck-$l"
   tb_stop'
-check "a job still loaded after bootout is named in a WARNING" 'grep -q "WARNING: launchd job com.kosmos.agent.stuck+launch-0123abcd is still loaded" "$SANDBOX/a2.log"'
+check "a job still loaded after bootout is named in a WARNING" 'grep -q "WARNING: launchd job com.kosmos.agent.stuck+launch-[0-9a-f]* is still loaded" "$SANDBOX/a2.log"'
 
 # --- 3. the sweep a new run makes: orphans out, everything else stays -----------------------------------------------
 reset_fake
@@ -118,6 +124,9 @@ load com.kosmos.board "$SANDBOX/home/Library/LaunchAgents/com.kosmos.board.plist
 load com.kosmos.agent.ann+myworld "$SANDBOX/worlds/launch/com.kosmos.agent.ann+myworld.plist"
 load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/tmp/tbold.Ab12Cd/launch/com.kosmos.agent.gone+launch-aaaaaaaa.plist"
 mkdir -p "$SANDBOX/tmp/tblive.Ab12Ce/launch"; owner tmp/tblive.Ab12Ce $$ "$MYSTART"
+mkdir -p "$SANDBOX/tmp/tbdead.Ab12Cf/launch" "$SANDBOX/tmp/tbdead.Ab12Cf/bin"; owner tmp/tbdead.Ab12Cf "$DEADPID" "$MYSTART"
+load com.kosmos.agent.deadgone+launch-aeaeaeae "$SANDBOX/tmp/tbdead.Ab12Cf/launch/com.kosmos.agent.deadgone+launch-aeaeaeae.plist"
+sup "$SANDBOX/tmp/tbdead.Ab12Cf/bin/loop.sh" deadgone; sh "$SANDBOX/tmp/tbdead.Ab12Cf/bin/loop.sh" & SUP3=$!; BG="$BG $SUP3"
 load com.kosmos.agent.livegone+launch-adadadad "$SANDBOX/tmp/tblive.Ab12Ce/launch/com.kosmos.agent.livegone+launch-adadadad.plist"
 load com.kosmos.agent.away+launch-abababab "$SANDBOX/elsewhere-gone.Ab12Cd/launch/com.kosmos.agent.away+launch-abababab.plist"
 load com.kosmos.agent.deep+launch-acacacac "$SANDBOX/tmp/x/tbold.Ab12Cd/launch/com.kosmos.agent.deep+launch-acacacac.plist"
@@ -136,6 +145,7 @@ TZ=Asia/Tokyo run_lib "$SANDBOX/a3.log" 'tb_init'
 check "a scoped job whose job file is gone is unloaded" '! loaded com.kosmos.agent.gone+launch-aaaaaaaa && grep -q "unloaded leftover launchd job com.kosmos.agent.gone+launch-aaaaaaaa (its job file" "$SANDBOX/a3.log"'
 check "a gone job file outside TMPDIR (another harness's folder) is left, and named" 'loaded com.kosmos.agent.away+launch-abababab && grep -q "left launchd job com.kosmos.agent.away+launch-abababab: its job file" "$SANDBOX/a3.log"'
 check "a job file gone from a LIVE run's folder: the job stays (it is that run's)" 'loaded com.kosmos.agent.livegone+launch-adadadad'
+check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$$ kill-server" "$FAKE/calls"'
 check "a gone job file not directly in a TMPDIR run folder is left" 'loaded com.kosmos.agent.deep+launch-acacacac'
 check "the decoy in the domain's endpoints block is never read as a job" '! booted com.kosmos.agent.decoy+launch-99999999'
 check "the killed run's work folder is named as left on disk" 'grep -q "left the killed run.s work folder $SANDBOX/w1 on disk" "$SANDBOX/a3.log"'
@@ -154,7 +164,7 @@ check "the real board's bare agent job is never booted out" 'loaded com.kosmos.a
 check "com.kosmos.board is never booted out" 'loaded com.kosmos.board && ! booted com.kosmos.board'
 check "a named world's job is never booted out" 'loaded com.kosmos.agent.ann+myworld && ! booted com.kosmos.agent.ann+myworld'
 check "the sweep reads the job's own path line, not a nested one" '! grep -q "/nested/not/this" "$SANDBOX/a3.log"'
-check "exactly three bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 3 ]'
+check "exactly four bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 4 ]'
 
 # --- 4. TB_SWEEP_MATCH keeps the sweep to one exact label ----------------------------------------------------------
 reset_fake
@@ -210,5 +220,7 @@ else
   echo "skip - live launchd arm (set KOSMOS_TB_LIVE_10839=1 on a Mac)"
 fi
 
-echo "arms=$arms fails=$fails"
-[ "$fails" = 0 ]
+# Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
+EXPECTED=37; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=40
+echo "arms=$arms fails=$fails expected=$EXPECTED"
+[ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
