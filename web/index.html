@@ -8332,12 +8332,24 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-only { margin: 0 0 8px; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--k-bg); }
 .gif-preview-pic[hidden] { display: none; }
-.gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-from { margin: 4px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-from[hidden] { display: none; }
+.gif-preview-by { position: relative; margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }   /* relative: holds its .vh words */
+.gif-mark { display: block; width: 120px; height: auto; }   /* kosmos#10648: GIPHY's mark, light ground by default */
+.gif-mark-dark { display: none; margin-left: -5px; }   /* its file has a transparent margin: lines up with the creator line and Send (Mona Lisa) */
+/* Kosmos+ sets a navy surface in both themes; the light-ground mark is an opaque box, so the dark-ground one there. */
+body.plus-active .gif-mark-light { display: none; }
+body.plus-active .gif-mark-dark { display: block; }
 .gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
 .gif-preview-msg { margin: 6px 0 0; min-height: 1.2em; font-size: .8125rem; color: var(--k-ink-2); }   /* always rendered, so its words are announced */
 /* Design review of #10723: on a phone the three buttons are 44 tall, as the agent chat's Post is; on a short screen the
    picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
 @media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
+/* kosmos#10648: on a dark ground, GIPHY's mark for dark backgrounds. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gif-mark-light { display: none; }
+  :root:not([data-theme="light"]) .gif-mark-dark { display: block; }
+}
 @media (max-height: 700px) and (pointer: coarse) { .gif-preview-pic { max-height: 96px; } }
 html.kosmos-keyboard-up .gif-preview-pic { max-height: 96px; }   /* the keyboard shrinks only the visual viewport, which max-height cannot see */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
@@ -12485,6 +12497,9 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 @media (min-width: 960px) {
 :root[data-theme="dark"] body.consolidated:not(.plus-active) .pj3 > .pjmid { background: #000000; }
 }
+
+:root[data-theme="dark"] .gif-mark-light { display: none; }
+:root[data-theme="dark"] .gif-mark-dark { display: block; }
 
 :root[data-theme="dark"] .msg-av { background: rgba(245,245,244,.10); }
 
@@ -49741,7 +49756,13 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   el.setAttribute('aria-label', 'GIF preview for ' + words + ', only you can see this');
   el.innerHTML = '<p class="gif-preview-only">Only you can see this</p>'
     + '<img class="gif-preview-pic" alt="" hidden>'
-    + '<p class="gif-preview-by">Powered by GIPHY</p>'
+    + '<p class="gif-preview-from" hidden></p>'
+    // kosmos#10648: GIPHY's terms ask for its logo with the words. The words stay as text for a screen reader (and for
+    // what the checks read); the two marks are GIPHY's own approved files, one for a light ground, one for a dark.
+    + '<p class="gif-preview-by"><span class="vh">Powered by GIPHY</span>'
+    + '<img class="gif-mark gif-mark-light" alt="" aria-hidden="true" width="120" height="25" src="data:image/png;base64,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">'
+    + '<img class="gif-mark gif-mark-dark" alt="" aria-hidden="true" width="120" height="16" src="data:image/png;base64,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">'
+    + '</p>'
     + '<div class="gif-preview-acts">'
     + '<button class="btn uprime" type="button" data-gif="send" disabled>Send</button>'
     + '<button class="btn" type="button" data-gif="shuffle" disabled>Shuffle</button>'
@@ -49775,7 +49796,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   pic.addEventListener('error', () => {
     // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
     if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
-    st.gif = null; st.failed = true; pic.hidden = true; settle();
+    st.gif = null; st.failed = true; pic.hidden = true; el.querySelector('.gif-preview-from').hidden = true; settle();
     say('That GIF did not load. Shuffle for another, or Cancel.');
   });
   const msg = el.querySelector('.gif-preview-msg');
@@ -49822,6 +49843,10 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     pic.src = body.gif.preview.src;
     pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
     pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
+    // kosmos#10648: GIPHY's creator credit, where GIPHY names one (text only, never markup).
+    const from = el.querySelector('.gif-preview-from');
+    from.textContent = body.gif.user ? 'by ' + body.gif.user : '';
+    from.hidden = !body.gif.user;
     pic.hidden = false;
     say('Showing a GIF for "' + words + '". Send, Shuffle or Cancel.');
     settle();
@@ -49846,7 +49871,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
       say('Sending…');
       let body = null;
       try {
-        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
+        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words, user: st.gif.user || '' }) });
         body = await r.json().catch(() => null);
       } catch { body = null; }
       st.sending = false;

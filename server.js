@@ -26415,7 +26415,7 @@ const server = http.createServer(async (req, res) => {
           ok: true,
           attribution: got.attribution,
           gif: got.gif && {
-            id: got.gif.id, title: got.gif.title,
+            id: got.gif.id, title: got.gif.title, user: got.gif.user,
             // The page draws the preview from the board's own address; the send address goes back on Send, rechecked.
             preview: { src: '/api/gifs/image?url=' + encodeURIComponent(got.gif.preview.url), width: got.gif.preview.width, height: got.gif.preview.height },
             send: { url: got.gif.send.url, width: got.gif.send.width, height: got.gif.send.height },
@@ -26460,7 +26460,7 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
-        const got = await gifs.attach(scope, owner, { url: body.url, words: body.words });
+        const got = await gifs.attach(scope, owner, { url: body.url, words: body.words, user: body.user });
         if (!got.ok) { sendJson(res, 409, { ok: false, because: got.because }); return; }
         // Review 20's rule from the upload route: a caller gone before the answer never hears the id, so take it back.
         if (res.destroyed || (req.socket && req.socket.destroyed)) {

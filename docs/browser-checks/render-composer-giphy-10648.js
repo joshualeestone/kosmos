@@ -102,7 +102,7 @@ function chk(ok, label, extra) {
         // "last" has one result: Shuffle past it finds no more.
         if (body.q === 'last' && n > 0) { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: null }) }); return; }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attribution: 'Powered by GIPHY', gif: {
-          id: t + n, title: 'high five ' + n,
+          id: t + n, title: 'high five ' + n, user: n === 0 ? 'dancing_cat' : '',   // kosmos#10648: only the first names its creator
           preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/' + t + n + '/200.gif'), width: 200, height: 150 },
           send: { url: 'https://media1.giphy.com/media/' + t + n + '/giphy-downsized.gif', width: 480, height: 360 } } }) });
       } catch { /* the page is gone */ }
@@ -144,12 +144,18 @@ function chk(ok, label, extra) {
     await p.click('#pj-post-go');
     await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
     await p.waitForFunction(() => { const i = document.querySelector('.gif-preview-pic'); return i && i.complete; }, null, { timeout: 5000 }).catch(() => { /* read below */ });
+    // kosmos#10648: the marks are data: pictures set through innerHTML; let them decode before they are read.
+    await p.evaluate(() => Promise.all([...document.querySelectorAll('.gif-preview .gif-mark')].map((m) => m.decode().catch(() => null))));
     const open = await p.evaluate(() => {
       const el = document.querySelector('.gif-preview');
       const box = document.getElementById('pj-post').closest('.composerbox') || document.getElementById('pj-post').parentElement;
       const pic = el.querySelector('.gif-preview-pic');
       const btn = (k) => el.querySelector('[data-gif="' + k + '"]');
-      return { only: el.querySelector('.gif-preview-only').textContent, by: el.querySelector('.gif-preview-by').textContent,
+      const from = el.querySelector('.gif-preview-from');
+      // kosmos#10648: GIPHY's marks, the ones actually drawn (one per theme), and that they loaded.
+      const marks = [...el.querySelectorAll('.gif-mark')].filter((m) => getComputedStyle(m).display !== 'none').map((m) => ({ cls: m.className, ok: m.complete && m.naturalWidth > 0 }));
+      return { only: el.querySelector('.gif-preview-only').textContent, by: el.querySelector('.gif-preview-by').textContent, marks,
+        from: from && !from.hidden && getComputedStyle(from).display !== 'none' ? from.textContent : null,
         above: el.nextElementSibling === box, box: document.getElementById('pj-post').value,
         src: pic.getAttribute('src'), loaded: pic.complete && pic.naturalWidth > 0, alt: pic.alt,
         send: !btn('send').disabled, shuffle: !btn('shuffle').disabled, cancel: !!btn('cancel'),
@@ -158,6 +164,29 @@ function chk(ok, label, extra) {
         draft: typeof PJ_ROOM_DRAFTS === 'object' ? (PJ_ROOM_DRAFTS[PJ_CURRENT] || '') : 'no PJ_ROOM_DRAFTS' };
     });
     chk(open.only === 'Only you can see this' && open.by === 'Powered by GIPHY', 'the preview says only you can see it and credits GIPHY', JSON.stringify(open));
+    chk(open.marks.length === 1 && /gif-mark-light/.test(open.marks[0].cls) && open.marks[0].ok, 'kosmos#10648: exactly one GIPHY mark is drawn in light, the light-ground one, and it loaded', JSON.stringify(open.marks));
+    chk(open.from === 'by dancing_cat', 'kosmos#10648: the GIF\'s creator is credited where GIPHY names one', String(open.from));
+    // kosmos#10648: the mark drawn under each theme: system dark, forced light over system dark, forced dark over system light.
+    const markIn = async (scheme, forced, plus) => {
+      await p.emulateMedia({ colorScheme: scheme });
+      const got = await p.evaluate(([f, pl]) => {
+        const root = document.documentElement; const was = root.getAttribute('data-theme');
+        const plusWas = document.body.classList.contains('plus-active');
+        if (f) root.setAttribute('data-theme', f); else root.removeAttribute('data-theme');
+        document.body.classList.toggle('plus-active', pl);
+        const shown = [...document.querySelectorAll('.gif-preview .gif-mark')].filter((m) => getComputedStyle(m).display !== 'none').map((m) => (/gif-mark-dark/.test(m.className) ? 'dark' : 'light'));
+        if (was === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', was);
+        document.body.classList.toggle('plus-active', plusWas);
+        return shown.join(',');
+      }, [forced, Boolean(plus)]);
+      await p.emulateMedia({ colorScheme: 'light' });   // the scheme this check runs in throughout (set at its start)
+      return got;
+    };
+    const themes = { systemDark: await markIn('dark', null), forcedLight: await markIn('dark', 'light'), forcedDark: await markIn('light', 'dark'),
+      // Kosmos+ draws a navy surface in both themes: the dark-ground mark every time.
+      plusLight: await markIn('light', null, true), plusForcedLight: await markIn('dark', 'light', true), plusDark: await markIn('dark', null, true) };
+    chk(themes.systemDark === 'dark' && themes.forcedLight === 'light' && themes.forcedDark === 'dark', 'kosmos#10648: one mark per theme, the right one (system dark, forced light, forced dark)', JSON.stringify(themes));
+    chk(themes.plusLight === 'dark' && themes.plusForcedLight === 'dark' && themes.plusDark === 'dark', 'kosmos#10648: on Kosmos+\'s navy, the dark-ground mark in every theme', JSON.stringify(themes));
     chk(open.above, 'the preview sits right above the composer');
     chk(open.box === '', 'the composer is cleared when the preview opens');
     chk(open.draft === '', 'the command is not kept as the room\'s draft, so it never comes back to the box', JSON.stringify(open.draft));
@@ -169,7 +198,7 @@ function chk(ok, label, extra) {
       const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 4).map(Number);
       const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
       const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > 0)) return c; } return [255, 255, 255]; };
-      return [...document.querySelectorAll('.gif-preview-only, .gif-preview-by, .gif-preview-msg')].map((el) => {
+      return [...document.querySelectorAll('.gif-preview-only, .gif-preview-from:not([hidden]), .gif-preview-msg')].map((el) => {
         const a = lum(rgb(getComputedStyle(el).color)), b = lum(bgOf(el));
         return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
       });
@@ -192,6 +221,10 @@ function chk(ok, label, extra) {
       else await p.click('.gif-preview [data-gif="shuffle"]');
       await p.waitForFunction((w) => { const i = document.querySelector('.gif-preview-pic'); return i && i.alt === 'GIF: ' + w; }, want, { timeout: 5000 });
       if (want === 'high five 1') {
+        const from = await p.evaluate(() => { const f = document.querySelector('.gif-preview-from'); return f ? (f.hidden ? 'hidden' : f.textContent) : 'missing'; });
+        chk(from === 'hidden', 'kosmos#10648: a GIF with no named creator carries no credit from the one before', from);
+      }
+      if (want === 'high five 1') {
         await p.waitForTimeout(100);
         const f = await p.evaluate(() => (document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.gif || document.activeElement.tagName : 'none'));
         chk(f === 'shuffle', 'Shuffle pressed from the keyboard keeps the keyboard on Shuffle once the next GIF shows', f);
@@ -206,6 +239,7 @@ function chk(ok, label, extra) {
     await p.waitForTimeout(400);
     chk(sends.length === 1 && sends[0].url === 'https://media1.giphy.com/media/g2/giphy-downsized.gif' && sends[0].words === 'high five',
       'Send copies the GIF being shown, not the first one', JSON.stringify(sends));
+    chk(sends[0].user === '', 'kosmos#10648: Send carries no creator for a GIF that names none, not the first GIF\'s', JSON.stringify(sends[0]));
     chk((await p.locator('.gif-preview').count()) === 0, 'the preview closes on Send');
     const posted = await p.evaluate((attId) => {
       const rows = [...document.querySelectorAll('#pj-room .msg')];
@@ -267,6 +301,7 @@ function chk(ok, label, extra) {
     await p.waitForFunction((n) => document.querySelectorAll('#pj-room .msg').length > n, rows2, { timeout: 10000 });
     await p.waitForTimeout(400);
     chk((await p.inputValue('#pj-post')) === 'my next message' && sends.length === 2, 'Send posts the GIF and the words typed meanwhile stay in the box, unsent', await p.inputValue('#pj-post'));
+    chk(sends[1] && sends[1].user === 'dancing_cat', 'kosmos#10648: Send carries the creator of the GIF shown, where GIPHY names one', JSON.stringify(sends[1]));
     await p.fill('#pj-post', '');
 
     // Moving to another project closes this room's preview, so its Send can never post into the other room.
@@ -286,8 +321,11 @@ function chk(ok, label, extra) {
     await p.fill('#pj-post', '/giphy broken');
     await p.click('#pj-post-go');
     await p.waitForFunction(() => /did not load/.test((document.querySelector('.gif-preview-msg') || {}).textContent || ''), null, { timeout: 5000 });
-    const broke = await p.evaluate(() => ({ hidden: document.querySelector('.gif-preview-pic').hidden, send: document.querySelector('.gif-preview [data-gif="send"]').disabled }));
+    const broke = await p.evaluate(() => ({ hidden: document.querySelector('.gif-preview-pic').hidden, send: document.querySelector('.gif-preview [data-gif="send"]').disabled,
+      from: document.querySelector('.gif-preview-from').hidden }));
     chk(broke.hidden && broke.send, 'a picture that does not load is hidden and cannot be sent', JSON.stringify(broke));
+    // kosmos#10648: b0 names a creator (offset 0), so this fails if the failed picture's credit stays on screen.
+    chk(broke.from === true, 'kosmos#10648: a picture that does not load takes its creator credit with it', JSON.stringify(broke));
     await p.click('.gif-preview [data-gif="shuffle"]');
     await p.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
     const broken = searches.filter((s) => s.q === 'broken').map((s) => s.offset);
