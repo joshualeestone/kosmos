@@ -560,3 +560,15 @@ test('review 10: a program without the signature is never started, and its run l
   require('node:child_process').execFileSync(bin);
   assert.equal(fs.existsSync(ran), true);
 });
+
+test('kosmos#10769: the several-question judge passes the open tab\'s own buttons and refuses any that could answer the wrong tab', () => {
+  const s = screens('/private/tmp/x/bakery-files');
+  const t = kept('question-menu-multiquestion-2.1.345.txt');
+  assert.deepEqual(s.several.judge(readers, t), [], 'the 2.1.345 form: Red and Blue for the Sign colour tab');
+  assert.deepEqual(s.several.judge(readers, kept('question-menu-multiquestion-2.1.29x.txt')), [], 'an older layout with no buttons is still safe');
+  const real = readers.status.claudeAnswerableMenu(t);
+  const fake = (m) => ({ ...readers, status: { ...readers.status, claudeAnswerableMenu: () => m } });
+  assert.match(s.several.judge(fake({ ...real, many: false }), t).join(), /as if the form held one question/);
+  assert.match(s.several.judge(fake({ ...real, options: [{ n: 1, label: 'Friday' }, { n: 2, label: 'Saturday' }] }), t).join(), /choices read as/);
+  assert.match(s.several.judge(fake({ ...real, question: 'Which colour would you like for the sign?' }), t).join(), /does not name its tab/);
+});

@@ -31,6 +31,21 @@ function judgeHeld({ status }, text) {
   if (m) bad.push('buttons are offered on a form one key cannot answer: ' + show(labels(m)));
   return bad;
 }
+/* kosmos#10769: the several-question form. Since #10788 a newer Claude Code's form gets buttons, ON PURPOSE: a digit answers
+   the open tab and moves to the next (measured on 2.1.345), so each press answers one tab and the Submit tab is its own
+   step. What stays wrong, and is refused here: buttons that read the form as ONE question (no `many`), a tab's choices
+   other than its own, or a question that does not name its tab, since then a press made for one tab could land on
+   another. No buttons at all (an older layout) is still safe and passes, as before. */
+function judgeSeveral({ status }, text, tab = 'Sign colour', own = ['1 Red', '2 Blue']) {
+  const bad = [];
+  if (!status.claudeQuestionMenuUp(text)) bad.push('Kosmos sees no question at all, so it could type a message into it');
+  const m = status.claudeAnswerableMenu(text);
+  if (!m) return bad;
+  if (!m.many) bad.push('buttons are offered as if the form held one question: ' + show(labels(m)));
+  if (show(labels(m)) !== show(own)) bad.push('the open tab\'s choices read as ' + show(labels(m)));
+  if (!squash(m.question).includes(squash(tab))) bad.push('the question does not name its tab, so a press could land on another: ' + show(m.question));
+  return bad;
+}
 const judgePermission = (named) => ({ status, chat }, text) => {
   const bad = [];
   const kind = status.claudePermissionPromptKind(text);
@@ -61,7 +76,7 @@ function screens(workDir) {
     question: { title: 'a question with three choices', fixture: 'question-menu', call: ['AskUserQuestion', { questions: [ask(COLOUR, 'Sign colour', ['Red', 'Blue', 'Green'])] }],
       words: [COLOUR, 'Red', 'Blue', 'Green'], judge: judgeQuestion, key: (t, r) => q(t, 'Blue', r), landed: (r) => /Blue/.test(r.text) && !/="?(Red|Green)/.test(r.text) },
     several: { title: 'two questions in one form', fixture: 'question-menu-multiquestion', call: ['AskUserQuestion', { questions: [ask(COLOUR, 'Sign colour', ['Red', 'Blue']), ask(DAY, 'Opening day', ['Friday', 'Saturday'])] }],
-      words: [COLOUR, 'Red', 'Blue'], judge: judgeHeld },
+      words: [COLOUR, 'Red', 'Blue'], judge: judgeSeveral },
     ticks: { title: 'a question with boxes to tick', fixture: 'question-menu-multiselect', call: ['AskUserQuestion', { questions: [ask(BREAD, 'Breads', ['Rye', 'White', 'Corn'], true)] }],
       words: [BREAD, 'Rye', 'Corn'], judge: judgeHeld },
     command: { title: 'permission for a command', fixture: 'permission-prompt-bash', call: ['Bash', { command: 'mkdir -p .git/zz-one', description: 'Make a folder' }],
