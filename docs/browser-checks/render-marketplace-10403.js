@@ -553,7 +553,7 @@ const screen = (page) => page.evaluate(() => {
       chk(tcLoading === 'Loading the agent\u2026', `${name}: #10432 the team step says it is loading the agent`, JSON.stringify(tcLoading));
       const model = () => mp.evaluate(() => document.getElementById('tc-model-lab').textContent);
       const modModel = await model();
-      chk(modModel === 'Model (you can change it later)', `${name}: #10715 a module's Model line speaks of one agent`, JSON.stringify(modModel));
+      chk(modModel === 'Model (you can change this later)', `${name}: #10715 a module's Model line speaks of one agent`, JSON.stringify(modModel));
       chk(tc.title === 'CSV Cleaner' && tc.rows === 1 && tc.leads === 0 && tc.go === 'Create 1 agent', `${name}: #10432 its one row leads nobody, and Create says 1 agent`, JSON.stringify(tc));
       const plural = await mp.evaluate(() => {
         GS = { key: 'csv-cleaner', back: null, answers: {}, workflow: { setup: [{ key: 'a', ask: 'A?' }, { key: 'b', asked: 'later' }, { key: 'c', asked: 'later' }] } };
