@@ -254,6 +254,14 @@ const LINES = [
   'and it is not the audience for a reply. Greeting your manager in a reply to',
   'somebody else reads as not having looked at who was speaking.',
   '',
+  '**To give the person a choice, put the answers on your reply as buttons:**',
+  '`kosmos reply --option "<answer>" --option "<answer>" "<the question>"` (up to',
+  'six, of 80 characters each). A tap on a button comes back to you as their',
+  'message.',
+  ...onlyOn(['win32'], [
+    'On this computer you have no question tool, so do not look for one.',
+  ]),
+  '',
   '### Your name is already on your message',
   '',
   '**Kosmos shows your name above every message you post in a room and every',
@@ -1381,8 +1389,19 @@ function block() {
  *     general stays covered by "Never wait silently" and "When you are blocked".
  *     WEAKEST PREMISE, NAMED: that an agent about to send a third message reads the hour rule then; the reply verb's
  *     own usage lists --status too.
+ * 66. kosmos#10804 (measured on a real Windows PC, 12-11, 0.8.58): a Windows agent runs Claude Code in its SDK mode,
+ *     where the question tool does not exist, so an agent told to ask with it hunts for a tool that is not there and
+ *     the person waits for buttons that never come. #10699 part 2 (#10719, served in 0.8.59) gives every agent answer
+ *     buttons on a reply (`kosmos reply --option`), on every system and provider. "Answering the person who messaged
+ *     you" now names it on every platform (the buttons reach the person wherever they read, the phone included), and
+ *     on Windows only (onlyOn win32) adds that there is no question tool to look for. Every platform's text changes,
+ *     so no unchanged block is relabelled in engine/doctrine-past.js (a block identical across two versions would lose
+ *     its released row). No new heading, so as in 32 an agent's EDITED copy is not re-offered it.
+ *     WEAKEST PREMISE, NAMED: that an agent needing a choice reads this section at that moment; `kosmos reply` usage
+ *     lists --option too. On macOS and Linux it does not say which to prefer over Claude Code's own question tool;
+ *     both reach the person.
  */
-const DOCTRINE_VERSION = 65;
+const DOCTRINE_VERSION = 66;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each
