@@ -25757,7 +25757,7 @@ const server = http.createServer(async (req, res) => {
               because: qmenuAnswer.answered ? null : 'its question was still on its screen after the answer; look at this page again in a moment before pressing anything',   // #6054: no window to look at
               at: new Date().toISOString() }
             : await (automatic ? chat.deliverAutomaticAsync : chat.deliverAsync)(name, body.text, roster,
-              envelope, (attachments.wireNote(files.recs) || '') + reactionNote, ...(automatic ? [{ cap: false }] : []));
+              envelope, (attachments.wireNote(files.recs) || '') + reactionNote, ...(automatic ? [{ cap: false }] : [{ mayAnswer: true }]));   // kosmos#10792
         } catch (err) {
           /* kosmos#6720 review 2: a retry that threw after its row was marked says what is known, which is not "it
              may have arrived" alone: whether any key went before the throw cannot be told from here. */

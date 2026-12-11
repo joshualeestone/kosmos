@@ -2718,6 +2718,36 @@ const startupDialogSentence = (dialog) => `${dialog.because}; a message typed no
 function boardCanAnswerImports(sessionName) {
   try { return require('./create').importsBoardCanAnswer(sessionName); } catch { return false; }
 }
+/* kosmos#10792, #10793: the same rule for an agent whose own question is open in Gemini or Antigravity. Measured on
+   gemini-cli 0.61.0: "The tests are green, have a look" reached the agent as the person's answer "o", and "2 files are
+   ready" as its second option. Kosmos's automatic senders hold on this and a room post is kept, as for Claude's menu.
+   Gemini: its screen decides, read fresh, because its report does not end when the question is closed with Escape.
+   Antigravity (read in its hook's contract, not seen on a screen): its own automatic report that a question is open, and
+   only while its prompt ("? for shortcuts") is not back, so it lets go when either ends.
+   `line`: what is about to be typed, framing and all. A number and nothing else is the person's answer (nothing Kosmos
+   writes is one) and goes; for Gemini only one that names one option. Returns the sentence, or null. */
+function providerAskRefusal(card, sessionName, roster, line) {
+  if ((DRY_RUN && !runner) || !card || card.reachedByChannel === true) return null;
+  const gemini = card.runner === 'gemini';
+  const agy = card.runner === 'antigravity' && card.state === status.STATE.NEEDS_YOU && card.stateReported === true && card.stateReportedBy === 'auto';
+  if (!gemini && !agy) return null;
+  const view = viewport(sessionName, roster);
+  if (!view || typeof view.text !== 'string') return null;   // decided, as for Claude's menu: a read that fails is not a refusal
+  const number = /^\s*([1-9]\d?)\s*$/.exec(String(line == null ? '' : line));
+  if (agy) return number || /\? for shortcuts/.test(view.text.split('\n').slice(-25).join('\n')) ? null : PROVIDER_ASK_SENTENCE + IN_ITS_TERMINAL;
+  const ask = status.geminiAskReading(view.text);
+  if (!ask || (number && Number(number[1]) <= ask.answers)) return null;
+  return PROVIDER_ASK_SENTENCE + IN_ITS_TERMINAL + (ask.answers > 0 ? ', or send only the number of your answer in its own conversation' : '');
+}
+/* A number the person sends in their own conversation while such a question is open goes as that number alone: with
+   Kosmos's usual words in front of it, the question took a letter of those words as the answer. `trailer`: anything
+   riding along (an attached file) makes it a message, not an answer. */
+function answersProviderAsk(card, sessionName, roster, raw, trailer) {
+  if (!/^\s*[1-9]\d?\s*$/.test(String(raw == null ? '' : raw)) || (typeof trailer === 'string' && trailer.trim())) return false;
+  try { return providerAskRefusal(card, sessionName, roster) !== null && providerAskRefusal(card, sessionName, roster, raw) === null; } catch { return false; }
+}
+const PROVIDER_ASK_SENTENCE = 'it is asking a question on its screen, and a message typed now would be taken as the answer, so we did not type anything; answer it first';
+const IN_ITS_TERMINAL = ', in This agent\u2019s Terminal under AI Settings on its page in Kosmos';
 function claudeMenuRefusal(card, sessionName, roster) {
   if ((DRY_RUN && !runner) || !card || String(card.runner || 'claude') !== 'claude' || card.reachedByChannel === true) return null;
   /* kosmos#8039 review 2 (W4): the imports question draws at startup, before the snapshot sees it, so a just-launched
@@ -2860,7 +2890,8 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
      is deliberate, a last look right before the keystrokes. */
   {
     let menu = null;
-    try { menu = claudeMenuRefusal(allowed.card, sessionName, roster); } catch { menu = null; }   // deliver never throws
+    try { menu = claudeMenuRefusal(allowed.card, sessionName, roster) 
+      || providerAskRefusal(allowed.card, sessionName, roster, [envelope, raw, trailer].filter((s) => typeof s === 'string' && s.trim()).join(' ')); } catch { menu = null; }   // deliver never throws
     if (menu) return { state: DELIVERY.COULD_NOT, because: menu, menuOpen: true, at, paneState: null, paneNote: null };   // kosmos#10782: menuOpen, so a person's room post can be kept
   }
   return { ok: true, allowed };
@@ -3503,7 +3534,7 @@ function quotaHeldVerdict(sessionName, roster, opts = {}) {
 function menuHeldVerdict(sessionName, roster) {
   const card = Array.isArray(roster) ? resolveCard(roster, sessionName) : null;
   if (!card || card.isNamedOurs !== true || addressable(sessionName, roster).ok !== true) return null;
-  const menu = claudeMenuRefusal(card, sessionName, roster);
+  const menu = claudeMenuRefusal(card, sessionName, roster) || providerAskRefusal(card, sessionName, roster);
   if (!menu) return null;
   return {
     state: DELIVERY.COULD_NOT, held: true, heldBy: 'menu', because: 'held: ' + menu,
@@ -3678,6 +3709,9 @@ async function deliverAsync(sessionName, raw, roster, envelope, trailer, opts) {
   const before = deliveryQueues.get(target) || Promise.resolve();
   // #5400: the note is worked out when this line's turn to be typed comes, so two queued lines cannot both carry it.
   const delivery = before.catch(() => {}).then(() => {
+    if (opts && opts.mayAnswer === true && answersProviderAsk(card, sessionName, roster, raw, trailer)) {   // kosmos#10792
+      return deliverWithGap(sessionName, raw, roster, undefined, undefined, true);
+    }
     const m = movedNoteFor(sessionName, raw, opts, card);
     return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true));
   });
@@ -4022,7 +4056,7 @@ function questionIn(text, runner) {
      take that stale prose as the question. Only for Gemini: the box is a shape, not words, and another runner's
      tool output can draw one. */
   if (runner === 'gemini') {
-    const g = status.geminiQuestionReading(whole);
+    const g = status.geminiAskReading(whole) || status.geminiQuestionReading(whole);   // kosmos#10792
     if (g) return { text: lines.slice(g.from).join('\n').replace(/\s+$/, '') };
   }
   /* #5406 part 2: Claude Code's question menu (status.claudeQuestionMenu) matches none of the markers; when it is the
