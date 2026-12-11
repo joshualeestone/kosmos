@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomheld-10827
-diff_hash: 477a94e43d3458484da5b749c70496e6f97eac8f32284356451eb416e217a795
+diff_hash: 5383f7767524c303a9d87a3ad9e78fd2411327e8e9616fe6a56cdbff0c2e22e5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T18:17:11Z
+timestamp: 2026-12-11T21:59:03Z
 iterations: 7
 converged: true
 ---
@@ -111,3 +111,7 @@ Self-generated counts were not measured with the blame lookup during this run; t
 - pjHeldSayNext is pure and every transition is unit-tested, with wiring tests on both loadRoom reads (iterations 6, 7)
 - The browser check posts through the real room box on Chromium and WebKit, light and dark, 1280 and 320 (64 of 64) (iteration 3 onward)
 - No em dashes in the added code and docs (iterations 2, 7)
+
+## Hash refresh (plan only)
+
+After the loop, one line was added to the plan's Known limits (Raiden's review nit on #10852: one post is tracked at a time). No code, test or check changed, so the review and validation above still apply; diff_hash and timestamp were recomputed for that plan-only commit. The old hash (477a94e4) was reproduced first as a control.
