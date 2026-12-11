@@ -13,12 +13,13 @@ Deleting the old list (#9864's last step) is a later pull request, after this on
   `conversation` draws `noThreadView` whenever there is no thread, whichever list is chosen. `noThreadView` is the old
   no-thread branch, moved out unchanged.
 - ios/KosmosUITests/UIKitListArm.swift: `on` is true unless `KOSMOS_UIKITLIST=0`.
-- ios/tools/ui-sample.sh: both arms pass `TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist"` (default 1;
-  `UI_SAMPLE_UIKITLIST=0` by hand for the old list). `--uikit` still picks only its class list. The header says so.
+- ios/tools/ui-sample.sh: both arms pass `TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist"`, which is 1. There is no switch
+  back: most classes never pass a list to the app, so a switch could not make them draw the old one. `--uikit` still picks
+  only its class list. The header says so, and the class notes say "plain arm" where they said "lazy arm".
 - ios/tools/ui-sample.sh, wherever the list drawn matters, now reads `$uikitlist`, not `$uikit`: the run's first line names
   the arm's classes and the list drawn; the 7-minute per-test limit (#8221 slice 14) covers both arms; and the plain arm
   leaves out KeyboardSlideUITests's three rebuild checks (the old list's, which skip themselves on the new one) and counts
-  the class as 6, as --uikit does. `UI_SAMPLE_UIKITLIST=0` puts all three back.
+  the class as 6, as --uikit does.
 - Stale comments in ChatView.swift and UIKitListArm.swift now say what each list does; `conversationLazy`'s own no-thread
   branch is marked unreachable (it goes with the old list).
 - ios.uibuild-8993.test.js: its pin on the test-runner variables follows (`$uikitlist`).
@@ -26,7 +27,9 @@ Deleting the old list (#9864's last step) is a later pull request, after this on
 Follow-up, not here: seven classes (KeyboardSlide, StopAdding, SendMovesOnce, EndPull, UnsentDraft, TableBubble,
 ChatDiagSend) now run the same checks on both arms. Once both pass, one copy of each goes, to save hosted Mac minutes.
 The lazy list's rebuild checks then run nowhere, which is correct: no phone draws that list.
-- The plain arm is labelled "plain" (it was "lazy"); UI_SAMPLE_UIKITLIST takes 0 or 1 only, and 0 is refused with --uikit.
+- The plain arm is labelled "plain" (it was "lazy"). .github/workflows/ios.yml's comment on the uikit job says the same.
+- ios/LogicTests/room/main.swift: the pin that the sample default is gone reads uikitListChosen's own body for any
+  mention of KOSMOS_SAMPLE_AGENTS, not one spelling.
 
 
 ## Rebased
@@ -35,7 +38,9 @@ c2c6d1b3df with no conflict.
 
 ## Checked here (no simulator on the fleet Mac)
 - Every ios.*.test.js passes (26 files), after the uibuild pin follows.
-- ios/LogicTests/run.sh.
+- ios/LogicTests/run.sh (3146 of 3146) and ios/LogicTests/run-room.sh (1325 of 1325), the suite that holds the ChatView
+  source pins (run.sh does not run it). Control: with the KOSMOS_SAMPLE_AGENTS default put back in uikitListChosen,
+  run-room.sh fails exactly that pin (1 of 1325).
 - The UI checks themselves run only on hosted Macs (Baron's ui-ready line).
 
 ## Merge

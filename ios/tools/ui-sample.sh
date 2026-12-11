@@ -23,7 +23,7 @@
 #
 # --uikit (kosmos#8221): the classes written to switch lists, run on the UIKit chat list, the list every phone draws
 # for an agent's chat since kosmos#9857 (build 84). Since kosmos#9864 the plain run draws that list too
-# (TEST_RUNNER_KOSMOS_UIKITLIST=1 on both; UI_SAMPLE_UIKITLIST=0 by hand for the old one). Only classes that switch lists; the full list and each slice's reason
+# (TEST_RUNNER_KOSMOS_UIKITLIST=1 on both). Only classes that switch lists; the full list and each slice's reason
 # are at "classes=" below (KeyboardSlideUITests runs less its three rebuild checks: the UIKit list never rebuilds).
 # ChatOpensAtNewest and NewMessages stay by hand on a Mac, for the reason ChatOpensAtNewest does below; ChatSearch and
 # ChatDrag, also 260-message classes, run on this arm since slice 10 (the UIKit list draws that chat without the blank).
@@ -45,10 +45,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
 uikit=0
 # kosmos#9864: both arms draw an agent's chat with the new (UIKit) list, as every phone does since kosmos#9857; --uikit picks
-# only its class list. UI_SAMPLE_UIKITLIST=0 runs the plain arm on the old (lazy) list by hand, while it still exists
-# (the --uikit arm's classes leave out the old list's checks, so it is refused there).
-uikitlist="${UI_SAMPLE_UIKITLIST:-1}"
-case "$uikitlist" in 0|1) ;; *) echo "ui-sample: UI_SAMPLE_UIKITLIST is 0 (the old list) or 1" >&2; exit 2 ;; esac
+# only its class list. There is no switch back: most classes never pass a list to the app, so a switch here could not
+# make them draw the old one. The old list is seen only from Xcode, with KOSMOS_SAMPLE_UIKITLIST=0, until it is deleted.
+uikitlist=1
 shard=""
 build_only=""
 products=""
@@ -56,7 +55,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep=1; shift ;;
     --uikit) uikit=1; shift ;;
-    # kosmos#8453 (UIKit arm) and kosmos#9582 (lazy arm): half of the arm's classes, 1/2 or 2/2; see "shard" below.
+    # kosmos#8453 (UIKit arm) and kosmos#9582 (plain arm): half of the arm's classes, 1/2 or 2/2; see "shard" below.
     --shard) shard="${2:-}"; case "$shard" in 1/2|2/2) ;; *) echo "ui-sample: --shard takes 1/2 or 2/2" >&2; exit 2 ;; esac; shift 2 ;;
     # kosmos#8993: build once, test from the products (see the header).
     --build-only) build_only="${2:-}"; [ -n "$build_only" ] || { echo "ui-sample: --build-only takes a folder" >&2; exit 2; }; shift 2 ;;
@@ -86,11 +85,11 @@ done
 #   steps, and (kosmos#9727) the sign-in drawn natively: buttons not links, Back not Close, the six code boxes, the
 #   email with the setup steps (7 checks; the count was left at 3 when this branch added four, and CI's count caught it).
 # kosmos#8959 slice B1a: AccountScreenUITests, Settings' account row opening the native account screen, its rows and the
-#   Retire sheet (1 check; no chat list, so this lazy-arm run only). Slice B1b: the second step offered, set up and on (1 more).
+#   Retire sheet (1 check; no chat list, so this plain-arm run only). Slice B1b: the second step offered, set up and on (1 more).
 #   Slice B1c: passkeys (Remove asks first, Add) and a sign-in from a new place (Not me asks first) (1 more).
 # kosmos#9424: RoomAlsoAnswersUITests, a combined reply naming every post it answers, and its plain-room control (2).
 # kosmos#9725: DeleteAccountUITests, Settings' last row "Delete Account" opening the Kosmos+ website in Safari, and the
-#   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this lazy-arm run only).
+#   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this plain-arm run only).
 # kosmos#9815: a class in ios/KosmosUITests/ that is not on this list (or the --uikit one) must be on
 #   ios/tools/ui-not-on-ci.txt with its reason, or ios.ui-classes-on-ci-9815.test.js fails.
 classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
@@ -113,51 +112,51 @@ classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 Keyboa
 #   wait and reason set (1), and Done when and the wake line (1).
 classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:11"
 # kosmos#8959 slice D1a: AutomationUITests, Settings' Automation row opening the native screen, a switch saved, and the
-#   Recommender's guards under the page's heading (1 check; no chat list, so this lazy-arm run only). Its own line, as above.
+#   Recommender's guards under the page's heading (1 check; no chat list, so this plain-arm run only). Its own line, as above.
 classes="$classes AutomationUITests:1"
 # kosmos#7918: a question held until the person is back reads Question held on the project pill, held on its Tasks row,
 # and held in the project's needs notice (3 checks; the projects and Tasks tabs and one room, no chat list, so this
-# lazy-arm run only).
+# plain-arm run only).
 classes="$classes HeldQuestionUITests:3"
 # kosmos#8959 slice D1b1: GlobalSkillsUITests, Settings' Global skills row opening the native list, Remove asking once,
-#   and a skill added (1 check; lazy arm only). Its own line, as above.
+#   and a skill added (1 check; plain arm only). Its own line, as above.
 classes="$classes GlobalSkillsUITests:1"
 # kosmos#8959 slice D1b2: AIPoliciesUITests, Settings' AI policies row opening the native list, the confirm before a policy
-#   is handed out, and Remove asking once (1 check; lazy arm only). Its own line, as above.
+#   is handed out, and Remove asking once (1 check; plain arm only). Its own line, as above.
 classes="$classes AIPoliciesUITests:1"
 # kosmos#8959 slice D1c1: UpdatesUITests, Settings' Updates row opening the native card, Update asking first in the
-#   page's words, and what it says once updated (lazy arm only). Its own line, as above. kosmos#9577: 2, a held offer
+#   page's words, and what it says once updated (plain arm only). Its own line, as above. kosmos#9577: 2, a held offer
 #   (KOSMOS_SAMPLE_UPDATE=held) drawn on the native card: the version is out, the board's reason, no install question.
 classes="$classes UpdatesUITests:2"
 # kosmos#9670: AllowListUITests, the sign-in's Allow list of every computer asked one by one, Skip moving on, an offline
 #   one never asked, light and dark, and the same list on a sign-in asked again (2 checks; no chat list, so this
-#   lazy-arm run only). Its own line, as above.
+#   plain-arm run only). Its own line, as above.
 classes="$classes AllowListUITests:2"
 # kosmos#9670 slice 3: SettingsComputersUITests, Settings' Kosmos+ list of each computer and whether it allowed this
-#   iPhone, Ask on one not allowed, one at a time, light and dark (1 check; lazy arm only). Its own line, as above.
+#   iPhone, Ask on one not allowed, one at a time, light and dark (1 check; plain arm only). Its own line, as above.
 classes="$classes SettingsComputersUITests:1"
 # kosmos#9832: TextSizeUITests, Settings' Text size row as one stepper with its value, a step growing and shrinking
 #   the preview's bubble, the Retire sheet following the app's size, a chat opened again after a change, and the row
-#   settling at the nearest of top, middle and bottom and then holding (4 checks; lazy arm only, the chat check picks the
+#   settling at the nearest of top, middle and bottom and then holding (4 checks; plain arm only, the chat check picks the
 #   new list itself). Its own line, as above.
 classes="$classes TextSizeUITests:4"
 # kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
-#   table, By agent and the history (1 check; lazy arm only). Its own line, as above.
+#   table, By agent and the history (1 check; plain arm only). Its own line, as above.
 classes="$classes UsageUITests:1"
 # kosmos#8959 slice D2a: ModelsUITests, Settings' AI Models row opening the native, read-only list: a section per
 #   provider, each row's pill in the page's words, and the footer that sends changes to the computer (1 check; lazy
 #   arm only). Its own line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
 classes="$classes ModelsUITests:1"
 # kosmos#8959 slice D2b1: ConnUITests, Settings' Connections row opening the native, read-only list: each service's
-#   saved state in the phone's words and the footer that sends changes to the computer (1 check; lazy arm only). Its own
+#   saved state in the phone's words and the footer that sends changes to the computer (1 check; plain arm only). Its own
 #   line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
 classes="$classes ConnUITests:1"
 # kosmos#10542: GuestMembersUITests, the project page's empty Members on a project joined from another account says
-#   none of YOUR agents, and an own project keeps its line (2 checks, one the control; lazy arm only). Its own line.
+#   none of YOUR agents, and an own project keeps its line (2 checks, one the control; plain arm only). Its own line.
 classes="$classes GuestMembersUITests:2"
 # kosmos#9089: ChatTallOpenUITests, a short chat of tall replies (20 messages) opens on its newest, first time and on
-#   coming back, with the one-liner chat as its control (2 checks; #9212's third is below). This lazy-arm run only: the lazy list is the one that
-#   opened above the newest (3 of 3 before the fix), the UIKit list already passed. 20 messages, so not the 260-message
+#   coming back, with the one-liner chat as its control (2 checks; #9212's third is below). Plain arm only. It was added for the lazy list, the
+#   one that opened above the newest (3 of 3 before the fix); since kosmos#9864 it runs on the UIKit list, which passed then. 20 messages, so not the 260-message
 #   chat's query limit that keeps ChatOpensAtNewestUITests by hand. Its own line, as above.
 # kosmos#9212: plus one check that re-opens that chat 20 times in one launch (the app froze on a re-open about one run in two).
 classes="$classes ChatTallOpenUITests:3"
@@ -206,7 +205,6 @@ classes="$classes RoomSlowArrivalUITests:4"
 # of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Lazy arm only. Its three probes of build 84's
 # room were removed on 12-07 (kosmos#9644): with build 84's changes off they never reached their case.
 classes="$classes RoomQuickSendsUITests:4"
-[ "$uikit" = 1 ] && [ "$uikitlist" = 0 ] && { echo "ui-sample: UI_SAMPLE_UIKITLIST=0 is for the plain arm; --uikit's classes leave out the old list's checks" >&2; exit 2; }
 skip=""
 arm="plain"
 if [ "$uikit" = 1 ]; then
@@ -219,7 +217,7 @@ if [ "$uikit" = 1 ]; then
   #   list; each chat launch asserts the UIKit list drew it (UIKitListArm.assertDrawn). This arm only (by hand on the lazy).
   # kosmos#8221 slice 9: EndPullUITests (6), the pull past the newest message, a message landing during it included.
   # kosmos#8221 slice 10: ChatSearchUITests (1) and ChatDragUITests (1), search and the drag that takes the keyboard down,
-  #   each launch now asserting the UIKit list drew it. Neither is in the lazy arm's list (the 260-message chat's blank, above).
+  #   each launch now asserting the UIKit list drew it. Neither is in the plain arm's list (the 260-message chat's blank, above).
   # kosmos#8221 slice 11: A11yScrollUITests (12), a scroll up without a finger is not held at the end: animated and slow, a
   #   scroll that moves nothing, a jump to the newest during one, and three control arms with the fix off; kosmos#8442 adds
   #   five: a slow scroll and an animated one with the main thread stalled, the stall grace alone, its control (both off),
@@ -269,7 +267,7 @@ fi
 # to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
 # the largest class in 2/2.
 earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests "
-# kosmos#9582: the lazy arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
+# kosmos#9582: the plain arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582;
 # grown since, see kosmos#10345 below).
@@ -521,8 +519,8 @@ fi
 # and the sum below is for one), and not past
 # UI_SAMPLE_RELAUNCH_BEFORE seconds into the script (45 minutes): about 5 minutes of the job come before this script, a
 # new simulator is about 2, and one test with its retry is at most 14 on the UIKit list (two 7-minute allowances), which
-# is 66 of the job's 75; a run on the lazy list (UI_SAMPLE_UIKITLIST=0, by hand since kosmos#9864) has no per-test
-# allowance, so the relaunch run is given the UIKit list's 7 minutes (review 1:
+# is 66 of the job's 75; a run with no per-test allowance (none since kosmos#9864: both arms have it) is given the UIKit
+# list's 7 minutes for the relaunch (review 1:
 # the longest UI test measured is under 2). Once only, like #9811's.
 # Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.
 launch_words='Timed out while launching application|Failed to get background assertion for target app'
@@ -706,7 +704,7 @@ room_newest="RoomKeyboardUITests testRoomNewestStaysAboveTheBox"
 room_drag="RoomKeyboardUITests testRoomReadHigherUpAfterADragStaysWhereItWas"
 # kosmos#9964: and the drag that takes the room's keyboard down, which traces too.
 room_down="RoomKeyboardUITests testADragOnThePostsTakesTheKeyboardDown"
-# kosmos#8221 slice 4: and the long chat's grow check, red on CI's UIKit arm only.
+# kosmos#8221 slice 4: and the long chat's grow check, red on the UIKit list only (both arms since kosmos#9864).
 dm_grow="KeyboardSlideUITests testNewestStaysJustAboveTheBoxAsItGrowsAndShrinks"
 if grep -q -E "^Test Case '-\[KosmosUITests\.($dm_check|$room_check|$room_newest|$room_drag|$room_down|$dm_grow)\]' failed" "$log"; then
   app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
