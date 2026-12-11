@@ -84,7 +84,7 @@ function chk(ok, label, extra) {
           const box = () => page.evaluate(() => ({ title: document.getElementById('ra-modal-title').textContent, runs: [...document.querySelectorAll('#ra-runs li')].map((l) => l.textContent), go: document.getElementById('ra-go').textContent,
             on: !document.getElementById('ra-on-row').hidden, say: document.getElementById('ra-msg').textContent, focus: document.activeElement.id }));
           let w = await box();
-          chk(w.title === 'Start Nora <b>?' && w.go === 'Accept and start' && w.runs.length === 5 && w.runs[2] === 'CLAUDE.md: instructions every agent here may follow' && w.runs[4] === 'Files every agent here can read (4): a.txt, b.txt, c.txt and more' && /load x sets core/.test(w.runs[1]) && /tools it connects to/.test(w.runs[0]) && /spells file names \(2\)/.test(w.runs[3]) && !w.on && w.focus === 'ra-cancel' && !asked.length,
+          chk(w.title === 'Start Nora <b>?' && w.go === 'Accept and start' && w.runs.length === 5 && w.runs[2] === 'CLAUDE.md: instructions every agent here may follow' && w.runs[4] === 'Files every agent here can read (4): a.txt, b.txt, c.txt and 1 more' && /load x sets core/.test(w.runs[1]) && /tools it connects to/.test(w.runs[0]) && /spells file names \(2\)/.test(w.runs[3]) && !w.on && w.focus === 'ra-cancel' && !asked.length,
             tag + 'the window names what runs, the two disk settings in one line, and nothing is sent yet', JSON.stringify(w));
           shared = [];
           f = await fits();
@@ -96,6 +96,8 @@ function chk(ok, label, extra) {
           await page.keyboard.press('Escape');
           chk(await page.evaluate(() => document.getElementById('ra-modal').hidden && document.activeElement.dataset.raStart === 'nora') && !asked.length, tag + 'Esc closes it, starts nothing and goes back to the button');
 
+          const twice = await page.evaluate(() => { const was = LAST; LAST = [{ sessionName: 'nora' }]; const h = restoredHtml(); LAST = was; return [/data-ra-start="nora"/.test(h), /data-ra-start="omar"/.test(h), /data-ra-start="nora"/.test(restoredHtml())].join(' '); });
+          chk(twice === 'false true true', tag + 'one started in another window is not called stopped here', twice);
           /* The board is drawn again by every poll; with no agent running the list is the whole page. */
           const kept = await page.evaluate(async () => {
             const was = LAST; LAST = [];
