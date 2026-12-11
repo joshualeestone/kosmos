@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10846: setup.sh's uninstall stops, disables and removes this install's agent units, and only those.
    The helper is lifted out of setup.sh (it cannot be sourced: it installs) and RUN against a sandboxed units folder
    and a stub systemctl that records its calls, never the real user manager. The units are written by linuxjob's own
