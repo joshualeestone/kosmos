@@ -27359,12 +27359,24 @@ function updateNothingToLose() {
   if (typeof tipModalOpen === 'function' && tipModalOpen()) return false;
   return true;
 }
+/* #4347: a page the person is looking at reloads itself too, but only when nothing is open over it (a dialog, a window,
+   a menu, What's New), nothing is being read aloud, and they have not clicked, typed or scrolled for 30 s (restartHold).
+   Otherwise the "Reload to finish updating" line stays, as before. A missing helper never allows it. */
+function updateQuietInFront() {
+  if (typeof restartHold !== 'function' || restartHold()) return false;
+  if (typeof tipMenuOpen === 'function' && tipMenuOpen()) return false;
+  if (typeof tipModalOpen !== 'function' || tipModalOpen()) return false;
+  if (!document.querySelectorAll) return false;
+  return ![...document.querySelectorAll('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')]
+    .some((m) => !!m.getClientRects && m.getClientRects().length > 0);
+}
 function updateSafeReload(servedVersion) {
   try {
-    if (!document.hidden || !servedVersion) return false;
+    if (!servedVersion) return false;
     /* The key is written here, not as a page const: tests lift this function alone (round 12). */
     if (sessionStorage.getItem('kosmos-auto-reloaded') === servedVersion) return false;
     if (!updateNothingToLose()) return false;
+    if (!document.hidden && !updateQuietInFront()) return false;
     sessionStorage.setItem('kosmos-auto-reloaded', servedVersion);
     window.location.reload();
     return true;
@@ -27549,7 +27561,8 @@ function renderUpdateToast(u, manual) {
   }
   /* #3955 (Josh: "You're looking at the previous version. That doesn't make sense"; Mona Lisa's
      mock B): the page is older than Kosmos. One small chip, never "Kosmos updated" while the old
-     page is showing, and the page reloads itself when that cannot lose anything (updateSafeReload). */
+     page is showing, and the page reloads itself when that cannot lose anything (updateSafeReload);
+     #4347: in front of the person too, once it is quiet and nothing is open over it. */
   if (!UPDATING_NOW && pageIsStale(SERVED_VERSION)) {
     updateSafeReload(SERVED_VERSION);
     if (slot.dataset.v === 'stale') return;
