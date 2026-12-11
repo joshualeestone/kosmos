@@ -50,6 +50,11 @@ extension Board {
         var preview: LinkPreview? = nil
         // Agents this post addressed that have not answered here yet (the route's `unanswered`).
         var unanswered: [String] = []
+        // kosmos#10858 (the board's #10827): on the person's post, the agents Kosmos gave it to after holding it (`given`),
+        // still holds it for (`waiting`), and could not give it within a day (`missed`). Session names, as the route sends.
+        var given: [String] = []
+        var waiting: [String] = []
+        var missed: [String] = []
         // A refusal's parts, kept so consecutive refusals fold into one line when the room is drawn (roomItems), after
         // every page is merged: folding per page made a second line whenever a page began inside a run.
         var refusal: Refusal? = nil
@@ -325,6 +330,9 @@ extension Board {
                 row.attachments = parseAttachments(r)
                 row.preview = parseLinkPreview(r["preview"])
                 row.unanswered = (silent[id] ?? []).map(shown)
+                row.given = (r["given"] as? [Any] ?? []).compactMap { $0 as? String }
+                row.waiting = (r["waiting"] as? [Any] ?? []).compactMap { $0 as? String }
+                row.missed = (r["missed"] as? [Any] ?? []).compactMap { $0 as? String }
                 rows.append(row)
             case "external":
                 guard let text = r["text"] as? String else { continue }
@@ -1288,6 +1296,85 @@ extension Board {
     }
 
     static let roomUnsureLine = "We could not tell whether that was posted. Check the room before posting it again."
+
+    // kosmos#10858: the board's pjJoinNames ("A", "A and B", "A, B and C").
+    static func joinNames(_ list: [String]) -> String {
+        guard list.count > 1 else { return list.joined() }
+        return list.dropLast().joined(separator: ", ") + " and " + list.last!
+    }
+
+    // kosmos#10858: the board's pjReceiptSentence, one clause per real state. "Placed with" only when it is not the whole
+    // story; an unknown state reads as not confirmed. Names in name order (the board keeps the answer's order, which a
+    // decoded dictionary does not).
+    static func roomReceipt(_ outcomes: [String: String], names: [String: String]) -> String {
+        var placed: [String] = [], unconfirmed: [String] = [], couldNot: [String] = [], held: [String] = []
+        for who in outcomes.keys.sorted() {
+            let n = names[who] ?? who
+            switch outcomes[who] {
+            case "placed": placed.append(n)
+            case "could_not": couldNot.append(n)
+            case "held": held.append(n)
+            default: unconfirmed.append(n)
+            }
+        }
+        var bits: [String] = []
+        if !placed.isEmpty, !(unconfirmed.isEmpty && couldNot.isEmpty && held.isEmpty) { bits.append("Placed with " + joinNames(placed) + ".") }
+        if !unconfirmed.isEmpty { bits.append(joinNames(unconfirmed) + " may have it; not confirmed, so it is not re-sent.") }
+        if !held.isEmpty { bits.append(joinNames(held) + (held.count == 1 ? " has" : " have") + " not got it yet; Kosmos passes it on as soon as it can.") }
+        if !couldNot.isEmpty { bits.append(joinNames(couldNot) + " could not be reached.") }
+        return bits.joined(separator: " ")
+    }
+
+    // kosmos#10858: a post the computer kept but holds for an agent (delivery.outcomes `held`, the board's #10782). The
+    // line under the box says so, and each later read of the room takes it back as the post reaches them (the board's
+    // pjHeldSayFrom/pjHeldSayNext, #10827). `said` is the line as last written, so a newer line is never replaced.
+    struct HeldSay: Equatable {
+        let id: String
+        var held: [String]
+        let outcomes: [String: String]
+        let note: String
+        var said: String
+    }
+
+    // The line and its tracker for a kept post's answer, or nil when it held nobody (the line stays as before then).
+    static func roomHeldSay(body: Data?, note: String?, names: [String: String]) -> HeldSay? {
+        guard let obj = body.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
+              let d = obj["delivery"] as? [String: Any], let id = d["id"] as? String, !id.isEmpty else { return nil }
+        var outcomes: [String: String] = [:]
+        for (k, v) in d["outcomes"] as? [String: Any] ?? [:] { outcomes[k] = v as? String ?? "" }
+        let held = outcomes.keys.filter { outcomes[$0] == "held" }.sorted()
+        guard !held.isEmpty else { return nil }
+        let all = outcomes.values.allSatisfy { $0 == "placed" || $0 == "held" }
+        let n = note ?? ""
+        let said = (all ? "Posted. " : "Posted, not to everyone. ") + roomReceipt(outcomes, names: names) + (n.isEmpty ? "" : " " + n)
+        return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: said)
+    }
+
+    // What the line becomes after a read of `rows`, or nil when nothing changed. `text` "" clears the line; `track` nil
+    // ends the watching. A read that does not hold the post changes nothing. An agent in `given` has it now; in `missed`,
+    // it is said as the post says it; in none of the three (taken off the record), only its clause goes.
+    static func roomHeldNext(_ track: HeldSay, rows: [RoomRow], names: [String: String]) -> (text: String, track: HeldSay?)? {
+        guard let row = rows.first(where: { $0.kind == .post && $0.id == track.id }) else { return nil }
+        let still = track.held.filter { row.waiting.contains($0) }
+        if still.count == track.held.count { return nil }
+        let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
+        let got = track.held.filter { !still.contains($0) && row.given.contains($0) }
+        let lost = track.held.filter { !still.contains($0) && !got.contains($0) && row.missed.contains($0) }
+        let outcomes = track.outcomes.filter { !track.held.contains($0.key) || still.contains($0.key) }
+        let whole = outcomes.values.allSatisfy { $0 == "placed" || $0 == "held" }
+        let rest = roomReceipt(outcomes, names: names)
+        var bits: [String] = []
+        if (!rest.isEmpty && !whole) || !lost.isEmpty { bits.append("Posted, not to everyone.") }
+        if !got.isEmpty { bits.append(shown(got) + (got.count == 1 ? " has it now." : " have it now.")) }
+        if !lost.isEmpty { bits.append("This did not reach " + shown(lost) + " within a day.") }
+        if !rest.isEmpty { bits.append(rest) }
+        if !track.note.isEmpty { bits.append(track.note) }
+        let text = bits.joined(separator: " ")
+        var next = track
+        next.held = still
+        next.said = text
+        return (text, still.isEmpty ? nil : next)
+    }
 
     // The board's reading of a post's answer (pjPostSend): no answer or a 5xx with no sentence is unsure; a refusal
     // (an error status, or delivery.state could_not) carries the computer's own words; anything else was kept.
