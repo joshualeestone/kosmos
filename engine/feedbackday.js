@@ -5,7 +5,8 @@
  *
  * The once-a-day feedback ask (engine/feedbacknudge.js) can reach a session that started after the day's work, so its
  * report came out thin. This prints, on this computer only, what the agent and the person said to each other today
- * (the direct thread), which tasks the agent changed today (each task's transcript, engine/taskchat.js), and, since
+ * (the direct thread), which tasks the agent changed today (each task's transcript, engine/taskchat.js), how many
+ * messages it wrote on each task (kosmos#10698, counts only), and, since
  * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts). Nothing here is sent
  * anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
  *
@@ -426,7 +427,7 @@ function digest(o) {
 
 /*
  * kosmos#9033: whether this agent has a day of its own to report on: a word with its person in Kosmos (conversation),
- * a task it changed (taskChanges), or a room post or agent message it sent or an agent message it received (the message
+ * a task it changed (taskChanges), a message it wrote on a task (taskNotes, kosmos#10698), or a room post or agent message it sent or an agent message it received (the message
  * log), on `date`.
  * The daily feedback ask (engine/feedbacknudge.js) skips an agent whose day is empty, so a brand-new or idle agent is not
  * spent a turn writing a report about nothing (feedback 11-24). The same readers as `kosmos feedback day`, whose room
