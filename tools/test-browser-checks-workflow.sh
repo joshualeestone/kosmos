@@ -151,19 +151,34 @@ if command -v ruby >/dev/null 2>&1; then
     gs = g["steps"] || []
     gi = gs.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
     abort "the browser-checks job must run the select job (Linux share), got #{(gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].inspect}" unless (gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.linux}}"
-    gti = gs.index { |st| st["run"].to_s =~ /\bapt-get install\b.*\btmux\b/ }
-    abort "the allowlist job must install tmux BEFORE the checks step (render-talk, #3973/#4119)" unless gti && gti < gi
-    abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless gs[gti]["run"].to_s.include?("install-deps chromium webkit")
-    abort "the install-deps step must use the provisioned Playwright, not a second pinned version (provision-pw.sh is the one pin)" if gs[gti]["run"].to_s =~ /playwright@/
+    # kosmos#10732: the install lives in tools/ci-browser-deps.sh (ARGV[2]), shared with the apt-keep seed (ARGV[3]).
+    deps = File.read(ARGV[2])
+    gti = gs.index { |st| st["run"].to_s.strip == "bash tools/ci-browser-deps.sh" }
+    abort "the allowlist job must install tmux BEFORE the checks step (render-talk, #3973/#4119)" unless gti && gti < gi && deps =~ /\bapt-get install\b.*\btmux\b/
+    abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless deps.include?("install-deps chromium webkit")
+    abort "the install-deps step must use the provisioned Playwright, not a second pinned version (provision-pw.sh is the one pin)" if deps =~ /playwright@/
     abort "the install-deps step must come AFTER provision-pw.sh (it runs the binary that installed)" unless (pvi = gs.index { |st| st["run"].to_s.include?("tools/provision-pw.sh") }) && pvi < gti
-    # kosmos#10732: the packages are kept between runs, restored before the install and saved after it (before the checks,
-    # so a red page still leaves them), and apt is pointed at the kept folder. A slow mirror ran a 10-minute limit out.
+    # kosmos#10732: a pull request restores the kept packages saved on main before the install and never saves its
+    # own (a pull request cache is visible to that request alone); the script points apt at them, gives them to the
+    # runner and prunes them.
     kri = gs.index { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
-    ksi = gs.index { |st| st["uses"].to_s.start_with?("actions/cache/save@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
     abort "the kept Ubuntu packages must be restored before the install step (#10732)" unless kri && kri < gti
-    abort "the kept Ubuntu packages must be saved after the install step and before the checks (#10732)" unless ksi && gti < ksi && ksi < gi
-    abort "the install step must point apt at the kept folder (#10732)" unless gs[gti]["run"].to_s.include?(%q{Dir::Cache::Archives "%s/"}) && gs[gti]["run"].to_s.include?(%q{"$HOME/apt-keep"})
+    abort "a pull request must not save its own kept packages (#10732: it would be visible to it alone)" if gs.any? { |st| st["uses"].to_s.start_with?("actions/cache/save@") }
+    abort "the restore must take the newest set for this image family by prefix (#10732)" unless gs[kri]["with"]["restore-keys"].to_s.include?("steps.aptkeep-name.outputs.prefix")
+    abort "the install script must point apt at the kept folder (#10732)" unless deps.include?(%q{Dir::Cache::Archives "%s/"}) && deps.include?(%q{keep="$HOME/apt-keep"})
+    abort "the install script must give the kept folder to the runner, or the save cannot read it (#10732)" unless deps =~ /chown -R .*"\$keep"/
+    abort "the install script must prune the kept folder (#10732)" unless deps.include?("apt-get autoclean")
     abort "the install step limit must leave a cold run on a slow mirror room, at least 20 minutes (#10732), got #{gs[gti]["timeout-minutes"].inspect}" unless gs[gti]["timeout-minutes"].to_i >= 20
+    # The seed: on main (push and a schedule), the same script, and the save with the key it restored by.
+    sd = YAML.load_file(ARGV[3]); son = sd["on"] || sd[true] || {}
+    abort "the apt-keep seed must run on pushes to main and on a schedule (#10732)" unless Array((son["push"] || {})["branches"]).include?("main") && son.key?("schedule")
+    abort "the apt-keep seed must not run on pull requests (#10732: their saves are visible to them alone)" if son.key?("pull_request") || son.key?("pull_request_target")
+    ss = (sd["jobs"] || {}).values.flat_map { |jb| jb["steps"] || [] }
+    sgi = ss.index { |st| st["run"].to_s.strip == "bash tools/ci-browser-deps.sh" }
+    ssi = ss.index { |st| st["uses"].to_s.start_with?("actions/cache/save@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
+    abort "the apt-keep seed must run tools/ci-browser-deps.sh and then save ~/apt-keep (#10732)" unless sgi && ssi && sgi < ssi
+    abort "the apt-keep seed must save under the image family prefix the browser checks restore by (#10732)" unless ss.any? { |st| st["run"].to_s.include?(%q{key=apt-keep-${ImageOS:-unknown}-}) }
+    abort "the browser checks must run when the install script changes (#10732)" unless Array(((d["on"] || d[true] || {})["pull_request"] || {})["paths"]).include?("tools/ci-browser-deps.sh")
     # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
     abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
     abort "browser-checks first step must fail unless needs.select.result is success" unless (gs[0]["env"] || {})["SELECT_RESULT"].to_s.gsub(/\s+/, "") == "${{needs.select.result}}" && gs[0]["run"].to_s =~ /"\$SELECT_RESULT" != success.*exit 1/m
@@ -266,7 +281,7 @@ if command -v ruby >/dev/null 2>&1; then
     # The PR workflow never holds issues: write, at the top or in any job.
     abort "the PR workflow must not hold issues: write" if ((d["permissions"] || {})["issues"]).to_s == "write" || (d["jobs"] || {}).values.any? { |jb| ((jb["permissions"] || {})["issues"]).to_s == "write" }
     puts "ok"
-  ' "$WF" "$WF_FULL" 2>&1)" || fail "job invariants: $jobs_out"
+  ' "$WF" "$WF_FULL" "$REPO/tools/ci-browser-deps.sh" "$REPO/.github/workflows/apt-keep-seed.yml" 2>&1)" || fail "job invariants: $jobs_out"
   [ "$jobs_out" = ok ] || fail "job invariants did not report ok: $jobs_out"
   pass "each job pinned by parsed YAML: the allowlist job gates PRs; browser-checks-full runs every check, nightly/on demand only"
 elif [ -n "${CI:-}" ]; then
