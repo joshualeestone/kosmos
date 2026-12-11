@@ -27359,16 +27359,36 @@ function updateNothingToLose() {
   if (typeof tipModalOpen === 'function' && tipModalOpen()) return false;
   return true;
 }
-/* #4347: a page the person is looking at reloads itself too, but only when nothing is open over it (a dialog, a window,
-   a menu, What's New), nothing is being read aloud, and they have not clicked, typed or scrolled for 30 s (restartHold).
-   Otherwise the "Reload to finish updating" line stays, as before. A missing helper never allows it. */
+/* #4347: a page the person is looking at reloads itself too, but only when nothing it shows could be lost. Holds, each
+   because a reload in front of the person would lose it (review 1): restartHold (What's New, reading aloud, input in
+   the last 30 s); no click, key or scroll for 2 minutes (an Undo or a receipt read after pressing a button); no menu,
+   cover, dialog or window open; Settings not open (a recovery code is shown there once, and sign-ins, keys and backups
+   run there); no sign-in code or Undo button showing; nothing running (a backup, a key, an organization, a task, the
+   restart line); the cursor not in a text box; and no chat or room scrolled up from its newest message (a reload brings
+   the view back, not the place in it). Otherwise the "Reload to finish updating" line stays. A missing helper never
+   allows it. */
+const UPDATE_QUIET_MS = 2 * 60 * 1000;
 function updateQuietInFront() {
   if (typeof restartHold !== 'function' || restartHold()) return false;
-  if (typeof tipMenuOpen === 'function' && tipMenuOpen()) return false;
+  if (Date.now() - ((typeof window !== 'undefined' && window.kosmosLastActivity) || 0) < UPDATE_QUIET_MS) return false;
+  if (typeof tipMenuOpen !== 'function' || tipMenuOpen()) return false;
   if (typeof tipModalOpen !== 'function' || tipModalOpen()) return false;
-  if (!document.querySelectorAll) return false;
-  return ![...document.querySelectorAll('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')]
-    .some((m) => !!m.getClientRects && m.getClientRects().length > 0);
+  const running = [typeof RLINE !== 'undefined' && RLINE, typeof PLUS_ADMINKEY !== 'undefined' && PLUS_ADMINKEY,
+    typeof PLUS_ORG !== 'undefined' && PLUS_ORG, typeof PB !== 'undefined' && PB, typeof PBP !== 'undefined' && PBP,
+    typeof PBF !== 'undefined' && PBF, typeof TSK !== 'undefined' && TSK, typeof WORK_ORG !== 'undefined' && WORK_ORG];
+  if (running.some((o) => !!o && !!o.busy)) return false;
+  if (!document.querySelectorAll || !document.getElementById) return false;
+  const shown = (sel) => [...document.querySelectorAll(sel)].some((m) => !!m.getClientRects && m.getClientRects().length > 0);
+  if (shown('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')) return false;
+  if (shown('#panel-settings') || shown('.devcode') || shown('button[aria-label^="Undo"]')) return false;
+  const a = document.activeElement;
+  if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName || '')
+    || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|range|color|file)$/i.test(a.type || '')))) return false;
+  for (const id of ['d-dmthread', 'pj-room', 'pj-thread']) {
+    const el = document.getElementById(id);
+    if (el && el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - el.clientHeight) > 4) return false;
+  }
+  return true;
 }
 function updateSafeReload(servedVersion) {
   try {

@@ -19,32 +19,41 @@ const page = require('./test-support/page');
 const SCRIPT = page.scriptOf(PAGE);
 const SRC = page.liftAll(SCRIPT, ['updateNothingToLose', 'updateQuietInFront', 'updateSafeReload']);
 
+const QUIET_MS = Number(/const UPDATE_QUIET_MS = (\d+) \* 60 \* 1000;/.exec(SCRIPT)[1]) * 60 * 1000;
+assert.equal(QUIET_MS, 120000, 'the quiet time is 2 minutes');
+const QUIET = Date.now() - 3 * 60 * 1000;   // last input 3 minutes ago
+
 function run({ hidden = false, served = '0.2.76', already = null, hold = false, menu = false, modal = false, open = [],
-  drafts = {}, typed = [], attached = null, uploading = 0, sending = false, omit = [] } = {}) {
+  drafts = {}, typed = [], attached = null, uploading = 0, sending = false, omit = [], lastActivity = QUIET,
+  visible = [], busy = null, active = null, threads = {} } = {}) {
   const store = { 'kosmos-auto-reloaded': already };
   let reloaded = 0;
+  const el = (on) => ({ getClientRects: () => (on ? [{}] : []) });
   const doc = {
     hidden,
+    activeElement: active,
     querySelectorAll: (sel) => {
-      assert.match(sel, /\[aria-modal="true"\]/);
-      assert.match(sel, /\[role="dialog"\]/);
-      return open.map((shown) => ({ getClientRects: () => (shown ? [{}] : []) }));
+      if (sel.includes('[aria-modal="true"]')) {
+        assert.match(sel, /\[role="dialog"\]/);
+        return open.map(el);
+      }
+      return visible.includes(sel) ? [el(true), el(false)] : [el(false)];
     },
+    getElementById: (id) => threads[id] || null,
   };
   const ss = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
-  const win = { location: { reload: () => { reloaded += 1; } } };
-  const helpers = {
-    restartHold: () => hold,
-    tipMenuOpen: () => menu,
-    tipModalOpen: () => modal,
-  };
+  const win = { kosmosLastActivity: lastActivity, location: { reload: () => { reloaded += 1; } } };
+  const helpers = { restartHold: () => hold, tipMenuOpen: () => menu, tipModalOpen: () => modal };
   for (const k of omit) helpers[k] = undefined;
+  const flights = { RLINE: null, PLUS_ADMINKEY: null, PLUS_ORG: null, PB: null, PBP: null, PBF: null, TSK: null, WORK_ORG: null };
+  if (busy) flights[busy] = { busy: true };
+  const names = Object.keys(flights);
   const got = new Function('document', 'sessionStorage', 'window', 'restartHold', 'tipMenuOpen', 'tipModalOpen',
-    'TALK_SENDING', 'TALK_DRAFTS', 'UPDATE_TYPED', 'ATTACH_PENDING', 'ATTACH_UPLOADING',
+    'TALK_SENDING', 'TALK_DRAFTS', 'UPDATE_TYPED', 'ATTACH_PENDING', 'ATTACH_UPLOADING', 'UPDATE_QUIET_MS', ...names,
     SRC + '\nreturn updateSafeReload(' + JSON.stringify(served) + ');')(
     doc, ss, win, helpers.restartHold, helpers.tipMenuOpen, helpers.tipModalOpen,
     sending, drafts, new Set(typed.map((v) => ({ value: v, isConnected: true }))),
-    attached || { room: {}, agent: {} }, uploading);
+    attached || { room: {}, agent: {} }, uploading, QUIET_MS, ...names.map((n) => flights[n]));
   return { got, reloaded, store };
 }
 
@@ -72,7 +81,7 @@ test('#4347: in front of the person, the line stays while anything would be lost
 });
 
 test('#4347: a missing quiet helper never lets the page in front reload', () => {
-  for (const k of ['restartHold', 'tipModalOpen']) {
+  for (const k of ['restartHold', 'tipMenuOpen', 'tipModalOpen']) {
     assert.equal(run({ omit: [k] }).reloaded, 0, 'reloaded in front of the person without ' + k);
   }
   assert.equal(run({ omit: ['restartHold'], hidden: true }).reloaded, 1, 'CONTROL: a hidden tab needs no quiet, as before');
@@ -90,4 +99,42 @@ test('#4347: the stale chip still asks for the reload on every paint, and keeps 
   assert.match(block.slice(0, 120), /updateSafeReload\(SERVED_VERSION\);/);
   assert.match(block, /Reload to finish updating/);
   assert.match(block, /id="ut-reload"/);
+});
+
+test('#4347 review 1: one-time things on the page hold the reload: Settings, a sign-in code, an Undo, anything running', () => {
+  assert.equal(run({ visible: ['#panel-settings'] }).reloaded, 0, 'reloaded Settings, where a recovery code is shown once');
+  assert.equal(run({ visible: ['.devcode'] }).reloaded, 0, 'reloaded under a sign-in code being typed elsewhere');
+  assert.equal(run({ visible: ['button[aria-label^="Undo"]'] }).reloaded, 0, 'took away an Undo');
+  for (const b of ['RLINE', 'PLUS_ADMINKEY', 'PLUS_ORG', 'PB', 'PBP', 'PBF', 'TSK', 'WORK_ORG']) {
+    assert.equal(run({ busy: b }).reloaded, 0, 'cut off ' + b + ' while it was running');
+  }
+  assert.equal(run({ visible: ['#something-else'] }).reloaded, 1, 'CONTROL: other things on the page do not hold it');
+});
+
+test('#4347 review 1: 2 minutes of quiet, a focused text box, or a thread scrolled up hold the reload', () => {
+  assert.equal(run({ lastActivity: Date.now() - 60 * 1000 }).reloaded, 0, 'reloaded a minute after a click');
+  assert.equal(run({ lastActivity: 0 }).reloaded, 1, 'CONTROL: never touched since load');
+  assert.equal(run({ active: { tagName: 'TEXTAREA' } }).reloaded, 0, 'reloaded with the cursor in a box');
+  assert.equal(run({ active: { tagName: 'INPUT', type: 'text' } }).reloaded, 0, 'reloaded with the cursor in a field');
+  assert.equal(run({ active: { tagName: 'DIV', isContentEditable: true } }).reloaded, 0, 'reloaded with the cursor in an editable');
+  assert.equal(run({ active: { tagName: 'INPUT', type: 'checkbox' } }).reloaded, 1, 'CONTROL: a focused checkbox holds nothing');
+  for (const id of ['d-dmthread', 'pj-room', 'pj-thread']) {
+    const up = { clientHeight: 500, scrollHeight: 3000, scrollTop: 1000 };
+    assert.equal(run({ threads: { [id]: up } }).reloaded, 0, 'lost the reader\'s place in ' + id);
+  }
+  assert.equal(run({ threads: { 'd-dmthread': { clientHeight: 500, scrollHeight: 3000, scrollTop: 2500 } } }).reloaded, 1,
+    'CONTROL: a thread at its newest message holds nothing');
+  assert.equal(run({ threads: { 'd-dmthread': { clientHeight: 0, scrollHeight: 3000, scrollTop: 0 } } }).reloaded, 1,
+    'CONTROL: a hidden thread holds nothing');
+});
+
+test('#4347 review 1: every element the holds name exists in the page, so no hold is a name that matches nothing', () => {
+  for (const id of ['panel-settings', 'd-dmthread', 'pj-room', 'pj-thread']) {
+    assert.ok(PAGE.includes('id="' + id + '"') || PAGE.includes("getElementById('" + id + "')"), id + ' is not in the page');
+  }
+  assert.match(PAGE, /class="devcode[ "]/, 'no sign-in code box is drawn with class devcode');
+  assert.match(PAGE, /aria-label="Undo /, 'no Undo button carries an aria-label starting "Undo"');
+  for (const v of ['RLINE', 'PLUS_ADMINKEY', 'PLUS_ORG', 'PB', 'PBP', 'PBF', 'TSK', 'WORK_ORG']) {
+    assert.match(SCRIPT, new RegExp('\\b' + v + '\\.busy = true'), v + '.busy is never set');
+  }
 });
