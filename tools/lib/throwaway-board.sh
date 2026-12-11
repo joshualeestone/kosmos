@@ -240,6 +240,11 @@ tb_sweep_orphans() {
     s="$(sed -n 's/^sock=//p' "$d/tb.owner" 2>/dev/null)"
     # Only a name of the shape tb_init writes (<label>-<pid>), so a damaged record can never name another server.
     [[ "$s" =~ ^[A-Za-z0-9._-]+-[0-9]+$ ]] || s=""
+    # The name ends in the dead run's pid. If that pid is alive again it may be a NEWER run's, whose socket would have
+    # the same name: leave the server rather than stop a live run's (a leftover server is the safer mistake).
+    if [ -n "$s" ] && kill -0 "${s##*-}" 2>/dev/null; then
+      say "left tmux server $s: its pid is in use again, so it may be another run's"; s=""
+    fi
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
     # Any job of this folder's own hash still loaded (one missed above, or one its board loaded meanwhile) is unloaded
     # now; while one stays loaded the folder is not marked, so the next sweep finds it again.
@@ -252,7 +257,7 @@ $stuck
 " in *"
 $d
 "*) continue ;; esac
-    : > "$d/tb.swept" 2>/dev/null || true
+    { : > "$d/tb.swept"; } 2>/dev/null || true
     say "left the killed run's work folder $d on disk (remove it once nothing needs it; this sweep stopped every process that named it, once)"
   done <<<"$dead"
   return 0
@@ -284,7 +289,7 @@ tb_stop() {
   # must remove tb.swept first, or a later kill of that board would not be swept.
   # Not when a job of its own is still loaded: the next run's sweep must still see this folder as a dead run's. A failed
   # write only means the next sweep visits the folder again.
-  [ "$all_out" = 1 ] || : > "$WORK/tb.swept" 2>/dev/null || true
+  [ "$all_out" = 1 ] || { : > "$WORK/tb.swept"; } 2>/dev/null || true
 }
 
 tb_remove() {

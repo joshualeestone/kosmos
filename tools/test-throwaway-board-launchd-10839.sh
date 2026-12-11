@@ -4,7 +4,7 @@
 # unload the jobs a KILLED run left (no EXIT trap ran), while never touching a real board's job (a bare
 # com.kosmos.agent.<name>, a named world's +<world>, com.kosmos.board) or a live run's.
 #
-# Every arm but the last drives a fake launchctl (TB_LAUNCHCTL_SEAM) whose loaded jobs are files in a folder, so the suite
+# Every arm that calls launchctl, but the last, drives a fake one (TB_LAUNCHCTL_SEAM) whose loaded jobs are files in a folder, so the suite
 # never reaches launchd. The last arm is opt-in (KOSMOS_TB_LIVE_10839=1, macOS): it loads ONE job under one exact test
 # label into the real gui/<uid> domain, kills its owner, and checks the next tb_init unloads it. TB_SWEEP_MATCH keeps
 # that sweep to the test's own label.
@@ -121,7 +121,8 @@ check "with a job still loaded, tb_stop does not mark its folder swept (the next
 # --- 3. the sweep a new run makes: orphans out, everything else stays -----------------------------------------------
 reset_fake
 mk_w() { mkdir -p "$SANDBOX/$1/launch"; : > "$SANDBOX/$1/launch/$2.plist"; load "$2" "$SANDBOX/$1/launch/$2.plist"; }
-owner() { printf 'pid=%s\nstart=%s\nsock=%s\n' "$2" "$3" "tbsweep_${1//\//_}-$$" > "$SANDBOX/$1/tb.owner"; }
+# The socket name ends in the owner's pid, as tb_init writes it (<label>-$$ of the run).
+owner() { printf 'pid=%s\nstart=%s\nsock=%s\n' "$2" "$3" "tbsweep_${1//\//_}-$2" > "$SANDBOX/$1/tb.owner"; }
 # A pid that is certainly dead: a finished child's.
 sh -c 'exit 0' & DEADPID=$!; wait "$DEADPID"
 MYSTART="$(TZ=UTC0 LC_ALL=C ps -o lstart= -p $$)"
@@ -136,6 +137,8 @@ mk_w tmp/tbnostart.Ab12Ci com.kosmos.agent.nostart+launch-afafafaf; owner tmp/tb
 mk_w tmp/tbkeptjob.Ab12Cj com.kosmos.agent.keptjob+launch-a0a0a0a0; owner tmp/tbkeptjob.Ab12Cj "$DEADPID" "$MYSTART"; : > "$SANDBOX/tmp/tbkeptjob.Ab12Cj/tb.swept"
 mkdir -p "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin"; sup "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" keptjob; sh "$SANDBOX/tmp/tbkeptjob.Ab12Cj/bin/loop.sh" & SUP6=$!; BG="$BG $SUP6"
 mk_w tmp/tbstuck.Ab12Ck com.kosmos.agent.stuckdead+launch-a1a1a1a1; owner tmp/tbstuck.Ab12Ck "$DEADPID" "$MYSTART"; : > "$FAKE/stuck-com.kosmos.agent.stuckdead+launch-a1a1a1a1"
+# A dead run whose socket's pid is in use again (here, this shell's): its tmux server name may now be a live run's.
+mkdir -p "$SANDBOX/tmp/tbreuse.Ab12Cm/launch"; printf 'pid=%s\nstart=%s\nsock=%s\n' "$DEADPID" "$MYSTART" "tbsweep_reuse-$$" > "$SANDBOX/tmp/tbreuse.Ab12Cm/tb.owner"
 mkdir -p "$SANDBOX/tmp/tbmiss.Ab12Cl/launch"; owner tmp/tbmiss.Ab12Cl "$DEADPID" "$MYSTART"
 MISS="com.kosmos.agent.miss+launch-$(printf %s "$(cd "$SANDBOX/tmp/tbmiss.Ab12Cl/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
 load "$MISS" "$SANDBOX/tmp/tbmiss.Ab12Cl/launch/$MISS.plist"; : > "$FAKE/nopath-$MISS"
@@ -162,7 +165,7 @@ TZ=Asia/Tokyo run_lib "$SANDBOX/a3.log" 'tb_init'
 check "a scoped job whose job file is gone is unloaded" '! loaded com.kosmos.agent.gone+launch-aaaaaaaa && grep -q "unloaded leftover launchd job com.kosmos.agent.gone+launch-aaaaaaaa (its job file" "$SANDBOX/a3.log"'
 check "a gone job file outside TMPDIR (another harness's folder) is left, and named" 'loaded com.kosmos.agent.away+launch-abababab && grep -q "left launchd job com.kosmos.agent.away+launch-abababab: its job file" "$SANDBOX/a3.log"'
 check "a job file gone from a LIVE run's folder: the job stays (it is that run's)" 'loaded com.kosmos.agent.livegone+launch-adadadad'
-check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$$ kill-server" "$FAKE/calls"'
+check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$DEADPID kill-server" "$FAKE/calls"'
 check "a killed run with no job loaded still has its processes stopped and is marked swept" 'for _ in 1 2 3 4 5; do kill -0 $SUP4 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP4 2>/dev/null && [ -e "$SANDBOX/tmp/tbnojob.Ab12Cg/tb.swept" ]'
 check "a run stopped cleanly and kept (tb.swept) is not taken for a killed one: what runs on its folder stays" 'kill -0 $SUP5 2>/dev/null && ! grep -q "tbkept.Ab12Ch" "$SANDBOX/a3.log"'
 check "a job launchctl names no file for is named, and still unloaded through its dead run folder's own hash" '! loaded "$MISS" && grep -q "left launchd job $MISS: launchctl print named no job file" "$SANDBOX/a3.log" && grep -q "unloaded leftover launchd job $MISS (its run folder.s own hash)" "$SANDBOX/a3.log"'
@@ -174,7 +177,8 @@ check "the killed run's work folder is named as left on disk" 'grep -q "left the
 check "a scoped job whose owner run is dead is unloaded" '! loaded com.kosmos.agent.dead+launch-bbbbbbbb'
 check "the dead run's supervisor (named by its work folder) is stopped" 'for _ in 1 2 3 4 5; do kill -0 $SUP1 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP1 2>/dev/null'
 check "a dead run's processes are stopped BEFORE its jobs are booted out (its board could load them again)" 'grep -q "order: com.kosmos.agent.dead+launch-bbbbbbbb after kill" "$FAKE/calls"'
-check "the dead run's tmux server is stopped through its recorded socket" 'grep -qx "tmux -L tbsweep_w1-$$ kill-server" "$FAKE/calls"'
+check "the dead run's tmux server is stopped through its recorded socket" 'grep -qx "tmux -L tbsweep_w1-$DEADPID kill-server" "$FAKE/calls"'
+check "a dead run's socket whose pid is in use again is left (it may be a newer run's), and said" '! grep -q "tmux -L tbsweep_reuse-" "$FAKE/calls" && grep -q "left tmux server tbsweep_reuse-$$: its pid is in use again" "$SANDBOX/a3.log"'
 check "a live run's tmux server is left" '! grep -q "tmux -L tbsweep_w2-" "$FAKE/calls"'
 check "a damaged socket name in a dead run's record is never handed to tmux" '! grep -q "tmux -L default" "$FAKE/calls"'
 check "a pid reused by a live process (start time differs) counts as dead" '! loaded com.kosmos.agent.reused+launch-eeeeeeee'
@@ -252,6 +256,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=49; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=52
+EXPECTED=50; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=53
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
