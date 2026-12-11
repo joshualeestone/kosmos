@@ -524,3 +524,39 @@ test('a version withdrawn before anybody could get it is not said', async () => 
   for (let at = T0 + HOUR; at < T0 + 80 * HOUR; at += 900000) said.push(...(await turn({ now: at, runFn, lookFn: async () => ({ next: '2.1.345', latest: '2.1.341', installer: '2.1.345' }) })).said);
   assert.deepEqual(said, []);
 });
+
+test('review 10: --check-alive says the same problem every 6 hours at most, a new one at once, and one that did not go again', () => {
+  fresh();
+  const said = [];
+  const ask = (h, goes = true) => w.checkAlive({ now: T0 + h * HOUR, sayFn: (t) => { said.push(t); return goes; }, noticeFn: () => false });
+  assert.match(ask(0, false), /never run/);
+  ask(1);
+  assert.equal(said.length, 2, 'the one that did not go was not tried again');
+  for (const h of [2, 3, 6]) assert.match(ask(h), /never run/, 'the caller still hears it');
+  assert.equal(said.length, 2, 'said every hour');
+  ask(7);
+  assert.equal(said.length, 3, 'never said again');
+  w.writeState({ versions: {}, lastTick: T0, lastLook: T0, lastDone: T0 });
+  ask(8);
+  assert.match(said[3], /stopped: no turn of it has ended for 8 hours/, 'another problem waits for nothing');
+  ask(9);
+  assert.equal(said.length, 4, 'one hour more is not another problem');
+  w.writeState({ versions: {}, lastTick: T0 + 10 * HOUR, lastLook: T0 + 10 * HOUR, lastDone: T0 + 10 * HOUR });
+  assert.equal(ask(10), null);
+  ask(14);
+  assert.equal(said.length, 5, 'after it was well, the same problem is new');
+});
+
+test('review 10: a program without the signature is never started, and its run leaves nothing', { skip: process.platform !== 'darwin' }, async () => {
+  const ran = path.join(dir, 'it-ran');
+  const bin = path.join(dir, 'unsigned-claude');
+  fs.writeFileSync(bin, '#!/bin/sh\necho x > "' + ran + '"\necho 2.1.350\n', { mode: 0o755 });
+  const runs = () => fs.readdirSync('/private/tmp').filter((n) => /^claude-redraw-\w{6}$/.test(n));
+  const before = runs();
+  await assert.rejects(w.runVersion('2.1.350', { binary: bin, readersIn: () => readers }), /not signed by Anthropic, so it was not run/);
+  assert.equal(fs.existsSync(ran), false, 'it was started');
+  assert.deepEqual(runs().filter((n) => !before.includes(n)), [], 'its folder is left');
+  // CONTROL: started by hand, the stub does leave its mark.
+  require('node:child_process').execFileSync(bin);
+  assert.equal(fs.existsSync(ran), true);
+});

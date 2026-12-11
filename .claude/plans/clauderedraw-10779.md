@@ -14,7 +14,8 @@ The plan, its lead-time table and its weakest point are on the card. This file s
 ## What keeps silence from looking like a pass
 - `verdict`: a pass needs every screen at every width, up once, read, and pressed right. A bad screen must be bad twice.
 - A message is written down with the result before it is sent, and sent again until it goes. `--check-alive` speaks when the
-  job stopped, cannot look for over a day, or holds a message nobody got for over 3 hours.
+  job stopped, cannot look for over a day, or holds a message nobody got for over 3 hours; the same problem every 6 hours at
+  most, however often it is asked.
 - A run that fails, is cut off, or cannot keep its drawings counts as a try; after three it is said. Every version still out
   is run until it has a result of its own.
 - The job judges with the readers of today's main, fetched and unpacked for each run, and its message names that commit. The

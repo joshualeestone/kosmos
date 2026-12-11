@@ -532,10 +532,27 @@ function alive(now = Date.now()) {
   return null;
 }
 
+/** What --check-alive does. The same problem is said every ALIVE_QUIET at most, however often another job asks; its hours
+ *  do not make it a new one. Back in order, the next problem is said at once. Nothing said is nothing remembered. */
+const ALIVE_QUIET = 6 * HOUR;
+function checkAlive({ now = Date.now(), sayFn = say, noticeFn = notice } = {}) {
+  const file = path.join(stateDir(), 'alive-said.json');
+  const problem = alive(now);
+  if (!problem) { fs.rmSync(file, { force: true }); return null; }
+  const what = problem.replace(/\d+/g, '#');
+  let last = null;
+  try { last = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* nothing said yet */ }
+  if (last && last.what === what && now - last.at >= 0 && now - last.at < ALIVE_QUIET) return problem;
+  if (sayFn(problem) || noticeFn(problem)) {
+    try { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ what, at: now })); } catch (e) { log('could not remember what was said: ' + e.message); }
+  }
+  return problem;
+}
+
 /** The other way to say it, for --check-alive only: the room, when the window cannot be reached. */
 function notice(text) {
-  if (process.env.NODE_TEST_CONTEXT) return;
-  try { execFileSync(path.join(os.homedir(), '.local', 'share', 'kosmos', 'bin', 'kosmos'), ['notice', '--from', 'claude-redraw', '--stdin', 'fleetbuilders'], { input: text + '\n', timeout: 60000, stdio: ['pipe', 'ignore', 'inherit'] }); } catch { /* printed by the caller, and it exits 1 */ }
+  if (process.env.NODE_TEST_CONTEXT) return false;
+  try { execFileSync(path.join(os.homedir(), '.local', 'share', 'kosmos', 'bin', 'kosmos'), ['notice', '--from', 'claude-redraw', '--stdin', 'fleetbuilders'], { input: text + '\n', timeout: 60000, stdio: ['pipe', 'ignore', 'inherit'] }); return true; } catch { return false; }   // printed by the caller, and it exits 1
 }
 
 /* ---------- the job ---------- */
@@ -575,7 +592,7 @@ function install() {
 async function main(argv) {
   if (argv[0] === '--plist') { process.stdout.write(plist()); return 0; }
   if (argv[0] === '--install') { console.log(install()); return 0; }
-  if (argv[0] === '--check-alive') { const p = alive(); if (p) { console.log(p); if (!say(p)) notice(p); return 1; } return 0; }
+  if (argv[0] === '--check-alive') { const p = checkAlive(); if (p) console.log(p); return p ? 1 : 0; }
   if (argv.length && argv[0] !== '--run') { console.error('usage: node tools/claude-redraw.js [--run <version> | --check-alive | --plist | --install]'); return 2; }
   const free = lock();
   if (!free) { console.log('another run is going on; this one did nothing'); return argv.length ? 2 : 0; }
@@ -596,4 +613,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, checkAlive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
