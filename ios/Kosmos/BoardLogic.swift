@@ -1402,7 +1402,8 @@ enum Board {
         case .quiet:
             // Keyed on the state, not the word: the Mac words a restart its own way ("Switching to Opus"). Any other quiet
             // word, including one the Mac adds later, stays unsaid, as calm as Idle.
-            return a.state == "restarting" || a.reconnecting || a.crashLooping ? "Status: \(word)" : nil
+            // A trust prompt waits on the person whatever tone the board gave it (its row pill is the blue asks).
+            return a.state == "restarting" || a.reconnecting || a.crashLooping || a.needsTrust ? "Status: \(word)" : nil
         }
     }
 
