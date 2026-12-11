@@ -2949,6 +2949,7 @@ body.filter-attn #orgview .onode:not([data-attn]) { opacity: .26; }
 /* kosmos#10747: the filtered agents' reasons, said once above them in the project notice's dress (.pnotice, .pnrow,
    .pnwhy). Never on the tiles: Josh, #6716 and #3729. */
 .board-issuewhy { grid-column: 1 / -1; order: 4; min-width: 0; }
+.board-issuewhy:empty { position: absolute; }   /* a live region stays in the tree, so it is emptied, never hidden (as #3948): out of the grid, it takes no gap */
 .board-issuewhy > .pnotice { display: block; margin: 0; background: var(--k-surface); }   /* the cards' own ground, not the grey */
 .board-issuewhy .pnrow { display: block; margin-top: 0; }
 .board-issuewhy .pnwhy { overflow-wrap: anywhere; }
@@ -22121,7 +22122,7 @@ window.kosmosMeasureScrollbarWidth();
   <button class="board-msgfilter-exit" type="button">View all agents</button>
   <!-- kosmos#10747: while the Issue filter is on, why each agent is listed (paintBoardIssueWhy). Inside this row, not a
        body child of its own, because the one-screen layout reserves a fixed number of those. -->
-  <div class="board-issuewhy" id="board-issue-why" role="status" aria-live="polite" aria-label="Why these agents need you" hidden></div>
+  <div class="board-issuewhy" id="board-issue-why" role="status" aria-live="polite" aria-label="Why these agents need you"></div>
 </div>
 <!-- The residual honesty line: the tiles carry total/working/idle/attn;
      what stays here is what has no tile home -- unknowns, unknown memory
@@ -45784,7 +45785,6 @@ function paintBoardIssueWhy() {
   const html = boardFilterActive() === 'attn' ? boardIssueWhyHtml(LAST) : '';
   const at = document.activeElement;
   const had = at && box.contains(at) && at.dataset ? at.dataset.biw : null;
-  box.hidden = !html;
   setIfChanged(box, html);
   if (!had || box.contains(document.activeElement)) return;
   const names = [...box.querySelectorAll('[data-biw]')];
