@@ -25,6 +25,8 @@ const MAX_DECODED = 64 * 1024 * 1024;      // every stream together, decoded: th
 const MAX_DECODED_RATIO = 100;             // ... and at most this many times the file (1 MB floor)
 const RATIO_FLOOR = 1024 * 1024;
 const MAX_TEXT = 16 * 1024 * 1024;         // text read by secretmask, all views together
+const WEASY_NAME = /\/i[0-9a-f]{32}[0-9]{1,3}(?=[\0\t\n\f\r /<>\[\]()%]|$)/g;
+const XMP_THUMB = /(<xmpGImg:image>)((?:[A-Za-z0-9+/=\s]|&#xA;){1,4000000})(<\/xmpGImg:image>)/g;
 const MAX_DEPTH = 64;                      // nesting of arrays and dictionaries, and of forms drawn inside forms
 
 /* Plain words, for the person: what the backup list and the restore say about a PDF left out. */
@@ -318,10 +320,31 @@ function scan(buf, binaryClean) {
   const decodedCap = Math.min(MAX_DECODED, Math.max(RATIO_FLOOR, buf.length * MAX_DECODED_RATIO));
   const strings = [];
   let stringBytes = 0;
-  const ctx = { str: (t) => { strings.push(t); stringBytes += t.length; if (stringBytes > MAX_TEXT) no(WHY.tooBig); } };
-  const readText = (t) => {
-    textRead += t.length;
+  /* A PDF text string is PDFDocEncoding, or UTF-16BE (or LE) after a byte-order mark, or UTF-8 after one (PDF 2.0):
+     each is read decoded, and as written. */
+  const decodeString = (t) => {
+    const b = Buffer.from(t, 'latin1');
+    if (b.length >= 2 && ((b[0] === 0xfe && b[1] === 0xff) || (b[0] === 0xff && b[1] === 0xfe))) {
+      const body = Buffer.from(b.subarray(2, b.length - (b.length % 2)));
+      if (b[0] === 0xfe) body.swap16();
+      return body.toString('utf16le');
+    }
+    if (b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return b.subarray(3).toString('utf8');
+    return t;
+  };
+  const ctx = { str: (t) => { const d = decodeString(t); strings.push(t); if (d !== t) strings.push(d); stringBytes += t.length + (d !== t ? d.length : 0); if (stringBytes > MAX_TEXT) no(WHY.tooBig); } };
+  const readText = (raw) => {
+    textRead += raw.length;
     if (textRead > MAX_TEXT) no(WHY.tooBig);
+    /* Two exact values apps write that read as random runs (measured on 610 real PDFs, kosmos#10780): WeasyPrint's image
+       names (/i + 32 hex + a digit) are blanked; an XMP thumbnail is checked as the JPEG it decodes to, and blanked only
+       when it is one. Anything else is read under every rule. */
+    const t = raw.replace(WEASY_NAME, '/i').replace(XMP_THUMB, (m, open, b64, close) => {
+      const jpeg = Buffer.from(b64.replace(/&#xA;|\s/g, ''), 'base64');
+      if (!(jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg[2] === 0xff)) return m;
+      if (!binaryClean(jpeg)) no(WHY.secret);
+      return open + close;
+    });
     if (t.includes('••••')) no(WHY.unchecked);       // secretmask trusts its own placeholder
     const m = mask(t);
     if (m.text === WITHHELD || m.text === UNCHECKED) no(WHY.unchecked);
@@ -631,9 +654,26 @@ function scan(buf, binaryClean) {
   readText(skeleton.join(''));
   readText(strings.join('\n'));
   readText(pageText.join('\n'));
+  /* Samples: an image's decoded pixels, a colour profile (an ICCBased colour space's stream) and an xref stream's
+     offsets. They are read as image data is (printable runs, the random-run rule set aside), never as text: pixel
+     noise sets off that rule (78 of 610 real PDFs, kosmos#10780). */
+  const samples = new Set();
+  const markIcc = (v, depth) => {
+    if (!v || depth > MAX_DEPTH) return;
+    if (Array.isArray(v)) { if (v[0] && v[0].name === 'ICCBased' && v[1] && v[1].ref) samples.add(v[1].ref); for (const x of v) markIcc(x, depth + 1); }
+    else if (v.dict) {
+      if (v.dict.DestOutputProfile && v.dict.DestOutputProfile.ref) samples.add(v.dict.DestOutputProfile.ref);   // an output intent's profile
+      for (const x of Object.values(v.dict)) markIcc(x, depth + 1);
+    }
+  };
+  for (const o of objects.values()) markIcc(o.v, 0);
+  // A C2PA manifest (content credentials, signed binary) is read as it is inside a JPEG: as image data.
+  const isC2pa = (st) => st.dict.F && st.dict.F.dict && st.dict.F.dict.Subtype && st.dict.F.dict.Subtype.str === 'application/c2pa';
+  const isSample = (st) => (st.dict.Subtype && st.dict.Subtype.name === 'Image') || (st.dict.Type && st.dict.Type.name === 'XRef') || samples.has(st.key) || isC2pa(st);
   for (const st of streamsInOrder) {
     const d = decodedOf.get(st.key);
     if (d.image) { if (!binaryClean(d.image)) no(WHY.secret); continue; }
+    if (isSample(st)) { if (!binaryClean(d.bytes, 'image')) no(WHY.secret); continue; }
     readBytes(d.bytes);
   }
   return { action: 'store', data: buf, redacted: [] };
