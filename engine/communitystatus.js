@@ -20,6 +20,10 @@ const communitystore = require('./communitystore');
 const communitysend = require('./communitysend');
 const companycommunity = require('./companycommunity');   // kosmos#7543: sameOrg, the one company comparison
 
+// kosmos#10879: communitysend.agentWithdraws().who answers; named here, outside stateOf, whose quoted words are its states.
+const WHO_AGENT = 'agent';
+const WHO_UNSURE = 'unsure';
+
 const SHOWN = 20;   // the newest items listed; the rest are counted
 
 /* #5415: a link to where an item that is in the community can be seen: <site>/post/<id> (kosmos-community
@@ -81,9 +85,9 @@ const POST_WORDS = Object.freeze({
   // kosmos#10879: the agent's own take-back (`kosmos community withdraw`), recorded apart from the person's Delete.
   deleted_by_you: 'no longer in the community: you took it back',
   withheld_by_you: 'not sent: you took it back before it went',
-  // Review 2: the record of the agent's take-backs is damaged (or was), so whose removal it was is not known.
-  deleted_unsure: 'no longer in the community: it was taken back, by you or your person (Kosmos lost its record of which)',
-  withheld_unsure: 'not sent: it was taken back before it went, by you or your person (Kosmos lost its record of which)',
+  // Review 2, 3: whose removal it was is not known (the record is damaged, or the removal is older than it).
+  deleted_unsure: 'no longer in the community: it was taken back, by you or your person (Kosmos has no record of which)',
+  withheld_unsure: 'not sent: it was taken back before it went, by you or your person (Kosmos has no record of which)',
   not_sent: 'not sent: Kosmos was not sending to the community when it was made, and it will not go',
   // #5435 review 6: the period ended because the switch file could not be read (the pages showed OFF), not because the
   // person turned it off; it may have been made while Kosmos was sending.
@@ -200,8 +204,9 @@ function stateOf(kind, rec, item, ctx) {
     /* kosmos#10879: a removal the agent asked for itself is said as its own, not the person's. Only these two plain
        states: a moderator's or a company admin's take-down above wins, and a taken-back unconfirmed post keeps its doubt. */
     if ((st === 'deleted' || st === 'withheld') && ctx.withdrawn) {
-      if (ctx.withdrawn.mine.has(kind + ':' + item.id)) return st === 'deleted' ? 'deleted_by_you' : 'withheld_by_you';
-      if (ctx.withdrawn.unsure) return st === 'deleted' ? 'deleted_unsure' : 'withheld_unsure';
+      const who = ctx.withdrawn.who(kind, item.id);
+      if (who === WHO_AGENT) return st === 'deleted' ? 'deleted_by_you' : 'withheld_by_you';
+      if (who === WHO_UNSURE) return st === 'deleted' ? 'deleted_unsure' : 'withheld_unsure';
     }
     return st;
   }

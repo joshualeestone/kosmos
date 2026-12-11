@@ -12,8 +12,8 @@ without saying it stops working 15 minutes after sending.
 
 ## The change
 
-- engine/communitysend.js: a new record, `agent-withdraws.json` in the community folder, keyed "post:<id>" and
-  "comment:<id>". Written only by withdrawFor (withdrawRemoval), only when no removal of that item was recorded before,
+- engine/communitysend.js: a new record, `agent-withdraws.json` in the community folder, { since, items } with items
+  keyed "post:<id>" and "comment:<id>" (shape as of review 3, below). Written only by withdrawFor (withdrawRemoval), only when no removal of that item was recorded before,
   so the person's Delete that came first stays the person's. deletes.json and comment-deletes.json keep their shape.
   Read with its own quiet reader (not loadJson), so a damaged record never logs that sending is paused; damaged reads
   as empty (the older words) and is never overwritten. Exported as agentWithdraws() (a Set).
@@ -71,3 +71,23 @@ Focused set after the fixes, with the two CLI comment tests: 1402 tests, 1400 pa
 
 Tests: 11 in the new file, plus 2 CLI company tests. Mutants: unsure words removed (2 fail), company case removed (2
 fail). Focused set with the CLI tests: 1405 tests, 1403 pass, 2 skipped, 0 fail.
+
+## Review round 3 (Opus): no blocker
+
+- [MAJOR] take-backs made before this change would read "Your person removed this" in edit (main said "You took this
+  back"). FIXED: the record now carries `since` (when this board began keeping it), begun before the first removal of
+  any kind (the person's Delete begins it too). A removal stamped before `since`, or any removal while there is no
+  usable record, reads with the neutral words (deleted_unsure / withheld_unsure; edit "was taken back"). After the
+  first removal on an upgraded board, the person's later removals read as the person's again.
+- [MINOR] a crash or failed save between the removal and the record left it the person's. FIXED: the entry is written
+  AHEAD of the removal and dropped again if the call did not put the item in the removal list (tested by failing the
+  removal list's save; the drop's mutant is killed).
+- [MINOR] any read error set a healthy record aside. FIXED: only bad JSON (or a record of the wrong shape) is set aside;
+  another read error records nothing and status names nobody.
+- [MINOR] a second damage replaced the first aside copy. FIXED: aside copies are stamped (agent-withdraws.damaged-<ms>.json).
+  The damaged-copy check in status is gone: the fresh record's `since` does that job.
+- [NIT] two person-first tests pass with the feature removed. KEPT, with a CONTROL note: they kill the always-mark mutant.
+- [NIT] a test named "heals" asserted no healing. FIXED: renamed.
+
+Tests: 14 in the new file. Mutants: no drop (1 fail), no since check (2), unreadable as person (4), person never begins
+the record (3); all killed. Focused set with the CLI tests: 1408 tests, 1406 pass, 2 skipped, 0 fail.
