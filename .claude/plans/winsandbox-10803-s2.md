@@ -53,6 +53,13 @@ removing any agent takes its trust entry out again.
   reasoned from source, not covered by a test.
 - Codex and agy refusals give their own how-to.
 
+## Review 2 changes
+
+- bin/agent-supervisor.sh exports KOSMOS_PRE_WORLD_ROOTS with a named world's roots, so its children read them as the
+  world's whatever their HOME. The re-derivation stays as a fallback for an older supervisor.
+- A home that cannot be read refuses only outside the board's own folders.
+- A launch that newly wrote the trust line always records it (the line was absent, so an older record is of a gone line).
+
 ## Not covered (stated, not built)
 
 - Gemini, Grok and Qwen homes: create still writes them on a test board. Same rule applies in a follow-up.
