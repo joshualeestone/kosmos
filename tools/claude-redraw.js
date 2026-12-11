@@ -390,8 +390,9 @@ function messageFor(run, where) {
   if (bad.length) {
     out.push(`Claude Code ${run.version} draws ${bad.length} of ${total} screens in a way Kosmos does not read (${where}).`, ...lines(bad, (r) => r.bad.join('; ')));
     const first = bad.find((r) => r.beside) || bad[0];
-    out.push('', first.beside ? `${first.title}, ${first.was} beside ${run.version}, changed rows marked *:` : `${first.title}, as ${run.version} draws it (no earlier drawing that read is kept):`,
-      '', (first.beside ? fs.readFileSync(first.beside, 'utf8') : only(fs.readFileSync(first.file, 'utf8'))).split('\n').slice(0, 30).join('\n').trimEnd());
+    /* No drawing in the message itself: it holds a prompt's own words, and claude-msg, seeing them in the reader's window,
+       takes a prompt to be open there and never presses Enter (measured: pasted, not sent). */
+    out.push('', first.beside ? `${first.title}: ${first.was} beside ${run.version}, changed rows marked *: ${first.beside}` : `${first.title}, as ${run.version} draws it (no earlier drawing that read is kept): ${first.file}`);
   }
   if (gone.length) out.push(...(out.length ? [''] : []), `Claude Code ${run.version} (${where}): ${gone.length} of ${total} screens never came up, so nothing is known about them. This is not a pass.`, ...lines(gone, (r) => r.why || 'it was not drawn'));
   out.push('', `All drawings, named for test-support/claude-screens, with a .beside.txt for each changed one: ${path.dirname(run.screens[0].file)}`, `After a fix: node tools/claude-redraw.js --run ${run.version}`);

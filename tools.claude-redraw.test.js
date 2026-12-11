@@ -61,8 +61,11 @@ test('a screen that does not read is said once, with the version, the screen, th
   assert.match(said[0], /Claude Code 2\.1\.350 draws 2 of 2 screens in a way Kosmos does not read \(the installer serves 2\.1\.345\)/);
   assert.match(said[0], /a question with three choices: no choices are read, so no buttons \(80 and 44 columns\)/);
   assert.match(said[0], /2\.1\.345 beside 2\.1\.350/);
-  assert.match(said[0], /BEFORE +\| NOW\n.*❯ SCREEN question +\| ❯ SCREEN question/);
-  assert.match(said[0], /\* .*❯ 1\. Red\s+\|\s+◆ 1\) Red/, 'old and new on one row, marked');
+  const beside = fs.readFileSync(/changed rows marked \*: (\S+)/.exec(said[0])[1], 'utf8');
+  assert.match(beside, /BEFORE +\| NOW\n.*❯ SCREEN question +\| ❯ SCREEN question/);
+  assert.match(beside, /\* .*❯ 1\. Red\s+\|\s+◆ 1\) Red/, 'old and new on one row, marked');
+  // Measured: with a drawing in it, claude-msg pasted the message and took the pasted prompt for an open one: no Enter.
+  assert.doesNotMatch(said[0], /❯|◆|\d[.)] Red|────|Do you want|Esc to cancel/i, 'no drawing in the message itself');
   const file = path.join(process.env.CLAUDE_REDRAW_STATE, 'captures', '2.1.350', 'question-menu-2.1.350.txt');
   assert.equal(fs.existsSync(file), true);
   assert.equal(fs.existsSync(path.join(path.dirname(file), 'question-menu-44cols-2.1.350.txt')), true);
