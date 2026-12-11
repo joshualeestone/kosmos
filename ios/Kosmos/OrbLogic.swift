@@ -51,8 +51,14 @@ enum OrbLogic {
     }()
 
     /// Each letter's distance to its cut, worked out once at a coarse resolution (negative inside the letter).
-    static let cuts: [[Float]] = word.enumerated().map { (i, pts) in
-        let lp = pts.map { [(i % 2 == 1 ? -$0[0] : $0[0]) * ls, $0[1] * ls] }
+    /* kosmos#9932: types spelled out, because Xcode 26.3's compiler (the oldest-iOS check's) gave up type-checking
+       this closure in reasonable time; newer compilers did not. The arithmetic is unchanged. */
+    static let cuts: [[Float]] = word.enumerated().map { (pair: (offset: Int, element: [[Double]])) -> [Float] in
+        let i: Int = pair.offset
+        let lp: [[Double]] = pair.element.map { (q: [Double]) -> [Double] in
+            let x: Double = q[0] * ls
+            return [i % 2 == 1 ? -x : x, q[1] * ls]
+        }
         var g = [Float](repeating: 0, count: cn * cn)
         for r in 0..<cn { for c in 0..<cn {
             let x = -1 + 2 * (Double(c) + 0.5) / Double(cn), y = -1 + 2 * (Double(r) + 0.5) / Double(cn)
