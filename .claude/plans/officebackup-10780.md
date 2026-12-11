@@ -32,6 +32,10 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
 - Review 1: compressed bytes inside a part (zip, gzip, zlib, xz, zstd, 7z, bzip2, a deflated PDF: backupscan's
   compressed()) are refused as embedded. Text parts are capped like text files (4 MB each, 16 MB in all), and all parts
   together may unpack to at most 100 times the file (1 MB floor). Real-file counts unchanged by this.
+- Review 2: a folder entry may hold no bytes (or only an empty deflate stream). The text budget is now 4 MB for the
+  whole file (one text file's cap) and 128 MB unpacked in all, real-file counts again unchanged. The download
+  (dataexport) scans every office file in its worker. The backup run scans in process, yielding between files, as it
+  does for a 4 MB text file.
 
 ## 2. Everything still left out is named, with its reason in plain words
 - Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown
