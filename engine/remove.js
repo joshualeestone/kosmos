@@ -969,7 +969,9 @@ function* windowBefore(tmux, session) {
   // `=name:` and not `=name`, which list-panes also takes for another session's (see panesOf).
   const panes = windowleft.panesOf(yield { exec: [tmux, ['list-panes', '-s', '-t', `=${session}:`, '-F', windowleft.PANE_FORMAT], { timeout: 5000 }] }, session);
   if (!panes.length) return [];
-  return windowleft.membersOf(panes, windowleft.tableOf(yield { exec: ['/bin/ps', [...windowleft.TABLE_ARGS], PS_OPTS] }));
+  const rows = windowleft.tableOf(yield { exec: ['/bin/ps', [...windowleft.TABLE_ARGS], PS_OPTS] });
+  if (!rows) console.error(`stop: ${session}: its processes could not be read before its window was closed, so a program left running will not be found`);
+  return windowleft.membersOf(panes, rows);
 }
 /* Not waited for: a stop answers as soon as the window is gone, as before, and a restart's new session needs nothing of
    the old program's. The board's log says it when something was left. KNOWN LIMIT: a board that ends within those seconds

@@ -14,8 +14,9 @@
  * it runs beside it. A job an agent started to outlive it (a test run left going in the background, a server) has a group
  * of its own where the provider gives its shell commands one, and is left alone as before. engine/tmuxsignin.js ends the
  * whole tree at once, which is right for a sign-in (nothing in it is meant to stay) and would be wrong here.
- * MEASURED: Claude Code's shell commands and Gemini CLI's have a group of their own. Not measured: the other providers',
- * and a job a hook leaves behind, which ends with the program if it shares its group.
+ * MEASURED: Claude Code's shell commands and Gemini CLI's have a group of their own. Not measured: the other providers'.
+ * A process in the group that had already let go of the program before the close (its parent is process 1) is not one of
+ * its helpers either, and is left alone: a job a hook detached, or a service several agents share.
  *
  * NEVER BY NAME, and never on a pid alone: the window's process must be a child of the tmux server that named it (so a
  * number that is not a window's, a stand-in tmux's for one, names nobody), no window may still hold it, and the number
@@ -56,7 +57,7 @@ function membersOf(panes, rows) {
     if (!root || root.pgid !== pane || root.ppid !== server || !rows.has(server)) continue;
     if ((rows.get(process.pid) || {}).pgid === pane) continue;   // a board started by hand in that very window
     const from = { pid: server, started: rows.get(server).started };
-    for (const [pid, row] of rows) if (row.pgid === pane && isPid(pid)) out.push({ pane, pid, started: row.started, server: from });
+    for (const [pid, row] of rows) if (row.pgid === pane && isPid(pid) && row.ppid !== 1) out.push({ pane, pid, started: row.started, server: from });
   }
   return out;
 }
