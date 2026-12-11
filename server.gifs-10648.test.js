@@ -369,7 +369,8 @@ test('GET /api/gifs/image is off where search is off: nothing is fetched for a f
 
 
 test('kosmos#10648: GIPHY\'s creator credit passes only a plain username, and Send names it in the message', async () => {
-  for (const [user, want] of [['dancing_cat-99', 'dancing_cat-99'], ['@all', ''], ['two words', ''], ['x'.repeat(51), ''], [42, ''], [undefined, '']]) {
+  const BAD = ['@all', 'two words', 'x'.repeat(51), 42, 'evil.com', '-ignore', '_x', '', null];
+  for (const [user, want] of [['dancing_cat-99', 'dancing_cat-99'], ['x'.repeat(50), 'x'.repeat(50)], ...BAD.map((b) => [b, '']), [undefined, '']]) {
     coordinator = () => { const a = ANSWER(0); a.gif.user = user; return { ok: true, data: a }; };
     const r = await call('POST', '/api/gifs/search', { q: 'cat' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
@@ -380,8 +381,10 @@ test('kosmos#10648: GIPHY\'s creator credit passes only a plain username, and Se
   const send = (user) => call('POST', '/api/project/' + encodeURIComponent(id) + '/gif', { url: MEDIA('abc0', 'giphy-downsized.gif'), words: 'high five', user });
   let r = await send('dancing_cat-99');
   assert.equal(r.json.text, 'GIF: high five by dancing_cat-99 (Powered by GIPHY)');
-  r = await send('@all');            // never a page to everyone, and never cleaned into something else
-  assert.equal(r.json.text, 'GIF: high five (Powered by GIPHY)');
+  for (const b of BAD) {             // the Send route is the one a caller can post to directly: none of these is credited
+    r = await send(b);
+    assert.equal(r.json.text, 'GIF: high five (Powered by GIPHY)', String(b));
+  }
   r = await send(undefined);         // CONTROL: no credit given is today's message, unchanged
   assert.equal(r.json.text, 'GIF: high five (Powered by GIPHY)');
 });

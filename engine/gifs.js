@@ -68,10 +68,12 @@ function pictureOf(p) {
 }
 
 /* kosmos#10648: the GIPHY account a GIF came from, for GIPHY's creator credit (terms section 5, "where available"), or ''.
-   A username only, in GIPHY's own alphabet: no "@" (it goes into a room message, where "@all" pages everyone), no
-   spaces or other characters that could read as words of ours. Anything else is left out rather than cleaned. */
+   A username only: a letter or digit first, then letters, digits, _ and -. No "@" (it goes into a room message,
+   where "@all" pages everyone), no dot (so no web address), no spaces (so no sentence). Anything else is left out
+   rather than cleaned. Send carries back what the page was shown, unchecked against the search: the sender is the
+   person on their own board, and this alphabet is all such a name can hold, so that is accepted (review 1). */
 function userOf(v) {
-  return typeof v === 'string' && /^[A-Za-z0-9_.-]{1,50}$/.test(v) ? v : '';
+  return typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/.test(v) ? v : '';
 }
 
 /* The coordinator's refusal, as a sentence for the person. The status decides; the tunnel's own words are not shown,
