@@ -56,6 +56,7 @@ function ownTmux() {
 async function program(t, session, opts) {
   const ignore = (opts && opts.ignoreTerm) ? 'HUP TERM' : 'HUP';
   const pids = path.join(t.dir, session + '.pids');
+  fs.rmSync(pids, { force: true });   // an earlier stand-in of this name wrote its own
   const helper = path.join(t.dir, session + '-helper.sh');
   const main = path.join(t.dir, session + '.sh');
   const stay = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`;
@@ -156,7 +157,7 @@ const LEFT = ok(SERVES, line(900001, 1, 900001), line(900002, 900001, 900001));
 const LEFT_ALONE = ok(line(900001, 1, 900001), line(900002, 900001, 900001));   // their tmux server has gone
 
 test('#10812: the window\'s own group is read, and only for a window the tmux server itself started', () => {
-  const rows = windowleft.tableOf(ok(line(900000, 1, 900000), line(900001, 900000, 900001), line(900002, 900001, 900001), line(900003, 900001, 900003), line(900009, 1, 900009)));
+  const rows = windowleft.tableOf(ok(line(900000, 1, 900000), line(900001, 900000, 900001), line(900002, 900001, 900001), line(900003, 900001, 900003), line(900004, 1, 900001), line(900009, 1, 900009)));   // 900004: let go of the program earlier
   assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900000 gem')), rows), M);
   assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900009 gem')), rows), [], 'a number that is not that server\'s window was taken for one');
   assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900003 900001 gem')), rows).map((m) => m.pid), [900003], 'control: the server is what decides');
@@ -229,7 +230,8 @@ test('#10812: a restart\'s own close, and one given up on half way, are followed
           s = how === 'given up' && s.value.exec[1][0] === 'kill-session' ? steps.return() : steps.next(out);
         }
         assert.equal(s.value, how === 'finished' ? true : undefined);
-        await remove.windowLeftDone();
+        const left = await remove.windowLeftDone();
+        assert.ok(left.ended >= 2, how + ': ' + JSON.stringify(left));
       } finally { gate.resetForTests(); }
       await gone(p.main, `the program to end (${how})`);
       await gone(p.helper, `its helper to end (${how})`);

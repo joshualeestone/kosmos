@@ -18853,8 +18853,9 @@ const server = http.createServer(async (req, res) => {
    */
   function stopAgentsForDisconnect(names) {
     /* ⚠️ SYNCHRONOUS, AND THE BOUND IS WORTH STATING RATHER THAN DISCOVERING.
-       `removal.remove` shells out with execFileSync, four commands per agent
-       (disable, bootout, kill-session, has-session), each with a 20s ceiling. So
+       `removal.remove` shells out with execFileSync, six commands per agent
+       (disable, bootout, kill-session and has-session, each with a 20s ceiling, and
+       since kosmos#10812 list-panes and ps before the kill, 5s each). So
        this loop blocks the board's event loop for as long as the launchctl and
        tmux calls take, multiplied by the number of agents on ONE account.
        Deliberate, for three reasons: the 20s is a HANG ceiling rather than a
