@@ -689,8 +689,8 @@ const STATES = {
         forgot: (document.getElementById('plus-forgot-msg') || {}).textContent || '', forgotShown: !document.getElementById('plus-forgot-msg').hidden,
         inPane: (document.getElementById('plus-forget-msg') || {}).textContent || '' }));
       chk(forgets === 1, `${t} Disconnect sends one request`, 'forgets=' + forgets);   // kept sends its second below
-      if (mode === 'told') chk(after.state1 && !after.flow && after.forgotShown && /^This computer is removed from Kosmos\+\./.test(after.forgot), `${t} the pane goes back to not connected and says it is done`, JSON.stringify(after));
-      if (mode === 'untold') chk(after.state1 && !after.flow && after.forgotShown && /could not be updated/.test(after.forgot) && /may still show on your account page/.test(after.forgot) && !/is removed from Kosmos\+\./.test(after.forgot), `${t} it says the account could not be told and the address may still show, never "done"`, JSON.stringify(after));
+      if (mode === 'told') chk(after.state1 && !after.flow && after.forgotShown && /^This computer is removed from Kosmos\+,/.test(after.forgot) && !/\bfreed?\b/i.test(after.forgot), `${t} the pane goes back to not connected and says it is done`, JSON.stringify(after));
+      if (mode === 'untold') chk(after.state1 && !after.flow && after.forgotShown && /could not be updated/.test(after.forgot) && /may still show on your account page/.test(after.forgot) && !/is removed from Kosmos\+/.test(after.forgot), `${t} it says the account could not be told and the address may still show, never "done"`, JSON.stringify(after));
       if (mode === 'fails') chk(!after.state1 && after.flow && /^Removing it did not finish: the tunnel program did not start\. Try again in a moment\.$/.test(after.inPane), `${t} a failed disconnect keeps the connected pane and says it did not finish, in one clean sentence`, JSON.stringify(after));
       if (mode === 'kept') {
         const kept = await page.evaluate(() => ({ text: (document.getElementById('plus-forget-kept-msg') || {}).textContent || '',
