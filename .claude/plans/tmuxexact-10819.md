@@ -39,6 +39,11 @@ holding a window named like the asked-for session:
 4. `engine/tmuxsignin.js`: `list-panes -t '=' + session + ':'` and `kill-session -t '=' + session`, with the comment
    corrected. Its tmux is private with one session, so this is consistency, not a live risk.
 
+## Found in the second review (exactpane-10819's author)
+
+- `tools/test-linux-restart-async-live-6183.sh` asked `list-panes -s -t "=" + name`, not exact for list-panes; now
+  `"=" + name + ":"`. A Linux CI test tool, so small, but it was missing from the sweep.
+
 ## Found and split out: kosmos#10841
 
 `install/setup.sh` (uninstall) reads the owner mark with `show-options -t "=$_name"`, which tmux REJECTS, so the owner is
