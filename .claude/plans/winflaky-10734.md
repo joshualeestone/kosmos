@@ -35,6 +35,12 @@ its next failure says where the time went. No time limit raised.
 - Change: a reading per 8 MB sent, collection first (12 readings at any speed); raw still printed; 48 MB unchanged.
 - Checked: three passes; a board that keeps every chunk reads 95 MB and fails.
 
+## Not covered, stated
+- #10734: nothing asserts that the route answers within its 1.5 s. The old test did not either (a route that waited
+  for every check got its answer and passed); a timing assertion would bring back the machine-speed dependence.
+- #10733: readings come at 12 points (each 8 MB sent), so a board holding a short burst over 48 MB between two
+  readings would not be seen; one holding the upload is (95 MB, measured).
+
 ## Weakest premise
 #10735 is diagnosis only: if the slow step is in the product's install (tar, the expand, the prove), that is a
 product question and gets its own card once the timeline names it.

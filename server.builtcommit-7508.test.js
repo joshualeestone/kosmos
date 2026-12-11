@@ -284,7 +284,7 @@ test('slice 2 route: the Tasks view checks a closed task\'s commit now: kept whi
     const first = await rowFor(num);
     if (!first || first.landedCheck !== undefined) return { row: first, seen: 'first read: ' + (first ? first.landedCheck : 'no row') };
     const waited = await landedcheck.checkTask({ landedCommit: commit, landedRepo: r.repo }, { budget: { left: 0 } });
-    if (!waited) return { row: first, seen: 'first read (' + (Date.now() - t0) + ' ms in): no answer, and the route had started no check for it' };
+    if (!waited) return { row: first, seen: 'first read (' + (Date.now() - t0) + ' ms in): no answer, and no check for it was running or cached' };
     const again = await rowFor(num);
     return { row: again, seen: 'first read (' + (Date.now() - t0) + ' ms in): no answer yet; the route\'s check then said ' + waited.state + '; the read after it: ' + (again ? again.landedCheck : 'no row') };
   };
