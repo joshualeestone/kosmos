@@ -5,7 +5,7 @@ branch: winsandbox-10803-s3
 diff_hash: fdf64e39072e36bf0c36827e2f2e9ef91c550bca598c43e76ca215fc668d8654
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T21:19:59Z
+timestamp: 2026-12-11T21:54:54Z
 iterations: 4
 converged: true
 ---
@@ -40,3 +40,4 @@ converged: true
 ## Validation
 - engine/win32job.sweep-10803.test.js 14/14; every guard perturbed and seen red (name, temp, startup file, unsure-as-missing, read cap, re-read, temp itself, recheck, rotation, parent/sandbox/limit/shape in the first version).
 - win32job*, win32uninstall.sandboxleft-10190 and the repo-wide lints (fixture-discipline, engine.reachable, cli.exit-code-mapping-3628, windows-tests-1777): 171 pass, 0 fail.
+- Full Windows set (122 files) through the queue: 2,308 tests, 2,063 pass, 245 skipped, 0 fail.
