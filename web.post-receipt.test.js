@@ -98,7 +98,9 @@ function pageScope(fetchImpl) {
              paintRoom, pjHeldReopenClick, setProject: (proj) => { PROJECTS = [proj]; PJ_CURRENT = proj.id; },
              current: () => PJ_CURRENT, setCurrent: (id) => { PJ_CURRENT = id; },
              openProject, setProjects: (list) => { PROJECTS = list; },
-             setLast: (cards) => { LAST = cards; } };`,
+             setLast: (cards) => { LAST = cards; },
+             pjHeldSayFrom, pjHeldSayNext, pjHeldSayCheck, pjRoomAnnounce, loadRoom,
+             heldSay: () => PJ_HELD_SAY, setHeldSay: (t) => { PJ_HELD_SAY = t; }, sayLast: () => PJ_ROOM_SAY_LAST };`,
   )(document, window, {}, fetchImpl || (() => new Promise(() => {})), () => 0, () => 0, () => {},
     function EventSource() {}, window.location, window.localStorage);
   return Object.assign(api, { written });
@@ -692,4 +694,52 @@ test('kosmos#10782: the person\'s post says who it waits for and who never got i
   assert.match(row({ missed: ['otto'] }), /This did not reach Otto within a day\./);
   assert.doesNotMatch(row({}), /Waiting|did not reach/);
   assert.match(page.pjReceiptSentence({ otto: 'held', nils: 'placed' }, p), /Placed with Nils\. Otto has not got it yet; Kosmos passes it on as soon as it can\./);
+});
+
+/* kosmos#10827: the line under the box said "Otto has not got it yet" a minute after Otto got the post, because
+   nothing took it back. The room's own reads now do, from the post's `waiting` list (kosmos#10782). */
+test('kosmos#10827: the held line is taken back once the post reaches the agent', () => {
+  const page = pageScope();
+  const p = { agents: [member('otto', 'Otto'), member('nils', 'Nils'), member('ida', 'Ida')] };
+  const said = 'Posted. Placed with Nils. Otto has not got it yet; Kosmos passes it on as soon as it can.';
+  const track = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', nils: 'placed' } }, said);
+  assert.deepEqual(track, { project: 'proj-1', id: 'm9', held: ['otto'], said });
+  assert.equal(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { nils: 'placed' } }, 'Posted. '), null, 'nothing held, nothing to watch');
+  assert.equal(page.pjHeldSayFrom('proj-1', { id: null, outcomes: { otto: 'held' } }, said), null, 'no post id, nothing to find');
+  const post = (extra) => ({ kind: 'post', id: 'm9', operator: true, from: 'you', text: 'x', at: ago(1), outcomes: { otto: 'held', nils: 'placed' }, ...extra });
+  // CONTROL: still waiting, or the post not in this read: nothing changes
+  assert.equal(page.pjHeldSayNext(track, [post({ waiting: ['otto'] })], p), null);
+  assert.equal(page.pjHeldSayNext(track, [said && { kind: 'post', id: 'm8', waiting: [] }], p), null);
+  // delivered: the line says so and nothing is left to watch
+  assert.deepEqual(page.pjHeldSayNext(track, [post({})], p), { text: 'Otto has it now.', track: null });
+  // two held, one delivered: says who has it, keeps saying who still waits, keeps watching
+  const two = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', ida: 'held' } }, 'Posted. x');
+  const half = page.pjHeldSayNext(two, [post({ waiting: ['ida'] })], p);
+  assert.equal(half.text, 'Otto has it now. Ida has not got it yet; Kosmos passes it on as soon as it can.');
+  assert.deepEqual(half.track.held, ['ida']);
+  assert.equal(half.track.said, half.text, 'the next read compares against the line as now written');
+  // missed is not delivered: no "has it now", the post itself says it was missed
+  assert.deepEqual(page.pjHeldSayNext(track, [post({ missed: ['otto'] })], p), { text: null, track: null });
+});
+
+test('kosmos#10827: a room read takes the line back, and never one that a later announcement replaced', async () => {
+  const rows = [{ kind: 'post', id: 'm9', operator: true, from: 'you', to: ['otto'], text: 'x', at: ago(1), outcomes: { otto: 'held' } }];
+  // only the room answers; the page's boot reads never settle, as in every other test here
+  const fetchImpl = (url) => (/\/api\/project\/proj-1\/room/.test(String(url))
+    ? Promise.resolve({ ok: true, status: 200, json: async () => ({ rows, olderCount: 0, olderCursor: null }) })
+    : new Promise(() => {}));
+  const page = pageScope(fetchImpl);
+  page.setProject({ id: 'proj-1', name: 'One', agents: [member('otto', 'Otto')] });
+  const said = 'Posted. Otto has not got it yet; Kosmos passes it on as soon as it can.';
+  page.pjRoomAnnounce(said);
+  page.setHeldSay(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held' } }, said));
+  await page.loadRoom().catch(() => {});   // the stub has no layout; the check runs before any paint
+  assert.equal(page.sayLast(), 'Otto has it now.', 'the room read did not take the held line back');
+  assert.equal(page.heldSay(), null);
+  // a later announcement owns the line: an older post's news does not replace it
+  page.pjRoomAnnounce('Replying to Otto');
+  page.setHeldSay(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held' } }, said));
+  await page.loadRoom().catch(() => {});
+  assert.equal(page.sayLast(), 'Replying to Otto');
+  assert.equal(page.heldSay(), null);
 });
