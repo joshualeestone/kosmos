@@ -49,9 +49,10 @@ eval "$WAIT_UP_SRC"
 T="$(mktemp -d "${TMPDIR:-/tmp}/test-wait-up-collision-1073.XXXXXXXXXX")"
 trap 'rm -rf "$T"' EXIT
 
-# A port nothing is listening on: pick one with the OS then leave it unbound, so
+# A port nothing is listening on, so
 # curl to it fails exactly as it would for a server that never came up.
-DEAD_PORT="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
+CLOSED_PORT="$(cd "$(dirname "$0")/.." && pwd)/test-support/closed-port.js"   # kosmos#10730: a port listen(0) never hands out
+DEAD_PORT="$(node -e 'require(process.argv[1]).closedPort().then((p) => console.log(p))' "$CLOSED_PORT")"
 
 # --- 1. collision arm: EADDRINUSE in the log -> named, and FAST --------------
 COLL_LOG="$T/collision.log"
@@ -122,7 +123,7 @@ case "$out" in
 esac
 
 # --- 3. success arm: a real server answering /api/status -> returns 0 --------
-LIVE_PORT="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{process.stdout.write(String(s.address().port));s.close()})')"
+LIVE_PORT="$(node -e 'require(process.argv[1]).closedPort().then((p) => console.log(p))' "$CLOSED_PORT")"
 LIVE_LOG="$T/live.log"
 node -e '
   const p = Number(process.argv[1]);

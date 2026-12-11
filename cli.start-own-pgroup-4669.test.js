@@ -31,7 +31,6 @@ process.on('exit', () => { try { require('node:fs').rmSync(DATA4796, { recursive
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 
-
 /** A throwaway install: the real node as the runtime, a stub board that answers /api/health as Kosmos. */
 function makeHome() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4669-home-'));

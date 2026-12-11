@@ -9,6 +9,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const up = require('./backupupload');
+const { closedPort } = require('../test-support/closed-port');
 up.allowHttpForTests(true);   // the local bucket is plain http; only this setter allows that
 
 const md5 = (b) => crypto.createHash('md5').update(b).digest('base64');
@@ -384,8 +385,7 @@ test('a 409 that clears is stored on the same key', async () => {
 });
 
 test('an unreachable bucket (connection refused) is retried until expiry, then ends retryLater, with one grant', async () => {
-  const b = await bucket();
-  const base = b.base; await b.close();   // nothing listens there now
+  const base = 'http://127.0.0.1:' + await closedPort();   // nothing listens there
   const c = coordinator({ base });
   const r = await up.uploadChunks(deps(c, clock()), [chunk(1)]);
   assert.strictEqual(r.ok, false); assert.strictEqual(r.retryLater, true);
@@ -1200,8 +1200,7 @@ test('a manifest grant expiring far further ahead than a grant lasts (a clock fa
 });
 
 test('an unreachable bucket for the manifest is retried until expiry, then ends retryLater with no unsure key and ONE grant', async () => {
-  const b = await bucket();
-  const base = b.base; await b.close();   // nothing listens there now (not port 1: fetch blocks it as a bad port)
+  const base = 'http://127.0.0.1:' + await closedPort();   // nothing listens there (not port 1: fetch blocks it as a bad port)
   const mc = manifestCoordinator({ base });
   const r = await up.uploadManifest(deps(mc, clock()), manifestBytes(), { bucket: `${new URL(base).host}/bucket/`, chunks: oneChunk() });
   assert.strictEqual(r.ok, false);

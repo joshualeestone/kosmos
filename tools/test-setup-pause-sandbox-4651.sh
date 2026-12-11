@@ -107,7 +107,7 @@ sleep() { echo "WAITED $*"; }
 echo "PASSED THE PAUSE"
 EOF
 
-# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so no other test is given it.
+# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so listen(0) never hands it to another test.
 free_port() { "$NODE" -e 'require(process.argv[1]).closedPort().then((p) => console.log(p))' "$HERE/test-support/closed-port.js"; }
 # mode http: answers like a board. mode silent: accepts and never answers. mode v6: answers, on ::1 only.
 # mode banner: speaks first and not HTTP, as ssh does (curl exits 1 on it, measured).

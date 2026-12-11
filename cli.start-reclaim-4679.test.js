@@ -23,7 +23,6 @@ const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
 const { closedPort: freePort } = require('./test-support/closed-port');
 
-
 function makeHome(prefix) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
