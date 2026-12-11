@@ -1081,11 +1081,12 @@ function noteAutoEndedAlive(code, o) {
     keepAliveFailure(rec, code);   // kosmos#10255: before the record goes, or the next board life has nothing to hold from
     if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
   } else {
-    if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
+    // Stamp before the record goes, as keepAliveFailure does: a crash between the two then leaves a hold, never neither.
     const stampFile = autoFailedFile();
     if (stampFile && rec && typeof rec === 'object' && notLanded(rec.to)) {
       try { require('./store').saveFlushed(stampFile, JSON.stringify({ to: rec.to, at: new Date(autoFailedAt || Date.now()).toISOString() }) + '\n'); } catch { /* this life still holds */ }
     }
+    if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
     autoLog(`Kosmos's automatic update${rec && rec.to ? ' to ' + rec.to : ''} did not finish: the update helper stopped before it stopped the board, which stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
     return;
   }
